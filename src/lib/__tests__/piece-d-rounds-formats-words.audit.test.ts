@@ -74,6 +74,40 @@ import type { Screen } from "./untouched-money-box-harness";
  *   RF-21  A saw 80%, B stored 90%, Use the standard refused naming 90%; A presses it again: Saved, the standard held (0), off 14
  *   RF-21c (control) the same, then a THIRD screen stores 70%; A presses again: refused naming 70%, 70% kept, off 10
  *
+ * THE EDITOR'S OWN CONTROLS PRESSED AGAIN (the builder's list on 2de7a39cf; the Principal Engineer's design "piece D takes #1895's
+ * final hook", 23 Dec 2026, 3). The editor stays open after its refusal; the same choice is made again (the same figure typed again)
+ * and Save pressed again, the page never drawn again. Each has a control: a THIRD screen's figure after the refusal stays refused.
+ *   RF-21e  RF-8's staging (100% over B's 90%), refused; 100% chosen again, Save: Saved, 100% held, off 15
+ *   RF-21ec (control) the same, then a third screen stores 70%: refused "You chose 100%" naming 70%, 70% kept, off 10
+ *   RF-10e  (guard, as RF-10) Each round's own over B's 90% on round 1, refused; chosen again, Save: Saved, both rounds at the standard
+ *   RF-10ec (control) the same, then a third screen stores 70% on round 1: refused naming 70%, round 1 at 70%, round 2 never sent
+ *   RF-21t  Another figure, 85 typed over B's 90%, refused; 85 typed again, Save: Saved, 85% held, off 12
+ *   RF-21tc (control) the same, then a third screen stores 70%: refused "You typed 85%" naming 70%, 70% kept, off 10
+ *   RF-22a  Use the standard, its answer lost after the club stored it; pressed again: the door is handed a list (the figure sent,
+ *           then the one seen), Saved, the standard held
+ *   RF-22b  the same, the press never reaching the club: the same list, Saved, the standard held
+ *
+ * THE CUP LINE (To win; the design's decision, section 4). After a refusal that named a figure, the hook keeps it as seen; the cup's
+ * Save sends that fact only if its control was changed again; Use the standard always sends its own. A cup of its own, the teams
+ * two invented flights; A's screen drawn with 16 points to win and nobody holding it.
+ *   CU-1   B stored 14; Use the standard for To win refused naming 14; pressed again before the read-again: Saved, 0 held
+ *   CU-1c  (control) the same, then a third screen stores 12; pressed again: refused naming 12, 12 kept
+ *   CU-2   after CU-1's refusal a third screen stores 12; A changes only the holder and saves: only the holder travels, 12 kept
+ *   CU-2s  the same: the 12 kept is SAID beside the Saved (the ruling's rule 1, "keeps theirs, said"). RED on the build as designed:
+ *          `setCupSettings` says nothing of what it kept (a decision, in the hand-back)
+ *   CU-2c  (control) the same with no third screen: the holder stored, 14 points kept, nothing said of them
+ *   CU-3   after CU-1's refusal A types 15 and saves: 15 stored, the press said it saw 14 (one record)
+ *   CU-4a  15 and the Larch holder saved, the answer lost after the club stored them; Save again: both facts travel, the door is
+ *          handed a list (what was sent, then what was seen), Saved
+ *   CU-4b  the same, the press never reaching the club: the same list, Saved, both stored
+ *
+ * Expected on 2de7a39cf (by reading, NOT run): RF-21e, RF-21ec, RF-10e, RF-10ec, RF-21t, RF-21tc, CU-1c, CU-2, CU-2c, CU-3 green;
+ * CU-1 RED (the refusal forgets the points, so the press again says it saw the page's 16); CU-2s RED; CU-4a, CU-4b, RF-22a, RF-22b
+ * RED on their list half only (the old hook hands one record). After the build: all green but CU-2s.
+ *
+ * The figures: 14.5752 x 100% = 14.5752, off 15; x 85% = 12.3889, off 12; x 70% = 10.2026, off 10 (each taken of the exact
+ * course handicap, rounded once).
+ *
  * RF-10's option is not reachable with today's formats: every individual stroke and Stableford format recommends 95%, so two singles
  * rounds never differ and the editor never draws "Each round's own" over two of them. The card is handed the second round's standard
  * as 100%, as a loader would hand it if a format did differ; the club's rows are two medals. Said in the hand-back.
@@ -91,19 +125,56 @@ import type { Screen } from "./untouched-money-box-harness";
  */
 
 /** Every press that reached the club, still being answered: a real door answers long after a moment has passed. */
-const doors = vi.hoisted(() => ({ pending: [] as Promise<unknown>[], calls: 0, splitCalls: 0, readsAgain: 0 }));
-vi.mock("@/app/actions/teams", async (importOriginal) => {
-  const real = await importOriginal<typeof import("@/app/actions/teams")>();
-  const watched =
-    <A extends unknown[], R>(door: (...args: A) => Promise<R>, split = false) =>
+const { doors, watching } = vi.hoisted(() => {
+  const doors = {
+    pending: [] as Promise<unknown>[],
+    calls: 0,
+    splitCalls: 0,
+    cupCalls: 0,
+    readsAgain: 0,
+    /** The next press's answer never comes back (RF-22, CU-4): "landed", the club stored it first; "never", it never reached the club. */
+    lose: null as "landed" | "never" | null,
+    /** What each watched door was handed, in order: what each press sent, and what it said it saw. */
+    handed: [] as { door: string; args: readonly unknown[] }[],
+  };
+  /** A door watched: counted, what it was handed kept, its answer waited for, and, where a row asks, its answer lost. */
+  const watching =
+    <A extends unknown[], R>(name: string, door: (...args: A) => Promise<R>, count: () => void) =>
     (...args: A): Promise<R> => {
-      doors.calls += 1;
-      if (split) doors.splitCalls += 1;
-      const answer = door(...args);
+      count();
+      doors.handed.push({ door: name, args });
+      const lose = doors.lose;
+      doors.lose = null;
+      // The browser's own words for a request whose answer never came.
+      const lost = () => new TypeError("Failed to fetch");
+      const answer: Promise<R> =
+        lose === "never"
+          ? Promise.reject(lost())
+          : lose === "landed"
+            ? door(...args).then((): never => {
+                throw lost();
+              })
+            : door(...args);
       doors.pending.push(answer);
       return answer;
     };
-  return { ...real, setStageAllowance: watched(real.setStageAllowance), setStageAllowanceWeights: watched(real.setStageAllowanceWeights, true) };
+  return { doors, watching };
+});
+vi.mock("@/app/actions/teams", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/actions/teams")>();
+  return {
+    ...real,
+    setStageAllowance: watching("setStageAllowance", real.setStageAllowance, () => void (doors.calls += 1)),
+    setStageAllowanceWeights: watching("setStageAllowanceWeights", real.setStageAllowanceWeights, () => {
+      doors.calls += 1;
+      doors.splitCalls += 1;
+    }),
+  };
+});
+// The cup line's door, the real one (CU-1 to CU-4): the club judges what the press says it saw.
+vi.mock("@/app/actions/cup", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/app/actions/cup")>();
+  return { ...real, setCupSettings: watching("setCupSettings", real.setCupSettings, () => void (doors.cupCalls += 1)) };
 });
 /** The card's other doors: none of them is pressed here, and none reads a row. */
 const otherDoors = vi.hoisted(
@@ -116,7 +187,6 @@ const otherDoors = vi.hoisted(
 vi.mock("@/app/actions/attendance", otherDoors);
 vi.mock("@/app/actions/committee-figure", otherDoors);
 vi.mock("@/app/actions/courses", otherDoors);
-vi.mock("@/app/actions/cup", otherDoors);
 vi.mock("@/app/actions/rounds", otherDoors);
 vi.mock("@/app/actions/tournament", otherDoors);
 vi.mock("next/navigation", () => ({
@@ -144,6 +214,7 @@ const { round, roundsProps } = await import("./rounds-card-fixture");
 const { draw, saying, settled, the, typeInto } = await import("./untouched-money-box-harness");
 const { act } = await import("./pressable");
 const { saysChangedElsewhere } = await import("@/lib/domain/seen-figure");
+const { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED } = await import("@/lib/domain/typed-box");
 
 /** The plain client, for set-up, the other screen and clean-up. */
 const plain = new PrismaClient();
@@ -170,9 +241,15 @@ interface Club {
   bestBallUndrawn: string;
   greensomes: string;
   greensomes2: string;
+  /** The cup (CU-1 to CU-4): a tournament of its own, and its two teams, flights of the whole tournament. */
+  cupEvent: string;
+  larch: string;
+  rowan: string;
   session: Record<string, string>;
 }
 let club: Club;
+/** The points to win A's cup line was drawn with. */
+const CUP_SAW = 16;
 
 /** By the mark, the club's tournaments first; its owner's membership goes with the club and the user. */
 async function scrub() {
@@ -220,8 +297,21 @@ async function makeClub(): Promise<Club> {
     const team = await plain.team.create({ data: { eventId: event, stageId: bestBall, name: `${MARK} side ${n + 1}`, seed: n + 1 } });
     await plain.teamMember.createMany({ data: side.map((playerId, position) => ({ teamId: team.id, playerId, position })) });
   }
+  const cupEvent = (
+    await plain.event.create({
+      data: {
+        organizationId: org, name: `${MARK} Autumn Cup`, status: "draft", shape: "single", format: "stroke", formationRule: "balanced",
+        dates: "", course: "", city: "", address: "", regDeadline: "", shareToken: `${MARK}-cup-${RUN}`, cupPointsToWin: CUP_SAW,
+      },
+    })
+  ).id;
+  await plain.account.create({ data: { eventId: cupEvent, email, name: `${MARK} secretary`, role: "admin" } });
+  // The two teams: flights of the whole tournament (no round, not a carrier), which is what the cup's holder must be.
+  const flight = async (position: number, name: string) => (await plain.group.create({ data: { eventId: cupEvent, name: `${MARK} ${name}`, position } })).id;
+  const larch = await flight(0, "Larch");
+  const rowan = await flight(1, "Rowan");
   return {
-    event, medal, medal2, bestBall, bestBallUndrawn, greensomes, greensomes2,
+    event, medal, medal2, bestBall, bestBallUndrawn, greensomes, greensomes2, cupEvent, larch, rowan,
     session: { eventId: event, email, viewRole: "admin", name: `${MARK} secretary`, role: "admin", userId: user.id, accountId: "" },
   };
 }
@@ -232,6 +322,7 @@ async function drawn() {
   for (const id of [club.medal, club.medal2]) await plain.stage.update({ where: { id }, data: { handicapAllowance: SAW.medal } });
   for (const id of [club.bestBall, club.bestBallUndrawn]) await plain.stage.update({ where: { id }, data: { handicapAllowance: SAW.bestBall } });
   for (const id of [club.greensomes, club.greensomes2]) await plain.stage.update({ where: { id }, data: { handicapAllowance: SAW.greensomes, allowanceWeights: [] } });
+  await plain.event.update({ where: { id: club.cupEvent }, data: { status: "draft", cupPointsToWin: CUP_SAW, cupHolderGroupId: "" } });
 }
 
 /** Another screen stores this figure, now, after A's screen was drawn and before A's press. */
@@ -361,6 +452,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   doors.pending.length = 0;
+  doors.handed.length = 0;
+  doors.lose = null;
   session = club.session;
   await drawn();
 });
@@ -805,4 +898,307 @@ describe("the figure step pressed again before the page is read again: the refus
     expect(words).toBe("Changed to 70% on another screen. You pressed Use the standard: press it again to replace it.");
     pressedIsDrawn(on, words);
   });
+});
+
+/* The editor's own controls, and the lost answer, pressed again over the stale screen. */
+/** The Allowance editor's Another figure box. */
+const percentBox = (on: Screen) => the(on, "the percent box", (n) => n.nodeName === "INPUT" && n.props.inputMode === "numeric");
+/** What the last press of `door` was handed, as the club received it. */
+function lastPress(door: string): readonly unknown[] {
+  const all = doors.handed.filter((h) => h.door === door);
+  expect(all.length, `STAGING: nothing was handed to ${door}, so this row proves nothing`).toBeGreaterThan(0);
+  return all[all.length - 1].args;
+}
+/** What a press said it saw: the `saw` of the object it handed the door last. */
+const sawOf = (press: unknown): unknown => (press && typeof press === "object" ? (press as { saw?: unknown }).saw : undefined);
+/** RF-10's two rounds whose standards differ, as a loader would hand them if a format did differ (see the head). */
+const standardsDiffer = (p: RoundsCardProps) => {
+  const a = p.cards[1].allowance;
+  if (a) p.cards[1] = { ...p.cards[1], allowance: { ...a, recommended: ANOTHER_STANDARD } };
+  const s = p.stages[1].allowance;
+  if (s) p.stages[1] = { ...p.stages[1], allowance: { ...s, recommended: ANOTHER_STANDARD } };
+};
+/** The editor opened, a choice made (and a figure typed, for Another figure), B stores 90% on round 1, Save: refused in `words`. */
+async function savedOverB(on: Screen, value: string, typed: string | null, words: string) {
+  await presses(on, "Change Allowance");
+  await chooses(on, value);
+  if (typed !== null) await typeInto(percentBox(on), typed);
+  await storedElsewhere(club.medal, 90);
+  const before = doors.calls;
+  await presses(on, "Save allowance");
+  reachedTheClub(before);
+  expect(await heldOn(club.medal), "STAGING: the first Save wrote over B's 90%, so the press again proves nothing").toBe(90);
+  expect(theRefusal(on), "STAGING: the first Save was not refused naming 90%, so the press again proves nothing").toBe(words);
+}
+/** The same choice made again (and the same figure typed again), and Save pressed again, the page never drawn again. */
+async function savesAgain(on: Screen, value: string, typed: string | null) {
+  await chooses(on, value);
+  if (typed !== null) await typeInto(percentBox(on), typed);
+  const again = doors.calls;
+  await presses(on, "Save allowance");
+  reachedTheClub(again);
+}
+const REFUSED_PRESS_AGAIN = "pressed again over the figure the refusal named, and refused again: 'choose it again to replace it' is not true until the page is read again";
+
+describe("the editor's own controls pressed again before the page is read again: the refusal named the figure, so the person has seen it", () => {
+  it("RF-21e refused naming 90%, A chooses 100% again and saves before the page is read again: Saved, 100% held (plays off 15)", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+    await savedOverB(on, "100", null, "Changed to 90% on another screen. You chose 100%: choose it again to replace it.");
+    await savesAgain(on, "100", null);
+    expect(saidOfAnother(on), REFUSED_PRESS_AGAIN).toEqual([]);
+    expect(theSaved(on)).toBe("Allowance saved.");
+    expect(await heldOn(club.medal), "chosen again, the round still holds B's 90%: A's 100% was not stored").toBe(100);
+    // 14.5752 x 100% = 14.5752: the field plays off 15 (B's 90% gave 13).
+    expect(playsOff(await heldOn(club.medal))).toBe(15);
+  });
+
+  it("RF-21ec (control) refused naming 90%, a THIRD screen then stores 70%, A chooses 100% again and saves: refused naming 70%, 70% kept", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+    await savedOverB(on, "100", null, "Changed to 90% on another screen. You chose 100%: choose it again to replace it.");
+    // The third screen: after the refusal told A of 90%, before A's Save again. A has never seen 70%.
+    await storedElsewhere(club.medal, 70);
+    await savesAgain(on, "100", null);
+    expect(await heldOn(club.medal), "the Save again was taken as leave to write over anything: 100% went over a 70% A never saw").toBe(70);
+    // 14.5752 x 70% = 10.2026: the field plays off 10, as the third screen set it.
+    expect(playsOff(await heldOn(club.medal))).toBe(10);
+    expect(theRefusal(on)).toBe("Changed to 70% on another screen. You chose 100%: choose it again to replace it.");
+  });
+
+  it("RF-10e (guard, as RF-10) refused naming 90% on round 1, A chooses Each round's own again and saves: Saved, both rounds at their standard", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal), seedOf(2, club.medal2, "Stroke Play", SAW.medal)], standardsDiffer);
+    // The staging refusal's own words say the editor offered Each round's own and that it was the choice sent.
+    await savedOverB(on, "standard", null, "zz Round 1: Changed to 90% on another screen. You chose Each round's own: choose it again to replace it.");
+    await savesAgain(on, "standard", null);
+    expect(saidOfAnother(on), REFUSED_PRESS_AGAIN).toEqual([]);
+    expect(theSaved(on)).toBe("Allowance saved.");
+    expect(await heldOn(club.medal), "chosen again, round 1 still holds B's 90%").toBe(0);
+    expect(await heldOn(club.medal2), "round 2, which nobody else changed, was not put back to its standard").toBe(0);
+  });
+
+  it("RF-10ec (control) refused naming 90% on round 1, a THIRD screen stores 70% there, Each round's own chosen again: refused naming 70%, round 2 never sent", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal), seedOf(2, club.medal2, "Stroke Play", SAW.medal)], standardsDiffer);
+    await savedOverB(on, "standard", null, "zz Round 1: Changed to 90% on another screen. You chose Each round's own: choose it again to replace it.");
+    await storedElsewhere(club.medal, 70);
+    await savesAgain(on, "standard", null);
+    expect(await heldOn(club.medal), "the standard went over a 70% A never saw").toBe(70);
+    expect(await heldOn(club.medal2), "round 2 was changed though the press stopped at round 1's refusal").toBe(SAW.medal);
+    expect(theRefusal(on)).toBe("zz Round 1: Changed to 70% on another screen. You chose Each round's own: choose it again to replace it.");
+  });
+
+  it("RF-21t refused naming 90% over the 85 A typed, A types 85 again and saves before the page is read again: Saved, 85% held (plays off 12)", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+    await savedOverB(on, "other", "85", "Changed to 90% on another screen. You typed 85%: type it again to replace it.");
+    await savesAgain(on, "other", "85");
+    expect(saidOfAnother(on), "typed again over the figure the refusal named, and refused again: 'type it again to replace it' is not true until the page is read again").toEqual([]);
+    expect(theSaved(on)).toBe("Allowance saved.");
+    expect(await heldOn(club.medal), "typed again, the round still holds B's 90%").toBe(85);
+    // 14.5752 x 85% = 12.3889: the field plays off 12.
+    expect(playsOff(await heldOn(club.medal))).toBe(12);
+  });
+
+  it("RF-21tc (control) refused naming 90%, a THIRD screen then stores 70%, A types 85 again and saves: refused naming 70%, 70% kept", async () => {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+    await savedOverB(on, "other", "85", "Changed to 90% on another screen. You typed 85%: type it again to replace it.");
+    await storedElsewhere(club.medal, 70);
+    await savesAgain(on, "other", "85");
+    expect(await heldOn(club.medal), "the 85% typed again went over a 70% A never saw").toBe(70);
+    expect(playsOff(await heldOn(club.medal))).toBe(10);
+    expect(theRefusal(on)).toBe("Changed to 70% on another screen. You typed 85%: type it again to replace it.");
+  });
+});
+
+describe("Use the standard, its answer lost, pressed again (RF-22): the press is the person's own whichever figure the club holds", () => {
+  for (const [row, how] of [
+    ["RF-22a", "landed"],
+    ["RF-22b", "never"],
+  ] as const) {
+    it(`${row} the answer lost ${how === "landed" ? "after the club stored the standard" : "before the press reached the club"}; pressed again: the door is handed a list, Saved, the standard held`, async () => {
+      const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+      doors.lose = how;
+      const before = doors.calls;
+      await presses(on, "Use the standard for Allowance");
+      reachedTheClub(before);
+      expect(plainWords(on.text()), "STAGING: the lost answer was not said as one that may have gone through").toContain(PRESS_MAY_NOT_HAVE_SAVED);
+      expect(await heldOn(club.medal), "STAGING: the lost press did not leave the club as this row says").toBe(how === "landed" ? 0 : SAW.medal);
+      const again = doors.calls;
+      await presses(on, "Use the standard for Allowance");
+      reachedTheClub(again);
+      const press = lastPress("setStageAllowance");
+      expect(press[1], "pressed again, the press did not send the standard (0) again").toBe(0);
+      // After a lost answer the club may hold either: what was sent (0), newest first, then what the line showed (80).
+      expect(sawOf(press[3]), "the press again says only one figure seen, so a press of the person's own can be refused as another screen's").toEqual([{ allowance: 0 }, { allowance: SAW.medal }]);
+      expect(saidOfAnother(on), "the person's own lost press was refused as another screen's").toEqual([]);
+      expect(theSaved(on)).toBe("Allowance saved.");
+      expect(await heldOn(club.medal)).toBe(0);
+    });
+  }
+});
+
+/* The cup line (To win). */
+/** A's card for the cup: one session, the cup drawn with the points to win and the holder given. */
+const SESSION_SEED = (): Seed => round(1, { id: `${MARK}-session-1`, type: "Team Session", format: "Four-Ball", label: "zz Session 1" });
+const cupOn = (pointsToWin: number, holder = "") => (p: RoundsCardProps) => {
+  p.unit = "Session";
+  p.cup = { teams: [{ id: club.larch, name: `${MARK} Larch` }, { id: club.rowan, name: `${MARK} Rowan` }], pointsToWin, holder };
+};
+/** Another screen stores how the cup is decided, now. */
+const cupStoredElsewhere = (data: { cupPointsToWin?: number; cupHolderGroupId?: string }) => plain.event.update({ where: { id: club.cupEvent }, data });
+/** What the club holds of the cup, read straight from the row. */
+async function cupHeld(): Promise<{ points: number; holder: string }> {
+  const row = await plain.event.findUniqueOrThrow({ where: { id: club.cupEvent }, select: { cupPointsToWin: true, cupHolderGroupId: true } });
+  return { points: row.cupPointsToWin, holder: row.cupHolderGroupId };
+}
+function cupReached(before: number) {
+  expect(doors.cupCalls, "STAGING: the press never reached the club's cup door, so this row proves nothing").toBeGreaterThan(before);
+}
+const pointsBox = (on: Screen) => the(on, "the points to win box", (n) => n.nodeName === "INPUT" && n.props.placeholder === "More than half");
+const holderBox = (on: Screen) => the(on, "the holder list", (n) => n.nodeName === "SELECT" && n.children.some((c) => c.props.value === club.larch));
+const STANDARD_FOR_TO_WIN = "Use the standard for To win";
+
+describe("the cup line: after a refusal named a figure, it is the one seen, and only a control changed since sends its fact", () => {
+  beforeEach(() => {
+    session = { ...club.session, eventId: club.cupEvent };
+  });
+
+  /** A's cup line at 16 points, B's 14, A's Use the standard refused naming 14, and the page NOT drawn again. */
+  async function refusedAt14(): Promise<Screen> {
+    const on = await opens([SESSION_SEED()], cupOn(CUP_SAW));
+    await cupStoredElsewhere({ cupPointsToWin: 14 });
+    const before = doors.cupCalls;
+    await presses(on, STANDARD_FOR_TO_WIN);
+    cupReached(before);
+    expect((await cupHeld()).points, "STAGING: Use the standard wrote over B's 14, so the press again proves nothing").toBe(14);
+    expect(theRefusal(on), "STAGING: the first press was not refused naming 14 points, so the press again proves nothing").toContain("Changed to 14 points on another screen.");
+    return on;
+  }
+  /** The cup line opened after the refusal, as the person opens it. */
+  const opensTheCup = (on: Screen) => presses(on, "Change To win");
+
+  it("CU-1 refused naming 14 points, A presses Use the standard again before the page is read again: Saved, more than half the points held", async () => {
+    const on = await refusedAt14();
+    const again = doors.cupCalls;
+    await presses(on, STANDARD_FOR_TO_WIN);
+    cupReached(again);
+    expect(
+      saidOfAnother(on),
+      "pressed again over the 14 points the refusal named, and refused again: the card forgot the figure named, so the press again said it saw the page's 16",
+    ).toEqual([]);
+    expect(theSaved(on)).toBe("The cup is saved.");
+    expect(await cupHeld(), "pressed again, the cup still holds B's 14").toEqual({ points: 0, holder: "" });
+    const press = lastPress("setCupSettings");
+    expect(press[0], "Use the standard did not send its own fact").toBe(0);
+    expect(press[1], "Use the standard sent the holder, which it does not change").toBeUndefined();
+    expect((sawOf(press[2]) as Record<string, unknown> | undefined)?.pointsToWin, "the press again did not say it saw the 14 the refusal named").toBe(14);
+    on.show(createElement(RoundsCard, propsOf([SESSION_SEED()], cupOn((await cupHeld()).points))));
+    await settled();
+    the(on, "the To win line", (n) => n.getAttribute("data-setup-row") === "to-win");
+    expect(on.box.all().some((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-label") === STANDARD_FOR_TO_WIN), "read again, the line still reads changed").toBe(false);
+  });
+
+  it("CU-1c (control) refused naming 14, a THIRD screen then stores 12, A presses again: refused naming 12, 12 kept", async () => {
+    const on = await refusedAt14();
+    // The third screen: after the refusal told A of 14, before A's press again. A has never seen 12.
+    await cupStoredElsewhere({ cupPointsToWin: 12 });
+    const again = doors.cupCalls;
+    await presses(on, STANDARD_FOR_TO_WIN);
+    cupReached(again);
+    expect((await cupHeld()).points, "the press again was taken as leave to write over anything: more than half went over a 12 A never saw").toBe(12);
+    const words = theRefusal(on);
+    expect(words).toContain("Changed to 12 points on another screen.");
+    expect(words, "the refusal names the 14 A has already been told of, not the 12 the club holds").not.toContain("14");
+  });
+
+  it("CU-2 after the refusal a THIRD screen stores 12, A changes only the holder and saves: only the holder travels, 12 kept", async () => {
+    const on = await refusedAt14();
+    await cupStoredElsewhere({ cupPointsToWin: 12 });
+    await opensTheCup(on);
+    await typeInto(holderBox(on), club.larch);
+    await settled();
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    const press = lastPress("setCupSettings");
+    expect(press[0], "the points, put back by the refusal and not touched since, were sent as if typed").toBeUndefined();
+    expect(press[1], "the holder chosen was not sent").toBe(club.larch);
+    expect(await cupHeld(), "the holder A chose was not stored, or the third screen's 12 was written over").toEqual({ points: 12, holder: club.larch });
+    expect(theSaved(on), "a Save of the holder alone was refused over points A did not touch").toMatch(/^The cup is saved\./);
+  });
+
+  it("CU-2s the same: the third screen's 12 kept is said beside the Saved (the ruling's rule 1: a box nobody typed in keeps theirs, said)", async () => {
+    const on = await refusedAt14();
+    await cupStoredElsewhere({ cupPointsToWin: 12 });
+    await opensTheCup(on);
+    await typeInto(holderBox(on), club.larch);
+    await settled();
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    expect(await cupHeld(), "STAGING: CU-2's save did not store the holder alone").toEqual({ points: 12, holder: club.larch });
+    expect(theSaved(on), "the points another screen changed after the refusal are kept, and nothing on the screen says so").toContain("Changed to 12 points on another screen.");
+  });
+
+  it("CU-2c (control) after the refusal, no third screen, A changes only the holder and saves: the holder stored, 14 kept, nothing said of the points", async () => {
+    const on = await refusedAt14();
+    await opensTheCup(on);
+    await typeInto(holderBox(on), club.larch);
+    await settled();
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    expect(lastPress("setCupSettings")[0], "the points, put back by the refusal and not touched since, were sent as if typed").toBeUndefined();
+    expect(await cupHeld()).toEqual({ points: 14, holder: club.larch });
+    expect(theSaved(on), "the Save says something of points nobody changed since A was told of them").toBe("The cup is saved.");
+  });
+
+  it("CU-3 after the refusal named 14, A types 15 and saves: 15 stored, the press said it saw 14", async () => {
+    const on = await refusedAt14();
+    await opensTheCup(on);
+    expect(pointsBox(on).props.value, "STAGING: the refusal did not put the points box back to the 14 it named").toBe("14");
+    await typeInto(pointsBox(on), "15");
+    await settled();
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    expect(saidOfAnother(on), "15, typed over the 14 the refusal named, was refused as typed over a figure A never saw").toEqual([]);
+    expect(theSaved(on)).toBe("The cup is saved.");
+    expect(await cupHeld(), "the 15 typed was not stored").toEqual({ points: 15, holder: "" });
+    const press = lastPress("setCupSettings");
+    expect(press[0]).toBe(15);
+    expect(press[1], "the holder, never touched, was sent").toBeUndefined();
+    const saw = sawOf(press[2]);
+    expect(Array.isArray(saw), "a press with no lost answer behind it says one record of what it saw").toBe(false);
+    expect((saw as Record<string, unknown> | undefined)?.pointsToWin, "the press did not say it saw the 14 the refusal named").toBe(14);
+  });
+
+  for (const [row, how] of [
+    ["CU-4a", "landed"],
+    ["CU-4b", "never"],
+  ] as const) {
+    it(`${row} 15 and the Larch holder saved, the answer lost ${how === "landed" ? "after the club stored them" : "before the press reached the club"}; Save again: both facts travel, the door is handed a list, Saved`, async () => {
+      const on = await opens([SESSION_SEED()], cupOn(CUP_SAW));
+      await opensTheCup(on);
+      await typeInto(pointsBox(on), "15");
+      await typeInto(holderBox(on), club.larch);
+      await settled();
+      doors.lose = how;
+      const before = doors.cupCalls;
+      await presses(on, "Save the cup");
+      cupReached(before);
+      expect(plainWords(on.text()), "STAGING: the lost answer was not said as one that may have gone through").toContain(FORM_MAY_NOT_HAVE_SAVED);
+      expect(await cupHeld(), "STAGING: the lost press did not leave the club as this row says").toEqual(how === "landed" ? { points: 15, holder: club.larch } : { points: CUP_SAW, holder: "" });
+      const again = doors.cupCalls;
+      await presses(on, "Save the cup");
+      cupReached(again);
+      const press = lastPress("setCupSettings");
+      expect([press[0], press[1]], "Save again did not send both facts, which are still owed").toEqual([15, club.larch]);
+      // The club may hold either: what was sent, newest first, then what the line showed (16 points, nobody holding it).
+      expect(sawOf(press[2]), "Save again says only one record seen, so the person's own lost save can be refused as another screen's").toEqual([
+        { pointsToWin: 15, holderGroupId: club.larch },
+        { pointsToWin: CUP_SAW, holderGroupId: "" },
+      ]);
+      expect(saidOfAnother(on), "the person's own lost save was refused as another screen's").toEqual([]);
+      expect(theSaved(on)).toBe("The cup is saved.");
+      expect(await cupHeld()).toEqual({ points: 15, holder: club.larch });
+    });
+  }
 });
