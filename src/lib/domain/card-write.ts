@@ -83,6 +83,20 @@ export function tapConflictWords(conflicts: readonly { index: number }[], firstH
   return `${conflicts.length === 1 ? `Hole ${holes} was` : `Holes ${holes} were`} given a different result somewhere else. Nothing was overwritten.`;
 }
 
+/**
+ * A PAGE TOO OLD TO SAY WHICH DRAW IT SAW (n13 / n14, 7-b and 1-m, Golf Product Lead, 23 Dec 2026). A press that sends
+ * no pair, or one the door cannot read (`cleanSeen` "bad"), on a door that must know which tie or match it was for:
+ * nothing is written and no line is kept (the door does not know which it was for), so the club is not said to be told.
+ *   press   the draw's own press on a knockout tie
+ *   report  a player's report of a knockout tie
+ *   match   a match door sent a pair it cannot read
+ */
+export function outOfDateWords(door: "press" | "report" | "match"): string {
+  if (door === "press") return "This page is out of date, so nothing was recorded. Reload it to see the draw as it is.";
+  if (door === "report") return "This page is out of date, so your result was not sent on. Reload it to see your match as it is.";
+  return "This page is out of date, so nothing was saved. Reload it to see the match as it is.";
+}
+
 /** What a refusal says, in words, naming each hole and both numbers (or "picked up"). `firstHole` is 10 on a back nine. */
 export function cardConflictWords(conflicts: readonly HoleConflict[], firstHole = 1): string {
   const part = (c: HoleConflict) =>

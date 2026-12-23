@@ -27,7 +27,6 @@ const NOT_YET: Record<string, number> = {
   "src/app/actions/tournament.ts setOnePrizePerPlayer": 1,
   "src/app/actions/tournament.ts setPrizeCounts": 1,
   "src/lib/services/draw-sides.ts drawSideMatches": 1,
-  "src/lib/services/event-limit.ts changeWithinLimit": 1,
   "src/lib/services/publish-to-players.ts publishToPlayersNow": 1,
   "src/lib/services/regroup.ts regenerateGroupsAndSchedule": 1,
   "src/lib/services/regroup.ts repairPlayerPairings": 2,
@@ -121,7 +120,11 @@ describe("a transaction that takes the Event lock", () => {
     expect([...locks]).toEqual(expect.arrayContaining(["lockEventFirst", "lockEventForPrizes", "holdEveryTournamentAt", "redrawRefusalUnderLock"]));
     const limited = Object.entries(files).flatMap(([f, text]) => eventLocks(f, text, limits, locks)).filter((t) => t.limited).map((t) => t.at);
     for (const door of [
+      // The four tee doors that ask the rounds rule again behind the lock (F-R6, 23 Dec 2026); the policy's is `changeWithinLimit`'s.
+      "src/app/actions/courses.ts setEventDefaultTee",
       "src/app/actions/courses.ts setFlightTee",
+      "src/app/actions/courses.ts setPlayerTee",
+      "src/lib/services/event-limit.ts changeWithinLimit",
       "src/app/actions/rounds.ts saveRound",
       "src/app/actions/tournament.ts saveEvent",
       "src/lib/services/corrected-card.ts writeScoringCard",

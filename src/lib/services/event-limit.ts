@@ -116,12 +116,13 @@ export async function longEventRefusal(
 
 /**
  * ONE CHANGE TO AN EVENT, with the question above asked first, under the same locks. Refused, nothing is written. Where the
- * club has no limit to ask, the write is the transaction it always was and no lock is taken.
+ * club has no limit to ask, the write is the transaction it always was and no lock is taken here; a write that takes the Event
+ * lock itself (a change of tee policy, F-R6) is given the lock's limits and a busy lock is told in words.
  */
 export async function changeWithinLimit<T>(eventId: string, change: LongEventChange, write: Write<T>): Promise<Answer<T>> {
   const allowance = await allowanceOfEvent(eventId);
   if (!allowance) {
-    return { ok: true, value: await prisma.$transaction(async (tx) => write(tx)) };
+    return refusedIfBusy(async (): Promise<Answer<T>> => ({ ok: true, value: await prisma.$transaction(async (tx) => write(tx), TURN) }), EVENT_BUSY_REFUSAL);
   }
   return refusedIfBusy(
     () =>
