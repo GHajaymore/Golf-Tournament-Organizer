@@ -191,7 +191,8 @@ The Golf Product Lead's ruling of 22 Dec 2026.
 - **The directory take** (`applySourceCard`, `domain/take-as-checked.ts`) is told what the check compared (`judged`, REQUIRED):
   the club's scoring card is compared FIRST, before the directory is asked, then the directory's. Either moved: nothing is
   written (no card, no checked mark, no keep-history, no re-score), the refusal is said where Take was pressed, and Check
-  against the directory is offered again. Yardage alone never refuses: nothing scores off it.
+  against the directory is offered again. Yardage alone never refuses: nothing scores off it. The same take pressed again, once
+  its card is the club's, is not a change: it is how a take that could not finish its matches or prizes is finished (H13-2).
 
 ## A corrected card works its matches again (H13-2, 18 Dec 2026)
 

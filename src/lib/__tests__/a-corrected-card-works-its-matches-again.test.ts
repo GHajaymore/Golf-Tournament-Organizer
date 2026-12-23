@@ -172,6 +172,27 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(prizes()).toEqual([null, "Q"]);
   });
 
+  it("taken from the directory, and the match cannot be worked just then: the same press again finishes it, and one after the directory moves is refused", async () => {
+    const says = (strokeIndex: number[]) => void (directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex, yards: [] }, tees: [] });
+    // What the check compared. The screen still holds it, because the screen says to press Take again.
+    const judged = { club: { pars: PAR71, strokeIndex: SI }, source: { pars: PAR71, strokeIndex: NEW } };
+    says(NEW);
+    broken.match = "m";
+    expect((await applySourceCard("home", "rescore", judged)).notFinished, "CONTROL: the match was worked").toHaveLength(1);
+    expect(match("m").holes, "CONTROL: the match moved").toBe(FOURTH);
+
+    broken.match = "";
+    says(SI);
+    expect(await applySourceCard("home", "rescore", judged), "a directory card nobody was shown was taken").toMatchObject({ ok: false, checkAgain: true });
+    says(NEW);
+    const again = await applySourceCard("home", "rescore", judged);
+    expect(again).toMatchObject({ ok: true });
+    expect(again.notFinished).toBeUndefined();
+    expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q"]);
+    expect(owed()).toEqual([]);
+  });
+
   it("the old card kept: the result, its signature and the prize stand", async () => {
     expect(await correct(PAR71, NEW, "keep-history")).toMatchObject({ ok: true });
     expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });

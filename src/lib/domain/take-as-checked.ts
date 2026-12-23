@@ -10,6 +10,9 @@ import { cardDifferences, type CardDifference } from "./course-directory";
  *   - the club's scoring card (pars and stroke index) is the one the check read, compared FIRST, before the directory is asked;
  *   - the directory's scoring card is the one the check showed: the same differences from the club's card, hole by hole.
  * Yardage alone moving does not refuse: nothing scores off it (`course-cards.md`). A refusal writes nothing at all.
+ *
+ * A TAKE PRESSED AGAIN IS THE SAME TAKE (23 Dec 2026). One that could not finish (H13-2: a match, a prize) says to press Take again,
+ * and by then the club's card IS the one taken. Refused as "changed after you checked it", what it still owed was never finished.
  */
 
 /** A scoring card: pars and stroke index, hole by hole. */
@@ -65,19 +68,30 @@ export function sameScoringCard(a: ScoringCard, b: ScoringCard): boolean {
   return sameHoles(a.strokeIndex, b.strokeIndex);
 }
 
+/** The club's card once this take is made: the directory's, with the club's own index where the directory has none (S2b). */
+const onceTaken = ({ club, source }: Judged): ScoringCard => ({
+  pars: source.pars,
+  strokeIndex: needsStrokeIndex(source.strokeIndex) ? club.strokeIndex : source.strokeIndex,
+});
+
 const key = (d: CardDifference) => `${d.hole} ${d.field} ${d.ours} ${d.theirs}`;
 
 /**
  * REQUIRED all three: what was judged, the club's card as the take reads it, and the directory's as it answers the take. The
- * refusal in the ruling's words, or null when both sides are still what was compared. The club's card is asked first; the
+ * refusal in the ruling's words, or null when both sides are still what was compared (or this very take is already on the
+ * club's card, and is pressed again to finish). The club's card is asked first; the
  * directory's is judged by what the check SHOWED, its differences from the club's card, because that is what the secretary saw.
  */
 export function takeRefusal(judged: Judged, clubNow: ScoringCard, directoryNow: ScoringCard | null): string | null {
-  if (!sameScoringCard(judged.club, clubNow)) return TAKE_WORDS.clubCardChanged;
+  const asJudged = sameScoringCard(judged.club, clubNow);
+  if (!asJudged && !sameScoringCard(onceTaken(judged), clubNow)) return TAKE_WORDS.clubCardChanged;
   if (directoryNow === null) return null;
-  // Both against the club card as it is now, which was just found to be the one judged.
-  const shown = cardDifferences(clubNow, judged.source).map(key);
-  const now = cardDifferences(clubNow, directoryNow).map(key);
+  // Both against the club card as it is now, just found to be the one judged; or, once taken, against the one that was. An index it did
+  // not have is the zeros of `judgedOfCheck`, so a directory index that moved since is still seen.
+  const { pars, strokeIndex } = judged.club;
+  const from = asJudged ? clubNow : { pars, strokeIndex: needsStrokeIndex(strokeIndex) ? pars.map(() => 0) : strokeIndex };
+  const shown = cardDifferences(from, judged.source).map(key);
+  const now = cardDifferences(from, directoryNow).map(key);
   return shown.length === now.length && shown.every((k, i) => k === now[i]) ? null : TAKE_WORDS.directoryCardChanged;
 }
 
