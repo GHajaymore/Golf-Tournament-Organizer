@@ -133,6 +133,61 @@ describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnF
   });
 });
 
+/** Where a copy says it was made (Principal Engineer, 23 Dec, the ruling on PR 2's questions, section 1), beside `cleanSeen`. */
+type WhereMade = {
+  madeInOf: (at: { eventId: string; stageId?: string }) => string;
+  cleanMadeIn: (raw: unknown) => string | null;
+  madeHere: (madeIn: string | null, here: { eventId: string; stageId?: string }) => boolean;
+};
+/** Asked apart from the ONE rule above: they arrive in PR 2's second commit, and row 35 must not wait for them. */
+async function whereMade(): Promise<WhereMade> {
+  const mod = (await theRule()) as unknown as Record<string, unknown>;
+  for (const name of ["madeInOf", "cleanMadeIn", "madeHere"]) expect(typeof mod[name], `drawn-as-seen.ts has no ${name} (the copy says where it was made)`).toBe("function");
+  return mod as unknown as WhereMade;
+}
+
+describe("P4: the copy says where it was made, by hand (RED on main: madeInOf, cleanMadeIn and madeHere do not exist)", () => {
+  /** 129 is an id of 64, a bar, and an id of 64: the longest a page can say. Anything else is read as absent. */
+  const LONGEST = `${"e".repeat(64)}|${"s".repeat(64)}`;
+  const CLEAN_MADE_IN: { why: string; raw: unknown; is: string | null }[] = [
+    { why: "a number", raw: 7, is: null },
+    { why: "an array", raw: ["zz-event-1"], is: null },
+    { why: "an object", raw: { eventId: "zz-event-1" }, is: null },
+    { why: "an empty string", raw: "", is: null },
+    { why: "130 characters", raw: `${LONGEST}s`, is: null },
+    { why: "129 characters is still an answer", raw: LONGEST, is: LONGEST },
+    { why: "one character", raw: "e", is: "e" },
+    { why: "nothing sent (an old page)", raw: undefined, is: null },
+    { why: "null sent", raw: null, is: null },
+  ];
+  it.each(CLEAN_MADE_IN)("cleanMadeIn: $why", async ({ raw, is }) => {
+    const { cleanMadeIn } = await whereMade();
+    expect(LONGEST, "CONTROL: 64 + 1 + 64").toHaveLength(129);
+    expect(cleanMadeIn(raw)).toBe(is);
+  });
+
+  it("madeInOf: the event's id on /me/match; the event's id, a bar and the round's id at the round code", async () => {
+    const { madeInOf } = await whereMade();
+    expect(madeInOf({ eventId: "zz-event-1" })).toBe("zz-event-1");
+    expect(madeInOf({ eventId: "zz-event-1", stageId: "zz-round-1" })).toBe("zz-event-1|zz-round-1");
+  });
+
+  const MADE_HERE: { why: string; madeIn: string | null; here: { eventId: string; stageId?: string }; is: boolean }[] = [
+    { why: "made on /me/match in this event", madeIn: "zz-event-1", here: { eventId: "zz-event-1" }, is: true },
+    { why: "made at this round's code", madeIn: "zz-event-1|zz-round-1", here: { eventId: "zz-event-1", stageId: "zz-round-1" }, is: true },
+    { why: "made in another event", madeIn: "zz-event-2", here: { eventId: "zz-event-1" }, is: false },
+    { why: "made at another round's code", madeIn: "zz-event-1|zz-round-2", here: { eventId: "zz-event-1", stageId: "zz-round-1" }, is: false },
+    { why: "made at another event's code", madeIn: "zz-event-2|zz-round-1", here: { eventId: "zz-event-1", stageId: "zz-round-1" }, is: false },
+    { why: "compared whole: made at the code, read on /me/match", madeIn: "zz-event-1|zz-round-1", here: { eventId: "zz-event-1" }, is: false },
+    { why: "compared whole: made on /me/match, read at the code", madeIn: "zz-event-1", here: { eventId: "zz-event-1", stageId: "zz-round-1" }, is: false },
+    { why: "a copy that does not say is never here", madeIn: null, here: { eventId: "zz-event-1" }, is: false },
+  ];
+  it.each(MADE_HERE)("madeHere: $why", async ({ madeIn, here, is }) => {
+    const { madeHere } = await whereMade();
+    expect(madeHere(madeIn, here)).toBe(is);
+  });
+});
+
 describe("row 56: holesListed and matchWord by hand (1A, 1-f and 1-g; RED on main: neither exists)", () => {
   /** 1-f: a run of three or more is "1 to 3"; anything else is listed, the last joined by "and". */
   const LISTED: { holes: number[]; said: string }[] = [

@@ -172,10 +172,11 @@ const OLD_ARRAY_COPY = JSON.stringify(["A", "H", "B"]);
 
 /**
  * Whose phone session keeps a copy the club did not take ("Kept copies on both doors", section 3: both keepers take ONE
- * new REQUIRED prop `kept`; `by.playerId` is the SESSION's player). Invented ids.
+ * new REQUIRED prop `kept`; `by.playerId` is the SESSION's player; `stageId` is the round, REQUIRED by section 1 of the
+ * ruling on PR 2's questions). Invented ids.
  */
-type KeptBy = { door: "me" | "code"; playerId: string; eventId: string; matchWord: string };
-const keptBy = (playerId: string, door: KeptBy["door"] = "me"): KeptBy => ({ door, playerId, eventId: "e1", matchWord: "final" });
+type KeptBy = { door: "me" | "code"; playerId: string; eventId: string; stageId: string; matchWord: string };
+const keptBy = (playerId: string, door: KeptBy["door"] = "me"): KeptBy => ({ door, playerId, eventId: "e1", stageId: "s1", matchWord: "final" });
 /** THE ONE ADAPTER: the keeper with the page's sides, whether the match was drawn again (design 4.1) and `kept` (REQUIRED props). */
 const Keeper = MatchKeeper as unknown as ComponentType<Record<string, unknown>>;
 const keeper = (shown: typeof match = match, by: KeptBy = keptBy("ann")) =>

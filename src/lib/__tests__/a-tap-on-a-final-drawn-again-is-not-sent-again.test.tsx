@@ -1,3 +1,4 @@
+import type { ComponentType } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { RETRY_EVERY_MS, type HoleSync } from "@/lib/domain/pending-card";
@@ -59,6 +60,12 @@ const match = {
   id: "m1", aId: "a", bId: "b", aName: "zz-Ann", bName: "zz-Bea", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines",
   aHandicap: 0, bHandicap: 0, holes: [n, n, n, n, n, n],
 };
+/** THE ONE ADAPTER for the keeper's REQUIRED props that main does not have (design 4.1's `sides` and `drawnAgain`, and `kept`). */
+const Keeper = MatchKeeper as unknown as ComponentType<Record<string, unknown>>;
+const drawnFor = {
+  sides: { ids: ["a", "b"], names: ["zz-Ann", "zz-Bea"] }, drawnAgain: false,
+  kept: { door: "me", playerId: "a", eventId: "e1", stageId: "s1", matchWord: "final" },
+};
 /** Long enough for four retries of a tap the queue still holds. */
 const A_MINUTE_AND_MORE = RETRY_EVERY_MS * 4 + 5_000;
 
@@ -66,7 +73,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   club = { tries: 0, signal: true };
   phone = await pressable(<i />);
-  phone.show(<MatchKeeper match={match} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={vi.fn() as never} />);
+  phone.show(<Keeper match={match} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={vi.fn()} {...drawnFor} />);
   await wait(10);
 });
 afterEach(() => {

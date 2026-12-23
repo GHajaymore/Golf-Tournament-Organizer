@@ -67,7 +67,7 @@ const LONDON = "Europe/London";
 /* ── THE ONE ADAPTER ───────────────────────────────────────────────────────────────────────────────────────────────── */
 
 type Reader = { door: "me"; eventId: string; playerId: string } | { door: "code"; eventId: string; stageId: string; playerId: string };
-type KeptBy = { door: "me" | "code"; playerId: string; eventId: string; matchWord: string };
+type KeptBy = { door: "me" | "code"; playerId: string; eventId: string; stageId: string; matchWord: string };
 /** The kept copy's key (Retry stop, section 2). */
 function notTakenKey(stageId: string, id: string): string {
   const made = (pendingCard as unknown as Record<string, unknown>).notTakenKey;
@@ -136,7 +136,7 @@ const playoff = {
   id: "m1", aId: CAL, bId: DEE, aName: "zz-Cal", bName: "zz-Dee", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "",
   aHandicap: 0, bHandicap: 0, holes: [n, n, n, n, n, n],
 };
-const by = (playerId: string, door: KeptBy["door"] = "me", matchWord = "play-off for third"): KeptBy => ({ door, playerId, eventId: E1, matchWord });
+const by = (playerId: string, door: KeptBy["door"] = "me", matchWord = "play-off for third"): KeptBy => ({ door, playerId, eventId: E1, stageId: S1, matchWord });
 const me = (playerId: string): Reader => ({ door: "me", eventId: E1, playerId });
 const code = (playerId: string, stageId = S1): Reader => ({ door: "code", eventId: E1, stageId, playerId });
 
