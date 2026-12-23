@@ -5,7 +5,7 @@ import { inClubWords } from "@/lib/domain/golf-terms";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmChampion, removeFromHonours } from "@/app/actions/roster";
-import { CHAMPION_REFUSAL, type ChampionSuggestion, type FinishingPosition, type HonoursEntry } from "@/lib/domain/honours";
+import { CHAMPION_REFUSAL, TIE_IS_THE_COMMITTEES, type ChampionSuggestion, type FinishingPosition, type HonoursEntry } from "@/lib/domain/honours";
 import { namesOf } from "@/lib/domain/first-place";
 import type { PendingChampion } from "@/lib/services/honours";
 import { ConfirmButton } from "./ConfirmButton";
@@ -280,7 +280,7 @@ export function HonoursBoard({
               ) : p.suggestion.reason === "tied" ? (
                 <>
                   <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
-                    <b style={{ overflowWrap: "anywhere" }}>{namesOf(p.suggestion.tied)}</b> finished level. The committee decides this one — a countback, a play-off, or a shared title.
+                    <b style={{ overflowWrap: "anywhere" }}>{namesOf(p.suggestion.tied)}</b>{` finished level. ${TIE_IS_THE_COMMITTEES}`}
                   </p>
                   {pickFor === p.eventId ? (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
