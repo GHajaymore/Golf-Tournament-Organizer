@@ -1,5 +1,5 @@
 "use client";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { isOtherEventError, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import {
   answeredNo,
@@ -43,6 +43,56 @@ export interface StoredFacts<F extends object> {
 }
 
 const text = (value: unknown): string => JSON.stringify(value) ?? "";
+
+/**
+ * WHAT THE PERSON SAW OF EACH FACT THEY CHANGED (D19-UNTOUCHED-BOX; the rule is `domain/seen-figure.ts`). A form tells it when a
+ * fact is changed (`typed`, with what that box showed at that moment, the first change only); a press then sends ONLY the facts
+ * typed, each with the figure seen (`saw`), and the rest as the screen shows them, so the club can say what it kept. A yes settles
+ * what was sent; a refusal names the figure now held (`changed`), and that is what the person has now seen, so the next press is
+ * judged exactly like a first one: never a force.
+ */
+export interface SeenFigures {
+  /** This fact was changed here, over what its box was showing. */
+  typed: (fact: string, showing: unknown) => void;
+  isTyped: (fact: string) => boolean;
+  /** What the person saw of `fact`: what its box showed when they began changing it, else what it shows now. */
+  saw: (fact: string, showingNow: unknown) => unknown;
+  /** A yes for these: they are the club's now, and typed no more. */
+  settle: (facts: readonly string[]) => void;
+  /** A refusal named what is held: seen now. No figure: the person has seen whatever the screen shows at the next press. */
+  tookNow: (fact: string, held?: unknown) => void;
+  /** Changed back: the box is the club's again, not typed. */
+  forget: (fact: string) => void;
+}
+
+const SHOWN_AT_PRESS = Symbol("shown at the press");
+
+export function useSeenFigures(): SeenFigures {
+  // Only events write it, never a screen being drawn, and nothing is drawn from it.
+  const seen = useRef(new Map<string, unknown>());
+  return useMemo<SeenFigures>(
+    () => ({
+      typed: (fact, showing) => {
+        if (!seen.current.has(fact)) seen.current.set(fact, showing);
+      },
+      isTyped: (fact) => seen.current.has(fact),
+      saw: (fact, showingNow) => {
+        const was = seen.current.has(fact) ? seen.current.get(fact) : showingNow;
+        return was === SHOWN_AT_PRESS ? showingNow : was;
+      },
+      settle: (facts) => {
+        for (const fact of facts) seen.current.delete(fact);
+      },
+      tookNow: (fact, held) => {
+        if (seen.current.has(fact)) seen.current.set(fact, held === undefined ? SHOWN_AT_PRESS : held);
+      },
+      forget: (fact) => {
+        seen.current.delete(fact);
+      },
+    }),
+    [],
+  );
+}
 
 export function useStoredFacts<F extends object>(stored: F): StoredFacts<F> {
   /** What each fact knows, for a press: always the newest. Written when something happens, NEVER while a screen is being drawn. */

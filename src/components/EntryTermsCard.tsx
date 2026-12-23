@@ -2,7 +2,9 @@
 import { useId, useState, useTransition } from "react";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
-import { useStoredFacts } from "./useStoredFacts";
+import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { saveEntryTerms, setEntriesOpen, setRegistrationApproval } from "@/app/actions/tournament";
 import { formatDeadline, parseDeadlineIso, type EntriesOpen } from "@/lib/registration";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
@@ -68,9 +70,35 @@ export function EntryTermsCard({
   const [edit, setEdit] = useState<Partial<typeof facts.now.terms>>({});
   // A deadline saved before the date picker existed is free text and shows empty; it is kept unless a day is picked.
   const { opens, closes, cap } = { ...facts.now.terms, ...edit };
-  const setOpens = (v: string) => setEdit((was) => ({ ...was, opens: v }));
-  const setCloses = (v: string) => setEdit((was) => ({ ...was, closes: v }));
-  const setCap = (v: number) => setEdit((was) => ({ ...was, cap: Math.max(0, v) }));
+  /**
+   * EACH TERM IS ITS OWN FACT (D19-UNTOUCHED-BOX): only a term changed here is sent, with what its box showed when the change began
+   * (`saw`); a term nobody touched is left as the club holds it, whoever set it. `lines`: the card's words beside a box, of a figure
+   * another screen changed ("Changed to 30 places on another screen.").
+   */
+  const seen = useSeenFigures();
+  const [lines, setLines] = useState<Record<string, string>>({});
+  const typing = (fact: string, showing: unknown) => {
+    seen.typed(fact, showing);
+    setLines((was) => (fact in was ? Object.fromEntries(Object.entries(was).filter(([k]) => k !== fact)) : was));
+  };
+  const setOpens = (v: string) => {
+    typing("regOpens", opens);
+    setEdit((was) => ({ ...was, opens: v }));
+  };
+  const setCloses = (v: string) => {
+    typing("regDeadline", closes);
+    setEdit((was) => ({ ...was, closes: v }));
+  };
+  const setCap = (v: number) => {
+    typing("capacity", cap);
+    setEdit((was) => ({ ...was, cap: Math.max(0, v) }));
+  };
+  /** A held term put in its box as the card draws it. */
+  const inBox = (fact: string, value: unknown): Partial<typeof facts.now.terms> =>
+    fact === "regOpens" ? { opens: parseDeadlineIso(String(value ?? "")) } : fact === "regDeadline" ? { closes: String(value ?? "") } : { cap: Math.max(0, Number(value) || 0) };
+  /** Only the terms changed here; the regex guard in `registration.test.ts` reads this call. */
+  const termsPress = (opens: string | undefined, closes: string | undefined, cap: number | undefined, saw: Record<string, unknown>) =>
+    saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap, saw });
   const [error, setError] = useState("");
   const [saidSaved, setSaidSaved] = useState(false);
   const dirty = facts.owes("terms", { opens, closes, cap });
@@ -108,13 +136,34 @@ export function EntryTermsCard({
     startTransition(async () => {
       setError("");
       setSaidSaved(false);
+      setLines({});
+      const sent = ["regOpens", "regDeadline", "capacity"].filter((f) => seen.isTyped(f));
+      const saw = { regOpens: seen.saw("regOpens", opens), regDeadline: seen.saw("regDeadline", closes), capacity: seen.saw("capacity", cap) };
+      const mine = (fact: string) => sent.includes(fact);
       try {
-        const res = caughtUp(await facts.send({ terms: { opens, closes, cap } }, () => saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap })));
+        const res = caughtUp(
+          await facts.send({ terms: { opens, closes, cap } }, () =>
+            termsPress(mine("regOpens") ? opens : undefined, mine("regDeadline") ? closes : undefined, mine("capacity") ? cap : undefined, saw),
+          ),
+        );
+        const changed = res.changed ?? {};
         if (!res.ok) {
-          setError(res.error ?? "That didn’t save. Try again.");
+          if (!res.changed && !saysChangedElsewhere(res.error)) {
+            setError(res.error ?? "That didn’t save. Try again.");
+            return;
+          }
+          // Typed over a figure another screen changed: that box goes back to the figure held, with the card's line beside it, and
+          // the person's other changes stay as they typed them. Typing it again is typing over what they can now see.
+          for (const fact of Object.keys(changed)) seen.forget(fact);
+          setEdit((was) => Object.keys(changed).reduce((e, f) => ({ ...e, ...inBox(f, changed[f]) }), was));
+          const refused = Object.keys(changed)[0] ?? sent[0] ?? "capacity";
+          setLines({ [refused]: res.error ?? "" });
           return;
         }
-        setEdit({});
+        seen.settle(sent);
+        // A term this press did not send, changed elsewhere, is shown as the club holds it, and said beside its box.
+        setEdit(Object.keys(changed).reduce((e, f) => ({ ...e, ...inBox(f, changed[f]) }), {}));
+        setLines(res.lines ?? {});
         setSaidSaved(true);
       } catch (e) {
         setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
@@ -190,6 +239,7 @@ export function EntryTermsCard({
           <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
             {opens ? formatDeadline(opens, locale) : "Leave empty to open as soon as you open entries"}
           </p>
+          <SeenLine words={lines.regOpens ?? null} />
         </div>
         <div className="field">
           <label htmlFor={`${fid}-closes`}>Entries close</label>
@@ -208,6 +258,7 @@ export function EntryTermsCard({
               ? `${formatDeadline(closes, locale)} — open until midnight at the club. Groups lock after it.`
               : "Leave empty to take entries until you close them"}
           </p>
+          <SeenLine words={lines.regDeadline ?? null} />
         </div>
         <div className="field">
           <span className="field-caption" id={`${fid}-places`}>Places</span>
@@ -236,6 +287,7 @@ export function EntryTermsCard({
               />
             )}
           </div>
+          <SeenLine words={lines.capacity ?? null} />
           {planLimit !== null && (
             <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
               Your plan holds up to {planLimit} players, so an open field or anything larger takes {planLimit} while you

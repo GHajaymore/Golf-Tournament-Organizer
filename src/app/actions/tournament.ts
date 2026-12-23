@@ -4,7 +4,7 @@ import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@
 import { COURSE_REF, roundCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
 import { eventCurrencyRefusal } from "@/lib/services/money-recorded";
-import { parseDeadlineIso } from "@/lib/deadline";
+import { formatDeadline, parseDeadlineIso } from "@/lib/deadline";
 import {
   CLONED_EVENT_FIELDS,
   CLONED_STAGE_FIELDS,
@@ -274,8 +274,19 @@ import { playsInMatch } from "@/lib/services/match-access";
 import { ensureRoundCodes, codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/locale";
 import { isCurrencyCode, minorUnitDigits, money as moneyWords } from "@/lib/domain/money-format";
-import { lookAgain, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
-import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
+import {
+  changedElsewhere,
+  changedLookAgain,
+  choseOverUnseen,
+  clearedOverUnseen,
+  keptSentence,
+  lookAgain,
+  sameFigure,
+  savedKeeping,
+  typedOverUnseen,
+  type SeenFact,
+} from "@/lib/domain/seen-figure";
+import { onlyWritten, pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
 import { forgetTableCutsFrom } from "@/lib/services/cut-record";
@@ -1707,8 +1718,90 @@ export async function setInviteMessage(message: string) {
 
 /* ── Event setup ──────────────────────────────────────────────────────── */
 
+/** What a details press is judged against: the event as read in the same door. */
+const EVENT_HELD = {
+  organizationId: true, name: true, status: true, shape: true, format: true, course: true, courseId: true, courseMode: true,
+  customPars: true, customStrokeIndex: true, startOn: true, endOn: true, dates: true, playerCountMode: true, city: true, address: true,
+  playKind: true, datesTentative: true,
+} as const satisfies Prisma.EventSelect;
+type EventHeld = Prisma.EventGetPayload<{ select: typeof EVENT_HELD }>;
+/** A card's list as the club keeps it (JSON text), or as a screen saw it (a list); none is null. */
+const cardList = (v: unknown): number[] | null => {
+  let list: unknown = v;
+  if (typeof v === "string") {
+    try {
+      list = v.trim() ? JSON.parse(v) : null;
+    } catch {
+      list = null;
+    }
+  }
+  return Array.isArray(list) && list.length > 0 ? list.map(Number) : null;
+};
+const cardOf = (v: unknown) => {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as { pars?: unknown; strokeIndex?: unknown }) : {};
+  return { pars: cardList(o.pars), strokeIndex: cardList(o.strokeIndex) };
+};
+const text = (_p: string, v: unknown) => String(v ?? "").trim();
+/**
+ * The facts of Event details (D19-UNTOUCHED-BOX). The course is one fact with the event's own card (rule 5: a card belongs to its
+ * course), and so are the first and last day; with the format and how the field is counted, they decide the event (rule 2). The
+ * name, city, address, what it is called and whether the dates are settled are plain (rule 3).
+ */
+const EVENT_FACTS: readonly SeenFact[] = [
+  { name: "course", parts: ["course", "courseId", "courseMode", "card"], decides: true, clean: (p, v) => (p === "card" ? cardOf(v) : p === "courseMode" ? (v === "open" ? "open" : "fixed") : text(p, v)) },
+  { name: "days", parts: ["startOn", "endOn"], decides: true, clean: text },
+  { name: "format", parts: ["format"], decides: true, clean: text },
+  { name: "playerCountMode", parts: ["playerCountMode"], decides: true, clean: text },
+  { name: "name", parts: ["name"], decides: false, clean: text },
+  { name: "city", parts: ["city"], decides: false, clean: text },
+  { name: "address", parts: ["address"], decides: false, clean: text },
+  { name: "playKind", parts: ["playKind"], decides: false, clean: text },
+  { name: "datesTentative", parts: ["datesTentative"], decides: false, clean: (_p, v) => v === true },
+];
+type EventFactsHeld = ReturnType<typeof eventFacts>;
+const eventFacts = (e: EventHeld) => ({
+  course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex },
+  startOn: e.startOn, endOn: e.endOn, format: e.format, playerCountMode: e.playerCountMode,
+  name: e.name, city: e.city, address: e.address, playKind: e.playKind, datesTentative: e.datesTentative,
+});
+/** Each decision as the club says it. */
+const courseWords = (e: EventHeld) => (e.courseMode === "open" ? "the players' own choice of course" : e.course || "no course");
+const eventWords = (fact: string, e: EventHeld): { subject: string; now: string; plural?: boolean } => {
+  if (fact === "days") return { subject: "The days", now: e.dates || "no fixed days", plural: true };
+  if (fact === "format") return { subject: "The format", now: e.format === "stroke" ? "stroke play" : "match play" };
+  if (fact === "playerCountMode") return { subject: "How the field is counted", now: e.playerCountMode === "manual" ? "by hand" : "from the entries" };
+  return { subject: "The course", now: courseWords(e) };
+};
+/** A whole press refused for one decision (Q2). The course seen but not its own card: the card is named (N4b). */
+function eventRefusal(fact: string, e: EventHeld, saw: Record<string, unknown> | undefined): string {
+  const course = EVENT_FACTS[0];
+  const sawCourse = !!saw && ["course", "courseId", "courseMode"].every((p) => !(p in saw) || sameFigure(course, p, saw[p], eventFacts(e)[p as "course"]));
+  if (fact === "course" && sawCourse) return changedLookAgain(`The card for ${courseWords(e)}`);
+  const w = eventWords(fact, e);
+  return lookAgain(w.subject, w.now, w.plural);
+}
+/** "Saved." and what was kept that the press did not send (Q1), or nothing. */
+const eventKeptWords = (kept: readonly string[], e: EventHeld): string =>
+  savedKeeping(kept.filter((f) => EVENT_FACTS.some((x) => x.name === f && x.decides)).map((f) => {
+    const w = eventWords(f, e);
+    return keptSentence(w.subject, w.now, w.plural);
+  })) ?? "";
+/** The decisions a write changes, as they were read: the WHERE that refuses one landed in between. */
+const eventGuard = (e: EventHeld, writes: ReadonlySet<string>): Prisma.EventWhereInput => ({
+  ...(["course", "courseId", "courseMode"].some((p) => writes.has(p))
+    ? { course: e.course, courseId: e.courseId, courseMode: e.courseMode, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex }
+    : {}),
+  ...(writes.has("startOn") || writes.has("endOn") ? { startOn: e.startOn, endOn: e.endOn } : {}),
+  ...(writes.has("format") ? { format: e.format } : {}),
+  ...(writes.has("playerCountMode") ? { playerCountMode: e.playerCountMode } : {}),
+});
+/** The days alone, for Save dates. */
+const DAY_FACTS = EVENT_FACTS.filter((f) => f.name === "days");
+/** A decision written over in between this door's read and its write: the transaction rolls back, and the press is judged again. */
+const SEEN_MOVED = "SEEN_MOVED";
+
 export async function saveEvent(data: {
-  name: string;
+  name?: string;
   /**
    * What this one is called — outing, charity day, league. Copy only, and
    * optional so an older caller leaves the club's answer alone.
@@ -1730,15 +1823,20 @@ export async function saveEvent(data: {
    * alone rather than quietly settling it.
    */
   datesTentative?: boolean;
-  format: string;
-  course: string;
-  courseId: string;
-  city: string;
-  address: string;
+  format?: string;
+  course?: string;
+  courseId?: string;
+  city?: string;
+  address?: string;
   // The entry terms (opens, closes, how many) are saved on Entries: `saveEntryTerms`.
-  playerCountMode: string;
-  courseMode: string;
-}): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string }> {
+  playerCountMode?: string;
+  courseMode?: string;
+  /**
+   * What the person saw of each decision when they began changing it, by fact (`courseId`, `card` for the event's own card as
+   * `{ pars, strokeIndex }`, `startOn`/`endOn`, `format`, `playerCountMode`): `domain/seen-figure.ts`.
+   */
+  saw?: Record<string, unknown>;
+}): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
   const gate = await adminEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -1746,17 +1844,51 @@ export async function saveEvent(data: {
   if (locked) return locked;
 
   /**
+   * ONLY WHAT WAS SENT IS WRITTEN, AND A DECISION TYPED OVER ONE NEVER SEEN IS REFUSED, WHOLE (D19-UNTOUCHED-BOX; the Golf Product
+   * Lead's ruling of 22 Dec 2026, `domain/seen-figure.ts`). Every fact is optional: a screen sends what its person changed, and a
+   * press that sends the name alone changes nothing else. The course (with the event's own card), the days, the format and the
+   * field's count decide the event: one sent with a `saw` the club no longer holds refuses the WHOLE press, nothing of it written,
+   * in words naming what is held. A fact sent as held writes nothing. What was not sent and was changed elsewhere since the person
+   * saw it is kept, and said ("Saved. The course was changed to … on another screen and is kept.").
+   */
+  const held = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+  if (!held) return { ok: false, error: "That tournament isn't there any more." };
+  const judged = pressAsSeen(EVENT_FACTS, eventFacts(held), data);
+  if (!judged.ok) {
+    await refresh();
+    return { ok: false, error: eventRefusal(judged.fact, held, sawOf(data)), changed: judged.changed };
+  }
+  const writes = new Set(judged.write);
+  const whole = judged.whole as EventFactsHeld;
+
+  /**
    * A TOURNAMENT HAS A NAME (the text-box crawl, 2026-10-21). This stored
    * whatever arrived: a blank, which every list then drew as nothing, and
    * 2,000 characters, which every header then drew. Refused in words; the
-   * screen says it beside its Save.
+   * screen says it beside its Save. Judged when it is sent.
    */
-  const name = String(data.name ?? "").trim();
-  const badName = nameRefusal(name, TITLE_MAX, "Name the tournament before saving.");
-  if (badName) return { ok: false, error: badName };
-  const days = data.startOn === undefined ? null : await eventDaysToSave(eventId, { startOn: data.startOn, endOn: data.endOn });
+  const name = String(whole.name ?? "").trim();
+  if (writes.has("name")) {
+    const badName = nameRefusal(name, TITLE_MAX, "Name the tournament before saving.");
+    if (badName) return { ok: false, error: badName };
+  }
+  // A first day sent alone is a one-day event, as it always was; a last day sent alone is read with the first day held.
+  const lastDay = data.endOn === undefined && data.startOn !== undefined ? undefined : whole.endOn;
+  const days = writes.has("startOn") || writes.has("endOn") ? await eventDaysToSave(eventId, { startOn: whole.startOn, endOn: lastDay }) : null;
   if (days && !days.ok) return days;
 
+  /**
+   * A RENAME IS CHECKED like a new name (Ajay, 2026-11-01): while this one is in play, no other
+   * tournament of the club still in play may already use the name. A completed one holds no
+   * name and may be renamed to anything (`holdsItsName`).
+   */
+  const nameDoor = writes.has("name") && holdsItsName(held)
+    ? { organizationId: held.organizationId, name, selfId: eventId, door: "rename" as const }
+    : null;
+  if (nameDoor) {
+    const taken = await tournamentNameRefusal(nameDoor);
+    if (taken) return { ok: false, error: taken };
+  }
   /**
    * The course id is proven to be this club's before it is stored.
    *
@@ -1766,36 +1898,23 @@ export async function saveEvent(data: {
    * stroke index. An id that does not survive this becomes empty rather than
    * refusing the save: the venue is one field of many on this form, and the
    * name beside it still names the course.
+   *
+   * THE PLAYERS ARRANGE THEIR OWN: the event holds no course, whatever the screen sent. The old screen read the one venue left on
+   * it as its course and sent that back with any other change, and then no match asked where it was played (`needsVenue`).
    */
-  const event = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { organizationId: true, course: true, courseId: true, status: true, shape: true },
-  });
-  /**
-   * A RENAME IS CHECKED like a new name (Ajay, 2026-11-01): while this one is in play, no other
-   * tournament of the club still in play may already use the name. A completed one holds no
-   * name and may be renamed to anything (`holdsItsName`).
-   */
-  const nameDoor = event && holdsItsName(event)
-    ? { organizationId: event.organizationId, name, selfId: eventId, door: "rename" as const }
-    : null;
-  if (nameDoor) {
-    const taken = await tournamentNameRefusal(nameDoor);
-    if (taken) return { ok: false, error: taken };
-  }
-  // THE PLAYERS ARRANGE THEIR OWN: the event holds no course, whatever the screen sent. The old screen read the one venue left on
-  // it as its course and sent that back with any other change, and then no match asked where it was played (`needsVenue`).
-  const open = data.courseMode === "open";
-  const course = open ? "" : data.course;
-  const owned = !open && data.courseId?.trim()
+  const venueSent = writes.has("course") || writes.has("courseId") || writes.has("courseMode");
+  const open = whole.courseMode === "open";
+  const course = open ? "" : String(whole.course ?? "");
+  const sentId = String(whole.courseId ?? "").trim();
+  const owned = venueSent && !open && sentId
     ? await prisma.course.findFirst({
         // Narrowed where the id arrives, not through a variable: the club
         // boundary has to be visible in the same clause as the id.
-        where: { id: data.courseId.trim(), organizationId: event?.organizationId ?? "" },
+        where: { id: sentId, organizationId: held.organizationId },
         select: { id: true },
       })
     : null;
-  const courseId = owned?.id ?? null;
+  const courseId = venueSent ? owned?.id ?? null : held.courseId;
 
   /**
    * Changing the venue drops the card that belonged to the old one.
@@ -1810,48 +1929,59 @@ export async function saveEvent(data: {
    * Only on a CHANGE, so re-saving the form for any other reason leaves a
    * hand-entered card alone.
    */
-  const movedVenue =
-    !!event && (event.course !== course || (event.courseId ?? null) !== courseId);
+  const movedVenue = venueSent && (held.course !== course || (held.courseId ?? null) !== courseId);
   const clearedCard = movedVenue
     ? { customPars: "", customYards: "", customStrokeIndex: "" }
     : {};
-  const write = (db: Prisma.TransactionClient) =>
-      db.event.update({
-    where: { id: eventId },
-    data: {
-      name,
-      ...(days ? days.kept : {}),
-      // Only a word this app offers, because a `"use server"` export is a
-      // public endpoint and this one prints into a member's sentence.
-      ...(data.playKind && isPlayKind(data.playKind) ? { playKind: data.playKind } : {}),
-      ...(data.datesTentative === undefined ? {} : { datesTentative: data.datesTentative }),
-      format: data.format === "stroke" ? "stroke" : "match",
-      course,
-      // The id and the name together, from the one choice the organizer
-      // made. Null where they typed a name by hand or the id was not this
-      // club's — the name still names the course either way.
-      courseId,
-      ...clearedCard,
-      city: data.city,
-      address: data.address,
-      // Only ever the two known values — an unrecognised mode would decide
-      // whether every match asks where it was played.
-      courseMode: open ? "open" : "fixed",
-      // The entry terms (opens, closes, how many) are not this form's:
-      // `saveEntryTerms` writes them from Entries.
-      playerCountMode: data.playerCountMode === "manual" ? "manual" : "registration",
-      // `sideStyle` is no longer written. Tournament details stopped asking
-      // "how do people play?" — see the note where that field stood — and the
-      // two things it decided are now read from the rounds themselves. The
-      // column stays as it is; nothing reads it.
-    },
-      });
+  const data2: Prisma.EventUpdateManyMutationInput = {
+    ...(writes.has("name") ? { name } : {}),
+    ...(days ? days.kept : {}),
+    // Only a word this app offers, because a `"use server"` export is a
+    // public endpoint and this one prints into a member's sentence.
+    ...(writes.has("playKind") && whole.playKind && isPlayKind(whole.playKind) ? { playKind: whole.playKind } : {}),
+    ...(writes.has("datesTentative") ? { datesTentative: whole.datesTentative === true } : {}),
+    ...(writes.has("format") ? { format: whole.format === "stroke" ? "stroke" : "match" } : {}),
+    // The id and the name together, from the one choice the organizer
+    // made. Null where they typed a name by hand or the id was not this
+    // club's — the name still names the course either way.
+    // Only ever the two known values — an unrecognised mode would decide
+    // whether every match asks where it was played.
+    ...(venueSent ? { course, courseId, courseMode: open ? "open" : "fixed", ...clearedCard } : {}),
+    ...(writes.has("city") ? { city: String(whole.city ?? "") } : {}),
+    ...(writes.has("address") ? { address: String(whole.address ?? "") } : {}),
+    // The entry terms (opens, closes, how many) are not this form's:
+    // `saveEntryTerms` writes them from Entries.
+    ...(writes.has("playerCountMode") ? { playerCountMode: whole.playerCountMode === "manual" ? "manual" : "registration" } : {}),
+    // `sideStyle` is no longer written. Tournament details stopped asking
+    // "how do people play?" — see the note where that field stood — and the
+    // two things it decided are now read from the rounds themselves. The
+    // column stays as it is; nothing reads it.
+  };
+  // Written only over what was read above: a decision landed in between is judged again from a fresh read (`SEEN_MOVED`).
+  const guard = eventGuard(held, writes);
+  const write = async (db: Prisma.TransactionClient) => {
+    const wrote = await db.event.updateMany({ where: { id: eventId, ...guard }, data: data2 });
+    if (wrote.count === 0) throw new Error(SEEN_MOVED);
+    return wrote;
+  };
   // The database's backstop for two renames in the same instant, turned into the same words. The event's rounds move in the same
   // transaction as its days (`keep`).
-  const saved = await withNameBackstop(
-    () => (days ? days.keep(write) : write(prisma)),
-    nameDoor ?? { organizationId: event?.organizationId ?? "", name, selfId: eventId, door: "rename" },
-  );
+  let saved: { ok: true } | { ok: false; error: string };
+  try {
+    saved = Object.keys(data2).length === 0
+      ? { ok: true }
+      : await withNameBackstop(
+          () => (days ? days.keep(write) : write(prisma)),
+          nameDoor ?? { organizationId: held.organizationId, name, selfId: eventId, door: "rename" },
+        );
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
+    const now = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+    const again = now ? pressAsSeen(EVENT_FACTS, eventFacts(now), data) : null;
+    await refresh();
+    if (now && again && !again.ok) return { ok: false, error: eventRefusal(again.fact, now, sawOf(data)), changed: again.changed };
+    return { ok: false, error: "The tournament's details were changed on another screen. Look again before saving." };
+  }
   if (!saved.ok) return { ok: false, error: saved.error };
 
   /**
@@ -1912,9 +2042,10 @@ export async function saveEvent(data: {
     });
   }
 
-  const said = days ? await days.tellRounds() : "";
+  // What was kept that this person never sent is said first, then what the days moved.
+  const said = [eventKeptWords(judged.kept, held), days ? await days.tellRounds() : ""].filter(Boolean).join(" ");
   await refresh();
-  return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true };
+  return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true, ...(said ? { said } : {}) };
 }
 
 /** What making the flights again did to the prize lines, from its answer. */
@@ -2518,10 +2649,21 @@ export async function setTournamentDates(
   startOn: string,
   endOn: string,
   tentative: boolean,
-): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string }> {
+  /** `saw`: the days the boxes showed when the change began (`{ startOn, endOn }`; D19-UNTOUCHED-BOX). */
+  seen?: { saw?: Record<string, unknown> },
+): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string; changed?: Record<string, unknown> }> {
   const gate = await adminEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
+  // The days decide the event (rule 2): typed over days another screen changed since they were seen, refused naming the days
+  // held. The same days again are not refused (rule 4). Written only over the days read here.
+  const held = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+  const press = { startOn, endOn, saw: seen && typeof seen === "object" ? seen.saw : undefined };
+  const judged = held ? pressAsSeen(DAY_FACTS, eventFacts(held), press) : null;
+  if (held && judged && !judged.ok) {
+    await refresh();
+    return { ok: false, error: eventRefusal("days", held, undefined), changed: judged.changed };
+  }
   /**
    * CALENDAR DATES ARE THE TRUTH, and the sentence is written from them here
    * (`eventDaysToSave`, 12 Dec 2026), as "Save event" does. A last day before
@@ -2531,7 +2673,23 @@ export async function setTournamentDates(
    */
   const days = await eventDaysToSave(eventId, { startOn, endOn });
   if (!days.ok) return days;
-  await days.keep((db) => db.event.update({ where: { id: eventId }, data: { ...days.kept, datesTentative: tentative === true } }));
+  try {
+    await days.keep(async (db) => {
+      const wrote = await db.event.updateMany({
+        where: { id: eventId, ...(held ? { startOn: held.startOn, endOn: held.endOn } : {}) },
+        data: { ...days.kept, datesTentative: tentative === true },
+      });
+      if (wrote.count === 0) throw new Error(SEEN_MOVED);
+      return wrote;
+    });
+  } catch (e) {
+    if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
+    const now = await prisma.event.findUnique({ where: { id: eventId }, select: EVENT_HELD });
+    await refresh();
+    const again = now ? pressAsSeen(DAY_FACTS, eventFacts(now), press) : null;
+    if (now && again && !again.ok) return { ok: false, error: eventRefusal("days", now, undefined), changed: again.changed };
+    return { ok: false, error: "The tournament's days were changed on another screen. Look again before saving." };
+  }
   const said = await days.tellRounds();
   await refresh();
   return { ok: true, kept: days.kept, ...(said ? { said } : {}) };
@@ -7856,6 +8014,42 @@ export async function setEntriesOpen(open: boolean): Promise<{ ok: boolean; erro
   return { ok: true };
 }
 
+/** Entry terms' answer: a refusal or a yes that kept a term names what is held now, and the line for each box (D19-UNTOUCHED-BOX). */
+export type EntryTermsAnswer = {
+  ok: boolean;
+  error?: string;
+  changed?: Record<string, unknown>;
+  lines?: Record<string, string>;
+};
+const TERMS_FACTS: readonly SeenFact[] = [
+  { name: "regOpens", parts: ["regOpens"], decides: true, clean: (_p, v) => parseDeadlineIso(String(v ?? "")) },
+  { name: "regDeadline", parts: ["regDeadline"], decides: true, clean: (_p, v) => String(v ?? "").trim().slice(0, 80) },
+  {
+    name: "capacity",
+    parts: ["capacity"],
+    decides: true,
+    clean: (_p, v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? (n <= 0 ? 0 : Math.max(1, Math.round(n))) : String(v);
+    },
+  },
+];
+const termsHeld = (e: { regOpens: string; regDeadline: string; capacity: number }) => ({ regOpens: e.regOpens, regDeadline: e.regDeadline, capacity: e.capacity });
+/** A term as the card says it: "30 places", "Open", a day in the club's words, "no closing day". */
+function termWords(fact: string, value: unknown, locale: string): string {
+  if (fact === "capacity") return Number(value) > 0 ? `${Math.round(Number(value))} places` : "Open";
+  const day = String(value ?? "").trim();
+  if (day) return formatDeadline(day, locale);
+  return fact === "regOpens" ? "no opening day" : "no closing day";
+}
+/** The card's sentence beside the box refused (the ruling, "Entry terms: the words", 23 Dec). */
+function termsRefusal(fact: string, held: { regOpens: string; regDeadline: string; capacity: number }, data: Record<string, unknown>, locale: string): string {
+  const now = termWords(fact, termsHeld(held)[fact as "capacity"], locale);
+  const sent = data[fact];
+  if (fact === "capacity") return Number(sent) > 0 ? typedOverUnseen(now, String(Math.round(Number(sent)))) : choseOverUnseen(now, "Open");
+  return String(sent ?? "").trim() ? typedOverUnseen(now, formatDeadline(String(sent), locale)) : clearedOverUnseen(now);
+}
+
 /**
  * THE ENTRY TERMS, TOGETHER: when entries open, when they close, how many.
  *
@@ -7871,37 +8065,77 @@ export async function setEntriesOpen(open: boolean): Promise<{ ok: boolean; erro
  * closes before it opens is refused in words.
  */
 export async function saveEntryTerms(data: {
-  regOpens: string;
-  regDeadline: string;
-  capacity: number;
-}): Promise<{ ok: boolean; error?: string }> {
+  regOpens?: string;
+  regDeadline?: string;
+  capacity?: number;
+  /** What the card showed of each term when the person began changing it (`regOpens`, `regDeadline`, `capacity`): D19-UNTOUCHED-BOX. */
+  saw?: Record<string, unknown>;
+}): Promise<EntryTermsAnswer> {
   const eventId = await requireAdminEvent();
   const locked = await refuseIfLocked(eventId, "field", "change the entry terms");
   if (locked) return locked;
-  const opens = parseDeadlineIso(String(data.regOpens ?? ""));
-  const closes = parseDeadlineIso(String(data.regDeadline ?? ""));
-  if (opens && closes && closes < opens) {
-    return { ok: false, error: "Entries cannot close before they open. Move the closing day to the opening day or later." };
+  /**
+   * THREE FACTS, EACH ITS OWN (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026 and its "Unruled fields" of 23 Dec):
+   * the places decide confirmed or waiting list, the opening and closing days decide who may enter, so each is rule 2. A term not
+   * sent is not written; one typed over a figure another screen changed since it was seen refuses the whole press, in the card's
+   * words for that box ("Changed to 30 places on another screen. You typed 36: type it again to replace it."); one sent as held is
+   * Saved. The window is judged whole, the terms not sent as the club holds them.
+   */
+  const read = () =>
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { regOpens: true, regDeadline: true, capacity: true, localeOverride: true, organization: { select: { locale: true } } },
+    });
+  const held = await read();
+  if (!held) return { ok: false, error: "That tournament isn't there any more." };
+  const locale = resolveLocale(held.organization, held);
+  const judged = pressAsSeen(TERMS_FACTS, termsHeld(held), data);
+  if (!judged.ok) return { ok: false, error: termsRefusal(judged.fact, held, data, locale), changed: judged.changed };
+  const writes = new Set(judged.write);
+  const whole = judged.whole;
+  const opens = parseDeadlineIso(String(whole.regOpens ?? ""));
+  const closes = parseDeadlineIso(String(whole.regDeadline ?? ""));
+  if (opens && closes && closes < opens && (writes.has("regOpens") || writes.has("regDeadline"))) {
+    // The opening day this press did not send is named: it may be one another organizer set since the card was drawn.
+    return writes.has("regOpens")
+      ? { ok: false, error: "Entries cannot close before they open. Move the closing day to the opening day or later." }
+      : { ok: false, error: `Entries cannot close before they open, on ${formatDeadline(opens, locale)}. Move the closing day to that day or later.` };
   }
-  const asked = Number(data.capacity);
-  if (!Number.isFinite(asked)) return { ok: false, error: "Enter the number of places as a whole number, or choose Open." };
-  await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      regOpens: opens,
-      // Stored as sent, as `saveEvent` always did: a deadline saved before the
-      // date picker existed is free text, and `parseDeadlineIso` reads it as none.
-      regDeadline: String(data.regDeadline ?? "").slice(0, 80),
-      // 0 is the deliberate "open / unlimited field" sentinel; stored as set and
-      // held to the plan's cap where it is READ (`fieldLimitFor`).
-      capacity: asked <= 0 ? 0 : Math.max(1, Math.round(asked)),
-    },
-  });
+  const asked = Number(whole.capacity);
+  if (writes.has("capacity") && !Number.isFinite(asked)) return { ok: false, error: "Enter the number of places as a whole number, or choose Open." };
+  const write: Prisma.EventUpdateManyMutationInput = {
+    ...(writes.has("regOpens") ? { regOpens: opens } : {}),
+    // Stored as sent, as `saveEvent` always did: a deadline saved before the
+    // date picker existed is free text, and `parseDeadlineIso` reads it as none.
+    ...(writes.has("regDeadline") ? { regDeadline: String(whole.regDeadline ?? "").slice(0, 80) } : {}),
+    // 0 is the deliberate "open / unlimited field" sentinel; stored as set and
+    // held to the plan's cap where it is READ (`fieldLimitFor`).
+    ...(writes.has("capacity") ? { capacity: asked <= 0 ? 0 : Math.max(1, Math.round(asked)) } : {}),
+  };
+  if (Object.keys(write).length > 0) {
+    // Only over the terms read above: one changed in between is judged again from a fresh read.
+    const wrote = await prisma.event.updateMany({ where: { id: eventId, ...judged.guard }, data: write });
+    if (wrote.count === 0) {
+      const now = await read();
+      const again = now ? pressAsSeen(TERMS_FACTS, termsHeld(now), data) : null;
+      await refresh();
+      if (now && again && !again.ok) return { ok: false, error: termsRefusal(again.fact, now, data, locale), changed: again.changed };
+      return { ok: false, error: "The entry terms were changed on another screen. Look again before saving." };
+    }
+  }
   // A bigger field takes the people already queuing for it (see `saveEvent`'s
   // history): never demotes, promotes nobody when there is no room.
   await drainWaitlist(eventId);
   await refresh();
-  return { ok: true };
+  // A term this press did not send, changed since the card was drawn, is kept, and said beside its box (Q1).
+  if (judged.kept.length === 0) return { ok: true };
+  const now = termsHeld(held);
+  const kept = judged.kept as (keyof typeof now)[];
+  return {
+    ok: true,
+    changed: Object.fromEntries(kept.map((f) => [f, now[f]])),
+    lines: Object.fromEntries(kept.map((f) => [f, changedElsewhere(termWords(f, now[f], locale))])),
+  };
 }
 
 /** auto — fill to capacity, overflow to the waitlist. approve — every entry

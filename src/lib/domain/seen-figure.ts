@@ -100,10 +100,16 @@ export const lookAgain = (subject: string, now: string, plural = false): string 
 /** The kept sentence alone, for a form that already says "Saved." for something else. */
 export const keptSentence = (subject: string, now: string, plural = false): string =>
   `${subject} ${plural ? "were" : "was"} changed to ${now} on another screen and ${plural ? "are" : "is"} kept.`;
+/** A whole form refused for a fact whose new figure is not one line (an event's own card): "The card for Thornwick was changed on another screen. Look again before saving." */
+export const changedLookAgain = (subject: string, plural = false): string =>
+  `${subject} ${plural ? "were" : "was"} changed on another screen. Look again before saving.`;
 /** A whole form saved, keeping a fact it did not send (Q1): "Saved. The course was changed to Fellside on another screen and is kept." */
 export const savedAndKept = (subject: string, now: string, plural = false): string =>
   `Saved. ${keptSentence(subject, now, plural)}`;
 /** An entry's or a member's index, in the words `setPlayerIndex` has always used (kept word for word). */
 export const indexChangedMeanwhile = (name: string, now: string): string => `${name}'s index was changed to ${now} meanwhile. Look again before saving.`;
+/** Words that say a figure was changed on another screen (a refusal by rule 2), whichever door said them. */
+export const saysChangedElsewhere = (words: string | undefined | null): boolean =>
+  !!words && / on another screen\. (Look again before saving\.|You (typed|cleared|chose) )/.test(words);
 /** "Saved." with each kept sentence after it, or null when nothing was kept. */
 export const savedKeeping = (sentences: readonly string[]): string | null => (sentences.length ? `Saved. ${sentences.join(" ")}` : null);

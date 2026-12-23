@@ -1,5 +1,5 @@
 "use client";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   saveTournamentSettings,
   saveOrganizationDefaults,
@@ -23,6 +23,9 @@ import {
 } from "@/lib/tournament-settings";
 import { Icon } from "./Icon";
 import { StickySave } from "./StickySave";
+import { SeenLine } from "./SeenLine";
+import { useSeenFigures } from "./useStoredFacts";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 import { Choice, Group } from "./SettingsChoice";
 import { EntriesHowIn, EntriesWeeklySignUp } from "./players/EntriesHowIn";
@@ -112,7 +115,18 @@ export function PlaySettings({
   shareHere,
   teesHere,
 }: Props) {
-  const [form, setForm] = useState<TournamentSettings>(settings);
+  /**
+   * ONLY WHAT WAS CHOSEN HERE TRAVELS (D19-UNTOUCHED-BOX, rule 1): the card is drawn as the club holds it, with what this person
+   * chose over it, and Save settings sends those choices alone, so a setting another organizer saved meanwhile is never put back.
+   * `yes`: what the club said yes to, shown until the screen catches up with it.
+   */
+  const [chosen, setChosen] = useState<Partial<TournamentSettings>>({});
+  const [yes, setYes] = useState<Partial<TournamentSettings>>({});
+  useEffect(() => setYes((was) => (Object.keys(was).length ? {} : was)), [settings]);
+  const form: TournamentSettings = { ...settings, ...yes, ...chosen };
+  const seen = useSeenFigures();
+  /** A refusal for a choice made over one another screen changed: information, beside the Save (rule 6). */
+  const [seenWords, setSeenWords] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [teeId, setTeeId] = useState<string | null>(defaultTeeId);
@@ -124,23 +138,37 @@ export function PlaySettings({
   // half of it kept.
   // Only while this card draws the tees: Event's own Save keeps them when it does, and a stale copy here would write them back.
   const teeDirty = isTournament && teesHere && teeId !== defaultTeeId;
-  const dirty = playSettingsDirty(form, settings, { teesHere, howInHere, shareHere }) || teeDirty;
+  const dirty = playSettingsDirty(form, { ...settings, ...yes }, { teesHere, howInHere, shareHere }) || teeDirty;
 
   const set = <K extends keyof TournamentSettings>(key: K, value: TournamentSettings[K]) => {
-    setForm((f) => ({ ...f, [key]: value }));
+    seen.typed(key, form[key]);
+    setChosen((f) => ({ ...f, [key]: value }));
     setSaved(false);
   };
 
   const save = () => {
     setError("");
+    setSeenWords(null);
+    // The choices made here, and what the person saw of the tee policy when they chose it (it decides every Course Handicap).
+    const keys = (Object.keys(chosen) as (keyof TournamentSettings)[]).filter((k) => seen.isTyped(k));
+    const mine = Object.fromEntries(keys.map((k) => [k, form[k]])) as Partial<TournamentSettings>;
+    const saw = seen.isTyped("teePolicy") ? { saw: { teePolicy: seen.saw("teePolicy", settings.teePolicy) } } : {};
     startTransition(async () => {
       const result = isTournament
-        ? await saveTournamentSettings(playSettingsToSave(form, { teesHere, howInHere, shareHere }))
+        ? await saveTournamentSettings({ ...playSettingsToSave(mine, { teesHere, howInHere, shareHere }), ...saw })
         : await saveOrganizationDefaults(form);
       if (!result.ok) {
-        setError(result.error ?? "Couldn't save.");
+        // Chosen over a policy another screen changed: the choice stays on the card, and the policy named is the one now seen.
+        const changed = "changed" in result ? (result.changed as Partial<TournamentSettings> | undefined) : undefined;
+        if (changed || saysChangedElsewhere(result.error)) {
+          seen.tookNow("teePolicy", changed?.teePolicy);
+          setSeenWords(result.error ?? null);
+        } else setError(result.error ?? "Couldn't save.");
         return;
       }
+      seen.settle(keys);
+      setYes((was) => ({ ...was, ...mine }));
+      setChosen((was) => Object.fromEntries(Object.entries(was).filter(([k]) => !keys.includes(k as keyof TournamentSettings))));
       // The tee is an id rather than a settings enum, so it takes its own
       // action — but the same button, and it reports its own failure rather
       // than letting a half-save look like a whole one.
@@ -311,6 +339,7 @@ export function PlaySettings({
         />
       )}
 
+      <SeenLine words={seenWords} />
       {error && (
         <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
