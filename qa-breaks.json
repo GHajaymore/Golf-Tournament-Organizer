@@ -1,0 +1,447 @@
+[
+  {
+    "what": "RT1 the holder check dropped from deleteTee: a set a tournament of the club still to play names (a player, a round, a match, a flight, the tournament, or a live field priced off it) is removed with nothing said (red: doors :378 golfer 3, :409 White half, :421 step 2 golfer 2, R2's first answer, R3; tees file D8, D12, D12b and the round/flight/player/match rows)",
+    "file": "src/app/actions/courses.ts",
+    "from": "          if (inUse) return { ok: false, error: inUse };",
+    "to": "          if (inUse === \"\") return { ok: false, error: inUse };",
+    "anchor": "golf-ruling-remove-tees-2026-12-23.md, 'What the code must do' 1 and the DECIDED table's second line. Re-anchored on the build (build-1892-join-corrections-2026-12-23.md): the same line, now directly under `const inUse = await removalRefusalFor(tx, tee, organizationId);` inside deleteTee's transaction, after #1881's scored check.",
+    "audit": [
+      "src/lib/__tests__/what-the-course-doors-leave-alone.audit.test.ts",
+      "src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RT2 the scored check moved after the holder check: where a set is both scored off and named, the holder sentence ('is set to play') is said instead of #1881's scored one (red: tees file R4; doors :409 Blue half, :421 step 3, 'the first scores off it land while it is being removed')",
+    "file": "src/app/actions/courses.ts",
+    "from": "          if (why) return { ok: false, error: why };\n          const inUse = await removalRefusalFor(tx, tee, organizationId);\n          if (inUse) return { ok: false, error: inUse };",
+    "to": "          const inUse = await removalRefusalFor(tx, tee, organizationId);\n          if (inUse) return { ok: false, error: inUse };\n          if (why) return { ok: false, error: why };",
+    "anchor": "golf-ruling-remove-tees-2026-12-23.md, 'What the code must do' 1 ('scored check first, then the holder check') and R4. Re-anchored on the build: the holder read is now under the lock AFTER the scored check, so the break swaps the two returns (the old `inUse ? null : ...` would use `inUse` before it is declared and not compile).",
+    "audit": [
+      "src/lib/__tests__/what-the-course-doors-leave-alone.audit.test.ts",
+      "src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RT3 a COMPLETED tournament counted as a holder again: a set a finished tournament merely names, nobody having scored off it, is refused 'Choose other tees for <tournament> first', a cure that meets the completion lock (red: tees file R1)",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "found.filter((e) => !isFinished(e.status) && ",
+    "to": "found.filter((e) => !isFinished(\"never\") && ",
+    "anchor": "golf-ruling-remove-tees-2026-12-23.md, 'What the code must do' 2 ('leaves out holders in a completed tournament'). Re-anchored on the build: removalRefusalFor's `const events = found.filter(...)` (tees-in-use.ts:59), the one line that leaves completed and not-the-club's tournaments out before any holder is gathered.",
+    "audit": [
+      "src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RT4 a game that is not the club's (a member's casual game, another organization's tournament) counted as a holder again: its player holds the club's set and the refusal names that game, which the secretary may not be shown (red: doors R2)",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "!notTheClubs({ casual: isMatch(e.shape), organizationId: e.organizationId }, organizationId)",
+    "to": "!notTheClubs({ casual: isMatch(e.shape) && false, organizationId: organizationId }, organizationId)",
+    "anchor": "golf-ruling-remove-tees-2026-12-23.md, the DECIDED table's fourth line and 'What the code must do' 2 ('a tournament that is not this club's (casual, or another organization)'). Re-anchored on the build: the same `found.filter(...)` line (tees-in-use.ts:59); the break makes every tournament the club's and casual never, both halves at once (R2's game is both). `isMatch` and `e` stay used.",
+    "audit": [
+      "src/lib/__tests__/what-the-course-doors-leave-alone.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RT5 the holder read left outside the lock: a player put on Blue between that read and the delete is not seen, and Blue is removed from under him (red: doors R3, 'a player is put on it while it is being removed')",
+    "file": "src/app/actions/courses.ts",
+    "from": "          const inUse = await removalRefusalFor(tx, tee, organizationId);",
+    "to": "          const inUse = early;",
+    "also": [
+      {
+        "from": "  if (!tee) return { ok: false, error: \"Tees not found.\" };",
+        "to": "  if (!tee) return { ok: false, error: \"Tees not found.\" };\n  const early = await removalRefusalFor(prisma, tee, organizationId);"
+      }
+    ],
+    "anchor": "golf-ruling-remove-tees-2026-12-23.md, 'What the code must do' 3. Re-anchored on the build: the read under the lock is `const inUse = await removalRefusalFor(tx, tee, organizationId);` inside deleteTee's transaction; the `also` reads it on the bare client after `if (!tee)` (unique in courses.ts), before `refusedIfBusy`, as 8bb08ab1e did. `prisma` is assignable to the `Prisma.TransactionClient` parameter, so it compiles.",
+    "audit": [
+      "src/lib/__tests__/what-the-course-doors-leave-alone.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RT1 the put-back line removed from teesForRoster: a tournament that keeps no set hands every set the kept card again, so a NAMED Blue reads par 71 (20.6 is 29, 10.2 is 16, White 26). R1-R4, R8, R9 and the R5-beside-R1 row red; R5, R6, R7 green; the Registration, Flights & groups and flights-made-by-handicap rows red",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!event?.courseId && keepsNoSet(event)) return [...tees];",
+    "to": "  // planted: the keeps-no-set put-back removed",
+    "anchor": "golf-ruling-roster-tees-keeps-no-set-2026-12-23.md, 'What the code does': the Principal Engineer's put-back, adopted as the WHAT, as the first line of teesForRoster. Landed verbatim by the build at d42a97f19 (handicaps.ts:164, first line of teesForRoster); 'would not apply' before it (cd7fca222, 1d0ff8270).",
+    "unit": [
+      "src/lib/__tests__/roster-tees-keeps-no-set.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/roster-tees-keeps-no-set.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RT2 the put-back without its keepsNoSet test: every roster with no course named hands its sets as loaded, so a TYPED card no longer prices its own sets (R7: 20.6 on Blue 28 where the typed par 71 gives 29). R7 red; R1-R6 green",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!event?.courseId && keepsNoSet(event)) return [...tees];",
+    "to": "  if (!event?.courseId) return [...tees];",
+    "anchor": "The ruling's R7 (control): a typed card is the card the round is counted on (H13-3, H13-4); the put-back must not reach it. Same anchor line as RT1: handicaps.ts:164 at d42a97f19 (the build); 'would not apply' before it.",
+    "unit": [
+      "src/lib/__tests__/roster-tees-keeps-no-set.test.ts"
+    ]
+  },
+  {
+    "what": "RT3 rosterTeeId hands the second course's first set where the tournament keeps no set: a player and a flight naming no set are priced off it (20.6 is 25 off White or 28 off Blue, never the index 21). R5 and the R5-beside-R1 row red; the Registration and Flights & groups rows red (Zed, Kit, Wes off White)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  return keepsNoSet(event) ? null : roundTeeId(tees, event?.defaultTeeId);",
+    "to": "  return roundTeeId(tees, event?.defaultTeeId);",
+    "anchor": "rosterTeeId, handicaps.ts:341 at cd7fca222 (K13: the roster of a tournament that keeps no set is on the Handicap Index). Applies at cd7fca222 and after the build.",
+    "unit": [
+      "src/lib/__tests__/roster-tees-keeps-no-set.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/roster-tees-keeps-no-set.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-A1 (PC5) the cure's `!noSet && ` dropped from #1881's typedCard: a draft that keeps no set on a typed card, two courses, is owed tees on Event details again and refused 'Choose the tees ... first' (F-A1 red)",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "          typedCard: !noSet && !teeRows.courseId && isWholeCard(event.customPars, event.customStrokeIndex),",
+    "to": "          typedCard: !teeRows.courseId && isWholeCard(event.customPars, event.customStrokeIndex),",
+    "anchor": "review-publish-asks-course-build-2026-12-23.md, Ruling 2 point 3: the cure's line on #1881's typedCard (tournament-facts.ts:544 at claude/course-piece-3-second-joined). Exists only on #1892 joined with #1881 AND cured. The cure commit on claude/fix-tees-round-e-ci (over 40ae4c37f) does NOT hold #1881 (merge-base --is-ancestor says not), so teesOwedFact has no typedCard input there and this break says 'would not apply' until the join adds `!noSet && ` to #1881's line. F-A1 holds on #1892 alone with or without the cure (two courses: eventCourseId is null either way), so no line of the cure on #1892 alone can turn it red.",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-A2 (PC7's tees half) the cure's stored course swapped back for the one-venue fallback: a draft that keeps no set with ONE course is owed that course's tees and refused 'Choose the tees ... first' (F-A2 red)",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "            ? event.courseId",
+    "to": "            ? (teeRows.courseId ?? event.courseId)",
+    "anchor": "review-publish-asks-course-build-2026-12-23.md, Ruling 2 point 2: `eventCourseId: noSet ? event.courseId : (...)`, copied word for word from 636b50bcb. On the cure commit over 40ae4c37f (claude/fix-tees-round-e-ci): tournament-facts.ts:545, the middle of lines 544-546. 'Would not apply' on f5b7456aa and 40ae4c37f (before the cure).",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-A3 the cure's `input.keepsNoSet || ` dropped from teesOwedFact's `on:`: a draft that keeps no set, Round 2 named at a rated course with no tees chosen, is asked for 'the tees' on Event details (way out /event#default-tee, Event details held) instead of Round 2's on Rounds & formats (F-A3 red)",
+    "file": "src/lib/domain/launch-check.ts",
+    "from": "    on: input.keepsNoSet || input.eventShut || spoken ? \"round\" : \"event\",",
+    "to": "    on: input.eventShut || spoken ? \"round\" : \"event\",",
+    "anchor": "review-publish-asks-course-build-2026-12-23.md, Ruling 2 point 1: copied word for word from 636b50bcb (line 163 there). On the cure commit over 40ae4c37f (claude/fix-tees-round-e-ci): launch-check.ts:160. 'Would not apply' on f5b7456aa and 40ae4c37f (before the cure).",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-13 the default set is the first by position, a women's set included",
+    "file": "src/lib/domain/venue.ts",
+    "from": "  const pool = open.length ? open : usable;",
+    "to": "  const pool = open.length && usable.length < 0 ? open : usable;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-set-chosen-for-women-is-played.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-10 a women's set chosen for the tournament is not the one the women play",
+    "file": "src/lib/domain/handicap.ts",
+    "from": "    if (chosenTeeId && id === chosenTeeId) return id;",
+    "to": "    if (chosenTeeId && id === `${chosenTeeId} never`) return id;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/the-set-chosen-for-women-is-played.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-9 tees typed under a name the course holds, with other figures, are reused in silence",
+    "file": "src/app/actions/courses.ts",
+    "from": "    if (same && !sameFigures(same, typedTee)) return",
+    "to": "    if (same && !sameFigures(same, typedTee) && typedTee.name === \"\\u0000\") return",
+    "anchor": "Re-anchored at the join with #1881 (23 Dec): nameMatchVenue's typed set is `typedTee` there, because #1881 declares `let typed` (the card) in the same function.",
+    "audit": [
+      "src/lib/__tests__/typed-ratings-for-a-match-are-the-ones-used.audit.test.ts"
+    ]
+  },
+  {
+    "what": "H13-12 a set a tournament plays from is removed",
+    "file": "src/app/actions/courses.ts",
+    "from": "          if (inUse) return { ok: false, error: inUse };",
+    "to": "          if (inUse && teeId === \"\") return { ok: false, error: inUse };",
+    "anchor": "Re-anchored at the join with #1881 (23 Dec): deleteTee reads `removalRefusalFor` as `inUse` before #1881's locked transaction and refuses with it inside, after #1881's `scoredOffTheSet`. Rows with a score are still refused by #1881's sentence under this break; the rows with none (a round's, a flight's, a player's, a match's tees, the draft, D12, D12b) go red.",
+    "audit": [
+      "src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D12r a set only named, never scored off, is said to have been played off: a round with no score is counted as scored, priced off its whole field",
+    "file": "src/lib/services/set-of-tees-in-use.ts",
+    "from": "    if (who.size > 0 && offIt([...who], stage, null)) rounds.set(stage.id, stage.description);",
+    "to": "    if (offIt(who.size > 0 ? [...who] : field.map((p) => p.id), stage, null)) rounds.set(stage.id, stage.description);",
+    "audit": [
+      "src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n6/N6g a started round does not keep its tees: Eve, let in after the press, goes 18 off Blue",
+    "file": "src/app/actions/courses.ts",
+    "from": "    ...keeps.map((k) => prisma.stage.update(",
+    "to": "    ...keeps.slice(0, 0).map((k) => prisma.stage.update(",
+    "audit": [
+      "src/lib/__tests__/matches-still-to-play-keep-their-rounds-tees.audit.test.ts",
+      "src/lib/__tests__/round-changes-after-play.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n6 (4a) with no later round, the answer does not say what the new set is for",
+    "file": "src/lib/domain/tees-held.ts",
+    "from": "  const head = from ? `Saved: ${what} from ${from}.` : `Saved: ${what}, for any round added later.`;",
+    "to": "  const head = from ? `Saved: ${what} from ${from}.` : `Saved: ${what}.`;",
+    "unit": [
+      "src/lib/__tests__/tees-held-words.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/matches-still-to-play-keep-their-rounds-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n7 a match naming its round's own course is worked again off today's tees",
+    "file": "src/lib/domain/round-handicap.ts",
+    "from": "  if (!match.teeId && !!roundCourseId && match.courseId === roundCourseId) return false;",
+    "to": "  if (!match.teeId && !!roundCourseId && match.courseId === `${roundCourseId} never`) return false;",
+    "unit": [
+      "src/lib/__tests__/a-match-elsewhere-is-priced-one-way.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/matches-still-to-play-keep-their-rounds-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 a course with no tees beside another keeps nothing written: rounds read the other course's set",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  if (using === null ? !othersToo : using === event.defaultTeeId) return;",
+    "to": "  if (using === null ? othersToo || !othersToo : using === event.defaultTeeId) return;",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D19 a tournament that keeps no set still reads every set of its venues",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!named && keepsNoSet(at.event)) return [];",
+    "to": "  if (!named && keepsNoSet(at.event) && tees.length < 0) return [];",
+    "anchor": "Re-anchored at the join with #1881 (23 Dec): #1881 moved the course filter from `onItsCard` into `teesForRound` (the `chosen` argument, `courseOfSets`), so the keeps-no-set return is there now, on `named`. Broken, a round naming no course falls to `courseOfSets`: the only course with sets, B.",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N6f the tournament's tees are refused again while a medal round is under way",
+    "file": "src/app/actions/courses.ts",
+    "from": "await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }, excused)",
+    "to": "await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }, excused.slice(0, 0))",
+    "audit": [
+      "src/lib/__tests__/round-changes-after-play.audit.test.ts",
+      "src/lib/__tests__/matches-still-to-play-keep-their-rounds-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D12 the set-to-play sentence names the tournament where a round, match, flight or player holds the set",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "const itself = e.defaultTeeId === tee.id || (priced && isLaunched(e.status) && lower.length === 0);",
+    "to": "const itself = e.defaultTeeId === tee.id || priced || lower.length > 0;",
+    "audit": [
+      "src/lib/__tests__/tees-a-tournament-plays-are-not-removed.audit.test.ts"
+    ]
+  },
+  {
+    "what": "D12 holders listed out of the ruled order",
+    "file": "src/lib/domain/tees-held.ts",
+    "from": "const HOLDER_ORDER: readonly Holder[\"kind\"][] = [\"tournament\", \"round\", \"match\", \"flight\", \"player\"];",
+    "to": "const HOLDER_ORDER: readonly Holder[\"kind\"][] = [\"player\", \"flight\", \"match\", \"round\", \"tournament\"];",
+    "unit": [
+      "src/lib/__tests__/tees-held-words.test.ts"
+    ]
+  },
+  {
+    "what": "N6h a round not yet started is held at the started round's tees (Round 2 stays 16/8 off White)",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "if (before && before !== next && (round.hasResult || elsewhere)) {",
+    "to": "if (before && before !== next && (round.hasResult || elsewhere || round.playing)) {",
+    "audit": [
+      "src/lib/__tests__/matches-still-to-play-keep-their-rounds-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N6i the answer names a round the new set starts from when no round is left to start",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines)",
+    "to": "teesSavedFrom(teeId ? nameOf(teeId) : null, from ?? \"Round 2\", lines)",
+    "audit": [
+      "src/lib/__tests__/matches-still-to-play-keep-their-rounds-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KN1 a round naming no course in a tournament that keeps no set is given every set again: 20.6 off the second course's first set (26 / 29), not the index (matrix 'keeps no set'; K6-K8, K10, K12 once the cure is in)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  if (!named && keepsNoSet(at.event)) return [];",
+    "to": "  if (named === \"nowhere\" && keepsNoSet(at.event)) return [];",
+    "anchor": "Re-anchored at the join with #1881 (23 Dec): the return moved into `teesForRound`, on `named` (#1881's `courseOfSets` fallback follows it). The matrix cell has sets at B only, so the break prices a round naming no course at B.",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "KN2 the mark is never read: keepsNoSet false for every tournament, so the no-tees rounds are priced off the other course (matrix 'keeps no set')",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  return event?.defaultTeeKept === true && event.defaultTeeId === null;",
+    "to": "  return event?.defaultTeeKept === true && event.defaultTeeId === undefined;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "KC1 the keeps-no-set branch never taken: the set goes on the tournament and the mark is wiped (K10 mark, K12 29, K11)",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (noSet && teeId) {",
+    "to": "  if (noSet && teeId && keeps.length < 0) {",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC2 no refusal where no round at the set's course can take it: 'Saved' with nothing saved (K6-K9 expect the ruled refusal)",
+    "file": "src/app/actions/courses.ts",
+    "from": "  if (noSet?.refused) return { ok: false, error: noSet.refused };",
+    "to": "  if (noSet?.refused === \"\") return { ok: false, error: noSet.refused };",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC3 the set is never written on the rounds at its course (K10 Round 2 has no tees of its own and plays White 25, not Blue 28)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  await db.stage.updateMany({ where: { eventId, courseId, teeId: null, id: { notIn: [...leave] } }, data: { teeId } });",
+    "to": "  await db.stage.updateMany({ where: { eventId, courseId, teeId: null, id: { notIn: [...leave] } }, data: { teeId: teeId && null } });",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC4 the rounds on the Handicap Index are not said (K10/K11 answer lacks 'Round 1 stays on the Handicap Index')",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "    if (keptNone && before === null) onTheIndex.push(round.label);",
+    "to": "    if (keptNone && before !== null) onTheIndex.push(round.label);",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC5 the index line dropped from the words (tees-held-words 'Keeps no set')",
+    "file": "src/lib/domain/tees-held.ts",
+    "from": "    onTheIndex.length === 0",
+    "to": "    onTheIndex.length >= 0",
+    "unit": [
+      "src/lib/__tests__/tees-held-words.test.ts"
+    ]
+  },
+  {
+    "what": "KC6 a round on its own tees at the set's course said in the wrong words (tees-held-words 'Keeps no set')",
+    "file": "src/lib/domain/tees-held.ts",
+    "from": "        ? (one ? \"it has its own tees\" : \"they have their own tees\")",
+    "to": "        ? (one ? \"it has tees of its own\" : \"they have their own tees\")",
+    "unit": [
+      "src/lib/__tests__/tees-held-words.test.ts"
+    ]
+  },
+  {
+    "what": "KC7 the roster ignores the mark: flights and registration priced off the other course's first set (26 for 21)",
+    "file": "src/lib/services/handicaps.ts",
+    "from": "  return keepsNoSet(event) ? null : roundTeeId(tees, event?.defaultTeeId);",
+    "to": "  return keepsNoSet(event) && !event ? null : roundTeeId(tees, event?.defaultTeeId);",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts",
+      "src/lib/__tests__/tee-follows-the-course.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC8 Event details' Tees line of a tournament that keeps no set reads 'Not chosen yet' (event-rows 'keeps no set')",
+    "file": "src/lib/domain/event-rows.ts",
+    "from": "  if (x.keepsNoSet) {",
+    "to": "  if (x.keepsNoSet && x.teeCourses.length < 0) {",
+    "unit": [
+      "src/lib/__tests__/event-rows.test.ts"
+    ]
+  },
+  {
+    "what": "KC9 the set is written on the rounds with the Event not locked (event-lock guard)",
+    "file": "src/app/actions/courses.ts",
+    "from": "            await lockEventFirst(tx, eventId);\n            for (const k of keeps) await tx.stage.update(",
+    "to": "            for (const k of keeps) await tx.stage.update(",
+    "unit": [
+      "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+    ]
+  },
+  {
+    "what": "KC10 Played from drawn shut by a started round on the index, though no set moves it (K14 playedFromDoor null)",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "    return keepsNoSet(event) || teeForPlay(teesForRound(tees, was, [event.defaultTeeId]), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;",
+    "to": "    return teeForPlay(teesForRound(tees, was, [event.defaultTeeId]), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;",
+    "anchor": "Re-anchored at the join with #1881 (23 Dec): `teesForRound` takes #1881's third argument, the sets chosen.",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC11 (C1) the keeps-no-set return taken only where the course has no set: another course arriving writes White over the mark (K15a-c: mark kept, 21 not 26, out of the record; K15d too). Anchored on the C1 commit (round-venue.ts keepTheSetInUse)",
+    "file": "src/lib/services/round-venue.ts",
+    "from": "  if (keptNone) return;",
+    "to": "  if (keptNone && using === null) return;",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC12 (C2) 'there' asked of the course played, not the course the round names: the answer says Blue went on Round 1, which was not written (K16). Anchored on the C1-C3 commit (tees-in-use.ts roundsThatKeepTheirTees)",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "    const there = keptNone && s.courseId === newCourse;",
+    "to": "    const there = keptNone && course === newCourse;",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC13 (C3) a started round on tees an earlier press wrote said to keep them 'because it has its own tees' (K17 expects 'because it has started'). Anchored on the C1-C3 commit (tees-in-use.ts, the `own` line)",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "round.hasResult ? { started: true } : { started: false, own: true }",
+    "to": "{ started: false, own: true }",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "KC14 (K15d, with K15c) the match door clears the mark after adding the course (the player's nameMatchVenue and the desk's setMatchCourse both go through addMatchVenue): mark lost, Round 2 off every set (26 / 22, never 21), rated in the record. Applies on b664aca65; the K file's K15 baseline is red there until C1 is in",
+    "file": "src/lib/services/match-played-at.ts",
+    "from": "          if (!named) await addVenue(tx, eventId, courseId, null);",
+    "to": "          if (!named) { await addVenue(tx, eventId, courseId, null); await tx.event.update({ where: { id: eventId }, data: { defaultTeeKept: false } }); }",
+    "anchor": "Re-anchored at the join with #1881 (23 Dec): #1881 moved the match door out of courses.ts (`addMatchVenue`) into `matchPlayedAt` (match-played-at.ts), where a match with no result has its course added by this line.",
+    "audit": [
+      "src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2a readingOf forgets a tournament that keeps no set: a round naming no course reads the other course's sets again (8bb08ab1e's answer)",
+    "file": "src/lib/services/tournament-read.ts",
+    "from": "(keepsNoSet(t) ? null : courseOfSets(offered, [round.teeId, t.defaultTeeId]))",
+    "to": "(keepsNoSet(t) && t.id === \"\" ? null : courseOfSets(offered, [round.teeId, t.defaultTeeId]))",
+    "unit": [
+      "src/lib/__tests__/a-tournament-that-keeps-no-set-reads-no-course-s-tees.test.ts"
+    ]
+  },
+  {
+    "what": "F2b keeps no set taken as 'the round names the course' only where a set is chosen: a set chosen at the other course puts the round there",
+    "file": "src/lib/services/tournament-read.ts",
+    "from": "(keepsNoSet(t) ? null : courseOfSets(offered, [round.teeId, t.defaultTeeId]))",
+    "to": "(keepsNoSet(t) && round.teeId === null ? null : courseOfSets(offered, [round.teeId, t.defaultTeeId]))",
+    "unit": [
+      "src/lib/__tests__/a-tournament-that-keeps-no-set-reads-no-course-s-tees.test.ts"
+    ]
+  }
+]
