@@ -1,0 +1,392 @@
+[
+  {
+    "what": "RB1 roundInWords takes any description for the name again (the fault put back): an added round is called by its type's sentence",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  return stage?.description || roundLabel(stages, stageId) || \"a round\";",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'a round of every kind' with the five sentences for Round 1 to Round 5; so are the accepted sentence, the only-spaces half, the advice, the approved card, the close and the completing, which all ask this one function.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB2 the fix reaches a medal and a knockout only: an added round robin is still called \"Every player meets every other in their group.\"",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  if (stage?.type === \"Round Robin\" && stage.description) return stage.description;\n  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a round of every kind' red, at Round 2.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB3 the number is said whatever the organizer called the round: \"Semi-finals\" becomes \"Round 2\"",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  return roundNameInWords(stage && \"\", roundLabel(stages, stageId) || \"a round\");",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'a name the organizer gave is still the round's name', and the three rows of a long name that ask by the round (the long names, the 81 characters, the close and completing). The cup's rows stay green: they ask roundNameInWords.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB4 a round with no description loses its number and is \"a round\"",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  if (stage && !stage.description) return \"a round\";\n  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a round with no description, or only spaces' red, at its first half.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB5 a description of only spaces is taken for a name: a gap where the round should be",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  if (stage?.description && !stage.description.trim()) return stage.description;\n  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a round with no description, or only spaces' red, at its second half.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB6 a round that has gone is called nothing at all",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId));",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a round that has gone is \"a round\"' red.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB7 the advice beside Disqualify, and its Reopen button, name the round by its description, past the one helper",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const name = await roundWordsFor(eventId, round.id);",
+    "to": "  const name = round.description || (await roundWordsFor(eventId, round.id));",
+    "note": "Applies today; proves something only once the fix is in, since the row is red before it. Turns ONLY 'the advice beside Disqualify says to reopen Round 1' red, reading the medal's sentence.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB8 Recent changes keeps an approved card by the round's description, past the one helper",
+    "file": "src/app/actions/tournament.ts",
+    "from": "`${playerId}'s ${await roundWordsFor(eventId, stageId)} card approved`",
+    "to": "`${playerId}'s ${(await prisma.stage.findUniqueOrThrow({ where: { id: stageId } })).description || (await roundWordsFor(eventId, stageId))} card approved`",
+    "note": "Applies today; proves something only once the fix is in. Turns ONLY 'Recent changes keeps \"Round 1 card approved\"' red.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB9 the guard: the fault put back in roundInWords is seen in the source",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  return stage?.description || roundLabel(stages, stageId) || \"a round\";",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. The same break as RB1, naming the guard ONLY. Expected red: src/lib/domain/round-label.ts: 1, outside the lists.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB10 the guard: another screen (the rounds of the course list) names a round by its description first",
+    "file": "src/lib/services/round-card-lines.ts",
+    "from": "      label: roundKicker(s.description, roundLabel(stages, s.id)),",
+    "to": "      label: s.description || roundLabel(stages, s.id),",
+    "note": "Applies today; the guard is red until the fix, so it proves something only after it. Expected red: src/lib/services/round-card-lines.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB11 the guard: the same choice written with ? and : in the warning that a player is in two tournaments",
+    "file": "src/lib/services/tournament-clash.ts",
+    "from": "      roundLabel: roundKicker(roundToday.description, roundLabel(event.stages, roundToday.id)),",
+    "to": "      roundLabel: roundToday.description.trim() ? roundToday.description.trim() : roundLabel(event.stages, roundToday.id),",
+    "note": "As RB10, by the guard's other spelling. Expected red: src/lib/services/tournament-clash.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB12 a kind of round is described in a few words with no full stop, so the rule would print it as the name of every round of that kind",
+    "file": "src/lib/stage-types.ts",
+    "from": "    description: \"Single-elimination bracket to a champion.\",",
+    "to": "    description: \"Knockout to a champion\",",
+    "note": "Applies today, and its test is green today. Expected red: 'refuses every sentence a kind of round is added with', printing Knockout to a champion.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB13 the label slot's 24 characters are asked of a name in a sentence: \"Saturday morning foursomes\" becomes \"Round 1\"",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  if (!text || /[.!?]$/.test(text)) return fallback;",
+    "to": "  if (!text || /[.!?]$/.test(text) || text.length > KICKER_MAX) return fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: ONLY rows holding a long name ('a long name is kept whole', the 81 characters, 'closing, re-opening and completing keep a long name whole', the session's own name, the second half of the match added to an announced lineup).",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB14 the same 24 characters asked of a name in a sentence, read by the rule's own rows",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  if (!text || /[.!?]$/.test(text)) return fallback;",
+    "to": "  if (!text || /[.!?]$/.test(text) || text.length > KICKER_MAX) return fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'keeps an organizer's name whole, at 26 characters and at 80', and the final's name in 'a round is its own name, or its number'.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB15 the label slot loses its 24 characters: a rambling description fills the kicker",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return name && name.length <= KICKER_MAX ? name : fallback;",
+    "to": "  return name || fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: ONLY roundKicker's rows 'refuses one that rambles without ever reaching a full stop' and 'refuses a real name too long for the slot'.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB16 the full stop is no longer asked: every added round is its type's sentence again, and every cup line with it",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  if (!text || /[.!?]$/.test(text)) return fallback;",
+    "to": "  if (!text) return fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'a round of every kind', the accepted sentence, the advice, the approved card, the close, the completing, the added session's lineup and the notice. The rows of names stay green.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB17 only a full stop ends a sentence: \"Play well!\" and \"Who wins?\" are taken for names",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  if (!text || /[.!?]$/.test(text)) return fallback;",
+    "to": "  if (!text || /[.]$/.test(text)) return fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'refuses what ends as a sentence does, however short', and roundKicker's own 'refuses a sentence, and says Round 3 instead'.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB18 a short sentence is taken for a name: a round accepted as \"Day one.\" is called \"Day one.\"",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  if (!text || /[.!?]$/.test(text)) return fallback;",
+    "to": "  if (!text || (text.length > KICKER_MAX && /[.!?]$/.test(text))) return fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a sentence the organizer accepted is a sentence still' red.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB19 nothing written is taken for a name: a gap where the round should be",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  if (!text || /[.!?]$/.test(text)) return fallback;",
+    "to": "  if (/[.!?]$/.test(text)) return fallback;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'says the caller's own words where nothing was written', and the list that carries no descriptions in 'a round is its own name, or its number'.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB20 a name is said with the spaces it was stored with",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return text;",
+    "to": "  return description ?? text;",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'takes the spaces off either end of a name', and roundKicker's 'keeps a description that reads as a label'.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB21 a round is numbered by its place in the list, not down the rounds that are played",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  return roundNameInWords(stage?.description, stage ? `Round ${stages.indexOf(stage) + 1}` : \"a round\");",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'a round is its own name, or its number counted down the rounds that are played' (Saturday reads Round 4), and the cut in 'a stage nobody plays'.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB22 a stage nobody plays, and a round that has gone, are called nothing at all",
+    "file": "src/lib/domain/round-label.ts",
+    "from": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || \"a round\");",
+    "to": "  return roundNameInWords(stage?.description, roundLabel(stages, stageId));",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a stage nobody plays, and one that has gone' red.",
+    "unit": [
+      "src/lib/domain/__tests__/round-kicker.test.ts"
+    ]
+  },
+  {
+    "what": "RB23 a described tournament stores one character more than it says it does",
+    "file": "src/lib/domain/setup-proposal.ts",
+    "from": "o.description.slice(0, 80)",
+    "to": "o.description.slice(0, 81)",
+    "note": "Applies today, and its test is green today. Turns ONLY 'a name of 81 characters is stored as its first 80' red.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB24 place 1: roundWordsFor takes any description before it asks the one rule",
+    "file": "src/lib/services/action-shared.ts",
+    "from": "  return roundInWords(stages, stageId);",
+    "to": "  return stages.find((s) => s.id === stageId)?.description || roundInWords(stages, stageId);",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: 'a round of every kind', the accepted sentence, the only-spaces half, the advice, the approved card and the close. Completing stays green: it asks roundInWords itself.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB25 place 2: a player is told of a match in \"A session of the team cup: …\"",
+    "file": "src/app/actions/cup.ts",
+    "from": "name: roundNameInWords(stage.description, \"Your session\"),",
+    "to": "name: stage.description.trim() || \"Your session\",",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a match added to a lineup already announced' red, at \"Your session\".",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB26 place 3: Recent changes keeps an announced lineup by the session's sentence",
+    "file": "src/app/actions/cup.ts",
+    "from": "`Lineup announced: ${roundNameInWords(stage.description, \"a session\")}`",
+    "to": "`Lineup announced: ${stage.description.trim() || \"a session\"}`",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a lineup announced and taken back in an added cup session' red, at the announced line.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB27 place 4: Recent changes keeps a lineup taken back by the session's sentence",
+    "file": "src/app/actions/cup.ts",
+    "from": "`Lineup taken back: ${roundNameInWords(stage.description, \"a session\")}`",
+    "to": "`Lineup taken back: ${stage.description.trim() || \"a session\"}`",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a lineup announced and taken back in an added cup session' red, at the taken-back line.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB28 place 3: a session's name over 24 characters is lost from the announced line",
+    "file": "src/app/actions/cup.ts",
+    "from": "`Lineup announced: ${roundNameInWords(stage.description, \"a session\")}`",
+    "to": "`Lineup announced: ${stage.description.length > 24 ? \"a session\" : roundNameInWords(stage.description, \"a session\")}`",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'a session's own name is said' red, at the longer one.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB29 place 5: completing lists the rounds it closed by their sentences",
+    "file": "src/app/actions/tournament.ts",
+    "from": ".map((st) => roundInWords(all, st.id))",
+    "to": ".map((st) => st.description || roundLabel(all, st.id))",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'completing says which added rounds it closed' red.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB30 place 5: completing asks the label slot's rule, and an organizer's long names become Round 1, Round 2",
+    "file": "src/app/actions/tournament.ts",
+    "from": ".map((st) => roundInWords(all, st.id))",
+    "to": ".map((st) => roundKicker(st.description, roundLabel(all, st.id)))",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'closing, re-opening and completing keep a long name whole' red, at its last line.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB31 place 6: a round is closed and re-opened by its sentence",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const which = await roundWordsFor(eventId, stage.id);",
+    "to": "  const which = (await prisma.stage.findUniqueOrThrow({ where: { id: stage.id } })).description || (await roundWordsFor(eventId, stage.id));",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Turns ONLY 'closing and re-opening an added round say Round 1' red.",
+    "audit": [
+      "src/lib/__tests__/a-round-is-called-by-its-name.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB32 the guard: place 1 written the old way again is seen in the source",
+    "file": "src/lib/services/action-shared.ts",
+    "from": "  return roundInWords(stages, stageId);",
+    "to": "  return stages.find((s) => s.id === stageId)?.description || roundInWords(stages, stageId);",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/lib/services/action-shared.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB33 the guard: place 2 written the old way again is seen in the source",
+    "file": "src/app/actions/cup.ts",
+    "from": "name: roundNameInWords(stage.description, \"Your session\"),",
+    "to": "name: stage.description.trim() || \"Your session\",",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/app/actions/cup.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB34 the guard: place 3 written the old way again is seen in the source",
+    "file": "src/app/actions/cup.ts",
+    "from": "`Lineup announced: ${roundNameInWords(stage.description, \"a session\")}`",
+    "to": "`Lineup announced: ${stage.description.trim() || \"a session\"}`",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/app/actions/cup.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB35 the guard: place 4 written the old way again is seen in the source",
+    "file": "src/app/actions/cup.ts",
+    "from": "`Lineup taken back: ${roundNameInWords(stage.description, \"a session\")}`",
+    "to": "`Lineup taken back: ${stage.description.trim() || \"a session\"}`",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/app/actions/cup.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB36 the guard: place 5 written the old way again is seen in the source",
+    "file": "src/app/actions/tournament.ts",
+    "from": ".map((st) => roundInWords(all, st.id))",
+    "to": ".map((st) => st.description || roundLabel(all, st.id))",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/app/actions/tournament.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB37 the guard: place 6 written the old way again is seen in the source",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const which = await roundWordsFor(eventId, stage.id);",
+    "to": "  const which = (await prisma.stage.findUniqueOrThrow({ where: { id: stage.id } })).description || (await roundWordsFor(eventId, stage.id));",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/app/actions/tournament.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB38 the guard: place 7 written the old way again is seen in the source",
+    "file": "src/lib/services/print-kit.ts",
+    "from": "s.type === TEAM_SESSION ? roundKicker(s.description, roundLabel(rounds, s.id) || \"Round\") : roundLabel(rounds, s.id) || \"Round\"",
+    "to": "s.type === TEAM_SESSION && s.description?.trim() ? s.description.trim() : roundLabel(rounds, s.id) || \"Round\"",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/lib/services/print-kit.ts: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  },
+  {
+    "what": "RB39 the guard: place 8 written the old way again is seen in the source",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": "activeStage.type === TEAM_SESSION ? roundKicker(activeStage.description, \"\") : \"\"",
+    "to": "activeStage.type === TEAM_SESSION ? activeStage.description.trim() : \"\"",
+    "note": "landsWithBuild: true. Anchored on the exact line of the design (design-round-named-by-its-blurb-2026-12-23.md); re-anchor to the line written, keeping the meaning. Expected red: the sweep only, naming src/app/(app)/entry/page.tsx: 1.",
+    "unit": [
+      "src/lib/__tests__/a-round-is-named-by-the-one-rule.test.ts"
+    ]
+  }
+]
