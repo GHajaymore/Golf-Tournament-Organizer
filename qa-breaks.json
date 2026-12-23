@@ -1,0 +1,38 @@
+[
+  {
+    "what": "J1 (pinned on the build, round-course-put-right.ts:257): planFor puts the bare count back, so a waiting report does not hold the matches that fed the knockout (4b with Q3). R-A must go red ('Q3: a waiting report counts as played ...': the plan reads nothing played, so the question has no 4b line and the matches are worked again; pressed with that question, the re-ask under the lock sees the report and answers busy).",
+    "file": "src/lib/services/round-course-put-right.ts",
+    "from": "  const tiePlayed = knockoutLater && playedAtAll(await knockoutHasBeenPlayed(prisma, eventId));",
+    "to": "  const tiePlayed = knockoutLater && (await prisma.bracketWinner.count({ where: { eventId, winnerId: { not: \"\" } } })) > 0;",
+    "audit": [
+      "src/lib/__tests__/a-waiting-report-keeps-the-matches-that-fed-the-knockout.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J2 (pinned on the build, round-course-put-right.ts:388): the re-ask under the event's lock is dropped, so a report landing between the plan and the lock is not seen. R-B must go red ('the report landed before the lock ...': answered ok).",
+    "file": "src/lib/services/round-course-put-right.ts",
+    "from": "    if (plan.knockoutLater && playedAtAll(await knockoutHasBeenPlayed(tx, eventId)) !== plan.tiePlayed) return no(EVENT_BUSY_REFUSAL);",
+    "to": "    // planted fault J2: the re-ask under the lock taken out",
+    "audit": [
+      "src/lib/__tests__/a-waiting-report-keeps-the-matches-that-fed-the-knockout.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J3 (pinned on the build, round-course-put-right.ts:388): the re-ask under the lock counts results only, so a REPORT landing between the plan and the lock is not seen (Q3: counted under the same lock as results). R-B must go red ('the report landed before the lock ...': answered ok).",
+    "file": "src/lib/services/round-course-put-right.ts",
+    "from": "    if (plan.knockoutLater && playedAtAll(await knockoutHasBeenPlayed(tx, eventId)) !== plan.tiePlayed) return no(EVENT_BUSY_REFUSAL);",
+    "to": "    if (plan.knockoutLater && (await knockoutHasBeenPlayed(tx, eventId)).results > 0 !== plan.tiePlayed) return no(EVENT_BUSY_REFUSAL);",
+    "audit": [
+      "src/lib/__tests__/a-waiting-report-keeps-the-matches-that-fed-the-knockout.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J4 (CONTROL's own fault, pinned on the build, round-course-put-right.ts:257): any knockout after the round holds its matches, played or not. CONTROL must go red (0 after 18, 21 and 10, where 1 after 18, 22 and 10 is right).",
+    "file": "src/lib/services/round-course-put-right.ts",
+    "from": "  const tiePlayed = knockoutLater && playedAtAll(await knockoutHasBeenPlayed(prisma, eventId));",
+    "to": "  const tiePlayed = knockoutLater || playedAtAll(await knockoutHasBeenPlayed(prisma, eventId));",
+    "audit": [
+      "src/lib/__tests__/a-waiting-report-keeps-the-matches-that-fed-the-knockout.audit.test.ts"
+    ]
+  }
+]
