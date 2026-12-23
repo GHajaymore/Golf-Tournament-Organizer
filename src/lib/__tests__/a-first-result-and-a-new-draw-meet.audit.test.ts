@@ -234,8 +234,11 @@ const asPlayer = (eventId: string, who: Who) => {
 
 let organizationId = "";
 let n = 0;
-/** The medal closed and the draw published, Ann v Dee and Bob v Cal; nothing played. */
-async function closedMedal() {
+/**
+ * The medal and its bracket, every card in, nothing played. Closed (`close`): the draw is published, Ann v Dee and Bob
+ * v Cal. Left open: the draw is unpublished and written down nowhere, so the Bracket reads it off the cards as they stand.
+ */
+async function medalWithCards(close: boolean) {
   n += 1;
   const { id: eventId } = await watch.event.create({
     data: {
@@ -253,10 +256,14 @@ async function closedMedal() {
     await watch.scorecard.create({ data: { eventId, stageId: medal, playerId: id[w], strokes: JSON.stringify(card(ROUND[w])) } });
   }
   staff(eventId);
-  expect((await setRoundClosed(medal, true, true)).ok).toBe(true);
-  expect(await ties(eventId), "CONTROL: closing the medal published Ann v Dee").toEqual(OLD);
+  if (close) {
+    expect((await setRoundClosed(medal, true, true)).ok).toBe(true);
+    expect(await ties(eventId), "CONTROL: closing the medal published Ann v Dee").toEqual(OLD);
+  }
   return { eventId, medal, id };
 }
+/** The medal closed and the draw published, Ann v Dee and Bob v Cal; nothing played. */
+const closedMedal = () => medalWithCards(true);
 type World = Awaited<ReturnType<typeof closedMedal>>;
 
 async function ties(eventId: string): Promise<string[]> {
@@ -659,6 +666,30 @@ describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
     expect(await ties(w.eventId)).toEqual(OLD);
   });
 
+  /**
+   * Row 24 above starts from a PUBLISHED draw, which the close has already written down, so the report's own write has
+   * nothing to do there (design 5.3: "a report writes it down only where there is none"). Here there is none: the medal
+   * is still open, nothing is published, and the Bracket is read off the cards. Ann reports Ann v Dee; the report is
+   * what writes the draw down. Eve's 71 then comes in on the open round, which asks no draw (a round still open has
+   * published nothing): with the draw written down the Bracket still holds Ann v Dee, and her report waits on the tie
+   * she played. Without it the Bracket is read off the cards again: Ann 70, Eve 71, Bob 72, Cal 74, so Ann v Cal and
+   * Eve v Bob, and Ann's report that she beat Dee sits on a tie with no Dee in it.
+   */
+  it("24, the draw not yet published: Ann's report is what writes the draw down, so Eve's 71 in the open round moves nobody under it", async () => {
+    const w = await medalWithCards(false);
+    const unwritten = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
+    expect(unwritten.bracketDraw, "CONTROL: with the medal open nothing has written the draw down").toBe("");
+    expect(await ties(w.eventId), "CONTROL: read off the cards, Ann v Dee and Bob v Cal").toEqual(OLD);
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    const drawn = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
+    expect(drawn.bracketDraw, "Ann's report on a draw written down nowhere did not write it down (5.3), so the next card moves her tie under it").not.toBe("");
+    staff(w.eventId);
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId), "Eve's 71 moved Ann's tie under her waiting report: the report never wrote the draw down").toEqual(OLD);
+    expect(await waiting(w.eventId), "Ann's report still waits, on the tie she reported").toMatchObject([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+  });
+
   it("25/53. a report waiting, then the draw's arrangement changed (single into split): refused in 5.3-b's words, the arrangement unchanged", async () => {
     const w = await closedMedal();
     asPlayer(w.eventId, "Ann");
@@ -698,6 +729,33 @@ describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
     expect(await results(w.eventId)).toEqual([]);
     await eveCorrected(w, false);
     expect(await ties(w.eventId), "the last result undone re-opened the draw under Ann's waiting report").toEqual(OLD);
+  });
+
+  /**
+   * Row 26 above starts from a PUBLISHED draw, which taking the last result back never re-opens whatever else is
+   * waiting (G1), so the report's part in the rule is not reached there. Here the medal is still open and has never been
+   * closed: the draw is the one Bob's result wrote down, and taking the last result back would re-open it, but for Ann's
+   * report waiting on Ann v Dee (Q3: a report counts as played). So after the Undo the draw is still written down, and
+   * Eve's 71 in the open round leaves Ann v Dee. Re-opened, the Bracket is read off the cards again: Ann v Cal, Eve v Bob.
+   */
+  it("26/53, the draw not yet published: the last result undone while Ann's report waits does not re-open the draw Bob's result wrote down", async () => {
+    const w = await medalWithCards(false);
+    const unwritten = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
+    expect(unwritten.bracketDraw, "CONTROL: with the medal open nothing has written the draw down").toBe("");
+    expect(await answered(() => pressOnTheDraw(SECOND, w.id.Bob, [w.id.Bob, w.id.Cal]))).toMatchObject({ ok: true });
+    const written = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
+    expect(written.bracketDraw, "CONTROL: the first result wrote the draw down").not.toBe("");
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    staff(w.eventId);
+    const undone = await answered(() => undoTieResult({ key: SECOND, players: [w.id.Bob, w.id.Cal] }));
+    expect(undone.ok, `Undo: ${JSON.stringify(undone)}`).toBe(true);
+    expect(await results(w.eventId), "CONTROL: Bob's result was taken back").toEqual([]);
+    const after = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
+    expect(after.bracketDraw, "taking the last result back re-opened the draw (wiped it) while Ann's report waits on Ann v Dee (Q3)").toBe(written.bracketDraw);
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId), "Eve's 71 moved Ann's tie under her waiting report: the Undo re-opened the draw").toEqual(OLD);
+    expect(await waiting(w.eventId), "Ann's report still waits, on the tie she reported").toMatchObject([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
   });
 
   it("27/52. Set aside with NOTHING changed: 'Report set aside. The draw stands.', word for word; the draw as it was", async () => {
