@@ -1,5 +1,5 @@
 import "server-only";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, EVENT_CARD, TEE_CARD } from "./handicaps";
+import { courseIdPlayed, roundCourseHandicaps, flightTeeByPlayer, confirmedField, EVENT_CARD, TEE_CARD } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { findFormat, sideSizeRange } from "../formats";
@@ -236,6 +236,7 @@ async function pricedSides(
     use.flatMap((t) => t.members.map((m) => m.player)),
     (id) => frozen.get(id),
     match,
+    courseIdPlayed({ stage: stage ?? null, event: event ?? null }),
   );
   // A side's handicap is read out on the tee, so it has to be the one the
   // player's own flight plays off.

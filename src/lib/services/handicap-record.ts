@@ -2,7 +2,7 @@ import "server-only";
 import { playedOnByAny } from "./courses";
 import { prisma } from "../db";
 import { COURSE_REF, courseForRound, applyNine, cleanNine, soleVenueCourse } from "./course-resolution";
-import { teeRatingFor, teeForPlay, teesForRound, TEE_CARD } from "./handicaps";
+import { chosenTeeFor, teeRatingFor, teeForPlay, teesForRound, TEE_CARD } from "./handicaps";
 import { courseHandicap, courseHandicapExact, holesPlayed, teeIdFor, indexForHoles, ladiesTeeFor, ladiesTeeOn, NO_PAR_STROKES } from "../domain/handicap";
 import { resolveRoundHandicap } from "../domain/round-handicap";
 import { handicapCardFor } from "./handicap-card";
@@ -223,9 +223,10 @@ export async function memberHandicapRecord(
     const namedTee = teeById.get(stage.teeId ?? "") ?? teeById.get(event.defaultTeeId ?? "");
     const playedAt = stage.courseId ?? event.courseId ?? soleVenueCourse(event)?.id ?? namedTee?.courseId ?? null;
     // Carrying the card the round was scored on, as the board's did (`teesForRound`).
-    const teesThere = playedAt ? teesForRound(tees.filter((t) => t.courseId === playedAt), { stage, event }) : [];
+    const teesThere = playedAt ? teesForRound(tees.filter((t) => t.courseId === playedAt), { stage, event }, [stage.teeId, event.defaultTeeId]) : [];
     const thereById = new Map(teesThere.map((t) => [t.id, t]));
-    const roundTee = teeForPlay(teesThere, { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId }, playedAt);
+    const roundChain = { stageTeeId: stage.teeId, eventDefaultTeeId: event.defaultTeeId };
+    const roundTee = teeForPlay(teesThere, roundChain, playedAt);
     const tee =
       thereById.get(
         teeIdFor(
@@ -236,7 +237,8 @@ export async function memberHandicapRecord(
           (id) => teeById.get(id)?.courseId === playedAt,
           // The ladies' set at that course, for a woman nobody had put elsewhere —
           // the rung the board read on the day, so the record reads it too.
-          ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, playedAt)),
+          // A women's set the round names is hers (H13-10), as on the board.
+          ladiesTeeFor(entry.gender, ladiesTeeOn(teeById, playedAt, chosenTeeFor(teesThere, roundChain, playedAt))),
         ),
       ) ?? null;
     const rating = teeRatingFor(tee, holes);

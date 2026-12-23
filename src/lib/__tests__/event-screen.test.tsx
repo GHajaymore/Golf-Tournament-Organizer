@@ -84,6 +84,8 @@ const base = (read: Partial<EventRowsInput> = {}, over: Partial<EventDetailsProp
     locks: [],
     correction: null,
     teesDoor: x.teesDoor,
+    // Both doors the same here unless a test says otherwise: the one-door split is held by event-rows.test.ts (N6f).
+    playedFromDoor: x.teesDoor,
     isAdmin: true,
     mayKeepTees: true,
     dock: { line: { lead: "Next:", says: "add your players." }, press: { label: "Go to Entries", href: "/registration" } },
@@ -266,6 +268,19 @@ describe("each line saves itself, and nothing else", () => {
     card.press(card.button("Save course"));
     await answered();
     expect(card.text()).toContain("Course saved for this event. The old course is still on it. Round 1 was played at Larchmere Links.");
+  });
+
+  it("where a round with scores stayed at the old course nothing more is sent, and one message says which is where", async () => {
+    const said = "Round 1 stays at Larchmere Links, because it already has scores. Round 2 is now at Hollins Moss.";
+    server.answers.saveEvent = { ok: true, said, roundsKept: true };
+    await open();
+    card.press(card.button("Change Course"));
+    card.press(card.button("Pick Hollins Moss"));
+    card.press(card.button("Save course"));
+    await answered();
+    expect(server.sent.map(([a]) => a)).toEqual(["saveEvent"]);
+    expect(card.text()).toContain(`Course saved for this event. ${said}`);
+    expect(card.text()).not.toContain("The old course is still on it");
   });
 
   it("a course to be typed by hand is not sent while its name is blank: it would take the courses and the rounds' tees off the event", async () => {

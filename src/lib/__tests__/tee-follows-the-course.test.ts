@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { teeForPlay, roundTeeId } from "@/lib/services/handicaps";
+import { teeForPlay, roundTeeId, rosterTeeId } from "@/lib/services/handicaps";
 
 /**
  * THE TEES WALK THE SAME CHAIN THE COURSE DOES.
@@ -79,10 +79,12 @@ describe("which tees a round is played from", () => {
     expect(teeForPlay(TEES, {}, "course-a")).toBe("a-black");
   });
 
-  it("keeps the whole-event fallback when there is no round in hand", () => {
-    // `/registration` and `/grouping` price a ROSTER, not a card. Guessing a
-    // venue for them would be inventing an answer to a question nobody asked.
-    expect(teeForPlay(TEES, {}, null)).toBe("a-black");
+  it("keeps the whole-event fallback for a ROSTER, and never prices a round off it", () => {
+    // `/registration` and `/grouping` price a ROSTER, not a card (`roundTeeId`). A round at a course nobody has chosen out of two
+    // took the same first set, "a-black", and was scored off it (19 Dec 2026). Not chosen is an answer.
+    expect(roundTeeId(TEES, null)).toBe("a-black");
+    expect(teeForPlay(TEES, {}, null)).toBeNull();
+    expect(teeForPlay(TEES, { eventDefaultTeeId: "b-red" }, null), "a set somebody chose still answers").toBe("b-red");
   });
 
   it("steps past a set that is no longer on this tournament's courses", () => {
@@ -170,8 +172,7 @@ describe("which tees a round is played from", () => {
     // stands as it is and the card says "unrated", exactly as on a borrowed card above.
     expect(teeForPlay(TEES, {}, "course-with-no-tees")).toBeNull();
     expect(teeForPlay(TEES, { stageTeeId: "a-white", eventDefaultTeeId: "a-black" }, "course-with-no-tees")).toBeNull();
-    // With no course named there is nothing to be elsewhere from: the event's first set, as before.
-    expect(teeForPlay(TEES, {}, null)).toBe("a-black");
+
   });
 });
 
@@ -190,13 +191,22 @@ describe("roundTeeId still answers the event-level question", () => {
     expect(roundTeeId(TEES, "no-such-tee")).toBe("a-black");
   });
 
-  it("agrees with teeForPlay given the same question", () => {
+  it("agrees with teeForPlay given the same question, but for its one last step", () => {
     // The guard against the two drifting apart. If this ever fails, one of
-    // them has grown a rule the other has not.
+    // them has grown a rule the other has not. The last step, the first row, is the roster's alone.
     for (const configured of [null, "b-red", "no-such-tee"]) {
       expect(roundTeeId(TEES, configured)).toBe(
-        teeForPlay(TEES, { eventDefaultTeeId: configured }, null),
+        teeForPlay(TEES, { eventDefaultTeeId: configured }, null) ?? "a-black",
       );
     }
+  });
+
+  it("the roster's set is roundTeeId's, and none where the tournament keeps no set (Keeps no set, 23 Dec, 4)", () => {
+    // Flights, registration and flights made by handicap: on the Handicap Index as it is, never another course's first set.
+    expect(rosterTeeId(TEES, { defaultTeeId: null, defaultTeeKept: true })).toBeNull();
+    // A set the app kept, or one somebody chose, is still the roster's.
+    expect(rosterTeeId(TEES, { defaultTeeId: "b-red", defaultTeeKept: true })).toBe("b-red");
+    expect(rosterTeeId(TEES, { defaultTeeId: "b-red", defaultTeeKept: false })).toBe("b-red");
+    expect(rosterTeeId(TEES, { defaultTeeId: null, defaultTeeKept: false })).toBe(roundTeeId(TEES, null));
   });
 });

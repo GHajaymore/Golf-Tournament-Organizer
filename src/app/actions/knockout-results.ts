@@ -7,9 +7,11 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
-import { clearTieResult, resultHeldBecause, syncThirdPlace } from "@/lib/services/knockout-result";
+import { clearTieResult, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock } from "@/lib/services/knockout-result";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
+import { outOfDateWords } from "@/lib/domain/card-write";
+import { cleanSeen } from "@/lib/domain/drawn-as-seen";
 import { drawRoundWords } from "@/lib/domain/knockout-ties";
 import { bracketDraws, tieByKey, marginWords } from "@/lib/domain/my-tie";
 import { resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
@@ -57,6 +59,8 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   if (typeof key !== "string" || !Array.isArray(players) || players.length !== 2) {
     return { ok: false, error: "Choose the tie to take back." };
   }
+  const sides = cleanSeen(players);
+  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
   const state = await loadEventState(eventId);
   if (!state) return { ok: false, error: "That tournament isn't available." };
   const draws = bracketDraws(state.brackets);
@@ -73,8 +77,11 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   const stored = (await prisma.bracketWinner.findFirst({ where: { eventId, key }, select: { result: true } }))?.result ?? "";
   const round = drawRoundWords(tie.draw, tie.round);
   const was = `${resultLine(round, m)}${marginWords(stored)}`;
-  // A prize won on that result is confirmed again (U1).
+  // A prize won on that result is confirmed again (U1). The tie is asked again under the event's lock, as the draw's own
+  // take-back asks it: the draw may have changed, and another result been recorded at this place, since it was read.
   const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
+    if (!asSeen.ok) return { ok: false, error: asSeen.error };
     if (!(await clearTieResult(eventId, key, tx))) return { ok: false, error: "That tie has no result to take back." };
   });
   if (!back.ok) return back;

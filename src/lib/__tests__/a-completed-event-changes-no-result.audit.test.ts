@@ -131,8 +131,8 @@ describe("a completed knockout keeps its result", () => {
     expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: champion, how: "played", margin: "3&2" })).ok).toBe(true);
     expect(await winnerRows(eventId)).toHaveLength(3);
 
-    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion, pairOf(final)), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp, pairOf(final)), () => winnerRows(eventId), closed("change a tie's result"));
     await refusedWhileCompleted(eventId, () => setBracketResult(final.key, "9 up", champion), () => winnerRows(eventId), closed("change a tie's result"));
     await refusedWhileCompleted(eventId, () => undoTieResult({ key: final.key, players: pairOf(final) }), () => winnerRows(eventId), closed("take back a tie's result"));
     expect((await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0].winnerId, "the draw still has its champion").toBe(champion);
@@ -168,9 +168,9 @@ describe("a completed knockout keeps its result", () => {
     await prisma.bracketReport.deleteMany({ where: { eventId } });
     session = { eventId, email: reporter.email, viewRole: "player", name: reporter.name, role: "player" };
     // A player is told to ask the Organizer to reopen it, in the machine's words for a reader who is not staff.
-    await refusedWhileCompleted(eventId, () => reportBracketResult(final.key, first.a.playerId!, "1 up"), state, /^Locked because the tournament is completed. .*reopen it on the dashboard to report a result.$/);
+    await refusedWhileCompleted(eventId, () => reportBracketResult(final.key, first.a.playerId!, "1 up", pairOf(final)), state, /^Locked because the tournament is completed. .*reopen it on the dashboard to report a result.$/);
     // CONTROL, live: the same report is taken, then approved by the committee.
-    expect(await said(() => reportBracketResult(final.key, first.a.playerId!, "1 up"))).toBe("");
+    expect(await said(() => reportBracketResult(final.key, first.a.playerId!, "1 up", pairOf(final)))).toBe("");
     expect(await reportRows(eventId)).toHaveLength(1);
     asStaff(eventId);
     expect(await said(() => approveBracketReport(final.key))).toBe("");
