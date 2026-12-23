@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import * as cardWrite from "@/lib/domain/card-write";
 import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -24,6 +25,10 @@ type RuleModule = {
   sidesOf: (row: Row) => Sides;
   cleanSeen: (raw: unknown) => Sides | null | "bad";
   drawnAsSeen: (input: { now: Sides; seen: Sides | null; slotted: boolean; drawnAgain: boolean }) => boolean;
+  asDrawn: (seen: Sides | null, row: { teamAId: string; teamBId: string }) => Record<string, string>;
+  STAMPED: unknown;
+  readDrawnFrom: (json: string) => { a: string; b: string; at: string }[];
+  copyIsForThisDraw: (input: { copySeen: Sides | null; page: Sides; drawnAgain: boolean }) => boolean;
 };
 const HOME = join(process.cwd(), "src", "lib", "domain", "drawn-as-seen.ts");
 /** The ONE rule (design section 1). Not on main: the row says which file is missing. */
@@ -31,17 +36,31 @@ async function theRule(): Promise<RuleModule> {
   expect(existsSync(HOME), "src/lib/domain/drawn-as-seen.ts does not exist (design section 1: the ONE rule, pure)").toBe(true);
   const id = "@/lib/domain/drawn-as-seen";
   const mod = (await import(/* @vite-ignore */ id)) as Record<string, unknown>;
-  for (const name of ["sidesOf", "cleanSeen", "drawnAsSeen"]) {
+  for (const name of ["sidesOf", "cleanSeen", "drawnAsSeen", "asDrawn", "readDrawnFrom", "copyIsForThisDraw"]) {
     expect(typeof mod[name], `drawn-as-seen.ts has no ${name} (design section 1)`).toBe("function");
   }
   return mod as unknown as RuleModule;
+}
+/**
+ * THE ONE ADAPTER for the two word helpers whose arguments the design does not write out (1A, 1-f and 1-g). Assumed:
+ * `holesListed(holes: number[])` and `matchWord(round: "final" | "third" | "other")`. A builder whose helper takes
+ * another shape changes these two lines and nothing else.
+ */
+const words = cardWrite as unknown as Record<string, unknown>;
+function holesListed(holes: number[]): string {
+  expect(typeof words.holesListed, "card-write.ts has no holesListed (1A, 1-f: one function, phone and club)").toBe("function");
+  return (words.holesListed as (h: number[]) => string)(holes);
+}
+function matchWord(round: "final" | "third" | "other"): string {
+  expect(typeof words.matchWord, "card-write.ts has no matchWord (1A, 1-g)").toBe("function");
+  return (words.matchWord as (r: string) => string)(round);
 }
 
 const ANN = "zz-ann-id";
 const BEA = "zz-bea-id";
 const CAT = "zz-cat-id";
 
-describe("row 35: drawnAsSeen, cleanSeen, sidesOf, by hand (RED on main: no drawn-as-seen.ts)", () => {
+describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnFrom, sidesOf, by hand (RED on main: no drawn-as-seen.ts)", () => {
   /** Each row worked from design section 1's rules; the last column is the answer the Rules of the design give. */
   const DRAWN_AS_SEEN: { why: string; now: Sides; seen: Sides | null; slotted: boolean; drawnAgain: boolean; taken: boolean }[] = [
     { why: "the pair as it is, slotted", now: [ANN, BEA], seen: [ANN, BEA], slotted: true, drawnAgain: false, taken: true },
@@ -57,6 +76,21 @@ describe("row 35: drawnAsSeen, cleanSeen, sidesOf, by hand (RED on main: no draw
   it.each(DRAWN_AS_SEEN)("drawnAsSeen: $why", async ({ now, seen, slotted, drawnAgain, taken }) => {
     const { drawnAsSeen } = await theRule();
     expect(drawnAsSeen({ now, seen, slotted, drawnAgain })).toBe(taken);
+  });
+
+  it("copyIsForThisDraw is drawnAsSeen, slotted (a copy on a phone is a match's)", async () => {
+    const { copyIsForThisDraw, drawnAsSeen } = await theRule();
+    for (const r of DRAWN_AS_SEEN.filter((x) => x.slotted)) {
+      expect(copyIsForThisDraw({ copySeen: r.seen, page: r.now, drawnAgain: r.drawnAgain }), r.why).toBe(drawnAsSeen({ now: r.now, seen: r.seen, slotted: true, drawnAgain: r.drawnAgain }));
+    }
+    expect(copyIsForThisDraw({ copySeen: [ANN, BEA], page: [BEA, ANN], drawnAgain: true }), "a copy for Ann v Bea is not for Bea v Ann").toBe(false);
+  });
+
+  it("asDrawn: the sides go in the WHERE as sent; a match of sides by its team ids; no pair holds drawnFrom empty", async () => {
+    const { asDrawn } = await theRule();
+    expect(asDrawn([ANN, BEA], { teamAId: "", teamBId: "" })).toEqual({ playerAId: ANN, playerBId: BEA });
+    expect(asDrawn(["zz-oaks", "zz-pines"], { teamAId: "zz-oaks", teamBId: "zz-pines" })).toEqual({ teamAId: "zz-oaks", teamBId: "zz-pines" });
+    expect(asDrawn(null, { teamAId: "", teamBId: "" }), "a save with no pair must hold drawnFrom '' in its WHERE, so a redraw landing first leaves it 0 rows").toEqual({ drawnFrom: "" });
   });
 
   const CLEAN: { raw: unknown; is: Sides | null | "bad"; why: string }[] = [
@@ -78,10 +112,48 @@ describe("row 35: drawnAsSeen, cleanSeen, sidesOf, by hand (RED on main: no draw
     expect(cleanSeen(raw)).toEqual(is);
   });
 
+  it("readDrawnFrom: '' and bad JSON are no history; the backfilled entry and the trigger's entry are read as written", async () => {
+    const { readDrawnFrom } = await theRule();
+    expect(readDrawnFrom("")).toEqual([]);
+    expect(readDrawnFrom("{not json")).toEqual([]);
+    expect(readDrawnFrom('{"a":"x"}'), "an object that is not a list").toEqual([]);
+    expect(readDrawnFrom('[{"a":"","b":"","at":""}]'), "A075's backfill: sides unknown").toEqual([{ a: "", b: "", at: "" }]);
+    expect(readDrawnFrom(`[{"a":"${ANN}","b":"${BEA}","at":"2026-12-23T10:00:00.000Z"}]`), "trigger 3(a)'s entry").toEqual([{ a: ANN, b: BEA, at: "2026-12-23T10:00:00.000Z" }]);
+  });
+
   it("sidesOf: team ids on a match of sides, else player ids, in slot order", async () => {
     const { sidesOf } = await theRule();
     expect(sidesOf({ teamAId: "", teamBId: "", playerAId: ANN, playerBId: BEA })).toEqual([ANN, BEA]);
     expect(sidesOf({ teamAId: "zz-oaks", teamBId: "zz-pines", playerAId: "", playerBId: "" })).toEqual(["zz-oaks", "zz-pines"]);
+  });
+
+  it("STAMPED bumps writeNo by one (the data of every write that carries asDrawn)", async () => {
+    const mod = await theRule();
+    expect(mod.STAMPED).toEqual({ writeNo: { increment: 1 } });
+  });
+});
+
+describe("row 56: holesListed and matchWord by hand (1A, 1-f and 1-g; RED on main: neither exists)", () => {
+  /** 1-f: a run of three or more is "1 to 3"; anything else is listed, the last joined by "and". */
+  const LISTED: { holes: number[]; said: string }[] = [
+    { holes: [1], said: "1" },
+    { holes: [1, 2], said: "1 and 2" },
+    { holes: [1, 2, 3], said: "1 to 3" },
+    { holes: [1, 3, 5], said: "1, 3 and 5" },
+    { holes: [1, 2, 3, 5], said: "1 to 3 and 5" },
+    { holes: [1, 2, 4, 5], said: "1, 2, 4 and 5" },
+    { holes: [16, 17, 18], said: "16 to 18" },
+  ];
+  it.each(LISTED)("holesListed($holes) says '$said' (with or without its leading Hole/Holes)", ({ holes, said }) => {
+    expect(holesListed(holes)).toMatch(new RegExp(`^(Holes? )?${said}$`, "i"));
+  });
+  it("holesListed: the same answer whatever order the holes come in", () => {
+    expect(holesListed([5, 1, 3, 2])).toBe(holesListed([1, 2, 3, 5]));
+  });
+  it("matchWord: 'final' for the round's one match, 'play-off for third' for round 0, 'match' for anything else", () => {
+    expect(matchWord("final")).toBe("final");
+    expect(matchWord("third")).toBe("play-off for third");
+    expect(matchWord("other")).toBe("match");
   });
 });
 
@@ -140,5 +212,14 @@ describe("row 57: the words have ONE home (green on main for the absence; RED on
     const files = sourceFiles(SRC).map((f) => ({ file: relative(SRC, f).split(sep).join("/"), src: readFileSync(f, "utf8") }));
     expect(assembledElsewhere(files)).toEqual([]);
     expect(claimsASide(files), "a redraw sentence names a side the phone never sent (7-e)").toEqual([]);
+  });
+
+  it("the two homes DO hold the ruled words (RED on main: not written yet)", () => {
+    const home = (rel: string) => stripComments(readFileSync(join(SRC, ...rel.split("/")), "utf8"));
+    const words = home("lib/domain/card-write.ts");
+    for (const f of [/first-named player on its card/i, /did not say which pair/i, /This page is out of date/i, /Typing kept on this computer/i, /no longer on the club['’]s list/i]) {
+      expect(words, `card-write.ts does not hold ${f}`).toMatch(f);
+    }
+    expect(home("lib/services/knockout-result.ts"), "knockout-result.ts does not hold 5.2-b's 'Report not taken:'").toMatch(/Report not taken:/);
   });
 });
