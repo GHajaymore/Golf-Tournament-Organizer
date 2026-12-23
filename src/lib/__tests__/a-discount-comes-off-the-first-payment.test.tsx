@@ -132,6 +132,8 @@ describe("what Stripe is asked for", () => {
     await checkoutUrl({ ...base, discount: null });
     expect(stripeCalls.sessions[2]).not.toHaveProperty("discounts");
     expect(stripeCalls.sessions[2].allow_promotion_codes).toBe(true);
+    // Cards only, asked by the app, with a code or without (F-DELAYED-PAY, ruling 6).
+    for (const page of stripeCalls.sessions) expect(page.payment_method_types).toEqual(["card"]);
     delete process.env.STRIPE_SECRET_KEY;
   });
 

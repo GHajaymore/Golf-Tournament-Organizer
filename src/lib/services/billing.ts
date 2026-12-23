@@ -3,10 +3,14 @@ import { prisma } from "@/lib/db";
 import {
   PAYING_STATUSES,
   PLAN_EVENTS,
+  boughtSomething,
   checkoutLineItem,
+  paymentAtStripe,
+  isFirstPaymentState,
   subscriptionIdOf,
   subscriptionWrite,
   type BillingInterval,
+  type PaymentAtStripe,
   type StripeSubscriptionLike,
   type SubscriptionWrite,
 } from "@/lib/domain/billing";
@@ -41,7 +45,7 @@ export function billingEnabled(): boolean {
 }
 
 /** Said when Stripe can't be reached or refuses — nothing was charged either way. */
-const STRIPE_DOWN = "Couldn't reach the payment page just now. Nothing was charged — try again in a moment.";
+export const STRIPE_DOWN = "Couldn't reach the payment page just now. Nothing was charged — try again in a moment.";
 
 /** Said to anybody who asks to pay for the demo club's plan. */
 export const DEMO_NOT_BILLED = "The demo club is on no plan and is never billed.";
@@ -152,6 +156,11 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
       subscription_data: { metadata },
       metadata,
       ...discount,
+      // CARDS ONLY, asked by the app and not left to the Stripe dashboard (Golf Product Lead, 22 Dec,
+      // ruling 6; Apple Pay and Google Pay come under "card"). A card clears on the page; a bank debit
+      // leaves the club on Par's limits for days, the week of its medal. Bank debits come back after
+      // launch as their own item. The cure for a payment slow to clear stays, for renewals and the portal.
+      payment_method_types: ["card"],
       success_url: `${req.origin}/organization?billing=success#plan`,
       cancel_url: `${req.origin}/organization?billing=cancelled#plan`,
     });
@@ -159,6 +168,66 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
   } catch (err) {
     console.error("stripe checkout failed", err);
     return { error: STRIPE_DOWN };
+  }
+}
+
+/**
+ * The subscription AS STRIPE HAS IT NOW, with its latest invoice: what `subscriptionWrite` needs to
+ * tell a first payment that has not cleared from a plan that is paid (F-DELAYED-PAY).
+ */
+export async function subscriptionAsItIs(stripe: Stripe, id: string): Promise<StripeSubscriptionLike> {
+  return (await stripe.subscriptions.retrieve(id, { expand: ["latest_invoice"] })) as unknown as StripeSubscriptionLike;
+}
+
+/** The status of an `incomplete` subscription's first payment, or null for any other (`paymentAtStripe`). */
+async function firstIntentStatus(stripe: Stripe, sub: Stripe.Subscription): Promise<string | null> {
+  const invoice = sub.latest_invoice;
+  if (sub.status !== "incomplete" || !invoice || typeof invoice === "string") return null;
+  const payments = invoice.payments?.data ?? [];
+  const intent = (payments.find((p) => p.is_default) ?? payments[0])?.payment.payment_intent;
+  if (!intent) return null;
+  return typeof intent === "string" ? (await stripe.paymentIntents.retrieve(intent)).status : intent.status;
+}
+
+/**
+ * A PAYMENT THIS CLUB HAS AT STRIPE THAT A NEW PAY MUST NOT GO BESIDE, or null (F-DELAYED-PAY): a
+ * first payment on its way or bounced, or a paid plan whose news has not reached our row.
+ *
+ * Asked of Stripe, not of our row: the row is written by the webhook, and in the seconds before it
+ * arrives (or while Stripe holds the subscription `incomplete`, which writes nothing) a second Pay
+ * would otherwise be handed a second page, and paying both is paying twice. Every subscription
+ * Stripe still holds for the club's customer is read (its default list leaves out cancelled ones,
+ * which have nothing left to clear) through `paymentAtStripe`, the same reading the row gets.
+ *
+ * Throws when Stripe cannot be asked: each caller says what that means for it.
+ */
+export async function paymentAtStripeFor(organizationId: string): Promise<PaymentAtStripe | null> {
+  const stripe = stripeClient();
+  if (!stripe) return null;
+  const row = await prisma.subscription.findUnique({ where: { organizationId }, select: { providerCustomerId: true } });
+  if (!row?.providerCustomerId) return null;
+  const subs = await stripe.subscriptions.list({ customer: row.providerCustomerId, limit: 20, expand: ["data.latest_invoice.payments"] });
+  for (const sub of subs.data) {
+    if (sub.metadata?.organizationId !== organizationId) continue;
+    const open = paymentAtStripe(sub as unknown as StripeSubscriptionLike, await firstIntentStatus(stripe, sub));
+    if (open) return open;
+  }
+  return null;
+}
+
+/**
+ * The first payment the club's ROW says has not cleared (`clearing` or `first_failed`), with the
+ * plan's name asked of Stripe; null for any other row, or when Stripe says it has since ended (its
+ * news is on its way); `paid` when it has since cleared, which the panel says nothing of. Never throws: when Stripe cannot be asked, the row's own word
+ * stands, without the plan's name. For the plan panel and a refused Pay.
+ */
+export async function firstPaymentOnRow(organizationId: string, status: string | null | undefined): Promise<PaymentAtStripe | null> {
+  if (!isFirstPaymentState(status)) return null;
+  try {
+    return await paymentAtStripeFor(organizationId);
+  } catch (err) {
+    console.error("stripe first-payment check failed", err);
+    return { state: status, plan: null };
   }
 }
 
@@ -238,7 +307,8 @@ export async function applySubscriptionWrite(w: SubscriptionWrite): Promise<void
     const data = {
       plan: w.plan,
       status: w.status,
-      provider: "stripe",
+      // A write that bought nothing does not mark the club as paying through a provider (`boughtSomething`).
+      ...(boughtSomething(w) ? { provider: "stripe" } : {}),
       providerCustomerId: w.providerCustomerId,
       providerSubscriptionId: w.providerSubscriptionId,
       currentPeriodEnd: w.currentPeriodEnd,

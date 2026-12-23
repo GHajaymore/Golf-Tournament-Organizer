@@ -52,8 +52,8 @@ export function DeleteClub({
       </p>
       {paidPlanRunning ? (
         <p className="text-muted" style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
-          This {noun} has a paid plan running. Cancel it in Manage billing above first; once the plan has
-          ended, the {noun} can be deleted here.
+          This {noun} has a paid plan running, or a first payment for one at Stripe. Cancel it in Manage
+          billing above first; once it has ended, the {noun} can be deleted here.
         </p>
       ) : (
         <>

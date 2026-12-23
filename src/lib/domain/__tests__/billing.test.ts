@@ -1,7 +1,12 @@
 import { describe, it, expect } from "vitest";
 import {
+  PAYMENT_WORDS,
+  PLAN_EVENTS,
+  boughtSomething,
   checkoutLineItem,
   clubStatusFor,
+  paymentAtStripe,
+  secondPayRefusal,
   isPurchasablePlan,
   subscriptionIdOf,
   subscriptionWrite,
@@ -174,5 +179,89 @@ describe("handling an event", () => {
     const e = { type: "customer.subscription.created", data: { object: { id: "sub_zz" } } };
     expect(await handleStripeEvent(e, deps(sub({ metadata: {} })))).toBe("unrecognised");
     expect(applied).toEqual([]);
+  });
+});
+
+/**
+ * F-DELAYED-PAY: a FIRST payment that has not cleared buys nothing yet. Worked from Stripe's own
+ * account of a bank debit (billing/subscriptions/overview, "Payment methods with delayed payment
+ * confirmation"), not from the code: the subscription is `active` while the first invoice is still
+ * open, `past_due` when the debit bounces, then `canceled` or `unpaid` when Stripe gives up. The
+ * whole journey through the webhook is `a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts`.
+ */
+describe("a first payment that has not cleared", () => {
+  const first = (status: string) => ({ billing_reason: "subscription_create", status });
+  const renewal = (status: string) => ({ billing_reason: "subscription_cycle", status });
+
+  it("on its way (active, first invoice open): Par, said as clearing, and nothing lapses or changes the terms", () => {
+    const w = subscriptionWrite(sub({ status: "active", latest_invoice: first("open") }))!;
+    expect(w).toMatchObject({ plan: "free", status: "clearing", providerSubscriptionId: "sub_zz" });
+    expect(w.lapsedAt).toBeUndefined();
+    expect(w.planTermsApply).toBeUndefined();
+  });
+
+  it("bounced (past_due, or unpaid when Stripe gives up but keeps it): Par, said as a first payment that failed, no lapse", () => {
+    for (const status of ["past_due", "unpaid"]) {
+      const w = subscriptionWrite(sub({ status, latest_invoice: first("open") }), new Date("2027-02-01T00:00:00Z"))!;
+      expect(w, status).toMatchObject({ plan: "free", status: "first_failed" });
+      expect(w.lapsedAt, status).toBeUndefined();
+      expect(w.planTermsApply, status).toBeUndefined();
+    }
+  });
+
+  it("cancelled by Stripe before it ever cleared: ended, as a checkout that expired unpaid, never a lapse", () => {
+    const w = subscriptionWrite(sub({ status: "canceled", ended_at: 1_800_000_000, latest_invoice: first("open") }))!;
+    expect(w).toMatchObject({ plan: "free", status: "canceled" });
+    expect(w.lapsedAt).toBeUndefined();
+    expect(w.planTermsApply).toBeUndefined();
+  });
+
+  it("CONTROL: cleared, the plan is there; a renewal on its way or bounced keeps the plan (A4); with no invoice read, the status alone", () => {
+    expect(subscriptionWrite(sub({ status: "active", latest_invoice: first("paid") }))).toMatchObject({ plan: "club", status: "active" });
+    expect(subscriptionWrite(sub({ status: "active", latest_invoice: renewal("open") }))).toMatchObject({ plan: "club", status: "active" });
+    expect(subscriptionWrite(sub({ status: "past_due", latest_invoice: renewal("open") }))).toMatchObject({ plan: "club", status: "past_due" });
+    expect(subscriptionWrite(sub({ status: "active", latest_invoice: "in_zz" }))).toMatchObject({ plan: "club", status: "active" });
+  });
+
+  it("what a second Pay is told: the same reading, and an incomplete subscription only while its debit is processing", () => {
+    expect(paymentAtStripe(sub({ status: "active", latest_invoice: first("open") }), null)).toEqual({ state: "clearing", plan: "club" });
+    expect(paymentAtStripe(sub({ status: "past_due", latest_invoice: first("open") }), null)).toEqual({ state: "first_failed", plan: "club" });
+    expect(paymentAtStripe(sub({ status: "incomplete", latest_invoice: first("open") }), "processing")).toEqual({ state: "clearing", plan: "club" });
+    // A declined card leaves it incomplete too: the club may try another card.
+    expect(paymentAtStripe(sub({ status: "incomplete", latest_invoice: first("open") }), "requires_payment_method")).toBeNull();
+    // A card that went through before our row heard of it: refused too, in its own words (HC3e).
+    expect(paymentAtStripe(sub({ status: "active", latest_invoice: first("paid") }), null)).toEqual({ state: "paid", plan: "club" });
+    // Unpaid after a first bounce still holds an open bill: refused (HC5e). Only an ENDED one lets a fresh page out.
+    expect(paymentAtStripe(sub({ status: "unpaid", latest_invoice: first("open") }), null)).toEqual({ state: "first_failed", plan: "club" });
+    expect(paymentAtStripe(sub({ status: "canceled", latest_invoice: first("open") }), null)).toBeNull();
+    expect(paymentAtStripe(sub({ status: "incomplete_expired", latest_invoice: first("open") }), null)).toBeNull();
+    expect(secondPayRefusal({ state: "clearing", plan: "club" })).toBe(PAYMENT_WORDS.stillClearing("club"));
+    expect(secondPayRefusal({ state: "first_failed", plan: "club" })).toBe(PAYMENT_WORDS.firstFailedRefusal("club"));
+    expect(secondPayRefusal({ state: "paid", plan: "club" })).toBe(`Your payment has gone through, so there is nothing more to pay. Your ${PLANS.club.name} plan appears here within a minute.`);
+    expect(secondPayRefusal({ state: "paid", plan: "club" })).not.toMatch(/bank|working days/);
+    expect(PAYMENT_WORDS.planIsOn("club")).toBe(`Thanks. Your ${PLANS.club.name} plan is on.`);
+  });
+
+  it("the words name the plan, or say 'your new plan' when Stripe could not be asked, and never 'received'", () => {
+    expect(PAYMENT_WORDS.onItsWay("club")).toContain(`your first payment for ${PLANS.club.name} is clearing`);
+    expect(PAYMENT_WORDS.stillClearing(null)).toContain("Your new plan starts here the day it clears.");
+    expect(PAYMENT_WORDS.firstFailed(null)).toContain("Your first payment for your new plan didn't go through");
+    const all = [PAYMENT_WORDS.backFromStripe, ...(["club", null] as const).flatMap((p) => [PAYMENT_WORDS.stillClearing(p), PAYMENT_WORDS.onItsWay(p), PAYMENT_WORDS.firstFailed(p), PAYMENT_WORDS.firstFailedRefusal(p), PAYMENT_WORDS.goneThrough(p)]), PAYMENT_WORDS.planIsOn("club")];
+    for (const words of all) expect(words).not.toMatch(/received|someone|error/i);
+  });
+
+  it("a write that bought nothing does not mark the club as paying through Stripe, so a grandfathered club keeps its standing", () => {
+    const at = new Date("2027-02-01T00:00:00Z");
+    for (const s of [sub({ status: "active", latest_invoice: first("open") }), sub({ status: "past_due", latest_invoice: first("open") }), sub({ status: "canceled", latest_invoice: first("open") }), sub({ status: "incomplete_expired" })]) {
+      expect(boughtSomething(subscriptionWrite(s, at)!), s.status).toBe(false);
+    }
+    // CONTROL: a paid plan, and the lapse of one, do.
+    expect(boughtSomething(subscriptionWrite(sub({ status: "active", latest_invoice: first("paid") }), at)!)).toBe(true);
+    expect(boughtSomething(subscriptionWrite(sub({ status: "canceled", ended_at: 1_800_000_000 }), at)!)).toBe(true);
+  });
+
+  it("Stripe's word that a bank debit cleared or bounced is one the webhook acts on", () => {
+    expect(PLAN_EVENTS.has("checkout.session.async_payment_succeeded")).toBe(true);
+    expect(PLAN_EVENTS.has("checkout.session.async_payment_failed")).toBe(true);
   });
 });

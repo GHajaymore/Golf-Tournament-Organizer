@@ -118,6 +118,27 @@ tournament money code entirely.
      Billing → Subscriptions and emails → "Manage failed payments" → "If all
      retries for a payment fail" → **Cancel the subscription** (the alternative,
      "Mark the subscription as unpaid", also lapses the club here). Ajay's to set.
+   - **A FIRST payment that has not cleared buys nothing** (F-DELAYED-PAY, Golf
+     Product Lead's ruling of 22 Dec). With a bank debit Stripe makes the
+     subscription `active` while the money is still `processing`, and `past_due`
+     when it bounces. `subscriptionWrite` reads the latest invoice (the webhook
+     asks for it expanded, `subscriptionAsItIs`): while the first one
+     (`subscription_create`) is unpaid the row is `plan: "free"` with status
+     `clearing` (on its way) or `first_failed` (bounced, or `unpaid` after a
+     first bounce); cancelled before it ever cleared is `canceled` with NO lapse,
+     no archive and `planTermsApply` untouched. The plan arrives with
+     `invoice.paid` or `checkout.session.async_payment_succeeded`. A second Pay is
+     refused in the ruled words while a first payment is open, asked of Stripe
+     too (`firstPaymentAtStripe`), so the seconds before the webhook are covered.
+     The club cannot be deleted while one is open (`paidPlanRunning`). A renewal
+     is unchanged (A4). Checkout asks for **cards only** (`payment_method_types:
+     ["card"]`) until launch; bank debits come back after it as their own item.
+   - **The live webhook endpoint must be sent** `checkout.session.completed`,
+     `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
+     `customer.subscription.created`/`updated`/`deleted`, `invoice.paid` and
+     `invoice.payment_failed` (`PLAN_EVENTS`). Ajay's to check in the dashboard
+     (owner item A of the ruling): a missing one means a club that has paid
+     never gets its plan, or a failed payment is never seen.
 5. **Add a checkout entry point** — an "Upgrade" button on the plan panel that
    starts the provider's checkout for the chosen tier and billing period.
 

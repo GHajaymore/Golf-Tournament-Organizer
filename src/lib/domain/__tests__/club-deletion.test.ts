@@ -26,6 +26,14 @@ describe("who may delete a club", () => {
     }
   });
 
+  it("not while a first payment for a plan is clearing or bounced: the club is on Par, but Stripe still holds the subscription", () => {
+    for (const status of ["clearing", "first_failed"]) {
+      // As the webhook writes it: a payment that bought nothing leaves the provider unmarked (`boughtSomething`).
+      const sub = { plan: "free", status, provider: "", providerSubscriptionId: "sub_zz" };
+      expect(clubDeletionRefusal({ ...base, subscription: sub }), status).toMatch(/a first payment for one at Stripe/);
+    }
+  });
+
   it("once the paid plan has ended, it can go", () => {
     const ended = { plan: "free", status: "canceled", provider: "stripe", providerSubscriptionId: "sub_zz" };
     expect(clubDeletionRefusal({ ...base, subscription: ended })).toBeNull();

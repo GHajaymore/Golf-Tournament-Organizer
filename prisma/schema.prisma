@@ -891,8 +891,10 @@ model Subscription {
    */
   plan                   String    @default("free")
   /**
-   * active | trialing | past_due | unpaid | canceled. `unpaid` and `canceled`
-   * are a lapsed paid plan (see `lapsedAt`); `past_due` keeps the plan.
+   * active | trialing | past_due | unpaid | canceled | clearing | first_failed.
+   * `unpaid` and `canceled` are a lapsed paid plan (see `lapsedAt`); `past_due`
+   * keeps the plan. `clearing` and `first_failed` are a FIRST payment on its way
+   * or bounced: the plan reads `free` beside them (`subscriptionWrite`).
    */
   status                 String    @default("active")
   /**

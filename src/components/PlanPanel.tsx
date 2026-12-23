@@ -3,7 +3,7 @@ import { wholeMoney } from "@/lib/domain/money-format";
 import { golfTermsFor, inClubWords, type GolfTerm } from "@/lib/domain/golf-terms";
 import type { OrgLimits } from "@/lib/services/limits";
 import { Suspense } from "react";
-import { PURCHASABLE_PLANS } from "@/lib/domain/billing";
+import { PURCHASABLE_PLANS, type PaymentAtStripe } from "@/lib/domain/billing";
 import { Icon } from "./Icon";
 import { PlanBilling } from "./PlanBilling";
 
@@ -62,6 +62,8 @@ export function PlanPanel({
     archive?: { lapsed: string; until: string; tournaments: number } | null;
     /** Stripe gave up on the card but the subscription is still there: paying it carries on. */
     unpaid?: boolean;
+    /** A FIRST payment that has not cleared (`firstPaymentOnRow`): the club is on Par until it does. */
+    firstPayment?: PaymentAtStripe | null;
     discountCode?: string;
     discountNote?: { ok: boolean; text: string };
   };
@@ -242,6 +244,8 @@ export function PlanPanel({
             canEdit={billing.canEdit}
             archive={billing.archive ?? undefined}
             unpaid={billing.unpaid}
+            firstPayment={billing.firstPayment}
+            planOn={billing.hasSubscription && current.key !== "free" ? current.key : null}
             discountCode={billing.discountCode}
             discountNote={billing.discountNote}
           />

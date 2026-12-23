@@ -23,7 +23,7 @@ import { organizationAccess } from "@/lib/services/org-access";
 import { PlaySettings } from "@/components/PlaySettings";
 import { discountNoteFor } from "@/lib/services/platform-discounts";
 import { PlanPanel } from "@/components/PlanPanel";
-import { billingEnabled } from "@/lib/services/billing";
+import { billingEnabled, firstPaymentOnRow } from "@/lib/services/billing";
 import { clubArchiveSummary } from "@/lib/services/club-archive";
 import { paidPlanRunning } from "@/lib/domain/club-deletion";
 import { DeleteClub } from "@/components/DeleteClub";
@@ -419,6 +419,8 @@ export default async function OrganizationPage() {
             canEdit,
             archive: await clubArchiveSummary(org.id),
             unpaid: org.subscription?.status === "unpaid",
+            // A first payment on its way, or bounced: the plan's name asked of Stripe, only in those two states.
+            firstPayment: await firstPaymentOnRow(org.id, org.subscription?.status),
             // The code the club gave at sign-up, offered at checkout; judged again there. Club staff only.
             discountCode: canEdit ? org.discountCode : "",
             discountNote: canEdit && org.discountCode ? await discountNoteFor(org.discountCode) : undefined,
