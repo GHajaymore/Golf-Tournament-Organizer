@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
 import { ScoreEntryPage } from "./console/scoreEntry";
 import { prisma, makeClub, dropClub, makeEvent, signIn, CARD_PARS } from "./rounds-fixture";
 
@@ -40,6 +41,7 @@ async function openFullCards(page: Page, round: string, first: string) {
   }
   await page.getByRole("button", { name: "Full card" }).click();
   await expect(holeBox(page, first, 0), "Score entry has not drawn the Best Ball cards").toBeVisible({ timeout: 30_000 });
+  await live(holeBox(page, first, 0));
 }
 
 /** The Save card of a side's FIRST member: the innermost card that holds their first hole. It reads "Saving…" while a save is out. */
