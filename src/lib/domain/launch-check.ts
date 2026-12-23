@@ -116,6 +116,11 @@ export interface TeesRound {
  */
 export function teesOwedFact(input: {
   teePolicy: string;
+  /**
+   * The tournament keeps no set (`keepsNoSet`, `services/handicaps.ts`): it has no tournament's tees, so whatever tees are owed are
+   * the round's own, chosen on Rounds & formats, never on Event details (the Golf Product Lead, 23 Dec 2026).
+   */
+  keepsNoSet: boolean;
   /** `Event.defaultTeeId`. */
   eventTeeId: string | null;
   /** The course the event is played at: its own, else its one venue; null when there is none. */
@@ -157,7 +162,8 @@ export function teesOwedFact(input: {
   const spoken = input.eventTeeId !== null && played.some(({ here }) => here.some((t) => t.id === input.eventTeeId));
   return {
     rounds: owed.map(({ round }) => ({ id: round.id, label: round.label })),
-    on: input.eventShut || spoken ? "round" : "event",
+    // A tournament that keeps no set has no tournament's tees to answer it with: the round's own are asked for.
+    on: input.keepsNoSet || input.eventShut || spoken ? "round" : "event",
   };
 }
 

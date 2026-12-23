@@ -487,15 +487,22 @@ export function isRatedSet(t: { courseRating: number; slopeRating: number }): bo
  * there is, so it won over every rated set and a woman was priced off no rating at all: index 18.0 at 95% played off
  * 17 where Red, 70.4 / 119 on a par 72, gives 16. Where NO women's set is rated she stays on that set, and the
  * publish warning names it: she is never moved to the men's rating.
+ *
+ * A WOMEN'S SET SOMEBODY CHOSE IS THE LADIES' SET (H13-10, RD-40, 22 Dec 2026). `chosenTeeId` is the set the committee
+ * named for the match, the round or the tournament (`chosenTeeFor`), never the fallback. Where it is on this course and
+ * rated for women, a woman plays it: the committee put the women on the women's White 75.6 / 134, and this rung moved
+ * her to the lower-rated Red, 12.4 off 13 where the chosen set gives 19. Left out, or a men's set, the rule above stands.
  */
 export function ladiesTeeOn(
   tees: Iterable<readonly [string, { courseId?: string; gender?: string | null; courseRating: number; slopeRating: number }]>,
   courseId: string | null | undefined,
+  chosenTeeId?: string | null,
 ): string | null {
   if (!courseId) return null;
   let best: { id: string; rating: number; rated: boolean } | null = null;
   for (const [id, t] of tees) {
     if (t.courseId !== courseId || !teeIsForWomen(t.gender)) continue;
+    if (chosenTeeId && id === chosenTeeId) return id;
     const rated = isRatedSet(t);
     if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best = { id, rating: t.courseRating, rated };
   }
@@ -651,6 +658,12 @@ export function courseHandicapMap(
    * to be the field, which is right for a caller that passed all of it.
    */
   field: readonly IndexHolder[] = players,
+  /**
+   * The set somebody CHOSE for this round (`chosenTeeFor`), where `defaultTeeId` came from a choice and not the course's
+   * fallback: a women's set chosen is the ladies' set (`ladiesTeeOn`, H13-10). Every reader of a round hands it; a map
+   * built for a roster with no round in hand may leave it out.
+   */
+  chosenTeeId: string | null = null,
 ): CourseHandicaps {
   /**
    * The course this round is played at, taken from the round's OWN set.
@@ -676,7 +689,7 @@ export function courseHandicapMap(
     return row.courseId === playingAt;
   };
   // The ladies' set at the course being played, once for the field.
-  const ladies = ladiesTeeOn(teesById, playingAt);
+  const ladies = ladiesTeeOn(teesById, playingAt, chosenTeeId);
   const teeOf = (p: IndexHolder) =>
     teeIdFor(teePolicy, p.teeId, p.flightTeeId, defaultTeeId, onThisCourse, ladiesTeeFor(p.gender, ladies));
   const out = new CourseHandicaps();

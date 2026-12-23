@@ -162,6 +162,10 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     const card = readSource("src/lib/services/corrected-card.ts");
     expect(card).toContain("keepTheSetInUse(");
     expect(callsWithoutTheLock(card, "keepTheSetInUse")).toBe(0);
+    // And the set chosen where the tournament keeps no set ("Keeps no set", 23 Dec): it writes rounds and matches, with the Event locked.
+    const courses = readSource("src/app/actions/courses.ts");
+    expect(courses).toContain("putTheSetOnItsRounds(");
+    expect(callsWithoutTheLock(courses, "putTheSetOnItsRounds")).toBe(0);
   });
 
   it("holding every tournament at a course locks each Event before it answers (20 Dec 2026)", () => {

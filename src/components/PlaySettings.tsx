@@ -78,6 +78,12 @@ interface Props {
    * never offered and then refused at Save (round G594-1, 10 Nov).
    */
   teesDoor?: string | null;
+  /**
+   * Tournament mode only — why Played from cannot change now WHATEVER is chosen (`playedFromDoor`), or null. Since N6f (the
+   * Golf Product Lead, 22 Dec) it is not `teesDoor`: a started medal keeps its tees, so the tournament's open again for the
+   * rounds still to start while `teesDoor` still shuts who may play other tees. Left out, the box is shut by `teesDoor`, as before.
+   */
+  playedFromDoor?: string | null;
   /** What no set named means in the tees box (`teesBlankWords`). */
   teesBlank?: string;
   /** The tees box's mark (`markOf("tees", …)`), worked out by the page: "Required before publishing" while publishing waits for it. */
@@ -106,6 +112,7 @@ export function PlaySettings({
   tees = [],
   defaultTeeId = null,
   teesDoor = null,
+  playedFromDoor,
   teesBlank = "Not chosen yet",
   teesMark = null,
   howInHere,
@@ -115,6 +122,8 @@ export function PlaySettings({
   const [form, setForm] = useState<TournamentSettings>(settings);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  // What the tees press said where a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, …".
+  const [teesSaid, setTeesSaid] = useState("");
   const [teeId, setTeeId] = useState<string | null>(defaultTeeId);
   const [pending, startTransition] = useTransition();
 
@@ -133,6 +142,7 @@ export function PlaySettings({
 
   const save = () => {
     setError("");
+    setTeesSaid("");
     startTransition(async () => {
       const result = isTournament
         ? await saveTournamentSettings(playSettingsToSave(form, { teesHere, howInHere, shareHere }))
@@ -150,6 +160,7 @@ export function PlaySettings({
           setError(teeResult.error ?? "Couldn't save the tees.");
           return;
         }
+        setTeesSaid(teeResult.said ?? "");
       }
       setSaved(true);
     });
@@ -259,6 +270,7 @@ export function PlaySettings({
           blank={teesBlank}
           mark={<MarkChip mark={teesMark} />}
           teesDoor={teesDoor}
+          playedFromDoor={playedFromDoor === undefined ? teesDoor : playedFromDoor}
           teePolicy={form.teePolicy}
           canEdit={canEdit}
           pending={pending}
@@ -314,6 +326,11 @@ export function PlaySettings({
       {error && (
         <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
+        </p>
+      )}
+      {saved && teesSaid && (
+        <p role="status" style={{ fontSize: 13, margin: 0 }}>
+          {teesSaid}
         </p>
       )}
 

@@ -17,14 +17,24 @@ import { live } from "./live";
  * at the server: Score entry's Tees (`setStageCourse`) and Tournament details'
  * Played from (`setEventDefaultTee`). Seven findings, one kind.
  *
+ * SINCE N6f (the Golf Product Lead, 22 Dec 2026) the tournament's tees are TAKEN while a medal is under way: the
+ * started round keeps the tees it started with (written on the round), so Played from is open and answers what it
+ * did. Who may play other tees, a flight's tees and a player's stay shut: nothing keeps those for a round under way.
+ *
  * Walked as the Organizer, at a club course with three rated sets:
  *
  *   a LIVE medal, Round 1 with every card in, Round 2 with none
  *     Score entry · Round 1   → Tees drawn shut, the sentence under it: "Round 1’s
  *                               handicaps were frozen off its tees at its first card.
  *                               Clear Round 1’s scores on Score entry first."
- *     Score entry · Round 2   → Tees pressable; Blue is stored on the round
- *     Tournament details      → Played from drawn shut, the same sentence under it
+ *     Tournament details      → Who may play other tees drawn shut, the same sentence
+ *                               under it; Played from OPEN (N6f, the Golf Product Lead,
+ *                               22 Dec: the started round keeps its tees): Blue is
+ *                               stored, the answer is "Saved: Blue from Round 2. Round 1
+ *                               keeps White, because it has started.", Round 1 is kept
+ *                               on White and the policy does not move
+ *     Score entry · Round 2   → Tees pressable; White is stored on the round
+ *     Score entry · Round 1   → still shut: the round's own tees are not the tournament's
  *   a LIVE medal with no card anywhere
  *     Tournament details      → Played from pressable; Blue is stored on Save settings
  *     Score entry · Round 1   → Tees pressable, nothing said
@@ -134,7 +144,7 @@ async function playedFrom(page: Page) {
   return box;
 }
 
-test("a scored round's tees are drawn shut with the reason; an unscored round's are pressed and stored", async ({ browser, baseURL }, testInfo) => {
+test("a scored round's tees and the tee policy are drawn shut with the reason; the tournament's tees are taken, the started round keeping its own; an unscored round's are pressed and stored", async ({ browser, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   test.setTimeout(180_000);
   const at = await ratedCourse(club);
@@ -166,26 +176,11 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     await expect(door).toContainText(FROZEN);
     await saidBeside(tees, door);
 
-    // Round 2, the same tournament: no card, so its own tees still change.
-    tees = await entryOn(page, r2.id);
-    await expect(tees, "Score entry shut the Tees of a round with no card").toBeEnabled();
-    await expect(page.getByTestId("tees-door")).toHaveCount(0);
-    await tees.selectOption({ label: "Blue" });
-    await expect
-      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: r2.id } })).teeId, { timeout: 20_000, message: "Round 2's tees were not stored" })
-      .toBe(at.blue.id);
-
-    // Tournament details: the tournament's tees reach Round 1, so Played from is shut, said under it.
-    let box = await playedFrom(page);
-    await expect(box, "Played from is offered while a scored round would be reached").toBeDisabled();
-    await expect(page.getByTestId("default-tee-door")).toContainText(FROZEN);
-    await saidBeside(box, page.getByTestId("default-tee-door"));
-    expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).defaultTeeId).toBe(at.white.id);
-
-    // D6: the POLICY of who may play other tees is drawn shut too, with the reason, never offered and then refused
+    // D6: the POLICY of who may play other tees is drawn shut, with the reason, never offered and then refused
     // (round-change.ts). The server's refusal is held by a-tee-policy-change-after-play-is-refused.audit.test.ts.
     const ONE = "Everyone plays the tournament's tees";
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy, "the fixture's policy is not the default").toBe("own");
+    let box = await playedFrom(page);
     const policyRadios = page.getByRole("group", { name: "Who may play other tees" }).getByRole("radio");
     await expect(policyRadios, "the tee policy does not draw its three choices").toHaveCount(3);
     for (let i = 0; i < 3; i++) {
@@ -195,6 +190,41 @@ test("a scored round's tees are drawn shut with the reason; an unscored round's 
     await expect(page.getByTestId("default-tee-door")).toContainText(FROZEN);
     await saidBeside(policyRadios.first(), page.getByTestId("default-tee-door"));
     expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy).toBe("own");
+
+    // N6f: the TOURNAMENT's tees stay open (the Golf Product Lead, 22 Dec): Round 1 keeps White, the new set is for Round 2.
+    // Pressed, kept, and answered in the ruled words, under the box; Round 1's own tees stay as they are.
+    await centre(box);
+    await expect(box, "Played from is shut though a started round keeps its tees (N6f)").toBeEnabled();
+    await expect(page.getByTestId("played-from-door"), "Played from says a reason it does not have").toHaveCount(0);
+    await live(box);
+    await box.selectOption(at.blue.id);
+    const keep = page.getByRole("button", { name: /^Save settings/ }).first();
+    await expect(keep).toBeEnabled();
+    await keep.click();
+    await expect
+      .poll(async () => (await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).defaultTeeId, { timeout: 20_000, message: "Played from was not stored" })
+      .toBe(at.blue.id);
+    const said = page.getByRole("status").filter({ hasText: "Saved: Blue from Round 2." });
+    await expect(said, "the press does not say what it did").toHaveText("Saved: Blue from Round 2. Round 1 keeps White, because it has started.");
+    await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)').filter({ hasText: "frozen off its tees" }), "the press was refused").toHaveCount(0);
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: r1.id } })).teeId, "Round 1 was not kept on White").toBe(at.white.id);
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: r2.id } })).teeId, "Round 2 was given tees of its own").toBeNull();
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: scored.event.id } })).teePolicy, "the policy moved").toBe("own");
+
+    // Round 2, the same tournament: no card, so its own tees still change.
+    tees = await entryOn(page, r2.id);
+    await expect(tees, "Score entry shut the Tees of a round with no card").toBeEnabled();
+    await expect(page.getByTestId("tees-door")).toHaveCount(0);
+    await live(tees);
+    await tees.selectOption({ label: "White" });
+    await expect
+      .poll(async () => (await prisma.stage.findUniqueOrThrow({ where: { id: r2.id } })).teeId, { timeout: 20_000, message: "Round 2's tees were not stored" })
+      .toBe(at.white.id);
+
+    // Round 1 is still shut on Score entry after the press: its own tees are not the tournament's (4(b), the Golf Pro's).
+    tees = await entryOn(page, r1.id);
+    await expect(tees, "Score entry opened Round 1's own tees after the tournament's were changed").toBeDisabled();
+    await expect(page.getByTestId("tees-door")).toContainText(FROZEN);
 
     // ── the medal with no card anywhere ─────────────────────────────────────
     await context.clearCookies();

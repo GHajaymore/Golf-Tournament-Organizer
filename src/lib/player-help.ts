@@ -276,6 +276,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Your card names the tees you are on.",
       "You cannot change them here. Ask your {organizer}.",
       "A round you have played keeps the tees you played off.",
+      "A round that has started keeps its tees.",
       "Your strokes are worked from the par on the course card.",
       "On a card of a higher par than others? You get the difference as strokes.",
       "Sharing one ball? Your side gets the average of its partners' strokes.",

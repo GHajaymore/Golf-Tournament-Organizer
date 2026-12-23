@@ -1,10 +1,19 @@
 import "server-only";
 import { matchesPlayedOff, roundsPlayedOff } from "../domain/course-after-scores-words";
+import { roundKicker } from "../domain/round-label";
 import type { TournamentRead } from "./tournament-read";
 import { playedOnBy } from "./courses";
 import { EVENT_CARD, FIELD_PLAYER, flightTeeByPlayer, roundCourseHandicaps, TEE_CARD } from "./handicaps";
 import { hasAStroke, playedOf } from "./round-cards";
 import type { LockDb } from "./tournament-facts";
+
+/**
+ * A TOURNAMENT THAT IS NOT THE CLUB'S: a casual round, kept in the player's own name, or another organization's. The club's secretary
+ * cannot reach it and may not be shown its name: a score off the set is counted without its name, and a set it only names does not hold
+ * the club's set (the Golf Product Lead, 23 Dec, removing tees).
+ */
+export const notTheClubs = (t: { casual: boolean; organizationId: string }, organizationId: string): boolean =>
+  t.casual || t.organizationId !== organizationId;
 
 /**
  * WAS ANYTHING SCORED OFF THIS SET OF TEES? The sentence that keeps it, or null (golf ruling, 20 Dec 2026).
@@ -24,10 +33,11 @@ export async function scoredOffTheSet(tx: LockDb, tournaments: readonly Tourname
   for (const t of tournaments) {
     if (!t.rounds.some((r) => r.scored || r.matches.some((m) => m.scored))) continue;
     const off = await playedOffIt(tx, t.id, set.id);
-    for (const r of t.rounds) if (off.rounds.has(r.id)) rounds.push({ t, round: r.listed });
+    // Named as the holder sentences name a round ("Round 2 of ..."), or by a short name of its own ("Semi-finals"), never by its type.
+    for (const r of t.rounds) if (off.rounds.has(r.id)) rounds.push({ t, round: roundKicker(off.rounds.get(r.id), r.name) });
     for (let i = 0; i < off.matches; i += 1) matches.push(t);
   }
-  const isPrivate = (t: TournamentRead) => t.casual || t.organizationId !== organizationId;
+  const isPrivate = (t: TournamentRead) => notTheClubs(t, organizationId);
   if (rounds.length > 0) {
     const [{ t, round }] = rounds;
     return roundsPlayedOff(rounds.length, isPrivate(t) ? null : { round, tournament: t.name }, set.name);
@@ -37,10 +47,13 @@ export async function scoredOffTheSet(tx: LockDb, tournaments: readonly Tourname
   return matches.length === 1 && isPrivate(t) ? roundsPlayedOff(1, null, set.name) : matchesPlayedOff(matches.length, t.name, set.name);
 }
 
-/** In one tournament: the rounds somebody with a score was worked off this set in, and how many matches with a course or tees of their own. */
-async function playedOffIt(tx: LockDb, eventId: string, teeId: string): Promise<{ rounds: Set<string>; matches: number }> {
+/**
+ * In one tournament: the rounds somebody with a score was worked off this set in, each with its own description, and how many matches
+ * with a course or tees of their own.
+ */
+async function playedOffIt(tx: LockDb, eventId: string, teeId: string): Promise<{ rounds: Map<string, string>; matches: number }> {
   const event = await tx.event.findUnique({ where: { id: eventId }, select: { ...EVENT_CARD, defaultTeeId: true, teePolicy: true } });
-  const stages = await tx.stage.findMany({ where: { eventId }, select: { id: true, holes: true, teeId: true, courseId: true } });
+  const stages = await tx.stage.findMany({ where: { eventId }, select: { id: true, holes: true, teeId: true, courseId: true, description: true } });
   const everyMatch = await tx.match.findMany({ where: { eventId }, include: { matchScorecards: { select: { strokes: true } } } });
   const played = await playedOf(tx, everyMatch);
   const cards = (await tx.scorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true, strokes: true } })).filter((c) => hasAStroke(c.strokes));
@@ -57,7 +70,7 @@ async function playedOffIt(tx: LockDb, eventId: string, teeId: string): Promise<
     return who.some((id) => worked.tee(id) === teeId);
   };
 
-  const rounds = new Set<string>();
+  const rounds = new Map<string, string>();
   let matches = 0;
   for (const stage of stages) {
     const who = new Set(cards.filter((c) => c.stageId === stage.id).map((c) => c.playerId));
@@ -71,7 +84,7 @@ async function playedOffIt(tx: LockDb, eventId: string, teeId: string): Promise<
       if (m.courseId === null && m.teeId === null) for (const id of theirs) who.add(id);
       else if (offIt(theirs, stage, m)) matches += 1;
     }
-    if (who.size > 0 && offIt([...who], stage, null)) rounds.add(stage.id);
+    if (who.size > 0 && offIt([...who], stage, null)) rounds.set(stage.id, stage.description);
   }
   return { rounds, matches };
 }

@@ -21,7 +21,7 @@ let lockFails: unknown = null;
 const draft = {
   id: "zz-event", name: "zz tournament", organizationId: "zz-org", createdAt: new Date(0), status: "draft", shape: "event", archivedAt: null, playKind: "",
   leaguePoints: "", attendanceMode: "everyone", course: "", courseId: null, customPars: "", customStrokeIndex: "", courseMode: "fixed", defaultTeeId: null,
-  courseRef: null, courses: [], stages: [], scorecards: [], teamScorecards: [], matches: [], bracketWinners: [],
+  defaultTeeKept: false, courseRef: null, courses: [], stages: [], scorecards: [], teamScorecards: [], matches: [], bracketWinners: [],
 };
 const found = (model: string) => (model === "event" ? [draft] : []);
 const tx = new Proxy({} as Record<string, unknown>, {

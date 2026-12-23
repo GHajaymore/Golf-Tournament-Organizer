@@ -26,7 +26,7 @@ const toPlay = (over: Partial<Round> = {}) => round({ id: "r2", scored: false, s
 const tournament = (links: { pars: string; strokeIndex: string }, said: Partial<Read["said"]>, rounds: Round[], over: Partial<Read> = {}): Read => ({
   id: "e", name: "zz medal", organizationId: "o", createdAt: new Date(0), published: true, completed: false, archived: false, casual: false, open: false,
   said: { courseId: "links", course: "", customPars: "", customStrokeIndex: "", venues: ["links"], ...said },
-  defaultTeeId: null, rounds, sets: [],
+  defaultTeeId: null, defaultTeeKept: false, rounds, sets: [],
   cards: new Map([["links", { id: "links", name: "zz links", ...links }], ["home", { id: "home", name: "zz home", ...WHOLE }]]),
   ...over,
 });

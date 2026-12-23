@@ -14,7 +14,7 @@ import type { Match as MatchRow, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { COURSE_REF, cardForMatch, courseForMatch, matchPlayCard } from "@/lib/services/course-resolution";
 import { playedOnBy } from "@/lib/services/courses";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
+import { courseIdPlayed, roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "@/lib/services/handicaps";
 import { roundHandicapRows, type RoundHandicapRows } from "@/lib/services/round-handicap";
 import { playersInMatch, roundHandicapExactOf, roundParStrokesOf } from "@/lib/domain/round-handicap";
 import { matchPricing, playingHandicapInRound } from "@/lib/round-allowance";
@@ -284,6 +284,7 @@ async function singlesHolesAt(eventId: string, row: MatchRow, at: PlayedAt, as?:
       .map((p) => ({ id: p.id, handicap: p.handicap, handicapType: p.handicapType, teeId: p.teeId, gender: p.gender })),
     (id) => netRound.get(id),
     match,
+    courseIdPlayed({ stage: stage ?? null, event: event ?? null }),
   );
   const netHcp = roundCourseHandicaps({
     tees: netTees,
@@ -502,7 +503,7 @@ async function sidesHolesAt(
     // Match, then round, then event, venue-scoped — the same chain as the net
     // match path above, and the same reason: what this writes down is a result.
     // Each partner as this match reads them: at the index the round froze, where it is played at a course of its own.
-    const priced = playersInMatch(members.map((m) => m.player), (id) => teamRound.get(id), matchVenue);
+    const priced = playersInMatch(members.map((m) => m.player), (id) => teamRound.get(id), matchVenue, courseIdPlayed({ stage: stage ?? null, event: event ?? null }));
     const teamHcp = roundCourseHandicaps({
       tees: teeRows,
       players: priced.players,

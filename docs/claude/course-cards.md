@@ -256,7 +256,9 @@ Score entry (`typedCardAnswer`), a round's own course (`setStageCourse`) and the
 - **Where a match was played** (`setMatchCourse`, `nameMatchVenue`): `matchMayBeAt`. A course new to the club, a card typed for one that
   had only a name and a set of tees are stored with the match or not at all. A typed card reaches every tournament at that course, so
   it is refused where a round scored there is read off another card, or is finished and was scored with none.
-- **A set of tees** (`deleteTee`): not while anybody's scores were worked off it, the ladies' set included (`scoredOffTheSet`).
+- **A set of tees** (`deleteTee`): not while anybody's scores were worked off it, the ladies' set included (`scoredOffTheSet`, asked
+  first and said first); nor, nobody having scored off it, while a tournament of the club's that is not completed names it or a published
+  one is priced off it (`removalRefusalFor`, under the same lock). Golf Product Lead, 23 Dec 2026.
 - **A flight's tees** (`setFlightTee`): one set at one course. A set at a second course is refused while the flight plays off one at
   the first (`flightTeeRefusal`).
 

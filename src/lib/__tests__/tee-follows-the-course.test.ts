@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { teeForPlay, roundTeeId } from "@/lib/services/handicaps";
+import { teeForPlay, roundTeeId, rosterTeeId } from "@/lib/services/handicaps";
 
 /**
  * THE TEES WALK THE SAME CHAIN THE COURSE DOES.
@@ -199,5 +199,14 @@ describe("roundTeeId still answers the event-level question", () => {
         teeForPlay(TEES, { eventDefaultTeeId: configured }, null) ?? "a-black",
       );
     }
+  });
+
+  it("the roster's set is roundTeeId's, and none where the tournament keeps no set (Keeps no set, 23 Dec, 4)", () => {
+    // Flights, registration and flights made by handicap: on the Handicap Index as it is, never another course's first set.
+    expect(rosterTeeId(TEES, { defaultTeeId: null, defaultTeeKept: true })).toBeNull();
+    // A set the app kept, or one somebody chose, is still the roster's.
+    expect(rosterTeeId(TEES, { defaultTeeId: "b-red", defaultTeeKept: true })).toBe("b-red");
+    expect(rosterTeeId(TEES, { defaultTeeId: "b-red", defaultTeeKept: false })).toBe("b-red");
+    expect(rosterTeeId(TEES, { defaultTeeId: null, defaultTeeKept: false })).toBe(roundTeeId(TEES, null));
   });
 });

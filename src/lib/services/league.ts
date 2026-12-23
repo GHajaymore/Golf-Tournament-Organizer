@@ -8,7 +8,7 @@ import { effectiveCountBest, type MatchVenue } from "./teams";
 import { matchSideBalls, STROKES_AS_PUBLISHED } from "./match-side-balls";
 import { isNetBasis } from "../domain/match-entry";
 import { matchPricing, playingHandicapInRound } from "../round-allowance";
-import { roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
+import { courseIdPlayed, roundCourseHandicaps, flightTeeByPlayer, confirmedField, FIELD_PLAYER, TEE_CARD } from "./handicaps";
 import { roundHandicapRows } from "./round-handicap";
 import { playersInMatch, roundHandicapExactOf, roundParStrokesOf, type RoundHandicapRow } from "../domain/round-handicap";
 import { hasLeftTheField } from "../domain/left-the-field";
@@ -309,7 +309,7 @@ export async function leagueMeetings(
   /** One venue's course handicaps: the week's own (null), or the tees ONE fixture says it was played from. */
   const courseHcpAt = (match: MatchVenue | null): PricedAt => {
     // Each player as this fixture reads them: a week whose first card is in has frozen everybody at the WEEK's course.
-    const priced = playersInMatch(players, (id) => teamRound.get(id), match);
+    const priced = playersInMatch(players, (id) => teamRound.get(id), match, courseIdPlayed({ stage: stage ?? null, event: event ?? null }));
     const hcp = roundCourseHandicaps({
       tees: teeRows,
       players: priced.players,
