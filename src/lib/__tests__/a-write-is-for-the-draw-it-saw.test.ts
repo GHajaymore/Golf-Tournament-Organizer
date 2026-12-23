@@ -12,12 +12,13 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *   1. Every `match.update*` in the tree whose data names a RESULT (`holes`, `resultOnly`, `forfeitedBy`, `absentSide`), or
  *      whose data cannot be read where it is written, bumps the row's write number (`...STAMPED`) and holds the sides it was
  *      worked for (`...asDrawn(` in its WHERE). Without the first the database refuses it on a match drawn again; without
- *      the second it lands on whoever is drawn there now.
+ *      the second it lands on whoever is drawn there now. And no match CARD (`matchScorecard`) is written outside
+ *      `match-side-card.ts`, whose short transaction asks for the pair: the results file wrote one bare (the ruling, 9.6).
  *   2. No match update names a side outside `redrawMatchSides`, the one writer of a kept match's sides.
  *   3. No single-row `match.update(` writes a result: it cannot hold the sides, and cannot say that it wrote nothing.
  *   4. A phone's two match cards are TOLD the page's sides and where a copy is kept: the props are required.
- *   5. Every card a phone queues goes through the ONE `queued(` that puts the pair on it. One push is not one of the page's:
- *      a copy from another draw, sent as it was made.
+ *   5. Every card a phone queues goes through the ONE `queued(` that puts the pair on it. EXACTLY one push is not one of the
+ *      page's: a copy from another draw, sent as it was made (the ruling, 9.5).
  *
  * RED on main but for the controls: `asDrawn`, `STAMPED`, `redrawMatchSides`, `queued` and the props do not exist.
  *
@@ -146,6 +147,28 @@ function wrongWrites(files: readonly Code[]): { noStamp: string[]; noSides: stri
     oneRow: results.filter((w) => w.op === "update" || w.op === "upsert").map((w) => w.at),
   };
 }
+
+/** The one file that writes a match's card, under the match's lock and for the pair its caller was drawn. */
+const THE_CARD_WRITER = "src/lib/services/match-side-card.ts";
+const CARD_WRITES = ["create", "createMany", "createManyAndReturn", "update", "updateMany", "updateManyAndReturn", "upsert"];
+/** Every `<client>.matchScorecard.<write>(` of these files, whatever the client is called: in the one writer, and anywhere else. A delete is not one. */
+function cardWrites(files: readonly Code[]): { inTheWriter: string[]; elsewhere: string[] } {
+  const out = { inTheWriter: [] as string[], elsewhere: [] as string[] };
+  for (const c of files) {
+    if (!/\bmatchScorecard\b/.test(c.source)) continue;
+    const sf = parsed(c);
+    const walk = (node: ts.Node) => {
+      const callee = ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) ? node.expression : null;
+      if (callee && CARD_WRITES.includes(callee.name.text) && ts.isPropertyAccessExpression(callee.expression) && callee.expression.name.text === "matchScorecard") {
+        (c.path === THE_CARD_WRITER ? out.inTheWriter : out.elsewhere).push(`${c.path}:${lineOf(sf, node)} ${functionAround(node).name} ${callee.name.text}`);
+      }
+      ts.forEachChild(node, walk);
+    };
+    walk(sf);
+  }
+  return out;
+}
+
 let found: ReturnType<typeof wrongWrites> | null = null;
 const inTheTree = () => (found ??= wrongWrites(tree()));
 
@@ -192,6 +215,24 @@ describe("sweeps 1 to 3: every write of a match, wherever it is", () => {
     expect(inTheTree().noSides, "a match result is written without ...asDrawn( in its WHERE: a redraw that lands first puts it on the new pair").toEqual([]);
   });
 
+  it("1, a match's card. CONTROL: each write of one outside its writer is seen, whatever the client is called; a read and a delete are not", () => {
+    const card = (call: string, path = "src/zz.ts"): Code[] => [{ path, source: `export async function zzDoor(tx) {\n  await ${call};\n}\n` }];
+    for (const op of CARD_WRITES) {
+      expect(cardWrites(card(`tx.matchScorecard.${op}({ where: key, data })`)), op).toEqual({ inTheWriter: [], elsewhere: [`src/zz.ts:2 zzDoor ${op}`] });
+    }
+    expect(cardWrites(card("prisma.matchScorecard\n    .upsert({ where: key })")).elsewhere, "a write broken over two lines").toEqual(["src/zz.ts:2 zzDoor upsert"]);
+    expect(cardWrites(card("tx.matchScorecard.upsert({ where: key })", THE_CARD_WRITER)), "the one writer may").toEqual({ inTheWriter: [`${THE_CARD_WRITER}:2 zzDoor upsert`], elsewhere: [] });
+    for (const call of ["tx.matchScorecard.deleteMany({ where: { matchId } })", "tx.matchScorecard.findUnique({ where: key })", "tx.scorecard.upsert({ where: key })"]) {
+      expect(cardWrites(card(call)), call).toEqual({ inTheWriter: [], elsewhere: [] });
+    }
+  });
+
+  it("1. a match's card is written by match-side-card.ts and nowhere else (RED on main: the results file)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const { inTheWriter, elsewhere } = cardWrites(tree());
+    expect(inTheWriter.length, "CONTROL: the sweep met no write in match-side-card.ts, so it would see none anywhere").toBeGreaterThan(0);
+    expect(elsewhere, "a match card is written outside match-side-card.ts: nothing asks whether the match was drawn again since its pair was read").toEqual([]);
+  });
+
   it("2. only redrawMatchSides moves a kept match's sides (RED on main)", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(inTheTree().movesSides, "a second writer of a match's sides: what it was before is not kept").toEqual([]);
     expect(inTheTree().met.filter((w) => / redrawMatchSides$/.test(w.where)), "there is no redrawMatchSides that writes them (design section 3)").toHaveLength(1);
@@ -226,9 +267,10 @@ function propOf(c: Code, type: string, prop: string): "required" | "optional" | 
 
 /**
  * THE ONE ADAPTER for the push that is not the page's: a copy from another draw goes as it was made (design 4.2,
- * `push(copy)`). Assumed: it is handed by one of these names, once in a keeper. A builder who names it otherwise adds it.
+ * `push(copy)`). ONE name, `copy`, and exactly one in a keeper (the ruling, 9.5). Never `recovered`: that is what the hook
+ * hands every keeper, so `push(recovered)` is a copy FOR this draw going out bare. The behaviour is held by rows 32, M2 and M2c.
  */
-const AS_IT_WAS_MADE = ["copy", "recovered"];
+const AS_IT_WAS_MADE = ["copy"];
 /** Every `push(` of a keeper that is not handed `queued(...)`; and how many copies go as they were made. */
 function pushes(c: Code): { met: number; bare: string[]; asMade: number } {
   const sf = parsed(c);
@@ -260,6 +302,9 @@ describe("sweeps 4 and 5: the phone's two match cards", () => {
     expect(propOf(zz("type Q = { sides: S };"), "P", "sides")).toBe("no such type");
     expect(pushes(zz("push(queued(cells, read)); queue.push(queued(a, b)); push(copy); rows.push(x);"))).toEqual({ met: 3, bare: [], asMade: 1 });
     expect(pushes(zz("matchQueue.push({ strokes, read });")).bare).toEqual(["src/zz.tsx:1 push({ strokes, read })"]);
+    expect(pushes(zz("push(recovered);")), "the copy as the hook found it is not the copy from another draw").toEqual({ met: 1, bare: ["src/zz.tsx:1 push(recovered)"], asMade: 0 });
+    expect(pushes(zz("push(queued(cells, read));")).asMade, "a keeper with no reload rule").toBe(0);
+    expect(pushes(zz("push(copy); queue.push(copy);")).asMade, "a second place that sends one as it was made").toBe(2);
     expect(pushes(zz("push(next);")).bare, "a name that is not the copy's is a card built somewhere else").toEqual(["src/zz.tsx:1 push(next)"]);
   });
 
@@ -271,6 +316,6 @@ describe("sweeps 4 and 5: the phone's two match cards", () => {
     const { met, bare, asMade } = pushes({ path, source: readSource(path) });
     expect(met, `CONTROL: the sweep found no push in ${path}`).toBeGreaterThan(2);
     expect(bare, "a card is queued without the pair it was made for: Try again, a card put together with another phone's, or a recovered one").toEqual([]);
-    expect(asMade, "a copy from another draw goes as it was made, in ONE place").toBeLessThanOrEqual(1);
+    expect(asMade, "a copy from another draw goes as it was made, in exactly ONE place (0: the keeper has no reload rule)").toBe(1);
   });
 });

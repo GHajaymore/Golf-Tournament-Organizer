@@ -1340,6 +1340,95 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect(said[0], "importing the same file again would look for a match the round no longer has").not.toMatch(/import the file again/i);
   });
 
+  /**
+   * 6c, 6d and 6e: A FILE OF CARDS (the ruling, 9.6). A row names one PLAYER, never a pair: the door finds the player's match in
+   * its list, takes the slot from it, and writes the card there. By hand: Ann is slot A of Ann v Bea and slot B of Cat v Ann,
+   * and slot A of Cat v Ann is Cat. So Ann's card (5, 4, 5, played against Bea) in slot A is Cat's card, and in slot B it is
+   * a card of a match she has not played. Neither is a card of Cat v Ann.
+   */
+  type FileCard = { who: keyof typeof CARDS; strokes: (number | null)[] };
+  const three = (...first: number[]): (number | null)[] => NONE.map((_, i) => first[i] ?? null);
+  const fileOfCards = async (w: Final, cards: FileCard[]): Promise<{ written: number; problems: string[]; threw: string }> => {
+    try {
+      const file = await tournamentDoors.importScores(w.finalId, "strokes", cards.map((c) => ({ playerId: w.ids[c.who], strokes: c.strokes })));
+      return { written: file.written, problems: [...(file.error ? [file.error] : []), ...(file.problems ?? [])], threw: "" };
+    } catch (err) {
+      return { written: 0, problems: [], threw: err instanceof Error ? err.message : String(err) };
+    }
+  };
+  const ANN_AND_BEA: FileCard[] = [
+    { who: "ann", strokes: three(5, 4, 5) },
+    { who: "bea", strokes: three(4, 4, 4) },
+  ];
+  /** The cards of the final, as it is now, that hold a stroke. */
+  const scoredCards = async (w: Final) => (await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes));
+
+  it("6c. a file of Ann's and Bea's cards, Draw again lands between the file's list and Ann's card: no stroke on Cat v Ann, in 3-a's words (RED on main)", async () => {
+    const w = await final(true, "cards");
+    const other: { press?: Racer<Answer> } = {};
+    let listed = false;
+    raced.arms.push({
+      // The next query after the file's list of the round's matches: before the door can hold the match, whatever it asks there.
+      when: (model, op, args) => {
+        if (listed) return true;
+        const a = args as { where?: { stageId?: unknown }; select?: Record<string, unknown> } | undefined;
+        listed = model === "Match" && op === "findMany" && a?.where?.stageId === w.finalId && !!a?.select?.playerAId && !!a?.select?.playerBId;
+        return false;
+      },
+      run: async () => {
+        const press = start(w.drawAgain);
+        other.press = press;
+        await letItRun(press, "Draw again");
+      },
+    });
+    const file = await fileOfCards(w, ANN_AND_BEA);
+    expect(raced.ran, `the file never listed the round's matches (${JSON.stringify(file)}): this step did not run`).toBe(1);
+    expect(await other.press!.done, "CONTROL: Draw again landed before the file's write").toEqual({ ok: true });
+    expect(timedOut, timedOut.join(" ")).toEqual([]);
+    expect(await scoredCards(w), "a card the file holds for Ann v Bea is on Cat v Ann, where slot A is Cat").toEqual([]);
+    await newDrawStandsBlank(w, "a result worked from the file's cards for Ann v Bea");
+    expect(file.threw, "the file stopped with no words").toBe("");
+    expect(file.written, "a card nobody took is counted as written").toBe(0);
+    // Said once, or once for each of the two cards: the ruling does not say which, so neither is refused. Nothing else is said.
+    expect(file.problems.length, "the file does not say its cards were not taken").toBeGreaterThan(0);
+    for (const line of file.problems) {
+      expect(line, "not 3-a's words").toMatch(new RegExp(`^The file['’]s row for ${called("ann")} v ${called("bea")} was not taken: that match was drawn again as ${called("cat")} v ${called("ann")} while the file came in\\. Nothing was saved for either pair\\.$`, "i"));
+    }
+  });
+
+  it("6d. the same file loaded AFTER the redraw: neither card is taken, ONE line says why, Cat v Ann stays blank (RED on main)", async () => {
+    const w = await redrawn("cards");
+    const file = await fileOfCards(w, ANN_AND_BEA);
+    expect(await scoredCards(w), "Ann's card against Bea, from a file made before the redraw, is on Cat v Ann").toEqual([]);
+    await newDrawStandsBlank(w, "a result worked from the file's cards for Ann v Bea");
+    expect(file.threw, "the file stopped with no words").toBe("");
+    expect(file.written, "a card nobody took is counted as written").toBe(0);
+    expect(file.problems, "the match is not named, once").toHaveLength(1);
+    // The Golf Product Lead's final words (23 Dec; the ruling, section 10), in place of 9.6's.
+    const [ann, bea, cat] = [called("ann"), called("bea"), called("cat")];
+    expect(file.problems[0], "not the ruled line").toMatch(
+      new RegExp(
+        `^The file['’]s cards for ${ann} v ${bea} were not taken: that match was drawn again as ${cat} v ${ann}\\. Nothing was saved for either pair\\. If ${ann} v ${bea} had already begun, decide which match is the final\\. Enter cards for ${cat} v ${ann} at Score entry\\.$`,
+      ),
+    );
+    const before = JSON.parse((await drawnFromOf((await w.now()).id)) || "[]") as { a: string; b: string }[];
+    expect(before.map((e) => [e.a, e.b]), "CONTROL: the earlier pair, Ann v Bea, is known to the club").toEqual([[w.ids.ann, w.ids.bea]]);
+  });
+
+  it("6e. CONTROL: a file of Cat's and Ann's cards after the redraw is taken: both cards, the match worked from them, no throw (green on main, stays green)", async () => {
+    // Gross. Hole 1: 4 and 4, halved. Hole 2: Cat 4, Ann 5, Cat's (side A). Hole 3: Cat 5, Ann 4, Ann's (side B). Rule 3.2a(1).
+    const w = await redrawn("cards");
+    const file = await fileOfCards(w, [
+      { who: "cat", strokes: three(4, 4, 5) },
+      { who: "ann", strokes: three(4, 5, 4) },
+    ]);
+    expect(file.threw, "the right file for Cat v Ann stopped half way with no words").toBe("");
+    expect(file.written, `the right file for Cat v Ann was not taken whole: ${JSON.stringify(file.problems)}`).toBe(2);
+    const cards = Object.fromEntries((await scoredCards(w)).map((c) => [c.slot, (JSON.parse(c.strokes) as Cell[]).slice(0, 3)]));
+    expect(cards, "Cat's card is slot A's and Ann's slot B's").toEqual({ A: [4, 4, 5], B: [4, 5, 4] });
+    expect((await w.now()).tapped.slice(0, 3), "the match is not worked from the two cards").toEqual(["H", "A", "B"]);
+  });
+
   it("8. a result being worked from Ann's and Bea's cards while the secretary presses Clear and then Draw again: Cat v Ann stays blank, and nobody is told somebody else changed it", async () => {
     const w = await final(true, "cards");
     const beas = await answered(() => deskCardSeen(w.oldId, "B", strokes(4, 4, 4), undefined, [w.ids.ann, w.ids.bea]));

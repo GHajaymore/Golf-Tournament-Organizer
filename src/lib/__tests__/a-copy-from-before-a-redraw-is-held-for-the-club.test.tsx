@@ -34,7 +34,9 @@ import { act, pressable } from "./pressable";
  * A SAVE SAYS WHERE ITS COPY WAS MADE (rows M1 to M5, 23 Dec, the ruling on PR 2's questions, section 8.3). Without them a
  * phone that never says it passes every server row, because the presses there send it by hand. Ids by hand: this page's event
  * is e1 and its round s1; the copy's are e0 and s0. My match says the event ("e1"); the round code says the event, a bar and
- * the round ("e1|s1"); /entry says nothing.
+ * the round ("e1|s1"); /entry says nothing. Which word goes (the ruling, 9.1): a copy NOT for this draw goes as it was made,
+ * its own word or none (M2, M2b, M3); a copy FOR this draw is laid on the card and queued again like any tap, so it goes with
+ * this page's (M2c).
  */
 type Drawn = { holes: HoleResult[]; onPick?: (hole: number, v: HoleResult) => void };
 type Struck = { cards: { me: unknown[] }; onSet: (id: string, hole: number, v: number) => void };
@@ -391,9 +393,12 @@ describe("rows 34 and 36: every push carries the pair; a refusal WITHOUT forGood
   });
 });
 
-/** A copy made somewhere else: the final as Ann v Bea, in event e0 (at its round code: round s0). */
+/** A copy NOT for this draw (the page draws Cat v Ann): the final as Ann v Bea, in event e0 (at its round code: round s0). */
 const madeElsewhere = (madeIn?: string) =>
   JSON.stringify({ strokes: ["A", "H", "B", n, n, n], read: [n, n, n, n, n, n], seen: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"], ...(madeIn === undefined ? {} : { madeIn }) });
+
+/** A copy FOR this draw, Cat v Ann, from before this shipped: it holds the pair, and does not say where it was made. */
+const FOR_THIS_DRAW = { read: [n, n, n, n, n, n], seen: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] };
 
 describe("rows M1 to M5: a save says where its copy was made (RED on main)", () => {
   it.each([
@@ -409,22 +414,37 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
     expect(copy.madeIn, "the copy on the phone does not say where it was made: a reload would lose it").toBe(made);
   });
 
-  it("M2. a copy made elsewhere is sent with its OWN word, never this page's", async () => {
+  it("M2. a copy not for this draw (Ann v Bea, found on Cat v Ann) is sent with its OWN word, never this page's", async () => {
     await open(madeElsewhere("e0"), "offline");
     expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
     for (const call of club.calls) {
+      expect(pairOf(call), "CONTROL: it is the copy for the other draw that was sent").toEqual(["ann", "bea"]);
       expect(madeInOfCall(call), "the page's own was sent for a copy made elsewhere").not.toBe("e1");
       expect(madeInOfCall(call), "a copy that says where it was made was sent without saying so").toBe("e0");
     }
   });
 
-  it("M2b. a copy that does not say (made before this shipped) is sent with none, never this page's", async () => {
+  it("M2b. a copy not for this draw that does not say (made before this shipped) is sent with none, never this page's", async () => {
     await open(madeElsewhere(), "offline");
     expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
     for (const call of club.calls) {
       expect(pairOf(call), "CONTROL: it is the copy that was sent").toEqual(["ann", "bea"]);
       expect(madeInOfCall(call), "a copy that did not say was given the page's").toBeNull();
     }
+  });
+
+  it("M2c. a copy FOR this draw that does not say is laid on the card and sent like any tap: with this page's word", async () => {
+    // Hole 1 to Ann (side B on Cat v Ann), hole 2 halved, hole 3 to Cat.
+    await open(JSON.stringify({ ...FOR_THIS_DRAW, strokes: ["B", "H", "A", n, n, n] }), "offline");
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect((call[1] as HoleResult[]).slice(0, 3), "CONTROL: with the holes it holds").toEqual(["B", "H", "A"]);
+      expect(pairOf(call), "a copy for this draw was sent without the pair").toEqual(["cat", "ann"]);
+      expect(madeInOfCall(call), "a copy for this draw was sent as it was found, not with this page's word").toBe("e1");
+    }
+    expect((drawn.now as Drawn).holes.slice(0, 3), "a copy for this draw was not laid on the card").toEqual(["B", "H", "A"]);
+    const copy = JSON.parse(phone.kept.get(KEY) ?? "{}") as { madeIn?: unknown };
+    expect(copy.madeIn, "the copy on the phone still does not say where it was made: it was not queued again like a tap").toBe("e1");
   });
 
   /** The stroke card's page for Ann, on Cat v Ann, with what this phone holds under her card's key. */
@@ -445,7 +465,7 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
   }
   const STROKES_ELSEWHERE = { strokes: [5, 4, 5, n, n, n], read: [n, n, n, n, n, n], seen: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"] };
 
-  it("M3. the stroke card: a tap says this page; a copy made elsewhere says its own; one that does not say is sent with none", async () => {
+  it("M3. the stroke card: a tap says this page; a copy not for this draw says its own; one that does not say is sent with none", async () => {
     await strokePage(null);
     act(() => (drawn.strokes as Struck).onSet("me", 0, 5));
     await wait(1_000);
@@ -456,6 +476,7 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
     await strokePage(JSON.stringify({ ...STROKES_ELSEWHERE, madeIn: "e0" }));
     expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
     for (const call of club.calls) {
+      expect(pairOf(call), "CONTROL: it is the card for the other draw that was sent").toEqual(["ann", "bea"]);
       expect(madeInOfCall(call), "the page's own was sent for a stroke card made elsewhere").not.toBe("e1");
       expect(madeInOfCall(call), "a stroke card that says where it was made was sent without saying so").toBe("e0");
     }
@@ -463,7 +484,21 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
 
     await strokePage(JSON.stringify(STROKES_ELSEWHERE));
     expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
-    for (const call of club.calls) expect(madeInOfCall(call), "a stroke card that did not say was given the page's").toBeNull();
+    for (const call of club.calls) {
+      expect(pairOf(call), "CONTROL: it is the card for the other draw that was sent").toEqual(["ann", "bea"]);
+      expect(madeInOfCall(call), "a stroke card that did not say was given the page's").toBeNull();
+    }
+  });
+
+  it("M2c, the stroke card. a copy FOR this draw that does not say is laid on the card and sent with this page's word", async () => {
+    await strokePage(JSON.stringify({ ...FOR_THIS_DRAW, strokes: [5, 4, 5, n, n, n] }));
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect((call[1] as unknown[]).slice(0, 3), "CONTROL: with the strokes it holds").toEqual([5, 4, 5]);
+      expect(pairOf(call), "a stroke card for this draw was sent without the pair").toEqual(["cat", "ann"]);
+      expect(madeInOfCall(call), "a stroke card for this draw was sent as it was found, not with this page's word").toBe("e1");
+    }
+    expect((drawn.strokes as Struck).cards.me.slice(0, 3), "a stroke card for this draw was not laid on the screen").toEqual([5, 4, 5]);
   });
 
   /** The round code's page for Ann on Cat v Ann: event e1, round s1, with what this phone holds. */
