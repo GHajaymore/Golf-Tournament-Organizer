@@ -8,8 +8,9 @@ import { PrismaClient } from "@prisma/client";
  *
  *   r  a tie has a result: refused in the ruled words, asked BEFORE the committee correction, asked again under the lock where it is
  *      saved, and nothing at all is written. A completed tournament answers first, in its own words;
- *   w  a player has REPORTED a tie and the club has not answered: that tie counts as played, so it is refused in the words every press that
- *      would move a draw is refused in, naming the tie. Turned down, the same press is taken;
+ *   w  a player has REPORTED a tie and the club has not answered: that tie counts as played, so it is refused, saying that who goes
+ *      through was not changed (D1, 23 Dec 2026) and naming every tie reported; asked again under the lock where it is saved. Turned
+ *      down, the same press is taken;
  *   s  the same number again, or the number that is not in use, is never refused, and never draws again;
  *   d  no tie has a result: drawn again, said at the press, and one line of Recent changes, `knockout.arrangement`: the number, then
  *      what the press said without what to do about it. Flights already divided stay, and it says so;
@@ -179,14 +180,17 @@ describe.each(HOW)("r: the qualifying round is %s, and a tie has a result", (how
   });
 });
 
-/** The first tie with two players in it, reported by whoever is first in it as his win, and waiting. Answers how a sentence names it. */
-const aReport = async (t: Club) => {
-  const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
+/** The first tie with two players in it (or the one after it, `nth` 1), reported by whoever is first in it as his win, and waiting. Answers how a sentence names it. */
+const aReport = async (t: Club, nth = 0) => {
+  const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.filter((m) => m.a.playerId && m.b.playerId)[nth];
   const reported = { winnerId: tie.a.playerId!, result: "3&2", reportedById: tie.a.playerId!, reportedBy: tie.a.name, players: `${tie.a.playerId}|${tie.b.playerId}` };
   await rows.bracketReport.create({ data: { eventId: t.eventId, key: tie.key, ...reported } });
   return { key: tie.key, named: `${tie.a.name} v ${tie.b.name}` };
 };
-const REPORTED = (tie: string) => `A result has been reported for ${tie}, so the draw was not changed. Approve or set aside the report first.`;
+/** Ruling D1, word for word: what she changed is the number, and an approved report would be a result, refused the next time. */
+const REPORTED = (tie: string) => `A result has been reported for ${tie}, so who goes through was not changed. To change it, turn down the report on the Bracket first.`;
+const TWO_REPORTED = (first: string, second: string) =>
+  `Results have been reported for ${first} and ${second}, so who goes through was not changed. To change it, turn down the reports on the Bracket first.`;
 
 describe.each(HOW)("w: the qualifying round is %s, and a tie is reported and not answered", (how) => {
   it.each(DOORS.flatMap((d) => [true, false].map((open) => ({ ...d, open }))))("$door, a correction open: $open. Refused, the tie named, and not a row is written", async ({ more, press, open }) => {
@@ -196,6 +200,28 @@ describe.each(HOW)("w: the qualifying round is %s, and a tie is reported and not
     const before = await club.everything(t);
     expect({ results: before.results.length, reports: before.reports.length }, "CONTROL: one tie is reported, and none has a result").toEqual({ results: 0, reports: 1 });
     expect(told(await press())).toEqual({ ok: false, error: REPORTED(named), said: "", lock: undefined });
+    expect(await club.everything(t)).toEqual(before);
+  });
+
+  it("both ties of a draw of four are reported: refused, the two named, and not a row is written", async () => {
+    const t = await published(how);
+    const [first, second] = [await aReport(t), await aReport(t, 1)];
+    await correction();
+    const before = await club.everything(t);
+    expect({ results: before.results.length, reports: before.reports.length }, "CONTROL: two ties are reported, and none has a result").toEqual({ results: 0, reports: 2 });
+    expect(told(await setQualifyMode("overall", 2))).toEqual({ ok: false, error: TWO_REPORTED(first.named, second.named), said: "", lock: undefined });
+    expect(await club.everything(t)).toEqual(before);
+  });
+
+  /** As for a result below: a report filed between the door's question and the lock is seen by the save alone, so the save is called past the door. */
+  it.each([1, 2])("reports in by the time the save holds the tournament: %i. Refused there too, in the same words, and not a row is written", async (count) => {
+    const t = await published(how);
+    const first = await aReport(t);
+    const said = count === 1 ? REPORTED(first.named) : TWO_REPORTED(first.named, (await aReport(t, 1)).named);
+    const before = await club.everything(t);
+    expect({ results: before.results.length, reports: before.reports.length }, "CONTROL: only reports are waiting").toEqual({ results: 0, reports: count });
+    const answer = await saveWhoGoesThrough(t.eventId, { qualifyMode: "overall", qualifyOverall: 2 }, { actor: "zz", flightsOn: "bracket" });
+    expect(told(answer)).toEqual({ ok: false, error: said, said: "", lock: undefined });
     expect(await club.everything(t)).toEqual(before);
   });
 

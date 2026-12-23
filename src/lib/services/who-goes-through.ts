@@ -43,15 +43,15 @@ async function changeOfWhoGoesThrough(eventId: string, sent: WhoGoesThrough, db:
  * tournament answers in its own words; then one tie with a result, in any flight, refuses it. Nothing is forecast: Top 8 to Top 9
  * of a field of eight is a change like any other.
  *
- * A tie a player has REPORTED is played as well (Q3, 22 Dec 2026), and refuses it in the words of every press that would move a
- * draw (`drawHeldUnderLock`): the report is answered first.
+ * A tie a player has REPORTED is played as well (Q3, 22 Dec 2026), and refuses it in words of its own (D1, 23 Dec 2026): who goes
+ * through was not changed, and the report is turned down first (`reportsHoldWords`).
  */
 export async function refuseWhoGoesThrough(eventId: string, sent: WhoGoesThrough, db: Prisma.TransactionClient): Promise<Refused | null> {
   const change = await changeOfWhoGoesThrough(eventId, sent, db);
   if (!change) return null;
   const completed = await refuseIfCompleted(eventId, "rounds", "change who qualifies", db);
   if (completed) return completed;
-  const held = await drawHeldUnderLock(db, eventId, "draw", WHO_GOES_THROUGH_REFUSAL);
+  const held = await drawHeldUnderLock(db, eventId, "number", WHO_GOES_THROUGH_REFUSAL);
   return held ? { ok: false, error: held } : null;
 }
 

@@ -632,10 +632,16 @@ export function drawAskedWords(
 /**
  * A DELIBERATE CHANGE STOPPED BY A WAITING REPORT (5.3-b, Golf Product Lead, 23 Dec 2026): the draw's arrangement, or
  * the flights, would move a tie a player has reported. Nothing is changed; the report is answered first.
+ *
+ * The NUMBER that go through (ruling D1, 23 Dec 2026) says what she changed, and only to turn the report down: approved, it is a
+ * result, and the next press would be refused for that (`WHO_GOES_THROUGH_REFUSAL`).
  */
-export function reportsHoldWords(reported: readonly TieNamed[], what: "draw" | "flights"): string {
+export function reportsHoldWords(reported: readonly TieNamed[], what: "draw" | "flights" | "number"): string {
   const one = reported.length <= 1;
-  return `${one ? "A result has" : "Results have"} been reported for ${tiesNamed(reported)}, so the ${what === "draw" ? "draw was" : "flights were"} not changed. Approve or set aside the ${one ? "report" : "reports"} first.`;
+  const [has, reports] = one ? ["A result has", "report"] : ["Results have", "reports"];
+  const why = `${has} been reported for ${tiesNamed(reported)}`;
+  if (what === "number") return `${why}, so who goes through was not changed. To change it, turn down the ${reports} on the Bracket first.`;
+  return `${why}, so the ${what === "draw" ? "draw was" : "flights were"} not changed. Approve or set aside the ${reports} first.`;
 }
 
 /** What Set aside says it did to the draw (5.2-d): made again, or it stands; the rest as the close says it. */

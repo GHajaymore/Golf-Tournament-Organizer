@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAW_MADE_WORDS, drawAskedWords, setAsideWords } from "../bracket";
+import { DRAW_MADE_WORDS, drawAskedWords, reportsHoldWords, setAsideWords } from "../bracket";
 
 /**
  * WHAT THE ORGANIZER READS WHEN A CLOSE OR A CORRECTION HAS ASKED THE DRAW (Golf Product Lead, 20 Dec 2026, question 3).
@@ -28,6 +28,15 @@ describe("what the draw answered", () => {
     expect(drawAskedWords("held", [], [])).toBe("Who qualified has changed, but the draw is kept because a tie has a result.");
     expect(drawAskedWords("stands", [], [])).toBe("");
     expect(drawAskedWords("unasked", [cal], [])).toBe("");
+  });
+
+  it("a report waits and the number that go through is changed: it says that was not changed, and to turn the report down (D1, 23 Dec 2026)", () => {
+    const ann = { a: "zz Ann", b: "zz Dee" };
+    const bob = { a: "zz Bob", b: "zz Cal" };
+    expect(reportsHoldWords([ann], "number")).toBe("A result has been reported for zz Ann v zz Dee, so who goes through was not changed. To change it, turn down the report on the Bracket first.");
+    expect(reportsHoldWords([ann, bob], "number")).toBe("Results have been reported for zz Ann v zz Dee and zz Bob v zz Cal, so who goes through was not changed. To change it, turn down the reports on the Bracket first.");
+    expect(reportsHoldWords([ann], "draw"), "CONTROL: the arrangement keeps its own words").toBe("A result has been reported for zz Ann v zz Dee, so the draw was not changed. Approve or set aside the report first.");
+    expect(reportsHoldWords([ann, bob], "flights"), "CONTROL: and so do the flights").toBe("Results have been reported for zz Ann v zz Dee and zz Bob v zz Cal, so the flights were not changed. Approve or set aside the reports first.");
   });
 
   it("made where there was none: the players have not been told of it", () => {

@@ -74,12 +74,12 @@ export function reportedTies(state: EventState, keys: readonly string[]): TieNam
 
 /**
  * MAY THE DRAW OR ITS ARRANGEMENT MOVE NOW (5.3, second read of the redraw PR, 23 Dec 2026): asked by every door that
- * moves one (the arrangement, the flights divided, cleared, moved or reseeded) on its transaction, AFTER it has taken
+ * moves one (the arrangement, the flights divided, cleared, moved or reseeded, the number that go through) on its transaction, AFTER it has taken
  * the event's lock, so a report filed while the door was deciding is seen here and not written over. "" where nothing
  * has been played. A report waiting: 5.3-b's words naming its ties, the names read on the same transaction and only
  * then. A result: the door's own sentence (`results`).
  */
-export async function drawHeldUnderLock(tx: Prisma.TransactionClient, eventId: string, what: "draw" | "flights", results: string): Promise<string> {
+export async function drawHeldUnderLock(tx: Prisma.TransactionClient, eventId: string, what: "draw" | "flights" | "number", results: string): Promise<string> {
   const played = await knockoutHasBeenPlayed(tx, eventId);
   if (played.reports > 0) {
     const state = await loadEventStateUncached(eventId, undefined, tx);
@@ -628,7 +628,8 @@ export async function closingAsksTheDraw(db: Prisma.TransactionClient, eventId: 
 
 /** The seeds as they are written down now, or null with no draw. */
 async function drawWrittenDown(db: Prisma.TransactionClient, eventId: string): Promise<string[] | null> {
-  return parseBracketDraw((await db.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+  const drawn = parseBracketDraw((await db.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+  return drawn;
 }
 
 /**

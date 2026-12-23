@@ -226,6 +226,7 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
   flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
   clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own
   transaction after the lock (`drawHeldUnderLock`), so a report or a result that lands while they decide is seen.
+  The number that go through (`refuseWhoGoesThrough`) is refused the same way, in words of its own: turn the report down.
 
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
 closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
