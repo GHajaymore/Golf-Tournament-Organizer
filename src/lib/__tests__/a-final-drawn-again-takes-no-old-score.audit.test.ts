@@ -153,6 +153,17 @@ const NOTICE = new RegExp(
   `${called("ann")}['’]s phone sent ["“]hole 1 won by ${called("ann")}["”] for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. It was not saved\\.`,
   "i",
 );
+/**
+ * 1b-m (second read, 22 Dec, section 3): THREE holes refused in one send leave the phone, so the club's line is the only
+ * record of them. It holds EACH hole's result as sent (won by Ann, halved, won by Bea), never only "holes 1 to 3": a
+ * committee that rules the old match stands must have the three results to put back.
+ */
+const HOLES_NOTICE = new RegExp(
+  `${called("ann")}['’]s phone sent ["“]hole 1 won by ${called("ann")}, hole 2 halved, hole 3 won by ${called("bea")}["”] for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. It was not saved\\.`,
+  "i",
+);
+/** Any line of the club's record for a press Ann's phone sent: one per refused SEND, never one per hole. */
+const ANNS_PHONE_SENT = new RegExp(`${called("ann")}['’]s phone sent`, "i");
 const DECIDE = new RegExp(`If ${called("ann")} v ${called("bea")} had already begun, decide which match is the final\\.`, "i");
 /** Every sentence a reader hands its screen, wherever in the answer it sits: the field is the builder's to name. */
 function textsIn(v: unknown): string[] {
@@ -430,6 +441,30 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     expect(lines.filter((l) => NOTICE.test(l)), `Recent changes has no line naming Ann's refused hole 1 for Ann v Bea: ${JSON.stringify(lines)}`).toHaveLength(1);
     const place = await finalsPlaceSays(w);
     expect(place.some((t) => NOTICE.test(t)), `the final's place on the draw does not tell the secretary what Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
+    expect(place.some((t) => DECIDE.test(t)), "the notice does not ask the secretary to decide which match is the final").toBe(true);
+  });
+
+  /**
+   * 1b-m. After row 2m: the three holes Ann and Bea played (hole 1 won by Ann, hole 2 halved, hole 3 won by Bea) are
+   * refused in ONE send and leave the phone. The club's record holds each hole's result as sent, in ONE line for that
+   * send. Two shapes of the same queued send: as a phone's queue holds it today (no pair), and as a cured phone's queue
+   * holds it (the pair stamped at push, design section 4).
+   */
+  const THREE_HOLES_SENT: { row: string; send: (w: Final) => Promise<Answer> }[] = [
+    { row: "1b-m, after row 2m (the queue as it is today, no pair)", send: (w) => keepMyMatchHoles(w.oldId, won("A", "H", "B"), NONE) },
+    { row: "1b-m, after row 2m (a queue that stamps the pair it drew)", send: (w) => tapsSeen(w.oldId, won("A", "H", "B"), NONE, [w.ids.ann, w.ids.bea]) },
+  ];
+  it.each(THREE_HOLES_SENT)("$row: ONE line holds each hole's result as sent, on the final's place and in Recent changes", async ({ send }) => {
+    const w = await redrawn();
+    asPlayer("ann");
+    await answered(() => send(w));
+    asStaff();
+    const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
+    const sent = lines.filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(sent, `Recent changes must hold ONE line for Ann's refused send of holes 1 to 3 (none is no record; one per hole is a stale phone writing eighteen): ${JSON.stringify(lines)}`).toHaveLength(1);
+    expect(sent[0], "the club's line does not hold each hole's result as sent: once the phone lets them go, 'holes 1 to 3' is all that is left").toMatch(HOLES_NOTICE);
+    const place = await finalsPlaceSays(w);
+    expect(place.some((t) => HOLES_NOTICE.test(t)), `the final's place on the draw does not tell the secretary each hole Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
     expect(place.some((t) => DECIDE.test(t)), "the notice does not ask the secretary to decide which match is the final").toBe(true);
   });
 });

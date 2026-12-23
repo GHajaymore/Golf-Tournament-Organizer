@@ -83,7 +83,7 @@ let session: Record<string, unknown> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { approveBracketReport, recordTieResult, reportBracketResult, saveScorecard, setBracketWinner, setRoundClosed } = await import("@/app/actions/tournament");
+const { approveBracketReport, recordTieResult, rejectBracketReport, reportBracketResult, saveScorecard, setBracketWinner, setRoundClosed } = await import("@/app/actions/tournament");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 
 /** Fixtures, reads and the lock watch: a plain client, so nothing here ever fires an arm. */
@@ -120,6 +120,15 @@ const approveSetAside = (reporter: Who, beat: Who) =>
   new RegExp(
     `The draw has changed since ${called(reporter)} reported beating ${called(beat)} 3&2: that place now holds ${called("Ann")} v ${called("Cal")}, so the report was set aside and nothing was recorded\\.`,
   );
+
+/** Every sentence an answer carries, wherever in it the words sit: the field is the builder's to name. */
+function textsIn(v: unknown): string[] {
+  if (typeof v === "string") return [v];
+  if (Array.isArray(v)) return v.flatMap(textsIn);
+  return v && typeof v === "object" ? Object.values(v).flatMap(textsIn) : [];
+}
+/** The club's record of Ann's report being set aside (main's "Turned down ...'s report", or Q4's "Report set aside: ... reported"). */
+const ANNS_REPORT_SET_ASIDE = new RegExp(`(turned down|set aside)[^.]*${called("Ann")}(['’]s report| reported)`, "i");
 
 async function answered(press: () => Promise<Answer>): Promise<Answer> {
   try {
@@ -370,6 +379,54 @@ describe("n14: a result or a report from before the new draw, saved after it (RE
     expect(closed.said ?? "", "the close kept the draw for a report: it says so beside the tick (Q3)").toMatch(KEPT_FOR_A_REPORT);
     expect(await answered(() => approveBracketReport(FIRST))).toMatchObject({ ok: true });
     expect(await results(w.eventId), "Approve records the match Ann and Dee played").toMatchObject([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+  });
+
+  /**
+   * 2d (second read, 22 Dec, section 3, addition 1, DECIDED): the draw was kept only for Ann's waiting report (2c). The
+   * secretary sets it aside (on main the press is "Turn down", `rejectBracketReport`). That asks the draw again there and
+   * then, judged under the draw as it is at that moment: Eve's 71 is in, nothing is played or reported, so the draw becomes
+   * Ann v Cal and Eve v Bob, and the answer says which it did ("The draw has changed"). Two ways to the same state:
+   *   after 2c's own steps (the secretary's journey; on main this stops at 2c's fault, the close drawing over the report);
+   *   the state 2c leaves, written with the plain client (Eve's 71 stored, the draw as published, the report waiting), so
+   *   that on main the red is THIS row's own: the press takes the report off and leaves the draw as it was.
+   */
+  const KEPT_FOR_ANNS_REPORT: { row: string; reach: (w: World) => Promise<void> }[] = [
+    {
+      row: "2d, after row 2c's own steps",
+      reach: async (w) => {
+        asPlayer(w.eventId, "Ann");
+        expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
+        staff(w.eventId);
+        await eveCorrected(w, true);
+        expect((await answered(() => setRoundClosed(w.medal, true, true))).ok, "the close was refused").toBe(true);
+        expect(await ties(w.eventId), "2d cannot start: the close drew again over Ann's report of Ann v Dee (row 2c's fault, not this row's)").toEqual(OLD);
+      },
+    },
+    {
+      row: "2d, from the state row 2c leaves, written directly",
+      reach: async (w) => {
+        await watch.scorecard.update({ where: { stageId_playerId: { stageId: w.medal, playerId: w.id.Eve } }, data: { strokes: JSON.stringify(card(71)) } });
+        await watch.bracketReport.create({
+          data: { eventId: w.eventId, key: FIRST, winnerId: w.id.Ann, result: "3&2", reportedById: w.id.Ann, reportedBy: `${TAG} Ann`, createdAt: new Date("2026-12-22T19:05:00Z") },
+        });
+        staff(w.eventId);
+        expect(await ties(w.eventId), "CONTROL: written directly, the draw is as published").toEqual(OLD);
+      },
+    },
+  ];
+  it.each(KEPT_FOR_ANNS_REPORT)("$row: setting Ann's report aside asks the draw again: Ann v Cal, Eve v Bob, said, on record, no result", async ({ reach }) => {
+    const w = await closedMedal();
+    await reach(w);
+    expect(await waiting(w.eventId), "CONTROL: Ann's report waits").toMatchObject([{ key: FIRST, winnerId: w.id.Ann }]);
+    const aside = await answered(() => rejectBracketReport(FIRST));
+    expect(aside.ok, `setting the report aside was refused: ${JSON.stringify(aside)}`).toBe(true);
+    expect(await ties(w.eventId), "setting Ann's report aside did not ask the draw again: the Bracket still holds Ann v Dee, a draw kept only for the report that is gone").toEqual(NEW);
+    expect(textsIn(aside).join(" "), "the press does not say which it did: the draw has changed").toMatch(/draw has changed/i);
+    expect(textsIn(aside).join(" "), "the press says the draw was kept, and it was made again").not.toMatch(/draw was kept/i);
+    expect(await waiting(w.eventId), "set aside means off the waiting list").toEqual([]);
+    expect(await results(w.eventId), "nobody approved anything: no result").toEqual([]);
+    const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
+    expect(lines.filter((l) => ANNS_REPORT_SET_ASIDE.test(l)), `Recent changes has no line (or more than one) for Ann's report set aside: ${JSON.stringify(lines)}`).toHaveLength(1);
   });
 
   it("2b. Ann's report from a page drawn BEFORE Eve's correction, reaching the club after it: refused at filing, 'The draw has changed'; nothing waits", async () => {
