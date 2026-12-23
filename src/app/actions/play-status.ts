@@ -60,7 +60,7 @@ async function tellTheField(
     players.flatMap((p) => whoKeysForEntry(p)),
     // One tag for both, so "resumed" replaces "suspended" on a lock screen
     // rather than stacking under it.
-    { title: words.title, body: `${words.body} · ${eventName}`, url: "/me", tag: `play-${eventId}`, urgent },
+    { title: words.title, body: `${words.body} · ${eventName}`, tag: `play-${eventId}`, urgent },
     // Both "stop now" and "play on" are about this minute: sent at high urgency
     // so a dozing phone wakes for them, and held by the push service for hours,
     // not weeks: through a dead spot, never into tomorrow (safety sweep G-5).
