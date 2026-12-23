@@ -517,6 +517,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               match={tapCard.match}
               sides={tapCard.sides}
               drawnAgain={tapCard.drawnAgain}
+              // Nothing is kept on this page: My match and the round code's page do that. The desk's answer for a match drawn
+              // again carries no mark, so it would leave this card shut, but it is not reached: this view draws only a cup
+              // session's singles, and only a single match and the play-off for third are drawn again in place.
               kept={null}
               holes={tapCard.holes}
               pars={tapCard.pars}

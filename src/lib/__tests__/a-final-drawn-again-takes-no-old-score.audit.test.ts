@@ -812,6 +812,28 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     }
   });
 
+  it("4b. stroke card, Draw again lands AFTER the door has answered for the pair and before it reads the match: the club's line names Ann's card, never Bea's", async () => {
+    const w = await final(true, "cards");
+    raced.arms.push({
+      // `keepMyMatchCard`'s own read of the whole match: neither the verdict's nor the sink's, which say what they want of it.
+      when: (model, op, args) => model === "Match" && op === "findFirst" && !("select" in (args as object)) && !("include" in (args as object)),
+      run: async () => {
+        asStaff();
+        expect(await w.drawAgain(), "fixture: drawn again between the two").toEqual({ ok: true });
+        asPlayer("ann");
+      },
+    });
+    asPlayer("ann");
+    const res = await answered(() => cardSeen(w.oldId, strokes(5, 4, 5), undefined, [w.ids.ann, w.ids.bea]));
+    expect(raced.ran, "the door never read the match: this step did not run").toBe(1);
+    // By hand: Ann is side A of the pair her card was made for and side B of Cat v Ann. Side B of the old pair is Bea.
+    toldDrawnAgain(res, "Ann's own card", SAID23.scores);
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's strokes for Ann v Bea are on Cat v Ann").toEqual([]);
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the line names the player by a slot read after the final was drawn again").toMatch(sentFor("ann", `${called("ann")}['’]s scores, hole 1: 5, hole 2: 4, hole 3: 5,`, "They were"));
+  });
+
   it("5. CONTROL: two phones saving slots A and B of one match at once: both land, no deadlock", async () => {
     const w = await final(false, "cards");
     const [a, b] = await Promise.all([
@@ -861,6 +883,29 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(sentFor("ann", `a result, ${called("ann")} won 3&2,`, "It was"));
+  });
+
+  it("45. a margin the result form takes with more spaces, 3  &  2, is on the club's line: the phone is told to forget it", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const res = await answered(() => resultSeen(w.oldId, "A", "3  &  2", null, [NONE], [w.ids.ann, w.ids.bea]));
+    expect(res.ok).toBe(false);
+    expect(sendFate(res), "CONTROL: the phone forgets this result, so the club's line is the only record of it").toBe("forgotten");
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the margin was left out, and the phone told to forget it").toMatch(sentFor("ann", `a result, ${called("ann")} won 3 & 2,`, "It was"));
+  });
+
+  it("45. a margin no door takes is refused in the door's own words: none of what was typed is on the club's record, and nothing is forgotten", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const res = await answered(() => resultSeen(w.oldId, "A", "zz ring the club", null, [NONE], [w.ids.ann, w.ids.bea]));
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(/isn't a margin/);
+    expect(sendFate(res), "told to forget a result whose margin the club has not got").toBe("again");
+    await newDrawStandsBlank(w, "a result with no margin");
+    const lines = await recentLines(w);
+    expect(lines.filter((l) => /phone sent|zz ring the club/i.test(l)), "what somebody typed is on the club's record").toEqual([]);
   });
 
   /**
