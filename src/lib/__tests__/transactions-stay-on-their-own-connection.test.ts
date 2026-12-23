@@ -56,6 +56,12 @@ const ROOT = process.cwd();
 const KNOWN_OFF_CLIENT: Record<string, string> = {
   "src/lib/services/skins-holes.ts  return potsOnNewHoles(pots, { holes: 9, nine }).refused;":
     "pure: `domain/skins-pot.ts` works it from the pots this scope has just read on its own `tx`",
+  "src/lib/services/knockout-result.ts  return reportsHoldWords(state ? reportedTies(state, played.reportKeys) : [], what);":
+    "pure: `domain/bracket.ts` words, from the reports this scope has just read on its own `tx`",
+  'src/lib/services/knockout-result.ts  if (asked === "level") return drawAskedWords(asked, [], []);':
+    "pure: `domain/bracket.ts` words, from what `keepPublishedDraw` answered on this scope's own `db`",
+  "src/lib/services/knockout-result.ts  return drawAskedWords(":
+    "pure: `domain/bracket.ts` words, from the state and reports this scope has just read on its own `db`",
 };
 
 /** A parameter of one of these types is a database client handed in by the caller. */
@@ -303,7 +309,7 @@ function scopesIn(src: string, file: string): Scope[] {
     const open = m.index + m[0].length - 1;
     const close = closerOf(src, open);
     const args = src.slice(open + 1, close);
-    const cb = /^\s*async\s*\(\s*([\w$]+)\s*(?::[^)]*)?\)\s*=>/.exec(args);
+    const cb = /^\s*async\s*\(\s*([\w$]+)\s*(?::[^)]*)?\)\s*(?::\s*Promise<(?:[^=]|=(?!>))*>\s*)?=>/.exec(args);
     if (!cb) continue; // the batch form, `$transaction([ … ])`, holds no callback
     const arrowAt = open + 1 + cb[0].length - 2;
     const { body, at, expression } = arrowBody(src, arrowAt);
@@ -473,6 +479,8 @@ describe("a transaction stays on its own connection", () => {
         "src/app/actions/tournament.ts",
         "src/app/actions/owner.ts",
         "src/app/actions/courses.ts",
+        "src/lib/services/corrected-card.ts",
+        "src/lib/services/match-played-at.ts",
         "src/app/actions/player-index.ts",
         // The expense edit's one transaction (D19-UNTOUCHED-BOX): judged and written on one connection.
         "src/app/actions/expenses.ts",
@@ -499,6 +507,8 @@ describe("a transaction stays on its own connection", () => {
       expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
     }
     // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
+    // The three words calls of `knockout-result.ts` are `domain/bracket.ts`'s, which reaches no database: that is read in
+    // `the-bracket-words-a-transaction-returns-reach-no-database.test.ts` (a module under mutation, so out of the sandbox).
   });
 });
 
@@ -520,6 +530,24 @@ describe("the control: the scanner sees each shape it bans", () => {
       }`);
     expect(offences.map((o) => o.why)).toEqual([expect.stringContaining("names the bare `prisma`"), expect.stringContaining("awaits something that is not on `tx`")]);
     expect(offences[0].where).toBe("planted.ts:5");
+  });
+
+  it("DIRECT — the same in a callback that says what it answers with, its client typed or not", () => {
+    // Twenty transactions were written so, and not one of them was read (20 Dec 2026).
+    for (const param of ["tx", "tx: Prisma.TransactionClient"]) {
+      const { scopes, offences } = plant(`
+        export async function f(eventId: string) {
+          return prisma.$transaction(
+            async (${param}): Promise<{ ok: true; names: string[] } | { ok: false; error: string }> => {
+              const rows = await prisma.player.findMany({ where: { eventId } });
+              return { ok: true, names: rows.map((r) => r.name) };
+            },
+            { maxWait: 5_000, timeout: 15_000 },
+          );
+        }`);
+      expect(scopes.filter((s) => s.label.includes("$transaction")), param).toHaveLength(1);
+      expect(new Set(offences.map((o) => o.why.split(" ").slice(0, 2).join(" "))), param).toEqual(new Set(["names the", "awaits something"]));
+    }
   });
 
   it("INDIRECT — a helper awaited inside the callback without the client", () => {

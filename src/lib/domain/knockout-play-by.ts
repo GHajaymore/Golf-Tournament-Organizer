@@ -3,6 +3,7 @@ import { cleanIsoDate, shortDate } from "./round-dates";
 import { isByeTie } from "./bracket-layout";
 import { winnerOfWords, type BracketSlot, type BracketMatch, type BracketView } from "./bracket";
 import { myTie, myTieLine, waitingWho } from "./my-tie";
+import { cleanSeen, drawnAsSeen } from "./drawn-as-seen";
 
 /**
  * A KNOCKOUT'S "PLAY BY" DATES, AND WHAT EACH SURFACE OPENS ON (the panel,
@@ -165,13 +166,11 @@ export function toPlay(
  * WHETHER A TIE IS STILL THE ONE A RESULT WAS ENTERED FOR: the same two players,
  * in either order. A result is saved by the TIE — its key and its two players —
  * never by the place alone (the panel, 2026-10-23); a place that now holds
- * somebody else refuses it.
+ * somebody else refuses it. The one rule (`drawnAsSeen`, a tie is not slotted).
  */
-export function tieStillHolds(m: Pick<BracketMatch, "a" | "b">, players: readonly unknown[]): boolean {
-  if (!Array.isArray(players) || players.length !== 2) return false;
-  if (!m.a.playerId || !m.b.playerId) return false;
-  const sent = players.map(String).sort();
-  return [m.a.playerId, m.b.playerId].sort().every((id, i) => id === sent[i]);
+export function tieStillHolds(m: Pick<BracketMatch, "a" | "b">, players: unknown): boolean {
+  const seen = cleanSeen(players);
+  return seen !== null && seen !== "bad" && drawnAsSeen({ now: [m.a.playerId ?? "", m.b.playerId ?? ""], seen, slotted: false, drawnAgain: true });
 }
 
 /** One knockout result in a sentence: "Round 2: Ann Ash beat Bob Birch". The margin is added by the caller. */

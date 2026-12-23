@@ -13,8 +13,9 @@ import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
-import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { acrossRoundsRefusal, acrossRoundsRefusalUnderLock } from "@/lib/services/round-change";
 import { changeWithinLimit } from "@/lib/services/event-limit";
+import { lockEventFirst } from "@/lib/services/round-cards";
 
 /**
  * Tournament settings and the organization defaults new tournaments copy.
@@ -139,16 +140,25 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
   // as the tee doors in actions/courses.ts refuse (D6). The same value resent is no change, so the whole form may be resent.
   const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (teeRefusal) return { ok: false, error: teeRefusal };
+  const policyMoves = next.teePolicy !== cleanSettings(event).teePolicy;
 
   // A league whose weekly sign-up is turned off, with no league table, is a tournament like any other from here: the plan's
   // limit is asked at that change, before a setting or a code is written. Any other save is never asked it.
-  // Written only over the policy read above: one chosen in between is judged again from a fresh read (`SEEN_MOVED`).
-  let saved: Awaited<ReturnType<typeof changeWithinLimit>>;
+  // A change of tee policy takes the Event lock and asks the rounds rule again behind it (F-R6, 23 Dec 2026), whatever the plan:
+  // a first card that landed since the ask above is seen, and refused in the rule's words. Any other save queues behind nobody.
+  // Only what was sent is written, and the policy only over the one read above: one another screen chose in between is judged again
+  // from a fresh read (`SEEN_MOVED`), and what the transaction had done goes back with it.
+  let saved: { ok: true; value: string | null } | { ok: false; error: string };
   try {
-    saved = Object.keys(sent).length === 0 ? { ok: true, value: null } : await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, async (tx) => {
+    saved = Object.keys(sent).length === 0 ? { ok: true, value: null } : await changeWithinLimit(eventId, { attendanceMode: next.attendanceMode }, async (tx): Promise<string | null> => {
+      if (policyMoves) {
+        await lockEventFirst(tx, eventId);
+        const frozen = await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" });
+        if (frozen) return frozen;
+      }
       const wrote = await tx.event.updateMany({ where: { id: eventId, ...guarded }, data: sent });
       if (wrote.count === 0) throw new Error(SEEN_MOVED);
-      return wrote;
+      return null;
     });
   } catch (e) {
     if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
@@ -158,6 +168,7 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
     return { ok: false, error: teePolicyMoved(policy), changed: { teePolicy: policy } };
   }
   if (!saved.ok) return { ok: false, error: saved.error };
+  if (saved.value) return { ok: false, error: saved.value };
 
   /**
    * A STATE, NOT A TRANSITION.

@@ -81,8 +81,10 @@ export interface EventDetailsProps {
   locked: boolean;
   locks: readonly ScopeLock[];
   correction: CorrectionFacts | null;
-  /** Why the tees cannot change now (the rounds rule's sentence), or null. */
+  /** Why who may play other tees cannot change now (the rounds rule's sentence, nothing excused), or null. */
   teesDoor: string | null;
+  /** Why the tournament's tees cannot change now, whatever is chosen (`playedFromDoor`), or null: a started medal keeps its own (N6f). */
+  playedFromDoor: string | null;
   isAdmin: boolean;
   /** May this person change a course's standing tees (`setStandingTees`)? */
   mayKeepTees: boolean;
@@ -113,7 +115,7 @@ export interface EventDetailsProps {
   rounds: RoundCode[];
 }
 
-type Answer = { ok: boolean; error?: string; said?: string };
+type Answer = { ok: boolean; error?: string; said?: string; roundsKept?: true };
 
 const placeOf = (e: { course: string; courseId: string; city: string; address: string }) => ({ course: e.course, courseId: e.courseId, city: e.city, address: e.address });
 const signInOf = (s: TournamentSettings) => ({ playerAccess: s.playerAccess, attendanceMode: s.attendanceMode });
@@ -182,7 +184,7 @@ export function EventDetails(p: EventDetailsProps) {
   const [codesPending, runCodes] = useTransition();
   const [shareError, setShareError] = useState("");
 
-  const { notes, lockOf } = eventLocks({ locks: p.locks, teesDoor: p.teesDoor, isAdmin });
+  const { notes, lockOf } = eventLocks({ locks: p.locks, teesDoor: p.teesDoor, playedFromDoor: p.playedFromDoor, isAdmin });
   const days = { start: e.startOn, end: e.endOn };
   const stays = datesStayBehindWords({ regDeadline: p.regDeadline, hasKnockout: p.hasKnockout, locale: p.locale });
   const ownName = p.courses.find((c) => c.id === e.courseId)?.name ?? (e.course || (now.venues.length === 1 ? (p.courses.find((c) => c.id === now.venues[0])?.name ?? "") : ""));
@@ -278,6 +280,8 @@ export function EventDetails(p: EventDetailsProps) {
     const { course: called, courseId, city, address } = course.draft;
     const kept = await details({ place: placeOf({ course: called.trim(), courseId, city, address }), courseMode: "fixed" });
     if (!kept.ok) return kept;
+    // Rounds with scores stayed where they were played, so the tournament has both courses now, and `said` says which is where.
+    if (kept.roundsKept) return kept;
     // One course is one course: the one it was on is not left behind as a second.
     const only = courseId ? [courseId] : [];
     if (!facts.unsure("venues") && now.venues.every((id) => only.includes(id))) return kept;
@@ -304,7 +308,8 @@ export function EventDetails(p: EventDetailsProps) {
     if (!kept.ok || !too || !tees.course) return kept;
     try {
       const club = await setStandingTees(tees.course.id, teeId);
-      return club.ok ? club : { ok: false, error: TEES_BUT_NOT_STANDARD(club.error ?? "") };
+      // What the tees press said where a round keeps its own (N6f) is said with the standard too, never dropped by it.
+      return club.ok ? { ...club, said: kept.said } : { ok: false, error: TEES_BUT_NOT_STANDARD(club.error ?? "") };
     } catch (thrown) {
       return { ok: false, error: TEES_BUT_NOT_STANDARD(pressFailure(thrown, FORM_MAY_NOT_HAVE_SAVED)) };
     }

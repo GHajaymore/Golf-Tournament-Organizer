@@ -410,7 +410,7 @@ argument required, asked once in `memberHandicapRecord`:
   course deleted) off ANOTHER tournament's, because the record loads the venues of every event the member entered.
   The course is now asked first (the round's, the tournament's, its only venue, the course of a set the committee
   named) and only its sets are offered; none, or nobody can say which course, and the round is counted out as
-  `unrated-tee` (Rule 5.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
+  `unrated-tee` (Rule 2.1). A list of NINE pars on an eighteen-hole course is not that set's card (`teeCard`). Nothing is stored: the record is
   worked on each open, so old rounds are right at the next one, and a figure already accepted stays until accepted
   again. Held by `matrix-handicap-tees-card.test.ts` (by hand, then every tenth plus 5.0 to 36.0 on four sets) and
   `a-handicap-cap-is-the-played-tees-card.audit.test.ts`.
@@ -587,9 +587,38 @@ Player row in the app and allows exactly one to set tees.
   venue list leaves `Event.courseId` null. `teeForPlay` took the first row there, so an unrated set listed first
   priced the field off bare indexes (20.6 off White 70.1 / 125 / par 71 was 21; it is 22), and publishing did not
   refuse it. With every set at one course it now asks `defaultTeeFor` for that course. Sets at two venues and
-  none named: the first row still stands, as before. It judges the SETS, so of two venues where only one has tees on
+  none named: no set at all (19 Dec 2026, the next entry). It judges the SETS, so of two venues where only one has tees on
   file, that one's are used. Held by `the-only-venue-prices-off-its-rated-set` (unit and audit) and a cell in
   `matrix.test.ts`.
+- **"No course chosen" is an answer, and a round that has it is not published or scored** (19 Dec 2026, the Golf Product Lead's
+  ruling). `courseAnswer` (`course-resolution.ts`) says which of four a round has: a course, the tournament's typed card,
+  `not-chosen` (several courses, none named) or `none`. With `not-chosen` the first set on the list used to stand in: the 20.6 above was priced
+  at whichever course was added first. Now there is no card and no set, publishing stops, and the first score is refused with who can choose it
+  (`courseNotChosenRefusal`); a round that already has scores goes on. Left out: gross match play, and a round of matches where players
+  choose. Held by `a-round-with-no-course-is-not-scored.audit.test.ts` and `every-score-writer-asks-for-the-course.test.ts`.
+- **A round scored with no course is put right by choosing the course it was played on** (19 Dec 2026, the same ruling). Home, Rounds
+  & formats and Score entry name the round. The first press asks and writes nothing; "Yes" writes the plan that was seen, or asks again
+  (`round-course-put-right.ts`). Strokes are worked from the index each player STARTED on (`RoundHandicap.frozenIndex`), so the 20.6 goes from
+  21 to 22 off White; with no index kept, today's is used and the player named. A committee's figure, every score, and a result tapped, typed or
+  conceded stay. A match from cards whose result moves needs approving again; one in dispute stays in dispute only while it is still over
+  (`matchIsOver`) or conceded, and otherwise is under way, its dispute ended in the question, on both players' cards and in the history
+  (`asStored`, on all three doors that work a match again). The flights on the day are not kept, so the question names the players whose tees
+  today's flights decide (`teesOffTodaysFlight`). Refused while the round is closed or the tournament completed or
+  archived. Where a later knockout tie has a result, a round of matches keeps its results and strokes. Held by
+  `a-round-scored-with-no-course-is-put-right.audit.test.ts`.
+- **Whether it may still be chosen is never judged by the course on the round** (19 Dec 2026, the golf ruling on a course the app
+  wrote). Choosing Round 1's course, ticking one for the tournament or giving another round its own all leave Round 2 READING a course
+  nobody chose for it, and its row looks the same as one that was chosen. `courseStanding` (`domain/round-without-a-course.ts`) is the
+  one answer, from what was written down: `round.course-chosen`, the press's own line, finishes a round whatever its strokes say;
+  `round.scored-with-no-course`, written by `noteRoundsScoredWithNoCourse` before any door changes the tournament's courses, keeps it
+  offered, at any course of the club. With neither line, one figure worked from no par is enough, so a late player priced at the
+  course ends nothing. The press is refused where it would change a CLOSED round scored with no course, gross match play
+  too where it holds a game worked off the card (birdies, eagles, low net, net skins) with something to play for and somebody in it; the
+  refusal then names those games. The tournament's first course
+  is also the card of every other scored round that names none (`otherRoundsGivenACard`), so the question names each of them, gross match
+  play with a pot included, whose side games are already settled, and the prizes given are to be confirmed again. A completed tournament is not
+  given its first course from the tick list either (`keepsItsCourse`). Held by
+  `may-a-scored-rounds-course-still-be-chosen.test.ts` (every state, against a table written by hand) and the same audit file.
 - **A round that names no course keeps the one it is played on when the tournament is given another** (2026-12-19).
   Moving Round 1 to a second course made two venues, so Round 2, which names none, was played on neither: no card, and
   the first set in the list (the 20.6 above went back from 22 to 21), while the set-up check called it ready.
@@ -620,7 +649,8 @@ Player row in the app and allows exactly one to set tees.
   of its own (a round at another course is left out of that count only where that course has a whole card; one with none is
   scored on this card); on one nobody has played, that card stood in front of the next course. A tournament already in that state is NOT altered, since which
   course its rounds were on is not ours to guess: `roundCardStatus` says such a round has no course (`playedInMatches`,
-  `unchosen`), a draft is not published until one is chosen, and choosing it puts the strokes right. Held by
+  `unchosen`), a draft is not published until one is chosen, and choosing it on Home or Rounds & formats puts the strokes right
+  (`chooseTheCourseItWasPlayedOn`, the entry above). Held by
   `a-round-keeps-its-course-when-another-moves.audit.test.ts` and `a-second-course-is-added-one-way.test.ts`.
 - **The tournament's own course cannot be unticked** (2026-12-19). It was gone from the list of courses and, being what a round
   that names none is read through first, was still scored on: 22 strokes for the 25 of the course left ticked. `keepsItsCourse`
@@ -662,3 +692,14 @@ Player row in the app and allows exactly one to set tees.
 ## Level players go by the Handicap Index, never by what they play off (ruling 9, 14 Dec 2026)
 
 "Lower handicap index" in the order of ties is the index to one decimal, over eighteen holes, from `lowerIndexAfter` (`domain/lower-index.ts`). The index measures the player (Rules of Handicapping, Rule 5.2); a Course Handicap belongs to the tees and is rounded, so it parts two players of one ability by their tees and makes ties that are not there. The figure is the one the round kept at its first card (`RoundHandicap.frozenIndex`), then the entry; a player with no index goes by the strokes typed for him (`override`, doubled over nine holes) and is last with none. `Player.handicap` on a table of match points IS this figure, and nothing is priced off it. An index is kept beside strokes the committee gave, and a tournament completed before `LOWER_INDEX_FROM` keeps the order it published. Dividing a field into flights stays on `divisionFigure`.
+
+## Round E, the tees (the Golf Product Lead's rulings, 22 Dec 2026)
+
+- **The default set is never a women's set while the course has another** (H13-13, `defaultTeeFor`): a man, and anybody with no gender recorded, plays the standard set where nobody chose; the ladies' set follows a recorded "F" only.
+- **A women's set chosen for the tournament is the one the women play** (H13-10): `ladiesTeeOn(tees, course, chosenTeeId)` returns the chosen set where it is a women's set at the course, never the other, lower-rated one. Every reader hands it the round's chosen set (`chosenTeeFor`, the chosen half of `teeForPlay`).
+- **Tees typed for a match under a name the course already holds, with other figures, are refused** (H13-9, `nameMatchVenue`, words in `domain/tees-held.ts`); the same figures reuse the set and leave its gender alone.
+- **A set a tournament plays from, or was played from, is not removed** (H13-12; one rule, the Golf Product Lead, 23 Dec 2026), both checks asked in `deleteTee` under one lock (`holdEveryTournamentAt`). (1) **Scored off** (any round or match, any tournament, any state, a member's casual round included): held by `scoredOffTheSet` (`services/set-of-tees-in-use.ts`, the one answer to "was a score made off this set", worked through the resolver, so the ladies' set nobody names is caught), asked first and said in its words (`roundsPlayedOff` / `matchesPlayedOff`: `Round 1 of … was played off White, and its scores are worked out from this set. Nothing was removed. You can rename the tees instead.`; a round with no short name of its own is `Round N`, never its type; a casual round is counted and never named). (2) **Not scored off**: held by `removalRefusalFor` (`services/tees-in-use.ts`) while a tournament of the club's that is not completed names it on any of the five links, or a published one is priced off it: "is set to play off these tees", naming the holder the cure is at (D12, D12b): the tournament, `Round 2 of …`, `A match in Round 2 of …`, a flight or a player, the first of several `and N more`. A completed tournament, or one that is not the club's (`notTheClubs`: casual, or another organization's), does not hold a set nobody scored off, and is never named. The course's standard set alone holds nothing. #1892's own "was played off these tees" pair is retired. A link put on the set DURING the remove is seen only if its door takes the Event lock too: a flight's (`setFlightTee`) and a player's (`setPlayerTee`, F-R2, 23 Dec 2026) do, and ask for the set again behind it, so a put either lands first and the remove is refused naming the player, or waits and is refused in the existing words ("Those tees aren't on this tournament's course."), never told Saved and then emptied by the remove (`a-player-put-on-tees-during-a-remove-is-kept-or-refused.audit.test.ts`).
+- **A round that has started keeps its tees when the tournament's are changed, and so does a round at another course** (n6, `roundsThatKeepTheirTees`): written on the round (`Stage.teeId`) and said ("Saved: Yellow from Round 2. Round 1 keeps White, because it has started."). A medal too (N6f): one card in is enough, the whole field keeps the set, anybody let in later included, and nothing is worked again; the rounds rule (`field-tees`) is asked only of the rounds the press still reaches (`acrossRoundsRefusal(…, excused)`). With no later round the answer says `Saved: Blue, for any round added later.` Not asked of a round naming no course where players choose. The round's own tees (`round-tees`) stay refused after its first card. Event details draws TWO doors: Played from is shut only by `playedFromDoor` (`services/tees-in-use.ts`: what the press would still be refused with whatever is chosen, a completed tournament or a started round with no one set to keep), so it stays open after a medal's first card; who may play other tees keeps `acrossRoundsRefusal(…, "field-tees")` with nothing excused, as `saveTournamentSettings` refuses it (`eventLocks` takes both; `e2e/tees-shut-once-frozen.spec.ts`, `e2e/a-started-medal-keeps-its-tees.spec.ts`). A flight's and a player's tees stay refused after a round's first card: nothing keeps a flight's set for a round under way (the flight outranks the round in `teeIdFor`, so `Stage.teeId` cannot keep it), and the ruling opens it only with a kept column for it.
+- **The rounds rule is asked again behind the Event lock** (F-R6, 23 Dec 2026): the four doors that move every round's tees (`setEventDefaultTee`, `setFlightTee`, `setPlayerTee`, and a change of `teePolicy` in `saveTournamentSettings`) ask `acrossRoundsRefusal` before the transaction for a quick answer, then `acrossRoundsRefusalUnderLock(tx, …)` straight after `lockEventFirst`, read on the transaction (never `roundsFactsFor`, which is the request's cache). A first card (or a side's) that landed in between is a round started there, so the press is refused in the rule's own words; one that comes after waits for the lock (a first card's row holds a key lock on the Event) and freezes off what was saved. Never Saved on Blue with Round 1 frozen off White (`a-tee-press-and-a-first-card-meet.audit.test.ts`). `setEventDefaultTee` is one locked transaction for both of its branches.
+- **A match naming its round's own course is not a match elsewhere** (n7, `workedAgainForMatch(row, match, roundCourseId)`): its strokes are the round's frozen ones.
+- **A tournament that keeps no set** (D19-29-FOR-21, `keepsNoSet`): where the only course has no tees and another is on the tournament, `keepTheSetInUse` writes `defaultTeeKept` with no `defaultTeeId`, and a round naming no course reads no set at the other course: the Handicap Index as it is, 20.6 is 21 (never 29 off the other course's Blue). **Choosing a set never clears the mark** (the Golf Product Lead, 23 Dec, "Keeps no set"; the PE's review of #1892, item 1): `setEventDefaultTee` puts the set on the rounds and matches at its course with no tees of their own that have not started (`putTheSetOnItsRounds`, the one write, which `keepTheSetInUse` also calls), a started round there keeps the set it started on, and where no round there can take it nothing is saved ("No round is played at … yet, so there is nothing to put on …"). The roster's figure (flights, registration, flights made by handicap) is the Handicap Index too (`rosterTeeId` hands back null), and Event details' Tees line reads "Each round's own".

@@ -30,6 +30,7 @@ export function CloseThisRound({
   label,
   closed,
   tick,
+  tickGoes,
   cardsCounted,
   kind,
   matches,
@@ -48,6 +49,8 @@ export function CloseThisRound({
   closed: boolean;
   /** Whether the round has the tick at all (`closingTickShown`). */
   tick: boolean;
+  /** Whether that tick goes once the round is opened again (`tickGoesWhenOpened`). */
+  tickGoes: boolean;
   /** Whether cards are counted here: an individual stroke or Stableford round. A match is a result and a side's card is the side's. */
   cardsCounted: boolean;
   /** Which words the section speaks (`closingKind`): strokes and places, points, or matches. */
@@ -66,7 +69,7 @@ export function CloseThisRound({
 }) {
   const waiting = !closed && missing.length > 0;
   const working = noCardReturnedWords(label);
-  // A round with no tick holds only the window, and says so: a bracket or a round of match points has no place for closing to take.
+  // A round with no tick holds only the window, and says so: an open knockout or round of match points has no place for closing to take.
   const title = tick ? `Close ${label}` : `Scoring window for ${label}`;
   // A match round counts MATCHES (`matchesState`), never cards or places; any other round without cards says only open or closed.
   const state = cardsCounted
@@ -90,7 +93,7 @@ export function CloseThisRound({
         {tick && (
           <div>
             <p className="card-title" style={{ fontSize: 14, margin: "0 0 6px" }}>Is this round over?</p>
-            <RoundClosedControl stageId={stageId} closed={closed} kind={kind} infoBehind lockedBecause={lockedBecause} />
+            <RoundClosedControl stageId={stageId} closed={closed} kind={kind} tickGoes={tickGoes} infoBehind lockedBecause={lockedBecause} />
           </div>
         )}
         <div>

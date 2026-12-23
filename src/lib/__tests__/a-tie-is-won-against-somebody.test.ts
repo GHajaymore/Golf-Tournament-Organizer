@@ -94,10 +94,15 @@ describe("a tie is won against somebody", () => {
 
   it("the organizer's door asks it before it records anything, and the screen before it offers a name or a margin", () => {
     const actions = readSource("src/app/actions/tournament.ts");
-    const body = actions.slice(actions.indexOf("export async function setBracketWinner"), actions.indexOf("async function recordBracketWinner"));
+    const body = actions.slice(actions.indexOf("export async function setBracketWinner"), actions.indexOf("async function drawAgain("));
     const asks = body.indexOf("tieNotReady(tie.match)");
     expect(asks, "setBracketWinner no longer asks tieNotReady").toBeGreaterThan(0);
-    expect(asks).toBeLessThan(body.indexOf("recordBracketWinner("));
+    expect(asks).toBeLessThan(body.indexOf("recordTieUnderLock("));
+    // And the one write of a first result asks it again under the event's lock, before the row (n14).
+    const service = readSource("src/lib/services/knockout-result.ts");
+    const under = service.slice(service.indexOf("export async function tieWriteUnderLock"), service.indexOf("export async function recordTieUnderLock"));
+    expect(under.indexOf("tieNotReady(m)"), "tieWriteUnderLock no longer asks tieNotReady").toBeGreaterThan(0);
+    expect(under.indexOf("tieNotReady(m)")).toBeLessThan(under.indexOf("writeBracketWinner("));
     const screen = readSource("src/components/BracketClient.tsx");
     expect(screen).toMatch(/const clickable = !readOnly && slot\.playerId !== null && !tieNotReady\(m\);/);
     expect(screen).toMatch(/m\.winnerId && !readOnly && !tieNotReady\(m\) && \(\s*<input/);

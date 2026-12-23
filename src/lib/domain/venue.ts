@@ -13,7 +13,7 @@
  * completely normal. Everything here either finds a real card or asks for one.
  */
 
-import { isRatedSet, MAX_SLOPE, MIN_SLOPE } from "./handicap";
+import { isRatedSet, MAX_SLOPE, MIN_SLOPE, teeIsForWomen } from "./handicap";
 import { teeParToStore } from "./tee-par";
 
 /** How a tournament decides where it is played. */
@@ -61,6 +61,23 @@ export function needsVenue(
   if (chain.matchCourseId || chain.roundCourseId) return false;
   if (chain.eventHasCard) return false;
   return !(chain.eventCourse ?? "").trim();
+}
+
+/**
+ * IS "WHERE WAS THIS PLAYED?" ASKED IN PLACE OF THE CARD? Only of a match nobody has scored: its strokes cannot be placed until
+ * somebody says. One with a result drew the question too, and the result was off the screen of whoever had come to check it
+ * (19 Dec 2026). That one keeps its card, and the question sits beneath it. A concession and a typed margin are results.
+ */
+export function asksWhereBeforeScoring(m: {
+  venueNeeded?: boolean;
+  holes: readonly unknown[];
+  aStrokes?: readonly unknown[];
+  bStrokes?: readonly unknown[];
+  resultOnly?: unknown;
+  forfeitedBy?: string;
+}): boolean {
+  const any = (xs?: readonly unknown[]) => (xs ?? []).some((x) => x !== null && x !== undefined);
+  return m.venueNeeded === true && !any(m.holes) && !any(m.aStrokes) && !any(m.bStrokes) && !m.resultOnly && !m.forfeitedBy;
 }
 
 /**
@@ -347,10 +364,32 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
   // A rated tee beats an unrated one — an unrated tee cannot produce a course
   // handicap at all, so preferring it would silently zero everyone's strokes.
   const rated = mine.filter(isRatedSet);
-  const pool = rated.length ? rated : mine;
+  const usable = rated.length ? rated : mine;
+  /**
+   * AND NOT A WOMEN'S SET WHILE THE COURSE HAS ANOTHER (H13-13, the Golf Product Lead, 22 Dec 2026). A directory card
+   * often lists the women's sets first, and the first by position then priced every man, and everybody with no gender
+   * recorded, off a women's rating: 12.4 off Red 75.6 / 134 is 19 where the men's White 70.1 / 125 gives 13. Nobody
+   * chose it, so the default is the committee's standard set; the ladies' set follows a recorded "F" (`ladiesTeeOn`).
+   * A course with women's sets only still prices off one of them, never off the bare index.
+   */
+  const open = usable.filter((t) => !teeIsForWomen(t.gender));
+  const pool = open.length ? open : usable;
   return [...pool].sort(
     (a, b) => a.position - b.position || a.name.localeCompare(b.name),
   )[0];
+}
+
+/**
+ * WHICH COURSE A LIST OF TEES IS AT, where nobody named a course (19 Dec 2026): the course of the first chosen set still in the list,
+ * else the only course they are all at, else null. Null is an answer: several courses and nothing chosen, so none of these sets is
+ * the round's. Asked for a card typed onto the tournament, and for a round whose course is not chosen yet.
+ */
+export function courseOfSets(sets: readonly { id: string; courseId: string }[], chosen: readonly (string | null | undefined)[]): string | null {
+  for (const id of chosen) {
+    const set = id ? sets.find((t) => t.id === id) : undefined;
+    if (set) return set.courseId;
+  }
+  return new Set(sets.map((t) => t.courseId)).size === 1 ? sets[0].courseId : null;
 }
 
 /**

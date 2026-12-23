@@ -17,10 +17,19 @@ const ELSEWHERE = { courseId: "away", teeId: null, courseKept: false };
 const P = { id: "x", handicap: 24.8, handicapType: "9", teeId: "t" };
 
 describe("the rule", () => {
-  const read = (row: typeof FROZEN | undefined, match: Parameters<typeof rowForMatch>[1]) => {
-    const r = playersInMatch([P], () => row, match);
+  // The round itself is played at "home"; "away" is another course.
+  const read = (row: typeof FROZEN | undefined, match: Parameters<typeof rowForMatch>[1], roundCourse: string | null = "home") => {
+    const r = playersInMatch([P], () => row, match, roundCourse);
     return { player: r.players[0], row: r.rowOf("x") };
   };
+  it("the round's own course named by the match, and no tees of its own: the figures the round froze, whatever the tees are today (n7)", () => {
+    const r = read(FROZEN, { courseId: "home", teeId: null, courseKept: false });
+    expect(r.player).toBe(P);
+    expect(r.row).toBe(FROZEN);
+    // Its own tees there are its own answer, and a round that names no course has no course to be the same as.
+    expect(read(FROZEN, { courseId: "home", teeId: "aw", courseKept: false }).row).toEqual({ ...FROZEN, frozen: null, frozenExact: null, frozenParStrokes: null });
+    expect(read(FROZEN, { courseId: "home", teeId: null, courseKept: false }, null).row).toEqual({ ...FROZEN, frozen: null, frozenExact: null, frozenParStrokes: null });
+  });
   it("a course or a set of tees of its own: the frozen index, at that course, and none of the round's course figures", () => {
     // The last: its course was only kept, and somebody then named the tees.
     for (const match of [ELSEWHERE, { courseId: null, teeId: "aw", courseKept: false }, { courseId: "away", teeId: "aw", courseKept: false }, { courseId: "away", teeId: "aw", courseKept: true }]) {

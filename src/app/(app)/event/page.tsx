@@ -8,7 +8,7 @@ import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
 import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { PlaySettings } from "@/components/PlaySettings";
-import { teesForEvent } from "@/lib/services/handicaps";
+import { keepsNoSet, teesForEvent } from "@/lib/services/handicaps";
 import { CourseLibrary } from "@/components/CourseLibrary";
 import { courseLibraryFor } from "@/lib/services/course-library-view";
 import { redirect } from "next/navigation";
@@ -26,6 +26,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { soleVenueCourse } from "@/lib/services/course-resolution";
 import { fieldCapFor } from "@/lib/services/limits";
 import { acrossRoundsRefusal } from "@/lib/services/round-change";
+import { playedFromDoor } from "@/lib/services/tees-in-use";
 import { screensShownFor } from "@/lib/services/screens-shown";
 import { EventDetails } from "@/components/event/EventDetails";
 import { eventBand, eventDock, eventRows, standardSettings, teesStillOwed, type StoredEvent } from "@/lib/domain/event-rows";
@@ -87,7 +88,7 @@ export default async function EventPage({
    * for it buys the other eleven their parallelism on every request that is
    * actually served.
    */
-  const [state, flow, eventTees, params, strandedCount, teesDoor] = await Promise.all([
+  const [state, flow, eventTees, params, strandedCount, teesDoor, playedFrom] = await Promise.all([
     loadEventState(session.eventId),
     // The rail, as the state machine draws it (PR 3).
     setupRailFor(session.eventId),
@@ -112,6 +113,12 @@ export default async function EventPage({
      * refused at Save (round G594-1, 10 Nov).
      */
     acrossRoundsRefusal(session.eventId, { kind: "field-tees" }),
+    /**
+     * And Played from's own door, which is NOT that one since N6f (the Golf Product Lead, 22 Dec): `setEventDefaultTee`
+     * takes the press while a medal is under way, the started round keeping its tees, so the box is shut only by what it
+     * would still be refused with whatever is chosen. Who may play other tees keeps `teesDoor`, as `saveTournamentSettings`.
+     */
+    playedFromDoor(session.eventId),
   ]);
   if (!state) redirect("/");
   const e = state.event;
@@ -288,9 +295,11 @@ export default async function EventPage({
       teeCourses,
       askedOf: standardTeesAsked,
       defaultTeeId: chosenEventTee(e),
+      keepsNoSet: keepsNoSet(e),
       onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
       teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
       teesDoor,
+      playedFromDoor: playedFrom,
       settings,
       standard,
       roundFormats,
@@ -311,6 +320,7 @@ export default async function EventPage({
           locks={details.locks}
           correction={details.correction}
           teesDoor={teesDoor}
+          playedFromDoor={playedFrom}
           isAdmin={isAdmin}
           mayKeepTees={access?.canEdit ?? false}
           dock={eventDock(next, { dated: e.startOn !== "", courseOwed: rows.where === "unset", isAdmin, teesPress: rows.tees.press, teesElsewhere })}
@@ -487,6 +497,7 @@ export default async function EventPage({
           }))}
           defaultTeeId={chosenEventTee(e)}
           teesDoor={teesDoor}
+          playedFromDoor={playedFrom}
           teesBlank={teesBlank}
           teesMark={teesMark}
           howInHere={!shown.has("players")}

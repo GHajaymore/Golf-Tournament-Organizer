@@ -3,7 +3,7 @@ import { requireScreen } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { needsStrokesNoteFor } from "@/lib/services/committee-figure";
 import { NeedsStrokesNote } from "@/components/NeedsStrokesNote";
-import { teesForEvent, roundTeeId } from "@/lib/services/handicaps";
+import { teesForEvent, rosterTeeId } from "@/lib/services/handicaps";
 import { ladiesTeeFor, ladiesTeeOn, teeIdFor } from "@/lib/domain/handicap";
 import { redirect } from "next/navigation";
 import { RegistrationClient } from "@/components/RegistrationClient";
@@ -135,7 +135,7 @@ export default async function RegistrationPage() {
   const netEvent = figureRefusal(state.stages.filter((s) => isPlayingRound(s.type)).map((s) => s.scoringBasis), "the guest", false) !== null;
 
   const eventTees = await teesForEvent(state.event.id);
-  const roundTee = roundTeeId(eventTees, state.event.defaultTeeId);
+  const roundTee = rosterTeeId(eventTees, state.event);
   // Kept rows only — before launch a withdrawal with no history is deleted, not
   // kept; after launch a confirmed player is always kept (day-of field changes).
   const withdrawn = state.players.filter((p) => p.status === "withdrawn").map((p) => ({ id: p.id, name: p.name }));

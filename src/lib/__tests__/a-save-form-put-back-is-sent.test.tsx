@@ -453,7 +453,7 @@ describe("event details", () => {
   const props = (read: Partial<EventRowsInput>, over: Partial<EventDetailsProps>): EventDetailsProps => {
     const x = rowsInput(read);
     return {
-      band: { kicker: "Set up · step 1 of 5", state: "Done" }, rows: eventRows(x), event: x.event, locked: false, locks: [], correction: null, teesDoor: x.teesDoor, isAdmin: true,
+      band: { kicker: "Set up · step 1 of 5", state: "Done" }, rows: eventRows(x), event: x.event, locked: false, locks: [], correction: null, teesDoor: x.teesDoor, playedFromDoor: x.teesDoor, isAdmin: true,
       mayKeepTees: true, dock: { line: null, press: null }, asked: null, marks: { name: null, date: null, course: null, tees: null }, today: TODAY, locale: "en-US", regDeadline: x.regDeadline,
       hasKnockout: false,
       courses: [

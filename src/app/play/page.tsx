@@ -38,6 +38,9 @@ import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { cutFeederName, toldCutField } from "@/lib/services/stroke-cut";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
+import { isMatch } from "@/lib/tournament-shape";
+import { CourseChosenNote } from "@/components/CourseChosenNote";
+import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
 
 /**
  * The Round Code surface.
@@ -145,7 +148,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       },
       orderBy: { id: "asc" },
     }),
-    prisma.stage.findUnique({ where: { id: session.stageId }, select: { type: true, lineupPublished: true, accessCode: true, format: true, scoreInput: true, scoringBasis: true, matchKeptBy: true, scoreKeeping: true, endCheck: true } }),
+    prisma.stage.findUnique({ where: { id: session.stageId }, select: { type: true, courseId: true, lineupPublished: true, accessCode: true, format: true, scoreInput: true, scoringBasis: true, matchKeptBy: true, scoreKeeping: true, endCheck: true } }),
   ]);
   /**
    * WHO KEEPS THIS PLAYER'S GROUP (2026-11-05, sprint 2 part B, phase 2) — on
@@ -194,6 +197,21 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
         ? "/play/board"
         : undefined;
   const brand = await brandForEvent(event.id);
+  /**
+   * This round's course was chosen after it was scored, and his own strokes or his own match moved with it: said over his card.
+   * Never in a casual round, which is asked for its course before its first score and is read here on every save.
+   */
+  const courseChosen = async (roundCourseId: string | null, mine: (typeof drawn)[number] | null) => {
+    const lines = isMatch(event.shape)
+      ? []
+      : await courseChosenNotes({ eventId: event.id, stageId: session.stageId, roundCourseId, playerId: session.playerId, match: mine });
+    if (lines.length === 0) return null;
+    return (
+      <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "16px auto 0" }}>
+        <CourseChosenNote lines={lines} />
+      </div>
+    );
+  };
   /**
    * That this round is temporary, worded for somebody who cannot keep it.
    *
@@ -447,6 +465,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       return (
         // This card's distances in its own course's unit.
         <DistanceUnitProvider unit={await distanceUnitFor(resolved, event.organizationId)}>
+        {await courseChosen(cardStage.courseId, null)}
         <PlayClient
           boardHref={boardHref}
           sessionCode={codeStage?.accessCode ?? ""}
@@ -609,6 +628,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
     // This match's card in its own course's unit — a match can have a venue
     // of its own, which is why it is asked of the match and not the round.
     <DistanceUnitProvider unit={card.unit}>
+    {await courseChosen(codeStage?.courseId ?? null, drawn.find((d) => d.id === match.id) ?? null)}
     <PlayClient
       boardHref={boardHref}
       sessionCode={codeStage?.accessCode ?? ""}

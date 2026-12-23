@@ -1,6 +1,6 @@
 import { COURSE_REF, countbackCardsFor } from "./course-resolution";
 import { playedOnBy } from "./courses";
-import { roundTeeId, flightTeeByPlayer, cardParOf, teesForRoster, TEE_CARD } from "./handicaps";
+import { rosterTeeId, flightTeeByPlayer, cardParOf, teesForRoster, TEE_CARD } from "./handicaps";
 import "server-only";
 import { prisma } from "../db";
 import { enteredCardCount, lockEventFirst, redrawRefusalFor, redrawRefusalUnderLock } from "./round-cards";
@@ -337,7 +337,7 @@ export async function regenerateGroupsAndSchedule(
   const courseHcp = courseHandicapMap(
     confirmed.map((p) => ({ ...p, flightTeeId: flightTee.get(p.id) ?? null })),
     teeRatings,
-    roundTeeId(tees, event?.defaultTeeId),
+    rosterTeeId(tees, event),
     activeHoles,
     event?.teePolicy ?? "own",
   );

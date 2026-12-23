@@ -57,6 +57,8 @@ import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
+import { RoundNeedsCourse } from "@/components/entry/RoundNeedsCourse";
+import { roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -79,7 +81,7 @@ import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
 import { CloseThisRound } from "@/components/entry/CloseThisRound";
 import { CardsReturnedPanel } from "@/components/entry/CardsReturnedPanel";
 import { cardsReturned } from "@/lib/domain/cards-returned";
-import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
+import { closingKind, closingTickShown, tickGoesWhenOpened } from "@/lib/domain/closing-words";
 import { playersWithNoCard } from "@/lib/domain/missing-cards";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { keptCard, type KeptHole } from "@/lib/domain/phone-card";
@@ -162,51 +164,6 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // An open-course tournament is never blocked on a missing event course —
   // the venue is named per match, at scoring time, by whoever was there.
   const courseKnown = hasCourseData(state.event) || cardedVenues.length > 0 || courseMode === "open";
-  if (scoringNeedsCourse && !courseKnown) {
-    /**
-     * The club's own courses, so an organizer picks one instead of pasting a
-     * card the app is already holding.
-     *
-     * Scoped the same way as the venue picker below, and for the same reason:
-     * a casual round is in the person's own organization, which has no courses
-     * in it, so asking the EVENT's organization offers an empty library to the
-     * one screen whose entire job is to offer a course. This is the third
-     * place that scope was wrong after a quick round stopped belonging to a
-     * club, which is why it is `organizationIdsFor` everywhere rather than a
-     * third judgement call.
-     */
-    const saved = await clubCourses(
-      casualRound ? await organizationIdsForPlayer(session.email) : state.event.organizationId,
-      session.eventId,
-    );
-    /**
-     * The screen's own heading, over the prompt. This branch returned the
-     * prompt alone — no <h1> — which is the state every new club's first
-     * stroke round is in before its course is set, and a casual round with
-     * no course (walked 2026-09-30). The lifecycle sweep never reached it:
-     * its rounds are gross match play, which needs no card.
-     */
-    return (
-      <>
-      <p className="kicker">Manage</p>
-      <h1 className="page-title">Score entry</h1>
-      <CourseSetupPrompt
-        eventCourse={state.event.course}
-        eventCity={state.event.city}
-        isStaff={isStaff}
-        isAdmin={session.viewRole === "admin"}
-        saved={saved.map((c) => ({
-          id: c.id,
-          name: c.name,
-          city: c.city,
-          pars: c.pars,
-          yards: c.yards,
-          strokeIndex: c.strokeIndex,
-        }))}
-      />
-      </>
-    );
-  }
 
   /**
    * WHICH ROUND THIS SCREEN SCORES — the one asked for, then, on a team cup,
@@ -238,6 +195,18 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   const cupNav = cup.sessions.length ? (
     <CupSessionNav sessions={cup.sessions} current={activeStage?.id ?? ""} />
   ) : null;
+  /**
+   * NO COURSE CHOSEN FOR A ROUND, in the words its scores are refused with (`courseNotChosenRefusal`). A casual round has its own
+   * prompt. A tournament with no course at all is answered below, so before a first score only "not chosen" is said here.
+   */
+  const toPutRight = casualRound ? [] : await roundsToPutRight(state);
+  const courseOwed = async (stageId: string) => {
+    if (casualRound) return null;
+    const scored = toPutRight.find((r) => r.stageId === stageId);
+    if (scored) return { stageId, round: scored.round, scored: true, gross: scored.gross, said: scored.said };
+    const bare = await roundWithNoCourse(stageId, null);
+    return bare && !bare.scored && bare.at === "not-chosen" ? { stageId, round: bare.round, scored: false, gross: bare.gross } : null;
+  };
 
   /**
    * CLOSING THE ROUND AND ITS SCORING WINDOW, where the cards are (R12) — drawn only while this key is shown, for staff, on a
@@ -294,18 +263,21 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         new Set(markedOut),
       );
     }
+    const closed = activeStage.closedAt !== null;
+    const tick = closingTickShown({ ...activeStage, closed });
     return (
       <CloseThisRound
         stageId={activeStage.id}
         label={roundOrWeekLabel(state.stages, activeStage.id, leagueOf(state.event)) || activeStage.description}
-        closed={activeStage.closedAt !== null}
-        tick={closingTickShown(activeStage)}
+        closed={closed}
+        tick={tick}
+        tickGoes={tickGoesWhenOpened(activeStage)}
         cardsCounted={individual}
         kind={closingKind(activeStage)}
         // A match round counts its MATCHES, finished by holes or a forfeit, or with neither pair there (`matchIsDone`, never
         // `resolveMatch(...).complete`).
         matches={
-          closingKind(activeStage) === "match" && closingTickShown(activeStage)
+          closingKind(activeStage) === "match" && tick
             ? (() => {
                 const own = state.matches.filter((m) => m.stageId === activeStage.id);
                 return { finished: own.filter((m) => matchIsDone(m, m.startHole)).length, total: own.length };
@@ -321,6 +293,58 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       />
     );
   };
+
+  /**
+   * NO COURSE ON THE TOURNAMENT AT ALL, so nothing here can score. A CLOSED round still has its tick under the prompt: with no
+   * course anywhere, choosing an earlier round's is refused over a closed round it would change, "untick This round is finished"
+   * (`otherRoundsGivenACard`), and this is the only screen that draws it.
+   */
+  if (scoringNeedsCourse && !courseKnown) {
+    /**
+     * The club's own courses, so an organizer picks one instead of pasting a
+     * card the app is already holding.
+     *
+     * Scoped the same way as the venue picker below, and for the same reason:
+     * a casual round is in the person's own organization, which has no courses
+     * in it, so asking the EVENT's organization offers an empty library to the
+     * one screen whose entire job is to offer a course. This is the third
+     * place that scope was wrong after a quick round stopped belonging to a
+     * club, which is why it is `organizationIdsFor` everywhere rather than a
+     * third judgement call.
+     */
+    const saved = await clubCourses(
+      casualRound ? await organizationIdsForPlayer(session.email) : state.event.organizationId,
+      session.eventId,
+    );
+    /**
+     * The screen's own heading, over the prompt. This branch returned the
+     * prompt alone — no <h1> — which is the state every new club's first
+     * stroke round is in before its course is set, and a casual round with
+     * no course (walked 2026-09-30). The lifecycle sweep never reached it:
+     * its rounds are gross match play, which needs no card.
+     */
+    return (
+      <>
+      <p className="kicker">Manage</p>
+      <h1 className="page-title">Score entry</h1>
+      <CourseSetupPrompt
+        eventCourse={state.event.course}
+        eventCity={state.event.city}
+        isStaff={isStaff}
+        isAdmin={session.viewRole === "admin"}
+        saved={saved.map((c) => ({
+          id: c.id,
+          name: c.name,
+          city: c.city,
+          pars: c.pars,
+          yards: c.yards,
+          strokeIndex: c.strokeIndex,
+        }))}
+      />
+      {activeStage?.closedAt && (await closingFor([]))}
+      </>
+    );
+  }
 
   /**
    * WHO HAS RETURNED A CARD AND WHO HAS NOT (B08), for staff, on an individual stroke round under way. Where the closing panel
@@ -442,6 +466,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         <p className="kicker">Manage</p>
         <h1 className="page-title">Score entry</h1>
         {cupNav}
+        <RoundNeedsCourse needs={await courseOwed(stage.id)} isStaff={isStaff} />
         <div className="card elev-sm" style={{ marginTop: 8 }}>
           <span className="card-title" style={{ fontSize: 15 }}>Kept by tapping who won each hole</span>
           <p className="text-muted" style={{ fontSize: 14, margin: "6px 0 0" }}>
@@ -854,11 +879,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         </CasualRoundScreen>
       );
     }
+    // No card for a side before the round has a course: every score in it would be refused where it is stored.
+    const owed = await courseOwed(activeStage.id);
     return (
       <>
         <p className="kicker">Manage</p>
         <h1 className="page-title">Score entry</h1>
         {cupNav}
+        <RoundNeedsCourse needs={owed} isStaff={isStaff} />
         {/* A team round comes back as a spreadsheet as often as a medal does. */}
         {isStaff && teams.length > 0 && (
           <TeamScoreImport
@@ -886,7 +914,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             matches={stageMatches.map((m) => ({ a: m.teamAId, b: m.teamBId }))}
           />
         )}
-        {teamEntry}
+        {owed && !owed.scored ? null : teamEntry}
         {await closingFor([])}
       </>
     );
@@ -1301,6 +1329,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         cup: stage.type === TEAM_SESSION,
         // The knockout is recorded on the Bracket, and the screen says so.
         bracket: isKnockoutRound(stage.type),
+        needsCourse: await courseOwed(stage.id),
         ties: isKnockoutRound(stage.type) ? knockoutTies : undefined,
         matches: stageMatches,
         netMode,

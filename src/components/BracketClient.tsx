@@ -73,7 +73,8 @@ function winnerRefusal({ error = "That result could not be recorded.", failed }:
     const why = failed === "no-signal" ? "There is no signal, so that result may not have been recorded." : "No answer came back that we can read, so that result may or may not have been recorded.";
     return `${why} Reload the draw before you press the name again: pressing a recorded winner takes the result back.`;
   }
-  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS ? error : `${error} Reload the draw and record it again.`;
+  // A refusal that already says to reload (the draw has changed, a page out of date: n14) is said as it is: never "record it again" on a tie that was never played (Q2).
+  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || /\bReload\b/.test(error) ? error : `${error} Reload the draw and record it again.`;
 }
 
 /**
@@ -458,7 +459,7 @@ export function BracketDrawing({
         onClick={() =>
           clickable &&
           margins?.press(m, async () => {
-            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!), { not: "Not recorded", nothingTyped: true });
+            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""]), { not: "Not recorded", nothingTyped: true });
             setRefused(result.ok ? "" : winnerRefusal(result));
           })
         }

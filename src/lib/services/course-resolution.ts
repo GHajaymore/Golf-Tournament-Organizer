@@ -1,4 +1,4 @@
-import { parseHoleArray, resolveCourse } from "../courses";
+import { isWholeCard, parseHoleArray, resolveCourse } from "../courses";
 import { holesPlayed } from "../domain/handicap";
 import { needsStrokeIndex } from "../domain/card-trust";
 import { onceEach } from "../domain/tee-index";
@@ -117,6 +117,34 @@ export const COURSE_REF = {
     },
   },
 } as const;
+
+/**
+ * WHICH COURSE A ROUND, OR ONE MATCH OF IT, HAS, with "not chosen" as one of the answers (19 Dec 2026).
+ *
+ *   course       a course by name: the match's own, else the round's, else the tournament's, else its only one
+ *   typed-card   a card typed onto the tournament, which names no course
+ *   not-chosen   the tournament is played at several courses and nobody has said which. There is no card to read
+ *   none         no course at all
+ *
+ * Every reader worked this out for itself, and "not chosen" was nobody's answer: such a round took the first set of tees in the list,
+ * was published and was scored, off a course it was never played on. The order is the one the card is read in (`courseForMatch`,
+ * `fromEvent`), so the answer and the card cannot part. `venues` is every course on the tournament.
+ */
+export type CourseAnswer = { at: "course"; courseId: string } | { at: "typed-card" } | { at: "not-chosen" } | { at: "none" };
+
+export function courseAnswer(asked: {
+  /** The course the match names. Null for a round. */
+  match: string | null;
+  round: string | null;
+  event: { courseId: string | null; customPars: string; customStrokeIndex: string };
+  venues: readonly string[];
+}): CourseAnswer {
+  const named = asked.match ?? asked.round ?? asked.event.courseId;
+  if (named) return { at: "course", courseId: named };
+  if (isWholeCard(asked.event.customPars, asked.event.customStrokeIndex)) return { at: "typed-card" };
+  if (asked.venues.length === 1) return { at: "course", courseId: asked.venues[0] };
+  return { at: asked.venues.length > 1 ? "not-chosen" : "none" };
+}
 
 export type Nine = "full" | "front" | "back";
 

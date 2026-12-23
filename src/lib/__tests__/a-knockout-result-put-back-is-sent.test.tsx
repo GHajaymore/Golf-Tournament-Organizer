@@ -24,7 +24,8 @@ vi.mock("@/app/actions/tournament", () => {
   };
   return {
     setBracketResult: (...asked: unknown[]) => held("margin", ...asked),
-    setBracketWinner: (...asked: unknown[]) => held("winner", ...asked),
+    // The pair the page drew is sent with every press (n14), written here as "a v b".
+    setBracketWinner: (key: string, winnerId: string, seen?: string[]) => held("winner", key, winnerId, (seen ?? []).join(" v ")),
   };
 });
 
@@ -328,7 +329,7 @@ describe("a tie whose winner was just pressed", () => {
     expect([box().disabled, box().value, beside(), alerts()]).toEqual([false, "", "", []]);
     expect([box(second) === other, other.value]).toEqual([true, "1 up"]);
     await leaveWith("2 up");
-    expect(club.sent).toEqual([["winner", first.key, first.b.playerId], ["margin", first.key, "2 up", first.b.playerId, { saw: { result: "" } }]]);
+    expect(club.sent).toEqual([["winner", first.key, first.b.playerId, `${first.a.playerId} v ${first.b.playerId}`], ["margin", first.key, "2 up", first.b.playerId, { saw: { result: "" } }]]);
   });
 
   it("taken back by the same press: shut the same way, and then there is no box", async () => {
@@ -336,7 +337,7 @@ describe("a tie whose winner was just pressed", () => {
     expect(box().disabled).toBe(true);
     await answer({ ok: true });
     await show({}, {});
-    expect([alerts(), club.sent]).toEqual([[], [["winner", first.key, first.a.playerId]]]);
+    expect([alerts(), club.sent]).toEqual([[], [["winner", first.key, first.a.playerId, `${first.a.playerId} v ${first.b.playerId}`]]]);
   });
 
   it("refused: the box opens again with what is stored", async () => {

@@ -22,6 +22,8 @@ import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
 import { potAudience } from "@/lib/domain/pot-audience";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { gamesShownTo } from "@/lib/services/money-shown";
+import { CourseChosenNote } from "@/components/CourseChosenNote";
+import { sideGamesWorkedAgain } from "@/lib/services/course-chosen-notes";
 import { ownSkinsOnly, potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { fieldGamesHome } from "@/lib/domain/money-parts";
 
@@ -407,6 +409,7 @@ export async function GroupGames({
         </p>
       </div>
 
+      {!casual && week && <CourseChosenNote lines={await sideGamesWorkedAgain(session, session.eventId, week.id)} />}
       {/* THE ANSWER, ABOVE THE GAMES THAT PRODUCED IT (2026-10-07).
           The round's screen links here as "The money in full", and for every
           game but skins this page held the stakes and never the result: a

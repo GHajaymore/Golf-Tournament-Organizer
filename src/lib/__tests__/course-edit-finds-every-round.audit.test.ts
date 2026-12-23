@@ -186,10 +186,11 @@ describe("keep history", () => {
   );
 
   it("tells the screen when keeping is not on offer", async () => {
-    const { courseId } = await fixture("round");
-    expect(await edit(courseId)).toMatchObject({ needsConfirm: true, cannotKeep: true });
+    const { courseId, eventId } = await fixture("round");
+    const { name } = await prisma.event.findUniqueOrThrow({ where: { id: eventId }, select: { name: true } });
+    expect(await edit(courseId)).toMatchObject({ needsConfirm: true, cannotKeep: { away: [name], noCard: [] } });
     const own = await fixture("event");
-    expect((await edit(own.courseId)).cannotKeep).toBe(false);
+    expect((await edit(own.courseId)).cannotKeep).toEqual({ away: [], noCard: [] });
   });
 });
 
@@ -209,7 +210,7 @@ describe("an event that holds a card of its own AND a course", () => {
 
   it("is counted and asked about, and nothing is written", async () => {
     const { courseId, eventId } = await withOwnCard();
-    expect(await edit(courseId)).toMatchObject({ ok: false, needsConfirm: true, cannotKeep: false });
+    expect(await edit(courseId)).toMatchObject({ ok: false, needsConfirm: true, cannotKeep: { away: [], noCard: [] } });
     expect(await parsOf(courseId)).toBe(PAR_4S);
     expect((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).customPars).toBe(OWN);
   });

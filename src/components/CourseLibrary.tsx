@@ -20,7 +20,8 @@ import {
 import { CoursePicker } from "@/components/CoursePicker";
 import { parseCard, assignCardRows } from "@/lib/domain/scorecard-parse";
 import { cardBoxes } from "@/lib/domain/club-course-card";
-import { leftAsTheyWereWords, notFinishedWords } from "@/lib/domain/card-corrected-words";
+import { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, notFinishedWords, staysWords } from "@/lib/domain/card-corrected-words";
+import type { CourseResult } from "@/lib/domain/course-payload";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { isDirectorySource, type CardDifference } from "@/lib/domain/course-directory";
@@ -61,6 +62,9 @@ const BLANK = new Array(18).fill("");
 /** How many holes this course's card has: nine on a nine-hole course, eighteen where no card is stored yet. */
 const holesOn = (c: ClubCourse) => c.pars.length || BLANK.length;
 
+/** The question as the server asked it, whole, for both ways to change a card. */
+type Question = Pick<CourseResult, "cards" | "events" | "cannotKeep" | "rescores" | "stays">;
+
 /**
  * The club's courses, and which of them this tournament is played on.
  *
@@ -88,13 +92,16 @@ function PlayedCardsQuestion({
   onRescore,
   onCancel,
 }: {
-  scored: { cards: number; events: string[]; cannotKeep?: boolean } | null;
+  scored: Question | null;
   pending: boolean;
   onKeep: () => void;
   onRescore: () => void;
   onCancel: () => void;
 }) {
   if (!scored) return null;
+  const { cards = 0, rescores = [] } = scored;
+  // Why Keep cannot be offered. Empty when every card can be kept.
+  const cannot = scored.cannotKeep ? cannotKeepWords(scored.cannotKeep) : "";
   return (
     <div
       style={{
@@ -107,28 +114,33 @@ function PlayedCardsQuestion({
       }}
     >
       <b>
-        <Icon name="warning" /> {scored.cards} card{scored.cards === 1 ? " has" : "s have"} already
+        <Icon name="warning" /> {cards} card{cards === 1 ? " has" : "s have"} already
         been scored on this course.
       </b>
       <div className="text-muted" style={{ marginTop: 4 }}>
-        Pars and stroke indexes decide to-par, net scores and which holes shots fall on, so
-        changing them re-scores{" "}
-        {scored.events.length > 0 ? scored.events.join(", ") : "the rounds already played"}.
+        Pars and stroke indexes decide to-par, net scores and which holes shots fall on
+        {rescores.length > 0 ? `, so changing them re-scores ${rescores.join(", ")}` : ""}.
       </div>
+      {staysWords(scored.stays).map((words) => (
+        <div key={words} className="text-muted" style={{ marginTop: 4 }}>
+          {words}
+        </div>
+      ))}
       <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
-        {scored.cannotKeep ? (
+        {cannot ? (
           <div className="text-muted" style={{ flexBasis: "100%" }}>
-            Some of these were played on this course away from the tournament&apos;s own course, so they cannot
-            keep the old card. Re-score them, or add the corrected card as a new course.
+            {cannot}
           </div>
         ) : (
           <button type="button" className="btn btn-secondary" disabled={pending} onClick={onKeep}>
             Keep those results as they were
           </button>
         )}
-        <button type="button" className="btn btn-ghost" disabled={pending} onClick={onRescore}>
-          Re-score them on the new card
-        </button>
+        {cannot || rescores.length > 0 ? (
+          <button type="button" className="btn btn-ghost" disabled={pending} onClick={onRescore}>
+            Re-score them on the new card
+          </button>
+        ) : null}
         <button type="button" className="btn btn-ghost" onClick={onCancel}>
           Cancel
         </button>
@@ -200,9 +212,9 @@ export function CourseLibrary({
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   /** Set when the server says this card already has rounds scored against it. */
-  const [scored, setScored] = useState<{ cards: number; events: string[]; cannotKeep?: boolean } | null>(null);
+  const [scored, setScored] = useState<Question | null>(null);
   /** The same question, asked of the directory's card rather than the editor's. */
-  const [sourceScored, setSourceScored] = useState<{ cards: number; events: string[]; cannotKeep?: boolean } | null>(null);
+  const [sourceScored, setSourceScored] = useState<Question | null>(null);
   /** The paste box inside the editor, and what the last paste made of it. */
   const [pasteCard, setPasteCard] = useState("");
   const [pasteNote, setPasteNote] = useState("");
@@ -380,7 +392,7 @@ export function CourseLibrary({
       // Refused because the card moved: the answer about the played rounds travels with the next press, as the typing does.
       if (!res.ok && saysChangedElsewhere(res.error)) playedAnswer.current = played;
       if (res.needsConfirm) {
-        setScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
+        setScored(res);
         return;
       }
       setScored(null);
@@ -390,7 +402,7 @@ export function CourseLibrary({
       }
       const saved =
         played === "keep-history"
-          ? `${name.trim()} updated. The rounds already played keep the card they were scored on.`
+          ? `${name.trim()} updated. ${afterKeepWords(res)}`
           : `${name.trim()} saved to the ${org.noun} library.`;
       const left = leftAsTheyWereWords(res);
       const unfinished = notFinishedWords(res, "Save course");
@@ -428,7 +440,7 @@ export function CourseLibrary({
         return;
       }
       if (res.needsConfirm) {
-        setSourceScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
+        setSourceScored(res);
         return;
       }
       setSourceScored(null);
@@ -449,11 +461,11 @@ export function CourseLibrary({
       // claims neither "now" nor "checked by you" nor anything kept (Golf, "Check source wording, 23 Dec").
       const taken =
         res.keptOwnIndex
-          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" && !res.already ? " The rounds already played keep the card they were scored on." : ""}`
+          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" && !res.already ? ` ${afterKeepWords(res)}` : ""}`
           : res.already
             ? `${courseName} already matches the directory. Nothing was changed.`
             : played === "keep-history"
-              ? `${courseName} now matches the directory. The rounds already played keep the card they were scored on.`
+              ? `${courseName} now matches the directory. ${afterKeepWords(res)}`
               : `${courseName} now matches the directory, and is marked as checked by you.`;
       setNotice([taken, left].filter(Boolean).join(" "));
       setCheck(null);
@@ -700,7 +712,7 @@ export function CourseLibrary({
                           label="Remove"
                           title="Remove this course"
                           confirmLabel="Remove the course"
-                          note="Rounds and matches played here keep their results."
+                          note="A course with scores on it, or one a published tournament is still to play, can't be removed."
                           disabled={pending}
                           onConfirm={() =>
                             startTransition(async () => {

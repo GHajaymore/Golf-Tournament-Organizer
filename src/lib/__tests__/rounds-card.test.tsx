@@ -7,7 +7,8 @@ const server = vi.hoisted(() => ({
   sent: [] as [string, ...unknown[]][],
   refreshed: 0,
 }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()), // a press that fails asks it whether the throw is its own (press-in-words.ts)
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: () => void (server.refreshed += 1) }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/stages",
@@ -378,6 +379,17 @@ describe("a round with scores", () => {
     press("Change it for 24 cards");
     await answered();
     expect(server.sent).toEqual([["setStageAllowance", "r1", 100, true]]);
+  });
+
+  // The open one is the CONTROL: it has no tick on Score entry, so it is sent to the Bracket only.
+  it.each([
+    [true, [["Go to the Bracket", "/bracket"], ["Go to Score entry", "/entry?round=r1"]]],
+    [false, [["Go to the Bracket", "/bracket"]]],
+  ])("a knockout with scores, closed %s, names the ways in: its Bracket, and Score entry where a closed one's tick is", async (closed, ways) => {
+    await open([round(1, { type: "Bracket Stage", format: "Match Play", cards: 4, closed })], live());
+    press("Change Round 1");
+    const links = card.box.all().filter((n) => n.nodeName === "A" && String(n.props.className ?? "") === "r-press");
+    expect(links.map((n) => [read(n.textContent), String(n.props.href)]).filter(([says]) => says.startsWith("Go to"))).toEqual(ways);
   });
 
   it("is never put right by an assistant: no press that would be refused", () => {
