@@ -22,7 +22,7 @@ import { scoredOffTheSet } from "@/lib/services/set-of-tees-in-use";
 import { tournamentRead, tournamentsRead } from "@/lib/services/tournament-read";
 import { holdEveryTournamentAt } from "@/lib/services/tournaments-at-a-course";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
-import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
+import { acrossRoundsRefusal, acrossRoundsRefusalUnderLock, roundRefusal } from "@/lib/services/round-change";
 import { putTheSetOnItsRounds, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { chooseTheCourseItWasPlayedOn, type CourseChosenAnswer } from "@/lib/services/round-course-put-right";
 import { removalRefusalFor, roundsThatKeepTheirTees } from "@/lib/services/tees-in-use";
@@ -878,36 +878,33 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
   const refused =
     (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }, excused) : null;
   if (refused) return { ok: false, error: refused };
-  if (noSet && teeId) {
-    /**
-     * THE TOURNAMENT KEEPS NO SET (`keepsNoSet`; the Golf Product Lead, 23 Dec, "Keeps no set"; the Principal Engineer's review of
-     * #1892, item 1, SERIOUS): the set goes on the rounds and matches at its course, never on the tournament, and the mark is left
-     * as it is. Written over it, every round naming no course was given every set again: 20.6 was 29 for 21. Rounds there that have
-     * started keep the set they started on, written first; then the set goes on the rest (`putTheSetOnItsRounds`, the one write).
-     */
-    const chosen: string = teeId;
-    const { courseId: there, leave } = noSet;
-    const written = await refusedIfBusy(
-      () =>
-        prisma.$transaction(
-          async (tx) => {
-            await lockEventFirst(tx, eventId);
-            for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
-            await putTheSetOnItsRounds(tx, eventId, there, chosen, leave);
-            return null;
-          },
-          { maxWait: 5_000, timeout: 15_000 },
-        ),
-      EVENT_BUSY_REFUSAL,
-    );
-    if (written) return written;
-    await refresh();
-    return said ? { ok: true, said } : { ok: true };
-  }
-  await prisma.$transaction([
-    ...keeps.map((k) => prisma.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } })),
-    prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } }),
-  ]);
+  /**
+   * ONE TRANSACTION, THE EVENT LOCKED FIRST, THE ROUNDS RULE ASKED AGAIN BEHIND IT (F-R6, 23 Dec 2026): a round whose first card
+   * landed since the ask above is not in `excused`, so the tournament's tees are refused in the rule's words rather than written
+   * over a round frozen off the set it had. A first card that comes after waits for the lock, and freezes off what was saved.
+   *
+   * THE TOURNAMENT KEEPS NO SET (`keepsNoSet`; the Golf Product Lead, 23 Dec, "Keeps no set"; the Principal Engineer's review of
+   * #1892, item 1, SERIOUS): the set goes on the rounds and matches at its course, never on the tournament, and the mark is left
+   * as it is. Written over it, every round naming no course was given every set again: 20.6 was 29 for 21. Rounds there that have
+   * started keep the set they started on, written first; then the set goes on the rest (`putTheSetOnItsRounds`, the one write).
+   */
+  const written = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+          await lockEventFirst(tx, eventId);
+          const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }, excused) : null;
+          if (frozen) return { ok: false, error: frozen };
+          for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
+          if (noSet && teeId) await putTheSetOnItsRounds(tx, eventId, noSet.courseId, teeId, noSet.leave);
+          else await tx.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
+          return null;
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (written) return written;
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }
@@ -946,11 +943,14 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
   // A flight's tees reach its players in every round (J12, PR 7b): refused while a scored round of cards would be reached (option C, 8 Nov).
   const refused = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (refused) return { ok: false, error: refused };
-  // The set it has is read again under the lock: another desk may have put the flight on one since.
+  // The set it has is read again under the lock: another desk may have put the flight on one since. And the rounds rule is asked
+  // again behind it (F-R6, 23 Dec 2026): a first card that landed since the ask above is seen, and refused in the rule's words.
   const kept = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
         await lockEventFirst(tx, eventId);
+        const frozen = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }) : null;
+        if (frozen) return { ok: false, error: frozen };
         const has = (await tx.group.findUnique({ where: { id: groupId }, select: { tee: { select: SET_AT_ITS_COURSE } } }))?.tee ?? null;
         const asked = teeId ? await tx.tee.findUnique({ where: { id: teeId }, select: SET_AT_ITS_COURSE }) : null;
         if (teeId && !asked) return { ok: false, error: NOT_ON_THIS_COURSE };
@@ -1029,10 +1029,14 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
   // THE SET IS ASKED AGAIN BEHIND THE EVENT LOCK (F-R2, 23 Dec 2026): a remove of the set (`deleteTee`) holds this tournament from
   // before it reads what holds the set until it has deleted it, so a put waits for it and then finds the set gone, and says so,
   // instead of being told Saved and emptied by the remove. A put that gets the lock first is seen by the remove's holder read.
+  // The rounds rule is asked again behind the lock too (F-R6, 23 Dec 2026): a first card, or a side's, that landed since the ask
+  // above is seen, and the put is refused in the rule's words instead of saved over a round frozen off the set he had.
   const kept = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
         await lockEventFirst(tx, eventId);
+        const frozen = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }) : null;
+        if (frozen) return { ok: false, error: frozen };
         const onIt = teeId ? await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) }, select: { id: true } }) : null;
         if (teeId && !onIt) return { ok: false, error: NOT_ON_THIS_COURSE };
         await tx.player.update({ where: { id: playerId }, data: { teeId } });

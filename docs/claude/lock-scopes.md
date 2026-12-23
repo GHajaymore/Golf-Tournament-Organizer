@@ -194,6 +194,8 @@ close of a round of 120, cut to 60, holds the lock.
 
 `saveTournamentSettings` asks `acrossRoundsRefusal(eventId, { kind: "field-tees" })` when `teePolicy` differs from the stored one, like `setEventDefaultTee`, `setFlightTee` and `setPlayerTee`; the same value resent saves. Held by `a-tee-policy-change-after-play-is-refused.audit.test.ts`.
 
+All four ask it again behind the Event lock (F-R6, 23 Dec 2026), on the transaction: `acrossRoundsRefusalUnderLock(tx, eventId, …)` straight after `lockEventFirst(tx, eventId)` and before the first write, so a first card that landed after the outside ask is seen and refused in the same words. The policy change takes the lock in the write it hands `changeWithinLimit`, only when `teePolicy` moves, so a club with no plan limit is locked too and any other settings save queues behind nobody. Held by `a-tee-press-and-a-first-card-meet.audit.test.ts`.
+
 ## On screen
 
 A screen that draws a locked control reads `screenLocksFor(eventId, [scope…])`, mounts `ScopeLockBanner`, and hands the control
