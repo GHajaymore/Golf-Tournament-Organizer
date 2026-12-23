@@ -1,0 +1,16 @@
+[
+  {
+    "what": "mutant 566: the hole counter of holesUnplayedIn runs backwards (an endless loop)",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "  for (let h = 0; h < holeCount; h += 1) {",
+    "to": "  for (let h = 0; h < holeCount; h -= 1) {",
+    "unit": ["src/lib/domain/__tests__/skins-pot-survivors.ends.test.ts"]
+  },
+  {
+    "what": "mutant 557: a card with nothing on it counts as teed off and holds every hole open",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "  const played = cards.filter((c) => c.some((s) => s != null));",
+    "to": "  const played = cards.filter((c) => c.some(() => true));",
+    "unit": ["src/lib/domain/__tests__/skins-pot-survivors.ends.test.ts"]
+  }
+]
