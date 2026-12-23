@@ -992,28 +992,35 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "a 'bad' pair writes no line (46)").toEqual([]);
   });
 
-  it("15. slots swapped only (Ann v Bea drawn again as Bea v Ann): a save stamped [Ann, Bea] is refused; drawn back to Ann v Bea, the stamped copy is TAKEN and one with no pair refused", async () => {
-    const w = await final(false);
-    expect(await setRoundClosed(w.r1, false)).toMatchObject({ ok: true });
-    await w.put("bea", BEA_71);
-    expect(await setRoundClosed(w.r1, true, true)).toMatchObject({ ok: true });
-    expect(await w.drawAgain(), "CONTROL: Bea 71, Ann 72: the rule gives Bea v Ann").toEqual({ ok: true });
+  /**
+   * Draw again is never offered for the same two in the other order (`drawnMatch`), so a match comes to hold them the other
+   * way round only by way of another pair: Ann v Bea, Cat v Ann, Bea v Ann. The same back again, to Ann v Bea.
+   */
+  it("15. slots swapped only (Ann v Bea, by way of Cat v Ann, now Bea v Ann): a save stamped [Ann, Bea] is refused; drawn back to Ann v Bea, the stamped copy is TAKEN and one with no pair refused", async () => {
+    const w = await final(true);
+    const nowGives = async (cards: { bea?: string; cat?: string }, what: string) => {
+      asStaff();
+      expect(await setRoundClosed(w.r1, false)).toMatchObject({ ok: true });
+      if (cards.bea) await w.put("bea", cards.bea);
+      if (cards.cat) await w.put("cat", cards.cat);
+      expect(await setRoundClosed(w.r1, true, true)).toMatchObject({ ok: true });
+      expect(await w.drawAgain(), `CONTROL: ${what}`).toEqual({ ok: true });
+    };
+    expect(await w.drawAgain(), "CONTROL: Cat 71, Ann 72: the rule gives Cat v Ann").toEqual({ ok: true });
+    await nowGives({ cat: CARDS.cat, bea: BEA_71 }, "Bea 71, Ann 72, Cat 73: the rule gives Bea v Ann");
     const swapped = await w.now();
-    expect([swapped.playerAId, swapped.playerBId], "CONTROL: only the slots changed").toEqual([w.ids.bea, w.ids.ann]);
+    expect([swapped.playerAId, swapped.playerBId], "CONTROL: the first pair, the other way round").toEqual([w.ids.bea, w.ids.ann]);
     asPlayer("ann");
     const res = await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
     refusedInWords(res, "Ann's tap stamped Ann v Bea, on Bea v Ann");
     expect((await w.now()).tapped, "Ann's 'A' is on Bea v Ann as BEA's hole").toEqual(NONE);
-    asStaff();
-    expect(await setRoundClosed(w.r1, false)).toMatchObject({ ok: true });
-    await w.put("bea", CARDS.bea);
-    expect(await setRoundClosed(w.r1, true, true)).toMatchObject({ ok: true });
-    expect(await w.drawAgain(), "CONTROL: drawn back to Ann v Bea").toEqual({ ok: true });
+    await nowGives({ bea: CARDS.bea, cat: CAT_71 }, "Cat 71, Ann 72, Bea 73: the rule gives Cat v Ann");
+    await nowGives({ cat: CARDS.cat }, "Ann 72, Bea and Cat 73, Bea by the last nine: drawn back to Ann v Bea");
     const back = await w.now();
     expect([back.playerAId, back.playerBId]).toEqual([w.ids.ann, w.ids.bea]);
     asPlayer("ann");
     const none = await answered(() => keepMyMatchHoles(back.id, won("A"), NONE));
-    expect(none.ok, "a save with no pair on a match drawn again (twice) was taken: drawnFrom is not empty").toBe(false);
+    expect(none.ok, "a save with no pair on a match drawn again (four times) was taken: drawnFrom is not empty").toBe(false);
     expect((await w.now()).tapped).toEqual(NONE);
     expect(await answered(() => tapsSeen(back.id, won("A"), NONE, [w.ids.ann, w.ids.bea])), "a copy WITH the pair the match holds now is taken").toMatchObject({ ok: true });
     expect((await w.now()).tapped).toEqual(won("A"));
