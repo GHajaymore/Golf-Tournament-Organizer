@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
  *
  * The fault (the Negative Tester's hunt, 19 Dec, row 11): a course's card is corrected and the secretary answers "Keep those
  * results as they were". The played tournament is given the OLD card as its own and its link to the course is cut
- * (`settlePlayedCards`). Copy last event then carries that old card into next year's copy (`CLONED_EVENT_FIELDS`: `customPars`,
+ * (`keepItsCard`). Copy last event then carries that old card into next year's copy (`CLONED_EVENT_FIELDS`: `customPars`,
  * `customStrokeIndex`, and `courseId` now empty), so a competition nobody has played is scored on a card the club has put right.
  *
  * WHAT IS RIGHT, from the Rules, by a route the code does not take. A copy is a NEW competition: its terms are set for it
@@ -27,8 +27,9 @@ import { randomBytes } from "node:crypto";
  * THE COURSE TAKEN OUT OF THE LIBRARY, THEN THE COPY (the Golf Product Lead's ruling of 22 Dec 2026, section 2; rows C7 to C7e).
  * A kept card is a card the club stopped standing behind, and a deleted course is a course it stopped standing behind, so the
  * copy has NO course and NO card: it keeps the course's name as text only, and launch is held for a course until one is chosen.
- * It never re-attaches to a course of the same name added again. Whether the old card was kept by "Keep those results" or
- * snapshotted by the delete (`deleteClubCourse`), the answer is the same. One answer on the copy's home: the Now stop, the job
+ * It never re-attaches to a course of the same name added again. A course whose results are still worked out from it cannot be
+ * removed at all (`mayBeDeleted`; C7b), and its tees count: so the removals below are of a course with no rated sets, whose played
+ * medal was first given its own card by "Keep those results". One answer on the copy's home: the Now stop, the job
  * (What's next, the status card and the one button read it, `eventNext`) all name the course.
  *
  * Read as the board reads a round (`loadEventState(...).strokeCourseFor`), after the real actions: `saveClubCourse` for the
@@ -110,12 +111,12 @@ async function cleanup() {
   await prisma.user.deleteMany({ where: { email: { startsWith: MARK } } });
 }
 
-/** A course of the club's, with one rated set of tees. Written as a row, so two of one name can exist as older libraries hold them. */
-async function course(name: string, pars: number[], index: number[]): Promise<{ id: string; name: string }> {
+/** A course of the club's, with one rated set of tees (or none, so nothing scored reads the course once the card is kept). Written as a row, so two of one name can exist as older libraries hold them. */
+async function course(name: string, pars: number[], index: number[], tees: "rated" | "no tees" = "rated"): Promise<{ id: string; name: string }> {
   const c = await prisma.course.create({
     data: { organizationId: f.org, name: `${MARK} ${name}`, city: "Invented Vale", pars: JSON.stringify(pars), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(index) },
   });
-  await prisma.tee.create({ data: { courseId: c.id, name: "White", position: 0, courseRating: 70.4, slopeRating: 126, par: pars.reduce((a, b) => a + b, 0) } });
+  if (tees === "rated") await prisma.tee.create({ data: { courseId: c.id, name: "White", position: 0, courseRating: 70.4, slopeRating: 126, par: pars.reduce((a, b) => a + b, 0) } });
   return { id: c.id, name: c.name };
 }
 
@@ -238,6 +239,23 @@ describe("corrected after the source was played, before the copy", () => {
     expect(await card(await copyOf(source.event)), "the copy of a finished medal is on last year's card").toEqual(whole(PARS_B, SI_B, ON_B));
   });
 
+  it("C1d: a COMPLETED medal, the correction answered 'Score those results again': it keeps the card it was played on, and its copy plays today's", async () => {
+    const links = await course(`Plover Warren ${RUN}`, PARS_A, SI_A);
+    const source = await medal({ courseId: links.id, course: links.name }, "completed");
+    await correct(links, PARS_B, SI_B, "rescore");
+    expect(await card(source), "CONTROL: the finished medal moved off the card it was scored on").toEqual(whole(PARS_A, SI_A, ON_A));
+    expect(await card(await copyOf(source.event)), "the copy of a finished medal is on last year's card").toEqual(whole(PARS_B, SI_B, ON_B));
+  });
+
+  it("C1e: scored on a card typed for itself because the course had none, the course then given its card with 'Keep those results': the copy plays the course's", async () => {
+    const links = await course(`Teal Slack ${RUN}`, [], [], "no tees");
+    const source = await medal({ courseId: links.id, course: links.name, typed: { pars: PARS_T, index: SI_T } });
+    expect(await card(source), "CONTROL: the medal is not scored on its typed card").toEqual(whole(PARS_T, SI_T, ON_T));
+    await correct(links, PARS_B, SI_B, "keep-history");
+    expect(await card(source), "CONTROL: the medal played moved off its typed card").toEqual(whole(PARS_T, SI_T, ON_T));
+    expect(await card(await copyOf(source.event)), "the copy is on the stand-in typed while the club had no card").toEqual(whole(PARS_B, SI_B, ON_B));
+  });
+
   it("C1c RED: corrected twice, each time 'Keep those results': the copy is on the latest card, not on either old one", async () => {
     const links = await course(`Saltings Heath ${RUN}`, PARS_A, SI_A);
     const source = await medal({ courseId: links.id, course: links.name });
@@ -278,7 +296,7 @@ describe("corrected while the copy is being made", () => {
 
 describe("the course taken out of the library, then the copy", () => {
   it("C7 RED: A to B with 'Keep those results', the course removed, then the copy: no course, no card, the name as text, launch held for a course", async () => {
-    const links = await course(`Curlew Fell ${RUN}`, PARS_A, SI_A);
+    const links = await course(`Curlew Fell ${RUN}`, PARS_A, SI_A, "no tees");
     const source = await medal({ courseId: links.id, course: links.name });
     await correct(links, PARS_B, SI_B, "keep-history");
     await removeCourse(links);
@@ -287,17 +305,20 @@ describe("the course taken out of the library, then the copy", () => {
     expect(await copyStands(copy), "the copy plays a card the club took out of its library").toEqual(NO_COURSE(links.name));
   });
 
-  it("C7b RED: played, never corrected, the course removed (the delete puts the card on the medal), then the copy: the same answer", async () => {
+  it("C7b (guard): played, never corrected: the course cannot be removed, so the medal and its copy both play it, and nothing asks for a course", async () => {
     const links = await course(`Sedgemere ${RUN}`, PARS_A, SI_A);
     const source = await medal({ courseId: links.id, course: links.name });
-    await removeCourse(links);
-    expect(await card(source), "CONTROL: the delete did not keep the card on the medal played").toEqual(whole(PARS_A, SI_A, ON_A));
+    const refused = await deleteClubCourse(links.id);
+    expect(refused.ok, "a course somebody's results are worked out from was removed").toBe(false);
+    expect(refused.error).toMatch(/was played here/);
+    expect(await card(source), "the medal played moved off the card it was scored on").toEqual(whole(PARS_A, SI_A, ON_A));
     const copy = await copyOf(source.event);
-    expect(await copyStands(copy), "the copy plays the card the delete kept for last year's results").toEqual(NO_COURSE(links.name));
+    expect(await card(copy), "the copy does not play the course the medal was played at").toEqual(whole(PARS_A, SI_A, ON_A));
+    expect(await copyStands(copy)).toMatchObject({ courseId: links.id, customPars: "", launchHeldForACourse: false });
   });
 
   it("C7d RED: as C7, then a course of the SAME name added again, then the copy: still no course, and not the new one", async () => {
-    const links = await course(`Whimbrel Hill ${RUN}`, PARS_A, SI_A);
+    const links = await course(`Whimbrel Hill ${RUN}`, PARS_A, SI_A, "no tees");
     const source = await medal({ courseId: links.id, course: links.name });
     await correct(links, PARS_B, SI_B, "keep-history");
     await removeCourse(links);
@@ -310,7 +331,7 @@ describe("the course taken out of the library, then the copy", () => {
   });
 
   it("C7e RED: C7's copy says one thing everywhere: the Now stop, What's next, the status card and the one button all name the course", async () => {
-    const links = await course(`Dotterel Banks ${RUN}`, PARS_A, SI_A);
+    const links = await course(`Dotterel Banks ${RUN}`, PARS_A, SI_A, "no tees");
     const source = await medal({ courseId: links.id, course: links.name });
     await correct(links, PARS_B, SI_B, "keep-history");
     await removeCourse(links);

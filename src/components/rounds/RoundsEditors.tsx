@@ -144,6 +144,15 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
           <Link className="r-press" href={knockout ? "/bracket" : `/entry?round=${stage.id}`}>
             {knockout ? "Go to the Bracket" : "Go to Score entry"}
           </Link>
+          {/* A closed knockout is opened again with the tick on Score entry, and the Bracket has no way to it. */}
+          {knockout && stage.closed && (
+            <>
+              {" "}
+              <Link className="r-press" href={`/entry?round=${stage.id}`}>
+                Go to Score entry
+              </Link>
+            </>
+          )}
         </div>
       ) : (
         <>

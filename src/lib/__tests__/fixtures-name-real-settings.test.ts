@@ -12,6 +12,8 @@ import {
   TEE_POLICY,
 } from "@/lib/tournament-settings";
 import { ATTENDANCE_MODES } from "@/lib/domain/attendance";
+import { FORMAT_NAMES } from "@/lib/formats";
+import { STAGE_TYPES } from "@/lib/stage-types";
 
 /**
  * A FIXTURE NAMES A SETTING VALUE THE APP ACTUALLY HAS (2026-10-11).
@@ -82,7 +84,17 @@ function strays(source: string): string[] {
       if (!allowed.includes(value)) found.push(`${key}: "${value}"`);
     }
   }
-  return found;
+  return [...found, ...formatsHeldAsTypes(source)];
+}
+
+/**
+ * A ROUND'S `type` IS ONE OF `STAGE_TYPES`, NEVER THE NAME OF A FORMAT (20 Dec 2026). `type: "Stroke Play"` is no round the app makes:
+ * `isPlayingRound` answers no for a type it does not know, so every reader that asks which rounds are played left that one out. A
+ * format's name is the one wrong value looked for, because `type` is a key of many other things (a button, an event, a notice).
+ */
+function formatsHeldAsTypes(source: string): string[] {
+  const held = [...source.matchAll(/\btype: "([^"]*)"/g)].map((m) => m[1]);
+  return held.filter((v) => FORMAT_NAMES.includes(v) && !(STAGE_TYPES as readonly string[]).includes(v)).map((v) => `type: "${v}"`);
 }
 
 describe("a fixture's tournament settings", () => {
@@ -99,6 +111,9 @@ describe("a fixture's tournament settings", () => {
     expect(strays('const e = { teePolicy: "single", attestBy: "marker", attendanceMode: "optin" };')).toEqual([
       'teePolicy: "single"',
       'attendanceMode: "optin"',
+    ]);
+    expect(strays('const s = [{ type: "Stroke Play", format: "Stroke Play" }, { type: "Stroke Play Round", format: "Match Play" }, { type: "button" }];')).toEqual([
+      'type: "Stroke Play"',
     ]);
   });
 });

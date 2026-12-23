@@ -255,6 +255,8 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
     "who won the play-off for first place last year, by player id: a result of the original's, and a copy has no results",
   fromCourseId:
     "the course the original's own card was KEPT from (P-COPY-CARD). A kept card never travels: the copy is written from this by `copiedCourse` (domain/copied-course.ts), pointed at that course as the club has it today, or with no course when it is gone and this memory carried so the copy can ask for one",
+  bracketDrawWas:
+    "the original's draw as it was before it last changed (A074): last year's player ids, and a record of what happened to that draw. A copy has no draw yet, so it has not changed either: carried, it would say the copy's draw had changed before one was made, and Approve would read a report against a draw the copy never had",
 };
 
 /**

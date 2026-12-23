@@ -12,7 +12,7 @@ import { randomBytes } from "node:crypto";
  *
  * The fault (the Negative Tester's hunt, 19 Dec, row 11): a course's card is corrected and the secretary answers "Keep those
  * results as they were". The played tournament is given the OLD card as its own and its link to the course is cut
- * (`settlePlayedCards`). Copy last event then carries that old card into next year's copy (`CLONED_EVENT_FIELDS`: `customPars`,
+ * (`keepItsCard`). Copy last event then carries that old card into next year's copy (`CLONED_EVENT_FIELDS`: `customPars`,
  * `customStrokeIndex`, and `courseId` now empty), so a competition nobody has played is scored on a card the club has put right.
  *
  * WHAT IS RIGHT, from the Rules, by a route the code does not take. A copy is a NEW competition: its terms are set for it
@@ -241,7 +241,7 @@ describe("the course taken out of the library, then the copy", () => {
     const r = await deleteClubCourse(links.id);
     expect({ ok: r.ok, error: r.error ?? "" }, "CONTROL: removing the course was refused").toEqual({ ok: true, error: "" });
     const kept = await prisma.event.findUniqueOrThrow({ where: { id: source.event }, select: { courseId: true, customPars: true, customStrokeIndex: true } });
-    expect(kept, "a medal nobody has played was given the removed course's card (only a played one keeps it)").toEqual({ courseId: null, customPars: "", customStrokeIndex: "" });
+    expect(kept, "a medal nobody has played was given the removed course's card").toEqual({ courseId: null, customPars: "", customStrokeIndex: "" });
     const copy = await copyOf(source.event);
     const e = await prisma.event.findUniqueOrThrow({
       where: { id: copy.event },

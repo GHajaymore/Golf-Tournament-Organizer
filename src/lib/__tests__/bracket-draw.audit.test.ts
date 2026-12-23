@@ -247,10 +247,10 @@ describe("a knockout draw survives what happens to the qualifying afterwards", (
     await prisma.event.update({ where: { id: eventId }, data: { status: "live" } });
     const draft = (await loadEventState(eventId))!.qualifiers.map((p) => p.id);
     // Live with the round robin still open: the draw is provisional, and nothing is written down.
-    await keepPublishedDraw(eventId);
+    await prisma.$transaction((tx) => keepPublishedDraw(tx, eventId));
     expect((await prisma.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))!.bracketDraw).toBe("");
     await prisma.stage.update({ where: { id: rr }, data: { closedAt: new Date() } });
-    await keepPublishedDraw(eventId);
+    await prisma.$transaction((tx) => keepPublishedDraw(tx, eventId));
     const drawn = (await loadEventState(eventId))!.qualifiers.map((p) => p.id);
     expect(drawn).toEqual(draft);
 
@@ -282,7 +282,7 @@ describe("the draw is written by the first result and released by the last", () 
 
     expect(await drawOf(eventId)).toBe("");
 
-    await setBracketWinner(first.key, first.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
 
     expect(await drawOf(eventId)).toBe(serializeBracketDraw(expected));
   });
@@ -295,7 +295,7 @@ describe("the draw is written by the first result and released by the last", () 
     const state = await loadEventState(eventId);
     const first = state!.brackets.winners.rounds[0].matches[0];
     const second = state!.brackets.winners.rounds[0].matches[1];
-    await setBracketWinner(first.key, first.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
     const frozen = await drawOf(eventId);
 
     // Standings change, then another quarter-final goes in.
@@ -304,7 +304,7 @@ describe("the draw is written by the first result and released by the last", () 
         data: { eventId, stageId: rr, groupId: flight, round, playerAId: ids[4], playerBId: ids[round - 5], holes: A_WINS },
       });
     }
-    await setBracketWinner(second.key, second.a.playerId!);
+    await setBracketWinner(second.key, second.a.playerId!, [second.a.playerId!, second.b.playerId!]);
 
     expect(await drawOf(eventId)).toBe(frozen);
   });
@@ -327,13 +327,13 @@ describe("the draw is written by the first result and released by the last", () 
     const first = state!.brackets.winners.rounds[0].matches[0];
     const second = state!.brackets.winners.rounds[0].matches[1];
 
-    await setBracketWinner(first.key, first.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
     const frozen = await drawOf(eventId);
     expect(JSON.parse(frozen)).toHaveLength(4);
 
     // An organizer removes a signup that is already in the draw.
     await prisma.player.delete({ where: { id: second.b.playerId! } });
-    await setBracketWinner(second.key, second.a.playerId!);
+    await setBracketWinner(second.key, second.a.playerId!, [second.a.playerId!, second.b.playerId!]);
 
     expect(await drawOf(eventId)).toBe(frozen);
     expect(JSON.parse(await drawOf(eventId))).toHaveLength(4);
@@ -351,11 +351,11 @@ describe("the draw is written by the first result and released by the last", () 
     const state = await loadEventState(eventId);
     const first = state!.brackets.winners.rounds[0].matches[0];
 
-    await setBracketWinner(first.key, first.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
     expect(await drawOf(eventId)).not.toBe("");
 
     // Clicking the same slot again is how the UI clears a result.
-    await setBracketWinner(first.key, first.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
 
     expect(await drawOf(eventId)).toBe("");
     expect(await prisma.bracketWinner.count({ where: { eventId } })).toBe(0);
@@ -367,11 +367,11 @@ describe("the draw is written by the first result and released by the last", () 
     const first = state!.brackets.winners.rounds[0].matches[0];
     const second = state!.brackets.winners.rounds[0].matches[1];
 
-    await setBracketWinner(first.key, first.a.playerId!);
-    await setBracketWinner(second.key, second.a.playerId!);
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]);
+    await setBracketWinner(second.key, second.a.playerId!, [second.a.playerId!, second.b.playerId!]);
     const frozen = await drawOf(eventId);
 
-    await setBracketWinner(first.key, first.a.playerId!); // take one back
+    await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!]); // take one back
 
     expect(await drawOf(eventId)).toBe(frozen);
   });

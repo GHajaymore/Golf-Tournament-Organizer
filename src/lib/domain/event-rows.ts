@@ -96,12 +96,16 @@ export interface EventRowsInput {
   /** What a course would be asked as if the club had said nothing yet (`standardTeesAsked`): the one reader of the stored column is not this file. */
   askedOf: (course: CourseStanding) => StandardTees;
   defaultTeeId: string | null;
+  /** The tournament keeps no set (`keepsNoSet`): its tees are each round's own, and a round where no set is rated plays off the index. */
+  keepsNoSet: boolean;
   /** The one set an unnamed round is priced off where the card offers no other (`onlySetAt`), or null. */
   onlyTeeId: string | null;
   /** Publishing waits for the tees (`markOf("tees", ...)`). */
   teesOwed: boolean;
   /** The rounds rule's sentence, where the tees cannot change. */
   teesDoor: string | null;
+  /** Why Played from cannot change now whatever is chosen (`playedFromDoor`), or null: a started medal keeps its tees (N6f). */
+  playedFromDoor: string | null;
   settings: TournamentSettings;
   /** The settings a standard event of this kind starts with (`standardSettings`). */
   standard: TournamentSettings;
@@ -118,10 +122,22 @@ const sentences = (...parts: (string | false | null | undefined)[]) => parts.fil
 const own = (value: string, answer: string, detail = ""): RowFace => ({ value, answer, detail, dflt: null, standardSays: "" });
 
 export const PUBLISHED_DATES = "Players' schedules follow a change";
-export const TEES_OPEN_UNTIL = "Open until the first score";
+/**
+ * Played from, open on a published event (the Golf Product Lead, 23 Dec): true before any score and after one, for cards and for
+ * matches. No row promises when it will shut ("Open until the first score" is retired); a shut control says why.
+ */
+export const STARTED_ROUND_KEEPS_TEES = "A round that has started keeps its tees";
 /** The card has sets, and none of them may be the event's. */
 export const NO_TEES_TO_CHOOSE = "This course has no rated tees that men can play. Add a set, or add the rating to one";
 export const NO_TEES_HERE = "No tees are set up for this course. Until they are, players get strokes off their raw Handicap Index";
+/**
+ * The Tees row of a tournament that keeps no set (the Golf Product Lead, 23 Dec, "Keeps no set", 1): a Course Handicap comes from the
+ * tees of the round played (Rules of Handicapping 6.1), and some rounds are at a course with no tees, so there is no one set for it.
+ * The same before and after a set is chosen: the set goes on the rounds at its course, and the box holds none.
+ */
+export const EACH_ROUNDS_OWN = "Each round's own";
+export const KEEPS_NO_SET_DETAIL =
+  "A round at a course with no tees uses the Handicap Index as it is. Tees for the other courses go on the rounds played there";
 
 /** Is the event more than the one day? */
 export const manyDays = (e: Pick<StoredEvent, "startOn" | "endOn">): boolean => Boolean(e.startOn && e.endOn && e.endOn !== e.startOn);
@@ -203,7 +219,14 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   const choices = x.teeCourses.flatMap((c) => choicesOn(c).map((t) => ({ id: t.id, name: t.name, note: several ? `${teeFigures(t)} · ${c.name}` : teeFigures(t) })));
   const [first] = x.teeCourses;
   const asks = x.teesOwed && !x.teesDoor;
-  const stays = x.published && !x.teesDoor ? TEES_OPEN_UNTIL : "";
+  // Played from's own door, not the policy's: after a medal's first card the box is open and the sentence is still true.
+  const stays = x.published && !x.playedFromDoor ? STARTED_ROUND_KEEPS_TEES : "";
+  if (x.keepsNoSet) {
+    // Never "Not chosen yet": nothing is owed for the rounds with no tees. The other courses' sets stay offered, each named with its
+    // course, as a short cut for every round there; publishing asks (`asks`) only for a round that names a course and has no tees.
+    const named = x.teeCourses.flatMap((c) => choicesOn(c).map((t) => ({ id: t.id, name: t.name, note: `${teeFigures(t)} · ${c.name}` })));
+    return { ...blank, asks, question: teesQuestion(first, x.askedOf), choices: named, answer: EACH_ROUNDS_OWN, detail: sentences(KEEPS_NO_SET_DETAIL, stays) };
+  }
   if (!first) return { ...blank, answer: "Not chosen yet", detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
   const base = { ...blank, asks, question: teesQuestion(first, x.askedOf), choices };
   const at = x.teeCourses.find((c) => c.tees.some((t) => t.id === x.defaultTeeId));
@@ -365,17 +388,28 @@ export interface EventNote {
 
 export const PUBLISHED_NOTE = "The name and the course were fixed when you published. A correction is kept on the record.";
 export const TEES_FIXED = "The tees are fixed. Change them only if they are wrong.";
+/** Said where only the policy is shut: the tournament's tees still change, for the rounds not yet started (N6f). */
+export const OTHER_TEES_FIXED = "Who may play other tees is fixed.";
 export const STAFF_NOTE = "Only the organizer can change these.";
 
 /** The rows the details lock holds, as `saveEvent` refuses them. The days are not among them: they outlive it. */
 const DETAILS_ROWS: readonly EventRowId[] = ["name", "course", "kind", "courses", "result"];
-const TEES_ROWS: readonly EventRowId[] = ["tees", "other-tees"];
 
 /**
  * EACH REASON ONCE, AND WHICH ROWS WEAR IT. The lock is the machine's; launch's is said in the room's own words (the spec's), any
  * other in the machine's. A completed event says one reason for both: its tees are shut by the same press.
+ *
+ * TWO DOORS, NOT ONE (N6f, the Golf Product Lead, 22 Dec). `playedFromDoor` shuts the Tees line: what `setEventDefaultTee` would
+ * still refuse whatever is chosen (`playedFromDoor` in `tees-in-use.ts`), which a started medal no longer is, since it keeps its
+ * set. `teesDoor` shuts Other tees: the rounds rule with nothing excused, which `saveTournamentSettings` still refuses a policy
+ * change with after a round's first card.
  */
-export function eventLocks(x: { locks: readonly ScopeLock[]; teesDoor: string | null; isAdmin: boolean }): { notes: EventNote[]; lockOf: (row: EventRowId) => string | null } {
+export function eventLocks(x: {
+  locks: readonly ScopeLock[];
+  teesDoor: string | null;
+  playedFromDoor: string | null;
+  isAdmin: boolean;
+}): { notes: EventNote[]; lockOf: (row: EventRowId) => string | null } {
   const details = x.locks.find((l) => l.scope === "details") ?? null;
   const oneReason = details?.by === "completed";
   const notes: EventNote[] = [];
@@ -385,11 +419,16 @@ export function eventLocks(x: { locks: readonly ScopeLock[]; teesDoor: string | 
     if (!x.isAdmin && wayOutIsOrganizers(details)) notes.push({ id: "details", says: `${reason} Only the Organizer can ${doesIt}.`, wayOut: null });
     else notes.push({ id: "details", says: reason, wayOut: details.correctable ? "correction" : details.wayOut });
   }
-  if (x.teesDoor && !oneReason) notes.push({ id: "tees", says: `${TEES_FIXED} ${x.teesDoor}`, wayOut: null });
+  if (!oneReason) {
+    if (x.playedFromDoor) notes.push({ id: "tees", says: `${TEES_FIXED} ${x.playedFromDoor}`, wayOut: null });
+    else if (x.teesDoor) notes.push({ id: "tees", says: `${OTHER_TEES_FIXED} ${x.teesDoor}`, wayOut: null });
+  }
   if (!x.isAdmin) notes.push({ id: "staff", says: STAFF_NOTE, wayOut: null });
+  const shutBy = (door: string | null) => (door ? (oneReason ? "details" : "tees") : null);
   return {
     notes,
-    lockOf: (row) => (details && DETAILS_ROWS.includes(row) ? "details" : x.teesDoor && TEES_ROWS.includes(row) ? (oneReason ? "details" : "tees") : null),
+    lockOf: (row) =>
+      details && DETAILS_ROWS.includes(row) ? "details" : row === "tees" ? shutBy(x.playedFromDoor) : row === "other-tees" ? shutBy(x.teesDoor) : null,
   };
 }
 

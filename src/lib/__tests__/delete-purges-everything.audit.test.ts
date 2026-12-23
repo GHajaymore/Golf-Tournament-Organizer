@@ -259,7 +259,9 @@ describe("deleting a knockout round", () => {
   it("deleting a stroke-play round leaves the bracket's results alone", async () => {
     await prisma.stage.create({ data: { eventId, position: 8, type: "Bracket Stage", format: "Match Play", holes: 18 } });
     const sp = (await prisma.stage.create({ data: { eventId, position: 7, type: "Stroke Play Round", format: "Individual Stroke Play", holes: 18 } })).id;
-    await prisma.bracketWinner.create({ data: { eventId, key: "winners-0-0", winnerId: ann } });
+    // Names its tie (A074): the test before took the stored draw down, so this tournament's draw has changed and the
+    // database refuses a result that names none (TQ014).
+    await prisma.bracketWinner.create({ data: { eventId, key: "winners-0-0", winnerId: ann, players: `${ann}|zz-other` } });
     expect((await removeStage(sp)).ok).toBe(true);
     expect(await prisma.bracketWinner.count({ where: { eventId } })).toBe(1);
     await prisma.bracketWinner.deleteMany({ where: { eventId } });

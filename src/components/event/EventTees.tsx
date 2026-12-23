@@ -35,6 +35,7 @@ export function EventTees({
   blank,
   mark,
   teesDoor,
+  playedFromDoor,
   teePolicy,
   canEdit,
   pending,
@@ -47,14 +48,22 @@ export function EventTees({
   blank: string;
   /** The field's mark, drawn beside its label while publishing waits for it; null when it does not. */
   mark: ReactNode;
-  /** Why the tees cannot change now (the rounds rule's sentence), or null. */
+  /** Why who may play other tees cannot change now (the rounds rule's sentence, nothing excused), or null. */
   teesDoor: string | null;
+  /**
+   * Why Played from cannot change now, whatever is chosen (`playedFromDoor`), or null. NOT the same door (N6f, the Golf
+   * Product Lead, 22 Dec): a started medal keeps its tees, so the tournament's are open for the rounds still to start while
+   * who may play other tees stays shut.
+   */
+  playedFromDoor: string | null;
   teePolicy: TournamentSettings["teePolicy"];
   canEdit: boolean;
   pending: boolean;
   onTee: (id: string | null) => void;
   onTeePolicy: (v: TournamentSettings["teePolicy"]) => void;
 }) {
+  // Both shut for one reason (a completed tournament): said once, under both, as it always was.
+  const oneDoor = !!playedFromDoor && playedFromDoor === teesDoor;
   return (
     <>
       <Group
@@ -76,8 +85,8 @@ export function EventTees({
           // The tees refusal's link lands here (`teesWayOut`): far enough down that the box's own label is seen above it.
           style={{ scrollMarginTop: 80 }}
           value={teeId ?? ""}
-          disabled={!canEdit || pending || !!teesDoor}
-          aria-describedby={teesDoor ? "default-tee-door" : undefined}
+          disabled={!canEdit || pending || !!playedFromDoor}
+          aria-describedby={playedFromDoor ? (oneDoor ? "default-tee-door" : "played-from-door") : undefined}
           onChange={(e) => onTee(e.target.value || null)}
         >
           {/* NOT AN ANSWER, unless the card offers one set (RD-39): handicaps are worked from the tees played, so the app
@@ -114,6 +123,12 @@ export function EventTees({
             handicap index. Add the ratings on the course to score properly.
           </p>
         )}
+        {/* WHY PLAYED FROM ALONE IS SHUT, under it: what the press would still be refused with whatever is chosen. */}
+        {canEdit && playedFromDoor && !oneDoor && (
+          <p id="played-from-door" data-testid="played-from-door" className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.5 }}>
+            <Icon name="lock-simple" /> {playedFromDoor}
+          </p>
+        )}
       </div>
 
       <Choice
@@ -125,9 +140,10 @@ export function EventTees({
         disabled={!canEdit || pending || !!teesDoor}
         onChange={onTeePolicy}
       />
-      {/* WHY BOTH ARE SHUT, under them, before anybody presses (J12, PR 7b): the rounds rule's own
-          sentence, the one Save would be refused with. Said to whoever may edit. A control the server
-          would refuse is drawn shut with its reason, never offered and then refused (round-change.ts). */}
+      {/* WHY WHO MAY PLAY OTHER TEES IS SHUT, under it, before anybody presses (J12, PR 7b): the rounds
+          rule's own sentence, the one Save would be refused with. Said to whoever may edit. A control the
+          server would refuse is drawn shut with its reason, never offered and then refused (round-change.ts).
+          Played from above stays open after a medal's first card (N6f): the started round keeps its tees. */}
       {canEdit && teesDoor && (
         <p id="default-tee-door" data-testid="default-tee-door" className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", lineHeight: 1.5 }}>
           <Icon name="lock-simple" /> {teesDoor}

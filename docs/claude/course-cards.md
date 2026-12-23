@@ -178,11 +178,12 @@ by a shorter one) or a hole holds the stored 0.
 The Golf Product Lead's ruling of 22 Dec 2026.
 
 - **A copy plays the course as the club has it today** (`domain/copied-course.ts`, the one rule; `cloneEvent` writes it).
-  A card KEPT on a tournament ("Keep those results as they were", or the course removed under it) remembers which course
-  it was kept from by id (`Event.fromCourseId`, a plain column that outlives the course). Its copy points at that course
+  A card KEPT on a tournament ("Keep those results as they were", or a completed one's, which stays under "Score those
+  results again" too) remembers which course it was kept from by id (`Event.fromCourseId`, a plain column that outlives the course). Its copy points at that course
   and holds no card of its own, so a correction made later reaches it. A card typed only for that tournament (nothing
   remembered) comes across as typed. Never by name: two courses with one name are two courses.
-- **The course no longer in the club's courses**: the copy has NO course and NO card, keeps the name as text, and its
+- **The course no longer in the club's courses** (it can only go once nothing scored is worked out from it, `mayBeDeleted`):
+  the copy has NO course and NO card, keeps the name as text, and its
   Event details, its home's Now and its one job ask for the course (`courseGoneFrom`); launch stops on the missing card as
   before. It never re-attaches to a course added again under the same name. The Copy last event card says which before
   the press (`copyCourseNote`): an older card, or a course no longer there.
@@ -195,7 +196,7 @@ The Golf Product Lead's ruling of 22 Dec 2026.
 ## A corrected card works its matches again (H13-2, 18 Dec 2026)
 
 "Re-score them on the new card" was true of a medal, which is added up as it is read, and not of a match: `Match.holes`
-stores who won each hole, and those winners came from the old stroke index. `writeScoringCard` (`app/actions/courses.ts`)
+stores who won each hole, and those winners came from the old stroke index. `writeScoringCard` (`services/corrected-card.ts`)
 is now the one write of a course's pars and index on a course already held, from the editor and from the directory.
 
 - The list is read BEFORE the card is written (`scoredFromCardsOn`): afterwards a result worked from cards cannot be told
@@ -203,24 +204,84 @@ is now the one write of a course's pars and index on a course already held, from
 - Each is worked again after (`workAgainOnTheNewCard`). The same holes again keep their signatures. A changed result goes
   back to be confirmed, prizes given on it are asked about again, and a closed round's draw is asked, as after a
   corrected score. One the new card cannot score stays as it stands.
-- Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one: its
-  match results, signatures and prizes stay as they were (`refuseScoreWriteIfCompleted`, as for every writer of a score),
-  and the organizer is told which by name. The way to change one is Reopen, then save those match cards again.
-- A tournament in a lapsed club's ARCHIVE is left the same way and named with them (`archiveRefusalFor`), finished or not,
-  because the archive is read-only. Its matches stay on record, so a save of that course after the club renews works them.
-- The card is written only over the one the save read, and "Keep those results" copies the old card onto a tournament only
-  while the course still holds it. A second correction saved in between is refused in words, and the screen is refreshed, so
-  opening the course again shows the other person's card.
+- Every tournament of the club's that uses the course is asked, not only the one on screen, except a COMPLETED one, and one
+  in a lapsed club's ARCHIVE, finished or not. Nothing in those moves (20 Dec 2026): when the live ones are scored again,
+  each is kept on the card it was scored on, as Keep keeps the rest, in the same transaction, and is named. Before that only
+  its matches stayed, and its medals, birdie pots and net skins were worked out again on the new card after people had been paid.
+- If the card was wrong on the day, reopen the tournament FIRST, then correct the card. Reopened afterwards it stands on the
+  old card, and there is no way back to the corrected one but to clear its scores.
+- One whose card cannot be kept (played there away from its own course, or scored with no card) keeps its match results
+  (`refuseScoreWriteIfCompleted`, `archiveRefusalFor`), and the rest of it follows the new card. The question and the answer say so.
+- The card is written only over the one the save read, and the results are kept in the same transaction, every tournament locked
+  first (20 Dec 2026): all of it is stored or none. A second correction saved in between is refused in words, and the screen is
+  refreshed, so opening the course again shows the other person's card.
 - The work can stop part way, so what is to be worked is put on record before the card is written
   (`services/card-correction.ts`, one line a round in the tournament's log under `card-correction-owed`, left out of recent
   changes). Each round is settled on its own: its matches, then its prizes and draw. A match that fails stops nothing else;
   it is named on the Courses screen and stays on record, and the next save of that course finishes it, whether or not the
   card changes again.
-- "Keep those results as they were" changes no match: the old card becomes the tournament's own before the write.
+- "Keep those results as they were" changes no match. What it keeps is the card the scored rounds READ (`howItIsKept`,
+  `services/card-kept.ts`, 20 Dec 2026): the course's old card is copied onto the tournament, or, where the course had no card and
+  the tournament plays one typed for it, the typed card stays. The course's empty card used to be written over that typed one. A round
+  still to play is given the course by name (`roundsToPlayOn`), so it is played on the corrected card wherever that is a whole one.
+- It is not offered, and is refused if it is sent, where it cannot be done: a round or a match played there away from the
+  tournament's own course (it carries no card), or a round scored with no card at all (there is none to keep). The question names
+  each tournament under its own reason. Gross match play with no side game worked off the card needs no card and stops nothing.
+- The question is asked again when the card is written, with every tournament at the course locked: one scored during the press is
+  asked about before the card under it changes, and nothing is kept for the others until it is answered.
+- **A casual round** scored on the club's course keeps the card it was scored on whichever button is pressed, and where nothing is
+  asked (`keepACasualRoundsCard`): it is its players' own, and what it paid is settled between them. It is in no question, count or
+  list. One nobody has scored in plays the corrected card.
+- Known: there is no way back to the corrected card after Keep but to clear the scores, and a round ADDED after Keep reads the kept
+  card until it is given the course on Rounds & formats.
 - Not changed: a round already under way keeps the Course Handicap it froze, also when the par is what was corrected.
 
 **A new set of tees goes after the course's own (H13-8).** The first set by position is what a player with no tees chosen is
 given (`teeForPlay`). `saveTee` and `nameMatchVenue` both ask `nextTeePosition`; the second used to leave 0, so a set typed
 for one match could become the whole field's.
 
-Tested: `a-corrected-card-works-its-matches-again.test.ts`.
+Tested: `a-corrected-card-works-its-matches-again.test.ts`, `how-a-card-is-kept.test.ts`, and on rows
+`kept-results-keep-their-card.audit.test.ts` and `a-corrected-card-leaves-what-was-played.audit.test.ts`.
+
+## A course with scores on it is not removed (20 Dec 2026)
+
+`deleteClubCourse` used to copy the card onto each tournament that would lose it. The copy kept the pars and the stroke index and
+lost the tees, so a live tournament's next card was worked off no rating; and a round of a tournament with two courses has no card of
+its own to copy to, so it was read off the other course. Nothing is copied now. The golf ruling is to refuse:
+
+- **A round or a match scored there**, in any tournament, finished or not. Its scores are worked out from this card. Renaming the
+  course is always open.
+- **A closed round, or a completed tournament, scored with no course**, that would be given a card because the course goes (two
+  courses become one).
+- **A round or a match a PUBLISHED tournament is still to play there.** A draft does not stop it, nor a completed or an archived one.
+- **A casual round set up in the last day.** It is kept in the player's own organization, so the tournaments are looked for in EVERY
+  organization, not only the club's. It is counted and never named: it is private.
+
+The order, the reasons and the round named are `mayBeDeleted` (`services/course-after-scores.ts`), which asks the side games of a
+finished round whose results stand whatever the card: with none worked off it, its going changes nothing. The sentences are in
+`domain/course-after-scores-words.ts`. It is asked after every tournament using the course is locked, by id, and then the course, so a
+score that lands during the press is seen. Each tournament of the club's that had the course gets a line in Recent changes.
+
+**The same rule holds at the other three doors: a round with scores stays on the course and card it was scored on.** A card typed on
+Score entry (`typedCardAnswer`), a round's own course (`setStageCourse`) and the tournament's course on Event details
+(`detailsAnswer`), which saves where it can write the old course on each scored round and answers which stayed and which moved.
+"Which card a round reads" is worked out before and after the change by one function, `readingOf`, not by the name on the round.
+
+**And at the doors that were left (20 Dec 2026, the second group).** All of them ask under the Event lock and write nothing when they refuse:
+
+- **The ticked courses** (`setEventCourses`): not where a closed round scored with no course would be given a card that changes its
+  results or its side-game money (`closedRoundsGivenACard`, asked of `whatTheCardWouldChange`), nor where a published round still to play would be left at a course with no card (`leftWithNoCard`, which
+  `saveEvent` asks too). That is asked of the rows as written, so the refusal is thrown (`CourseNotSaved`) and everything rolls back.
+- **One save for a whole round** (`saveRound`): `roundMayMove`, the same question as `setStageCourse`, before any part of it is written.
+- **Where a match was played** (`setMatchCourse`, `nameMatchVenue`): `matchMayBeAt`. A course new to the club, a card typed for one that
+  had only a name and a set of tees are stored with the match or not at all. A typed card reaches every tournament at that course, so
+  it is refused where a round scored there is read off another card, or is finished and was scored with none.
+- **A set of tees** (`deleteTee`): not while anybody's scores were worked off it, the ladies' set included (`scoredOffTheSet`, asked
+  first and said first); nor, nobody having scored off it, while a tournament of the club's that is not completed names it or a published
+  one is priced off it (`removalRefusalFor`, under the same lock). Golf Product Lead, 23 Dec 2026.
+- **A flight's tees** (`setFlightTee`): one set at one course. A set at a second course is refused while the flight plays off one at
+  the first (`flightTeeRefusal`).
+
+Tested: `a-course-changed-or-taken-away-after-scores.audit.test.ts`, `what-a-course-refusal-says-and-keeps.audit.test.ts`,
+`a-round-keeps-its-course-when-another-moves.audit.test.ts`, `the-other-doors-that-give-a-scored-round-a-course.audit.test.ts`,
+`what-the-course-doors-leave-alone.audit.test.ts`, `a-course-under-a-score-is-not-moved.test.ts`.

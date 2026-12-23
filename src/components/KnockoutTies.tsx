@@ -196,7 +196,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
                 style={BIG}
                 disabled={pending}
                 aria-label={`Turn down the report of ${pair}`}
-                onClick={() => act(() => rejectBracketReport(tie.key), () => onSaid(`Turned down: ${pair} has no result.`))}
+                onClick={() => act(() => rejectBracketReport(tie.key), (s) => onSaid(s || `Turned down: ${pair} has no result.`))}
               >
                 Turn down
               </button>

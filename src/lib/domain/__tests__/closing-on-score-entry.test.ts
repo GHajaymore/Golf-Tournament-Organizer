@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { playersWithNoCard, noCardReturnedWords, noCardReturnedLabel, closingState } from "../missing-cards";
-import { closingWords, closingTickShown, closingKind, matchesState, windowWords } from "../closing-words";
+import { closingWords, closingTickShown, closingKind, matchesState, tickGoesWhenOpened, windowWords } from "../closing-words";
 import { storedMatchIsOver } from "../match";
 import { unplacedWorking, CITE } from "../figure-working";
 import { scoreEntryAsksWhere } from "../venue";
@@ -65,21 +65,50 @@ describe("the close section's state, said on its folded line", () => {
 
 describe("what the tick says about itself", () => {
   it("keeps the old screen's whole paragraph word for word, and the short line is a line of it", () => {
-    const stroke = closingWords("stroke");
+    const stroke = closingWords("stroke", false);
     expect(stroke.whole).toBe(
       "Tell the board the round is over, which makes its result official — the public board reads Final rather than All in. Anybody without a complete card for it is then shown without a place, the same as a card that stopped short — they have not completed the competition. Leave it unticked while cards are still coming in.",
     );
     expect(stroke.short.length).toBeLessThan(stroke.whole.length);
     expect(stroke.whole.startsWith(stroke.short.replace(/\.$/, ""))).toBe(true);
-    const points = closingWords("points");
+    const points = closingWords("points", false);
     expect(points.whole).toContain("changes nobody's position");
     expect(points.whole.startsWith(points.short.replace(/\.$/, ""))).toBe(true);
   });
 
-  it("is offered for a round with a place to take, and not for a bracket or a round of match points", () => {
-    expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" })).toBe(true);
-    expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" })).toBe(false);
-    expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis: "gross" })).toBe(false);
+  it("is offered for a round with a place to take, and not for an open bracket or an open round of match points", () => {
+    expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", closed: false })).toBe(true);
+    expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
+    expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
+  });
+
+  /**
+   * The guarantee changed for a knockout (19 Dec 2026). "A bracket has none either way" was held here while nobody could close
+   * one by hand. Completing the tournament closes it, and the course of an earlier round is refused over a closed knockout whose
+   * play-off for third has a score, with "untick This round is finished": a tick it did not draw. Open, it still has none.
+   */
+  it("is there on ANY CLOSED round, as completing the tournament closes them all, so it can be unticked as the refusals ask", () => {
+    for (const scoringBasis of ["gross", "net"]) {
+      expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis, closed: true }), scoringBasis).toBe(true);
+    }
+    expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", closed: true })).toBe(true);
+    for (const scoringBasis of ["gross", "net"]) {
+      expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis, closed: true }), `a closed knockout, ${scoringBasis}`).toBe(true);
+    }
+  });
+
+  it("says the tick goes where the round has none once it is open, and that nothing is lost only where it can be ticked again", () => {
+    const singles = { type: "Round Robin", format: "Match Play", scoringBasis: "net" };
+    const knockout = { ...singles, type: "Bracket Stage" };
+    const medal = { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" };
+    const session = { type: "Team Session", format: "Four-Ball", scoringBasis: "gross" };
+    expect([singles, knockout, medal, session].map(tickGoesWhenOpened)).toEqual([true, true, false, false]);
+
+    expect(closingWords("match", true).closedNote).toBe(
+      "Closed. Untick it to correct a match. The tick then goes and players can enter scores again, until Make results final closes the round.",
+    );
+    expect(closingWords("match", false).closedNote).toBe("Closed. Untick it to correct a match — nothing is lost either way.");
+    expect(closingWords("stroke", false).closedNote).toBe("Closed. Untick it to take a late card or correct one — nothing is lost either way.");
   });
 });
 
@@ -100,17 +129,18 @@ describe("a round played as matches speaks in matches (B113)", () => {
   });
 
   it("says the match words, with no card or place anywhere in them", () => {
-    const m = closingWords("match");
+    const m = closingWords("match", false);
     expect(m.short).toBe("Tell the board this round's matches are over.");
     expect(m.whole).toBe(
       "Tell the board this round's matches are over, which makes its results official. A match that isn't finished keeps the holes it has, and the committee decides it. Leave it unticked while matches are still on the course.",
     );
     expect(m.whole.startsWith(m.short.replace(/\.$/, ""))).toBe(true);
-    for (const said of [m.short, m.whole, m.closedNote ?? ""]) expect(said).not.toMatch(NOT_A_MATCH_WORD);
+    const goes = closingWords("match", true).closedNote ?? "";
+    for (const said of [m.short, m.whole, m.closedNote ?? "", goes]) expect(said).not.toMatch(NOT_A_MATCH_WORD);
     // It says nothing about taps after the close: that is undecided (side finding A), so it is not promised.
-    expect(m.whole + (m.closedNote ?? "")).not.toMatch(/\btap/i);
+    expect(m.whole + (m.closedNote ?? "") + goes).not.toMatch(/\btap/i);
     // CONTROL: the stroke words DO say card and place, so the pattern above can fail.
-    expect(closingWords("stroke").whole).toMatch(NOT_A_MATCH_WORD);
+    expect(closingWords("stroke", false).whole).toMatch(NOT_A_MATCH_WORD);
   });
 
   it("counts matches finished: 'finished' is by holes or a forfeit, so the caller counts storedMatchIsOver", () => {

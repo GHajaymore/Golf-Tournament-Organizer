@@ -20,6 +20,37 @@
  * words rather than repair, and write nothing for a bad payload.
  */
 
+import type { CannotKeep, CardCorrected, TournamentLeft } from "./card-corrected-words";
+import type { HoleResult } from "./types";
+
+/** With `CardCorrected`: what a corrected card left unfinished, and what became of the completed and archived tournaments scored on it. */
+export interface CourseResult extends CardCorrected {
+  ok: boolean;
+  error?: string;
+  /** Set when the change would re-score a round that already holds cards.
+   *  Not an error: the organizer may well mean it, and comes back with
+   *  force once they have been told what it costs. */
+  needsConfirm?: boolean;
+  cards?: number;
+  /** Every tournament of the club's those cards belong to, so the question names them. Never a casual round. */
+  events?: string[];
+  /** The ones whose old card cannot be kept. Both lists are on every question, and Keep is offered only when both are empty. */
+  cannotKeep?: CannotKeep;
+  /** The live ones, which Re-score moves. Names repeat in a club, so the screen is told and never works one list out from another. */
+  rescores?: string[];
+  /** The completed and archived ones. */
+  stays?: TournamentLeft[];
+  courseId?: string;
+  /** The match's holes, worked again from its saved cards because the course they are scored on moved (F5). */
+  reworked?: HoleResult[];
+  /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
+  keptOwnIndex?: boolean;
+  /** Taking the directory's card: a side moved since the check, nothing was taken, and the check is to be made again (`takeRefusal`). */
+  checkAgain?: boolean;
+  /** The tournament's tees chosen while a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, because it has started." */
+  said?: string;
+}
+
 export type PlayedCardChoice = "ask" | "keep-history" | "rescore";
 
 const PLAYED: readonly string[] = ["ask", "keep-history", "rescore"];

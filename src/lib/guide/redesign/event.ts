@@ -40,12 +40,12 @@ export const EVENT_GUIDE: GuideVariant = {
         },
         {
           kind: "p",
-          text: "Under **Courses**, choose **Two or more courses** and tick the others, or **The players arrange their own** when each pairing chooses its venue. Each round is played on one course, chosen on Rounds & formats, and its tees there too when the event's own are at another course. A course something has been played on stays on the event: its scores are worked out from that card, so taking it off is refused and the message says what to change first. One round split across two courses on the same day, such as a shotgun on both, is not something the app does yet.",
+          text: "Under **Courses**, choose **Two or more courses** and tick the others, or **The players arrange their own** when each pairing chooses its venue. Each round is played on one course, chosen on Rounds & formats, and its tees there too when the event's own are at another course. Where one of your courses has no tees, its rounds use the Handicap Index as it is, and each other round takes the tees of its own course: **Tees** reads **Each round's own**, and a set chosen there goes on the rounds played at its course. A course something has been played on stays on the event: its scores are worked out from that card, so taking it off is refused and the message says what to change first. One round split across two courses on the same day, such as a shotgun on both, is not something the app does yet.",
         },
         { kind: "h", text: "After you publish" },
         {
           kind: "p",
-          text: "Once the event is published, the name, the course, the kind and the overall result read **Fixed**, with the reason once under the lines and a **Make a committee correction** that opens them for a recorded change. The date still changes, and players' schedules follow it. The tees stay open until the first score. If a line becomes fixed while you have it open, because somebody else published or a first score came in, the line closes, says so, and says that your change was not saved.",
+          text: "Once the event is published, the name, the course, the kind and the overall result read **Fixed**, with the reason once under the lines and a **Make a committee correction** that opens them for a recorded change. The date still changes, and players' schedules follow it. A round that has started keeps its tees. If a line becomes fixed while you have it open, because somebody else published or a first score came in, the line closes, says so, and says that your change was not saved.",
         },
         {
           kind: "tip",

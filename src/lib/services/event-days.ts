@@ -94,7 +94,7 @@ export async function eventDaysToSave(
         if (changed.count === 1) moved.push(m);
       }
       return { value, moved, closing: closed.count === 1 };
-    });
+    }, { maxWait: 5_000, timeout: 15_000 });
     done = { moves: moved, left: plan.left };
     closingKept = closing;
     return value;

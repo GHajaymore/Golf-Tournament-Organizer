@@ -67,6 +67,7 @@ import { clearRateLimit } from "@/lib/rate-limit";
 import { getPlayerViewer } from "@/lib/player-viewer";
 import { endpointFingerprint, pushToggleState } from "@/lib/domain/push-device";
 import { guestWhoKey } from "@/lib/domain/messaging";
+import { openEventPath } from "@/lib/domain/event-address";
 
 const prisma = new PrismaClient();
 const MARK = "zz-guest-push";
@@ -95,7 +96,7 @@ async function onHere(endpoint: string): Promise<boolean> {
   return pushToggleState({ browserFingerprint: await endpointFingerprint(endpoint), mine }) === "on";
 }
 const endpointsSent = () => sent.map((s) => s.endpoint);
-const push = (keys: string[]) => sendPushTo(keys, { title: "zz Tee time", body: "8:10", url: "/me", tag: "zz" }, { eventId });
+const push = (keys: string[]) => sendPushTo(keys, { title: "zz Tee time", body: "8:10", tag: "zz" }, { eventId });
 
 async function cleanUp() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: MARK } } });
@@ -298,9 +299,10 @@ describe("a guest's notices die with their link", () => {
     await prisma.playerPassPush.deleteMany({ where: { passId: pass.id } });
   });
 
-  it("A11: a push payload is a code-free notice that opens Today", async () => {
+  it("A11: a push payload is a code-free notice that opens its event", async () => {
     await push([guestWhoKey(guest), MEMBER]);
-    for (const s of sent) expect(JSON.parse(s.body).url).toBe("/me");
+    expect(sent.length, "nothing was sent, so nothing is proved").toBeGreaterThan(0);
+    for (const s of sent) expect(JSON.parse(s.body).url).toBe(openEventPath(eventId));
   });
 
   it("A12: the notices-off count is exactly the entries the sender skips", async () => {

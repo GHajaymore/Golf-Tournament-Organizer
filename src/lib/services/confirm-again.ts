@@ -179,10 +179,12 @@ class Undone extends Error {
  *
  * Asked once every check has passed. `write` uses the client it is handed and nothing else; the record and the screens
  * are told after. A tournament busy with another save is refused in words, with nothing written.
+ *
+ * `cause` null: the write moves nothing an award stands on, so every award is left, and it still commits whole or not at all.
  */
 export async function takeBackAwardsWith(
   eventId: string,
-  cause: Cause,
+  cause: Cause | null,
   write: (tx: Prisma.TransactionClient) => Promise<void | NotWritten>,
   ruling?: MeasuredRuling,
 ): Promise<{ ok: true } | NotWritten> {
@@ -191,7 +193,7 @@ export async function takeBackAwardsWith(
 
 async function awardsTakenBack(
   eventId: string,
-  cause: Cause,
+  cause: Cause | null,
   actor: string,
   write: (tx: Prisma.TransactionClient) => Promise<void | NotWritten>,
   ruling?: MeasuredRuling,
@@ -200,7 +202,7 @@ async function awardsTakenBack(
     prisma.$transaction(
       async (tx): Promise<{ ok: true }> => {
         await lockEventFirst(tx, eventId);
-        await takeBackAwards(tx, eventId, cause, actor, ruling);
+        if (cause !== null) await takeBackAwards(tx, eventId, cause, actor, ruling);
         const answer = await write(tx);
         if (answer) throw new Undone(answer);
         return { ok: true };

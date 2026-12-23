@@ -86,7 +86,7 @@ describe("a player's report is a request, not a result", () => {
     const me = playerOf(players, first.a.playerId);
     as(eventId, me);
 
-    const r = await reportBracketResult(first.key, first.a.playerId!, "3&2");
+    const r = await reportBracketResult(first.key, first.a.playerId!, "3&2", [first.a.playerId!, first.b.playerId!]);
     expect(r).toEqual({ ok: true });
 
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(1);
@@ -94,14 +94,15 @@ describe("a player's report is a request, not a result", () => {
     const state = await loadEventState(eventId);
     expect(state!.brackets.winners.rounds[0].matches[0].winnerId).toBeNull();
     expect(state!.reviewing.knockouts).toBe(1);
-    // Nothing is frozen by a request: the draw is only written by a result.
-    expect((await prisma.event.findUnique({ where: { id: eventId } }))!.bracketDraw).toBe("");
+    // A report writes the draw down where it is not yet (n14, design 5.3, 23 Dec 2026): the two players say they played
+    // that tie, so a correction must not move it under the report. Still no result, and nothing advanced.
+    expect((await prisma.event.findUnique({ where: { id: eventId } }))!.bracketDraw).not.toBe("");
   });
 
   it("approving records the winner and the margin exactly as the console would, and empties the queue", async () => {
     const { eventId, players, first } = await seed();
     as(eventId, playerOf(players, first.b.playerId));
-    await reportBracketResult(first.key, first.a.playerId!, "2 up");
+    await reportBracketResult(first.key, first.a.playerId!, "2 up", [first.a.playerId!, first.b.playerId!]);
 
     staff(eventId);
     expect(await approveBracketReport(first.key)).toEqual({ ok: true });
@@ -120,9 +121,9 @@ describe("a player's report is a request, not a result", () => {
   it("turning it down leaves the tie open", async () => {
     const { eventId, players, first } = await seed();
     as(eventId, playerOf(players, first.a.playerId));
-    await reportBracketResult(first.key, first.a.playerId!, "");
+    await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     staff(eventId);
-    expect(await rejectBracketReport(first.key)).toEqual({ ok: true });
+    expect(await rejectBracketReport(first.key)).toMatchObject({ ok: true });
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(0);
     expect(await prisma.bracketWinner.count({ where: { eventId } })).toBe(0);
   });
@@ -130,9 +131,9 @@ describe("a player's report is a request, not a result", () => {
   it("an organizer recording the tie themselves answers the report too", async () => {
     const { eventId, players, first } = await seed();
     as(eventId, playerOf(players, first.a.playerId));
-    await reportBracketResult(first.key, first.a.playerId!, "");
+    await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     staff(eventId);
-    await setBracketWinner(first.key, first.b.playerId!);
+    await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!]);
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(0);
     expect((await loadEventState(eventId))!.reviewing.knockouts).toBe(0);
   });
@@ -142,7 +143,7 @@ describe("who may report, and what", () => {
   it("refuses somebody who is not in the tie", async () => {
     const { eventId, players, first, second } = await seed();
     as(eventId, playerOf(players, second.a.playerId)); // in the OTHER tie
-    const r = await reportBracketResult(first.key, first.a.playerId!, "");
+    const r = await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     expect(r.ok).toBe(false);
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(0);
   });
@@ -150,13 +151,13 @@ describe("who may report, and what", () => {
   it("CONTROL: the same player may report their own tie", async () => {
     const { eventId, players, second } = await seed();
     as(eventId, playerOf(players, second.a.playerId));
-    expect((await reportBracketResult(second.key, second.b.playerId!, "")).ok).toBe(true);
+    expect((await reportBracketResult(second.key, second.b.playerId!, "", [second.a.playerId!, second.b.playerId!])).ok).toBe(true);
   });
 
   it("refuses a winner who is not in the tie", async () => {
     const { eventId, players, first, second } = await seed();
     as(eventId, playerOf(players, first.a.playerId));
-    const r = await reportBracketResult(first.key, second.a.playerId!, "");
+    const r = await reportBracketResult(first.key, second.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     expect(r.ok).toBe(false);
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(0);
   });
@@ -164,14 +165,14 @@ describe("who may report, and what", () => {
   it("refuses before the tournament is launched", async () => {
     const { eventId, players, first } = await seed("draft");
     as(eventId, playerOf(players, first.a.playerId));
-    expect((await reportBracketResult(first.key, first.a.playerId!, "")).ok).toBe(false);
+    expect((await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!])).ok).toBe(false);
   });
 
   it("a player cannot approve a report", async () => {
     const { eventId, players, first } = await seed();
     const me = playerOf(players, first.a.playerId);
     as(eventId, me);
-    await reportBracketResult(first.key, first.a.playerId!, "");
+    await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     await expect(approveBracketReport(first.key)).rejects.toThrow();
     expect(await prisma.bracketWinner.count({ where: { eventId } })).toBe(0);
   });
@@ -186,14 +187,14 @@ describe("the organizer records a tie only between two players", () => {
   it("refuses the final while one semi-final is unplayed, and takes it once both are", async () => {
     const { eventId, first, second } = await seed();
     staff(eventId);
-    expect((await setBracketWinner(first.key, first.a.playerId!)).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
     const finalKey = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0].key;
     const early = await setBracketWinner(finalKey, first.a.playerId!);
     expect(early).toEqual({ ok: false, error: "Both players in that tie aren't known yet." });
     expect(await prisma.bracketWinner.count({ where: { eventId, key: finalKey } })).toBe(0);
     // CONTROL: with the other semi-final played, the same press is a result.
-    expect((await setBracketWinner(second.key, second.b.playerId!)).ok).toBe(true);
-    expect((await setBracketWinner(finalKey, first.a.playerId!)).ok).toBe(true);
+    expect((await setBracketWinner(second.key, second.b.playerId!, [second.a.playerId!, second.b.playerId!])).ok).toBe(true);
+    expect((await setBracketWinner(finalKey, first.a.playerId!, [first.a.playerId!, second.b.playerId!])).ok).toBe(true);
     expect((await loadEventState(eventId))!.brackets.winners.champion?.playerId).toBe(first.a.playerId);
   });
 });

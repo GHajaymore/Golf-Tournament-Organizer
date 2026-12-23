@@ -38,7 +38,7 @@ export async function notifyLineupPublished(eventId: string, session: Announced)
         if (keys.length === 0) return Promise.resolve();
         // One tag per session: a re-announcement replaces the first rather
         // than stacking two notifications for the same match.
-        return sendPushTo(keys, { title: n.title, body: n.body, url: "/me", tag: `lineup-${session.id}` }, { eventId });
+        return sendPushTo(keys, { title: n.title, body: n.body, tag: `lineup-${session.id}` }, { eventId });
       }),
     );
   } catch (e) {

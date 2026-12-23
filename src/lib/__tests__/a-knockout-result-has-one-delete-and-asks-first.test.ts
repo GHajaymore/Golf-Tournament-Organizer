@@ -15,9 +15,12 @@ import { readSource, stripComments } from "./source";
  *      taking-back, and `purge` (a whole tournament deleted);
  *   2. one is UPDATED in two places only: `writeBracketWinner`, the one write,
  *      and `setBracketResult`, the margin (which moves nothing on the draw);
- *   3. every action that calls `clearTieResult`, `recordBracketWinner` or `writeBracketWinner` either
+ *   3. every action that calls `clearTieResult` or `writeBracketWinner` either
  *      asks `resultHeldBecause` or refuses a tie that already has a result
- *      (`if (m.winnerId)`): it only ever fills an empty tie.
+ *      (`if (m.winnerId)`): it only ever fills an empty tie;
+ *   4. the first result on a tie is written by `tieWriteUnderLock` (n14, 23 Dec 2026), under the event's lock,
+ *      and it refuses a decided tie itself (`if (m.winnerId)`); the two that run it in their own transaction
+ *      (`recordTieUnderLock`, `approveTieReportUnderLock`) write through it and never the row directly.
  *
  * Read through `readSource`, comments stripped: prose naming a gate is not one.
  * The control at the foot proves the check sees a door that does not ask.
@@ -47,9 +50,12 @@ function functionsOf(src: string): { name: string; body: string }[] {
   return starts.map((m, i) => ({ name: m[1], body: src.slice(m.index!, starts[i + 1]?.index ?? src.length) }));
 }
 
-/** The one write, and the one that writes the draw down first. Not actions: each trusts its caller to have asked. */
-const SINKS = ["recordBracketWinner", "writeBracketWinner"];
-const CALLS_ONE = /\b(clearTieResult|recordBracketWinner|writeBracketWinner)\(/;
+/** The one write. Not an action: it trusts its caller to have asked. */
+const SINKS = ["writeBracketWinner"];
+/** What changes or takes back a result: a door that calls one asks the rule. */
+const CALLS_ONE = /\b(clearTieResult|writeBracketWinner)\(/;
+/** What only ever fills an EMPTY tie, under the event's lock: each refuses a decided tie itself (asserted below). */
+const FILLS_EMPTY = /\b(recordTieUnderLock|approveTieReportUnderLock)\(/;
 
 /** The functions that write a knockout result without asking the rule or refusing a decided tie. */
 function doorsThatDoNotAsk(src: string): string[] {
@@ -65,18 +71,32 @@ describe("a knockout result has one delete, and nothing changes one without aski
   });
 
   it("is updated only by the one write and the margin", () => {
-    expect(filesWith(/bracketWinner\.(update|updateMany|upsert)\(/)).toEqual(["src/app/actions/tournament.ts"]);
-    const writers = functionsOf(readSource("src/app/actions/tournament.ts"))
-      .filter((f) => /bracketWinner\.(update|updateMany|upsert)\(/.test(f.body))
-      .map((f) => f.name);
-    expect(writers).toEqual(["writeBracketWinner", "setBracketResult"]);
+    expect(filesWith(/bracketWinner\.(update|updateMany|upsert)\(/)).toEqual(["src/app/actions/tournament.ts", "src/lib/services/knockout-result.ts"]);
+    const writersIn = (path: string) =>
+      functionsOf(readSource(path))
+        .filter((f) => /bracketWinner\.(update|updateMany|upsert)\(/.test(f.body))
+        .map((f) => f.name);
+    expect(writersIn("src/lib/services/knockout-result.ts")).toEqual(["writeBracketWinner"]);
+    expect(writersIn("src/app/actions/tournament.ts")).toEqual(["setBracketResult"]);
+  });
+
+  it("the first result is written only under the lock, by the one write that refuses a decided tie", () => {
+    const fns = functionsOf(readSource("src/lib/services/knockout-result.ts"));
+    const body = (name: string) => fns.find((f) => f.name === name)?.body ?? "";
+    const under = body("tieWriteUnderLock");
+    expect(under.indexOf("if (m.winnerId)"), "tieWriteUnderLock no longer refuses a tie that has a result").toBeGreaterThan(-1);
+    expect(under.indexOf("if (m.winnerId)")).toBeLessThan(under.indexOf("writeBracketWinner("));
+    for (const name of ["recordTieUnderLock", "approveTieReportUnderLock"]) {
+      expect(body(name), `${name} no longer writes through tieWriteUnderLock`).toMatch(/\btieWriteUnderLock\(/);
+      expect(body(name), `${name} writes the row itself, past the one write`).not.toMatch(/\bwriteBracketWinner\(|bracketWinner\.(create|update)/);
+    }
   });
 
   it("every action that records or takes back a result asks the rule, or fills only an empty tie", () => {
     const callers: string[] = [];
     for (const file of readdirSync("src/app/actions").filter((f) => f.endsWith(".ts"))) {
       const src = readSource("src/app/actions", file);
-      callers.push(...functionsOf(src).filter((f) => CALLS_ONE.test(f.body) && !SINKS.includes(f.name)).map((f) => `${file}:${f.name}`));
+      callers.push(...functionsOf(src).filter((f) => (CALLS_ONE.test(f.body) || FILLS_EMPTY.test(f.body)) && !SINKS.includes(f.name)).map((f) => `${file}:${f.name}`));
       expect(doorsThatDoNotAsk(src), `${file}: these write a knockout result without asking resultHeldBecause`).toEqual([]);
     }
     // The doors as they are, so a new one is read here before it is trusted.
@@ -104,7 +124,7 @@ describe("a knockout result has one delete, and nothing changes one without aski
       }
       export async function fillsOnlyEmpty(key: string) {
         if (m.winnerId) return;
-        await recordBracketWinner("e", key, "w");
+        await writeBracketWinner(tx, { eventId: "e", key, winnerId: "w", result: "", players: "a|b" });
       }
     `).replace(/^[ \t]+/gm, ""); // declared at the margin, as a source file declares them
     expect(doorsThatDoNotAsk(bad)).toEqual(["sneaky", "sneakyInATransaction"]);

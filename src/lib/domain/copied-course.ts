@@ -4,7 +4,7 @@
  * and its home (`eventNext`) for what they ask.
  *
  * A copy is a new competition, set on the course as the club has it NOW (Committee Procedures 5A). So:
- *   - a card KEPT on the source ("Keep those results as they were", or the course removed) never travels: the copy points at the
+ *   - a card KEPT on the source ("Keep those results as they were", or a completed one's under Re-score) never travels: the copy points at the
  *     course it was kept from (`Event.fromCourseId`, by id, never by name) and holds no card of its own, so a correction made after
  *     the copy and before it is played reaches it too;
  *   - that course no longer in the club's courses: the copy has NO course and NO card, keeps the course's name as text only, and
