@@ -6,6 +6,7 @@ import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
 import { figureOr, readDecimal, readWhole } from "@/lib/domain/decimal-text";
 import { scoredCardPar, teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { teeNote } from "@/lib/domain/venue";
+import { REMOVE_TEES_NOTE } from "@/lib/domain/tees-held";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
@@ -339,10 +340,11 @@ export function TeeEditor({
                           course handicap on it is calculated from.
 
                           The note says what `deleteTee` ACTUALLY does: a set
-                          scores were played off is refused, and the foreign
-                          key empties the teeId of a player still to play off
-                          any other, who is then given the flight's, the
-                          ladies' or the round's. */}
+                          scores were played off is refused (`scoredOffTheSet`),
+                          and so is a set a tournament plays from or is set to
+                          play from (H13-12, `removalRefusalFor`), since every
+                          link to it would empty itself and the round move to
+                          the next set with nothing said. */}
                       <ConfirmButton
                         // Air between two 34px icons that otherwise butt
                         // together, the same 4-6px every other action cell
@@ -350,7 +352,7 @@ export function TeeEditor({
                         style={{ marginLeft: 4 }}
                         title="Remove these tees"
                         confirmLabel="Remove them"
-                        note="Tees that scores were played off are kept. Otherwise players on these are given other tees."
+                        note={REMOVE_TEES_NOTE}
                         disabled={pending}
                         onConfirm={() => remove(t.id)}
                       />

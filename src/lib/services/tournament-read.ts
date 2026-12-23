@@ -7,6 +7,7 @@ import { courseModeOf, courseOfSets } from "../domain/venue";
 import { isKnockoutRound, isPlayingRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { courseAnswer, type CourseAnswer } from "./course-resolution";
+import { keepsNoSet } from "./handicaps";
 import { hasAStroke } from "./round-cards";
 import { leagueOf, type LockDb } from "./tournament-facts";
 
@@ -20,6 +21,7 @@ const COURSE = { select: { id: true, name: true, pars: true, strokeIndex: true, 
 const TOURNAMENT = {
   id: true, name: true, organizationId: true, createdAt: true, status: true, shape: true, archivedAt: true, playKind: true, leaguePoints: true,
   attendanceMode: true, course: true, courseId: true, customPars: true, customStrokeIndex: true, courseMode: true, defaultTeeId: true,
+  defaultTeeKept: true,
   courseRef: COURSE,
   courses: { select: { courseId: true, course: COURSE } },
   stages: { orderBy: { position: "asc" }, select: { id: true, type: true, position: true, description: true, courseId: true, teeId: true, closedAt: true, format: true, scoringBasis: true, course: COURSE } },
@@ -90,6 +92,11 @@ export interface TournamentRead {
   open: boolean;
   said: CourseSaid;
   defaultTeeId: string | null;
+  /**
+   * The app kept the tournament's set after it was taken off, so with no `defaultTeeId` it keeps NO set (`keepsNoSet`). Always given
+   * by `tournamentsRead`.
+   */
+  defaultTeeKept: boolean;
   rounds: RoundRead[];
   cards: ReadonlyMap<string, StoredCard>;
   sets: readonly { id: string; courseId: string }[];
@@ -150,6 +157,7 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
       // The tournament's ROW, whole: `courseAnswer` is handed this, so a field it comes to read cannot be left behind here.
       said: { ...e, venues },
       defaultTeeId: e.defaultTeeId,
+      defaultTeeKept: e.defaultTeeKept,
       rounds,
       cards,
       sets,
@@ -193,7 +201,9 @@ export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" |
     at: courseAnswer({ match: null, round: named, event: said, venues: said.venues }).at,
     from: card?.id ?? null,
     figures: card ? `${card.pars}|${card.strokeIndex}` : "",
-    teesAt: round.courseId ?? said.courseId ?? courseOfSets(offered, [round.teeId, t.defaultTeeId]),
+    // A round naming no course in a tournament that keeps no set is played where nothing is rated, as `teesForRound` prices it: no
+    // course's sets, whatever set was chosen at another.
+    teesAt: round.courseId ?? said.courseId ?? (keepsNoSet(t) ? null : courseOfSets(offered, [round.teeId, t.defaultTeeId])),
   };
 }
 

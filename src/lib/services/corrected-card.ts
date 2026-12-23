@@ -252,7 +252,9 @@ export async function writeScoringCard(
                 if (how.how !== "copy" && how.how !== "typed") continue;
                 // Its tees first: once the link is cut, a round not yet played has no course to find them at.
                 if (t.said.courseId === courseId && !t.said.venues.includes(courseId)) await addVenue(tx, t.id, courseId, null);
-                await keepTheSetInUse(tx, t.id, courseId);
+                // With another course on the tournament, a course with no set keeps none (D19-29-FOR-21), so no round reads the other's.
+                const others = await tx.eventCourse.count({ where: { eventId: t.id, courseId: { not: courseId } } });
+                await keepTheSetInUse(tx, t.id, courseId, others > 0);
                 if (t.casual) {
                   await keepACasualRoundsCard(tx, t, old, how);
                   continue;

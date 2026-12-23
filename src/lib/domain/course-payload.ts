@@ -45,6 +45,8 @@ export interface CourseResult extends CardCorrected {
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
+  /** The tournament's tees chosen while a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, because it has started." */
+  said?: string;
 }
 
 export type PlayedCardChoice = "ask" | "keep-history" | "rescore";

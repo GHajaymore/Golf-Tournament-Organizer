@@ -119,7 +119,7 @@ import { acrossRounds, handicapMoves, roundChangeAllowed, roundStepOf, teesFroze
 import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { defaultTeeFor } from "@/lib/domain/venue";
-import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
+import { teeForPlay, teeViewsOf, roundCourseHandicaps, rosterTeeId, teesForRoster } from "@/lib/services/handicaps";
 import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
@@ -2553,6 +2553,88 @@ describe("one venue and no course named on the tournament, on every field size (
         }
       }
     });
+  }
+});
+
+/**
+ * A TOURNAMENT THAT KEEPS NO SET, on every field size, every tee policy and both orders of the other course's sets
+ * (D19-29-FOR-21; the Golf Product Lead, 23 Dec 2026, "Keeps no set"). Course A is the card the tournament is scored on,
+ * par 71, with NO tees; course B has its own card, par 72, and White 72.9 / 131 and Blue 74.9 / 137. The mark is
+ * `defaultTeeKept` with no `defaultTeeId`. Invariants, from the Rules of Handicapping 6.1 (a Course Handicap comes from the
+ * tees of the round played, and there are none at A):
+ *   - a round, or a match, that names no course is played at A: the Handicap Index as it is (20.6 is 21, never 29 or 26);
+ *   - a round at B with Blue as its own tees: Blue on B's par 72 (20.6 is 27.8752, 28);
+ *   - a round at B with no tees of its own: B's first set in its list, on B's par 72, never the index and never par 71.
+ * Worked in 1/1130ths, by another route: CH x 1130 = Index10 x Slope + (CR10 - Par x 10) x 113.
+ */
+describe("matrix: a tournament that keeps no set, on every field size (D19-29-FOR-21)", () => {
+  const RATED = { white: { courseRating: 72.9, slopeRating: 131 }, blue: { courseRating: 74.9, slopeRating: 137 } } as const;
+  type SetAtB = keyof typeof RATED;
+  const cardA = { pars: [4, 5, 3, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 4], strokeIndex: [7, 15, 3, 11, 1, 17, 5, 13, 9, 8, 16, 4, 12, 2, 18, 6, 14, 10] };
+  const courseB = {
+    id: "second", name: "zz second", pars: JSON.stringify(new Array(18).fill(4)), yards: "[]",
+    strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+  };
+  const onB = (index10: number, set: SetAtB) =>
+    (index10 * RATED[set].slopeRating + (Math.round(RATED[set].courseRating * 10) - 720) * 113) / 1130;
+  const orders: SetAtB[][] = [["white", "blue"], ["blue", "white"]];
+
+  it("the figures: A's card is par 71, B's 72; 20.6 is 21 at A and 27.8752 off Blue at B", () => {
+    expect(cardA.pars.reduce((a, b) => a + b, 0)).toBe(71);
+    expect((JSON.parse(courseB.pars) as number[]).reduce((a, b) => a + b, 0)).toBe(72);
+    // 20.6 x 137 / 113 = 24.97522124, + (74.9 - 72) = 27.87522124 (31499 / 1130): Rule 6.1 rounds only the final whole stroke.
+    expect(onB(206, "blue")).toBeCloseTo(27.8752212389, 9);
+    expect(onB(206, "white")).toBeCloseTo(24.78141593, 6);
+  });
+
+  for (const order of orders) {
+    const tees = teeViewsOf({
+      ...courseB,
+      tees: order.map((name, position) => ({ id: name, name, gender: "any", par: 72, position, pars: "[]", yards: "[]", strokeIndex: "[]", ...RATED[name] })),
+    });
+    for (const n of FIELD_SIZES) {
+      it(`B lists ${order.join(", ")} · ${n} in the field: the no-tees rounds play the index, B's rounds play B's sets on B's card`, () => {
+        const wrong: string[] = [];
+        const players = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, handicap: ((i * 37 + 206) % 400) / 10, teeId: null, gender: null }));
+        for (const policy of TEE_POLICY) {
+          const event = {
+            courseId: null, customPars: JSON.stringify(cardA.pars), customStrokeIndex: JSON.stringify(cardA.strokeIndex),
+            defaultTeeId: null, defaultTeeKept: true, teePolicy: policy,
+          };
+          const rounds: Array<{ label: string; stage: { courseId: string | null; teeId: string | null }; match?: { courseId: null; teeId: null }; want: (index10: number) => number }> = [
+            { label: "a round naming no course", stage: { courseId: null, teeId: null }, want: (i10) => i10 / 10 },
+            { label: "a match naming no course", stage: { courseId: null, teeId: null }, match: { courseId: null, teeId: null }, want: (i10) => i10 / 10 },
+            { label: "a round at B on its own Blue", stage: { courseId: "second", teeId: "blue" }, want: (i10) => onB(i10, "blue") },
+            { label: "a round at B with no tees of its own", stage: { courseId: "second", teeId: null }, want: (i10) => onB(i10, order[0]) },
+          ];
+          for (const r of rounds) {
+            const m = roundCourseHandicaps({ tees, players, field: players, flightTeeOf: new Map(), stage: r.stage, event, match: r.match });
+            for (const p of players) {
+              const want = r.want(Math.round(p.handicap * 10));
+              const got = m.exact(p.id);
+              if (got === undefined || Math.abs(got - want) > 1e-9) wrong.push(`${policy}, ${r.label}, ${p.id} ${p.handicap}: ${got}, by hand ${want}`);
+            }
+          }
+          /**
+           * THE ROSTER (flights, registration, flights made by handicap), with no round in hand, built as the event-wide map is
+           * (`tournament.ts`, `regroup.ts`): the Handicap Index as it is, never B's first set (20.6 was 26 there; "Keeps no set", 4).
+           */
+          const roster = courseHandicapMap(
+            players.map((p) => ({ ...p, flightTeeId: null })),
+            teeRatingsOf(teesForRoster(tees, event)),
+            rosterTeeId(tees, event),
+            18,
+            policy,
+            players.map((p) => ({ ...p, flightTeeId: null })),
+          );
+          for (const p of players) {
+            const got = roster.exact(p.id);
+            if (got === undefined || Math.abs(got - Math.round(p.handicap * 10) / 10) > 1e-9) wrong.push(`${policy}, the roster, ${p.id} ${p.handicap}: ${got}, by hand the index`);
+          }
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
   }
 });
 
@@ -8135,6 +8217,7 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
   const owed = (players: ReturnType<typeof fieldOf>, eventTeeId: string | null, teePolicy = "own", flightTee = new Map<string, string>(), basis = NET) =>
     teesOwedFact({
       teePolicy,
+      keepsNoSet: false,
       eventTeeId,
       eventCourseId: "c",
       typedCard: false,
@@ -8309,6 +8392,57 @@ describe("matrix: a league week is drawn again one meeting at a time", () => {
             // No two meetings of the week share a number, kept or drawn.
             const numbers = [...meetings.slice(0, played).map((_, i) => i + 1), ...plan.open.map((o) => o.round)];
             if (new Set(numbers).size !== meetings.length) wrong.push(`${why}: two meetings have one number`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+});
+
+/**
+ * Round E, the tees (H13-10, H13-13, 22 Dec 2026). Every order the club's card lists its sets in, every choice the committee
+ * makes (none, the men's set, either women's set), a man, a woman and somebody with no gender recorded, at two indexes. The
+ * invariants, from the Rules of Handicapping 6.1a and the committee's tees (Rule 6.2 says the committee sets them):
+ *   - nobody chose: a man, and anybody with no gender recorded, plays the men's White, whatever its place in the list (H13-13);
+ *     a woman plays the course's ladies' set, the lowest-rated women's set (Gold);
+ *   - a women's set chosen for the tournament: everybody plays it, the women too, never the other women's set (H13-10);
+ *   - the men's set chosen: the men play it, a woman plays the ladies' set.
+ * Worked in tenths, by another route: CH x 1130 = Index10 x Slope + (CR10 - Par x 10) x 113, rounded once, a half up.
+ */
+describe("matrix: the tees a field plays when nobody chose, or a women's set was chosen", () => {
+  const SETS = {
+    white: { courseRating: 70.1, slopeRating: 125, gender: "men" },
+    red: { courseRating: 75.6, slopeRating: 134, gender: "women" },
+    gold: { courseRating: 73.0, slopeRating: 128, gender: "women" },
+  } as const;
+  type SetName = keyof typeof SETS;
+  const byHand = (index10: number, set: SetName) =>
+    Math.floor((2 * (index10 * SETS[set].slopeRating + (Math.round(SETS[set].courseRating * 10) - 710) * 113) + 1130) / 2260);
+  const orders: SetName[][] = [
+    ["white", "red", "gold"], ["white", "gold", "red"], ["red", "white", "gold"],
+    ["red", "gold", "white"], ["gold", "white", "red"], ["gold", "red", "white"],
+  ];
+  for (const order of orders) {
+    it(`listed ${order.join(", ")}`, () => {
+      const wrong: string[] = [];
+      const tees = order.map((name, position) => ({ id: name, courseId: "c", name, par: 71, position, ...SETS[name] }));
+      const byId = new Map(tees.map((t) => [t.id, t]));
+      for (const chosen of [null, "white", "red", "gold"] as (SetName | null)[]) {
+        const dflt = chosen ?? defaultTeeFor("c", tees)?.id ?? null;
+        for (const index10 of [124, 206]) {
+          const field = [
+            { id: "man", handicap: index10 / 10, gender: "M", flightTeeId: null },
+            { id: "woman", handicap: index10 / 10, gender: "F", flightTeeId: null },
+            { id: "unknown", handicap: index10 / 10, gender: "", flightTeeId: null },
+          ];
+          const map = courseHandicapMap(field, byId, dflt, 18, "own", field, chosen);
+          const forWomen = chosen === "red" || chosen === "gold" ? chosen : "gold";
+          const want: Record<string, SetName> = { man: chosen ?? "white", woman: forWomen, unknown: chosen ?? "white" };
+          for (const p of field) {
+            const got = map.get(p.id);
+            const expected = byHand(index10, want[p.id]);
+            if (got !== expected) wrong.push(`${chosen ?? "none chosen"}, ${p.id} ${index10 / 10}: ${got}, by hand ${expected} off ${want[p.id]}`);
           }
         }
       }

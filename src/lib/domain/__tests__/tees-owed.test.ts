@@ -34,7 +34,7 @@ type Input = Parameters<typeof teesOwedFact>[0];
 const r1 = { id: "r1", label: "Round 1", format: "Stroke Play", scoringBasis: "net", netGame: false, courseId: null, teeId: null, settled: false };
 const r2 = { ...r1, id: "r2", label: "Round 2" };
 const owed = (over: Partial<Input> = {}) =>
-  teesOwedFact({ teePolicy: "own", eventTeeId: null, eventCourseId: "home", typedCard: false, open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
+  teesOwedFact({ teePolicy: "own", keepsNoSet: false, eventTeeId: null, eventCourseId: "home", typedCard: false, open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
 const onEvent = (...rounds: { id: string; label: string }[]) => ({ rounds: rounds.map(({ id, label }) => ({ id, label })), on: "event" });
 const onRound = (...rounds: { id: string; label: string }[]) => ({ rounds: rounds.map(({ id, label }) => ({ id, label })), on: "round" });
 
@@ -96,11 +96,23 @@ describe("who owes tees", () => {
     expect(owed({ sets: [WHITE, RED], teePolicy: "one", field: [man(), woman()] })).toBeNull();
   });
 
-  it("with the women's set first on the card the men's one set is NOT what they would be given, so it is asked", () => {
+  it("with the women's set first on the card the men's one set is still what they are given (H13-13), so nothing is asked", () => {
     const redFirst = [{ ...RED, position: 0 }, { ...WHITE, position: 1 }];
-    expect(onlySetAt("home", redFirst)).toBeNull();
-    expect(owed({ sets: redFirst })).toEqual(onEvent(r1));
+    expect(onlySetAt("home", redFirst)).toBe("white");
+    expect(owed({ sets: redFirst })).toBeNull();
     expect(owed({ sets: redFirst, eventTeeId: "white" })).toBeNull();
+  });
+
+  it("a card rated only for women, Red first: Red is what everybody is given, so nothing is asked; two rated for women are a choice", () => {
+    // White is on the card but unrated, so it prices nobody; the course still prices off its women's set, never the bare index.
+    const womenOnly = [{ ...RED, position: 0 }, { ...WHITE, position: 1, courseRating: 0, slopeRating: 0 }];
+    expect(onlySetAt("home", womenOnly)).toBe("red");
+    expect(owed({ sets: womenOnly })).toBeNull();
+    expect(owed({ sets: womenOnly, field: [man(), woman()] })).toBeNull();
+    // A second rated women's set is a choice nobody made: asked.
+    const rose = set("rose", "home", 2, { name: "Rose", gender: "women", courseRating: 68.9, slopeRating: 117 });
+    expect(onlySetAt("home", [...womenOnly, rose])).toBeNull();
+    expect(owed({ sets: [...womenOnly, rose] })).toEqual(onEvent(r1));
   });
 
   it("flight tees and a player's own resolve their players, where the event's policy lets them", () => {

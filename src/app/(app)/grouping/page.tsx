@@ -12,7 +12,7 @@ import { SetupFlowFooter } from "@/components/SetupFlowRail";
 import { setupRailFor, screenLocksFor } from "@/lib/services/tournament-status";
 import { FlightBoard } from "@/components/FlightBoard";
 import { FlightTeeSelect } from "@/components/FlightTeeSelect";
-import { unratedFlightWarning, teesForEvent, roundTeeId } from "@/lib/services/handicaps";
+import { unratedFlightWarning, teesForEvent, rosterTeeId } from "@/lib/services/handicaps";
 import type { FormationRule } from "@/lib/domain";
 import { Icon } from "@/components/Icon";
 import { flightLabel } from "@/lib/domain/flight-label";
@@ -71,7 +71,7 @@ export default async function GroupingPage() {
   // The sets a division may be put on, and what a flight claiming none
   // plays — resolved through the same reader the scoring uses.
   const eventTees = await teesForEvent(session.eventId);
-  const roundTee = roundTeeId(eventTees, state.event.defaultTeeId);
+  const roundTee = rosterTeeId(eventTees, state.event);
   // Wherever a flight's set is READ — the scorer's own answer, see
   // `flightTeeCounts`. This said "only by flight; under any other policy
   // nothing reads a flight's claim", which is wrong about two of them: where

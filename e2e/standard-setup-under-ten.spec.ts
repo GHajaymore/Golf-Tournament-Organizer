@@ -796,16 +796,20 @@ async function proveTheStandardSetUp(shell: Shell, page: Page, browser: Browser,
         if ((await ev.changePress(line).count()) > 0) out.push(`Event details still offers a change of the ${line}`);
       }
       if ((await ev.lockNotes().filter({ hasText: "fixed when you published" }).count()) !== 1) out.push("Event details does not say once why it is fixed");
-      if (scored && (await ev.row("tees").getAttribute("data-row-state")) !== "locked") out.push("Event details still offers the tees with a card in");
+      // N6f (the Golf Product Lead, 22 Dec): the tournament's tees are TAKEN with a card in, the started round keeping its own.
+      if (scored && (await ev.row("tees").getAttribute("data-row-state")) === "locked") out.push("Event details shuts the tournament's tees with a card in, though the started round keeps its own (N6f)");
 
-      // the tees (D6): with a card in, Played from and who may play other tees are shut, the reason under them.
+      // the tees (D6): with a card in, who may play other tees is shut, the reason under it; Played from stays open (N6f).
       if (scored) {
         await page.goto(`/event?bust=${Date.now()}`);
         const tees = page.locator("#default-tee");
         await expect(tees, "Tournament details draws no Played from").toHaveCount(1, { timeout: 30_000 });
-        if (await tees.isEnabled()) out.push("the tees are still offered with a card in");
+        if (!(await tees.isEnabled())) out.push("Played from is shut with a card in, though the started round keeps its tees (N6f)");
+        const policy = page.getByRole("group", { name: "Who may play other tees" }).getByRole("radio");
+        if ((await policy.count()) !== 3) out.push(`who may play other tees draws ${await policy.count()} choices, not three`);
+        for (let i = 0; i < (await policy.count()); i++) if (await policy.nth(i).isEnabled()) out.push(`who may play other tees: choice ${i + 1} is offered with a card in`);
         const door = page.getByTestId("default-tee-door");
-        if (!(await door.isVisible().catch(() => false)) || !(await door.innerText()).trim()) out.push("the shut tees do not say why, under them");
+        if (!(await door.isVisible().catch(() => false)) || !(await door.innerText()).trim()) out.push("the shut tee policy does not say why, under it");
       }
 
       // rounds: one medal has nothing the publishing lock holds (no cut, no draw), so nothing is Fixed and nothing says it is. What
