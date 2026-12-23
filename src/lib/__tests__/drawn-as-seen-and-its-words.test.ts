@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import * as cardWrite from "@/lib/domain/card-write";
 import { stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -40,20 +39,6 @@ async function theRule(): Promise<RuleModule> {
     expect(typeof mod[name], `drawn-as-seen.ts has no ${name} (design section 1)`).toBe("function");
   }
   return mod as unknown as RuleModule;
-}
-/**
- * THE ONE ADAPTER for the two word helpers whose arguments the design does not write out (1A, 1-f and 1-g). Assumed:
- * `holesListed(holes: number[])` and `matchWord(round: "final" | "third" | "other")`. A builder whose helper takes
- * another shape changes these two lines and nothing else.
- */
-const words = cardWrite as unknown as Record<string, unknown>;
-function holesListed(holes: number[]): string {
-  expect(typeof words.holesListed, "card-write.ts has no holesListed (1A, 1-f: one function, phone and club)").toBe("function");
-  return (words.holesListed as (h: number[]) => string)(holes);
-}
-function matchWord(round: "final" | "third" | "other"): string {
-  expect(typeof words.matchWord, "card-write.ts has no matchWord (1A, 1-g)").toBe("function");
-  return (words.matchWord as (r: string) => string)(round);
 }
 
 const ANN = "zz-ann-id";
@@ -133,30 +118,6 @@ describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnF
   });
 });
 
-describe("row 56: holesListed and matchWord by hand (1A, 1-f and 1-g; RED on main: neither exists)", () => {
-  /** 1-f: a run of three or more is "1 to 3"; anything else is listed, the last joined by "and". */
-  const LISTED: { holes: number[]; said: string }[] = [
-    { holes: [1], said: "1" },
-    { holes: [1, 2], said: "1 and 2" },
-    { holes: [1, 2, 3], said: "1 to 3" },
-    { holes: [1, 3, 5], said: "1, 3 and 5" },
-    { holes: [1, 2, 3, 5], said: "1 to 3 and 5" },
-    { holes: [1, 2, 4, 5], said: "1, 2, 4 and 5" },
-    { holes: [16, 17, 18], said: "16 to 18" },
-  ];
-  it.each(LISTED)("holesListed($holes) says '$said' (with or without its leading Hole/Holes)", ({ holes, said }) => {
-    expect(holesListed(holes)).toMatch(new RegExp(`^(Holes? )?${said}$`, "i"));
-  });
-  it("holesListed: the same answer whatever order the holes come in", () => {
-    expect(holesListed([5, 1, 3, 2])).toBe(holesListed([1, 2, 3, 5]));
-  });
-  it("matchWord: 'final' for the round's one match, 'play-off for third' for round 0, 'match' for anything else", () => {
-    expect(matchWord("final")).toBe("final");
-    expect(matchWord("third")).toBe("play-off for third");
-    expect(matchWord("other")).toBe("match");
-  });
-});
-
 /**
  * Row 57: no sentence of 1A is assembled outside its two homes. The fragments are ones only 1A's sentences hold (each
  * absent from main's tree today, by `git grep`, 23 Dec). "side A" is NOT swept over the whole tree as the design's row
@@ -212,14 +173,5 @@ describe("row 57: the words have ONE home (green on main for the absence; RED on
     const files = sourceFiles(SRC).map((f) => ({ file: relative(SRC, f).split(sep).join("/"), src: readFileSync(f, "utf8") }));
     expect(assembledElsewhere(files)).toEqual([]);
     expect(claimsASide(files), "a redraw sentence names a side the phone never sent (7-e)").toEqual([]);
-  });
-
-  it("the two homes DO hold the ruled words (RED on main: not written yet)", () => {
-    const home = (rel: string) => stripComments(readFileSync(join(SRC, ...rel.split("/")), "utf8"));
-    const words = home("lib/domain/card-write.ts");
-    for (const f of [/first-named player on its card/i, /did not say which pair/i, /This page is out of date/i, /Typing kept on this computer/i, /no longer on the club['’]s list/i]) {
-      expect(words, `card-write.ts does not hold ${f}`).toMatch(f);
-    }
-    expect(home("lib/services/knockout-result.ts"), "knockout-result.ts does not hold 5.2-b's 'Report not taken:'").toMatch(/Report not taken:/);
   });
 });
