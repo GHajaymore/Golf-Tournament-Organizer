@@ -1,0 +1,29 @@
+[
+  {
+    "what": "n14 PR1-5: Approve on a report whose tie has changed since is not set aside (5.2-c, Q4). Rewritten 23 Dec to compile: the stale test itself is made false for any real key (a tie that is gone, !m, is left alone so `m` stays narrowed); the report then goes on to the write, which refuses it with nothing set aside and no line.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const stale = !m || (pair ? !tieHolds(m, pair) : m.a.playerId !== report.winnerId && m.b.playerId !== report.winnerId);",
+    "to": "  const stale = !m || ((pair ? !tieHolds(m, pair) : m.a.playerId !== report.winnerId && m.b.playerId !== report.winnerId) && input.key === \"\");",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-8: a report does not write the draw down, so a correction moves the tie under it (row 24, 5.3)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await writeTheDrawDown(tx, input.eventId, state, \"report\");",
+    "to": "        if (input.key === \"\") await writeTheDrawDown(tx, input.eventId, state, \"report\");",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-10: Undo of the last result re-opens the draw while a report waits on another tie (26/53)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!playedAtAll(await knockoutHasBeenPlayed(db, eventId))) {",
+    "to": "  if ((await knockoutHasBeenPlayed(db, eventId)).results === 0) {",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  }
+]
