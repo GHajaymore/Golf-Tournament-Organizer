@@ -34,6 +34,26 @@ function inlineScrollRefs(src: string): string[] {
     .map((line) => line.trim());
 }
 
+/**
+ * Refusals drawn by hand and left where they fall: an element given to `role="alert"`, to `.form-error` or to `{error && …}` that does
+ * not carry `ref={bringIntoView}`. `<RefusalLine>` (src/components/RefusalLine.tsx) is never one: it is announced and brought into view.
+ */
+function refusalsLeftWhereTheyFall(src: string): string[] {
+  const left: string[] = [];
+  for (const m of src.matchAll(/(\{\s*error\s*&&[\s(]*)?<(?:p|div|span)\b/g)) {
+    // The end of the opening tag: the first ">" outside any {…}, so an arrow function inside an attribute does not end it.
+    let end = m.index + m[0].length;
+    for (let depth = 0; end < src.length && !(src[end] === ">" && depth === 0); end += 1) {
+      if (src[end] === "{") depth += 1;
+      if (src[end] === "}") depth -= 1;
+    }
+    const tag = src.slice(m.index, end + 1).replace(/\s+/g, " ");
+    const refusal = Boolean(m[1]) || /role="alert"|\bform-error\b/.test(tag);
+    if (refusal && !tag.includes("ref={bringIntoView}")) left.push(tag);
+  }
+  return left;
+}
+
 describe("a refusal is brought into view by the one stable function", () => {
   const all = files(ROOT);
 
@@ -80,6 +100,37 @@ describe("a refusal is brought into view by the one stable function", () => {
           .map((l) => `${f}: ${l.trim()}`),
       );
     expect(bad, bad.join("\n")).toEqual([]);
+  });
+
+  it("the screens that answered off the screen draw every refusal with RefusalLine (19 Dec 2026)", () => {
+    for (const f of ["launch/LaunchConfirm", "SeriesClient", "RosterClient", "OrganizationAccess"]) {
+      const src = readSource(`src/components/${f}.tsx`);
+      expect(src, `${f} draws no RefusalLine`).toContain("<RefusalLine");
+      expect(refusalsLeftWhereTheyFall(src), `${f}: use <RefusalLine>, beside what was pressed`).toEqual([]);
+    }
+  });
+
+  it("no more refusals are left where they fall than there were on 19 Dec 2026", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    // A ceiling that only comes down. Over it? Draw the new one with <RefusalLine>, beside the button it answers for; do not raise this.
+    const left = all.flatMap((f) => refusalsLeftWhereTheyFall(readSource(f)).map((tag) => `${f}: ${tag}`));
+    expect(left.length, left.join("\n")).toBeLessThanOrEqual(156);
+    // The sweep reads the tree: at nought it would be finding nothing.
+    expect(left.length).toBeGreaterThan(0);
+  });
+
+  it("on a phone a refusal brought into view stops below the bar that stays put at the top (19 Dec 2026)", () => {
+    const css = readSource("src/app/globals.css");
+    const at = css.indexOf('html:has(.m-topbar) [role="alert"] {');
+    expect(at, "nothing keeps a refusal clear of the phone's top bar").toBeGreaterThan(-1);
+    expect(css.slice(at, css.indexOf("}", at))).toMatch(/scroll-margin-top: max\(0px, calc\(78px \+ env\(safe-area-inset-top, 0px\) - var\(--console-sticky-top, 0px\)\)\);/);
+  });
+
+  it("control: a refusal drawn by hand is found, and one brought into view is not", () => {
+    expect(refusalsLeftWhereTheyFall('{error && <p className="form-error">{error}</p>}')).toHaveLength(1);
+    expect(refusalsLeftWhereTheyFall("{error && (\n  <p style={{ margin: 0 }}>{error}</p>\n)}")).toHaveLength(1);
+    expect(refusalsLeftWhereTheyFall('<p onClick={() => go()} role="alert">{words}</p>')).toHaveLength(1);
+    expect(refusalsLeftWhereTheyFall('<p role="alert" ref={bringIntoView}>{words}</p>')).toHaveLength(0);
+    expect(refusalsLeftWhereTheyFall("<RefusalLine words={words} />")).toHaveLength(0);
   });
 
   it("control: the line that shipped is caught, and the stable ref is not", () => {
