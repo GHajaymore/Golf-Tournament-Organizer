@@ -1,0 +1,21 @@
+[
+ {
+  "what": "KW1 on its new row: a disqualified player's card is no longer dropped. Red: 'a disqualified player's birdie took the pot' (Cat +3000 where it is 0) and '... shared the pot' (Cat and Ann +1000 each where Ann is +3000 and Cat -1000). The CONTROL row stays green.",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "if (dq.length === 0) return out;",
+  "to": "if (dq.length >= 0) return out;",
+  "audit": [
+   "src/lib/__tests__/a-disqualified-birdie-wins-no-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "NB2 SPEC 1, in the browser: Replace <player> loses btn-name",
+  "file": "src/components/ReplacePlayer.tsx",
+  "from": "btn btn-name",
+  "to": "btn",
+  "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Replace …\" runs past the edge.",
+  "spec": "e2e/tee-sheet-replace.spec.ts",
+  "project": "small-phone",
+  "grep": "the button that replaces a player with a long name stays on a screen 320 wide"
+ }
+]
