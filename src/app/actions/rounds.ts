@@ -18,7 +18,8 @@ import { cupFormatOn, logLineupCleared, roundHolesOn } from "@/lib/services/cup-
 import { allowanceOfEvent, longEventRefusal } from "@/lib/services/event-limit";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
-import { roundJudgeFor } from "@/lib/services/round-change";
+import { roundJudgeFor, roundRefusal } from "@/lib/services/round-change";
+import { onlyItsTeesOrNine, recordMovedRound, roundMayMove, type RoundMayMove } from "@/lib/services/round-course-saved";
 import { SIDE_WRITE_TRANSACTION } from "@/lib/services/round-handicap";
 import { notifyRoundsMoved } from "@/lib/services/round-moved-notify";
 import { venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
@@ -62,9 +63,10 @@ function read(sent: unknown): RoundChangeSent | null {
   return { ...out, course: { ...(courseId === undefined ? {} : { courseId }), ...(nine === undefined ? {} : { nine }), ...(teeId === undefined ? {} : { teeId }) } };
 }
 
-/** Thrown inside the one transaction when a part is refused, so that every part already written goes back with it. */
+/** Thrown inside the one transaction when a part is refused, so that every part already written goes back with it. "ask-again": the
+ * round was closed, or the tournament completed, while it was being pressed, and the rounds rule has the words for it. */
 class NotSaved extends Error {
-  constructor(readonly answer: SaveRoundAnswer) {
+  constructor(readonly answer: SaveRoundAnswer | "ask-again") {
     super("The round was not saved.");
   }
 }
@@ -74,8 +76,8 @@ class NotSaved extends Error {
  *
  * It holds no rule of its own. Each part is asked of the rule its own control asks (the rounds rule, the plan's window, the club's
  * library) before the transaction opens; the round's results, a cup's lineup, its Skins games and the plan's limit are asked under the
- * event's lock, where a score tapped meanwhile is seen; and every part is written in that one transaction by the writer its own control
- * uses. A part refused there, or a write that fails, puts back all of them. A cup session whose lineup the new format would clear comes
+ * event's lock, where a score tapped meanwhile is seen, and so is everything that stops its course being moved (`roundMayMove`); and
+ * every part is written in that one transaction by the writer its own control uses. A part refused there, or a write that fails, puts back all of them. A cup session whose lineup the new format would clear comes
  * back as a question, with nothing written: `agreed` is the number of matches the yes was for.
  */
 export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?: number): Promise<SaveRoundAnswer> {
@@ -128,7 +130,10 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
 
   // ---- one transaction: every part, or none
   const flightsBefore = await flightDefaultFor(eventId);
-  const actor = (await getSession())?.name || "system";
+  const session = await getSession();
+  const actor = session?.name || "system";
+  const pressed = { assistant: session?.role === "assistant", otherChanges: format !== null || holes !== null || day !== null, only: venue && onlyItsTeesOrNine(venue) };
+  const going = venue?.to.courseId ? await prisma.course.findFirst({ where: { id: venue.to.courseId, organizationId: stage.event.organizationId }, select: { id: true, name: true } }) : null;
   const allowance = day === null ? null : await allowanceOfEvent(eventId);
   const nineChosen = venue?.nineChosen ? venue.to.nine : null;
   let cleared = 0;
@@ -144,6 +149,13 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
             // A weekly sign-up whose rounds are brought inside one week is no longer a long event (`setStagePlayedOn` asks it too).
             const over = await longEventRefusal(tx, allowance, eventId, { rounds: (now) => now.map((r) => (r.id === stageId ? { ...r, playedOn: day } : r)) });
             if (over) throw new NotSaved({ ok: false, error: over });
+          }
+          // Before any part is written: a new format would change what a score on the round is.
+          let from: RoundMayMove["from"] = null;
+          if (venue !== null) {
+            const may = await roundMayMove(tx, eventId, stageId, going, pressed);
+            if (may === "ask-again" || !may.ok) throw new NotSaved(may);
+            from = may.from;
           }
           if (format !== null) {
             const data = roundAsFormat(stage, format);
@@ -165,6 +177,7 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
           if (venue !== null) {
             const off = await writeRoundVenue(tx, eventId, stageId, venue);
             if (off) throw new NotSaved(off);
+            await recordMovedRound(tx, eventId, stageId, from, actor);
           }
           if (day !== null) await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { playedOn: day } });
           return null;
@@ -172,8 +185,9 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
       EVENT_BUSY_REFUSAL,
     );
   } catch (e) {
-    if (e instanceof NotSaved) return e.answer;
-    throw e;
+    if (!(e instanceof NotSaved)) throw e;
+    if (e.answer !== "ask-again") return e.answer;
+    return { ok: false, error: (await roundRefusal(eventId, stageId, { kind: "round-tees" })) ?? EVENT_BUSY_REFUSAL };
   }
   if (busy) return busy;
 

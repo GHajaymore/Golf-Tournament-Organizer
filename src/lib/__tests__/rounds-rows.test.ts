@@ -125,10 +125,10 @@ describe("what a round is", () => {
     const rounds = [{ ...two.rounds[0], id: "r1", scheduled: true }, { ...two.rounds[0], id: "r2", label: "Round 2", scheduled: false }];
     const st = tournamentStatus({ ...two, rounds });
     expect(st.rounds[1].needs.find((n) => n.key === "date")?.holds, "CONTROL: the machine needs the day and does not hold publishing").toBe(false);
-    expect(rounds.map((r) => roundOwesDay(st, { id: r.id, type: "Stroke Play" }))).toEqual([false, true]);
+    expect(rounds.map((r) => roundOwesDay(st, { id: r.id, type: "Stroke Play Round" }))).toEqual([false, true]);
     expect(roundOwesDay(st, { id: "r2", type: "Bracket Stage" })).toBe(false);
     const lone = tournamentStatus({ ...two, rounds: [{ ...two.rounds[0], id: "r1", scheduled: false }] });
-    expect(roundOwesDay(lone, { id: "r1", type: "Stroke Play" })).toBe(false);
+    expect(roundOwesDay(lone, { id: "r1", type: "Stroke Play Round" })).toBe(false);
   });
 
   it("a league asks only its next unplayed week for a day, and a played week nothing", () => {

@@ -566,16 +566,59 @@ export function drawStillHolds(
  *   drawn      made again, from the field as it stands
  *   level      two are level for the last place, so nobody is drawn until that is settled
  *   held       who qualified has changed, and a tie has a result
+ *   reported   who qualified has changed, and a tie has a result REPORTED and waiting (Golf Product Lead, Q3, 22 Dec
+ *              2026): the players saying they played it is played, so the draw is kept for it as for a result
  */
-export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held";
+export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held" | "reported";
 
-/** The line the organizer reads on closing the round again, or "" where nothing is new. */
-export function drawAskedWords(asked: DrawAsked, gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>): string {
+/** A tie as a sentence names it: "Ann v Dee". */
+export type TieNamed = { a: string; b: string };
+
+/**
+ * The ties a sentence names (5.3-a, 23 Dec 2026): up to three, the last joined by "and"; more than three, the first
+ * three and "and 2 more ties".
+ */
+export function tiesNamed(ties: readonly TieNamed[]): string {
+  const named = ties.slice(0, 3).map((t) => `${t.a} v ${t.b}`);
+  const more = ties.length - named.length;
+  if (more > 0) return `${named.join(", ")} and ${more} more ${more === 1 ? "tie" : "ties"}`;
+  return named.length <= 1 ? (named[0] ?? "") : `${named.slice(0, -1).join(", ")} and ${named[named.length - 1]}`;
+}
+
+/**
+ * The line the organizer reads on closing the round again, or "" where nothing is new. `reported` is every tie with a
+ * report waiting, named (asked only for "reported"; an empty list elsewhere).
+ */
+export function drawAskedWords(
+  asked: DrawAsked,
+  gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>,
+  reported: readonly TieNamed[],
+): string {
   if (asked === "drawn") return "The draw has changed. Look at the Bracket and tell the players.";
   if (asked === "level") return "Two players are level for the last qualifying place, so the draw waits until that is settled.";
   const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
   if (asked === "held") return ["Who qualified has changed, but the draw is kept because a tie has a result.", ...each].join(" ");
+  if (asked === "reported") {
+    const one = reported.length <= 1;
+    const kept = `The draw was kept: ${one ? "a result has" : "results have"} been reported for ${tiesNamed(reported)}. Approve or set aside the ${one ? "report" : "reports"} first if the draw should change.`;
+    return [kept, ...each].join(" ");
+  }
   return asked === "stands" && each.length > 0 ? ["The draw stands.", ...each].join(" ") : "";
+}
+
+/**
+ * A DELIBERATE CHANGE STOPPED BY A WAITING REPORT (5.3-b, Golf Product Lead, 23 Dec 2026): the draw's arrangement, or
+ * the flights, would move a tie a player has reported. Nothing is changed; the report is answered first.
+ */
+export function reportsHoldWords(reported: readonly TieNamed[], what: "draw" | "flights"): string {
+  const one = reported.length <= 1;
+  return `${one ? "A result has" : "Results have"} been reported for ${tiesNamed(reported)}, so the ${what === "draw" ? "draw was" : "flights were"} not changed. Approve or set aside the ${one ? "report" : "reports"} first.`;
+}
+
+/** What Set aside says it did to the draw (5.2-d): made again, or it stands; the rest as the close says it. */
+export function setAsideWords(asked: DrawAsked, reported: readonly TieNamed[]): string {
+  const said = asked === "drawn" || asked === "held" || asked === "reported" || asked === "level" ? drawAskedWords(asked, [], reported) : "The draw stands.";
+  return `Report set aside. ${said}`;
 }
 
 /** How many players a draw holds: the people in its first round, a bye being nobody. */

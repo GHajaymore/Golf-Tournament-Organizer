@@ -437,6 +437,21 @@ export function teeIdFor(
 }
 
 /**
+ * DOES THIS PLAYER'S FLIGHT DECIDE HIS TEES in a round? Asked of `teeIdFor` with the flight's set and without it: not where his own
+ * set counts, though it be the same one, nor where the flight's is at another course or the policy leaves flights out.
+ */
+export function flightDecidesTheTee(
+  policy: string,
+  playerTeeId: string | null,
+  flightTeeId: string | null,
+  onThisCourse: (teeId: string) => boolean,
+): boolean {
+  if (!flightTeeId) return false;
+  const given = (flight: string | null) => teeIdFor(policy, playerTeeId, flight, null, onThisCourse, null);
+  return given(flightTeeId) === flightTeeId && given(null) !== flightTeeId;
+}
+
+/**
  * Whether a recorded gender is a woman's. The roster takes what a club's file
  * says — "F", "female", "Ladies" — so this reads the spellings a file has.
  * Anything else, a blank included, is not known to be: nobody is moved to
@@ -472,15 +487,22 @@ export function isRatedSet(t: { courseRating: number; slopeRating: number }): bo
  * there is, so it won over every rated set and a woman was priced off no rating at all: index 18.0 at 95% played off
  * 17 where Red, 70.4 / 119 on a par 72, gives 16. Where NO women's set is rated she stays on that set, and the
  * publish warning names it: she is never moved to the men's rating.
+ *
+ * A WOMEN'S SET SOMEBODY CHOSE IS THE LADIES' SET (H13-10, RD-40, 22 Dec 2026). `chosenTeeId` is the set the committee
+ * named for the match, the round or the tournament (`chosenTeeFor`), never the fallback. Where it is on this course and
+ * rated for women, a woman plays it: the committee put the women on the women's White 75.6 / 134, and this rung moved
+ * her to the lower-rated Red, 12.4 off 13 where the chosen set gives 19. Left out, or a men's set, the rule above stands.
  */
 export function ladiesTeeOn(
   tees: Iterable<readonly [string, { courseId?: string; gender?: string | null; courseRating: number; slopeRating: number }]>,
   courseId: string | null | undefined,
+  chosenTeeId?: string | null,
 ): string | null {
   if (!courseId) return null;
   let best: { id: string; rating: number; rated: boolean } | null = null;
   for (const [id, t] of tees) {
     if (t.courseId !== courseId || !teeIsForWomen(t.gender)) continue;
+    if (chosenTeeId && id === chosenTeeId) return id;
     const rated = isRatedSet(t);
     if (!best || (rated === best.rated ? t.courseRating <= best.rating : rated)) best = { id, rating: t.courseRating, rated };
   }
@@ -558,6 +580,19 @@ export class CourseHandicaps extends Map<string, number> {
     return this.cardPars.get(playerId) ?? null;
   }
 
+  private readonly sets = new Map<string, string>();
+
+  /** The set of tees this player's Course Handicap was worked from. */
+  setTee(playerId: string, teeId: string): this {
+    this.sets.set(playerId, teeId);
+    return this;
+  }
+
+  /** `setTee`'s answer, or null for a player priced off no tees. */
+  tee(playerId: string): string | null {
+    return this.sets.get(playerId) ?? null;
+  }
+
   /** The par of the tees this player's handicap was worked out from. */
   setPar(playerId: string, par: number): this {
     if (Number.isFinite(par) && par > 0) {
@@ -623,6 +658,12 @@ export function courseHandicapMap(
    * to be the field, which is right for a caller that passed all of it.
    */
   field: readonly IndexHolder[] = players,
+  /**
+   * The set somebody CHOSE for this round (`chosenTeeFor`), where `defaultTeeId` came from a choice and not the course's
+   * fallback: a women's set chosen is the ladies' set (`ladiesTeeOn`, H13-10). Every reader of a round hands it; a map
+   * built for a roster with no round in hand may leave it out.
+   */
+  chosenTeeId: string | null = null,
 ): CourseHandicaps {
   /**
    * The course this round is played at, taken from the round's OWN set.
@@ -648,7 +689,7 @@ export function courseHandicapMap(
     return row.courseId === playingAt;
   };
   // The ladies' set at the course being played, once for the field.
-  const ladies = ladiesTeeOn(teesById, playingAt);
+  const ladies = ladiesTeeOn(teesById, playingAt, chosenTeeId);
   const teeOf = (p: IndexHolder) =>
     teeIdFor(teePolicy, p.teeId, p.flightTeeId, defaultTeeId, onThisCourse, ladiesTeeFor(p.gender, ladies));
   const out = new CourseHandicaps();
@@ -661,7 +702,7 @@ export function courseHandicapMap(
     const tee = raw && holes === 9 ? nineHoleTee(raw) : raw;
     out.setExact(p.id, courseHandicapExact(index, tee));
     // The card's par as given, before a nine halves it: what the freeze records (`RoundHandicap.frozenPar`).
-    if (raw) out.setCardPar(p.id, raw.par);
+    if (raw) out.setCardPar(p.id, raw.par).setTee(p.id, teeOf(p));
     /**
      * The tees' par, for Rule 6.2b — for an EIGHTEEN only. A tee stores the par
      * of its eighteen and not of each nine: half of 72 is 36 whether the nines

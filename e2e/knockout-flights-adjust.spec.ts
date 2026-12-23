@@ -181,7 +181,9 @@ test("a reseed after a result is recorded is refused beside the press, and the o
   await top.locator("summary").click();
 
   // From the bracket in another tab meanwhile: Briar beats Cedar in the Championship flight's semi-final.
-  await prisma.bracketWinner.create({ data: { eventId: ids.event, key: "winners-0-1", winnerId: ids.players.Briar, result: "2&1" } });
+  // Naming its tie, as every result is written (A074): `divided` took an earlier division down, so this tournament's
+  // draw has changed and the database refuses a result that names none (TQ014).
+  await prisma.bracketWinner.create({ data: { eventId: ids.event, key: "winners-0-1", winnerId: ids.players.Briar, result: "2&1", players: `${ids.players.Briar}|${ids.players.Cedar}` } });
 
   await top.getByRole("button", { name: "Seed Cedar Marsh higher" }).click();
   const refused = page.getByText("Locked because this knockout has results. Clear the results on the Bracket to change the flights.");

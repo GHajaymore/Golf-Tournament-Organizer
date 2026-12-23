@@ -34,6 +34,7 @@ const fake = vi.hoisted(() => {
   const prisma: object = new Proxy({}, { get: (_t, name: string) => (name === "$transaction" ? async (f: (db: object) => unknown) => f(prisma) : name === "then" ? undefined : model(name)) });
   return { state, prisma };
 });
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => ({ eventId: "e", email: "zz-desk@example.invalid", name: "Desk", role: "admin", viewRole: "admin", userId: "", accountId: "" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));

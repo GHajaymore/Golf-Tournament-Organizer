@@ -43,7 +43,7 @@ beforeAll(async () => {
       shareToken: `${MARK}-s-${process.pid}`, registrationToken: `${MARK}-r-${process.pid}`,
     },
   })).id;
-  const stage = await prisma.stage.create({ data: { eventId, position: 0, type: "Match Play", format: "Singles Match Play", holes: 18, scoringBasis: "net" } });
+  const stage = await prisma.stage.create({ data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "net" } });
   const player = (n: string, seed: number) =>
     prisma.player.create({ data: { eventId, name: `${MARK} ${n}`, email: `${MARK}-${n}-${process.pid}@example.invalid`, handicap: 12.4, seed, status: "confirmed" } });
   const [a, b] = [await player("ann", 1), await player("bea", 2)];

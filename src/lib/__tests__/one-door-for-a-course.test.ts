@@ -37,7 +37,8 @@ const BODIES = new Map(FILES.map((f) => [f, readSource(f)]));
 
 // `includes`, not a regex: a sweep built from string search cannot be silently
 // disarmed by a shell eating a backslash, which CLAUDE.md has three examples of.
-const CREATE = "prisma.course.create";
+// With its dot and without the client, so a create on a transaction (`tx.course.create`) is found as well.
+const CREATE = ".course.create(";
 
 describe("one door into the course library", () => {
   it("has files to search and finds the door itself", () => {

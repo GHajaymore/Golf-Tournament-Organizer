@@ -3,6 +3,7 @@ import { readdirSync } from "node:fs";
 import { readSource } from "./source";
 import {
   courseHandicapMap,
+  flightDecidesTheTee,
   isWoman,
   ladiesTeeFor,
   ladiesTeeOn,
@@ -107,6 +108,14 @@ describe("which set a player is on", () => {
     expect(teeIdFor("own", null, null, "home-white", atHome, "away-red")).toBe("home-white");
     expect(teeIdFor("own", null, "away-yellow", "home-white", atHome, "home-red")).toBe("home-red");
     expect(teeIdFor("own", "away-blue", "away-yellow", "home-white", atHome, "away-red")).toBe("home-white");
+  });
+
+  it("says whose flight decides: where it is the answer in the table, at this course, and not where his own set is the same one", () => {
+    for (const c of CASES) expect(flightDecidesTheTee(c.policy, c.player, c.flight, here), `${c.policy}: ${c.why}`).toBe(c.plays === "flight");
+    expect(flightDecidesTheTee("own", "flight", "flight", here), "his own, though it is his flight's too").toBe(false);
+    const atHome = (id: string) => id.startsWith("home");
+    expect(flightDecidesTheTee("own", "away-blue", "home-red", atHome), "his own is at another course").toBe(true);
+    expect(flightDecidesTheTee("own", null, "away-red", atHome), "his flight's is").toBe(false);
   });
 
   it("the two screens that offer a level offer it exactly where it counts", () => {
@@ -353,6 +362,8 @@ describe("the doors", () => {
       "src/lib/domain/launch-check.ts",
       "src/lib/services/handicap-record.ts",
       "src/lib/services/handicaps.ts",
+      // H13-12: a set may not be removed while anybody in a tournament's field is priced off it, worked as the board works it.
+      "src/lib/services/tees-in-use.ts",
     ]);
     // B152-a: `placementChangesTee` asks the resolver twice (with the flight's set, without) and is HANDED the ladies' rung as a
     // REQUIRED argument by its one caller (`cardOnOtherTees`, which computes it with `ladiesTeeFor`): the guarantee is the same.

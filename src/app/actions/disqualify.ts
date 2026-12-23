@@ -74,7 +74,7 @@ export async function disqualifyPlayer(
     PLAYER_DISQUALIFIED,
     async (tx) => {
       // A published draw is written down first, as for a withdrawal: his tie is a walkover, and no other tie moves.
-      await keepPublishedDraw(eventId, { db: tx });
+      await keepPublishedDraw(tx, eventId);
       // Asked again under the lock: withdrawn, or disqualified, by somebody else while this waited.
       const out = await tx.player.updateMany({ where: { id: player.id, eventId, status: "confirmed" }, data: { status: "disqualified" } });
       if (out.count === 0) return { ok: false, error: `${player.name} isn't in the field.` };

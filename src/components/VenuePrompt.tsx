@@ -101,6 +101,7 @@ export function VenuePrompt({
   library,
   aName,
   bName,
+  scored = false,
 }: {
   matchId: string;
   /** 9 or 18 — decides whether which-nine has to be asked. */
@@ -108,6 +109,8 @@ export function VenuePrompt({
   library: VenueCourse[];
   aName: string;
   bName: string;
+  /** The match already has a result: the course is only written down, so its tees are not asked (`nameWhereAResultWasPlayed`). */
+  scored?: boolean;
 }) {
   // A society is not a club, and this screen is the one a society lives on:
   // a different course every month. See OrgProfileProvider.
@@ -253,7 +256,7 @@ export function VenuePrompt({
      * stale value from a course the reader has since changed away from travel
      * with the answer.
      */
-    const typedTee = !teeId && (teeName.trim() || cr || slope);
+    const typedTee = !scored && !teeId && (teeName.trim() || cr || slope);
     // A TYPO IN A RATING IS SAID, NOT READ. `parseFloat("7l.3")` is 7 and
     // `parseInt("13O")` is 13: each was sent on as the figure, and the rule that
     // refused it then described a number nobody had typed.
@@ -295,7 +298,7 @@ export function VenuePrompt({
           pars: nums(pars),
           yards: nums(yards),
           strokeIndex: nums(si),
-          teeId,
+          teeId: scored ? "" : teeId,
           tee,
           nine,
         }),
@@ -338,8 +341,9 @@ export function VenuePrompt({
       <div>
         <span className="card-kicker">Where was this played?</span>
         <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
-          {aName} v {bName} — this tournament has no fixed course, so the card
-          can&rsquo;t be scored until we know the venue.
+          {scored
+            ? `${aName} v ${bName} was scored with no course named. Name it here: the strokes and the result stay as they are.`
+            : `${aName} v ${bName} — this tournament has no fixed course, so the card can’t be scored until we know the venue.`}
         </p>
       </div>
 
@@ -351,7 +355,7 @@ export function VenuePrompt({
           value={typed}
           onChange={(e) => { setTyped(e.target.value); setChosen(null); }}
           placeholder="Start typing — e.g. Maketewah"
-          autoFocus
+          autoFocus={!scored}
         />
       </div>
 
@@ -482,7 +486,7 @@ export function VenuePrompt({
 
       {/* Asked whichever way the course arrived — a saved course may not have
           the tees this pair actually played off. */}
-      {(isNew || chosen || found?.kind === "exact") && (
+      {!scored && (isNew || chosen || found?.kind === "exact") && (
         <div style={{ marginTop: 6 }}>
           <span className="card-kicker">Tees played</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 6px", lineHeight: 1.5 }}>

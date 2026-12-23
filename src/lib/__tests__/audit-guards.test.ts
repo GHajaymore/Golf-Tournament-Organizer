@@ -1257,8 +1257,9 @@ describe("naming a venue can only reach this club's own courses", () => {
     expect(check).toBeGreaterThan(-1);
     // `putMatchAt(` is the write of the match since 13 Dec 2026: every door that names a venue goes through it, so the
     // result is worked again there. The match is still written after the check, and this action writes it no other way.
-    // `addMatchVenue(` is the write of the tournament's venue since 19 Dec 2026 (`addVenue`, services/round-venue.ts).
-    for (const write of ["tee.create", "addMatchVenue(", "putMatchAt("]) {
+    // `matchPlayedAt(` is the one door since 19 Dec 2026: it makes the course one of the tournament's (`addVenue`) and then
+    // either writes it down beside a result or moves the match through `putMatchAt`. Nothing is written before it.
+    for (const write of ["tee.create", "matchPlayedAt("]) {
       expect(fn.indexOf(write), write).toBeGreaterThan(check);
     }
     expect(fn).not.toMatch(/\bmatch\.(update|upsert|create)/);

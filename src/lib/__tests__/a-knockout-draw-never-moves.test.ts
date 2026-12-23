@@ -20,6 +20,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * published, is the Committee's (Committee Procedures 5F).
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));

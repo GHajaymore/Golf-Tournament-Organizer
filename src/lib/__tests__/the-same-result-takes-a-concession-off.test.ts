@@ -10,6 +10,7 @@ import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
  * own action is pressed here, on a stand-in database of one match; `a-final-result-asks-first.audit.test.ts` does it on rows.
  */
 const held = vi.hoisted(() => ({ match: {} as Record<string, unknown>, type: "Round Robin", writes: 0 }));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => {
   const answer = (model: string, op: string) => async (a: { data?: object }) => {
     if (model === "match" && op.startsWith("find")) return op === "findMany" ? [held.match] : { ...held.match, stage: { type: held.type } };
