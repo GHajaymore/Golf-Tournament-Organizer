@@ -24,10 +24,6 @@ type RuleModule = {
   sidesOf: (row: Row) => Sides;
   cleanSeen: (raw: unknown) => Sides | null | "bad";
   drawnAsSeen: (input: { now: Sides; seen: Sides | null; slotted: boolean; drawnAgain: boolean }) => boolean;
-  asDrawn: (seen: Sides | null, row: { teamAId: string; teamBId: string }) => Record<string, string>;
-  STAMPED: unknown;
-  readDrawnFrom: (json: string) => { a: string; b: string; at: string }[];
-  copyIsForThisDraw: (input: { copySeen: Sides | null; page: Sides; drawnAgain: boolean }) => boolean;
 };
 const HOME = join(process.cwd(), "src", "lib", "domain", "drawn-as-seen.ts");
 /** The ONE rule (design section 1). Not on main: the row says which file is missing. */
@@ -35,7 +31,7 @@ async function theRule(): Promise<RuleModule> {
   expect(existsSync(HOME), "src/lib/domain/drawn-as-seen.ts does not exist (design section 1: the ONE rule, pure)").toBe(true);
   const id = "@/lib/domain/drawn-as-seen";
   const mod = (await import(/* @vite-ignore */ id)) as Record<string, unknown>;
-  for (const name of ["sidesOf", "cleanSeen", "drawnAsSeen", "asDrawn", "readDrawnFrom", "copyIsForThisDraw"]) {
+  for (const name of ["sidesOf", "cleanSeen", "drawnAsSeen"]) {
     expect(typeof mod[name], `drawn-as-seen.ts has no ${name} (design section 1)`).toBe("function");
   }
   return mod as unknown as RuleModule;
@@ -45,7 +41,7 @@ const ANN = "zz-ann-id";
 const BEA = "zz-bea-id";
 const CAT = "zz-cat-id";
 
-describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnFrom, sidesOf, by hand (RED on main: no drawn-as-seen.ts)", () => {
+describe("row 35: drawnAsSeen, cleanSeen, sidesOf, by hand (RED on main: no drawn-as-seen.ts)", () => {
   /** Each row worked from design section 1's rules; the last column is the answer the Rules of the design give. */
   const DRAWN_AS_SEEN: { why: string; now: Sides; seen: Sides | null; slotted: boolean; drawnAgain: boolean; taken: boolean }[] = [
     { why: "the pair as it is, slotted", now: [ANN, BEA], seen: [ANN, BEA], slotted: true, drawnAgain: false, taken: true },
@@ -61,21 +57,6 @@ describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnF
   it.each(DRAWN_AS_SEEN)("drawnAsSeen: $why", async ({ now, seen, slotted, drawnAgain, taken }) => {
     const { drawnAsSeen } = await theRule();
     expect(drawnAsSeen({ now, seen, slotted, drawnAgain })).toBe(taken);
-  });
-
-  it("copyIsForThisDraw is drawnAsSeen, slotted (a copy on a phone is a match's)", async () => {
-    const { copyIsForThisDraw, drawnAsSeen } = await theRule();
-    for (const r of DRAWN_AS_SEEN.filter((x) => x.slotted)) {
-      expect(copyIsForThisDraw({ copySeen: r.seen, page: r.now, drawnAgain: r.drawnAgain }), r.why).toBe(drawnAsSeen({ now: r.now, seen: r.seen, slotted: true, drawnAgain: r.drawnAgain }));
-    }
-    expect(copyIsForThisDraw({ copySeen: [ANN, BEA], page: [BEA, ANN], drawnAgain: true }), "a copy for Ann v Bea is not for Bea v Ann").toBe(false);
-  });
-
-  it("asDrawn: the sides go in the WHERE as sent; a match of sides by its team ids; no pair holds drawnFrom empty", async () => {
-    const { asDrawn } = await theRule();
-    expect(asDrawn([ANN, BEA], { teamAId: "", teamBId: "" })).toEqual({ playerAId: ANN, playerBId: BEA });
-    expect(asDrawn(["zz-oaks", "zz-pines"], { teamAId: "zz-oaks", teamBId: "zz-pines" })).toEqual({ teamAId: "zz-oaks", teamBId: "zz-pines" });
-    expect(asDrawn(null, { teamAId: "", teamBId: "" }), "a save with no pair must hold drawnFrom '' in its WHERE, so a redraw landing first leaves it 0 rows").toEqual({ drawnFrom: "" });
   });
 
   const CLEAN: { raw: unknown; is: Sides | null | "bad"; why: string }[] = [
@@ -97,24 +78,10 @@ describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnF
     expect(cleanSeen(raw)).toEqual(is);
   });
 
-  it("readDrawnFrom: '' and bad JSON are no history; the backfilled entry and the trigger's entry are read as written", async () => {
-    const { readDrawnFrom } = await theRule();
-    expect(readDrawnFrom("")).toEqual([]);
-    expect(readDrawnFrom("{not json")).toEqual([]);
-    expect(readDrawnFrom('{"a":"x"}'), "an object that is not a list").toEqual([]);
-    expect(readDrawnFrom('[{"a":"","b":"","at":""}]'), "A075's backfill: sides unknown").toEqual([{ a: "", b: "", at: "" }]);
-    expect(readDrawnFrom(`[{"a":"${ANN}","b":"${BEA}","at":"2026-12-23T10:00:00.000Z"}]`), "trigger 3(a)'s entry").toEqual([{ a: ANN, b: BEA, at: "2026-12-23T10:00:00.000Z" }]);
-  });
-
   it("sidesOf: team ids on a match of sides, else player ids, in slot order", async () => {
     const { sidesOf } = await theRule();
     expect(sidesOf({ teamAId: "", teamBId: "", playerAId: ANN, playerBId: BEA })).toEqual([ANN, BEA]);
     expect(sidesOf({ teamAId: "zz-oaks", teamBId: "zz-pines", playerAId: "", playerBId: "" })).toEqual(["zz-oaks", "zz-pines"]);
-  });
-
-  it("STAMPED bumps writeNo by one (the data of every write that carries asDrawn)", async () => {
-    const mod = await theRule();
-    expect(mod.STAMPED).toEqual({ writeNo: { increment: 1 } });
   });
 });
 

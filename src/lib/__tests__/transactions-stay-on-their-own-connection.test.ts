@@ -56,6 +56,12 @@ const ROOT = process.cwd();
 const KNOWN_OFF_CLIENT: Record<string, string> = {
   "src/lib/services/skins-holes.ts  return potsOnNewHoles(pots, { holes: 9, nine }).refused;":
     "pure: `domain/skins-pot.ts` works it from the pots this scope has just read on its own `tx`",
+  "src/lib/services/knockout-result.ts  return reportsHoldWords(state ? reportedTies(state, played.reportKeys) : [], what);":
+    "pure: `domain/bracket.ts` words, from the reports this scope has just read on its own `tx`",
+  'src/lib/services/knockout-result.ts  if (asked === "level") return drawAskedWords(asked, [], []);':
+    "pure: `domain/bracket.ts` words, from what `keepPublishedDraw` answered on this scope's own `db`",
+  "src/lib/services/knockout-result.ts  return drawAskedWords(":
+    "pure: `domain/bracket.ts` words, from the state and reports this scope has just read on its own `db`",
 };
 
 /** A parameter of one of these types is a database client handed in by the caller. */
@@ -497,6 +503,8 @@ describe("a transaction stays on its own connection", () => {
       expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
     }
     // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
+    // The three words calls of `knockout-result.ts` are `domain/bracket.ts`'s, which reaches no database: held here.
+    expect(readSource("src/lib/domain/bracket.ts"), "bracket.ts imports a database client: its calls are no longer pure").not.toMatch(/from "@\/lib\/db"|from "@prisma\/client"|server-only/);
   });
 });
 

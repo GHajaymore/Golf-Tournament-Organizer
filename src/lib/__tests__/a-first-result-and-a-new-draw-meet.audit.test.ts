@@ -751,9 +751,14 @@ describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
     expect(closed.said ?? "", "the close names both ties (5.3-a)").toMatch(KEPT_FOR_TWO);
   });
 
-  it("30. CONTROL: a score saved in an OPEN round takes no event lock (the closedAt read stays outside): it lands while another press holds the event", async () => {
+  it("30. CONTROL: a later score in an OPEN Stroke Play round takes no event lock of the app's own (the closedAt read stays outside): with the day marked and the round frozen, it lands while another press holds the event", async () => {
     const w = await closedMedal();
     expect((await setRoundClosed(w.medal, false)).ok).toBe(true);
+    // The round's first save of the day, nothing held. It INSERTs the rows that point at the event (the day's mark, the
+    // round's frozen handicaps), and an INSERT waits on the event row by the DATABASE's foreign-key lock (FOR KEY SHARE
+    // against a press's FOR UPDATE). That wait is on main and is not this row's question, so it is spent here.
+    expect((await saveScorecard(w.medal, w.id.Dee, card(76))).ok).toBe(true);
+    expect(await watch.auditLog.count({ where: { eventId: w.eventId, action: "score-day", detail: w.medal } }), "CONTROL: the first save marked the day").toBe(1);
     let release = () => {};
     const held = new Promise<void>((r) => (release = r));
     let locked = () => {};
@@ -767,12 +772,15 @@ describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
       { timeout: 20_000 },
     );
     await isLocked;
-    const save = answered(() => saveScorecard(w.medal, w.id.Dee, card(76)));
+    const save = answered(() => saveScorecard(w.medal, w.id.Dee, card(75)));
     const landed = await Promise.race([save.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 2_500))]);
+    const waitedOn = landed
+      ? []
+      : await watch.$queryRaw<{ query: string }[]>`SELECT query FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`;
     release();
     await holder;
     const saved = await save;
-    expect(landed, "a score in an OPEN round waited on the event lock: every score write would queue behind a close").toBe(true);
+    expect(landed, `a later score in an OPEN round waited behind the event lock, on: ${waitedOn.map((x) => x.query.slice(0, 160)).join(" | ") || "nothing the database names"}`).toBe(true);
     expect(saved.ok, JSON.stringify(saved)).toBe(true);
   });
 
