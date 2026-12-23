@@ -197,8 +197,10 @@ function TapCard(props: MatchKeeperProps) {
    * matches never mixes their copies.
    */
   const page = { sides: props.sides, drawnAgain: props.drawnAgain };
+  /** Whose phone this is and what the match is called, for every copy kept on it. */
+  const whose = keptAs(props.kept, { matchId: m.id, kind: "holes", holder: null, firstHole: props.firstHole ?? 1 });
   /** Every tap leaves this card saying whose it is, and where it was made. */
-  const queued = (cells: HoleResult[], read: HoleResult[]): QueuedTaps => queuedFor<HoleResult>({ strokes: cells, read }, props.sides, props.kept);
+  const queued = (cells: HoleResult[], read: HoleResult[]): QueuedTaps => queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose);
   const matchQueue = usePendingCard<QueuedTaps>({
     stageId: props.stageId ?? "play",
     // "match-a:", not the "match:" the card used while it turned round for a
@@ -209,7 +211,7 @@ function TapCard(props: MatchKeeperProps) {
     drawnFrom: { strokes: screen.cells, read: drawn },
     cells: (v) => fitCard<HoleResult>(v.strokes, holeCount),
     enabled: true,
-    kept: keptAs(props.kept, { matchId: m.id, kind: "holes", holder: null, firstHole: props.firstHole ?? 1 }),
+    kept: whose,
     // Held until the MATCH is decided, not until every cell is filled: a match
     // won 5&4 is over with four holes nobody plays (Rule 3.2a(3)). Asked of the
     // round's length, since a short list would read as fewer holes left.

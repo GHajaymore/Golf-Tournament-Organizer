@@ -5,6 +5,7 @@ import {
   matchCardSender,
   ownWritesAfter,
   readAfterOwnSaves,
+  saidOnTheCopy,
   sendAgainstBase,
   type MatchCardCells,
   type MatchCardSave,
@@ -233,6 +234,32 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     // Only holes the save changed AND the row took as sent become own.
     expect(ownWritesAfter<CardCell>({ own: [undefined, undefined, 7], sent: [3, 4, 7], read: [null, 4, 7], stored: [3, 4, 7] })).toEqual([3, undefined, 7]);
     expect(ownWritesAfter<CardCell>({ own: [undefined], sent: [4], read: [null], stored: [3] })).toEqual([undefined]);
+  });
+});
+
+describe("whose a copy found on the phone says it is (saidOnTheCopy)", () => {
+  const by = { door: "code", playerId: "zz-ann", eventId: "zz-e1", stageId: "zz-s1" };
+  const whole = { by, matchWord: "final", firstHole: 10, holder: "zz-Cat" };
+
+  it("reads all four, and nothing else of the copy", () => {
+    expect(saidOnTheCopy({ strokes: [5], read: [null], seen: ["a", "b"], names: ["zz-A", "zz-B"], madeIn: "zz-e1", ...whole })).toEqual(whole);
+    expect(saidOnTheCopy({ ...whole, by: { ...by, door: "me", more: 1 } }).by).toEqual({ ...by, door: "me" });
+  });
+
+  it.each([
+    { why: "a copy from before this", copy: { strokes: [5], read: [null], seen: ["a", "b"], madeIn: "zz-e1" } },
+    { why: "the bare list of an older one", copy: [5, 4, null] },
+    { why: "nothing", copy: null },
+    { why: "a word", copy: "zz-final" },
+    { why: "blank words, and a card from the 1st", copy: { by: "", matchWord: "", firstHole: 1, holder: "" } },
+    { why: "none of them its own kind", copy: { by: ["zz-ann"], matchWord: 3, firstHole: "10", holder: { name: "zz-Cat" } } },
+    { why: "no such door", copy: { by: { ...by, door: "desk" } } },
+    ...(["playerId", "eventId", "stageId"] as const).flatMap((id) => [
+      { why: `a blank ${id}`, copy: { by: { ...by, [id]: "" } } },
+      { why: `no ${id}`, copy: { by: { ...by, [id]: undefined } } },
+    ]),
+  ])("says none of it: $why", ({ copy }) => {
+    expect(saidOnTheCopy(copy)).toEqual({});
   });
 });
 

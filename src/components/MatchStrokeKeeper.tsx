@@ -111,15 +111,17 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   // Onto the phone first, to the server a moment later — the queue every card uses. Each queued card carries the
   // read it was BUILT FROM (`QueuedMatchCard`), never the newest one.
   const page = { sides: props.sides, drawnAgain: props.drawnAgain };
+  /** Whose phone this is, what the match is called and whose ball it is, for every copy kept on it. */
+  const whose = keptAs(props.kept, { matchId: props.match.id, kind: "scores", holder: props.holderName, firstHole: props.firstHole });
   /** Every score leaves this card saying whose match it is, and where it was made. */
-  const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, props.kept);
+  const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, whose);
   const queue = usePendingCard<QueuedMatchCard<CardCell>>({
     stageId: props.stageId,
     playerId: `${props.holderId}:${props.match.id}`,
     // A copy for another pair is not this match's to hold back.
     holding: !forAnotherPair && !!props.submitWhole && filled < holeCount,
     drawnFrom: { strokes: drawn, read: drawn },
-    kept: keptAs(props.kept, { matchId: props.match.id, kind: "scores", holder: props.holderName, firstHole: props.firstHole }),
+    kept: whose,
     cells: (v) => v.strokes,
     send: async (value) => {
       // Sent with the read it was built on, lifted past this phone's own landed saves (`readAfterOwnSaves`), so a
