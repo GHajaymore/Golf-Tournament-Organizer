@@ -459,6 +459,8 @@ export const FULL_ONLY = [
   "e2e/right-event-right-dates.spec.ts",
   // D19-UNTOUCHED-BOX hard cases (22 Dec 2026, to the Golf Product Lead's ruling): a box nobody typed in never puts an old figure over another tab's, a figure typed over one nobody saw is refused once, a lost answer resent is Saved (prizes, a member's index, the event's course and days, entry terms).
   "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  // D19-UNTOUCHED-BOX, the second read (23 Dec 2026): after a look-again refusal the box nobody typed in shows the club's figure and only the typed part travels (Money's expense, the tees, the course card); a split chip's press is sent; a rename sends no par, an edit no round, description or category nobody touched.
+  "e2e/an-untouched-box-takes-the-clubs-figure-after-a-refusal.spec.ts",
   // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.
   "e2e/a-failed-press-keeps-the-screen.spec.ts",
   // The words of a refusal are inside the phone's window with nothing over them, beside what was pressed: Manage on a deleted event, a handicap that is no number, a Start that is shut.
