@@ -338,7 +338,7 @@
    "e2e/weight.spec.ts": 12.3,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 5.7,
    "e2e/where-a-match-is-played.spec.ts": 81.7,
-   "e2e/who-goes-through-on-a-published-draw.spec.ts": 15
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 25
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 115,
@@ -677,7 +677,7 @@
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.2,
    "e2e/where-a-match-is-played.spec.ts": 80.4,
-   "e2e/who-goes-through-on-a-published-draw.spec.ts": 15
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 25
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -1016,7 +1016,7 @@
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.8,
    "e2e/where-a-match-is-played.spec.ts": 0,
-   "e2e/who-goes-through-on-a-published-draw.spec.ts": 15
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 25
   }
  }
 }

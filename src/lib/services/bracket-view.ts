@@ -17,6 +17,20 @@ import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
 
+/**
+ * WHAT A QUALIFIED DRAW IS MADE ON, in the one sentence (`qualifiedDrawWords`): under the Bracket's heading, and on the Draw line of the
+ * redesigned Rounds & formats (QA, 20 Dec 2026: that line said "seeded from the standings" where a round scored by hand puts the
+ * players in by handicap). One function, so the two screens cannot say different things about one draw.
+ */
+export function drawMadeOn(state: EventState): string {
+  return qualifiedDrawWords({
+    byHand: state.scoredByHand?.decides ? roundInTheDrawsWords(state, state.scoredByHand.decides) : "",
+    played: qualifyingWasPlayed(state.stages, state.roundsWithResults),
+    anybody: state.qualifiers.length > 0,
+    notCounted: !!state.scoredByHand?.notCounted,
+  });
+}
+
 /** A round as the draw's own sentences name it: what the organizer called it, or "Round 1" where its description is no name (`roundKicker`). */
 export function roundInTheDrawsWords(state: EventState, stageId: string): string {
   return roundKicker(state.stages.find((s) => s.id === stageId)?.description, roundLabel(state.stages, stageId));
@@ -242,12 +256,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     secondLabel,
     straight,
     /** What a qualified draw is made on, in a sentence: the one under the draw's heading. */
-    madeOn: qualifiedDrawWords({
-      byHand: state.scoredByHand?.decides ? roundInTheDrawsWords(state, state.scoredByHand.decides) : "",
-      played: qualifyingPlayed,
-      anybody: state.qualifiers.length > 0,
-      notCounted: !!state.scoredByHand?.notCounted,
-    }),
+    madeOn: drawMadeOn(state),
     koStage,
     third,
     provisional,

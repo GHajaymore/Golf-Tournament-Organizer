@@ -381,11 +381,11 @@ describe("what the whole event holds", () => {
     expect(playByFace(null, "en-GB").answer).toBe("Set after the draw");
     expect(playByFace([{ label: "Final", iso: "" }], "en-GB").answer).toBe("No days set");
     expect(read(playByFace([{ label: "Semi-finals", iso: "2026-12-19" }, { label: "Final", iso: "" }], "en-GB").answer)).toBe("Semi-finals by Sat 19 Dec");
-    const one = drawFace({ mode: "single", label: "One bracket", first: false, qualify: { mode: "perFlight", perFlight: 2, overall: 8 } });
-    expect(said(one)).toEqual(["One bracket", "The top 2 of each flight, seeded from the standings"]);
+    const one = drawFace({ mode: "single", label: "One bracket", first: false, qualify: { mode: "perFlight", perFlight: 2, overall: 8 }, madeOn: "Seeded from qualification." });
+    expect(said(one)).toEqual(["One bracket", "The top 2 of each flight go through. Seeded from qualification"]);
     // Every new event is made with one bracket (ruling of 28 Sep 2026), so that is the standard, and an older event on two flights is away from it.
     expect(isChanged(one)).toBe(false);
-    expect(isChanged(drawFace({ mode: "split", label: "Two flights", first: true, qualify: { mode: "overall", perFlight: 2, overall: 8 } }))).toBe(true);
+    expect(isChanged(drawFace({ mode: "split", label: "Two flights", first: true, qualify: { mode: "overall", perFlight: 2, overall: 8 }, madeOn: "" }))).toBe(true);
     expect(isChanged(tableFace(["most-wins"], ["head-to-head"], { said: "most wins", standardSays: "head-to-head", note: "" }))).toBe(true);
   });
 });
