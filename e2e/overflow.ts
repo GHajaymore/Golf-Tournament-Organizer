@@ -84,21 +84,24 @@ export async function pageSidewaysPx(page: Page): Promise<number> {
 export const LONG_NAMES = ["Zz Maria-Magdalena Fitzgerald-Montgomery", "Zz Bartholomew Featherstone-Ravenscroft Jr"] as const;
 
 /**
- * HOW FAR ONE BUTTON THAT SAYS A NAME RUNS PAST THE EDGE, measured, with the sentence that says so (QA, 23 Dec 2026).
+ * WHAT IS WRONG WITH ONE BUTTON THAT SAYS A NAME, measured, each fault as the sentence that says so; empty when it is right (QA, 23 Dec 2026).
  *
- * A plain `.btn` is `white-space: nowrap`, so its words are as wide as the name in them. `overflowing` sees the button's
- * box and not its words, and words centred in a box that was held to its column spill out of BOTH sides of it; so this
- * measures the box and the words, and both edges. The edge is the screen's, or that of whatever clips the button on the
- * way up. A button inside something that scrolls sideways is not past it, the same exemption as `overflowing`.
+ *   past the edge   a plain `.btn` is `white-space: nowrap`, so its words are as wide as the name in them. `overflowing` sees the
+ *                   button's box and not its words, and words centred in a box that was held to its column spill out of BOTH sides
+ *                   of it; so this measures the box and the words, and both edges. The edge is the screen's, or that of whatever
+ *                   clips the button on the way up. Inside something that scrolls sideways is not past it, as in `overflowing`.
+ *   no room         a button that wraps is as tall as its words: under 4px between them and its top or bottom edge, they touch it.
+ *   squeezed        wrapped to a column of letters (`overflow-wrap: anywhere` in a row that cannot wrap): under 6 characters a line.
  *
- * `words` finds the button by what it SAYS (never its aria-label); of several, the one furthest out is answered for. None
- * drawn is an error, never a pass. Read in one `page.evaluate`, not through a named locator (Firefox, B183).
+ * `words` finds the button by what it SAYS (never its aria-label), inside `within` (a CSS selector) where two places say the same;
+ * of several, the one furthest out is answered for. None drawn is an error, never a pass. Read in one `page.evaluate`, not through
+ * a named locator (Firefox, B183).
  */
-export async function buttonPastTheEdge(page: Page, words: string): Promise<{ past: number; said: string }> {
-  const found = await page.evaluate((wanted) => {
+export async function buttonFaults(page: Page, words: string, within = "body"): Promise<string[]> {
+  const found = await page.evaluate(([wanted, place]) => {
     const tidy = (s: string | null) => (s ?? "").replace(/\s+/g, " ").trim();
     const vw = document.documentElement.clientWidth;
-    const buttons = [...document.querySelectorAll<HTMLElement>(".btn")].filter(
+    const buttons = [...document.querySelectorAll<HTMLElement>(`${place} .btn`)].filter(
       (b) => b.getClientRects().length > 0 && getComputedStyle(b).visibility !== "hidden" && tidy(b.textContent).includes(wanted),
     );
     const each = buttons.map((b) => {
@@ -127,26 +130,46 @@ export async function buttonPastTheEdge(page: Page, words: string): Promise<{ pa
       const rightBy = scrolls ? 0 : Math.max(0, Math.round(Math.max(box.right, text.right) - right));
       const leftBy = scrolls ? 0 : Math.max(0, Math.round(left - Math.min(box.left, text.left)));
       const fits = Math.max(0, says.length - Math.ceil((rightBy + leftBy) / (text.width / Math.max(1, says.length))));
-      return { says, rightBy, leftBy, fits, vw };
+      // The words alone, line by line: an icon beside them is not a line of them.
+      const pieces: DOMRect[] = [];
+      const walk = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+      while (walk.nextNode()) {
+        range.selectNodeContents(walk.currentNode);
+        pieces.push(...[...range.getClientRects()].filter((r) => r.width > 0));
+      }
+      const middles = pieces.map((r) => (r.top + r.bottom) / 2).sort((x, y) => x - y);
+      const lines = middles.filter((m, i) => i === 0 || m - middles[i - 1] > 6).length;
+      const room = Math.min(...pieces.flatMap((r) => [r.top - box.top, box.bottom - r.bottom]));
+      return { says, rightBy, leftBy, fits, vw, lines, room: Math.round(room * 10) / 10, wide: Math.round(box.width) };
     });
     return each.sort((a, b) => Math.max(b.rightBy, b.leftBy) - Math.max(a.rightBy, a.leftBy))[0] ?? null;
-  }, words);
-  if (!found) throw new Error(`no button on the screen says "${words}", so nothing was measured`);
-  const past = Math.max(found.rightBy, found.leftBy);
-  const left = found.leftBy > 0 ? ` and ${found.leftBy}px past the left one` : "";
-  return {
-    // A pixel either way is rounding, as in `overflowing`.
-    past: past <= 1 ? 0 : past,
-    said:
-      `the button "${found.says}" (${found.says.length} characters) runs ${found.rightBy}px past the right edge${left} ` +
-      `of a screen ${found.vw}px wide; about ${found.fits} characters would fit on its one line`,
-  };
+  }, [words, within] as const);
+  if (!found) throw new Error(`no button on the screen says "${words}"${within === "body" ? "" : ` inside ${within}`}, so nothing was measured`);
+  const { says, rightBy, leftBy, fits, vw, lines, room, wide } = found;
+  const faults: string[] = [];
+  // A pixel either way is rounding, as in `overflowing`.
+  if (Math.max(rightBy, leftBy) > 1) {
+    const left = leftBy > 0 ? ` and ${leftBy}px past the left one` : "";
+    faults.push(
+      `the button "${says}" (${says.length} characters) runs ${rightBy}px past the right edge${left} ` +
+        `of a screen ${vw}px wide; about ${fits} characters would fit on its one line`,
+    );
+  }
+  if (room < 4) faults.push(`the button "${says}" leaves ${room}px between its ${lines} lines of words and its edge; 4px is the least`);
+  if (lines > 1 && says.length / lines < 6) faults.push(`the button "${says}" is squeezed to ${lines} lines in a box ${wide}px wide`);
+  return faults;
 }
 
-/** That button is whole on the screen, and then nothing else is past the edge either. The button first, so a failure names it. */
-export async function expectButtonInsideTheEdge(page: Page, words: string, where: string): Promise<void> {
-  const { past, said } = await buttonPastTheEdge(page, words);
-  expect(past, `${where}: ${said}`).toBe(0);
+/** That button is whole on the screen, with room round its words, and then nothing else is past the edge either. The button first, so a failure names it. */
+export async function expectButtonInsideTheEdge(page: Page, words: string, where: string, within?: string): Promise<void> {
+  const faults = await buttonFaults(page, words, within);
+  expect(faults, `${where}: ${faults.join("; ")}`).toEqual([]);
   expect(await overflowing(page), `${where}: the button "${words}" fits, and something else runs past the edge`).toEqual([]);
   expect(await pageSidewaysPx(page), `${where}: the button "${words}" fits, and the page scrolls sideways`).toBeLessThanOrEqual(0);
+}
+
+/** The same of the button alone, and the test goes on: for a screen with several to measure, so one run answers for all of them. */
+export async function softlyInsideTheEdge(page: Page, words: string, where: string, within?: string): Promise<void> {
+  const faults = await buttonFaults(page, words, within);
+  expect.soft(faults, `${where}: ${faults.join("; ")}`).toEqual([]);
 }

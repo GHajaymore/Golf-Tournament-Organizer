@@ -112,10 +112,10 @@ test("a qualifier disqualified for his card: the draw waits for the round to be 
 });
 
 /**
- * "REOPEN <ROUND>" ON A SCREEN 320 WIDE (QA, 23 Dec 2026). The button says what the round is called by its own description where it
- * has one (`roundWordsFor`), and a round added on Rounds & formats is given its type's (`STAGE_DESCRIPTIONS`): a whole sentence.
- * The fixture above leaves it empty, so that walk reads "Round 1". This is the same state with the round as the app adds it: the
- * draw made from the medal, the third in it disqualified since. Measured, not pressed. Its own club (`zz-status-dq-wide-*`).
+ * "REOPEN <ROUND>" ON A SCREEN 320 WIDE (QA, 23 Dec 2026). The same state as above, the draw made from the medal and the third in it
+ * disqualified since, with the round named the two ways a club has it: as the app adds one, holding its type's sentence
+ * (`STAGE_DESCRIPTIONS`), which is read as "Round 1"; and by the organizer's own words, which are said whole however long they are
+ * (`roundInWords` has no limit). Measured, not pressed. Its own club (`zz-status-dq-wide-*`).
  */
 test("the button that reopens the round for a disqualified qualifier stays on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
@@ -150,10 +150,14 @@ test("the button that reopens the round for a disqualified qualifier stays on a 
 
     const page = await f.ctx.newPage();
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.goto(`/bracket?bust=${Date.now()}`);
     const advice = page.locator("section[aria-labelledby='disqualified-in-draw']");
-    await expect(advice.locator("button.btn", { hasText: "Reopen " }), "the Bracket does not offer to reopen the round").toBeVisible({ timeout: 30_000 });
-    await expectButtonInsideTheEdge(page, "Reopen ", "Bracket, a disqualified player still in the draw");
+    const own = "The Captain's Charity Shield, first round";
+    for (const [name, description] of [["Round 1", STAGE_DESCRIPTIONS[medal]], [own, own]]) {
+      await prisma.stage.update({ where: { id: f.stageIds[0] }, data: { description } });
+      await page.goto(`/bracket?bust=${Date.now()}`);
+      await expect(advice.locator("button.btn", { hasText: `Reopen ${name}` }), `the Bracket does not offer to reopen ${name}`).toBeVisible({ timeout: 30_000 });
+      await expectButtonInsideTheEdge(page, `Reopen ${name}`, "Bracket, a disqualified player still in the draw");
+    }
   } finally {
     await f.done();
   }

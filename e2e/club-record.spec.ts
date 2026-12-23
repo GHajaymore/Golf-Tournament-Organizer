@@ -3,7 +3,7 @@ import { test, expect, type Page } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { seed, teardown } from "../scripts/seed-club.mjs";
-import { buttonPastTheEdge, expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
+import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 import { live } from "./live";
 import { makeClub, dropClub, makeEvent, signIn } from "./rounds-fixture";
 
@@ -250,11 +250,11 @@ test("the season table holds who finished, in the board's order, on the season's
 });
 
 /**
- * A TITLE LEVEL ON MATCH POINTS, ON A SCREEN 320 WIDE (QA, 23 Dec 2026). The honours board asks the committee on a button that says
- * every name it is between ("Decide between A and B"), then draws one button a player ("A won"), each a plain `.btn` that never
- * wraps. A round robin of two who halved their only match is level on every step (1/2 point each, no hole won), so nobody is first
- * by any result and the choice is the committee's. Measured, never settled: no winner is pressed. The first measure is soft, so
- * one run answers for both buttons. The club is its own (`zz-wide-honours`), dropped in the `finally`.
+ * A TITLE LEVEL ON MATCH POINTS, ON A SCREEN 320 WIDE (QA, 23 Dec 2026). The honours board names everybody who is level in a
+ * sentence, asks on a button of fixed words ("Choose who won"; it used to say every name itself, about 50 characters where 35 fit),
+ * then draws one button a player ("A won"), which carries the name and wraps. A round robin of two who halved their only match is
+ * level on every step (1/2 point each, no hole won), so nobody is first by any result and the choice is the committee's. Measured,
+ * never settled: no winner is pressed. The club is its own (`zz-wide-honours`), dropped in the `finally`.
  */
 test("the buttons that decide a shared title between two long names stay on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
   test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
@@ -281,16 +281,16 @@ test("the buttons that decide a shared title between two long names stay on a sc
     const page = await ctx.newPage();
     await page.setViewportSize({ width: 320, height: 568 });
     const board = await open(page);
-    // By its words: which of the two is named first is the table's order, and not what is asked here.
-    const decide = board.locator("button.btn", { hasText: "Decide between" });
+    // Which of the two is named first is the table's order, and not what is asked here.
+    const sentence = board.getByText(/finished level\. The committee decides this one/);
+    for (const name of LONG_NAMES) await expect(sentence, "the names came off the button and are not in the sentence above it").toContainText(name);
+    const decide = board.getByRole("button", { name: "Choose who won", exact: true });
     await expect(decide, "a title level on match points is not the committee's to decide").toBeVisible();
-    for (const name of LONG_NAMES) await expect(decide).toContainText(name);
-    const first = await buttonPastTheEdge(page, "Decide between");
-    expect.soft(first.past, `Seasons & honours, a shared title: ${first.said}`).toBe(0);
+    // The sentence too: nothing on the page is past the edge.
+    await expectButtonInsideTheEdge(page, "Choose who won", "Seasons & honours, a shared title");
 
-    // By the keyboard: a button wider than the screen has its middle off it.
     await live(decide);
-    await decide.press("Enter");
+    await decide.click();
     for (const name of LONG_NAMES) await expect(board.locator("button.btn", { hasText: `${name} won` }), `${name} is not offered as the winner`).toBeVisible();
     await expectButtonInsideTheEdge(page, " won", "Seasons & honours, deciding a shared title");
   } finally {
