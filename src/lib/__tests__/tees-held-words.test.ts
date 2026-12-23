@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { removalRefusal, sameFigures, teesSavedFrom, typedTeesRefusal, type KeptRound } from "../domain/tees-held";
+import { nothingToPutOn, removalRefusal, sameFigures, teesPutOnRounds, teesSavedFrom, typedTeesRefusal, type KeptRound } from "../domain/tees-held";
 
 /**
  * THE WORDS OF ROUND E, THE TEES (the Golf Product Lead's rulings of 22 Dec 2026: sections 1, 2 and 6, and "N6f and 4(a)",
@@ -59,6 +59,24 @@ describe("the tees a tournament holds: the ruled sentences", () => {
     );
     expect(teesSavedFrom("Yellow", "Round 2", [{ round: "Round 3", set: "White", because: { started: false, course: "Hollow Links" } }])).toBe(
       "Saved: Yellow from Round 2. Round 3 keeps White, because it is played at Hollow Links.",
+    );
+  });
+
+  it("Keeps no set (23 Dec): the set goes on the rounds at its course, said with those on the index and those that keep theirs", () => {
+    expect(teesPutOnRounds("Blue", "zz Second Links", ["Round 2"], ["Round 1"], [])).toBe(
+      "Saved: Blue for Round 2 at zz Second Links. Round 1 stays on the Handicap Index, because its course has no tees.",
+    );
+    expect(teesPutOnRounds("Blue", "zz Second Links", ["Round 2", "Round 4"], ["Round 1", "Round 3"], [])).toBe(
+      "Saved: Blue for Rounds 2 and 4 at zz Second Links. Rounds 1 and 3 stay on the Handicap Index, because their course has no tees.",
+    );
+    const own = { round: "Round 4", set: "Yellow", because: { started: false, own: true } } as const;
+    expect(teesPutOnRounds("Blue", "zz Second Links", ["Round 3"], ["Round 1"], [started("Round 2"), own])).toBe(
+      "Saved: Blue for Round 3 at zz Second Links. Round 1 stays on the Handicap Index, because its course has no tees. " +
+        "Round 2 keeps White, because it has started. Round 4 keeps Yellow, because it has its own tees.",
+    );
+    expect(teesPutOnRounds("Blue", "zz Second Links", ["Round 2"], [], [])).toBe("Saved: Blue for Round 2 at zz Second Links.");
+    expect(nothingToPutOn("zz Second Links", "Blue")).toBe(
+      "No round is played at zz Second Links yet, so there is nothing to put on Blue. Name the course on a round first, on Rounds & formats.",
     );
   });
 });

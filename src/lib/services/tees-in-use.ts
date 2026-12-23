@@ -5,9 +5,9 @@ import { matchResultStored } from "../domain/committee-figure";
 import { roundLabel } from "../domain/round-label";
 import { courseModeOf } from "../domain/venue";
 import { acrossRounds } from "../domain/round-change";
-import { removalRefusal, teesSavedFrom, type Holder, type KeptBecause, type KeptRound, type PlayedOff } from "../domain/tees-held";
+import { nothingToPutOn, removalRefusal, teesPutOnRounds, teesSavedFrom, type Holder, type KeptBecause, type KeptRound, type PlayedOff } from "../domain/tees-held";
 import { playedOnBy } from "./courses";
-import { chosenTeeFor, courseIdPlayed, EVENT_CARD, TEE_CARD, teeForPlay, teesForRound, type PlayedAt, type TeeChain } from "./handicaps";
+import { chosenTeeFor, courseIdPlayed, EVENT_CARD, keepsNoSet, TEE_CARD, teeForPlay, teesForRound, type PlayedAt, type TeeChain } from "./handicaps";
 import { hasAStroke } from "./round-cards";
 import { roundsFactsFor } from "./round-change";
 
@@ -141,6 +141,19 @@ export interface RoundKeeps {
 }
 
 /**
+ * Where the tournament KEEPS NO SET (`keepsNoSet`) and a set is chosen: the set goes on the rounds at its course, never on the
+ * tournament (the Golf Product Lead, 23 Dec, "Keeps no set", 3). What `putTheSetOnItsRounds` is handed, and why nothing is saved.
+ */
+export interface KeptNoSet {
+  /** The chosen set's course: its rounds and matches with no tees of their own, not started, take the set. */
+  courseId: string;
+  /** The rounds that have started, left as they are with every match in them. */
+  leave: string[];
+  /** No round there can take the set (`nothingToPutOn`): nothing is saved. Null where one can. */
+  refused: string | null;
+}
+
+/**
  * n6: THE ROUNDS THAT KEEP THEIR TEES WHEN THE TOURNAMENT'S ARE CHANGED (the Golf Product Lead, 22 Dec, 6), and the answer.
  *
  * The press is taken: the new set is for rounds not yet started. A round that has started (a card, a hole, a result:
@@ -160,52 +173,79 @@ export interface RoundKeeps {
  * the press leaves as it is, kept, on tees of its own, or whose set does not move: the rounds rule (`field-tees`) is asked of
  * the rest only, so a started round is no longer a reason to refuse. A started round whose set would move and is not kept
  * (players choose, no course named) still refuses, in main's words.
+ *
+ * WHERE THE TOURNAMENT KEEPS NO SET (`keepsNoSet`; the Golf Product Lead, 23 Dec, "Keeps no set"; the Principal Engineer's review
+ * of #1892, item 1): the mark is never cleared by choosing a set, so nothing moves but the rounds at the chosen set's course
+ * (`noSet`). Those with no tees of their own that have not started take it (`putTheSetOnItsRounds`); one that has started keeps
+ * the set it started on, written on it as above; one on tees of its own keeps them, and says so. A round at a course with no
+ * tees stays on the Handicap Index, and says so. Where no round there can take it, nothing is saved (`noSet.refused`). Choosing
+ * the tournament's set wrote it on the tournament and cleared the mark: a round naming no course was then given every set
+ * again, and 20.6 was 29 off the second course's Blue, against the first course's par 71, where 21 is right.
  */
 export async function roundsThatKeepTheirTees(
   eventId: string,
   teeId: string | null,
-): Promise<{ keeps: RoundKeeps[]; excused: string[]; said: string | null }> {
+): Promise<{ keeps: RoundKeeps[]; excused: string[]; said: string | null; noSet: KeptNoSet | null }> {
   const [event, stages, tees, facts] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
     prisma.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
     teesOf({ course: playedOnBy(eventId) }),
     roundsFactsFor(eventId),
   ]);
-  if (!event || !facts) return { keeps: [], excused: [], said: null };
+  if (!event || !facts) return { keeps: [], excused: [], said: null, noSet: null };
   const courses = await prisma.course.findMany({ where: { id: { in: [...new Set(tees.map((t) => t.courseId))] } }, select: { id: true, name: true } });
   const nameOf = (id: string) => tees.find((t) => t.id === id)?.name ?? "";
   const after = { ...event, defaultTeeId: teeId, defaultTeeKept: false };
   const newCourse = teeId ? (tees.find((t) => t.id === teeId)?.courseId ?? null) : null;
+  /** The tournament keeps no set: the set chosen goes on the rounds at its course, and the mark stays. */
+  const keptNone = newCourse !== null && keepsNoSet(event);
   const keeps: RoundKeeps[] = [];
   const excused: string[] = [];
   const lines: KeptRound[] = [];
+  /** Where it keeps no set: the rounds there that take the set, those on the Handicap Index, and those that have started. */
+  const taking: string[] = [];
+  const onTheIndex: string[] = [];
+  const leave: string[] = [];
   let from: string | null = null;
   for (const s of stages) {
     const round = facts.rounds.find((r) => r.id === s.id);
     if (!round?.playing) continue;
+    const was: PlayedAt = { stage: s, event };
+    const course = courseIdPlayed(was);
+    const there = keptNone && course === newCourse;
+    if (round.hasResult) leave.push(s.id);
     if (s.teeId) {
       excused.push(s.id);
+      if (there) lines.push({ round: round.label, set: nameOf(s.teeId), because: { started: false, own: true } });
       continue;
     }
-    const was: PlayedAt = { stage: s, event };
     const now: PlayedAt = { stage: s, event: after };
-    const course = courseIdPlayed(was);
     if (!course && courseModeOf(event.courseMode) === "open") continue;
     const before = teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course);
-    const next = teeForPlay(teesForRound(tees, now), { eventDefaultTeeId: teeId }, courseIdPlayed(now));
+    // Kept none: only a round at the set's course moves, onto the set; every other round, and the mark, stay as they are.
+    const next = keptNone ? (there ? teeId : before) : teeForPlay(teesForRound(tees, now), { eventDefaultTeeId: teeId }, courseIdPlayed(now));
     const elsewhere = !!course && !!teeId && newCourse !== course;
     if (before === next) excused.push(s.id);
+    if (keptNone && before === null) onTheIndex.push(round.label);
     if (before && before !== next && (round.hasResult || elsewhere)) {
       keeps.push({ stageId: s.id, teeId: before });
       excused.push(s.id);
       const at = courses.find((c) => c.id === course)?.name ?? "";
       const because: KeptBecause = round.hasResult ? { started: true } : { started: false, course: at };
       lines.push({ round: round.label, set: nameOf(before), because });
+    } else if (keptNone) {
+      if (there && !round.hasResult) taking.push(round.label);
     } else if (from === null && (teeId ? next === teeId : before !== next)) {
       from = round.label;
     }
   }
-  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null };
+  if (keptNone && teeId && newCourse) {
+    const set = nameOf(teeId);
+    const at = courses.find((c) => c.id === newCourse)?.name ?? "";
+    const refused = taking.length === 0 ? nothingToPutOn(at, set) : null;
+    return { keeps, excused, said: refused ? null : teesPutOnRounds(set, at, taking, onTheIndex, lines), noSet: { courseId: newCourse, leave, refused } };
+  }
+  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null, noSet: null };
 }
 
 /**
@@ -238,7 +278,9 @@ export async function playedFromDoor(eventId: string): Promise<string | null> {
     const was: PlayedAt = { stage: s, event };
     const course = courseIdPlayed(was);
     if (!course && courseModeOf(event.courseMode) === "open") return false;
-    return teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;
+    // Kept no set ("Keeps no set", 23 Dec): no choice moves a round where no set is rated, so a started one is left on the Handicap
+    // Index by every set the box offers, and a started one with a set keeps it, as above.
+    return keepsNoSet(event) || teeForPlay(teesForRound(tees, was), { eventDefaultTeeId: event.defaultTeeId }, course) !== null;
   };
   const excused = stages.filter(keptWhateverIsChosen).map((s) => s.id);
   const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };

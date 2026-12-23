@@ -42,6 +42,7 @@ export const rowsInput = (over: Partial<EventRowsInput> = {}): EventRowsInput =>
   teeCourses: [course()],
   askedOf: (c) => standardTeesFor({ ...c, standingTeeId: null }),
   defaultTeeId: "white",
+  keepsNoSet: false,
   onlyTeeId: null,
   teesOwed: false,
   teesDoor: null,

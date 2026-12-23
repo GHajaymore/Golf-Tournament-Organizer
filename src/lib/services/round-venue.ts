@@ -180,13 +180,26 @@ export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: str
   if (using === null ? !othersToo || keptNone : using === event.defaultTeeId) return;
   const chosen = chosenEventTee(event);
   const set = chosen === null ? null : await db.tee.findUnique({ where: { id: chosen }, select: { courseId: true } });
-  if (set) {
-    const there = await db.stage.findMany({ where: { eventId, courseId: set.courseId }, select: { id: true } });
-    await db.stage.updateMany({ where: { eventId, courseId: set.courseId, teeId: null }, data: { teeId: chosen } });
-    const elsewhere = { courseKept: false, stageId: { notIn: there.map((s) => s.id) } };
-    await db.match.updateMany({ where: { eventId, courseId: set.courseId, teeId: null, ...elsewhere }, data: { teeId: chosen } });
-  }
+  if (chosen !== null && set) await putTheSetOnItsRounds(db, eventId, set.courseId, chosen, []);
   await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
+}
+
+/**
+ * A SET WRITTEN ON THE ROUNDS AND MATCHES PLAYED AT ITS COURSE that have no tees of their own: the one write of it, for the two
+ * presses that need it. `keepTheSetInUse`, where the tournament has room for one set and a set somebody chose elsewhere must not be
+ * lost; and `setEventDefaultTee` where the tournament keeps no set (the Golf Product Lead, 23 Dec, "Keeps no set", 3): the set
+ * chosen goes on the rounds at its course and the tournament's mark is left as it is.
+ *
+ * Never over tees a round or a match has of its own, nor on a match that only kept its course (`courseKept`: its strokes are the
+ * round's frozen ones); a match whose round is played there too reads its round's. `leave` are the rounds left as they are, their
+ * matches with them: a round that has started keeps the set it started with for every match in it (section 6). REQUIRED, `[]`
+ * where none is. On the caller's transaction, with the Event locked.
+ */
+export async function putTheSetOnItsRounds(db: LockDb, eventId: string, courseId: string, teeId: string, leave: readonly string[]): Promise<void> {
+  const there = await db.stage.findMany({ where: { eventId, courseId }, select: { id: true } });
+  await db.stage.updateMany({ where: { eventId, courseId, teeId: null, id: { notIn: [...leave] } }, data: { teeId } });
+  const elsewhere = { courseKept: false, stageId: { notIn: [...there.map((s) => s.id), ...leave] } };
+  await db.match.updateMany({ where: { eventId, courseId, teeId: null, ...elsewhere }, data: { teeId } });
 }
 
 /** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */

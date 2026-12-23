@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   CORE_ROWS,
+  EACH_ROUNDS_OWN,
+  KEEPS_NO_SET_DETAIL,
   MORE_ROWS,
   NO_TEES_HERE,
   NO_TEES_TO_CHOOSE,
@@ -154,6 +156,23 @@ describe("the tees line, state by state", () => {
     expect(rows({ published: true, teesDoor: "The tournament is completed.", playedFromDoor: "The tournament is completed." }).tees.detail).not.toContain(STARTED_ROUND_KEEPS_TEES);
     expect(rows({ published: false }).tees.detail, "a draft has nothing started and nothing published").not.toContain(STARTED_ROUND_KEEPS_TEES);
     expect(rows({ published: true, teesOwed: true, defaultTeeId: null, teesDoor: "Round 1 has cards." }).tees.asks, "a shut line still asks").toBe(false);
+  });
+
+  it("a tournament that keeps no set: each round's own, the index where no set is rated, never 'Not chosen yet' (Keeps no set, 23 Dec)", () => {
+    // The first course has a card and no tees; the second rates White and Blue. The tournament keeps no set (`keepsNoSet`).
+    const second = { id: "c2", name: "Hollins Moss", standingTeeId: null, tees: [tee("w2", "White", "any", 72.9, 131, "c2"), tee("b2", "Blue", "men", 74.9, 137, "c2")] };
+    const noSet = { keepsNoSet: true, defaultTeeId: null, venueIds: ["c1", "c2"], teeCourses: [course(null, []), second] };
+    const t = rows(noSet).tees;
+    expect(t).toMatchObject({ answer: EACH_ROUNDS_OWN, detail: KEEPS_NO_SET_DETAIL, value: "", chosenId: "", asks: false, dflt: null });
+    expect(t.answer).not.toBe("Not chosen yet");
+    // The other course's sets stay offered, each named with its course: a short cut for every round played there.
+    expect(t.choices.map((c) => c.id)).toContain("b2");
+    for (const c of t.choices) expect(c.note).toMatch(/ · Hollins Moss$/);
+    // Asked only where publishing waits (a round naming the second course with no tees), and the published sentence joins it.
+    expect(rows({ ...noSet, teesOwed: true }).tees.asks).toBe(true);
+    expect(rows({ ...noSet, published: true }).tees.detail).toBe(`${KEEPS_NO_SET_DETAIL}. ${STARTED_ROUND_KEEPS_TEES}`);
+    // CONTROL: the same courses without the mark are the plain two-course box.
+    expect(rows({ ...noSet, keepsNoSet: false }).tees.answer).toBe("Not chosen yet");
   });
 });
 

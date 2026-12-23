@@ -8,7 +8,7 @@ import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { strandedEntrantCount } from "@/lib/services/round-codes";
 import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { PlaySettings } from "@/components/PlaySettings";
-import { teesForEvent } from "@/lib/services/handicaps";
+import { keepsNoSet, teesForEvent } from "@/lib/services/handicaps";
 import { CourseLibrary } from "@/components/CourseLibrary";
 import { courseLibraryFor } from "@/lib/services/course-library-view";
 import { redirect } from "next/navigation";
@@ -295,6 +295,7 @@ export default async function EventPage({
       teeCourses,
       askedOf: standardTeesAsked,
       defaultTeeId: chosenEventTee(e),
+      keepsNoSet: keepsNoSet(e),
       onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
       teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
       teesDoor,

@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/course-played";
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
-import { addVenue, keepTheSetInUse, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { addVenue, keepTheSetInUse, putTheSetOnItsRounds, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { removalRefusalFor, roundsThatKeepTheirTees } from "@/lib/services/tees-in-use";
 import { sameFigures, typedTeesRefusal } from "@/lib/domain/tees-held";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
@@ -1154,12 +1154,37 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
   // "None chosen", said of tees the app kept and nobody chose, is what is stored already. The set stays in use.
   if (!teeId && was?.defaultTeeKept) return { ok: true };
   // A round that has started, or one at another course, keeps the tees it had (n6, N6f): written on the round, and said.
-  const { keeps, excused, said } = await roundsThatKeepTheirTees(eventId, teeId);
+  const { keeps, excused, said, noSet } = await roundsThatKeepTheirTees(eventId, teeId);
+  // Kept no set, and no round at the set's course can take it: nothing saved ("Keeps no set", 23 Dec).
+  if (noSet?.refused) return { ok: false, error: noSet.refused };
   // The tournament's tees reach every round (J12, PR 7b), and are asked of the rounds they still reach: a round that keeps its
   // own, or whose set does not move, is excused, so a started medal no longer refuses them (N6f; option C, 8 Nov, otherwise).
   const refused =
     (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }, excused) : null;
   if (refused) return { ok: false, error: refused };
+  if (noSet && teeId) {
+    /**
+     * THE TOURNAMENT KEEPS NO SET (`keepsNoSet`; the Golf Product Lead, 23 Dec, "Keeps no set"; the Principal Engineer's review of
+     * #1892, item 1, SERIOUS): the set goes on the rounds and matches at its course, never on the tournament, and the mark is left
+     * as it is. Written over it, every round naming no course was given every set again: 20.6 was 29 for 21. Rounds there that have
+     * started keep the set they started on, written first; then the set goes on the rest (`putTheSetOnItsRounds`, the one write).
+     */
+    const chosen: string = teeId;
+    const { courseId: there, leave } = noSet;
+    const written = await refusedIfBusy(
+      () =>
+        prisma.$transaction(async (tx) => {
+          await lockEventFirst(tx, eventId);
+          for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
+          await putTheSetOnItsRounds(tx, eventId, there, chosen, leave);
+          return null;
+        }),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (written) return written;
+    await refresh();
+    return said ? { ok: true, said } : { ok: true };
+  }
   await prisma.$transaction([
     ...keeps.map((k) => prisma.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } })),
     prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } }),

@@ -67,6 +67,7 @@ const { setStageAllowance } = await import("@/app/actions/teams");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { memberHandicapRecord } = await import("@/lib/services/handicap-record");
+const { playedFromDoor } = await import("@/lib/services/tees-in-use");
 
 const prisma = new PrismaClient();
 const TAG = "zz-kept-no-tees";
@@ -474,5 +475,26 @@ describe("K10-K13: a set chosen after 'no set' was kept, where a round IS played
     expect(await drawn(), "before the press: 26 and 26 off the second course's White (its first set) put the golfer with Zed").toEqual(onTheIndex);
     expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
     expect(await drawn(), "after the press: 29 and 29 off Blue, the same tie").toEqual(onTheIndex);
+  });
+
+  /**
+   * K14 (the builder's, 23 Dec, added to the list for review): the step BEFORE the press. Round 1, at the course with no tees, has
+   * STARTED; Round 2 names the second course. No set the box offers moves Round 1 (it stays on the index), so Played from is open
+   * (`playedFromDoor` null) and the press is taken, as K10's. Drawn shut, the secretary could not reach the press at all: the door
+   * asked the rounds rule of Round 1 because it has no set to keep, and a started medal refuses.
+   */
+  it("K14: Round 1 at the course with no tees has started; Played from is open and the press is taken (Round 1 21, Round 2 Blue 28)", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    await roundOneIn(t);
+    expect(await strokes(t, t.one), "the fixture: Round 1 frozen on the index at its first card").toBe(BARE_INDEX);
+    expect(await playedFromDoor(t.event), "no set the box offers moves Round 1, so nothing shuts it").toBeNull();
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await markOf(t)).toEqual(KEEPS_NO_SET);
+    expect([await roundTees(t.one), await strokes(t, t.one)], "Round 1 keeps the index it started on, nothing written on it").toEqual([null, BARE_INDEX]);
+    expect([await roundTees(t.two), await strokes(t, t.two)]).toEqual([t.blue, BLUE_THERE]);
+    expect(asOneLine(res)).toContain(`Saved: ${TAG} Blue for Round 2 at ${t.secondName}. ${STAYS}`);
   });
 });

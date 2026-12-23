@@ -86,8 +86,11 @@ export interface PlayedAt {
  * `defaultTeeId` says so. A round or match that names no course is then played where no set is rated, so the Handicap Index is
  * used as it is: never a set at the other course, chosen there or first in its list (20.6 was given 29 for 21). Strict: a reader
  * that did not select `defaultTeeId` is not told, and reads as it did.
+ *
+ * CHOOSING A SET NEVER CLEARS IT (the Golf Product Lead, 23 Dec, "Keeps no set"): such a tournament has no "tournament's tees", so
+ * `setEventDefaultTee` puts the set on the rounds played at its course and leaves the mark as it is.
  */
-export function keepsNoSet(event: PlayedAt["event"]): boolean {
+export function keepsNoSet(event: { defaultTeeId?: string | null; defaultTeeKept?: boolean } | null | undefined): boolean {
   return event?.defaultTeeKept === true && event.defaultTeeId === null;
 }
 
@@ -308,6 +311,20 @@ export function roundTeeId(
   // it reads a name or a rating and the first row stands. Whole rows that are
   // all at one course are answered by that course (H13-14).
   return teeForPlay(tees as TeeLike[], { eventDefaultTeeId: configured }, null);
+}
+
+/**
+ * THE ROSTER'S SET (flights, registration, flights made by handicap: the event-wide figure, with no round in hand). `roundTeeId`,
+ * except where the tournament keeps no set (`keepsNoSet`; the Golf Product Lead, 23 Dec, "Keeps no set", 4): then null, and the
+ * roster is priced on the Handicap Index as it is, rounded once. Such a tournament has no one figure for all its rounds, and
+ * another course's first set is the one figure that is certainly wrong: 20.6 was 26 there, where the rounds with no tees play 21.
+ * A round's own figure is shown on that round's screens.
+ */
+export function rosterTeeId(
+  tees: Array<{ id: string }>,
+  event: { defaultTeeId: string | null; defaultTeeKept: boolean } | null | undefined,
+): string | null {
+  return keepsNoSet(event) ? null : roundTeeId(tees, event?.defaultTeeId);
 }
 
 /**

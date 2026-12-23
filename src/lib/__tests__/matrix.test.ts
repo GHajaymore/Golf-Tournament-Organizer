@@ -119,7 +119,7 @@ import { acrossRounds, handicapMoves, roundChangeAllowed, roundStepOf, teesFroze
 import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { defaultTeeFor } from "@/lib/domain/venue";
-import { teeForPlay, teeViewsOf, roundCourseHandicaps } from "@/lib/services/handicaps";
+import { teeForPlay, teeViewsOf, roundCourseHandicaps, rosterTeeId, teesForRoster } from "@/lib/services/handicaps";
 import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
@@ -2613,6 +2613,22 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
               const got = m.exact(p.id);
               if (got === undefined || Math.abs(got - want) > 1e-9) wrong.push(`${policy}, ${r.label}, ${p.id} ${p.handicap}: ${got}, by hand ${want}`);
             }
+          }
+          /**
+           * THE ROSTER (flights, registration, flights made by handicap), with no round in hand, built as the event-wide map is
+           * (`tournament.ts`, `regroup.ts`): the Handicap Index as it is, never B's first set (20.6 was 26 there; "Keeps no set", 4).
+           */
+          const roster = courseHandicapMap(
+            players.map((p) => ({ ...p, flightTeeId: null })),
+            teeRatingsOf(teesForRoster(tees, event)),
+            rosterTeeId(tees, event),
+            18,
+            policy,
+            players,
+          );
+          for (const p of players) {
+            const got = roster.exact(p.id);
+            if (got === undefined || Math.abs(got - Math.round(p.handicap * 10) / 10) > 1e-9) wrong.push(`${policy}, the roster, ${p.id} ${p.handicap}: ${got}, by hand the index`);
           }
         }
         expect(wrong).toEqual([]);

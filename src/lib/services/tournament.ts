@@ -1,7 +1,7 @@
 import { hasLeftTheField } from "../domain/left-the-field";
 import "server-only";
 import { cache } from "react";
-import { chosenTeeFor, courseIdPlayed, roundTeeId, teeForPlay, teeRatingsOf, teesForRoster, teesForRound, TEE_CARD, type PlayedAt, type TeeChain } from "./handicaps";
+import { chosenTeeFor, courseIdPlayed, rosterTeeId, teeForPlay, teeRatingsOf, teesForRoster, teesForRound, TEE_CARD, type PlayedAt, type TeeChain } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { matchIsDone } from "../domain/absent-pair";
 import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
@@ -1559,8 +1559,8 @@ export async function loadEventStateUncached(
   // another venue is judged, and whose card it is rated for, which the ladies' default reads. It was a copy of that
   // function here; the sets it is handed are the roster's, and each round's and match's own below.
   const teeRatings = teeRatingsOf(teesForRoster(tees, event));
-  // The tournament choice, falling back to first-by-position.
-  const defaultTeeId = roundTeeId(tees, event?.defaultTeeId);
+  // The tournament choice, falling back to first-by-position; none where it keeps no set (the Handicap Index, `rosterTeeId`).
+  const defaultTeeId = rosterTeeId(tees, event);
   // Both conversions, so every consumer takes the one its own round calls
   // for. One map keyed to the first round's hole count meant a tournament
   // mixing an 18-hole round with a 9-hole one converted every handicap on

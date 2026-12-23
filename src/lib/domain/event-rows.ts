@@ -93,6 +93,8 @@ export interface EventRowsInput {
   /** What a course would be asked as if the club had said nothing yet (`standardTeesAsked`): the one reader of the stored column is not this file. */
   askedOf: (course: CourseStanding) => StandardTees;
   defaultTeeId: string | null;
+  /** The tournament keeps no set (`keepsNoSet`): its tees are each round's own, and a round where no set is rated plays off the index. */
+  keepsNoSet: boolean;
   /** The one set an unnamed round is priced off where the card offers no other (`onlySetAt`), or null. */
   onlyTeeId: string | null;
   /** Publishing waits for the tees (`markOf("tees", ...)`). */
@@ -125,6 +127,14 @@ export const STARTED_ROUND_KEEPS_TEES = "A round that has started keeps its tees
 /** The card has sets, and none of them may be the event's. */
 export const NO_TEES_TO_CHOOSE = "This course has no rated tees that men can play. Add a set, or add the rating to one";
 export const NO_TEES_HERE = "No tees are set up for this course. Until they are, players get strokes off their raw Handicap Index";
+/**
+ * The Tees row of a tournament that keeps no set (the Golf Product Lead, 23 Dec, "Keeps no set", 1): a Course Handicap comes from the
+ * tees of the round played (Rules of Handicapping 6.1), and some rounds are at a course with no tees, so there is no one set for it.
+ * The same before and after a set is chosen: the set goes on the rounds at its course, and the box holds none.
+ */
+export const EACH_ROUNDS_OWN = "Each round's own";
+export const KEEPS_NO_SET_DETAIL =
+  "A round at a course with no tees uses the Handicap Index as it is. Tees for the other courses go on the rounds played there";
 
 /** Is the event more than the one day? */
 export const manyDays = (e: Pick<StoredEvent, "startOn" | "endOn">): boolean => Boolean(e.startOn && e.endOn && e.endOn !== e.startOn);
@@ -208,6 +218,12 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   const asks = x.teesOwed && !x.teesDoor;
   // Played from's own door, not the policy's: after a medal's first card the box is open and the sentence is still true.
   const stays = x.published && !x.playedFromDoor ? STARTED_ROUND_KEEPS_TEES : "";
+  if (x.keepsNoSet) {
+    // Never "Not chosen yet": nothing is owed for the rounds with no tees. The other courses' sets stay offered, each named with its
+    // course, as a short cut for every round there; publishing asks (`asks`) only for a round that names a course and has no tees.
+    const named = x.teeCourses.flatMap((c) => choicesOn(c).map((t) => ({ id: t.id, name: t.name, note: `${teeFigures(t)} · ${c.name}` })));
+    return { ...blank, asks, question: teesQuestion(first, x.askedOf), choices: named, answer: EACH_ROUNDS_OWN, detail: sentences(KEEPS_NO_SET_DETAIL, stays) };
+  }
   if (!first) return { ...blank, answer: "Not chosen yet", detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
   const base = { ...blank, asks, question: teesQuestion(first, x.askedOf), choices };
   const at = x.teeCourses.find((c) => c.tees.some((t) => t.id === x.defaultTeeId));
