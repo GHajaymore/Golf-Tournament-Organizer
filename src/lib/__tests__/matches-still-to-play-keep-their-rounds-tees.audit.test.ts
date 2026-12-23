@@ -30,6 +30,7 @@ import { randomBytes } from "node:crypto";
  *   Ben 10.2        11.283 - 0.9 = 10.383, 10   12.547 + 2.5 = 15.047, 15
  *   Cal 15.2        16.814 - 0.9 = 15.914, 16   18.697 + 2.5 = 21.197, 21                     15.873 - 2.8 = 13.073, 13
  *   Dan  8.1         8.960 - 0.9 =  8.060,  8   9.964 + 2.5 = 12.464, 12   8.1 - 3.4 = 4.7, 5
+ *   Eve 12.4        13.717 - 0.9 = 12.817, 13   15.253 + 2.5 = 17.753, 18
  *
  * Rows are this file's, under `zz-to-play`, deleted by the mark in a `finally`.
  *
@@ -41,6 +42,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiv
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { setEventDefaultTee, setFlightTee } = await import("@/app/actions/courses");
+const { addSignup } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { freezeRoundHandicaps, roundHandicapsFor } = await import("@/lib/services/round-handicap");
 
@@ -137,6 +139,8 @@ function saysRoundOneKeepsWhite(res: Answer, newSet: string) {
   expect(words, "the answer says the new set and the round it starts from").toContain(`Saved: ${newSet} from Round 2.`);
   expect(words, "the answer names Round 1 and the White it keeps").toContain("Round 1 keeps White, because it has started.");
 }
+/** The answer's words as one line (a cure may hand them back as one string or one per round). */
+const asOneLine = (res: Answer) => said(res).replace(/\s+/g, " ").trim();
 
 beforeAll(async () => {
   await cleanup();
@@ -157,6 +161,7 @@ describe("the figures, worked by hand", () => {
     expect([206, 102, 152, 81].map((i) => off(i, WHITE))).toEqual([22, 10, 16, 8]);
     expect([206, 102, 152, 81].map((i) => off(i, BLUE))).toEqual([28, 15, 21, 12]);
     expect([off(81, RED), off(152, YELLOW)]).toEqual([5, 13]);
+    expect([off(124, WHITE), off(124, BLUE)]).toEqual([13, 18]);
     // The absolute row, in decimals: 8.1 x 113 / 113 + (67.6 - 71) = 4.7.
     expect(Math.abs((8.1 * 113) / 113 + (67.6 - 71) - 4.7)).toBeLessThan(0.001);
   });
@@ -256,6 +261,100 @@ describe("n6: new tournament tees do not reach a round of matches already under 
     const state = (await loadEventState(e))!;
     expect([state.strokeHandicapFor(cal.id, two.id), state.strokeHandicapFor(dan.id, two.id)]).toEqual([off(152, BLUE), off(81, BLUE)]);
     saysRoundOneKeepsWhite(res, "Blue");
+  });
+
+});
+
+/**
+ * N6f-N6i, the same question in stroke play (the Golf Product Lead, 22 Dec, "N6f and 4(a)"): the press is TAKEN, as
+ * for matches. A medal round that has started (one card in is enough) keeps the tees it started with for the WHOLE
+ * field: cards in, players still out, and anybody let into that round afterwards; a round not yet started takes the new
+ * set. The words: "Saved: Blue from Round 2. Round 1 keeps White, because it has started."; with no round still to
+ * start, "Saved: Blue, for any round added later. Round 1 keeps White, because it has started."
+ *
+ * ONE course (White pos 0, Blue pos 1), the tournament on White; Round 1 a medal, Cal's card in (the round frozen at it,
+ * as the save door does), Dan still out; Round 2 a medal not started, or none. By hand (6.1a, par 71, 100%):
+ *   Cal 15.2  White 70.1 / 125: 15.2 x 125 = 1900.0; / 113 = 16.814; - 0.9 = 15.914 -> 16
+ *             Blue  73.5 / 139: 15.2 x 139 = 2112.8; / 113 = 18.697; + 2.5 = 21.197 -> 21
+ *   Dan  8.1  White: 8.1 x 125 = 1012.5; / 113 = 8.960; - 0.9 = 8.060 -> 8     Blue: 8.1 x 139 = 1125.9; / 113 = 9.964; + 2.5 = 12.464 -> 12
+ *   Eve 12.4  White: 12.4 x 125 = 1550.0; / 113 = 13.717; - 0.9 = 12.817 -> 13  Blue: 12.4 x 139 = 1723.6; / 113 = 15.253; + 2.5 = 17.753 -> 18
+ * No figure is within 0.05 of a half.
+ *
+ * Main REFUSES this press (`field-tees` on a scored round of cards, `round-change.ts`: "Round 1's handicaps were frozen
+ * off its tees at its first card..."), so every row here is RED on main at "taken". The ruling opens it only together
+ * with the round keeping its tees; opened without that, Eve (let in after the first card, so not in the freeze) goes 18.
+ */
+describe("n6 in stroke play: a medal round under way keeps its tees for the whole field", () => {
+  const KEPT = [off(152, WHITE), off(81, WHITE)];
+
+  async function medalUnderWay(roundTwo: boolean) {
+    const ardmore = await course("medal links", [["White", WHITE], ["Blue", BLUE]]);
+    const e = await event({ courseId: ardmore.id, defaultTeeId: ardmore.set.White }, [ardmore.id]);
+    const medalRound = (position: number) =>
+      prisma.stage.create({
+        data: { eventId: e, position, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100 },
+      });
+    const one = await medalRound(0);
+    const two = roundTwo ? await medalRound(1) : null;
+    const [cal, dan] = [await golfer(e, "Cal", 15.2, 1), await golfer(e, "Dan", 8.1, 2)];
+    /** A card returned, and the round frozen at it, as the save door does. */
+    const cardIn = async (playerId: string) => {
+      await prisma.scorecard.create({ data: { eventId: e, stageId: one.id, playerId, strokes: JSON.stringify(new Array(18).fill(5)) } });
+      await freezeRoundHandicaps(e, one.id);
+    };
+    const strokes = async (playerId: string, stageId: string) => (await loadEventState(e))!.strokeHandicapFor(playerId, stageId);
+    const roundOneNow = async () => [await strokes(cal.id, one.id), await strokes(dan.id, one.id)];
+    await cardIn(cal.id);
+    expect(await roundOneNow(), "the fixture: Round 1 off White, Cal's card in (16), Dan still out (8)").toEqual(KEPT);
+    return { e, blue: ardmore.set.Blue, one: one.id, two: two?.id ?? "", cal: cal.id, dan: dan.id, cardIn, strokes, roundOneNow };
+  }
+
+  it("N6f: Cal's card in, Dan out, the tournament's tees set to Blue: taken, 'Saved: Blue from Round 2. Round 1 keeps White, because it has started.'; Cal 16 and Dan 8 off White, before and after Dan's card (never 12 off Blue)", async () => {
+    const m = await medalUnderWay(true);
+    const res = await setEventDefaultTee(m.blue);
+    await taken(m.e, res, m.blue);
+    expect(asOneLine(res), "the answer does not say what the press did and what Round 1 keeps").toContain(
+      "Saved: Blue from Round 2. Round 1 keeps White, because it has started.",
+    );
+    expect(await m.roundOneNow(), `Round 1 moved off White while under way: Dan, still out, given ${off(81, BLUE)} off Blue`).toEqual(KEPT);
+    await m.cardIn(m.dan);
+    expect(await m.roundOneNow(), "Dan's own card, in after the press, was priced off other tees than Cal's").toEqual(KEPT);
+  });
+
+  it("N6g: Eve 12.4, let into Round 1 after the press (Registration's Add, a walk-in while the round is in play): 13 off White, before and after her card (never 18 off Blue)", async () => {
+    const m = await medalUnderWay(true);
+    const res = await setEventDefaultTee(m.blue);
+    await taken(m.e, res, m.blue);
+    const email = `${TAG}-eve-${made}-${RUN}@example.invalid`;
+    const entry = await addSignup({ name: `${TAG} Eve`, email, handicap: 12.4 });
+    expect(entry.ok, entry.error).toBe(true);
+    const eve = await prisma.player.findFirstOrThrow({ where: { eventId: m.e, email }, select: { id: true, status: true } });
+    expect(eve.status, "the fixture: Eve is in the field").toBe("confirmed");
+    expect(await m.strokes(eve.id, m.one), `Eve, let in after the press, priced off Blue (${off(124, BLUE)}), not the White Round 1 keeps`).toBe(off(124, WHITE));
+    await m.cardIn(eve.id);
+    expect(await m.strokes(eve.id, m.one), "Eve's own card froze her off other tees than the field's").toBe(off(124, WHITE));
+    expect(await m.roundOneNow(), "Cal and Dan moved off White").toEqual(KEPT);
+  });
+
+  it("N6h: Round 2, a medal not yet started, takes Blue from the same press: Cal 21, Dan 12 (they were 16 and 8 off White)", async () => {
+    const m = await medalUnderWay(true);
+    expect([await m.strokes(m.cal, m.two), await m.strokes(m.dan, m.two)], "the fixture: Round 2 off White before the press").toEqual(KEPT);
+    const res = await setEventDefaultTee(m.blue);
+    await taken(m.e, res, m.blue);
+    expect([await m.strokes(m.cal, m.two), await m.strokes(m.dan, m.two)], "Round 2, not started, was held at White").toEqual([off(152, BLUE), off(81, BLUE)]);
+  });
+
+  it("N6i: ONE round, a medal, Cal's card in, the tournament's tees set to Blue: taken; Cal 16, Dan 8; the answer is 'Saved: Blue, for any round added later. Round 1 keeps White, because it has started.', never 'from Round'", async () => {
+    const m = await medalUnderWay(false);
+    const res = await setEventDefaultTee(m.blue);
+    await taken(m.e, res, m.blue);
+    const words = asOneLine(res);
+    expect(words, "the answer does not say what Blue is for when no round is left to start").toContain(
+      "Saved: Blue, for any round added later. Round 1 keeps White, because it has started.",
+    );
+    expect(words.split("Saved:").length - 1, "the answer says Saved more than once").toBe(1);
+    expect(words, "the answer names a round Blue starts from, and there is none").not.toContain("from Round");
+    expect(await m.roundOneNow(), `Round 1 moved off White: Cal ${off(152, BLUE)}, Dan ${off(81, BLUE)} off Blue`).toEqual(KEPT);
   });
 });
 

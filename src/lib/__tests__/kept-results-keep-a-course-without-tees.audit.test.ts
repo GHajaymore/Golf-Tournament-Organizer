@@ -22,7 +22,9 @@ import { randomBytes } from "node:crypto";
  * gives the Handicap Index unconverted"): 20.6 at 100% is 21. The wrong answers, by hand on the card's par 71:
  *   off the second course's Blue  74.9 / 137: 2822.2 / 113 = 24.975; + 3.9 = 28.875  ->  29
  *   off the second course's White 72.9 / 131: 2698.6 / 113 = 23.881; + 1.9 = 25.781  ->  26
- * (Against the second course's own par 72 they would be 28 and 25: wrong all the same.)
+ * The second course's sets are par 72 (its own card), not 71: the app prices them against the card's par 71 (GP-1a),
+ * which gives 29 and 26. Against the sets' own par 72 they would be 28 (27.875) and 25 (24.781): a red printing 28 or
+ * 25 is the same fault, not a new one.
  *
  * And the member's record: a round at a course with no rating is counted out (Rule 5.1 needs the rating of the tees
  * played), as `unrated-tee`, the reason the panel names. After the press it was rated off the Blue at a course nobody
@@ -174,7 +176,7 @@ describe("D19-29-FOR-21: 'Keep those results' on a course with no tees, a second
     expect([await strokes(t, t.one), await strokes(t, t.two)], "the fixture: both rounds on the bare index before the press").toEqual([BARE_INDEX, BARE_INDEX]);
     const saved = await keepThose(t);
     expect(saved, saved.error).toMatchObject({ ok: true });
-    expect(await strokes(t, t.two), `29 is the second course's Blue against the first course's par`).toBe(BARE_INDEX);
+    expect(await strokes(t, t.two), `29 is the second course's Blue against the card's par 71 (28 against the set's own par 72): the same fault`).toBe(BARE_INDEX);
   });
 
   it("CONTROL: Round 1, played, keeps the 21 it froze at", async () => {
@@ -213,7 +215,7 @@ describe("D19-29-FOR-21: 'Keep those results' on a course with no tees, a second
     expect(await strokes(t, t.two), "the fixture").toBe(BARE_INDEX);
     const saved = await keepThose(t);
     expect(saved, saved.error).toMatchObject({ ok: true });
-    expect(await strokes(t, t.two)).toBe(BARE_INDEX);
+    expect(await strokes(t, t.two), `26 is the second course's White against the card's par 71 (25 against the set's own par 72): the same fault`).toBe(BARE_INDEX);
   });
 });
 
@@ -222,6 +224,6 @@ describe("D19-29-FOR-21, the second door: a typed card, its only course with no 
     const t = await weekend({ typedCard: true });
     expect(await strokes(t, t.one), "the fixture: the bare index while the first course is the only one").toBe(BARE_INDEX);
     expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
-    expect(await strokes(t, t.one)).toBe(BARE_INDEX);
+    expect(await strokes(t, t.one), `26 is the second course's White against the card's par 71 (25 against the set's own par 72): the same fault`).toBe(BARE_INDEX);
   });
 });
