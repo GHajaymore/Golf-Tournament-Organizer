@@ -2,6 +2,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/Icon";
 import { MARK_WORDS } from "@/components/setup/SetupField";
+import { USE_THE_STANDARD } from "@/lib/domain/seen-figure";
 import type { DefaultOf, Mark } from "@/lib/domain/setup-field";
 import { LEFT_UNSURE } from "@/lib/domain/typed-box";
 import Link from "@/components/RoomLink";
@@ -184,8 +185,9 @@ export function SetupRow({ id, label, value, answer, detail, unsure = false, mar
         {state === "changed" && editable && !open && onUseStandard && (
           <div className="r-standard">
             <span>{standardSays}</span>
-            <button type="button" className="r-press" aria-label={`Use the standard for ${label}`} onClick={toStandard}>
-              Use the standard
+            {/* Its words alone, never a figure: the standard is said beside it, and a refusal quotes the same constant. */}
+            <button type="button" className="r-press" aria-label={`${USE_THE_STANDARD} for ${label}`} onClick={toStandard}>
+              {USE_THE_STANDARD}
             </button>
           </div>
         )}

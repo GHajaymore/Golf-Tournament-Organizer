@@ -1,4 +1,4 @@
-import { judgePress, type SeenFact } from "@/lib/domain/seen-figure";
+import { judgePress, PRESS_KINDS, type PressKind, type SeenFact } from "@/lib/domain/seen-figure";
 
 /**
  * WHAT A DOOR DOES WITH A PRESS, BEFORE IT WRITES (D19-UNTOUCHED-BOX; `domain/seen-figure.ts` is the rule). Never writes.
@@ -45,6 +45,16 @@ export function sawOf(input: unknown): Record<string, unknown> | undefined {
     return false;
   };
   return entries.every(([, v]) => fits(v, 0)) ? (saw as Record<string, unknown>) : undefined;
+}
+
+/**
+ * How the press was made (`by`), if it is one of the fixed kinds a screen sends (`PRESS_KINDS`): anything else, a word of the
+ * browser's own included, is a press that says nothing of it. It only chooses which of the refusal's fixed sentences is said.
+ */
+export function pressKindOf(input: unknown): PressKind | undefined {
+  if (!input || typeof input !== "object" || !("by" in input)) return undefined;
+  const by = (input as { by: unknown }).by;
+  return PRESS_KINDS.find((kind) => kind === by);
 }
 
 /** The facts of a press that a door judges: every part it names that the press carries. */

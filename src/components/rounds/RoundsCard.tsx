@@ -111,6 +111,7 @@ import {
   type Face,
   type MoreRoundRow,
 } from "@/lib/domain/rounds-rows";
+import { EACH_ROUNDS_OWN, type PressKind } from "@/lib/domain/seen-figure";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { typedAllowance } from "@/lib/domain/team";
 import { tableTieInWords, toughestStepNote } from "@/lib/domain/tie-words";
@@ -254,15 +255,21 @@ function storedFacts(p: RoundsCardProps): Record<string, string> {
   return all;
 }
 
-/** One change to several rounds, one at a time: the first that refuses is named, and what was kept before it is said. */
+/**
+ * One change to several rounds, one at a time: the first that refuses is named, and what was kept before it is said. What a round's
+ * Saved says beside it (the standard stored on another screen) is said too, named by the round where there are several.
+ */
 async function eachRound(rounds: readonly CardRound[], send: (r: CardRound) => Promise<Sent>): Promise<Sent> {
   const kept: string[] = [];
+  const said: string[] = [];
   for (const r of rounds) {
     const answer = await send(r);
     if (!answer.ok) return { ok: false, error: rounds.length === 1 ? no(answer) : `${r.label}: ${no(answer)}${kept.length > 0 ? ` ${kept.join(", ")} ${kept.length === 1 ? "was" : "were"} changed.` : ""}` };
+    if (answer.said) said.push(rounds.length === 1 ? answer.said : `${r.label}: ${answer.said}`);
     kept.push(r.label);
   }
-  return rounds.length > 0 ? FINE : NONE_SENT;
+  if (rounds.length === 0) return NONE_SENT;
+  return said.length > 0 ? { ok: true, said: said.join(" ") } : FINE;
 }
 
 /** The steps of one line, in turn. A refusal stops them. */
@@ -640,12 +647,13 @@ export function RoundsCard(p: RoundsCardProps) {
   /**
    * One round's allowance, with what the person saw of it (D19-UNTOUCHED-BOX piece D; the ruling of 22 Dec 2026, 7): a figure typed,
    * or Back pressed, over one another screen saved is refused naming the figure in force, and the box goes back to what is stored.
+   * `by` is how this screen's control was pressed, so the refusal names it as it is drawn here (Golf, 23 Dec 2026, Rounds & formats, 2).
    */
-  const setShare = (r: CardRound, to: number, force = false): Promise<Sent> => {
+  const setShare = (r: CardRound, to: number, by: PressKind, force = false): Promise<Sent> => {
     const fact = `${r.id} share`;
     const saw = { allowance: seen.saw(fact, shownShare(r)) };
     return facts.send({ [fact]: String(to) }, async () => {
-      const answer = await setStageAllowance(r.id, to, force, { saw });
+      const answer = await setStageAllowance(r.id, to, force, { saw, by });
       if (answer.ok) seen.settle([fact]);
       else if (answer.changed?.allowance !== undefined) {
         seen.forget(fact);
@@ -654,14 +662,28 @@ export function RoundsCard(p: RoundsCardProps) {
       return answer;
     });
   };
+  /**
+   * A side's round put back on its format's own split as the step after its figure, with the committee's split the line showed (as
+   * stored, [] for none): judged as the allowance is, so a split another screen changed since is refused, never cleared unseen.
+   */
+  const shownSplit = (r: CardRound): readonly number[] => {
+    const side = stageOf(r.id)?.teamScoring;
+    return side?.sharesOverridden && side.shares ? side.shares : [];
+  };
+  const clearSplit = (r: CardRound, by: PressKind): Promise<Sent> =>
+    setStageAllowanceWeights(r.id, [], false, { saw: { weights: seen.saw(`${r.id} split`, shownSplit(r)) }, by });
   const firstShare = shareAim.changes[0];
+  /** The rounds changed share one standard figure: the standard choice says it. Else it is each round's own. */
+  const standardShare = recommended > 0 && firstShare ? firstShare : null;
   const shareOptions: ChoiceOption[] = [
-    recommended > 0 && firstShare
-      ? { value: "standard", says: held(`${recommended}%`), note: allowanceFrom(firstShare).replace(/^./, (c) => c.toUpperCase()), standard: true }
-      : { value: "standard", says: "Each round's own", note: "The recommended allowance for each", standard: true },
+    standardShare
+      ? { value: "standard", says: held(`${recommended}%`), note: allowanceFrom(standardShare).replace(/^./, (c) => c.toUpperCase()), standard: true }
+      : { value: "standard", says: EACH_ROUNDS_OWN, note: "The recommended allowance for each", standard: true },
     ...(recommended === 100 ? [] : [{ value: "100", says: "100%", note: ROUND_WORDS.smallField }]),
     { value: "other", says: "Another figure" },
   ];
+  /** How the editor's answer was given, for the refusal's words: a choice by its own words, a figure typed as typed. */
+  const shareBy: PressKind = sharePick === "other" ? "typed" : sharePick === "standard" && !standardShare ? "each" : "chose";
 
   const shortIn = (a: Across | null, r: CardRound) => a?.of.find((o) => o.round.id === r.id)?.face.short ?? "";
   const choosing = (row: "scoring" | "allowance", a: ReturnType<typeof aim>, from: Across | null) => (
@@ -851,7 +873,7 @@ export function RoundsCard(p: RoundsCardProps) {
       "allowance",
       labelled("Save allowance", shareMoves),
       { edit: term, dirty: shareAim.pick !== null && (share === null || shareMoves.length > 0), reset: resetTerm },
-      () => eachRound(shareMoves, (r) => setShare(r, share ?? 0, r.cards > 0)),
+      () => eachRound(shareMoves, (r) => setShare(r, share ?? 0, shareBy, r.cards > 0)),
       ROUND_WORDS.allowanceSaved,
       () => (sharePick === "" ? ROUND_WORDS.chooseShare : shareRead && !shareRead.ok ? shareRead.error : null),
     );
@@ -1216,7 +1238,7 @@ export function RoundsCard(p: RoundsCardProps) {
                   question: "How much of the handicap counts?",
                   press: sharePress.press,
                   way: shareBack
-                    ? { send: () => eachRound(shareBack, (r) => inTurn([() => setShare(r, 0), r.team?.sharesOverridden === true && (() => setStageAllowanceWeights(r.id, []))])), words: ROUND_WORDS.allowanceSaved, reset: resetTerm }
+                    ? { send: () => eachRound(shareBack, (r) => inTurn([() => setShare(r, 0, "standard"), r.team?.sharesOverridden === true && (() => clearSplit(r, "standard"))])), words: ROUND_WORDS.allowanceSaved, reset: resetTerm }
                     : null,
                   editor: !sharePress.on ? null : singles ? (
                     <AllowanceEditor

@@ -1,6 +1,6 @@
 "use client";
 import { useRef, useState } from "react";
-import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { saysChangedElsewhere, type PressKind } from "@/lib/domain/seen-figure";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -69,8 +69,9 @@ export function RoundAllowance({
   /** A press refused over a figure another screen changed: information, beside the box (rule 6). */
   const [seenWords, setSeenWords] = useState<string | null>(null);
   // The figure the editor was opened with, never the row drawn at the press: the box does not follow the props, so "Back to N%"
-  // after a redraw would otherwise say it saw a figure the person was never shown.
-  const sawNow = () => ({ saw: { allowance: seen.saw("allowance", opened.current) } });
+  // after a redraw would otherwise say it saw a figure the person was never shown. With how it was pressed (`PRESS_KINDS`), so a
+  // refusal names this panel's own control: the box typed in, or its Back button.
+  const sawNow = (by: PressKind) => ({ saw: { allowance: seen.saw("allowance", opened.current) }, by });
   /** Refused over a figure another screen changed: the box shows the figure now in force, and the line says so. */
   const tookRefusal = (res: TeamResult): boolean => {
     if (res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
@@ -169,7 +170,7 @@ export function RoundAllowance({
                 return;
               }
               const read = typedAllowance(typed);
-              const press = sawNow();
+              const press = sawNow("typed");
               save((force) => (read.ok ? setStageAllowance(stageId, read.percent, force, press) : Promise.resolve({ ok: false, error: read.error })));
             }}
           >
@@ -181,7 +182,7 @@ export function RoundAllowance({
               className="btn btn-secondary"
               disabled={pending}
               onClick={() => {
-                const press = sawNow();
+                const press = sawNow("back");
                 save((force) => setStageAllowance(stageId, 0, force, press));
               }}
             >

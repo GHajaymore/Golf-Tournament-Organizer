@@ -2,7 +2,7 @@
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { useRef, useState } from "react";
-import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { saysChangedElsewhere, type PressKind } from "@/lib/domain/seen-figure";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
@@ -146,8 +146,9 @@ export function RoundTeamScoring({
   const perSide = info.bestBall !== null && !info.allowanceOverridden;
   const [allowance, setAllowance] = useState("");
   const [seenWords, setSeenWords] = useState<string | null>(null);
-  // The figure the editor was opened with, never the row drawn at the press (the box does not follow the props).
-  const allowanceSaw = () => ({ saw: { allowance: seen.saw("allowance", opened.current) } });
+  // The figure the editor was opened with, never the row drawn at the press (the box does not follow the props). With how it was
+  // pressed (`PRESS_KINDS`), so a refusal names this panel's own control: the box typed in, or its Back button.
+  const allowanceSaw = (by: PressKind) => ({ saw: { allowance: seen.saw("allowance", opened.current) }, by });
   const tookRefusal = (kind: RescoreKind, res: TeamResult): boolean => {
     if (kind !== "allowance" || res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
     const held = Number(res.changed?.allowance ?? storedAllowance);
@@ -390,7 +391,7 @@ export function RoundTeamScoring({
               // A typed 0 used to be stored as "nothing said" and so changed
               // nothing; `parseInt` also read "9o" as 9. See `typedAllowance`.
               const typed = typedAllowance(allowance);
-              const press = allowanceSaw();
+              const press = allowanceSaw("typed");
               save(
                 "allowance",
                 (force) => (typed.ok ? setStageAllowance(stageId, typed.percent, force, press) : Promise.resolve({ ok: false, error: typed.error })),
@@ -406,7 +407,7 @@ export function RoundTeamScoring({
               className="btn btn-secondary"
               disabled={pricing}
               onClick={() => {
-                const press = allowanceSaw();
+                const press = allowanceSaw("back");
                 save(
                   "allowance",
                   (force) => setStageAllowance(stageId, 0, force, press),

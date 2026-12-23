@@ -58,8 +58,19 @@ import { TEAM_SESSION as CUP_SESSION } from "@/lib/services/cup";
 import { cupPairsRefusal } from "@/lib/services/cup-lineup";
 import { generatesPairings, isHeadToHead } from "@/lib/stage-types";
 import { SIDE_NAME_MAX } from "@/lib/domain/typed-limits";
-import { pressedOverUnseen, typedOverSplit, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
-import { movedInBetween, pressAsSeen } from "@/lib/services/seen-press";
+import {
+  changedToTheStandard,
+  choseOverUnseen,
+  EACH_ROUNDS_OWN,
+  pressedOverUnseen,
+  sameFigure,
+  typedOverSplit,
+  typedOverUnseen,
+  USE_THE_STANDARD,
+  type PressKind,
+  type SeenFact,
+} from "@/lib/domain/seen-figure";
+import { movedInBetween, pressAsSeen, pressKindOf, sawOf } from "@/lib/services/seen-press";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
 
@@ -108,6 +119,8 @@ export interface TeamResult {
   keptFigure?: string;
   /** A figure typed over one this person never saw (D19-UNTOUCHED-BOX): what the club stores, for the screen's box. */
   changed?: Record<string, unknown>;
+  /** Said beside the Saved: another screen stored what this press asked for, the standard itself (`changedToTheStandard`). */
+  said?: string;
 }
 
 /**
@@ -641,11 +654,23 @@ const allowanceFacts = (round: { format: string; type: string; allowanceWeights:
   ];
 };
 /**
+ * THE COMMITTEE'S OWN SPLIT AS ONE FACT THAT DECIDES, judged as the allowance is (rule 2): the shares as stored, best player first,
+ * [] for none (the format's own split in force).
+ */
+const SPLIT_FACTS: readonly SeenFact[] = [
+  { name: "split", parts: ["weights"], decides: true, clean: (_part, value) => (Array.isArray(value) ? value.map((w) => Math.round(Number(w) || 0)) : []) },
+];
+/**
  * A figure typed, or Back pressed, over one this person never saw (7a, 7c; the Golf Product Lead's "The allowance refusal on Best
  * Ball and split rounds", 23 Dec 2026): the figure in force named as the card says it (`allowanceInForceWords`), never "0%" and
  * never a flat figure no side plays, and the Back button quoted in its own words (`allowanceBackWords`, the function the buttons
  * read). A figure typed over a split back in force is "not saved": no flat box is drawn there, so nobody is told to type again.
  * The figure the club stores is handed back for the box.
+ *
+ * The second half names the control as the screen that sent it draws it (the Golf Product Lead's "The allowance refusal on Rounds &
+ * formats", 23 Dec 2026, 2): `by`, one of the fixed `PRESS_KINDS`. Use the standard in its button's own words; a choice by its
+ * figure, or as each round's own; a figure typed as typed, the standard included (it travels as 0). A press that does not say is
+ * said as it always was: a figure typed, or 0 as the Back button.
  */
 async function allowanceRefusal(
   eventId: string,
@@ -653,20 +678,58 @@ async function allowanceRefusal(
   round: { format: string; type: string; countBest: number; allowanceWeights: readonly number[] },
   held: number,
   sent: number,
+  by?: PressKind,
 ): Promise<TeamResult> {
   const sheet = perSideRound(round.format) ? await bestBallSheetFacts(eventId, { id: stageId, ...round }) : null;
   const shares = roundSplitShares(round);
   const said = (handicapAllowance: number) => allowanceInForceWords({ ...round, handicapAllowance }, shares, sheet);
   const now = said(held);
+  const recommended = recommendedAllowance(round.format, round.type);
   const back = allowanceBackWords({
     shares,
     bestBall: bestBallAllowanceSaid({ ...round, handicapAllowance: held }, sheet),
-    recommended: recommendedAllowance(round.format, round.type),
+    recommended,
   });
+  const how = by ?? (sent > 0 ? "typed" : "back");
+  /** The figure asked for, as its control showed it: 0 is the round's standard. */
+  const asked = `${sent > 0 ? sent : recommended}%`;
   const typed = held === 0 && shares !== null ? typedOverSplit : typedOverUnseen;
-  const error = sent > 0 ? typed(now, `${sent}%`) : pressedOverUnseen(now, `Back to ${back}`);
+  const pressed = how === "standard" ? USE_THE_STANDARD : `Back to ${back}`;
+  const error =
+    how === "typed"
+      ? typed(now, asked)
+      : how === "chose"
+        ? choseOverUnseen(now, asked)
+        : how === "each"
+          ? choseOverUnseen(now, EACH_ROUNDS_OWN)
+          : pressedOverUnseen(now, pressed);
   revalidatePath("/", "layout");
   return { ok: false, error, changed: { allowance: held } };
+}
+
+/**
+ * A press for the allowance the club already holds in force (rule 4), over a figure that moved since this person saw it, where the
+ * figure stored is not the one sent: another screen stored the standard figure itself (held 95%, sent 0, on a round whose standard is
+ * 95%), or put the round back on it.
+ */
+const landedOnTheStandard = (facts: readonly SeenFact[], held: number, sent: number, saw: unknown): boolean => {
+  const seen = sawOf({ saw })?.allowance;
+  return held !== sent && seen !== undefined && !sameFigure(facts[0], "allowance", seen, held);
+};
+/**
+ * Saved, and nothing written (the Golf Product Lead's "The allowance refusal on Rounds & formats", 23 Dec 2026, 5): the line is no
+ * longer changed, so its way back has gone and nobody is sent to press it again. The Saved says what happened
+ * (`changedToTheStandard`).
+ */
+async function heldIsTheStandard(
+  eventId: string,
+  stageId: string,
+  round: { format: string; type: string; countBest: number; allowanceWeights: readonly number[] },
+  held: number,
+): Promise<TeamResult> {
+  const sheet = perSideRound(round.format) ? await bestBallSheetFacts(eventId, { id: stageId, ...round }) : null;
+  await refresh();
+  return { ok: true, said: changedToTheStandard(allowanceInForceWords({ ...round, handicapAllowance: held }, roundSplitShares(round), sheet)) };
 }
 
 /**
@@ -696,10 +759,12 @@ export async function setStageAllowance(
    * the recommendation): D19-UNTOUCHED-BOX piece D, the Golf Product Lead's ruling of 22 Dec 2026, 7. A press that says nothing of
    * it is stored, as every press was before.
    */
-  press?: { saw?: Record<string, unknown> },
+  press?: { saw?: Record<string, unknown>; by?: PressKind },
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
   await stageInEvent(eventId, stageId);
+  // How it was pressed, for the refusal's words only (`PRESS_KINDS`): a public endpoint, so read at the boundary, never trusted.
+  const by = pressKindOf(press);
   if (!Number.isFinite(percent) || percent < 0 || percent > 100) {
     // "1 to 100", not "0 to 100": zero is accepted here as "back to the
     // recommendation", which is not an allowance anybody can type.
@@ -738,8 +803,13 @@ export async function setStageAllowance(
    * cards question only, so a forced press is judged too). Compared as the allowance in force, the door's own rule above; a Best
    * Ball round and a split round compare the stored figure (`comparedAsStored`).
    */
-  const seen = current ? pressAsSeen(allowanceFacts(current), { allowance: current.handicapAllowance }, { allowance: next, saw: press?.saw }) : null;
-  if (current && seen && !seen.ok) return allowanceRefusal(eventId, stageId, current, current.handicapAllowance, next);
+  const facts: readonly SeenFact[] = current ? allowanceFacts(current) : [];
+  const seen = current ? pressAsSeen(facts, { allowance: current.handicapAllowance }, { allowance: next, saw: press?.saw }) : null;
+  if (current && seen && !seen.ok) return allowanceRefusal(eventId, stageId, current, current.handicapAllowance, next, by);
+  // Another screen stored the standard figure itself over the one this person saw: Saved, nothing written (ruling 5).
+  if (current && seen && seen.ok && seen.write.length === 0 && landedOnTheStandard(facts, current.handicapAllowance, next, press?.saw)) {
+    return heldIsTheStandard(eventId, stageId, current, current.handicapAllowance);
+  }
   const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
   if ("refused" in gate) return gate.refused;
   if ("asked" in gate) return gate.asked;
@@ -759,7 +829,15 @@ export async function setStageAllowance(
   } catch (e) {
     if (!(current && movedInBetween(e))) throw e;
     const heldNow = await prisma.stage.findUnique({ where: { id: stageId }, select: { handicapAllowance: true } });
-    return allowanceRefusal(eventId, stageId, current, heldNow?.handicapAllowance ?? 0, next);
+    // Judged again on what landed (the Principal Engineer's re-read, finding 2): a press asking for what is now held is Saved.
+    const figureNow = heldNow?.handicapAllowance ?? 0;
+    const again = pressAsSeen(facts, { allowance: figureNow }, { allowance: next, saw: press?.saw });
+    if (again.ok && again.write.length === 0) {
+      if (landedOnTheStandard(facts, figureNow, next, press?.saw)) return heldIsTheStandard(eventId, stageId, current, figureNow);
+      await refresh();
+      return { ok: true };
+    }
+    return allowanceRefusal(eventId, stageId, current, figureNow, next, by);
   }
   await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap allowance ${said(current?.handicapAllowance ?? 0, was)} → ${said(next, now)}`);
   await refresh();
@@ -959,11 +1037,18 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
  * accepted loosely: `sideHandicap` gives a position with no weight a share of
  * zero, so a list one short would quietly drop a player's handicap out of the
  * calculation instead of failing. Better to refuse it here and say why.
+ *
+ * Put back on the format's own split (an empty list) with what the person saw of the committee's (`press.saw.weights`), it is judged
+ * as the allowance is (rule 2, `domain/seen-figure.ts`): a split another screen changed since is refused naming what the round plays
+ * now, in the words of the control pressed (`allowanceRefusal`), and written only over the split read. Rounds & formats' Use the
+ * standard sends it, as the step after the figure (the Golf Product Lead's ruling of 23 Dec 2026, "For the Principal Engineer").
+ * A press that says nothing of what it saw is stored, as every press was before.
  */
 export async function setStageAllowanceWeights(
   stageId: string,
   weights: number[],
   force = false,
+  press?: { saw?: Record<string, unknown>; by?: PressKind },
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
   // The handicap split, like the allowance — a term of the round, asked of the
@@ -972,17 +1057,40 @@ export async function setStageAllowanceWeights(
 
   const stored = await prisma.stage.findUnique({
     where: { id: stageId },
-    select: { allowanceWeights: true },
+    select: { allowanceWeights: true, format: true, type: true, countBest: true, handicapAllowance: true },
   });
   const same = (a: number[], b: number[]) =>
     a.length === b.length && a.every((v, i) => v === b[i]);
   const shares = (w: readonly number[]) => (w.length ? w.map((x) => `${x}%`).join("/") : "the recommended split");
 
   if (weights.length === 0) {
-    const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: (stored?.allowanceWeights.length ?? 0) > 0, force });
+    const changed = (stored?.allowanceWeights.length ?? 0) > 0;
+    // Asked first, as the allowance asks it: the lock is the true reason nothing can be changed.
+    const roundSays = changed ? await roundRefusal(eventId, stageId, { kind: "allowance" }) : null;
+    if (roundSays) return { ok: false, error: roundSays };
+    const seen = stored && sawOf(press)?.weights !== undefined ? pressAsSeen(SPLIT_FACTS, { weights: stored.allowanceWeights }, { weights: [], saw: press?.saw }) : null;
+    /** Refused naming what the round plays now, with the split held in place of the one read. */
+    const splitRefusal = async (round: NonNullable<typeof stored>, held: number[]): Promise<TeamResult> => ({
+      ...(await allowanceRefusal(eventId, stageId, { ...round, allowanceWeights: held }, round.handicapAllowance, 0, pressKindOf(press))),
+      changed: { weights: held },
+    });
+    if (stored && seen && !seen.ok) return splitRefusal(stored, stored.allowanceWeights);
+    const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
     if ("refused" in gate) return gate.refused;
     if ("asked" in gate) return gate.asked;
-    await prisma.stage.update({ where: { id: stageId }, data: { allowanceWeights: [] } });
+    // Judged: written only over the split read, so one landed between that read and this write finds no row (P2025).
+    const over = stored && seen ? (stored.allowanceWeights.length > 0 ? { equals: stored.allowanceWeights } : { isEmpty: true }) : null;
+    try {
+      await prisma.stage.update({ where: { id: stageId, ...(over ? { allowanceWeights: over } : {}) }, data: { allowanceWeights: [] } });
+    } catch (e) {
+      if (!(stored && over && movedInBetween(e))) throw e;
+      const heldNow = (await prisma.stage.findUnique({ where: { id: stageId }, select: { allowanceWeights: true } }))?.allowanceWeights ?? [];
+      if (heldNow.length === 0) {
+        await refresh();
+        return { ok: true };
+      }
+      return splitRefusal(stored, heldNow);
+    }
     await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap split ${shares(stored?.allowanceWeights ?? [])} → ${shares([])}`);
     await refresh();
     return { ok: true };

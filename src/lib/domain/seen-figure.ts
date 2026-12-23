@@ -97,6 +97,27 @@ export const choseOverUnseen = (now: string, chose: string): string => `${change
 /** The same, of a button that puts a figure back ("Back to 95%"; the Golf Product Lead's ruling of 22 Dec 2026, 7a). */
 export const pressedOverUnseen = (now: string, pressed: string): string => `${changedElsewhere(now)} You pressed ${pressed}: press it again to replace it.`;
 /**
+ * HOW A PRESS OF A ROUND'S ALLOWANCE WAS MADE (the Golf Product Lead's ruling "The allowance refusal on Rounds & formats", 23 Dec
+ * 2026, 2): the refusal names the control pressed on that screen, so the screen says which as one of these, never in words of its
+ * own (the door reads it through `pressKindOf`, and anything else is a press that says nothing of it).
+ *   back      a "Back to ..." button, in the words both Back buttons read (`allowanceBackWords`)
+ *   standard  a shut line's one-press way back (`USE_THE_STANDARD`)
+ *   chose     a choice in an editor, said by its figure ("95%", "100%")
+ *   each      the editor's choice of each round's own standard (`EACH_ROUNDS_OWN`)
+ *   typed     a figure typed in a box
+ */
+export const PRESS_KINDS = ["back", "standard", "chose", "each", "typed"] as const;
+export type PressKind = (typeof PRESS_KINDS)[number];
+/** A shut set-up line's one-press way back: the button (`SetupRow`) and the refusal that quotes it read this, and nothing else says it. */
+export const USE_THE_STANDARD = "Use the standard";
+/** The allowance editor's standard choice over rounds whose standards differ: the option and the refusal that quotes it read this. */
+export const EACH_ROUNDS_OWN = "Each round's own";
+/**
+ * Another screen stored the standard figure itself over one this person saw (the ruling above, 5): the line is no longer changed, so
+ * its way back has gone and nobody is sent to press it again. Said beside the Saved; nothing is written.
+ */
+export const changedToTheStandard = (now: string): string => `${changedElsewhere(now)} That is the standard.`;
+/**
  * The same, of a figure typed over a split back in force ("Your 45%", the Golf Product Lead's ruling of 23 Dec 2026, question 1):
  * once the split is back the screen draws no flat box, so nobody is sent to type it again.
  */
