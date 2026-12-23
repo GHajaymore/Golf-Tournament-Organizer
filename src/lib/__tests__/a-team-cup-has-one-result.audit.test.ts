@@ -109,12 +109,15 @@ async function playCup(label: string, results: Array<"A" | "B" | "H">, holderTea
     const w = results[o.indexOf(m.playerAId) >= 0 ? o.indexOf(m.playerAId) : e.indexOf(m.playerAId)];
     // Oakmere stored in A unless this one is turned round below.
     let stored: "A" | "B" | "H" = w;
+    // The page that scores it was opened after that, so it sends the two sides as they stand (n13): turned round, it is a match drawn again.
+    let sides = [m.playerAId, m.playerBId];
     if (i % 2 === 1) {
       // Turn the stored sides round: Elmbridge's player into the A column.
       await prisma.match.update({ where: { id: m.id }, data: { playerAId: m.playerBId, playerBId: m.playerAId } });
       stored = w === "A" ? "B" : w === "B" ? "A" : "H";
+      sides = [m.playerBId, m.playerAId];
     }
-    await saveMatchHoles(m.id, card(stored));
+    expect(await saveMatchHoles(m.id, card(stored), undefined, undefined, sides), `match ${i + 1} is scored`).toMatchObject({ ok: true });
   }
   // The committee signs the results off, as Score entry asks before finishing.
   expect(await confirmMatches(matches.map((m) => m.id)), "signing the results off").toMatchObject({ ok: true, confirmed: results.length });
