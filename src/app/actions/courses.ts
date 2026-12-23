@@ -815,7 +815,9 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
   });
   if (!tee) return { ok: false, error: "Tees not found." };
   // REMOVING A SET, ONE RULE (the Golf Product Lead, 23 Dec 2026), both asked under one lock, every tournament with the set's course
-  // held, so a score, or a link to the set, landing during the press is seen:
+  // held, so a score, or a link to the set, landing during the press is seen when its door takes the Event lock too (a flight's
+  // tees, a player's own since F-R2, 23 Dec 2026: it waits for the remove, then finds the set gone and says so). A write that takes
+  // no Event lock is seen only if it commits before the hold:
   //   1. A SET A SCORE WAS MADE OFF STAYS (`scoredOffTheSet`, the one answer to "was a score made off this set", and its sentence).
   //   2. A SET NOBODY SCORED OFF STAYS while a tournament of the club's that is not completed names it, or a published one is priced
   //      off it (H13-12, `removalRefusalFor`, naming the holder the cure is at): every link to it empties itself when it goes, and the
@@ -1024,7 +1026,21 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
   // A player's own tees reach them in every round (J12, PR 7b): refused while a scored round of cards would be reached (option C, 8 Nov).
   const refused = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (refused) return { ok: false, error: refused };
-  await prisma.player.update({ where: { id: playerId }, data: { teeId } });
+  // THE SET IS ASKED AGAIN BEHIND THE EVENT LOCK (F-R2, 23 Dec 2026): a remove of the set (`deleteTee`) holds this tournament from
+  // before it reads what holds the set until it has deleted it, so a put waits for it and then finds the set gone, and says so,
+  // instead of being told Saved and emptied by the remove. A put that gets the lock first is seen by the remove's holder read.
+  const kept = await refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+        await lockEventFirst(tx, eventId);
+        const onIt = teeId ? await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) }, select: { id: true } }) : null;
+        if (teeId && !onIt) return { ok: false, error: NOT_ON_THIS_COURSE };
+        await tx.player.update({ where: { id: playerId }, data: { teeId } });
+        return null;
+      }, { maxWait: 5_000, timeout: 15_000 }),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (kept) return kept;
   await refresh();
   return { ok: true };
 }
