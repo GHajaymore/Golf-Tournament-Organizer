@@ -149,6 +149,17 @@ describe("when a Par tournament's golf began", () => {
     expect(golfBeganOn([], NOW, "Pacific/Pago_Pago", NOW)).toBe("2026-09-29");
   });
 
+  it("dates a result first seen by the 03:00Z sweep on the CLUB's day: 23:00 Tue 29 Sep in New York, already Wed 30 Sep in London", () => {
+    // Worked by hand: the daily sweep runs at 03:00Z (vercel.json); New York is on EDT (UTC-4) until 1 Nov 2026, so
+    // 03:00Z on the 30th is 23:00 on the 29th there. The round is undated, so only the result can start the clock.
+    // Begun on the club's 29th, it is kept through the whole of 12 Oct and goes as New York's 13 Oct begins, 04:00Z.
+    // Read in London, the result would be dated the 30th and the club told it goes a day later (04:00Z on 14 Oct).
+    const sweep = new Date("2026-09-30T03:00:00Z");
+    const began = golfBeganOn([""], sweep, "America/New_York", sweep);
+    expect(began).toBe("2026-09-29");
+    expect(closesAtFrom(began as string, "America/New_York")).toEqual(new Date("2026-10-13T04:00:00Z"));
+  });
+
   it("closes as the club's fourteenth day after it began begins", () => {
     expect(closesAtFrom("2026-09-20", "UTC")).toEqual(new Date("2026-10-04T00:00:00Z"));
     // New York, first round Sat 13 Mar 2027, clocks forward on the 14th: its 27 Mar begins at 04:00Z.
