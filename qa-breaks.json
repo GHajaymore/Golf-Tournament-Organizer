@@ -1,0 +1,55 @@
+[
+  {
+    "what": "KS1: the strokes are read when React runs the setter, as before. Red: 'the second card came back blank'.",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "setDraft((d) => ({ ...d, [key]: strokes }));",
+    "to": "setDraft((d) => ({ ...d, [key]: latest.current.draft[key] }));",
+    "unit": [
+      "src/lib/__tests__/kept-side-cards-come-back.test.tsx"
+    ]
+  },
+  {
+    "what": "KS2: the pick-ups are read when React runs the setter, as before. Red: 'the pick-up on the 2nd is gone'.",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "setPicks((p) => ({ ...p, [key]: up }));",
+    "to": "setPicks((p) => ({ ...p, [key]: latest.current.picks[key] }));",
+    "unit": [
+      "src/lib/__tests__/kept-side-cards-come-back.test.tsx"
+    ]
+  },
+  {
+    "what": "KS3: only the first kept copy is put back. Red: 'the second card came back blank'.",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "for (const { id, kept } of copies) {",
+    "to": "for (const { id, kept } of copies.slice(0, 1)) {",
+    "unit": [
+      "src/lib/__tests__/kept-side-cards-come-back.test.tsx"
+    ]
+  },
+  {
+    "what": "KS4: the read kept with the card is dropped, so the club's newer hole looks read. Red: 'the club's 6 was written over and nobody was asked'.",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "readRef.current[id] = back.read;",
+    "to": "void back.read;",
+    "unit": [
+      "src/lib/__tests__/kept-side-cards-come-back.test.tsx"
+    ]
+  },
+  {
+    "what": "KS5: a card put on the screen is not in what the next send takes. Red: \"a side's card\", Ann's own 3 on the 2nd wiped.",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "latest.current = { draft: { ...latest.current.draft, [key]: strokes }",
+    "to": "void { draft: { ...latest.current.draft, [key]: strokes }",
+    "unit": [
+      "src/lib/__tests__/leaving-a-casual-round-loses-no-hole.test.tsx"
+    ]
+  },
+  {
+    "what": "KS6: KS1's edit, in the browser. Red: the second player's hole 1 'was lost when the page closed'.",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "setDraft((d) => ({ ...d, [key]: strokes }));",
+    "to": "setDraft((d) => ({ ...d, [key]: latest.current.draft[key] }));",
+    "spec": "e2e/kept-side-cards-come-back.spec.ts",
+    "project": "phone"
+  }
+]
