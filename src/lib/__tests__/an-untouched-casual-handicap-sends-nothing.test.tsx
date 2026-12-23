@@ -273,3 +273,26 @@ describe("a refused handicap is judged again against the figure the refusal name
     });
   }
 });
+
+/*
+ * A REFUSAL THAT IS NOT ABOUT ANOTHER SCREEN KEEPS WHAT WAS TYPED, AND SAYS ITS OWN WORDS ALONE (the Principal Engineer's review of
+ * the fix, 23 Dec 2026, item 6; the Golf Product Lead's "Three sentences, 23 Dec", section 3). The twin of the prizes' U6. LOCKED is
+ * this test's own stand-in for a lock's words, never the door's.
+ */
+describe("a refusal that is not about another screen keeps the handicap typed (review item 6; Golf, 23 Dec, section 3)", () => {
+  const LOCKED = "Handicaps are locked while the round is under way. Ask the host to unlock them first.";
+
+  it("U6c at 20, another phone's 18 arrives, 16 typed over the 20 still showing, and the club refuses it for a lock: the box keeps 16 and says the lock alone", async () => {
+    const bea = box(BEA);
+    await enter(bea);
+    await show("10", "18");
+    await typeInto(bea, "16");
+    await leave(bea);
+    expect(beaWasSent(), "the 16 was never sent, so this proves nothing").toEqual([16]);
+    expect(seenByTheNext(), "STAGING: the press does not say it saw the 20, so the screen's 18 is no other figure").toBe(20);
+    await answer({ ok: false, error: LOCKED }); // no figure named: refused for its lock, and the club holds 18 all the same
+    expect(box(BEA).value, "a lock refusal threw away the 16 typed and put the club's figure in its place").toBe("16");
+    expect(screen.text(), "the lock's own words are not said").toContain(LOCKED);
+    expect(screen.text(), "beside a lock, the screen speaks of another screen or tells them to type it again").not.toMatch(/Changed to|type it again|You typed/);
+  });
+});

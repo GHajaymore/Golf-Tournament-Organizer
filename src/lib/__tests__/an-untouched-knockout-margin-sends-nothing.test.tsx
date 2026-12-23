@@ -286,3 +286,30 @@ describe("a refused margin is judged again against the result the refusal named,
     });
   }
 });
+
+/*
+ * A REFUSAL THAT IS NOT ABOUT ANOTHER SCREEN KEEPS WHAT WAS TYPED, AND SAYS ITS OWN WORDS ALONE (the Principal Engineer's review of
+ * the fix, 23 Dec 2026, item 6; the Golf Product Lead's "Three sentences, 23 Dec", section 3). The twin of the prizes' U6. LOCKED is
+ * this test's own stand-in for a lock's words, never the door's.
+ */
+describe("a refusal that is not about another screen keeps the margin typed (review item 6; Golf, 23 Dec, section 3)", () => {
+  const LOCKED = "Results are locked while the draw is being checked. Ask the organizer to unlock them first.";
+
+  it("U6d at 3&2, another phone's 2&1 arrives, 5&4 typed over the 3&2 still showing, and the club refuses it for a lock: the box keeps 5&4 and says the lock alone", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
+    await typeInto(tie, "5&4");
+    await leave(tie);
+    expect(firstTieSent(), "the 5&4 was never sent, so this proves nothing").toEqual(["5&4"]);
+    expect(seenByTheNextMargin(), "STAGING: the press does not say it saw the 3&2, so the screen's 2&1 is no other result").toBe("3&2");
+    // No result named: refused for its lock, and the club holds 2&1 all the same. Only the margin's press is answered so.
+    const at = club.waiting.findIndex((w) => w.what === "margin");
+    const [margin] = club.waiting.splice(at, 1) as Waiting[];
+    margin.answer({ ok: false, error: LOCKED });
+    await settled();
+    expect(box(first).value, "a lock refusal threw away the 5&4 typed and put the club's result in its place").toBe("5&4");
+    expect(screen.text(), "the lock's own words are not said").toContain(LOCKED);
+    expect(screen.text(), "beside a lock, the screen speaks of another screen or tells them to type it again").not.toMatch(/Changed to|type it again|You typed/);
+  });
+});

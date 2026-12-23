@@ -371,5 +371,32 @@ describe("a refusal that is not about another screen keeps what was typed (revie
     expect(boxes(SECOND)[0].value, "a lock refusal threw away the 25 the secretary typed and put the club's figure in its place").toBe("25");
     expect(screen.text(), "the lock's own words are not said").toContain(LOCKED);
     expect(screen.text(), "a lock refusal is spoken of as a figure changed on another screen").not.toMatch(/Changed to \$40(\.00)? on another screen/);
+    // The lock sentence alone (Golf, "Three sentences, 23 Dec", section 3): nothing after it tells them to do what the lock forbids.
+    expect(screen.text(), "beside a lock, the screen tells them to type it again").not.toMatch(/type it again|You typed|Changed to/);
+  });
+
+  it("U6b the same lock refusal; the tournament reopened, the box left again with its 25: the press still says it saw 20, and is refused naming 40", async () => {
+    const runnerUp = box(SECOND);
+    await enter(runnerUp);
+    await show(50, 40);
+    await typeInto(runnerUp, "25");
+    await leave(runnerUp);
+    expect(seenByTheNext(), "STAGING: the press does not say it saw the 20, so the screen's 40 is no other figure").toBe(20);
+    await answer({ ok: false, error: LOCKED });
+    expect(boxes(SECOND)[0].value, "a lock refusal threw away the 25 the secretary typed").toBe("25");
+
+    await show(50, 40); // Reopen: the screen is drawn again, the club still holding the 40 nobody showed the secretary
+    expect(boxes(SECOND)[0].value, "the screen drawn after the Reopen threw away the 25 that was never saved").toBe("25");
+    const again = box(SECOND);
+    await enter(again);
+    await leave(again); // as its words say: left again, the 25 not saved is sent again
+    expect(runnerUpSent(), "the 25 the lock refused was not sent again").toEqual([25, 25]);
+    // The refused press did NOT move what it saw: a lock is no figure seen.
+    expect(seenByTheNext(), "the lock refusal moved what the press saw, so the 25 goes over a 40 the secretary never saw").toBe(20);
+    await answerAsTheClub();
+    expect(club.held.get("p2"), "25 was stored over the 40 nobody showed the secretary, because a lock refusal came between").toBe(40);
+    expect(runnerUpShows(), "once refused, the box shows a figure the club does not hold").toEqual(["40", "40"]);
+    expect(screen.text(), "the refusal is not the ruling's sentence").toContain("Changed to $40 on another screen. You typed $25: type it again to replace it.");
+    expect(screen.text(), "the lock's words outlived the reopen and the answer after it").not.toContain(LOCKED);
   });
 });

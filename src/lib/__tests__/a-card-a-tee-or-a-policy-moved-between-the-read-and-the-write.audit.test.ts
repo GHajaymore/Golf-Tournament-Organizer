@@ -202,6 +202,15 @@ describe("the course card: a stroke-index set saved between the club's read and 
     // The same press, refused for the same reason, as CC-R2 (`a-figure-typed-over-a-changed-one-is-refused.audit.test.ts`): when
     // the other organizer's save landed does not change what the secretary is told.
     expect(said.error ?? "", "the refusal is not the ruling's whole-form sentence").toMatch(LOOK_AGAIN);
+    // The Golf Product Lead, "Three sentences, 23 Dec", section 2: the sentence line 604 already says, never CARD_CHANGED ("Open
+    // the course again" throws the typing away), with `changed` carrying the set now held so the next press travels with it.
+    expect(said.error ?? "", "the refusal does not name the stroke indexes").toContain("The stroke indexes of");
+    expect(said.error, "the refusal is not the ruling's look-again sentence").toBe(
+      `The stroke indexes of ${MARK} Brackenholm were changed on another screen. Look again before saving.`,
+    );
+    expect(said.error ?? "", "a press that said what it saw was answered CARD_CHANGED").not.toMatch(/while you were saving/);
+    const held: unknown = said.changed?.strokeIndex;
+    expect(typeof held === "string" ? JSON.parse(held) : held, "the answer does not hand the screen the other organizer's set").toEqual(SI_THEIRS);
   });
 });
 

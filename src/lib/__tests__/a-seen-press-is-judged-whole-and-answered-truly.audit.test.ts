@@ -11,7 +11,9 @@ import { MEMBER_NAME, memberClub, scrubMemberClub } from "./member-fixture-untou
  *
  *   U5   An entry's index is one fact WITH ITS KIND (design section 6; rule 5): a nine-hole 12.4 and an eighteen-hole 12.4 give
  *        different strokes. `updateSignup` judges the figure alone, so 9.8 typed having seen an eighteen-hole 12.4 is stored over a
- *        nine-hole 12.4 another organizer set, and the kind with it.
+ *        nine-hole 12.4 another organizer set, and the kind with it. U5b a kind chosen over a figure never seen; U5c (control) all
+ *        eighteen, today's sentence; U5d the figure typed again over the nine-hole one now seen keeps its kind (Golf, 23 Dec, 1).
+ *   U6e  A locked door answers the lock alone, with no `changed`, whatever the press saw (Golf, 23 Dec, 3): prizes and an entry.
  *   U7   `setPlayerIndex` answers a resend Saved before it looks at "and on Members": a press asking for both, whose entry already
  *        holds the figure, is told Saved while Members does not hold it.
  *   U8   Every refusal redraws (design section 3: the door calls `refresh()`), so the other parts of the screen show what the club
@@ -19,7 +21,8 @@ import { MEMBER_NAME, memberClub, scrubMemberClub } from "./member-fixture-untou
  *   U9   A cleared prize amount refused over a figure never seen is said as a Clear (`clearedOverUnseen`), never "You typed $0.00".
  *   U10  An expense sent exactly as the club holds it (rule 4) writes nothing, so it writes no line on the record either.
  *
- * RED on c4ad069bb, every row, and the first failing line is the fault.
+ * RED on c4ad069bb, every row, and the first failing line is the fault; except U5c (a control, green) and U6e/U6e2 (guards of
+ * what holds today: the lock is asked first).
  *
  *   npx vitest run --config vitest.audit.config.ts a-seen-press-is-judged-whole
  */
@@ -129,17 +132,57 @@ const index = (id: string) => prisma.player.findUniqueOrThrow({ where: { id }, s
 const ON_ANOTHER_SCREEN = / on another screen\./;
 const LOOK_AGAIN = /on another screen\. Look again before saving\./;
 
-describe("an entry's index is one fact with its kind (review item 5)", () => {
-  it("U5 9.8 typed having seen an eighteen-hole 12.4, while another organizer made it a nine-hole 12.4: refused, the nine-hole 12.4 kept", async () => {
+/*
+ * THE WORDS (the Golf Product Lead's "Three sentences, 23 Dec", section 1): the per-box sentence, with the kind said in the kind
+ * control's own words ("18-hole index" / "9-hole index") whenever the kind held differs from the kind seen or from the kind sent.
+ * Both eighteen all through: today's sentence, unchanged. `changed` carries the figure AND the kind held (N6). The kind untouched is
+ * not sent (rule 1), so the presses below send `handicapType` only where the kind was chosen; until 23 Dec U5 sent it unchosen.
+ */
+describe("an entry's index is one fact with its kind (review item 5; Golf, 23 Dec, section 1)", () => {
+  it("U5 9.8 typed having seen an eighteen-hole 12.4, kind untouched, while another organizer made it a nine-hole 12.4: refused naming the nine-hole 12.4, kept", async () => {
     await prisma.player.update({ where: { id: ids.player }, data: { handicapType: "9" } });
-    const said = await updateSignup(ids.player, saw({ handicap: 9.8, handicapType: "18" }, { handicap: 12.4, handicapType: "18" }));
+    const said = await updateSignup(ids.player, saw({ handicap: 9.8 }, { handicap: 12.4, handicapType: "18" }));
     expect(await index(ids.player), "9.8, typed over an eighteen-hole 12.4, was stored over the nine-hole 12.4 another organizer set, without a word").toEqual({
       handicap: 12.4,
       handicapType: "9",
     });
     expect(said.ok).toBe(false);
-    // The figure alone is the same 12.4, so the sentence must say what changed; the ruling has no words for a kind yet (listed for Golf).
     expect(said.error ?? "", "the refusal does not say the index was changed on another screen").toMatch(ON_ANOTHER_SCREEN);
+    // The figure alone is the same 12.4: the sentence that names only it tells the secretary nothing.
+    expect(said.error ?? "", "the refusal does not say the kind now held, in the kind control's words").toContain("a 9-hole index of 12.4");
+    expect(said.error, "the refusal is not the ruling's sentence").toBe("Changed to a 9-hole index of 12.4 on another screen. You typed 9.8: type it again to replace it.");
+    expect(said.changed, "the answer does not hand the screen the kind held, so the next press travels without it (N6)").toMatchObject({ handicap: 12.4, handicapType: "9" });
+  });
+
+  it("U5b 9-hole index chosen, figure untouched, having seen an eighteen-hole 12.4; another organizer stored 10.1: refused naming 10.1, nothing written", async () => {
+    await prisma.player.update({ where: { id: ids.player }, data: { handicap: 10.1 } });
+    const said = await updateSignup(ids.player, saw({ handicapType: "9" }, { handicap: 12.4, handicapType: "18" }));
+    expect(await index(ids.player), "the kind chosen over an eighteen-hole 12.4 was written onto another organizer's 10.1, which the secretary never saw").toEqual({
+      handicap: 10.1,
+      handicapType: "18",
+    });
+    expect(said.ok).toBe(false);
+    // The kind held (18) differs from the kind sent (9), so it is named (section 1, the line under the table).
+    expect(said.error, "the refusal of a kind chosen is not the ruling's 'You chose' sentence naming 10.1").toBe(
+      "Changed to an 18-hole index of 10.1 on another screen. You chose 9-hole index: choose it again to replace it.",
+    );
+    expect(said.changed).toMatchObject({ handicap: 10.1, handicapType: "18" });
+  });
+
+  it("U5c CONTROL all eighteen: 9.8 typed having seen an eighteen-hole 10.1, the club holds an eighteen-hole 12.4: today's sentence, no kind in it", async () => {
+    const said = await updateSignup(ids.player, saw({ handicap: 9.8 }, { handicap: 10.1, handicapType: "18" }));
+    expect(await index(ids.player), "9.8 was stored over a 12.4 the secretary never saw").toEqual({ handicap: 12.4, handicapType: "18" });
+    expect(said.ok).toBe(false);
+    expect(said.error, "both eighteen all through, the sentence is not today's").toBe("Changed to 12.4 on another screen. You typed 9.8: type it again to replace it.");
+    expect(said.error ?? "", "a kind is named where none changed").not.toMatch(/hole/);
+  });
+
+  it("U5d 9.8 typed again having seen the nine-hole 12.4 (as the refusal left the screen), kind untouched: stored as a nine-hole 9.8", async () => {
+    await prisma.player.update({ where: { id: ids.player }, data: { handicapType: "9" } });
+    const said = await updateSignup(ids.player, saw({ handicap: 9.8 }, { handicap: 12.4, handicapType: "9" }));
+    expect(said.ok, `typed over the nine-hole 12.4 the secretary could see, it was refused: ${said.error ?? ""}`).toBe(true);
+    // The kind was not sent (rule 1), so it is not written: a nine-hole 9.8 plays as 19.6 over eighteen, an eighteen-hole 9.8 as 9.8.
+    expect(await index(ids.player), "the kind nobody chose was written: the nine-hole entry became an eighteen-hole 9.8").toEqual({ handicap: 9.8, handicapType: "9" });
   });
 });
 
@@ -202,6 +245,46 @@ describe("a Clear refused over a figure never seen is said as a Clear (review it
     expect((await prisma.prize.findUniqueOrThrow({ where: { id: ids.prize }, select: { amount: true } })).amount, "the Clear was stored over a 40 nobody showed the secretary").toBe(40);
     expect(said.ok).toBe(false);
     expect(said.error ?? "", "a Clear refused is said as a figure typed").toMatch(/^Changed to \$40(\.00)? on another screen\. You cleared it: clear it again to replace it\.$/);
+  });
+});
+
+/*
+ * A LOCK IS SAID ALONE, AND MOVES NOTHING THE PRESS SAW (the Golf Product Lead's "Three sentences, 23 Dec", section 3): every
+ * refusal that is not rule 2 says its own words only. The lock comes first (Gaps (c)), so a press typed over a figure it never saw,
+ * on a locked door, is answered with the lock and no `changed`: a `changed` would hand the screen a figure as "now seen" and the
+ * press after the Reopen would travel with it, a force by the back door.
+ */
+describe("a locked door with an older 'saw' answers the lock alone (Golf, 23 Dec, section 3)", () => {
+  it("U6e Runner-up 25 typed having seen 20, the club holds another phone's 40, the tournament completed: answered with the lock, no `changed`, 40 kept", async () => {
+    await prisma.prize.update({ where: { id: ids.prize }, data: { amount: 40 } });
+    await prisma.event.update({ where: { id: ids.event }, data: { status: "completed" } });
+    try {
+      const said = await updatePrize(ids.prize, saw({ amount: 25 }, { amount: 20 }));
+      expect(said.ok).toBe(false);
+      expect((said as { lock?: unknown }).lock, `CONTROL: the completed tournament did not lock the prizes, so this proves nothing: ${said.error ?? ""}`).toBeTruthy();
+      expect(said.changed, "a lock refusal handed the screen the 40 as the figure now seen").toBeUndefined();
+      expect(said.error ?? "", "the lock refusal is spoken of as a figure changed on another screen").not.toMatch(/on another screen/);
+      expect(said.error ?? "", "the lock's own words are not said").toMatch(/^Locked because the tournament is completed\. /);
+      expect((await prisma.prize.findUniqueOrThrow({ where: { id: ids.prize }, select: { amount: true } })).amount).toBe(40);
+    } finally {
+      await prisma.event.update({ where: { id: ids.event }, data: { status: "draft" } });
+    }
+  });
+
+  it("U6e2 the entry's twin: 9.8 typed having seen 10.1, the club holds 12.4, the tournament completed: the field's own words, no `changed`, 12.4 kept", async () => {
+    await prisma.event.update({ where: { id: ids.event }, data: { status: "completed" } });
+    try {
+      const { fieldRefusal } = await import("@/lib/services/field-change");
+      const words = await fieldRefusal(ids.event, "edit");
+      expect(words, "CONTROL: a completed tournament's entries are not shut, so this proves nothing").not.toBeNull();
+      const said = await updateSignup(ids.player, saw({ handicap: 9.8 }, { handicap: 10.1, handicapType: "18" }));
+      expect(said.ok).toBe(false);
+      expect(said.changed, "a lock refusal handed the screen the 12.4 as the figure now seen").toBeUndefined();
+      expect(said.error, "the refusal is not the field's own words alone").toBe(words);
+      expect(await index(ids.player)).toEqual({ handicap: 12.4, handicapType: "18" });
+    } finally {
+      await prisma.event.update({ where: { id: ids.event }, data: { status: "draft" } });
+    }
   });
 });
 
