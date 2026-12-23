@@ -113,7 +113,7 @@ describe("taking the directory's card", () => {
 
   it("a directory card with no index takes its pars and KEEPS the club's own index, and says so", async () => {
     const c = await makeCourse("keeps its index", { pars: JSON.stringify(PARS), strokeIndex: JSON.stringify(SI), sourceUrl });
-    expect(await courses.applySourceCard(c.id)).toMatchObject({ ok: true, keptOwnIndex: true });
+    expect(await courses.applySourceCard(c.id, "ask", { saw: { pars: PARS, strokeIndex: SI } })).toMatchObject({ ok: true, keptOwnIndex: true });
     const row = await prisma.course.findUniqueOrThrow({ where: { id: c.id } });
     expect(parseHoleArray(row.pars)).toEqual(SOURCE_PARS);
     expect(parseHoleArray(row.strokeIndex), "the club's index was wiped by a card that has none").toEqual(SI);

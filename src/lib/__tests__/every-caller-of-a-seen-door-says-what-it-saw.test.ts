@@ -45,6 +45,8 @@ const DOORS: Record<string, "saw" | "expectedFrom"> = {
   updateExpense: "saw",
   saveClubCourse: "saw",
   saveTee: "saw",
+  // Take the directory's card: what Check source compared (Golf, "Two more, 23 Dec", 1; the PE's design of 23 Dec).
+  applySourceCard: "saw",
   setPlayerIndex: "expectedFrom",
 };
 
@@ -235,6 +237,7 @@ describe("every caller of a door that judges what was seen says what its person 
       ["src/components/MoneyClient.tsx", "updateExpense"],
       ["src/components/CourseLibrary.tsx", "saveClubCourse"],
       ["src/components/TeeEditor.tsx", "saveTee"],
+      ["src/components/CourseLibrary.tsx", "applySourceCard"],
       ["src/components/RegistrationClient.tsx", "updateSignup"],
       ["src/components/RoundHandicaps.tsx", "setPlayerIndex"],
     ])

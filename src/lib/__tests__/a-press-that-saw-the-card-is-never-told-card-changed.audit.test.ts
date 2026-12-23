@@ -22,12 +22,12 @@ import { directorySourceUrl } from "@/lib/domain/course-directory";
  *           (the mapping of the write's CARD_CHANGED, and a second read of the course, are proven by this row alone).
  *   LB-S2   It saw the card the club holds: the directory's card is taken.
  *   LB-S3   Sent again after a lost answer, the club already holding the directory's card: Saved, nothing written (rule 4).
- *   LB-S4   A press that says nothing of what it saw: CARD_CHANGED or the refusal the Principal Engineer shapes for it; never written.
+ *   LB-S4   A press that says nothing of what it saw: CARD_CHANGED, word for word (the Principal Engineer's design of 23 Dec); never written.
  *
- * LB-S1 TO LB-S4 (AND LB-S1w) AWAIT THE PRINCIPAL ENGINEER'S DESIGN. `applySourceCard(courseId, played)` says nothing of what it saw on 0fea44f2b.
- * The rows are written against the ruled behaviour, with the press's own argument named `saw` and holding the card Check source
- * compared (the shape `a-press-says-what-it-saw.ts` chose for a door with positional arguments: one more trailing object,
- * `{ saw: { pars, strokeIndex } }`). Where the PE shapes it otherwise, `takeTheDirectorysCard` below changes and no row does.
+ * LB-S1 TO LB-S4 (AND LB-S1w) ARE BUILT TO THE PRINCIPAL ENGINEER'S DESIGN of 23 Dec (`design-check-source-saw-2026-12-23.md`):
+ * `applySourceCard(courseId, played, { saw: { pars, strokeIndex } })`, `saw` the card Check source compared (its `compared`), the
+ * shape `a-press-says-what-it-saw.ts` chose for a door with positional arguments. `takeTheDirectorysCard` below keeps the later
+ * arguments optional only so that LB-S4 can press the door as a page open across a release does.
  *
  * THE OTHER ORGANIZER'S SAVE LANDS BETWEEN THE READ AND THE CHECK (`landsFreely`, `lands-in-between.ts`, as in
  * `a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts`): a hook on the app's own client runs it at the moment
@@ -107,7 +107,7 @@ vi.mock("@/lib/services/course-directory", async (importOriginal) => {
 
 const { saveClubCourse, applySourceCard } = await import("@/app/actions/courses");
 type Card = Parameters<typeof saveClubCourse>[0];
-/** What Take the directory's card says it saw: the club's card as Check source compared it. AWAITS PE DESIGN (see the head). */
+/** What Take the directory's card says it saw: the club's card as Check source compared it (the PE's design; see the head). */
 type TakePress = { saw: { pars: number[]; strokeIndex: number[] } };
 const takeTheDirectorysCard = applySourceCard as unknown as (courseId: string, played?: PlayedCardChoice, press?: TakePress) => ReturnType<typeof applySourceCard>;
 
@@ -316,7 +316,7 @@ describe("Save course with 'keep history': a seen press is answered in the look-
 /*
  * TAKE THE DIRECTORY'S CARD (Two more, 1: "applySourceCard is in the class, before launch"). It writes all eighteen pars and stroke
  * indexes (rule 2) and says nothing of what it saw, so a comparison drawn ten minutes ago goes over another organizer's correction
- * with no word. AWAITS PE DESIGN: the shape of `saw` on this door (see the head of the file).
+ * with no word. Built to the PE's design of `saw` on this door (see the head of the file).
  */
 describe("Take the directory's card says what Check source compared, and is refused over a card it never saw (Two more, 1)", () => {
   const compared = saw({}, { pars: PARS, strokeIndex: SI }) as TakePress;
@@ -402,11 +402,13 @@ describe("Take the directory's card says what Check source compared, and is refu
     expect(await stamped(), "a press the club already held wrote the card again (stamped checked anew)").toEqual(before);
   });
 
-  it("LB-S4 a press that says nothing of what it saw (a page open across a release): refused, CARD_CHANGED or the PE's refusal for it; never written", async () => {
+  it("LB-S4 a press that says nothing of what it saw (a page open across a release): refused with CARD_CHANGED, word for word; never written", async () => {
     const said = await takeTheDirectorysCard(ids.course, "ask");
     expect(await card(), "a press that said nothing of what Check source compared took the directory's card").toEqual({ pars: PARS, strokeIndex: SI });
     expect((await stamped()).verifiedAt).toBeNull();
     expect(said.ok, "a press that said nothing of what it saw was answered yes").toBe(false);
     expect(said.error ?? "", "refused with no words").not.toBe("");
+    // The PE's design, decision 4: a press that said nothing is answered with the constant, word for word.
+    expect(said.error, "a press that said nothing of what it saw is not answered CARD_CHANGED, word for word").toBe(CARD_CHANGED);
   });
 });

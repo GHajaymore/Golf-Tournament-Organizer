@@ -75,6 +75,8 @@ async function round(stage: string) {
 }
 const correct = (pars: number[], strokeIndex: number[], played?: "keep-history" | "rescore") =>
   saveClubCourse({ id: "home", name: "zz home", pars, yards: [], strokeIndex, ...(played ? { played } : {}) });
+/** What Check source compared on "home": the card `card(PAR71)` stores (Take the directory's card says what it saw, Two more 1). */
+const COMPARED = { saw: { pars: PAR71, strokeIndex: SI } };
 
 beforeEach(() => {
   broken.match = "";
@@ -165,7 +167,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
   it("corrected from the directory: the same", async () => {
     directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
-    expect(await applySourceCard("home", "rescore")).toMatchObject({ ok: true });
+    expect(await applySourceCard("home", "rescore", COMPARED)).toMatchObject({ ok: true });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q"]);
   });
@@ -247,25 +249,33 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
   });
 
-  /** The two ways to overwrite a card, each with the same corrected index. */
-  const doors: [string, (played: "keep-history" | "rescore") => ReturnType<typeof applySourceCard>][] = [
-    ["by hand", (played) => correct(PAR71, NEW, played)],
+  /**
+   * The two ways to overwrite a card, each with the same corrected index, and how each is refused over somebody else's card: Save
+   * course, sent here with nothing of what it saw, in its CARD_CHANGED words; Take the directory's card, which says what Check source
+   * compared, in the Check source sentence with the card now held (Golf, "Two more, 23 Dec", 1).
+   */
+  const doors: [string, (played: "keep-history" | "rescore") => ReturnType<typeof applySourceCard>, Record<string, unknown>][] = [
+    ["by hand", (played) => correct(PAR71, NEW, played), { ok: false, error: expect.stringContaining("changed by somebody else") }],
     ["from the directory", (played) => {
       directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
-      return applySourceCard("home", played);
+      return applySourceCard("home", played, COMPARED);
+    }, {
+      ok: false,
+      error: "The card of zz home was changed on another screen. Check source again before taking the directory's card.",
+      changed: { pars: PAR71, strokeIndex: [...SI].reverse() },
     }],
   ];
 
-  it.each(doors)("refused over somebody else's card, corrected %s: the screen reads the course again, so it shows theirs", async (_, save) => {
+  it.each(doors)("refused over somebody else's card, corrected %s: the screen reads the course again, so it shows theirs", async (_, save, refused) => {
     meanwhile.happens = () => Object.assign(fake.db.Course[0], { strokeIndex: JSON.stringify([...SI].reverse()) });
-    expect(await save("rescore")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    expect(await save("rescore")).toEqual(refused);
     expect(screens.refreshed).toBe(1);
   });
 
-  it.each(doors)("the old card kept, corrected %s, and somebody else's card lands first: no tournament is given the old one, and the screen reads again", async (_, save) => {
+  it.each(doors)("the old card kept, corrected %s, and somebody else's card lands first: no tournament is given the old one, and the screen reads again", async (_, save, refused) => {
     const theirs = JSON.stringify([...SI].reverse());
     meanwhile.asking = () => Object.assign(fake.db.Course[0], { strokeIndex: theirs });
-    expect(await save("keep-history")).toEqual({ ok: false, error: expect.stringContaining("changed by somebody else") });
+    expect(await save("keep-history")).toEqual(refused);
     // Its matches are worked on the card it points at. The old card on it would part the board from them.
     expect(fake.db.Event[0]).toMatchObject({ courseId: "home", customPars: "", customStrokeIndex: "" });
     expect(fake.db.Course[0].strokeIndex).toBe(theirs);

@@ -15,9 +15,9 @@ import { readSource } from "./source";
  * as last drawn (`c.pars`): a redraw brings another organizer's card into that row while the list of differences still shows the old
  * one, and the press would then say it saw a card nobody compared.
  *
- * AWAITS THE PRINCIPAL ENGINEER'S DESIGN of `saw` on this door (the press's own argument, named `saw`, as `a-press-says-what-it-saw.ts`
- * has it for a door with positional arguments). Expected on 0fea44f2b (NOT RUN here): red, the one call (`CourseLibrary.tsx`) says
- * nothing of what was compared.
+ * BUILT TO THE PRINCIPAL ENGINEER'S DESIGN of 23 Dec: the press's own trailing argument, `{ saw: compared }`, as
+ * `a-press-says-what-it-saw.ts` has it for a door with positional arguments, `compared` the card `checkCourseAgainstSource` handed
+ * back. Red on 0fea44f2b: the one call (`CourseLibrary.tsx`) said nothing of what was compared.
  */
 
 const walk = (dir: string): string[] =>

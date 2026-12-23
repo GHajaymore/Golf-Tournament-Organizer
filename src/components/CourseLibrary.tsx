@@ -15,6 +15,7 @@ import {
   unverifyCourseCard,
   checkCourseAgainstSource,
   applySourceCard,
+  type ComparedCard,
 } from "@/app/actions/courses";
 import { CoursePicker } from "@/components/CoursePicker";
 import { parseCard, assignCardRows } from "@/lib/domain/scorecard-parse";
@@ -52,6 +53,8 @@ interface SourceCheck {
   differences: CardDifference[];
   /** Why there was nothing to compare, when the source's card is unusable. */
   sourceProblem: string;
+  /** The club's card as the check compared it, from its answer alone: what Take the directory's card says it saw. */
+  compared?: ComparedCard;
 }
 
 const BLANK = new Array(18).fill("");
@@ -377,11 +380,23 @@ export function CourseLibrary({
   /**
    * Take the directory's card, answering for the rounds already scored on
    * ours. Nothing on the first press, so the server can say what it costs.
+   *
+   * Each press says what it saw: the club's card as Check source compared it (`compared`, from that answer alone), never the
+   * library row, which a redraw moves under an open list (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1). The keep-history and
+   * re-score answers travel with the same card.
    */
-  const takeSourceCard = (courseId: string, courseName: string, played?: "keep-history" | "rescore") =>
+  const takeSourceCard = (courseId: string, courseName: string, compared: ComparedCard, played?: "keep-history" | "rescore") =>
     startTransition(async () => {
       setError("");
-      const res = await applySourceCard(courseId, played ?? "ask");
+      const res = await applySourceCard(courseId, played ?? "ask", { saw: compared });
+      // Another card is held than the one compared: nothing was written and there is nothing typed to keep, so the list of
+      // differences closes and the next press is Check source.
+      if (!res.ok && res.changed) {
+        setSourceScored(null);
+        setCheck(null);
+        setError(res.error ?? "Couldn't take the directory's card.");
+        return;
+      }
       if (res.needsConfirm) {
         setSourceScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
         return;
@@ -400,12 +415,16 @@ export function CourseLibrary({
       }
       // Reading the differences hole by hole and accepting them IS checking
       // the card, so it lands confirmed rather than going back to unverified.
+      // Already held (rule 4): this press wrote and stamped nothing, and it may have been another organizer who took the card, so it
+      // claims neither "now" nor "checked by you" nor anything kept (Golf, "Check source wording, 23 Dec").
       const taken =
         res.keptOwnIndex
-          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" ? " The rounds already played keep the card they were scored on." : ""}`
-          : played === "keep-history"
-            ? `${courseName} now matches the directory. The rounds already played keep the card they were scored on.`
-            : `${courseName} now matches the directory, and is marked as checked by you.`;
+          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" && !res.already ? " The rounds already played keep the card they were scored on." : ""}`
+          : res.already
+            ? `${courseName} already matches the directory. Nothing was changed.`
+            : played === "keep-history"
+              ? `${courseName} now matches the directory. The rounds already played keep the card they were scored on.`
+              : `${courseName} now matches the directory, and is marked as checked by you.`;
       setNotice([taken, left].filter(Boolean).join(" "));
       setCheck(null);
     });
@@ -623,6 +642,7 @@ export function CourseLibrary({
                                   confirmed: !!res.confirmed,
                                   differences: res.differences ?? [],
                                   sourceProblem: res.sourceProblem ?? "",
+                                  compared: res.compared,
                                 });
                               })
                             }
@@ -764,19 +784,19 @@ export function CourseLibrary({
           <PlayedCardsQuestion
             scored={sourceScored}
             pending={pending}
-            onKeep={() => takeSourceCard(check.courseId, check.name, "keep-history")}
-            onRescore={() => takeSourceCard(check.courseId, check.name, "rescore")}
+            onKeep={() => check.compared && takeSourceCard(check.courseId, check.name, check.compared, "keep-history")}
+            onRescore={() => check.compared && takeSourceCard(check.courseId, check.name, check.compared, "rescore")}
             onCancel={() => setSourceScored(null)}
           />
 
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            {check.differences.length > 0 && (
+            {check.differences.length > 0 && check.compared && (
               <button
                 type="button"
                 className="btn btn-secondary"
                 style={{ fontSize: 13 }}
                 disabled={pending}
-                onClick={() => takeSourceCard(check.courseId, check.name)}
+                onClick={() => check.compared && takeSourceCard(check.courseId, check.name, check.compared)}
               >
                 <Icon name="download-simple" /> Take the directory&rsquo;s card
               </button>

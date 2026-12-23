@@ -103,6 +103,13 @@ export const keptSentence = (subject: string, now: string, plural = false): stri
 /** A whole form refused for a fact whose new figure is not one line (an event's own card): "The card for Thornwick was changed on another screen. Look again before saving." */
 export const changedLookAgain = (subject: string, plural = false): string =>
   `${subject} ${plural ? "were" : "was"} changed on another screen. Look again before saving.`;
+/**
+ * Take the directory's card refused over a card Check source never compared (Golf, "Two more, 23 Dec", 1): "The card of Brackenholm
+ * was changed on another screen. Check source again before taking the directory's card." There is no Save and nothing typed to
+ * keep, so `saysChangedElsewhere` does not count it: the screen closes the list and the next press is Check source.
+ */
+export const checkSourceAgain = (subject: string): string =>
+  `${subject} was changed on another screen. Check source again before taking the directory's card.`;
 /** A whole form saved, keeping a fact it did not send (Q1): "Saved. The course was changed to Fellside on another screen and is kept." */
 export const savedAndKept = (subject: string, now: string, plural = false): string =>
   `Saved. ${keptSentence(subject, now, plural)}`;

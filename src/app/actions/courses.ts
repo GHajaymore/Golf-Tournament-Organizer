@@ -31,7 +31,7 @@ import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
 import type { Course, Prisma } from "@prisma/client";
 import { hasUsableIndex, isWholeCard, parseHoleArray } from "@/lib/courses";
-import { changedLookAgain, lookAgain, savedAndKept, savedChangedAndKept, type SeenFact } from "@/lib/domain/seen-figure";
+import { changedLookAgain, checkSourceAgain, lookAgain, savedAndKept, savedChangedAndKept, type SeenFact } from "@/lib/domain/seen-figure";
 import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
@@ -97,6 +97,11 @@ export interface CourseResult extends CardCorrected {
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
+  /**
+   * Taking the directory's card, which the club already held exactly (rule 4): nothing was written and nothing stamped. The door
+   * cannot tell a resend from another organizer who took it first, so the screen claims neither (Golf, "Check source wording, 23 Dec").
+   */
+  already?: boolean;
 }
 
 const NINES = ["full", "front", "back"] as const;
@@ -197,6 +202,8 @@ const holeRow = (v: unknown): (number | null)[] | null => {
   const row = list.map((x) => (x === "" || x === null || x === undefined || Number(x) === 0 ? null : Number(x)));
   return row.some((x) => x !== null) ? row : null;
 };
+/** Two rows of a card are the same row (`holeRow`: `""`, `[]` and eighteen zeros are all "nothing"), whether stored text or a list. */
+const sameHoles = (a: unknown, b: unknown): boolean => JSON.stringify(holeRow(a)) === JSON.stringify(holeRow(b));
 const textOf = (_p: string, v: unknown) => String(v ?? "").trim();
 /** The facts of a course's card (D19-UNTOUCHED-BOX): the pars and the stroke indexes decide; the rest is plain. */
 const CARD_FACTS: readonly SeenFact[] = [
@@ -552,9 +559,8 @@ async function nextTeePosition(courseId: string): Promise<number> {
 async function cardMovedSince(read: { id: string; name: string; pars: string; strokeIndex: string }): Promise<CourseResult> {
   const now = await prisma.course.findFirst({ where: { id: read.id }, select: { pars: true, strokeIndex: true } });
   if (!now) return { ok: false, error: "Course not found." };
-  const same = (a: string, b: string) => JSON.stringify(holeRow(a)) === JSON.stringify(holeRow(b));
-  const parsMoved = !same(read.pars, now.pars);
-  const indexMoved = !same(read.strokeIndex, now.strokeIndex);
+  const parsMoved = !sameHoles(read.pars, now.pars);
+  const indexMoved = !sameHoles(read.strokeIndex, now.strokeIndex);
   const half = parsMoved !== indexMoved;
   const subject = half ? `The ${parsMoved ? "pars" : "stroke indexes"} of ${read.name}` : `The card of ${read.name}`;
   return {
@@ -1830,6 +1836,48 @@ export interface SourceCheckResult {
   /** Why there is nothing to compare against, when the source has no usable
    *  card any more. */
   sourceProblem?: string;
+  /**
+   * The club's card as this check read it and compared it, on every answer that compared (D19-UNTOUCHED-BOX; Golf, "Two more,
+   * 23 Dec", 1). Take the directory's card sends it back as what was seen, so the list drawn and the card said to be seen are one.
+   */
+  compared?: ComparedCard;
+}
+
+/** The club's pars and stroke indexes as Check source compared them: what a press of Take the directory's card says it saw. */
+export interface ComparedCard {
+  pars: number[];
+  strokeIndex: number[];
+}
+
+/**
+ * The card a press of Take the directory's card says it saw, if it is the shape the screen sends (a `"use server"` export is a
+ * public endpoint, and its types are erased): `saw` as `sawOf` takes it, then both halves lists of at most eighteen whole numbers
+ * from 0 to 18. Anything else is a press that said nothing of what it saw: null.
+ */
+function comparedCardOf(press: unknown): ComparedCard | null {
+  const seen = sawOf(press);
+  if (!seen) return null;
+  const half = (v: unknown): number[] | null =>
+    Array.isArray(v) && v.length <= 18 && v.every((x) => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 18) ? (v as number[]) : null;
+  const pars = half(seen.pars);
+  const strokeIndex = half(seen.strokeIndex);
+  return pars && strokeIndex ? { pars, strokeIndex } : null;
+}
+
+/**
+ * Take the directory's card refused over a card Check source never compared (Golf, "Two more, 23 Dec", 1), whichever step found it:
+ * the door's compare, the keep-history check (428) or the card's guarded write (486). The screen is told to read again, and the
+ * answer carries the card held now as `changed`; there is nothing typed to keep, so the next press is Check source.
+ */
+async function comparedCardMoved(read: { id: string; name: string }): Promise<CourseResult> {
+  await refresh();
+  const now = await prisma.course.findFirst({ where: { id: read.id }, select: { pars: true, strokeIndex: true } });
+  if (!now) return { ok: false, error: "Course not found." };
+  return {
+    ok: false,
+    error: checkSourceAgain(`The card of ${read.name}`),
+    changed: { pars: parseHoleArray(now.pars) ?? [], strokeIndex: parseHoleArray(now.strokeIndex) ?? [] },
+  };
 }
 
 /**
@@ -1861,20 +1909,21 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
   if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
 
   const confirmed = course.verifiedAt !== null;
+  // The club's half, built once: the list of differences is drawn from it and it is handed back as what was compared, so the two
+  // cannot disagree (Golf, "Two more, 23 Dec", 1).
+  const compared: ComparedCard = {
+    pars: parseHoleArray(course.pars) ?? [],
+    strokeIndex: parseHoleArray(course.strokeIndex) ?? [],
+  };
   if (!fresh.card.usable) {
-    return { ok: true, confirmed, differences: [], sourceProblem: fresh.card.reason };
+    return { ok: true, confirmed, differences: [], sourceProblem: fresh.card.reason, compared };
   }
 
   return {
     ok: true,
     confirmed,
-    differences: cardDifferences(
-      {
-        pars: parseHoleArray(course.pars) ?? [],
-        strokeIndex: parseHoleArray(course.strokeIndex) ?? [],
-      },
-      { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex },
-    ),
+    differences: cardDifferences(compared, { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex }),
+    compared,
   };
 }
 
@@ -1886,10 +1935,18 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
  * directory can overwrite a club's card, and it exists only behind a human who
  * has seen exactly what it will change. Taking it counts as confirming the
  * card — they have just read it hole by hole — so it lands verified, by them.
+ *
+ * IT SAYS WHAT IT SAW (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1; the Principal Engineer's design of 23 Dec): `press.saw` is
+ * the club's card as Check source compared it (`compared`), never the library row. Both later arguments are required, so a caller
+ * written later cannot forget. The press is judged against the door's ONE read of the course (`course`), and that same object is
+ * the `old` of `settlePlayedCards` and `writeScoringCard`, whose guards are keyed on it: a card saved before the read is caught by
+ * the compare, one saved after it by the guard, and both answer in the Check source sentence. A press that says nothing of what it
+ * saw (a page open across a release) is refused with CARD_CHANGED, word for word, before the directory is asked.
  */
 export async function applySourceCard(
   courseId: string,
-  played: PlayedCardChoice = "ask",
+  played: PlayedCardChoice,
+  press: { saw: ComparedCard },
 ): Promise<CourseResult> {
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
@@ -1899,6 +1956,13 @@ export async function applySourceCard(
 
   const directoryId = directoryIdFrom(course.sourceUrl);
   if (!directoryId) return { ok: false, error: "This course wasn't imported from the directory." };
+
+  // Types are erased: what the press says it saw is looked at before the directory is asked, so a blind press spends nothing.
+  const seen = comparedCardOf(press);
+  if (!seen) {
+    await refresh();
+    return { ok: false, error: CARD_CHANGED };
+  }
 
   const fresh = await fetchLiveDirectoryCourse(directoryId);
   if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
@@ -1917,8 +1981,22 @@ export async function applySourceCard(
     parseHoleArray(course.strokeIndex)?.length === fresh.card.pars.length;
   const strokeIndex = keptOwnIndex ? course.strokeIndex : JSON.stringify(fresh.card.strokeIndex);
   const scoringChanged = course.pars !== JSON.stringify(fresh.card.pars) || course.strokeIndex !== strokeIndex;
+
+  // Sent again after a lost answer, the club already holding exactly what this press would write: Saved, nothing written and no
+  // stamp (rule 4). Before the compare, because a resent press saw the card before its own first write.
+  if (course.pars === JSON.stringify(fresh.card.pars) && course.strokeIndex === strokeIndex && course.yards === JSON.stringify(fresh.card.yards)) {
+    await refresh();
+    return { ok: true, courseId, already: true, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
+  }
+
+  // Held is not the card Check source compared: refused, nothing written. Whole card and strict, both halves (never `pressAsSeen`,
+  // which forgives a half the press does not change): this press writes all eighteen of each.
+  if (!sameHoles(seen.pars, course.pars) || !sameHoles(seen.strokeIndex, course.strokeIndex)) return comparedCardMoved(course);
+
   if (scoringChanged) {
     const refusal = await settlePlayedCards(course, organizationId, playedChoice(played));
+    // The keep-history check found the card moved inside its lock (428): the Check source sentence, nothing copied, nothing cut.
+    if (refusal?.error === CARD_CHANGED) return comparedCardMoved(course);
     if (refusal) { await refresh(); return refusal; }
   }
 
@@ -1931,6 +2009,8 @@ export async function applySourceCard(
     ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
   };
   const worked = await writeScoringCard(course, organizationId, data, scoringChanged);
+  // Its guard found another card saved after the door's one read (486): the same sentence, with the card they left.
+  if (worked.error === CARD_CHANGED) return comparedCardMoved(course);
   if (!worked.ok) { await refresh(); return worked; }
   await refresh();
   return { ...worked, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
