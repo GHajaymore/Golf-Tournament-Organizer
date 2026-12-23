@@ -94,8 +94,8 @@ import { LAPSED_ARCHIVE_TERMS, PLANS } from "@/lib/plans";
 import {
   StandInStripe,
   WEBHOOK_SIGNATURE,
-  afterNextSubscriptionList,
   asPageIsClosed,
+  beforeNextOpenPageList,
   billPaidInManageBilling,
   calls,
   change,
@@ -1296,22 +1296,59 @@ describe("one payment page at a time, and Delete club with a payment page still 
     });
   });
 
-  it("J17b (CONTROL of the order): a payment that would land just after Delete club asked Stripe for subscriptions finds the page already closed: the club is deleted and nothing was paid", async () => {
-    // Pages are closed FIRST and Stripe asked AFTER, so nothing can be paid between the answer and the deletion.
+  it("J17b: the page is paid by card just as Delete club reads the open pages: refused in the still-at-Stripe words, never deleted with a page paid or payable", async () => {
+    // Pages are closed FIRST and Stripe asked AFTER: a payment landing while the pages are read is then
+    // in what Stripe is asked. Asked first, the answer is already taken, the page is no longer open to
+    // close, and the club is deleted with a payment Stripe has taken.
     const c = await club("j17b");
     const page = pageHandedOut(await pressPay(c.ownerId));
-    afterNextSubscriptionList(() => {
+    beforeNextOpenPageList(() => {
       if (snapshot(page.id).status === "open") payOnPage(page.id, "card");
     });
     try {
       const attempt = await ownerDeletes(c);
-      const paidFor = snapshot(page.id).status === "complete";
-      expect(attempt.deleted && paidFor, "the club was deleted and its page was paid after Stripe was asked: the page was open when Stripe was asked, and Stripe bills a club that is gone").toBe(false);
-      expect(attempt, "a club with only an unpaid page open was refused deletion").toEqual({ deleted: true, error: "" });
-      expect(snapshot(page.id).status, "the page was not closed before Stripe was asked").toBe("expired");
+      const left = snapshot(page.id).status;
+      expect(
+        attempt.deleted && left !== "expired",
+        `the club was deleted with its payment page ${left === "complete" ? "paid" : "still payable"}: Stripe bills a club that is gone`,
+      ).toBe(false);
+      expect(plainly(attempt.error), "the owner is not told, in Delete club's words, that Stripe holds a payment for the club").toBe(STILL_AT_STRIPE);
+      expect(await clubStillThere(c)).toBe(true);
+      expect(left, "the fixture: the page was paid as Delete club read the open pages").toBe("complete");
     } finally {
-      afterNextSubscriptionList(null);
+      beforeNextOpenPageList(null);
     }
+  });
+
+  /*
+   * Amendment 1 (the paid-page window): a page already COMPLETE when the open pages are read is never among
+   * them, and Stripe's list of subscriptions may not hold its subscription yet. The one answer to "does a
+   * payment already stand" reads the club's paid pages too, so Pay and Delete club both see it.
+   */
+  /** The owner pays on the page by card, and Stripe holds the page complete with no subscription made yet. */
+  async function paidPageNoSubscriptionYet(c: Club) {
+    const page = pageHandedOut(await pressPay(c.ownerId));
+    change(page.id, { status: "complete", payment_status: "paid" });
+    expect(rows("subscription", (s) => s.customer === page.customer), "the fixture: Stripe has made no subscription yet").toEqual([]);
+    return page;
+  }
+
+  it("A1: the owner has paid by card and Stripe has made no subscription yet; the treasurer presses Pay: refused as a payment that has gone through, and no page is made", async () => {
+    const c = await club("a1");
+    const page = await paidPageNoSubscriptionYet(c);
+    const again = await pressPay(c.treasurerId);
+    expect(again.ok, "the treasurer was handed a second payment page after the owner's card went through: the club pays twice").toBe(false);
+    expect(refusalOf(again), "the treasurer is not told, in the ruled words, that the payment has gone through and the plan appears within a minute").toBe(GONE_THROUGH);
+    expect(pagesOf(page.customer).map((p) => p.id), "a payment page was made for the treasurer's refused press").toEqual([page.id]);
+  });
+
+  it("A2: the same, and the owner deletes the club: refused in the still-at-Stripe words, and the club is still there", async () => {
+    const c = await club("a2");
+    await paidPageNoSubscriptionYet(c);
+    const attempt = await ownerDeletes(c);
+    expect(attempt.deleted, "the club was deleted after its card payment went through: Stripe bills a club that is gone").toBe(false);
+    expect(plainly(attempt.error), "the owner is not told, in Delete club's words, that Stripe holds a payment for the club").toBe(STILL_AT_STRIPE);
+    expect(await clubStillThere(c)).toBe(true);
   });
 
   it("J18 (CONTROL): a club that never pressed Pay is deleted with no call to Stripe at all", async () => {

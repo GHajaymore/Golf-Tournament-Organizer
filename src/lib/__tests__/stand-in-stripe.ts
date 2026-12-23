@@ -35,10 +35,10 @@ export const calls: string[] = [];
 export const wontClose = new Set<string>();
 /** Run once, when the app asks Stripe to close this page and before Stripe looks at it: what somebody does in that instant. */
 export const asPageIsClosed = new Map<string, () => void>();
-/** Run once, just after the app's next read of subscriptions has been answered: what somebody does in that instant. */
-let afterSubscriptionList: (() => void) | null = null;
-export function afterNextSubscriptionList(then: (() => void) | null): void {
-  afterSubscriptionList = then;
+/** Run once, just before the app's next read of the OPEN payment pages is answered: what somebody does in that instant. */
+let beforeOpenPageList: (() => void) | null = null;
+export function beforeNextOpenPageList(then: (() => void) | null): void {
+  beforeOpenPageList = then;
 }
 
 let seq = 0;
@@ -209,8 +209,14 @@ export class StandInStripe {
         });
       },
       retrieve: retrieve("checkout.session"),
-      list: (asked?: Asked) =>
-        listing(
+      list: (asked?: Asked) => {
+        if (asked?.status === "open") {
+          // Whatever happens now happens before Stripe answers which pages are open.
+          const meanwhile = beforeOpenPageList;
+          beforeOpenPageList = null;
+          meanwhile?.();
+        }
+        return listing(
           rows(
             "checkout.session",
             (s) =>
@@ -219,7 +225,8 @@ export class StandInStripe {
               (!asked?.subscription || s.subscription === asked.subscription),
           ),
           asked,
-        ),
+        );
+      },
       expire: async (id: string) => {
         const meanwhile = asPageIsClosed.get(id);
         asPageIsClosed.delete(id);
@@ -235,8 +242,8 @@ export class StandInStripe {
 
   subscriptions = resource("subscriptions", {
     retrieve: retrieve("subscription"),
-    list: (asked?: Asked) => {
-      const answer = listing(
+    list: (asked?: Asked) =>
+      listing(
         rows(
           "subscription",
           (s) =>
@@ -245,13 +252,7 @@ export class StandInStripe {
             (asked?.status === "all" ? true : asked?.status ? s.status === asked.status : s.status !== "canceled"),
         ),
         asked,
-      );
-      // The answer is taken above; whatever happens now happens after Stripe answered.
-      const then = afterSubscriptionList;
-      afterSubscriptionList = null;
-      then?.();
-      return answer;
-    },
+      ),
   });
 
   invoices = resource("invoices", {
@@ -525,5 +526,5 @@ export function resetWorld(): void {
   calls.length = 0;
   wontClose.clear();
   asPageIsClosed.clear();
-  afterSubscriptionList = null;
+  beforeOpenPageList = null;
 }

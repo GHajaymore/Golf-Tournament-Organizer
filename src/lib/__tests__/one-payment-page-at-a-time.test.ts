@@ -40,9 +40,20 @@ type Page = {
   /** Stripe's word on the money: `paid` once a card is through; a bank debit completes the page `unpaid`. */
   payment_status: "paid" | "unpaid";
   metadata: Record<string, string>;
+  /** The subscription a completed page made, by id; null before Stripe has made one. */
+  subscription: string | null;
 };
 type Bill = { id: string; status: "paid" | "open"; billing_reason: "subscription_create" | "subscription_cycle"; intent: string };
-type Sub = { id: string; customer: string; status: string; metadata: Record<string, string>; latest_invoice: Bill | null; paidBills: number };
+type Sub = {
+  id: string;
+  customer: string;
+  status: string;
+  metadata: Record<string, string>;
+  latest_invoice: Bill | null;
+  paidBills: number;
+  /** False while Stripe's list of the customer's subscriptions does not hold it yet; read by its id it is there. */
+  listed: boolean;
+};
 
 const stripe = vi.hoisted(() => ({
   pages: [] as Page[],
@@ -70,22 +81,31 @@ const club = vi.hoisted(() => ({ gone: false }));
 
 vi.mock("stripe", () => {
   /** A subscription's latest bill as Stripe sends it: expanded only when asked for, with its payments only when those are. */
-  const billAsAsked = (sub: Sub, expand: readonly string[]) => {
+  /** `under` is "data." for a list's items and "" for one subscription read by its id. */
+  const billAsAsked = (sub: Sub, expand: readonly string[], under: "data." | "") => {
     const bill = sub.latest_invoice;
     if (!bill) return null;
-    const asked = expand.some((p) => p === "data.latest_invoice" || p.startsWith("data.latest_invoice."));
+    const asked = expand.some((p) => p === `${under}latest_invoice` || p.startsWith(`${under}latest_invoice.`));
     if (stripe.billsLeftOut || !asked) return bill.id;
     return {
       id: bill.id,
       object: "invoice",
       status: bill.status,
       billing_reason: bill.billing_reason,
-      ...(expand.includes("data.latest_invoice.payments")
+      ...(expand.includes(`${under}latest_invoice.payments`)
         ? { payments: { object: "list", has_more: false, data: [{ is_default: true, payment: { type: "payment_intent", payment_intent: bill.intent } }] } }
         : {}),
     };
   };
   const copy = (p: Page): Page => ({ ...p, metadata: { ...p.metadata } });
+  const asStripeHasIt = (s: Sub, expand: readonly string[], under: "data." | "") => ({
+    id: s.id,
+    object: "subscription",
+    customer: s.customer,
+    status: s.status,
+    metadata: { ...s.metadata },
+    latest_invoice: billAsAsked(s, expand, under),
+  });
   return {
     default: class {
       customers = {
@@ -107,6 +127,7 @@ vi.mock("stripe", () => {
               status: "open",
               payment_status: "unpaid",
               metadata: { ...(s.metadata ?? {}) },
+              subscription: null,
             };
             stripe.pages.push(page);
             const also = stripe.asPageIsMade;
@@ -144,9 +165,15 @@ vi.mock("stripe", () => {
         list: async (q: { customer: string; status?: string; expand?: string[] }) => {
           if (stripe.subscriptionsDown) throw new Error("An error occurred with our connection to Stripe.");
           const data = stripe.subs
-            .filter((s) => s.customer === q.customer && (q.status === "all" ? true : q.status ? s.status === q.status : s.status !== "canceled"))
-            .map((s) => ({ id: s.id, object: "subscription", customer: s.customer, status: s.status, metadata: { ...s.metadata }, latest_invoice: billAsAsked(s, q.expand ?? []) }));
+            .filter((s) => s.listed && s.customer === q.customer && (q.status === "all" ? true : q.status ? s.status === q.status : s.status !== "canceled"))
+            .map((s) => asStripeHasIt(s, q.expand ?? [], "data."));
           return { object: "list", data, has_more: false };
+        },
+        retrieve: async (id: string, q?: { expand?: string[] }) => {
+          if (stripe.subscriptionsDown) throw new Error("An error occurred with our connection to Stripe.");
+          const sub = stripe.subs.find((s) => s.id === id);
+          if (!sub) throw new Error(`No such subscription: '${id}'`);
+          return asStripeHasIt(sub, q?.expand ?? [], "");
         },
       };
       invoices = {
@@ -227,12 +254,17 @@ const pageOpenedElsewhere = (id: string, created: number): Page => ({
   status: "open",
   payment_status: "unpaid",
   metadata: { organizationId: "zz-org", plan: "club" },
+  subscription: null,
 });
 
-/** Somebody pays on a page: a card is through there and then; a bank debit completes the page with the money still to come. */
-function paidOn(page: Page, by: "card" | "bank-debit"): void {
+/**
+ * Somebody pays on a page: a card is through there and then; a bank debit completes the page with the money still
+ * to come. `made` is the subscription Stripe has made from it, when it has made one yet.
+ */
+function paidOn(page: Page, by: "card" | "bank-debit", made?: Sub): void {
   page.status = "complete";
   page.payment_status = by === "card" ? "paid" : "unpaid";
+  page.subscription = made?.id ?? null;
 }
 
 let seq = 0;
@@ -247,6 +279,8 @@ function subscription(args: {
   intent?: string;
   paidBills?: number;
   organizationId?: string;
+  /** False: Stripe's list of the customer's subscriptions does not hold it yet. */
+  listed?: boolean;
 }): Sub {
   seq += 1;
   const intent = `pi_zz${seq}`;
@@ -258,6 +292,7 @@ function subscription(args: {
     metadata: { organizationId: args.organizationId ?? "zz-org", plan: "society" },
     latest_invoice: { id: `in_zz${seq}`, status: args.bill, billing_reason: args.reason ?? "subscription_create", intent },
     paidBills: args.paidBills ?? (args.bill === "paid" ? 1 : 0),
+    listed: args.listed ?? true,
   };
   stripe.subs.push(sub);
   return sub;
@@ -502,6 +537,49 @@ describe("a payment landing at the seam, after the new page exists", () => {
   });
 });
 
+/*
+ * Amendment 1 (the paid-page window): a page already COMPLETE when the open pages are read is never among them,
+ * and Stripe's list of subscriptions may not hold its subscription yet. The one answer reads the paid pages too.
+ */
+describe("a page already paid before the press, its subscription not in Stripe's list", () => {
+  it("A3: the older page was completed by a bank debit and Stripe has made no subscription yet: refused as still clearing, never as gone through, and the new page is closed", async () => {
+    await press();
+    paidOn(stripe.pages[0], "bank-debit");
+    stripe.clock += 60;
+    const res = await press();
+    expect(res, "a bank payment still on its way is told it has gone through").not.toEqual({ error: PAYMENT_WORDS.goneThrough("society") });
+    expect(res, "a second page was handed out beside a page already paid by bank debit: the club can pay twice").toEqual({ error: PAYMENT_WORDS.stillClearing("society") });
+    expect(open(), "a payment page is left open after the refused press").toEqual([]);
+  });
+
+  it("A4: the paid page names a subscription Stripe's list does not hold yet; read by its id it is active with its first bill paid: refused as a payment that has gone through", async () => {
+    await press();
+    paidOn(stripe.pages[0], "card", subscription({ status: "active", bill: "paid", listed: false }));
+    stripe.clock += 60;
+    expect(await press(), "a second page was handed out after the card went through: the club pays twice").toEqual({ error: PAYMENT_WORDS.goneThrough("society") });
+    expect(open(), "a payment page is left open after the refused press").toEqual([]);
+  });
+
+  it("A5 (CONTROL): a page paid long ago whose subscription has since been cancelled does not stop the club buying again", async () => {
+    await press();
+    paidOn(stripe.pages[0], "card", subscription({ status: "canceled", bill: "paid" }));
+    stripe.clock += 60;
+    const url = urlOf(await press());
+    expect(url, "a club that paid, cancelled and buys again is refused by its old page").not.toBeNull();
+    expect(open()).toEqual([url]);
+  });
+
+  it("A6 (CONTROL): a paid page whose metadata names another club refuses nothing", async () => {
+    await press();
+    stripe.pages[0].metadata = { organizationId: "zz-another-club", plan: "society" };
+    paidOn(stripe.pages[0], "card");
+    stripe.clock += 60;
+    const url = urlOf(await press());
+    expect(url, "a club was refused its payment page over another club's paid page").not.toBeNull();
+    expect(open()).toEqual([url]);
+  });
+});
+
 describe("every way out that hands nothing over closes the page just made", () => {
   it("J6: after the page is made, Stripe's subscriptions come back without their bills: nothing is handed out, and the page just made is closed", async () => {
     rows.set("zz-org", { providerCustomerId: "cus_zz1" });
@@ -526,8 +604,11 @@ describe("every way out that hands nothing over closes the page just made", () =
     await press();
     stripe.clock += 60;
     stripe.wontClose.add(stripe.pages[0].id);
-    expect(await press()).toEqual({ error: STRIPE_DOWN });
-    expect(stripe.pages.map((p) => p.status), "the page made for this press is left open beside the one that would not close").toEqual(["open", "expired"]);
+    const res = await press();
+    expect(stripe.pages.length, "the fixture: the press made one page beside the one that will not close").toBe(2);
+    expect(stripe.pages[1].status, "the page made for this press is left open beside the one that would not close, and nobody holds it").toBe("expired");
+    expect(res, "a page was handed out beside an older one still open").toEqual({ error: STRIPE_DOWN });
+    expect(stripe.pages[0].status, "the fixture: the older page still reads open").toBe("open");
   });
 
   it("J9: more open pages than one answer from Stripe holds: nothing is handed out, and the page just made is closed", async () => {
