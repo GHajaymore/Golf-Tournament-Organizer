@@ -802,7 +802,7 @@ describe("the marks on every card come from the queue that sends it", () => {
     for (const file of ["PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
       const src = readSource("src", "components", file);
       expect(src, file).toMatch(/usePendingCard<|useClubCard\(/);
-      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(card|cardQueue|matchQueue|queue)\.holes\}/);
+      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(?:forAnotherPair \? undefined : )?(card|cardQueue|matchQueue|queue)\.holes\}/);
     }
     // `useClubCard` is the same queue, its marks handed on untouched.
     const club = readSource("src", "components", "useClubCard.ts");

@@ -306,7 +306,7 @@ async function matchElsewhere() {
       address: "", regDeadline: "", shareToken: `${TAG}-${process.pid}-${n}-${Date.now()}`,
     },
   });
-  const [eve, fay] = await Promise.all(["eve", "fay"].map((who) => watch.player.create({ data: { eventId: event.id, name: `${TAG} ${who}`, email: at(who), handicap: 10, status: "confirmed" } })));
+  const [eve, fay] = await Promise.all(["eve", "fay"].map((who, i) => watch.player.create({ data: { eventId: event.id, name: `${TAG} ${who}`, email: at(who), seed: i + 1, handicap: 10, status: "confirmed" } })));
   return matchInARound(event.id, [eve.id, fay.id], 0);
 }
 /** A round of match play in `eventId` holding one match, not started. `untouched`: nothing has been written on it. */

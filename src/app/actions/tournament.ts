@@ -10016,7 +10016,8 @@ export async function createThirdPlaceMatch(stageId: string): Promise<{ ok: bool
 
   // Asked again behind the event's lock, where a semi-final is changed and `syncThirdPlace` moves the play-off made from it:
   // made from semi-finals read before that, it would be between players who are not third and fourth.
-  const pair = [a.playerId, b.playerId].join("|");
+  const [aId, bId] = [a.playerId, b.playerId];
+  const pair = [aId, bId].join("|");
   const made = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -10030,7 +10031,7 @@ export async function createThirdPlaceMatch(stageId: string): Promise<{ ok: bool
           const another = await tx.match.findFirst({ where: { eventId, stageId, round: 0 }, select: { id: true } });
           if (another) return alreadyMade;
           await tx.match.create({
-            data: { eventId, stageId, groupId, round: 0, playerAId: a.playerId, playerBId: b.playerId, holes: emptyHoles },
+            data: { eventId, stageId, groupId, round: 0, playerAId: aId, playerBId: bId, holes: emptyHoles },
           });
           return { ok: true };
         },

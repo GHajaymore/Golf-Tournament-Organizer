@@ -1267,7 +1267,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
           address: "", regDeadline: "", shareToken: `${TAG}-${process.pid}-${n}-${Date.now()}`,
         },
       });
-      return (await watch.player.create({ data: { eventId: event.id, name: `${TAG} eve`, email: at("eve"), handicap: 10, status: "confirmed" } })).id;
+      return (await watch.player.create({ data: { eventId: event.id, name: `${TAG} eve`, email: at("eve"), seed: 1, handicap: 10, status: "confirmed" } })).id;
     }
     /** Every player door, with this pair: refused in 1-m's words, nothing on the match, and no line. */
     async function notPlaced(w: Final, keptBy: "holes" | "cards", pair: string[]): Promise<void> {

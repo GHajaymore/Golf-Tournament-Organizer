@@ -300,8 +300,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
           showVoice={props.voiceEntry ?? true}
           // Where each hole is — on this phone, sent, or not sent — from the queue itself.
           // While a copy for another pair is on its way the queue holds THAT card, and none of it is this one's.
-          sync={queue.holes}
-          {...(forAnotherPair ? { sync: undefined } : {})}
+          sync={forAnotherPair ? undefined : queue.holes}
           refusal={queue.refusal}
           readOnly={!!forAnotherPair}
         />
