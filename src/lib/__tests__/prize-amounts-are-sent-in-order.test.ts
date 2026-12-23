@@ -14,7 +14,9 @@ describe("a prize amount is compared with what was last sent", () => {
   const amountBox = src.slice(src.indexOf("const amountBox ="), src.indexOf("const amountSaid"));
 
   it("remembers the sent figure BEFORE it queues the save, and compares with it", () => {
-    expect(amountBox).toMatch(/if \(amounts\.leave\(p\.id, typed, \(\) => updatePrize\(p\.id, \{ amount: typed \}\)\)\) press\(\);/);
+    // Since D19-UNTOUCHED-BOX (22 Dec 2026) the press also says what the box showed when the typing began: the shared hook hands
+    // `saw` to the send, and the amount goes with it, so one another screen changed meanwhile is refused rather than written over.
+    expect(amountBox).toMatch(/if \(amounts\.leave\(p\.id, typed, \(saw\) => updatePrize\(p\.id, \{ amount: typed, saw: \{ amount: saw \} \}\)\)\) press\(\);/);
     expect(amountBox, "the box decides for itself by the stored figure, which may be old").not.toMatch(/[=<>]=+\s*p\.amount|p\.amount\s*[=!<>]=/);
     expect(src.match(/updatePrize\(/g), "an amount is sent by another way than the shared one").toHaveLength(1);
     expect(shared).toMatch(

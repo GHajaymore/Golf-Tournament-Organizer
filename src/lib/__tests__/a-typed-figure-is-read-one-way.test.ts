@@ -302,7 +302,9 @@ describe("what the server will store as an index", () => {
     expect(panel).toMatch(/read\.kind === "blank"\) return putBack\(/);
     expect(panel).toMatch(/read\.kind === "out-of-range"\) return putBack\(/);
     // And a refusal from the server is shown, not dropped: the box's save keeps it, and the player's row says it.
-    expect(panel).toMatch(/handicaps\.leave\(p\.id, indexFigure\(read\.value\), async \(\) => \{\s*const res = await updateSignup\(p\.id, \{ handicap: read\.value \}\);/);
+    // Since D19-UNTOUCHED-BOX (22 Dec 2026) it also says which index the box showed when the typing began, read by the same reader.
+    expect(panel).toMatch(/handicaps\.leave\(p\.id, indexFigure\(read\.value\), async \(saw\) => \{\s*const res = await updateSignup\(p\.id, \{ handicap: read\.value, saw: \{ handicap: indexSeen\(saw\) \} \}\);/);
+    expect(panel).toMatch(/const indexSeen = \(shown: string \| undefined\): number \| undefined => \{\s*const read = readHandicapIndex\(shown \?\? ""\);\s*return read\.kind === "index" \? read\.value : undefined;/);
     expect(panel).toMatch(/\{handicaps\.notSaved\(p\.id\) && \(\s*<p [^>]*role="alert"[^>]*>\s*<Icon name="warning-circle" \/> \{handicaps\.notSaved\(p\.id\)\}/);
   });
 });

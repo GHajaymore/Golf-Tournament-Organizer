@@ -136,7 +136,8 @@ describe("what replaces them", () => {
     expect(src).toMatch(/setStageScoringBasis\(stageId, "net"(, force)?\)/);
     // What it is handed is what the one reader of a typed index made of the box
     // (`readHandicapIndex`, 2026-10-13), not a number this screen worked out.
-    expect(src).toMatch(/updateSignup\(p\.id, \{ handicap: read\.value \}\)/);
+    // With what the box showed when the typing began, since D19-UNTOUCHED-BOX (22 Dec 2026).
+    expect(src).toMatch(/updateSignup\(p\.id, \{ handicap: read\.value, saw: \{ handicap: indexSeen\(saw\) \} \}\)/);
   });
 
   it("reuses the tournament's own actions rather than writing a second set", () => {
