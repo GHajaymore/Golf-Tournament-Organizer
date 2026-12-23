@@ -267,6 +267,7 @@ describe("the order at the gate: every refusal there is today, the card's includ
     undrawn: [],
     flightsMade: false,
     teesOwed: null,
+    courseOwed: null,
   };
   /** `LaunchFacts.courseOwed` is REQUIRED once built; spread in, so this compiles before it is. */
   const gate = (over: Partial<phaseGate.LaunchFacts>, courseOwed: CourseOwed | null) => {

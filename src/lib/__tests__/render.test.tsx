@@ -3192,6 +3192,23 @@ describe("where this round was played", () => {
     expect(html).toContain("Bushwood (inherited)");
   });
 
+  it("PC28: a round owed its course reads Not set, never a course the tournament does not name", async () => {
+    /**
+     * Golf's ruling, 23 Dec 2026 ("publishing asks a round that names no course for its course"): while a round is owed its
+     * course (`courseOwedFact`: the tournament keeps no set and names no course), the blank of Played at on Score entry says
+     * "Not set". The venue the page resolved is not the tournament's, so "<course> (inherited)" there is untrue. The same
+     * panel with nothing owed is the control: it still names what the blank inherits.
+     */
+    const owed = await venue({ venues: twoVenues, courseOwed: true });
+    expect(owed, "the panel is drawn at all").toContain('role="combobox"');
+    expect(owed).toContain("Not set");
+    expect(owed).not.toContain("Bushwood (inherited)");
+
+    const notOwed = await venue({ venues: twoVenues, courseOwed: false });
+    expect(notOwed, "CONTROL: nothing owed still names the inherited course").toContain("Bushwood (inherited)");
+    expect(notOwed).not.toContain("Not set");
+  });
+
   it("offers the club's other courses when the tournament has only one venue", async () => {
     /**
      * The picker used to hide entirely below two venues, so a round's venue
