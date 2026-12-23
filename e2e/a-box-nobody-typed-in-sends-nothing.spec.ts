@@ -922,7 +922,8 @@ termsWalk(
     expect(await opensHeld(w.eventId), "the opening day nobody typed was stored over the one another organizer set").toBe(w.theirs);
     expect((await termsHeld(w.eventId)).places, "the places the secretary typed were not kept").toBe(36);
     await expect(opening(w.page), "the opening day box does not show the day the club holds").toHaveValue(w.theirs, { timeout: 20_000 });
-    await saidPolitely(w.page, /^Changed to .+ on another screen\.$/, "nothing beside the opening day says it was changed on another screen");
+    // SeenLine draws `<Icon/> {words}`: its text starts with the space after the icon. Anchored at both ends, it is the kept sentence alone.
+    await saidPolitely(w.page, /^\s*Changed to .+ on another screen\.$/, "nothing beside the opening day says it was changed on another screen");
   },
   true,
 );

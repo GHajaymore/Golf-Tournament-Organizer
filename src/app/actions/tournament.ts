@@ -676,6 +676,94 @@ async function refresh(eventId?: string) {
   if (id) boardChanged(id);
 }
 
+/*
+ * ── Event setup's facts, read by saveEvent and setTournamentDates: helpers that only read or guard ──
+ * They sit above the first action, not under setInviteMessage: the card sweep (card-refusal.test.ts) reads each action to the
+ * next export, and a helper that names the card's columns would make the action above it look like a card writer. None of
+ * them writes: a write built in a helper is unseen by that sweep wherever the helper sits, so a write stays in its action.
+ */
+/** What a details press is judged against: the event as read in the same door. */
+const EVENT_HELD = {
+  organizationId: true, name: true, status: true, shape: true, format: true, course: true, courseId: true, courseMode: true,
+  customPars: true, customStrokeIndex: true, startOn: true, endOn: true, dates: true, playerCountMode: true, city: true, address: true,
+  playKind: true, datesTentative: true,
+} as const satisfies Prisma.EventSelect;
+type EventHeld = Prisma.EventGetPayload<{ select: typeof EVENT_HELD }>;
+/** A card's list as the club keeps it (JSON text), or as a screen saw it (a list); none is null. */
+const cardList = (v: unknown): number[] | null => {
+  let list: unknown = v;
+  if (typeof v === "string") {
+    try {
+      list = v.trim() ? JSON.parse(v) : null;
+    } catch {
+      list = null;
+    }
+  }
+  return Array.isArray(list) && list.length > 0 ? list.map(Number) : null;
+};
+const cardOf = (v: unknown) => {
+  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as { pars?: unknown; strokeIndex?: unknown }) : {};
+  return { pars: cardList(o.pars), strokeIndex: cardList(o.strokeIndex) };
+};
+const text = (_p: string, v: unknown) => String(v ?? "").trim();
+/**
+ * The facts of Event details (D19-UNTOUCHED-BOX). The course is one fact with the event's own card (rule 5: a card belongs to its
+ * course), and so are the first and last day; with the format and how the field is counted, they decide the event (rule 2). The
+ * name, city, address, what it is called and whether the dates are settled are plain (rule 3).
+ */
+const EVENT_FACTS: readonly SeenFact[] = [
+  { name: "course", parts: ["course", "courseId", "courseMode", "card"], decides: true, clean: (p, v) => (p === "card" ? cardOf(v) : p === "courseMode" ? (v === "open" ? "open" : "fixed") : text(p, v)) },
+  { name: "days", parts: ["startOn", "endOn"], decides: true, clean: text },
+  { name: "format", parts: ["format"], decides: true, clean: text },
+  { name: "playerCountMode", parts: ["playerCountMode"], decides: true, clean: text },
+  { name: "name", parts: ["name"], decides: false, clean: text },
+  { name: "city", parts: ["city"], decides: false, clean: text },
+  { name: "address", parts: ["address"], decides: false, clean: text },
+  { name: "playKind", parts: ["playKind"], decides: false, clean: text },
+  { name: "datesTentative", parts: ["datesTentative"], decides: false, clean: (_p, v) => v === true },
+];
+type EventFactsHeld = ReturnType<typeof eventFacts>;
+const eventFacts = (e: EventHeld) => ({
+  course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex },
+  startOn: e.startOn, endOn: e.endOn, format: e.format, playerCountMode: e.playerCountMode,
+  name: e.name, city: e.city, address: e.address, playKind: e.playKind, datesTentative: e.datesTentative,
+});
+/** Each decision as the club says it. */
+const courseWords = (e: EventHeld) => (e.courseMode === "open" ? "the players' own choice of course" : e.course || "no course");
+const eventWords = (fact: string, e: EventHeld): { subject: string; now: string; plural?: boolean } => {
+  if (fact === "days") return { subject: "The days", now: e.dates || "no fixed days", plural: true };
+  if (fact === "format") return { subject: "The format", now: e.format === "stroke" ? "stroke play" : "match play" };
+  if (fact === "playerCountMode") return { subject: "How the field is counted", now: e.playerCountMode === "manual" ? "by hand" : "from the entries" };
+  return { subject: "The course", now: courseWords(e) };
+};
+/** A whole press refused for one decision (Q2). The course seen but not its own card: the card is named (N4b). */
+function eventRefusal(fact: string, e: EventHeld, saw: Record<string, unknown> | undefined): string {
+  const course = EVENT_FACTS[0];
+  const sawCourse = !!saw && ["course", "courseId", "courseMode"].every((p) => !(p in saw) || sameFigure(course, p, saw[p], eventFacts(e)[p as "course"]));
+  if (fact === "course" && sawCourse) return changedLookAgain(`The card for ${courseWords(e)}`);
+  const w = eventWords(fact, e);
+  return lookAgain(w.subject, w.now, w.plural);
+}
+/** "Saved." and what was kept that the press did not send (Q1), or nothing. */
+const eventKeptWords = (kept: readonly string[], e: EventHeld): string =>
+  savedKeeping(kept.filter((f) => EVENT_FACTS.some((x) => x.name === f && x.decides)).map((f) => {
+    const w = eventWords(f, e);
+    return keptSentence(w.subject, w.now, w.plural);
+  })) ?? "";
+/** The decisions a write changes, as they were read: the WHERE that refuses one landed in between. */
+const eventGuard = (e: EventHeld, writes: ReadonlySet<string>): Prisma.EventWhereInput => ({
+  ...(["course", "courseId", "courseMode"].some((p) => writes.has(p))
+    ? { course: e.course, courseId: e.courseId, courseMode: e.courseMode, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex }
+    : {}),
+  ...(writes.has("startOn") || writes.has("endOn") ? { startOn: e.startOn, endOn: e.endOn } : {}),
+  ...(writes.has("format") ? { format: e.format } : {}),
+  ...(writes.has("playerCountMode") ? { playerCountMode: e.playerCountMode } : {}),
+});
+/** The days alone, for Save dates. */
+const DAY_FACTS = EVENT_FACTS.filter((f) => f.name === "days");
+/** A decision written over in between this door's read and its write: the transaction rolls back, and the press is judged again. */
+const SEEN_MOVED = "SEEN_MOVED";
+
 /* ── Registration ─────────────────────────────────────────────────────── */
 
 export interface SignupInput {
@@ -1757,88 +1845,6 @@ export async function setInviteMessage(message: string) {
 }
 
 /* ── Event setup ──────────────────────────────────────────────────────── */
-
-/** What a details press is judged against: the event as read in the same door. */
-const EVENT_HELD = {
-  organizationId: true, name: true, status: true, shape: true, format: true, course: true, courseId: true, courseMode: true,
-  customPars: true, customStrokeIndex: true, startOn: true, endOn: true, dates: true, playerCountMode: true, city: true, address: true,
-  playKind: true, datesTentative: true,
-} as const satisfies Prisma.EventSelect;
-type EventHeld = Prisma.EventGetPayload<{ select: typeof EVENT_HELD }>;
-/** A card's list as the club keeps it (JSON text), or as a screen saw it (a list); none is null. */
-const cardList = (v: unknown): number[] | null => {
-  let list: unknown = v;
-  if (typeof v === "string") {
-    try {
-      list = v.trim() ? JSON.parse(v) : null;
-    } catch {
-      list = null;
-    }
-  }
-  return Array.isArray(list) && list.length > 0 ? list.map(Number) : null;
-};
-const cardOf = (v: unknown) => {
-  const o = v && typeof v === "object" && !Array.isArray(v) ? (v as { pars?: unknown; strokeIndex?: unknown }) : {};
-  return { pars: cardList(o.pars), strokeIndex: cardList(o.strokeIndex) };
-};
-const text = (_p: string, v: unknown) => String(v ?? "").trim();
-/**
- * The facts of Event details (D19-UNTOUCHED-BOX). The course is one fact with the event's own card (rule 5: a card belongs to its
- * course), and so are the first and last day; with the format and how the field is counted, they decide the event (rule 2). The
- * name, city, address, what it is called and whether the dates are settled are plain (rule 3).
- */
-const EVENT_FACTS: readonly SeenFact[] = [
-  { name: "course", parts: ["course", "courseId", "courseMode", "card"], decides: true, clean: (p, v) => (p === "card" ? cardOf(v) : p === "courseMode" ? (v === "open" ? "open" : "fixed") : text(p, v)) },
-  { name: "days", parts: ["startOn", "endOn"], decides: true, clean: text },
-  { name: "format", parts: ["format"], decides: true, clean: text },
-  { name: "playerCountMode", parts: ["playerCountMode"], decides: true, clean: text },
-  { name: "name", parts: ["name"], decides: false, clean: text },
-  { name: "city", parts: ["city"], decides: false, clean: text },
-  { name: "address", parts: ["address"], decides: false, clean: text },
-  { name: "playKind", parts: ["playKind"], decides: false, clean: text },
-  { name: "datesTentative", parts: ["datesTentative"], decides: false, clean: (_p, v) => v === true },
-];
-type EventFactsHeld = ReturnType<typeof eventFacts>;
-const eventFacts = (e: EventHeld) => ({
-  course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex },
-  startOn: e.startOn, endOn: e.endOn, format: e.format, playerCountMode: e.playerCountMode,
-  name: e.name, city: e.city, address: e.address, playKind: e.playKind, datesTentative: e.datesTentative,
-});
-/** Each decision as the club says it. */
-const courseWords = (e: EventHeld) => (e.courseMode === "open" ? "the players' own choice of course" : e.course || "no course");
-const eventWords = (fact: string, e: EventHeld): { subject: string; now: string; plural?: boolean } => {
-  if (fact === "days") return { subject: "The days", now: e.dates || "no fixed days", plural: true };
-  if (fact === "format") return { subject: "The format", now: e.format === "stroke" ? "stroke play" : "match play" };
-  if (fact === "playerCountMode") return { subject: "How the field is counted", now: e.playerCountMode === "manual" ? "by hand" : "from the entries" };
-  return { subject: "The course", now: courseWords(e) };
-};
-/** A whole press refused for one decision (Q2). The course seen but not its own card: the card is named (N4b). */
-function eventRefusal(fact: string, e: EventHeld, saw: Record<string, unknown> | undefined): string {
-  const course = EVENT_FACTS[0];
-  const sawCourse = !!saw && ["course", "courseId", "courseMode"].every((p) => !(p in saw) || sameFigure(course, p, saw[p], eventFacts(e)[p as "course"]));
-  if (fact === "course" && sawCourse) return changedLookAgain(`The card for ${courseWords(e)}`);
-  const w = eventWords(fact, e);
-  return lookAgain(w.subject, w.now, w.plural);
-}
-/** "Saved." and what was kept that the press did not send (Q1), or nothing. */
-const eventKeptWords = (kept: readonly string[], e: EventHeld): string =>
-  savedKeeping(kept.filter((f) => EVENT_FACTS.some((x) => x.name === f && x.decides)).map((f) => {
-    const w = eventWords(f, e);
-    return keptSentence(w.subject, w.now, w.plural);
-  })) ?? "";
-/** The decisions a write changes, as they were read: the WHERE that refuses one landed in between. */
-const eventGuard = (e: EventHeld, writes: ReadonlySet<string>): Prisma.EventWhereInput => ({
-  ...(["course", "courseId", "courseMode"].some((p) => writes.has(p))
-    ? { course: e.course, courseId: e.courseId, courseMode: e.courseMode, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex }
-    : {}),
-  ...(writes.has("startOn") || writes.has("endOn") ? { startOn: e.startOn, endOn: e.endOn } : {}),
-  ...(writes.has("format") ? { format: e.format } : {}),
-  ...(writes.has("playerCountMode") ? { playerCountMode: e.playerCountMode } : {}),
-});
-/** The days alone, for Save dates. */
-const DAY_FACTS = EVENT_FACTS.filter((f) => f.name === "days");
-/** A decision written over in between this door's read and its write: the transaction rolls back, and the press is judged again. */
-const SEEN_MOVED = "SEEN_MOVED";
 
 export async function saveEvent(data: {
   name?: string;

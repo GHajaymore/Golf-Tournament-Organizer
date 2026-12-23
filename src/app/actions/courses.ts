@@ -486,7 +486,10 @@ async function writeScoringCard(
   const { rounds, completed } = await roundsToWork(courseId, organizationId, scoringChanged);
   for (const round of rounds) await keepOnRecord(courseId, round);
 
-  const { count } = await prisma.course.updateMany({ where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data });
+  const asRead = { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex };
+  // A press that writes nothing (rule 4) still finishes what an earlier save left, on the card as read. Asked by a count: Prisma
+  // answers an updateMany with nothing in `data` with a count of 0, which would read as a card somebody else changed.
+  const count = Object.keys(data).length === 0 ? await prisma.course.count({ where: asRead }) : (await prisma.course.updateMany({ where: asRead, data })).count;
   if (count === 0) {
     // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
     for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
@@ -728,10 +731,14 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
     // Only what this press changed is written: a set it did not send is the club's, whoever saved it (D19-UNTOUCHED-BOX).
     const written = writes;
     const edit: Partial<typeof data> = written ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k))) : data;
-    // Sent as the club holds it (a resend, a double tap): Saved, and nothing is written (rule 4).
+    // Sent as the club holds it (a resend, a double tap): Saved, and nothing is written (rule 4). What an earlier save of this card
+    // left unfinished is still finished by this one (H13-2: "the next save of this course finishes it, whether or not the card changes").
     if (written && Object.keys(edit).length === 0) {
+      const finished = await writeScoringCard(existing, organizationId, edit, false);
       await refresh();
-      return { ok: true, courseId: input.id, ...(keptSaid ? { said: keptSaid } : {}) };
+      // The card moved after this read: nothing is taken off record (rule 4 writes nothing), the save that moved it worked what was
+      // owed, and if that save stopped part way, the record stays and its own answer names it. This press, which wrote nothing, is Saved.
+      return { ...(finished.ok ? finished : { ok: true }), courseId: input.id, ...(keptSaid ? { said: keptSaid } : {}) };
     }
 
     /**
@@ -2001,10 +2008,12 @@ export async function applySourceCard(
   const scoringChanged = course.pars !== JSON.stringify(fresh.card.pars) || course.strokeIndex !== strokeIndex;
 
   // Sent again after a lost answer, the club already holding exactly what this press would write: Saved, nothing written and no
-  // stamp (rule 4). Before the compare, because a resent press saw the card before its own first write.
+  // stamp (rule 4). Before the compare, because a resent press saw the card before its own first write. What an earlier save of this
+  // card left unfinished is still finished by this one (H13-2), as saveClubCourse's rule 4 does: Saved is never said over work owed.
   if (course.pars === JSON.stringify(fresh.card.pars) && course.strokeIndex === strokeIndex && course.yards === JSON.stringify(fresh.card.yards)) {
+    const finished = await writeScoringCard(course, organizationId, {}, false);
     await refresh();
-    return { ok: true, courseId, already: true, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
+    return { ...(finished.ok ? finished : { ok: true }), courseId, already: true, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
   }
 
   // Held is not the card Check source compared: refused, nothing written. Whole card and strict, both halves (never `pressAsSeen`,

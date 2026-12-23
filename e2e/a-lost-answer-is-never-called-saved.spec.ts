@@ -48,7 +48,10 @@ interface Screen {
   badge: string;
   /** The stored figure, as the box writes it. */
   stored: () => Promise<string>;
-  /** The figure as it is in the body of a save of this row; every save of it holds this. */
+  /**
+   * The figure as it is in the body of a save of this row; every save of it holds this. Each ends where the figure SENT ends and the
+   * figure the box SAW begins (`,"saw":`), so a figure is never matched inside what the box saw: Entry terms sends `saw.capacity`.
+   */
   inBody: (figure: string) => string;
   /** The figure stored first, the one typed, and another. */
   figures: readonly [string, string, string];
@@ -72,7 +75,7 @@ async function prizeAmount(page: Page, club: rf.Club): Promise<{ eventId: string
       card: prizesCard(page),
       badge: 'main .card span[aria-live="polite"]',
       stored: async () => String((await rf.prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).amount),
-      inBody: (figure) => `"${prize.id}",{"amount":${figure}}`,
+      inBody: (figure) => `"${prize.id}",{"amount":${figure},"saw":`,
       figures: ["50", "60", "75"],
       words: BOX_WORDS,
     },
@@ -94,7 +97,7 @@ async function casualHandicap(page: Page, club: rf.Club): Promise<{ eventId: str
       card: more,
       badge: 'main details span[aria-live="polite"]',
       stored: async () => String((await rf.prisma.player.findUniqueOrThrow({ where: { id: player.id } })).handicap),
-      inBody: (figure) => `"${player.id}",{"handicap":${figure}}`,
+      inBody: (figure) => `"${player.id}",{"handicap":${figure},"saw":`,
       figures: ["6", "14.2", "9.1"],
       words: BOX_WORDS,
     },
@@ -144,7 +147,7 @@ async function entryTerms(page: Page, club: rf.Club): Promise<{ eventId: string;
       card,
       badge: 'main section[aria-label="Entry terms"] button, main section[aria-label="Entry terms"] span',
       stored: async () => String((await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).capacity),
-      inBody: (figure) => `"capacity":${figure}}`,
+      inBody: (figure) => `"capacity":${figure},"saw":`,
       figures: ["40", "44", "48"],
       words: { signalGone: FORM_MAY_NOT, signalBack: FORM_MAY_NOT },
     },

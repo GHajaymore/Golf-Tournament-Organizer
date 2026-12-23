@@ -216,6 +216,29 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
   });
 
+  /**
+   * The other way to overwrite a card, the same promise (H13-2; the Principal Engineer's review of the #1895 CI fix, 23 Dec, 1).
+   * Taken from the directory, one match fails and stays on record; the press is sent again, its answer lost, when the club
+   * already holds exactly the directory's card. That is rule 4's "Saved, nothing written", and it still finishes what is owed.
+   */
+  it("taken from the directory, one match fails part way; the same press sent again, the club already holding that card, finishes it", async () => {
+    secondTournament();
+    directory.course = { id: "gca:1", name: "zz", card: { usable: true, pars: PAR71, strokeIndex: NEW, yards: [] }, tees: [] };
+    broken.match = "m";
+    expect(await applySourceCard("home", "rescore", COMPARED)).toEqual({ ok: true, courseId: "home", notFinished: ["zz medal, zz s: zz P v zz Q"] });
+    expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
+    expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(owed()).toHaveLength(1);
+
+    // Sent again as it was first sent: what it saw is the card before its own write, and the club now holds the directory's.
+    broken.match = "";
+    expect(fake.db.Course[0].strokeIndex, "CONTROL: the club does not hold the directory's card, so this is not rule 4").toBe(JSON.stringify(NEW));
+    expect(await applySourceCard("home", "rescore", COMPARED)).toEqual({ ok: true, courseId: "home", already: true });
+    expect(match("m"), "the press said Saved and left the match the first one could not finish on the old card").toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+    expect(prizes()).toEqual([null, "Q", null]);
+    expect(owed(), "what the first press left is still on record").toEqual([]);
+  });
+
   it("the match moves and its prize cannot be taken back: the round is named, and saving again takes the prize back", async () => {
     fake.hooks.failing = "prize.updateMany";
     expect(await correct(PAR71, NEW, "rescore")).toEqual({ ok: true, courseId: "home", notFinished: ["zz medal, zz s: its prizes and draw"] });

@@ -19,6 +19,8 @@ vi.mock("next/navigation", () => ({
   redirect: vi.fn(),
   notFound: vi.fn(),
 }));
+// A RoomLink is a next/link, whose prefetch asks the browser's `self` for idle time: there is none in this test's page.
+vi.mock("next/link", () => ({ default: ({ href, children, ...rest }: { href: string; children: unknown }) => <a href={href} {...rest}>{children as never}</a> }));
 vi.mock("@/components/scope-lock-focus", async (original) => ({ ...(await original<typeof import("@/components/scope-lock-focus")>()), focusScopeLockBanner: () => {} }));
 // It measures the page, and this one is not laid out.
 vi.mock("@/lib/bring-into-view", async (original) => ({ ...(await original<typeof import("@/lib/bring-into-view")>()), bringIntoView: () => {} }));

@@ -100,13 +100,20 @@ describe("where it is enforced", () => {
      * all.
      */
     const src = readSource("src", "app", "actions", "settings.ts");
-    const fn = src.slice(src.indexOf("export async function saveTournamentSettings"));
+    const from = src.indexOf("export async function saveTournamentSettings");
+    const next = src.indexOf("\nexport ", from + 1);
+    const fn = src.slice(from, next === -1 ? undefined : next);
     const refusal = fn.indexOf("lockoutRefusal(");
-    const write = fn.indexOf("event.update(");
+    // The settings' write, however it is spelled: a plain update, or an updateMany guarded on what was read (23 Dec).
+    const write = fn.search(/\bevent\.update(Many)?\(/);
+    // And no other write of any kind, on any table, may come first either.
+    const firstWrite = fn.search(/\.(update|updateMany|create|createMany|upsert|delete|deleteMany)\(/);
     const revoke = fn.indexOf("revokeRoundCodes(eventId)");
     expect(refusal, "saveTournamentSettings no longer calls lockoutRefusal").toBeGreaterThan(-1);
     expect(write, "the settings' write was not found").toBeGreaterThan(-1);
+    expect(revoke, "the codes' revoke was not found").toBeGreaterThan(-1);
     expect(refusal).toBeLessThan(write);
+    expect(refusal).toBeLessThan(firstWrite);
     expect(refusal).toBeLessThan(revoke);
   });
 

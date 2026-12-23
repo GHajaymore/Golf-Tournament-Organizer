@@ -371,6 +371,8 @@ describe("no screen reads a typed number its own way", () => {
     ["const recommended = Number(same(shareAim.changes.map((r) =>", "the stored recommended allowance of the rounds, read back from its own string"],
     ["onPick={(v) => onChange({ ...draft, perFlight: Number(v) })}", "a picked option: its value is the number the option was made with"],
     ["onPick={(v) => onChange({ ...draft, every: Number(v) })}", "a picked option: its value is the days the option was made with"],
+    // Entry terms (D19-UNTOUCHED-BOX, 23 Dec 2026): after a refusal, or a Saved that kept a term, the box is put back to what the club holds.
+    ["{ cap: Math.max(0, Number(value) || 0) }", "the place count the club holds, handed back by saveEntryTerms (`changed.capacity`); the typed box reads readWhole"],
   ];
 
   it("CONTROL: the sweep reads the screens and recognises the lines it replaced", () => {
