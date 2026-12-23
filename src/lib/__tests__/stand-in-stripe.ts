@@ -29,6 +29,17 @@ export type StripeRow = { id: string; object: string; [field: string]: unknown }
 const objects = new Map<string, StripeRow>();
 /** Every question the app asked that this stand-in has no answer for. A test asserts it is empty. */
 export const misses: string[] = [];
+/** Every call the app made, by name (`checkout.sessions.expire`), in order: so a case can say Stripe was not asked at all. */
+export const calls: string[] = [];
+/** Pages Stripe will not close when asked (the call fails as a lost connection does); each is still open afterwards. */
+export const wontClose = new Set<string>();
+/** Run once, when the app asks Stripe to close this page and before Stripe looks at it: what somebody does in that instant. */
+export const asPageIsClosed = new Map<string, () => void>();
+/** Run once, just after the app's next read of subscriptions has been answered: what somebody does in that instant. */
+let afterSubscriptionList: (() => void) | null = null;
+export function afterNextSubscriptionList(then: (() => void) | null): void {
+  afterSubscriptionList = then;
+}
 
 let seq = 0;
 /** Stripe's clock, in Unix seconds: it only moves forward, one second per thing that happens. */
@@ -127,7 +138,12 @@ const retrieve = (object: string) => async (id: string, asked?: Asked) => {
 function resource<T extends object>(name: string, impl: T): T {
   return new Proxy(impl, {
     get(target, key, receiver) {
-      if (typeof key === "symbol" || key === "then" || key in target) return Reflect.get(target, key, receiver);
+      if (typeof key === "symbol" || key === "then" || key === "constructor") return Reflect.get(target, key, receiver);
+      if (key in target) {
+        const member: unknown = Reflect.get(target, key, receiver);
+        if (typeof member === "function") calls.push(`${name}.${key}`);
+        return member;
+      }
       misses.push(`${name}.${key}`);
       return () => {
         throw new Error(`The stand-in Stripe has no ${name}.${key}: add it to stand-in-stripe.ts, answering from the same world.`);
@@ -205,6 +221,10 @@ export class StandInStripe {
           asked,
         ),
       expire: async (id: string) => {
+        const meanwhile = asPageIsClosed.get(id);
+        asPageIsClosed.delete(id);
+        meanwhile?.();
+        if (wontClose.has(id)) throw Object.assign(new Error("An error occurred with our connection to Stripe."), { type: "StripeConnectionError" });
         const page = row(id);
         if (page.status !== "open") throw stripeError(`Only an open Checkout Session can be expired; this one is ${String(page.status)}.`, "checkout_session_not_open");
         change(id, { status: "expired" });
@@ -215,8 +235,8 @@ export class StandInStripe {
 
   subscriptions = resource("subscriptions", {
     retrieve: retrieve("subscription"),
-    list: (asked?: Asked) =>
-      listing(
+    list: (asked?: Asked) => {
+      const answer = listing(
         rows(
           "subscription",
           (s) =>
@@ -225,7 +245,13 @@ export class StandInStripe {
             (asked?.status === "all" ? true : asked?.status ? s.status === asked.status : s.status !== "canceled"),
         ),
         asked,
-      ),
+      );
+      // The answer is taken above; whatever happens now happens after Stripe answered.
+      const then = afterSubscriptionList;
+      afterSubscriptionList = null;
+      then?.();
+      return answer;
+    },
   });
 
   invoices = resource("invoices", {
@@ -496,4 +522,8 @@ export function resetWorld(): void {
   objects.clear();
   pagesAsked.clear();
   misses.length = 0;
+  calls.length = 0;
+  wontClose.clear();
+  asPageIsClosed.clear();
+  afterSubscriptionList = null;
 }

@@ -94,7 +94,10 @@ import { LAPSED_ARCHIVE_TERMS, PLANS } from "@/lib/plans";
 import {
   StandInStripe,
   WEBHOOK_SIGNATURE,
+  afterNextSubscriptionList,
+  asPageIsClosed,
   billPaidInManageBilling,
+  calls,
   change,
   clubAlreadyPaying,
   debitClears,
@@ -108,6 +111,7 @@ import {
   snapshot,
   stripeCancels,
   stripeLeavesUnpaid,
+  wontClose,
   type StripeRow,
 } from "./stand-in-stripe";
 
@@ -1179,5 +1183,143 @@ describe("a club on a plan TourneyHQ's owner gave it, paying for another by bank
       // The control that the words and the refusal agree: held, so the eleventh is not given a place past Par's ten.
       expect(await eleventhEnters(c), "the panel says Par's limits apply, but the eleventh entry was given a place in a field of ten").toEqual({ ok: true, status: "waitlisted", confirmed: 10 });
     });
+  });
+});
+
+/*
+ * ONE PAYMENT PAGE AT A TIME, AND DELETE CLUB WITH A PAGE STILL OPEN (the combined billing change, 23 Dec;
+ * design-1891-1827-join, rows J13 to J18, written before the build). Through the real doors on the stand-in:
+ * the club's own row is asked first and a club that already subscribes is sent to Manage billing; a second
+ * press closes the first press's page; and Delete club closes the club's open payment pages before it asks
+ * Stripe what it holds, so no page is left that could be paid for a club that is gone.
+ */
+describe("one payment page at a time, and Delete club with a payment page still open", () => {
+  /** Said by Pay's check of the club's own row, where Manage billing is on screen. */
+  const ALREADY_SUBSCRIBED_WORDS = "This club already has a subscription — use Manage billing to change it.";
+  /** Delete club, when Stripe could not be asked (or a page would not close). */
+  const COULD_NOT_ASK = "Couldn't check with Stripe whether this club has a payment there, so nothing was deleted. Try again in a moment.";
+  /** Delete club, when Stripe holds a payment for the club. */
+  const STILL_AT_STRIPE =
+    "This club has a paid plan running, or a first payment for one at Stripe. Cancel it in Manage billing first; once it has ended, the club can be deleted.";
+  const plainly = (said: string) => said.replace(/[\u2018\u2019]/g, "'");
+  const pagesOf = (customer: unknown) => rows("checkout.session", (s) => s.customer === customer);
+  /** The club and every row of it this file makes: the club, its tournament, its staff and its billing row. */
+  const everythingOf = async (c: Club) => ({
+    club: await prisma.organization.count({ where: { id: c.orgId } }),
+    events: await prisma.event.count({ where: { organizationId: c.orgId } }),
+    staff: await prisma.organizationMember.count({ where: { organizationId: c.orgId } }),
+    billing: (await subscriptionRow(c))?.providerCustomerId ?? null,
+  });
+
+  for (const state of ["active", "past_due", "unpaid"] as const) {
+    it(`J13: a club whose own row is ${state === "past_due" ? "past due, having paid before" : state === "unpaid" ? "lapsed, Stripe holding it unpaid" : "active"} presses Pay: told to use Manage billing, and no payment page is made`, async () => {
+      const c = await club(`j13-${state}`);
+      const at = clubAlreadyPaying(c.orgId, "society");
+      if (state !== "active") {
+        renewalDebitStarted(at.subscription);
+        debitFails(at.subscription);
+        if (state === "unpaid") stripeLeavesUnpaid(at.subscription);
+      }
+      // The row as the webhook writes it.
+      await stripeSends("customer.subscription.updated", at.subscription);
+      expect((await subscriptionRow(c))?.status, `the fixture: the club's own row is not ${state}`).toBe(state);
+      for (const [who, userId] of [["owner", c.ownerId], ["treasurer", c.treasurerId]] as const) {
+        const again = await pressPay(userId);
+        expect(again.ok, `the ${who} of a club that already subscribes was handed a payment page`).toBe(false);
+        expect(refusalOf(again), `the ${who} is not sent to Manage billing in the words of the club's own row`).toBe(ALREADY_SUBSCRIBED_WORDS);
+        expect(pagesOf(at.customer), `a payment page was made at Stripe for the ${who}'s refused press`).toEqual([]);
+      }
+    });
+  }
+
+  it("J14: the owner presses Pay, then the treasurer does: the first page can no longer be paid on, the second can, and paid by card the plan arrives with ONE subscription at Stripe", async () => {
+    const c = await club("j14");
+    const first = pageHandedOut(await pressPay(c.ownerId));
+    const second = pageHandedOut(await pressPay(c.treasurerId));
+    expect(second.id, "the treasurer was handed the owner's page again").not.toBe(first.id);
+    expect(snapshot(first.id).status, "the owner's page is still open beside the treasurer's: paying both is two subscriptions and two charges").toBe("expired");
+    expect(() => payOnPage(first.id, "card"), "the owner's page can still be paid on").toThrow(/Nobody can pay/);
+    expect(openPages(second.customer).map((p) => p.id), "exactly the treasurer's page is open at Stripe").toEqual([second.id]);
+    const paid = payOnPage(second.id, "card");
+    await stripeSends("checkout.session.completed", second.id);
+    await stripeSends("customer.subscription.created", paid.subscription);
+    await stripeSends("invoice.paid", paid.invoice);
+    expect(await planOf(c), "the treasurer paid by card, but the club is not on Birdie").toBe("society");
+    expect(rows("subscription", (s) => (s.metadata as { organizationId?: string } | null)?.organizationId === c.orgId), "Stripe holds more than one subscription for the club").toHaveLength(1);
+  });
+
+  it("J15: Delete club closes a payment page still open: the club is deleted, and that page can no longer be paid on", async () => {
+    const c = await club("j15");
+    const page = pageHandedOut(await pressPay(c.ownerId));
+    const attempt = await ownerDeletes(c);
+    expect(snapshot(page.id).status, "the club's payment page is still open after Delete club: it can be paid, and Stripe would bill a club that is gone").toBe("expired");
+    expect(attempt, "a club with only an unpaid page open was refused deletion: it would stay undeletable until Stripe closed the page a day later").toEqual({ deleted: true, error: "" });
+    expect(await clubStillThere(c)).toBe(false);
+    expect(() => payOnPage(page.id, "card"), "the deleted club's page can still be paid on").toThrow(/Nobody can pay/);
+  });
+
+  it("J16: Delete club when the open page will not close and still reads open: refused in the could-not-ask words, and the club and all of it are still there", async () => {
+    const c = await club("j16");
+    const page = pageHandedOut(await pressPay(c.ownerId));
+    wontClose.add(page.id);
+    try {
+      const before = await everythingOf(c);
+      expect(before, "the fixture: the club, its tournament, its two staff and its billing row").toEqual({ club: 1, events: 1, staff: 2, billing: page.customer });
+      const attempt = await ownerDeletes(c);
+      expect(attempt.deleted, "the club was deleted with a payment page that would not close: it can still be paid").toBe(false);
+      expect(plainly(attempt.error), "the owner is not told, in Delete club's words, that Stripe could not be asked and nothing was deleted").toBe(COULD_NOT_ASK);
+      expect(await everythingOf(c), "part of the club was deleted though the deletion was refused").toEqual(before);
+      expect(snapshot(page.id).status, "the fixture: the page still reads open").toBe("open");
+    } finally {
+      wontClose.delete(page.id);
+    }
+  });
+
+  const paidAsItCloses = [
+    ["Stripe has not made the subscription yet", (id: string) => change(id, { status: "complete", payment_status: "paid" })],
+    ["Stripe has made the subscription", (id: string) => void payOnPage(id, "card")],
+  ] as const;
+  paidAsItCloses.forEach(([variant, pays], i) => {
+    it(`J17: Delete club when the page is paid by card in the instant before it is closed, its news not in (${variant}): refused in the still-at-Stripe words, and the club is still there`, async () => {
+      const c = await club(`j17-${i + 1}`);
+      const page = pageHandedOut(await pressPay(c.ownerId));
+      asPageIsClosed.set(page.id, () => pays(page.id));
+      try {
+        const attempt = await ownerDeletes(c);
+        expect(attempt.deleted, "the club was deleted with its payment page paid as it closed: Stripe bills a club that is gone").toBe(false);
+        expect(plainly(attempt.error), "the owner is not told, in Delete club's words, that Stripe holds a payment for the club").toBe(STILL_AT_STRIPE);
+        expect(await clubStillThere(c)).toBe(true);
+        expect(snapshot(page.id).status, "the fixture: the page was paid as Delete club came to close it").toBe("complete");
+      } finally {
+        asPageIsClosed.delete(page.id);
+      }
+    });
+  });
+
+  it("J17b (CONTROL of the order): a payment that would land just after Delete club asked Stripe for subscriptions finds the page already closed: the club is deleted and nothing was paid", async () => {
+    // Pages are closed FIRST and Stripe asked AFTER, so nothing can be paid between the answer and the deletion.
+    const c = await club("j17b");
+    const page = pageHandedOut(await pressPay(c.ownerId));
+    afterNextSubscriptionList(() => {
+      if (snapshot(page.id).status === "open") payOnPage(page.id, "card");
+    });
+    try {
+      const attempt = await ownerDeletes(c);
+      const paidFor = snapshot(page.id).status === "complete";
+      expect(attempt.deleted && paidFor, "the club was deleted and its page was paid after Stripe was asked: the page was open when Stripe was asked, and Stripe bills a club that is gone").toBe(false);
+      expect(attempt, "a club with only an unpaid page open was refused deletion").toEqual({ deleted: true, error: "" });
+      expect(snapshot(page.id).status, "the page was not closed before Stripe was asked").toBe("expired");
+    } finally {
+      afterNextSubscriptionList(null);
+    }
+  });
+
+  it("J18 (CONTROL): a club that never pressed Pay is deleted with no call to Stripe at all", async () => {
+    const c = await club("j18");
+    expect(await subscriptionRow(c), "the fixture: the club has no billing row, so no Stripe customer").toBeNull();
+    const from = calls.length;
+    const attempt = await ownerDeletes(c);
+    expect(attempt, "a club that never pressed Pay was refused deletion").toEqual({ deleted: true, error: "" });
+    expect(calls.slice(from), "deleting a club with no Stripe customer asked Stripe something").toEqual([]);
   });
 });
