@@ -93,17 +93,34 @@ import type { Screen } from "./untouched-money-box-harness";
  *   CU-1   B stored 14; Use the standard for To win refused naming 14; pressed again before the read-again: Saved, 0 held
  *   CU-1c  (control) the same, then a third screen stores 12; pressed again: refused naming 12, 12 kept
  *   CU-2   after CU-1's refusal a third screen stores 12; A changes only the holder and saves: only the holder travels, 12 kept
- *   CU-2s  the same: the 12 kept is SAID beside the Saved (the ruling's rule 1, "keeps theirs, said"). RED on the build as designed:
- *          `setCupSettings` says nothing of what it kept (a decision, in the hand-back)
+ *   CU-2s  the same: the 12 kept is SAID, whole: "The cup is saved. The points to win were changed to 12 points on another screen and
+ *          are kept." (the Golf Product Lead's "piece D's cup line", 23 Dec 2026, 2: the door answers `said`, IN piece D)
  *   CU-2c  (control) the same with no third screen: the holder stored, 14 points kept, nothing said of them
  *   CU-3   after CU-1's refusal A types 15 and saves: 15 stored, the press said it saw 14 (one record)
  *   CU-4a  15 and the Larch holder saved, the answer lost after the club stored them; Save again: both facts travel, the door is
  *          handed a list (what was sent, then what was seen), Saved
  *   CU-4b  the same, the press never reaching the club: the same list, Saved, both stored
  *
- * Expected on 2de7a39cf (by reading, NOT run): RF-21e, RF-21ec, RF-10e, RF-10ec, RF-21t, RF-21tc, CU-1c, CU-2, CU-2c, CU-3 green;
- * CU-1 RED (the refusal forgets the points, so the press again says it saw the page's 16); CU-2s RED; CU-4a, CU-4b, RF-22a, RF-22b
- * RED on their list half only (the old hook hands one record). After the build: all green but CU-2s.
+ * THE CUP'S WORDS (the Golf Product Lead's "piece D's cup line, the refusal's control and the kept figure", 23 Dec 2026). The To win
+ * refusal quotes the control pressed: Use the standard is kind `standard` ("Changed to 14 points on another screen. You pressed Use
+ * the standard: press it again to replace it."), the editor's emptied box and the Team cup tile's stay "You cleared it". A yes that
+ * kept a fact the press did not send says it after "The cup is saved.", one `keptSentence` per fact, points first.
+ *   CU-1 / CU-1c / the staging of every refusedAt14 row: the whole sentence above (at 14; at 12 in CU-1c), never "cleared"
+ *   CU-1e  (control) the editor's Points to win box emptied, Save the cup, over B's 14: "... You cleared it: clear it again to
+ *          replace it."; never "pressed"
+ *   CU-1t  (control) the Team cup tile's box emptied, Save, over B's 14: the same cleared sentence (the tile sends no kind)
+ *   CU-2h  A saw nobody holding, B stores the Rowan team, A presses Use the standard (16 to more than half): Saved, 0 held, Rowan
+ *          kept, "The cup is saved. The holder was changed to <Rowan> on another screen and is kept."
+ *   CU-2hn the same, A saw Rowan holding, B takes it off: "... The holder was changed to nobody on another screen and is kept."
+ *   CU-2n  the editor opened at 16 with no refusal, B stores 14, the holder alone saved: "The cup is saved. The points to win were
+ *          changed to 14 points on another screen and are kept."
+ *   CU-2r  CU-2's save, its answer lost after the club stored it; Save again (the rule 4 exit, nothing written): the same Saved,
+ *          with the kept sentence for the 12
+ *
+ * Expected on 2de7a39cf (by reading, NOT run): RF-21e, RF-21ec, RF-10e, RF-10ec, RF-21t, RF-21tc, CU-1e, CU-1t green; every row
+ * through refusedAt14 (CU-1, CU-1c, CU-2, CU-2s, CU-2c, CU-3) RED, on the refusal's words (cup.ts says "You cleared it" for a
+ * Use the standard press); CU-2h, CU-2hn, CU-2n, CU-2r RED (the door answers no `said`); CU-4a, CU-4b, RF-22a, RF-22b RED on their
+ * list half only (the old hook hands one record). After the build: all green.
  *
  * The figures: 14.5752 x 100% = 14.5752, off 15; x 85% = 12.3889, off 12; x 70% = 10.2026, off 10 (each taken of the exact
  * course handicap, rounded once).
@@ -119,7 +136,9 @@ import type { Screen } from "./untouched-money-box-harness";
  * Planted faults: `N/qa-breaks-piece-d-rounds-formats-words-2026-12-23.json` (way A answered Back to 95%; a figure in the button's
  * text; "You typed 100%" left on the 100% radio; "press it again" left on sentence 5), and for the split step and RF-10
  * `N/qa-breaks-piece-d-split-step-words-2026-12-23.json` (the split cleared blind; the split said as a flat figure; Back to the
- * split answered to way A; "That is the standard." on RF-19; Each round's own answered as You chose 95%).
+ * split answered to way A; "That is the standard." on RF-19; Each round's own answered as You chose 95%), and there, SS26 to SS31,
+ * the cup's words (the standard press answered "You cleared it"; the emptied box answered "You pressed"; `said` dropped on the written
+ * exit; `said` dropped on the rule 4 exit; the kept sentence said when nothing moved; the holder's sentence said for the points).
  *
  *   npx vitest run --config vitest.audit.config.ts piece-d-rounds-formats-words
  */
@@ -211,7 +230,8 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { RoundsCard } = await import("@/components/rounds/RoundsCard");
 const { round, roundsProps } = await import("./rounds-card-fixture");
-const { draw, saying, settled, the, typeInto } = await import("./untouched-money-box-harness");
+const { CupTile } = await import("@/components/CupTile");
+const { draw, saying, settled, submit, the, typeInto } = await import("./untouched-money-box-harness");
 const { act } = await import("./pressable");
 const { saysChangedElsewhere } = await import("@/lib/domain/seen-figure");
 const { FORM_MAY_NOT_HAVE_SAVED, PRESS_MAY_NOT_HAVE_SAVED } = await import("@/lib/domain/typed-box");
@@ -1054,6 +1074,26 @@ function cupReached(before: number) {
 const pointsBox = (on: Screen) => the(on, "the points to win box", (n) => n.nodeName === "INPUT" && n.props.placeholder === "More than half");
 const holderBox = (on: Screen) => the(on, "the holder list", (n) => n.nodeName === "SELECT" && n.children.some((c) => c.props.value === club.larch));
 const STANDARD_FOR_TO_WIN = "Use the standard for To win";
+/** The cup's words, exactly as the Golf Product Lead wrote them ("piece D's cup line", 23 Dec 2026, 1 and 2). */
+const CUP_SAVED = "The cup is saved.";
+/** Use the standard for To win refused: it quotes the button pressed (kind `standard`, 0 points sent). */
+const cupPressedOver = (points: number) => `Changed to ${points} points on another screen. You pressed Use the standard: press it again to replace it.`;
+/** The editor's Points to win box, or the Team cup tile's, emptied and saved: she did empty a box. */
+const cupClearedOver = (points: number) => `Changed to ${points} points on another screen. You cleared it: clear it again to replace it.`;
+/** A yes that kept the points another screen changed, which the press did not send. */
+const pointsKept = (points: number) => `The points to win were changed to ${points} points on another screen and are kept.`;
+/** A yes that kept the holder another screen changed: the team's name as the club holds it, or nobody. */
+const holderKept = (now: string) => `The holder was changed to ${now} on another screen and is kept.`;
+/** The Rowan team's name, as the club holds it (the holder's kept sentence names it). */
+const ROWAN = `${MARK} Rowan`;
+/** The cup's Saved, whole; a kept sentence is information, never a refusal: no "Look again", no "You ...". */
+function cupSavedSays(on: Screen, words: string) {
+  const saved = theSaved(on);
+  expect(saved).toBe(words);
+  expect(saysChangedElsewhere(saved), "the kept sentence is read as a refusal, so the line would stay open").toBe(false);
+}
+/** Recent changes' lines for the cup's settings: a press that wrote adds one, the rule 4 exit none. */
+const cupLines = () => plain.auditLog.count({ where: { eventId: club.cupEvent, action: "cup.settings" } });
 
 describe("the cup line: after a refusal named a figure, it is the one seen, and only a control changed since sends its fact", () => {
   beforeEach(() => {
@@ -1068,7 +1108,12 @@ describe("the cup line: after a refusal named a figure, it is the one seen, and 
     await presses(on, STANDARD_FOR_TO_WIN);
     cupReached(before);
     expect((await cupHeld()).points, "STAGING: Use the standard wrote over B's 14, so the press again proves nothing").toBe(14);
-    expect(theRefusal(on), "STAGING: the first press was not refused naming 14 points, so the press again proves nothing").toContain("Changed to 14 points on another screen.");
+    const words = theRefusal(on);
+    expect(words, "STAGING: the first press was not refused naming 14 points, so the press again proves nothing").toContain("Changed to 14 points on another screen.");
+    // Golf, "piece D's cup line", 1: Use the standard sent 0 points, and no box was cleared.
+    expect(words, "the To win refusal says a box was cleared, but A pressed Use the standard").not.toContain("cleared");
+    expect(words, "the To win refusal does not quote the button pressed, in the ruling's words").toBe(cupPressedOver(14));
+    pressedIsDrawn(on, words);
     return on;
   }
   /** The cup line opened after the refusal, as the person opens it. */
@@ -1106,6 +1151,9 @@ describe("the cup line: after a refusal named a figure, it is the one seen, and 
     const words = theRefusal(on);
     expect(words).toContain("Changed to 12 points on another screen.");
     expect(words, "the refusal names the 14 A has already been told of, not the 12 the club holds").not.toContain("14");
+    expect(words, "the press again is answered as a box cleared, but A pressed Use the standard").not.toContain("cleared");
+    expect(words).toBe(cupPressedOver(12));
+    pressedIsDrawn(on, words);
   });
 
   it("CU-2 after the refusal a THIRD screen stores 12, A changes only the holder and saves: only the holder travels, 12 kept", async () => {
@@ -1124,7 +1172,7 @@ describe("the cup line: after a refusal named a figure, it is the one seen, and 
     expect(theSaved(on), "a Save of the holder alone was refused over points A did not touch").toMatch(/^The cup is saved\./);
   });
 
-  it("CU-2s the same: the third screen's 12 kept is said beside the Saved (the ruling's rule 1: a box nobody typed in keeps theirs, said)", async () => {
+  it("CU-2s the same: the third screen's 12 kept is said after the Saved, its subject named (Golf, piece D's cup line, 2)", async () => {
     const on = await refusedAt14();
     await cupStoredElsewhere({ cupPointsToWin: 12 });
     await opensTheCup(on);
@@ -1134,7 +1182,10 @@ describe("the cup line: after a refusal named a figure, it is the one seen, and 
     await presses(on, "Save the cup");
     cupReached(before);
     expect(await cupHeld(), "STAGING: CU-2's save did not store the holder alone").toEqual({ points: 12, holder: club.larch });
-    expect(theSaved(on), "the points another screen changed after the refusal are kept, and nothing on the screen says so").toContain("Changed to 12 points on another screen.");
+    expect(theSaved(on), "the points another screen changed after the refusal are kept, and the Saved does not say so in the ruling's words").toBe(
+      "The cup is saved. The points to win were changed to 12 points on another screen and are kept.",
+    );
+    expect(saysChangedElsewhere(theSaved(on)), "the kept sentence is read as a refusal, so the line would stay open").toBe(false);
   });
 
   it("CU-2c (control) after the refusal, no third screen, A changes only the holder and saves: the holder stored, 14 kept, nothing said of the points", async () => {
@@ -1201,4 +1252,110 @@ describe("the cup line: after a refusal named a figure, it is the one seen, and 
       expect(await cupHeld()).toEqual({ points: 15, holder: club.larch });
     });
   }
+
+  /* The cup's words (Golf, "piece D's cup line", 23 Dec 2026): the refusal's control, and what a yes kept. */
+  it("CU-1e (control) the editor's Points to win box emptied, Save the cup, over B's 14: refused 'You cleared it', never 'pressed'", async () => {
+    const on = await opens([SESSION_SEED()], cupOn(CUP_SAW));
+    await opensTheCup(on);
+    expect(pointsBox(on).props.value, "STAGING: the editor did not open at the 16 points A's line was drawn with").toBe(String(CUP_SAW));
+    await typeInto(pointsBox(on), "");
+    await settled();
+    await cupStoredElsewhere({ cupPointsToWin: 14 });
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    expect(lastPress("setCupSettings")[0], "STAGING: the emptied box did not send more than half the points (0)").toBe(0);
+    expect((await cupHeld()).points, "more than half went over B's 14, which A never saw").toBe(14);
+    const words = theRefusal(on);
+    // She did empty a box, and it is back at 14 to empty again: the cleared sentence stays true (ruling, 1, the table's second row).
+    expect(words, "the emptied box is answered as Use the standard, a button the open editor does not draw").not.toContain("pressed");
+    expect(words).toBe(cupClearedOver(14));
+  });
+
+  it("CU-1t (control) the Team cup tile's box emptied, Save, over B's 14: refused 'You cleared it' (the tile sends no kind)", async () => {
+    screen = await draw(
+      createElement(CupTile, {
+        teams: [{ id: club.larch, name: `${MARK} Larch` }, { id: club.rowan, name: ROWAN }],
+        pointsToWin: CUP_SAW,
+        holder: "",
+        locked: false,
+        lockWhy: null,
+        pending: false,
+        run: (fn) => void fn(),
+      }),
+    );
+    const on = screen;
+    const box = the(on, "the tile's points to win box", (n) => n.nodeName === "INPUT" && n.getAttribute("id") === "cup-target");
+    expect(box.props.value, "STAGING: the tile did not open at 16 points").toBe(String(CUP_SAW));
+    await typeInto(box, "");
+    await cupStoredElsewhere({ cupPointsToWin: 14 });
+    const before = doors.cupCalls;
+    await submit(on);
+    await theClubAnswers();
+    cupReached(before);
+    expect(lastPress("setCupSettings")[0], "STAGING: the tile's emptied box did not send more than half the points (0)").toBe(0);
+    expect((await cupHeld()).points, "more than half went over B's 14, which A never saw").toBe(14);
+    const words = theRefusal(on);
+    expect(words, "the tile, which draws no Use the standard, is answered as if it were pressed").not.toContain("pressed");
+    expect(words).toBe(cupClearedOver(14));
+  });
+
+  // Who holds the cup, by tag: the club's rows are made in beforeAll, after this table is read.
+  const holderId = (who: "rowan" | "nobody") => (who === "rowan" ? club.rowan : "");
+  for (const [row, saw, now, kept] of [
+    ["CU-2h", "nobody", "rowan", ROWAN],
+    ["CU-2hn", "rowan", "nobody", "nobody"],
+  ] as const) {
+    it(`${row} A saw ${saw} holding, B stores ${now}, A presses Use the standard (16 to more than half): Saved, 0 held, the holder kept and said`, async () => {
+      const [sawHolder, nowHolder] = [holderId(saw), holderId(now)];
+      await cupStoredElsewhere({ cupHolderGroupId: sawHolder });
+      const on = await opens([SESSION_SEED()], cupOn(CUP_SAW, sawHolder));
+      await cupStoredElsewhere({ cupHolderGroupId: nowHolder });
+      const before = doors.cupCalls;
+      await presses(on, STANDARD_FOR_TO_WIN);
+      cupReached(before);
+      const press = lastPress("setCupSettings");
+      expect(press[0], "Use the standard did not send its own fact").toBe(0);
+      expect(press[1], "Use the standard sent the holder, which it does not change").toBeUndefined();
+      expect(await cupHeld(), "the points were not put back to more than half, or the holder another screen chose was undone").toEqual({ points: 0, holder: nowHolder });
+      expect(saidOfAnother(on).filter((w) => !w.startsWith(CUP_SAVED)), "a press of the points alone was refused over the holder it does not send").toEqual([]);
+      cupSavedSays(on, `${CUP_SAVED} ${holderKept(kept)}`);
+    });
+  }
+
+  it("CU-2n the editor opened at 16 with no refusal, B stores 14, A saves the holder alone: Saved, 14 kept and said", async () => {
+    const on = await opens([SESSION_SEED()], cupOn(CUP_SAW));
+    await opensTheCup(on);
+    await typeInto(holderBox(on), club.larch);
+    await settled();
+    await cupStoredElsewhere({ cupPointsToWin: 14 });
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    expect(lastPress("setCupSettings")[0], "the points box, never touched, was sent").toBeUndefined();
+    expect(await cupHeld(), "the holder A chose was not stored, or B's 14 was written over").toEqual({ points: 14, holder: club.larch });
+    cupSavedSays(on, `${CUP_SAVED} ${pointsKept(14)}`);
+  });
+
+  it("CU-2r CU-2's save, its answer lost after the club stored it; Save again (the rule 4 exit, nothing written): the same Saved, the 12 said kept", async () => {
+    const on = await refusedAt14();
+    await cupStoredElsewhere({ cupPointsToWin: 12 });
+    await opensTheCup(on);
+    await typeInto(holderBox(on), club.larch);
+    await settled();
+    doors.lose = "landed";
+    const before = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(before);
+    expect(plainWords(on.text()), "STAGING: the lost answer was not said as one that may have gone through").toContain(FORM_MAY_NOT_HAVE_SAVED);
+    expect(await cupHeld(), "STAGING: the lost save did not store the holder alone").toEqual({ points: 12, holder: club.larch });
+    const written = await cupLines();
+    const again = doors.cupCalls;
+    await presses(on, "Save the cup");
+    cupReached(again);
+    expect(await cupLines(), "STAGING: the Save again wrote, so it never reached the rule 4 exit (the club holds Larch already)").toBe(written);
+    expect(await cupHeld()).toEqual({ points: 12, holder: club.larch });
+    expect(saidOfAnother(on).filter((w) => !w.startsWith(CUP_SAVED)), "the person's own lost save was refused as another screen's").toEqual([]);
+    cupSavedSays(on, "The cup is saved. The points to win were changed to 12 points on another screen and are kept.");
+  });
 });
