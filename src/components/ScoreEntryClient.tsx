@@ -23,10 +23,13 @@ import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/mat
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { NassauNinesField } from "./NassauNinesField";
 import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
-import { takeInStored } from "@/lib/domain/card-write";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell } from "@/lib/domain/kept-typing";
+import { matchWord, takeInStored, typedForAnOldPairWords, type CardCell, type PairNames, type SentPress } from "@/lib/domain/card-write";
+import type { Sides } from "@/lib/domain/drawn-as-seen";
+import { namesOnTheCopy, pairDrawn, queuedForThisDraw, type DrawnSides } from "@/lib/domain/match-card-base";
+import { notAtTheClub, notPutBackWords, notSavedWords, putBack, type KeptCell, type KeptTyping } from "@/lib/domain/kept-typing";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
+import { DrawnAgainNote, OpenMatch } from "./DrawnAgainNote";
 import { ScoreCell } from "@/components/ScorecardTable";
 import { declaredInput, inputOverrideApplies, resolveScoreInput } from "@/lib/formats";
 import {
@@ -166,6 +169,12 @@ export interface EntryMatch {
   bId: string;
   aName: string;
   bName: string;
+  /** The two sides in slot order, a pair's own ids on a match of pairs (`sidesOf`); the two players when absent. */
+  sides?: Sides;
+  /** The match has been drawn again with other sides since it was made. */
+  drawnAgain?: boolean;
+  /** What a sentence calls it: "final", "play-off for third" or "match" (`matchWordOf`). */
+  matchWord?: string;
   aHandicap: number;
   bHandicap: number;
   groupName: string;
@@ -297,7 +306,38 @@ function sum(arr: number[], from: number, to: number): number {
   return t;
 }
 
-export function ScoreEntryClient({
+/** The match as this screen draws it: what every save of it says it is for, and what its kept typing carries. */
+function drawnSides(m: EntryMatch): DrawnSides {
+  return { ids: m.sides ?? [m.aId, m.bId], names: [m.aName, m.bName] };
+}
+
+/** What one kept copy of a match holds that the club does not: who won each hole, or one side's strokes. */
+function heldOnTheCopy(kept: KeptTyping<KeptCell>, part: string, was: PairNames | null, firstHole: number): SentPress {
+  const typed = notAtTheClub(kept.cells, kept.read).map((i) => ({ hole: holeNumber(i, firstHole), cell: kept.cells[i] ?? null }));
+  if (part === "holes") return { kind: "holes", changed: typed.map(({ hole, cell }) => ({ hole, won: cell === "A" || cell === "B" || cell === "H" ? cell : null })) };
+  const strokes = (cell: KeptCell): CardCell => (typeof cell === "number" || cell === "P" ? cell : null);
+  return { kind: "strokes", whose: was ? (part === "A" ? was.a : was.b) : null, changed: typed.map(({ hole, cell }) => ({ hole, strokes: strokes(cell) })) };
+}
+
+/**
+ * A MATCH DRAWN AGAIN WHILE THIS SCREEN IS OPEN IS ANOTHER MATCH (n13, 23 Dec 2026). The screen holds each match's card under
+ * the match's id, and Draw again keeps the id: drawn again in place, it would show the old pair's holes under the new names
+ * and send them as theirs. So it starts over when a match it is showing gets other sides. What was typed and not saved is on
+ * the device with the pair it was for, and `found` below says it or puts it back.
+ */
+export function ScoreEntryClient(props: Omit<Parameters<typeof EntryScreen>[0], "lastOpened">) {
+  const lastOpened = useRef("");
+  const now: Record<string, string> = Object.fromEntries(props.matches.map((m) => [m.id, drawnSides(m).ids.join("|")]));
+  const [drawn, setDrawn] = useState({ pairs: now, turn: 0 });
+  const redrawn = Object.keys(now).some((id) => id in drawn.pairs && drawn.pairs[id] !== now[id]);
+  if (redrawn || Object.keys(now).some((id) => !(id in drawn.pairs))) {
+    setDrawn({ pairs: { ...drawn.pairs, ...now }, turn: drawn.turn + (redrawn ? 1 : 0) });
+  }
+  return <EntryScreen key={drawn.turn} {...props} lastOpened={lastOpened} />;
+}
+
+function EntryScreen({
+  lastOpened,
   matches,
   format = "Match Play",
   isStaff = false,
@@ -318,6 +358,8 @@ export function ScoreEntryClient({
   casual = false,
   meId,
 }: {
+  /** The match last opened here, so the screen starts over on it rather than on the first of the list. */
+  lastOpened: { current: string };
   /**
    * A CASUAL ROUND'S MATCH (2026-10-06): one match, on the round's one screen.
    * No list of one match to pick from, no flight-and-round label, no chooser
@@ -472,16 +514,29 @@ export function ScoreEntryClient({
    */
   const tapped = useRef(new Set<string>());
   const [notPutBack, setNotPutBack] = useState("");
+  /**
+   * TYPING KEPT FOR A PAIR NO LONGER IN THE MATCH, said by match id until the person presses Got it. The copy on the device is
+   * the only place those figures are, and it is kept under the match's id: until the press the card takes no typing, or one
+   * key for the new pair would be written over it.
+   */
+  const [forAnOldPair, setForAnOldPair] = useState<Record<string, string[]>>({});
+  const idsOf = (m: EntryMatch) => [`${m.id}:A`, `${m.id}:B`, `${m.id}:holes`];
+  const typedFor = (m: EntryMatch): { seen?: Sides; names?: readonly [string, string] } => {
+    const seen = pairDrawn(drawnSides(m));
+    return seen ? { seen, names: drawnSides(m).names } : {};
+  };
   const { notSaved, kept } = useKeptTyping<KeptCell>({
     stageId: "match",
-    ids: matches.flatMap((m) => [`${m.id}:A`, `${m.id}:B`, `${m.id}:holes`]),
+    ids: matches.flatMap(idsOf),
+    held: matches.filter((m) => forAnOldPair[m.id]).flatMap(idsOf),
     cards: matches.flatMap((m) => [
-      { id: `${m.id}:A`, now: aStrokesById[m.id] ?? m.aStrokes, read: readOfSide(m, "A") },
-      { id: `${m.id}:B`, now: bStrokesById[m.id] ?? m.bStrokes, read: readOfSide(m, "B") },
-      { id: `${m.id}:holes`, now: tapped.current.has(m.id) ? (holesById[m.id] ?? m.holes) : [], read: tapped.current.has(m.id) ? (ackedHoles.current[m.id] ?? []) : [] },
+      { id: `${m.id}:A`, now: aStrokesById[m.id] ?? m.aStrokes, read: readOfSide(m, "A"), ...typedFor(m) },
+      { id: `${m.id}:B`, now: bStrokesById[m.id] ?? m.bStrokes, read: readOfSide(m, "B"), ...typedFor(m) },
+      { id: `${m.id}:holes`, now: tapped.current.has(m.id) ? (holesById[m.id] ?? m.holes) : [], read: tapped.current.has(m.id) ? (ackedHoles.current[m.id] ?? []) : [], ...typedFor(m) },
     ]),
     found: (copies) => {
       const said: string[] = [];
+      const old: Record<string, { match: EntryMatch; was: PairNames | null; held: SentPress[] }[]> = {};
       for (const copy of copies) {
         const at = copy.id.lastIndexOf(":");
         const m = matches.find((x) => x.id === copy.id.slice(0, at));
@@ -490,6 +545,17 @@ export function ScoreEntryClient({
         const from = m.pars?.length ? m.firstHole ?? 1 : firstHoleProp;
         const settled = !!m.forfeitedBy || m.status === "confirmed" || m.status === "auto-confirmed";
         const finished = "The result is final, so the club’s card is shown.";
+        // Asked before anything is laid on the card: typed for a pair no longer in it, it is said and not put back.
+        if (!queuedForThisDraw(copy.kept, { sides: drawnSides(m), drawnAgain: !!m.drawnAgain })) {
+          if (notAtTheClub(copy.kept.cells, copy.kept.read).length === 0) continue;
+          const was = namesOnTheCopy(copy.kept);
+          const held = heldOnTheCopy(copy.kept, part, was, from);
+          const pairs = (old[m.id] ??= []);
+          const same = pairs.find((p) => p.was?.a === was?.a && p.was?.b === was?.b);
+          if (same) same.held.push(held);
+          else pairs.push({ match: m, was, held: [held] });
+          continue;
+        }
         if (part === "holes") {
           const fate = recoveredMatchCard(copy.kept.cells as string[], m.holes, m.holes.length, copy.kept.read as string[]);
           if (fate === "drop") continue;
@@ -516,9 +582,30 @@ export function ScoreEntryClient({
         deriveFromSides(m);
       }
       if (said.length > 0) setNotPutBack(said.join(" "));
+      if (Object.keys(old).length > 0) {
+        setForAnOldPair(
+          Object.fromEntries(
+            Object.entries(old).map(([id, pairs]) => [
+              id,
+              pairs.map(({ match: m, was, held }) =>
+                typedForAnOldPairWords({ was, word: m.matchWord ?? matchWord(m.groupName === "Final" ? "final" : "other"), now: { a: m.aName, b: m.bName }, held }),
+              ),
+            ]),
+          ),
+        );
+      }
     },
   });
-  const [selectedId, setSelectedId] = useState<string>(matches[0]?.id ?? "");
+  /** Read: the match lets go of its three copies, which are then forgotten as every copy is, and its card opens. */
+  const gotIt = (id: string) => setForAnOldPair((prev) => Object.fromEntries(Object.entries(prev).filter(([held]) => held !== id)));
+  const oldTypingNote = (id: string) => (
+    <DrawnAgainNote key={id} lines={forAnOldPair[id] ?? []} spoken>
+      <button type="button" className="btn btn-primary touch-target" style={{ alignSelf: "flex-start" }} onClick={() => gotIt(id)}>
+        Got it
+      </button>
+    </DrawnAgainNote>
+  );
+  const [selectedId, setSelectedId] = useState<string>(() => (matches.find((m) => m.id === lastOpened.current) ?? matches[0])?.id ?? "");
   const [filter, setFilter] = useState<MatchFilter>(EMPTY_FILTER);
   const [showAll, setShowAll] = useState(false);
   const [bulkPending, setBulkPending] = useState(false);
@@ -680,6 +767,13 @@ export function ScoreEntryClient({
    *  action that REFUSED is not an outage, and "check your connection" would
    *  send the scorer looking for the wrong problem. */
   const [saveNote, setSaveNote] = useState("");
+  /** The match as it is now, by name, where that reason was that it had been drawn again: the one press that opens it. */
+  const [openAs, setOpenAs] = useState<{ note: string; name: string } | null>(null);
+  /** Hears whether a refusal was for a match drawn again. Tied to its words, so the next press's answer takes the button with it. */
+  const hearOpen = (res: object) => {
+    const { error, open } = res as { error?: unknown; open?: unknown };
+    if (typeof error === "string" && typeof open === "string" && open) setOpenAs({ note: error, name: open });
+  };
   /**
    * WHERE THE LAST PRESS WAS, so its answer is said there (2026-10-21). One
    * line under the match score answered every write — right for a hole just
@@ -768,6 +862,7 @@ export function ScoreEntryClient({
           failedInBatch.current = true;
           const error = "error" in res && typeof res.error === "string" ? res.error : "";
           if (error) setSaveNote(error);
+          hearOpen(res);
           onOutcome?.("refused");
         } else {
           onOutcome?.("ok");
@@ -799,6 +894,7 @@ export function ScoreEntryClient({
       setMargin("");
     }
     setSelectedId(id);
+    lastOpened.current = id;
     if (typeof window !== "undefined" && window.innerWidth <= ENTRY_STACK_WIDTH) {
       requestAnimationFrame(() =>
         entryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }),
@@ -938,6 +1034,12 @@ export function ScoreEntryClient({
     });
   };
 
+  /** The two sides this screen drew for a match: every save says them, and one for a match drawn again since is refused in words. */
+  const seenOf = (id: string): Sides | undefined => {
+    const m = matches.find((x) => x.id === id);
+    return m && pairDrawn(drawnSides(m));
+  };
+
   const persist = (id: string, next: HoleResult[]) => {
     // Read before `writeHoles`, which makes `next` the latest.
     const before = latestHoles.current[id] ?? holesById[id] ?? matches.find((m) => m.id === id)?.holes ?? [];
@@ -945,7 +1047,8 @@ export function ScoreEntryClient({
     const seq = ++saveSeq.current;
     writeHoles(id, next);
     setStatusById((prev) => ({ ...prev, [id]: "pending" }));
-    save(() => saveMatchHoles(id, next, from), (outcome) => settle(id, seq, next, outcome));
+    const seen = seenOf(id);
+    save(() => saveMatchHoles(id, next, from, undefined, seen), (outcome) => settle(id, seq, next, outcome));
   };
 
   const setStatus = (id: string, s: string) => setStatusById((prev) => ({ ...prev, [id]: s }));
@@ -1062,10 +1165,11 @@ export function ScoreEntryClient({
     setSaveNote("");
     startTransition(async () => {
       try {
-        const res = await forfeitMatch(active.id, playerId);
+        const res = await forfeitMatch(active.id, playerId, seenOf(active.id));
         if (!res.ok) {
           setSaveState("failed");
           setSaveNote(res.error ?? "");
+          hearOpen(res);
           return;
         }
         setSaveState("saved");
@@ -1116,7 +1220,8 @@ export function ScoreEntryClient({
     const wasResultOnly = phonedIn;
     setResultOnlyById((prev) => ({ ...prev, [id]: true }));
     const sent = asksNines ? nines : null;
-    save(() => applyMatchResult(id, winner, margin, sent, from), (outcome) => {
+    const seen = seenOf(id);
+    save(() => applyMatchResult(id, winner, margin, sent, from, seen), (outcome) => {
       settle(id, seq, card, outcome);
       if (outcome === "refused") {
         setResultOnlyById((prev) => ({ ...prev, [id]: wasResultOnly }));
@@ -1142,10 +1247,11 @@ export function ScoreEntryClient({
     const seq = ++saveSeq.current;
     startTransition(async () => {
       try {
-        const res = await clearMatch(id);
+        const res = await clearMatch(id, seenOf(id));
         if (!res.ok) {
           setSaveState("failed");
           setSaveNote(res.error ?? "");
+          hearOpen(res);
           return;
         }
         settle(id, seq, empty, "ok");
@@ -1173,6 +1279,7 @@ export function ScoreEntryClient({
    */
   const statusLine =
     saveState === "idle" ? null : (
+      <>
       <div
         role="status"
         aria-live="polite"
@@ -1200,6 +1307,12 @@ export function ScoreEntryClient({
           </>
         )}
       </div>
+      {saveState === "failed" && openAs && openAs.note === saveNote && (
+        <div style={{ marginTop: 8, minWidth: 0 }}>
+          <OpenMatch name={openAs.name} />
+        </div>
+      )}
+      </>
     );
 
   /** One side's card to the club. */
@@ -1213,10 +1326,10 @@ export function ScoreEntryClient({
       // captured at the press would put the refused score over the club's.
       const next = sideOf(m, slot);
       const read = readOfSide(m, slot);
-      const res = await saveMatchScorecard(m.id, slot, next, read);
+      const res = await saveMatchScorecard(m.id, slot, next, read, pairDrawn(drawnSides(m)));
       if (res.ok) {
         sideRead.current[key] = next;
-      } else {
+      } else if ("theirs" in res) {
         // Refused in words (the note says which hole, what is there now and what was typed); that hole shows what is
         // stored, and a hole only typed here stays typed: it is not saved yet, and the card says so.
         const taken = takeInStored({ shown: sideOf(m, slot), base: read, stored: res.theirs });
@@ -1396,8 +1509,12 @@ export function ScoreEntryClient({
     </div>
   );
 
+  /** The match on the screen has typing kept for another pair: its words stand where the card would, until Got it. */
+  const cardWaits = !!forAnOldPair[active.id];
+
   return (
     <>
+      {matches.filter((m) => m.id !== active.id && forAnOldPair[m.id]).map((m) => oldTypingNote(m.id))}
       {!hideHeader && (
         <div style={{ marginBottom: 20 }}>
           <div className="page-kicker">Manage</div>
@@ -1545,7 +1662,7 @@ export function ScoreEntryClient({
         </div>
         )}
 
-        {openCourse && asksWhereBeforeScoring(active) ? (
+        {openCourse && asksWhereBeforeScoring(active) && !cardWaits ? (
           <div ref={entryRef} style={{ scrollMarginTop: 60 }}>
             <VenuePrompt
               key={active.id}
@@ -1663,6 +1780,10 @@ export function ScoreEntryClient({
             </div>
           </div>
 
+          {cardWaits ? (
+            <div style={{ marginTop: 12 }}>{oldTypingNote(active.id)}</div>
+          ) : (
+          <>
           {/* On a casual round this row is empty unless the round is a nine
               or the scorer has asked for another way to write it down — and an
               empty row still took 24px of margin under the match state. */}
@@ -2446,6 +2567,8 @@ export function ScoreEntryClient({
               </div>
             </div>
           ))}
+          </>
+          )}
         </div>
         )}
         {scoredNowhere && (isStaff || active.status !== "confirmed") && (

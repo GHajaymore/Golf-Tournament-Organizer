@@ -17,7 +17,8 @@ import type { GroupKeepingView, EndCheckView } from "@/components/PlayGroupKeepi
 import type { GroupPartner } from "@/components/GroupScoring";
 import { courseForRound, cardForStage } from "@/lib/services/course-resolution";
 import { firstHoleOf } from "@/lib/domain/hole-number";
-import { brandForEvent, golfTermsForEvent } from "@/lib/services/organization";
+import { brandForEvent, formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
+import { zoneOfEvent } from "@/lib/services/club-clock";
 import { matchCardFor, matchStrokeCardFor } from "@/lib/services/match-card";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
@@ -197,6 +198,12 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
         ? "/play/board"
         : undefined;
   const brand = await brandForEvent(event.id);
+  // Every screen below lists what this phone kept that the club did not take, one with no match too: the match may be gone.
+  const keptCards = {
+    reader: { door: "code" as const, eventId: session.eventId, stageId: session.stageId, playerId: session.playerId },
+    zone: await zoneOfEvent(event.id),
+    locale: (await formattingForEvent(event.id)).locale,
+  };
   /**
    * This round's course was chosen after it was scored, and his own strokes or his own match moved with it: said over his card.
    * Never in a casual round, which is asked for its course before its first score and is read here on every save.
@@ -254,6 +261,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
         boardHref={boardHref}
         sessionCode={codeStage?.accessCode ?? ""}
         expiryNotice={expiry}
+        keptCards={keptCards}
         expiryShort={expiryLine}
         stage="staff-kept"
         staffKeptRound={refused === ORGANIZER_KEEPS_THIS_ROUND}
@@ -337,6 +345,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           boardHref={boardHref}
           sessionCode={codeStage?.accessCode ?? ""}
           expiryNotice={expiry}
+          keptCards={keptCards}
           expiryShort={expiryLine}
           stage="no-match"
           sideRound={cardStage.format}
@@ -356,6 +365,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           boardHref={boardHref}
           sessionCode={codeStage?.accessCode ?? ""}
           expiryNotice={expiry}
+          keptCards={keptCards}
           expiryShort={expiryLine}
           stage="no-match"
           missedCutAfter={await cutFeederName(event.id, cardStage.id)}
@@ -470,6 +480,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           boardHref={boardHref}
           sessionCode={codeStage?.accessCode ?? ""}
           expiryNotice={expiry}
+          keptCards={keptCards}
         expiryShort={expiryLine}
           stage="card"
           stageId={session.stageId}
@@ -515,6 +526,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
         boardHref={boardHref}
         sessionCode={codeStage?.accessCode ?? ""}
         expiryNotice={expiry}
+        keptCards={keptCards}
         expiryShort={expiryLine}
         stage="no-match"
         brand={brand}
@@ -633,6 +645,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       boardHref={boardHref}
       sessionCode={codeStage?.accessCode ?? ""}
       expiryNotice={expiry}
+      keptCards={keptCards}
       expiryShort={expiryLine}
       stage="score"
       stageId={session.stageId}
@@ -644,6 +657,10 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       roundLabel={session.roundLabel}
       submitWhole={settings.scoreEntryWindow === "after"}
       match={card.match}
+      sides={card.sides}
+      drawnAgain={card.drawnAgain}
+      matchWord={card.matchWord}
+      eventId={session.eventId}
       holes={card.holes}
       pars={card.pars}
       yards={card.yards}

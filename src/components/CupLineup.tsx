@@ -9,6 +9,8 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { CupTile } from "@/components/CupTile";
 import { CupDayLock } from "@/components/CupDayLock";
 import { type ScopeLock } from "@/lib/domain/tournament-status";
+import type { Sides } from "@/lib/domain/drawn-as-seen";
+import { OpenMatch } from "./DrawnAgainNote";
 
 type Run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) => void;
 
@@ -40,6 +42,8 @@ interface Session {
     /** What each team is stored under on the match — a concession names it. */
     aSideId: string;
     bSideId: string;
+    /** The match's sides in its own slot order: what a concession says it was pressed on. */
+    sides: Sides;
     conceded: "A" | "B" | null;
     /** "A1 is out of the event. A2 may play alone (Rule 23.4)."; empty while everybody in it is still entered. */
     note: string;
@@ -91,6 +95,14 @@ export function CupLineup({
   holder: string;
 }) {
   const { pending, error, run } = useAction();
+  /** The match as it is now, where the last concession was refused because it had been drawn again. */
+  const [openAs, setOpenAs] = useState("");
+  const concede = (matchId: string, sideId: string, sides: Sides) =>
+    run(async () => {
+      const res = await forfeitMatch(matchId, sideId, sides[0] && sides[1] ? sides : undefined);
+      setOpenAs(res.open ?? "");
+      return res;
+    });
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
@@ -99,13 +111,14 @@ export function CupLineup({
           {error}
         </p>
       )}
+      {error && openAs && error.includes(openAs) && <OpenMatch name={openAs} />}
       {settingsHere ? (
         <CupTile teams={teams} pointsToWin={pointsToWin} holder={holder} locked={locked} lockWhy={lockWhy} pending={pending} run={run} />
       ) : (
         <CupSettingsMoved />
       )}
       {sessions.map((s) => (
-        <SessionLineup key={s.id} session={s} teams={teams} pending={pending} run={run} dayLock={dayLock} />
+        <SessionLineup key={s.id} session={s} teams={teams} pending={pending} run={run} concede={concede} dayLock={dayLock} />
       ))}
     </div>
   );
@@ -128,12 +141,15 @@ function SessionLineup({
   teams,
   pending,
   run,
+  concede,
   dayLock,
 }: {
   session: Session;
   teams: [Team, Team];
   pending: boolean;
   run: Run;
+  /** A concession recorded for a side, or taken back (""), said for the two sides drawn here. */
+  concede: (matchId: string, sideId: string, sides: Sides) => void;
   dayLock: ScopeLock | null;
 }) {
   const blank = () => new Array(session.sideSize).fill("");
@@ -215,7 +231,7 @@ function SessionLineup({
                       saysAName
                       note="A full point to the other team."
                       disabled={pending}
-                      onConfirm={() => run(() => forfeitMatch(m.id, side === "A" ? m.aSideId : m.bSideId))}
+                      onConfirm={() => concede(m.id, side === "A" ? m.aSideId : m.bSideId, m.sides)}
                     />
                   );
                 })}
@@ -228,7 +244,7 @@ function SessionLineup({
                   confirmLabel="Undo concession"
                   note="The match goes back to its cards."
                   disabled={pending}
-                  onConfirm={() => run(() => forfeitMatch(m.id, ""))}
+                  onConfirm={() => concede(m.id, "", m.sides)}
                 />
               )}
               {!m.started && !dayLock && (

@@ -25,6 +25,7 @@ import { holesPlayed } from "@/lib/domain/handicap";
 import { matchHolesOffTheLow } from "@/lib/domain/team";
 import { deriveNetHoles, type HoleResult } from "@/lib/domain";
 import { matchIsOver } from "@/lib/domain/match";
+import { asDrawn, drawnAsSeen, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
 import { disputeEnded } from "@/lib/domain/course-put-right";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { isNetBasis } from "@/lib/domain/match-entry";
@@ -132,6 +133,9 @@ async function singlesCardsAndVenue(matchId: string): Promise<string> {
  *
  * A concession stands unless the card is won (`scoreOverConcession`): one stroke waiting on a phone undid it, and the match
  * read Live again. One recorded while this was worked is read again, never written over.
+ *
+ * AND ONLY ON THE PAIR WHOSE CARDS THEY WERE (n13, 23 Dec 2026). Drawn again meanwhile, those cards went with the old pair,
+ * so there is nothing to store on the new one, and nothing to say: whoever saved the card has had their own answer.
  */
 async function storeFromCards(
   eventId: string,
@@ -141,12 +145,17 @@ async function storeFromCards(
 ): Promise<void> {
   const also = await clearsConcession(match.id);
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, holes);
+  const seen = sidesOf({ teamAId: match.teamAId ?? "", teamBId: match.teamBId ?? "", playerAId: match.playerAId ?? "", playerBId: match.playerBId ?? "" });
   for (let i = 0; i < 8; i += 1) {
-    const row = await prisma.match.findUnique({ where: { id: match.id }, select: { forfeitedBy: true } });
+    const row = await prisma.match.findFirst({
+      where: { id: match.id, eventId },
+      select: { forfeitedBy: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true },
+    });
     if (!row) break;
+    if (!drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return;
     const { count } = await prisma.match.updateMany({
-      where: { id: match.id, forfeitedBy: row.forfeitedBy },
-      data: { ...workedFromCards(holes, enteredBy), ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }) },
+      where: { id: match.id, eventId, forfeitedBy: row.forfeitedBy, ...asDrawn(seen, row) },
+      data: { ...workedFromCards(holes, enteredBy), ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }), ...STAMPED },
     });
     if (count > 0) return;
   }
@@ -662,7 +671,7 @@ export async function moveMatchTo(
             }
             const { count } = await tx.match.updateMany({
               where: { id: matchId, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
-              data: { ...to, ...(worked ?? {}) },
+              data: { ...to, ...(worked ?? {}), ...STAMPED },
             });
             return { ok: true, count };
           },
@@ -869,7 +878,7 @@ export async function workAgainOnTheNewCard(
         if (await refuseScoreWriteIfCompleted(eventId, "correct a card", tx)) return "completed";
         const written = await tx.match.updateMany({
           where: { id, eventId, holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy, courseId: match.courseId },
-          data: { ...worked },
+          data: { ...worked, ...STAMPED },
         });
         return written.count;
       },

@@ -47,6 +47,7 @@ const base: PendingState = {
   waitingMs: 0,
   refused: false,
   held: false,
+  stopped: false,
   holding: false,
 };
 const at = (over: Partial<PendingState>) => syncStatus({ ...base, ...over });
@@ -493,6 +494,7 @@ describe("whether the screen's clock is worth running", () => {
       waitingMs: 0,
       refused: false,
       held: false,
+      stopped: false,
       holding: false,
     };
     for (const state of [
@@ -638,7 +640,7 @@ describe("whether a card may be sent now", () => {
  */
 describe("where each hole is", () => {
   const sync = (onPhone: (number | null)[], onServer: (number | null)[] | null, refused = false) =>
-    holeSyncs({ onPhone, onServer, refused, holes: onPhone.length });
+    holeSyncs({ onPhone, onServer, refused, stopped: false, holes: onPhone.length });
 
   it("calls a hole Sent only where the server holds what the phone holds", () => {
     expect(sync([4, 5, 3], [4, 5, 3])).toEqual(["sent", "sent", "sent"]);
@@ -678,7 +680,7 @@ describe("where each hole is", () => {
   });
 
   it("works for a match's holes as well as a card's strokes", () => {
-    expect(holeSyncs({ onPhone: ["A", "H", null], onServer: ["A", null, null], refused: false, holes: 3 })).toEqual(["sent", "phone", "none"]);
+    expect(holeSyncs({ onPhone: ["A", "H", null], onServer: ["A", null, null], refused: false, stopped: false, holes: 3 })).toEqual(["sent", "phone", "none"]);
   });
 
   it("counts the holes that are not on the server", () => {
@@ -699,8 +701,8 @@ describe("where each hole is", () => {
     expect(serverHoldsAfter("held", [4, 6])).toBeNull();
   });
 
-  it("has three words, and they are the ones on the screen", () => {
-    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent" });
+  it("has four words, and they are the ones on the screen", () => {
+    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent", notSaved: "Not saved" });
   });
 });
 
@@ -800,7 +802,7 @@ describe("the marks on every card come from the queue that sends it", () => {
     for (const file of ["PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
       const src = readSource("src", "components", file);
       expect(src, file).toMatch(/usePendingCard<|useClubCard\(/);
-      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(card|cardQueue|matchQueue|queue)\.holes\}/);
+      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(?:forAnotherPair \? undefined : )?(card|cardQueue|matchQueue|queue)\.holes\}/);
     }
     // `useClubCard` is the same queue, its marks handed on untouched.
     const club = readSource("src", "components", "useClubCard.ts");

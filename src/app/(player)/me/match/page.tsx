@@ -5,7 +5,7 @@ import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
 import { entryRefusalFor, ORGANIZER_KEEPS_THIS_ROUND } from "@/lib/domain/round-scoring";
 import { meFor } from "@/lib/services/me";
-import { golfTermsForEvent } from "@/lib/services/organization";
+import { formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
 import { prisma } from "@/lib/db";
 import { sideNamesOf } from "@/lib/services/side-names";
 import { matchCardFor, matchStrokeCardFor } from "@/lib/services/match-card";
@@ -22,6 +22,7 @@ import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
 import { keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard } from "@/app/actions/tournament";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
+import { KeptCards } from "@/components/KeptCards";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 
@@ -49,6 +50,22 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
   const me = await meFor(state, session);
+  const { locale } = await formattingForEvent(state.event.id);
+  return (
+    <>
+      {/* Above whatever this page draws, a match or none: the card the club did not take is for a match that may be gone. */}
+      <KeptCards reader={me.playerId ? { door: "me", eventId: state.event.id, playerId: me.playerId } : null} zone={state.timeZone} locale={locale} />
+      {await myMatch({ session, state, me, searchParams })}
+    </>
+  );
+}
+
+type Viewer = Awaited<ReturnType<typeof requirePlayingViewer>>;
+type State = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
+type Me = Awaited<ReturnType<typeof meFor>>;
+
+/** The match itself, or why there is none to keep. */
+async function myMatch({ session, state, me, searchParams }: { session: Viewer; state: State; me: Me; searchParams: Promise<{ m?: string }> }) {
   const settings = settingsOf(state.event);
 
   const sides = me.playerId
@@ -186,6 +203,12 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
       ])
     : new Map<string, string>();
 
+  /** The pair on this card, and whose phone it is: a save names both, so one made for the pair before is never the new pair's (n13). */
+  const drawnHere = {
+    sides: card.sides,
+    drawnAgain: card.drawnAgain,
+    kept: { door: "me" as const, playerId: me.playerId, eventId: state.event.id, stageId: match.stageId, matchWord: card.matchWord },
+  };
   const otherMatches = others.map((x, i) => ({ href: `/me/match?m=${encodeURIComponent(x.id)}`, label: `v ${otherNames.get(otherIds[i]) ?? "opponent"}` }));
   const backToToday = (
     <Link className="btn btn-secondary" href="/me" style={{ minHeight: 44 }}>
@@ -209,6 +232,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
       <DistanceUnitProvider unit={card.unit}>
         {courseChosen}
         <MatchStrokeKeeper
+          {...drawnHere}
           match={card.match}
           card={strokeCard}
           holes={card.holes}
@@ -235,6 +259,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
     <DistanceUnitProvider unit={card.unit}>
       {courseChosen}
       <MatchKeeper
+        {...drawnHere}
         match={card.match}
         holes={card.holes}
         pars={card.pars}

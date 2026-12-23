@@ -306,7 +306,7 @@ describe("the desk's match card", () => {
     vi.mocked(forfeitMatch).mockResolvedValueOnce({ ok: true });
     await press(/Undo concession/);
     await press(/Undo it/);
-    expect(vi.mocked(forfeitMatch).mock.calls).toEqual([["m1", ""]]);
+    expect(vi.mocked(forfeitMatch).mock.calls).toEqual([["m1", "", ["a", "b"]]]);
     // CONTROL: the same card with nothing conceded is still being played, and there is nothing on it to confirm or undo.
     await open(at({}, true));
     expect(phone.text()).not.toMatch(/Confirm result|Undo concession/);
@@ -360,7 +360,7 @@ describe("a player's match card on stroke cards", () => {
     return res.ok ? { ok: true, card: strokes, cells: res.stored } : { ok: false, error: res.words, card: strokes, theirs: res.stored };
   };
   const screen = (props: { submitWhole?: boolean; strokes?: CardCell[]; pickUps?: boolean } = {}) => (
-    <MatchStrokeKeeper {...four} submitWhole={props.submitWhole} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz" save={save}
+    <MatchStrokeKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} {...four} submitWhole={props.submitWhole} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz" save={save}
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0, holes: [n, n, n, n] }}
       card={{ strokes: props.strokes ?? [n, n, n, n], pickUps: props.pickUps ?? true, shots: [], sideBall: false }}
     />

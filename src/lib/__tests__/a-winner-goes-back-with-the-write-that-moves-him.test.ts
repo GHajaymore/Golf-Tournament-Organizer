@@ -65,11 +65,11 @@ const PRESSES: Array<[string, { set: () => void; fails: string; press: () => Pro
     press: () => reinstatePlayer("bea"), moved: () => only("Player", "bea").status, from: "disqualified", to: "confirmed",
   }],
   ["a concession recorded", {
-    set: () => singles(), fails: "match.update",
+    set: () => singles(), fails: "match.updateMany",
     press: () => T.forfeitMatch("m", "ann"), moved: () => only("Match").forfeitedBy, from: "", to: "ann",
   }],
   ["a concession taken back", {
-    set: () => singles({ forfeitedBy: "bea" }), fails: "match.update",
+    set: () => singles({ forfeitedBy: "bea" }), fails: "match.updateMany",
     press: () => T.forfeitMatch("m", ""), moved: () => only("Match").forfeitedBy, from: "bea", to: "",
   }],
   ["a match result reopened", {

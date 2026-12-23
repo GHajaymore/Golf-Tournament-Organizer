@@ -99,6 +99,8 @@ describe("a card on the screen never needs another trip", () => {
     expect(lazies.map((l) => `${l.f} ${/import\(\s*"\.\/(\w+)"\)/.exec(l.call)?.[1]}`)).toEqual([
       `${c("PlayClient.tsx")} PlayCardStep`,
       `${c("PlayClient.tsx")} PlayMatchStep`,
+      // What this phone kept that the club did not take: behind a wait of its own, so no card is held up for it.
+      `${c("PlayClient.tsx")} KeptCards`,
       // The group's one file, drawn wherever there is a group — never a part of it on its own.
       `${c("PlayCardStep.tsx")} PlayGroupPart`,
     ]);

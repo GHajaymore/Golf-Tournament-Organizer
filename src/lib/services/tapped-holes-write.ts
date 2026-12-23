@@ -3,8 +3,9 @@ import { prisma } from "@/lib/db";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import { asDrawn, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
 import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
-import { SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
 import type { HoleResult } from "@/lib/domain/types";
@@ -29,8 +30,11 @@ import type { HoleResult } from "@/lib/domain/types";
  *
  * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
  * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
+ *
+ * AND ONLY WHILE IT IS STILL THE MATCH THE PHONE DREW (`seen`, n13): drawn again meanwhile, nothing is written and nothing
+ * of the new match goes back. `redrawn` hands it to the door, whose own question has the words (`drawn-again.ts`).
  */
-export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] };
+export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -68,6 +72,8 @@ export async function writeTappedHoles(input: {
   read: unknown;
   /** The card as the phone has it now, already cleaned to the round's length. */
   sent: HoleResult[];
+  /** The two sides the phone's page drew; null where it said none (`cleanSeen`). */
+  seen: Sides | null;
   /** May a match not yet over be saved (a tournament that takes whole cards says no). */
   mayBePartial: boolean;
   enteredBy: { name: string; playerId: string };
@@ -79,8 +85,9 @@ export async function writeTappedHoles(input: {
   if (!read) return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   const startOf = await matchStartsFor(eventId);
   for (let i = 0; i < TRIES; i += 1) {
-    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
-    if (!row) return { ok: false, error: "Match not found." };
+    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true } });
+    if (!row) return { ok: false, error: "Match not found.", gone: true };
+    if (!drawnAsSeen({ now: sidesOf(row), seen: input.seen, slotted: true, drawnAgain: !!row.drawnFrom })) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, redrawn: true };
     const stored = storedHoles(row.holes, holes);
     if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
     const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
@@ -92,8 +99,9 @@ export async function writeTappedHoles(input: {
     if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
     const won = await prisma.match.updateMany({
       // A concession recorded since the read leaves the holes as they were, so it is asked for by name.
-      where: { id: matchId, eventId, holes: row.holes, forfeitedBy: row.forfeitedBy, scoreStatus: { not: "confirmed" } },
+      where: { id: matchId, eventId, ...asDrawn(input.seen, row), holes: row.holes, forfeitedBy: row.forfeitedBy, scoreStatus: { not: "confirmed" } },
       data: {
+        ...STAMPED,
         ...scoreOverConcession({ holes: verdict.card, startHole, forfeitedBy: row.forfeitedBy, also: input.also ?? {} }),
         holes: JSON.stringify(verdict.card),
         scoreStatus: "pending",

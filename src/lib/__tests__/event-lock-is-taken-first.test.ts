@@ -67,6 +67,8 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
   "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+  // A drawn match given other sides, by the round's one match and by a knockout's play-off for third.
+  "src/lib/services/round-cards.ts": ["redrawMatchSides"],
   // A casual round's match is cut from the course whose card is corrected, with every tournament at the course locked.
   "src/lib/services/card-kept.ts": ["keepACasualRoundsCard"],
 };

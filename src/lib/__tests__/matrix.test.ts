@@ -47,6 +47,10 @@ import type { Role } from "@/lib/roles";
 import { bracketSizeFor, buildBracket, seedOrder, drawBrackets, knockoutProgress, plateField, bracketFinishOrderAll, flightKind, type DrawSeat } from "@/lib/domain/bracket";
 import { planFlights, proposeShapes } from "@/lib/domain/bracket-flights";
 import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
+import { drawAskedWords, drawStillHolds } from "@/lib/domain/bracket";
+import { tieStillHolds } from "@/lib/domain/knockout-play-by";
+import { drawnAsSeen } from "@/lib/domain/drawn-as-seen";
+import { knockoutHasBeenPlayed, playedAtAll, reportedTies } from "@/lib/services/knockout-result";
 
 /** The refusal in words, or null: what the server says where the press was. */
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
@@ -8566,6 +8570,93 @@ describe("matrix: the tees a field plays when nobody chose, or a women's set was
         }
       }
       expect(wrong).toEqual([]);
+    });
+  }
+});
+
+/**
+ * n14 and n13 (23 Dec 2026; design-redraw-race-final, row 37): who qualified changes under a published draw, at every field
+ * size. By hand, a knockout of S places draws seed s against seed S + 1 - s, so a tie's two players are read off the seeding
+ * and never off the draw the code made. Two seeds change places, every way round.
+ *
+ *   - A WAITING REPORT KEEPS THE PUBLISHED DRAW (Golf Product Lead, Q3, 22 Dec): a tie reported is a tie played. Nothing
+ *     reported and nothing recorded: the draw may move. The sentence names the reported tie, and no other.
+ *   - A RESULT IS RECORDED ONLY ON THE TIE ITS PRESS SAW: a press made on the old draw is taken in the new one only where the
+ *     same two players still hold that place, whichever way round; a match, whose holes are written by side, only where they
+ *     also stand on the same sides.
+ */
+describe("matrix: a draw that changes under a report, or under a press", () => {
+  const sizeOf = (n: number) => {
+    let size = 2;
+    while (size < n) size *= 2;
+    return size;
+  };
+  /** The field with the seeds i and j changed over (counted from 1). */
+  const swapped = (n: number, i: number, j: number) => {
+    const order = field(n);
+    [order[i - 1], order[j - 1]] = [order[j - 1], order[i - 1]];
+    return order;
+  };
+  /** Every pair of seeds that can change over; in a big field, each with the next one down and with the last. */
+  const swaps = (n: number) => {
+    const out: [number, number][] = [];
+    for (let i = 1; i <= n; i += 1) for (let j = i + 1; j <= n; j += 1) if (n <= 8 || j === i + 1 || j === n) out.push([i, j]);
+    return out;
+  };
+  /** First-round places that hold two players, each with the two seeds that meet there, checked against S + 1 - s. */
+  const places = (n: number) =>
+    buildBracket("winners", field(n), {}).rounds[0].matches
+      .filter((m) => m.a.playerId && m.b.playerId)
+      .map((m) => {
+        expect((m.a.seed ?? 0) + (m.b.seed ?? 0), `${n} players: ${m.key} is not seed s against seed S + 1 - s`).toBe(sizeOf(n) + 1);
+        return { key: m.key, a: m.a.seed!, b: m.b.seed! };
+      });
+  const club = (results: number, reports: string[]) =>
+    ({ bracketWinner: { count: async () => results }, bracketReport: { findMany: async () => reports.map((key) => ({ key })) } }) as unknown as Parameters<typeof knockoutHasBeenPlayed>[0];
+
+  for (const n of FIELD_SIZES.filter((size) => size >= 2)) {
+    it(`${n} players: a waiting report keeps the published draw, and is named`, async () => {
+      expect(playedAtAll(await knockoutHasBeenPlayed(club(0, []), "e")), "nothing recorded and nothing reported: the draw may move").toBe(false);
+      expect(playedAtAll(await knockoutHasBeenPlayed(club(1, []), "e")), "a result keeps the draw").toBe(true);
+      const drawn = field(n).map((p) => p.id);
+      for (const [i, j] of swaps(n)) expect(drawStillHolds(drawn, swapped(n, i, j).map((p) => p.id), new Set()), `seeds ${i} and ${j} changed over: who qualified has not changed?`).toBe(false);
+      const view = buildBracket("winners", field(n), {});
+      const state = { brackets: { winners: view, consolation: { kind: "consolation", rounds: [], champion: null }, draws: undefined } } as unknown as Parameters<typeof reportedTies>[0];
+      for (const place of places(n)) {
+        const played = await knockoutHasBeenPlayed(club(0, [place.key]), "e");
+        expect(playedAtAll(played), `${place.key} is reported and waiting, and the draw may move under it`).toBe(true);
+        const ties = reportedTies(state, played.reportKeys);
+        expect(ties.map((t) => [t.a, t.b].sort()), `${place.key}: not the tie reported`).toEqual([[`Player ${place.a}`, `Player ${place.b}`].sort()]);
+        expect(drawAskedWords("reported", [], ties)).toBe(`The draw was kept: a result has been reported for ${ties[0].a} v ${ties[0].b}. Approve or set aside the report first if the draw should change.`);
+      }
+    });
+
+    it(`${n} players: a result is recorded only on the tie its press saw`, () => {
+      const wrong: string[] = [];
+      let taken = 0;
+      let refused = 0;
+      const old = field(n);
+      for (const [i, j] of swaps(n)) {
+        const now = swapped(n, i, j);
+        const after = new Map(buildBracket("winners", now, {}).rounds[0].matches.map((m) => [m.key, m]));
+        for (const { key, a, b } of places(n)) {
+          const seen: [string, string] = [old[a - 1].id, old[b - 1].id];
+          const here: [string, string] = [now[a - 1].id, now[b - 1].id];
+          const same = seen.every((id) => here.includes(id));
+          const asOne = here[0] === seen[0] && here[1] === seen[1];
+          const tie = after.get(key)!;
+          const why = `seeds ${i} and ${j} changed over, ${key}: ${seen.join(" v ")} pressed, ${here.join(" v ")} drawn`;
+          if (tieStillHolds(tie, seen) !== same) wrong.push(`${why}: a knockout press ${same ? "refused" : "TAKEN"}`);
+          if (tieStillHolds(tie, [seen[1], seen[0]]) !== same) wrong.push(`${why}: a knockout press sent the other way round ${same ? "refused" : "TAKEN"}`);
+          if (drawnAsSeen({ now: here, seen, slotted: true, drawnAgain: true }) !== asOne) wrong.push(`${why}: a match's hole ${asOne ? "refused" : "TAKEN"}`);
+          if (drawnAsSeen({ now: here, seen: null, slotted: true, drawnAgain: true })) wrong.push(`${why}: a match drawn again took a hole that names no pair`);
+          if (same) taken += 1;
+          else refused += 1;
+        }
+      }
+      expect(wrong).toEqual([]);
+      // CONTROL: the cell met both answers. Two players: the only change is which side each is on, so the tie always holds.
+      expect(n === 2 ? refused === 0 && taken > 0 : refused > 0, `${n} players: taken ${taken}, refused ${refused}`).toBe(true);
     });
   }
 });

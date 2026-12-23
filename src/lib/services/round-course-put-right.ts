@@ -7,6 +7,7 @@ import { roundListPricing, playingHandicapPartsInRound } from "../round-allowanc
 import { findFormat } from "../formats";
 import { filedOnMatches, isKnockoutRound } from "../stage-types";
 import { cutsMadeAfter } from "../domain/cut-ready";
+import { STAMPED } from "../domain/drawn-as-seen";
 import { flightDecidesTheTee, isRatedSet } from "../domain/handicap";
 import { exactHandicapToFreeze, handicapToFreeze, indexToFreeze } from "../domain/round-handicap";
 import {
@@ -401,7 +402,7 @@ export async function chooseTheCourseItWasPlayedOn(
     for (const { match, at: result } of plan.moved) {
       const { count } = await tx.match.updateMany({
         where: { id: match.id, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy },
-        data: { ...result.next?.data },
+        data: { ...result.next?.data, ...STAMPED },
       });
       if (count === 0) return no(EVENT_BUSY_REFUSAL);
     }

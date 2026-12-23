@@ -5,16 +5,24 @@ import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
 import {
   clubHeldKey,
   holeSyncs,
+  keepNotTaken,
+  keptCopy,
+  keptForThisCard,
   mayStartSend,
+  NeverTaken,
+  notTakenKey,
   pendingKey,
   refusalWords,
   RETRY_EVERY_MS,
+  sendFate,
   serverHoldsAfter,
   shouldPoll,
   shouldRetry,
   syncStatus,
   unsentHoles,
   type HoleSync,
+  type KeptAs,
+  type KeptCopy,
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
@@ -52,6 +60,8 @@ export interface PendingCard<T> {
   holes: HoleSync[];
   /** The server's own words for the last refusal, or "" (`refusalWords`). */
   refusal: string;
+  /** That refusal was the last word on this card: nothing is queued, and a press to try it again would be a promise nothing keeps. */
+  noMoreTries: boolean;
   /** Record a change: kept on the device immediately, sent shortly after. */
   push: (value: T) => void;
   /** Anything recovered from a previous visit, or null. */
@@ -78,6 +88,19 @@ export interface PendingCard<T> {
    * (signing). Required knowledge for "Sent" to stay true.
    */
   heard: (serverHolds: T) => void;
+  /**
+   * A card of this one's the club refused for good on an earlier visit, still kept on the phone (`keptForThisCard`), and
+   * the club's sentence. Read once, as the screen opens, and NEVER SENT by this hook. Null where there is a copy to send.
+   */
+  notTaken: { copy: T; words: string } | null;
+  /** The caller has laid that copy on the card, as `value`: it is marked and said "Not saved", and still never sent. */
+  showNotTaken: (value: T) => void;
+  /**
+   * WAS THAT THE LAST WORD on something this card does not hold: a result pressed beside the queue, or a card that was for
+   * another pair? Where the club has none of it, it is kept on the phone first, as the queue's own is. False: it was not,
+   * or this phone keeps none (the desk), or its store will not have it, and then the caller still has it to send.
+   */
+  letGo: (refused: { error?: string; at?: string }, copy: unknown, kind?: KeptCopy["kind"]) => boolean;
   /**
    * Resolves when no card is on its way — at once, when none is.
    *
@@ -108,6 +131,7 @@ export function usePendingCard<T>({
   send,
   drawnFrom,
   cells,
+  kept,
   debounceMs = 600,
   enabled = true,
   holding = false,
@@ -128,6 +152,12 @@ export function usePendingCard<T>({
   drawnFrom: T | null;
   /** The card's holes, one value each, in order — what is compared hole by hole. */
   cells: (value: T) => readonly unknown[];
+  /**
+   * Whose phone this is and which match the card is for, written beside a copy the club will never take. Null: this
+   * caller keeps none, and then an answer that asks for it is a refusal like any other, still in the queue. REQUIRED, so
+   * no caller can forget to say.
+   */
+  kept: KeptAs | null;
   debounceMs?: number;
   enabled?: boolean;
   /**
@@ -148,6 +178,7 @@ export function usePendingCard<T>({
 }): PendingCard<T> {
   const key = pendingKey(stageId, playerId);
   const heldKey = clubHeldKey(stageId, playerId);
+  const keptKey = notTakenKey(stageId, playerId);
 
   const [queued, setQueued] = useStateHere(false);
   const [sending, setSending] = useStateHere(false);
@@ -161,6 +192,9 @@ export function usePendingCard<T>({
   /** What the server last said it holds: as drawn, then as each answered send read it back. */
   const [onServer, setOnServer] = useStateHere<T | null>(drawnFrom);
   const [refusal, setRefusal] = useStateHere("");
+  /** The last refusal was the last word on this card: nothing is queued, and `refusal` says why. The next hole clears it. */
+  const [stopped, setStopped] = useStateHere(false);
+  const [notTaken, setNotTaken] = useStateHere<{ copy: T; words: string } | null>(null);
   /** The device would not take the last write — private browsing, or a full store. */
   const [unkept, setUnkept] = useStateHere(false);
   /** The club said the round was deleted: final (`round-gone.ts`). */
@@ -183,6 +217,8 @@ export function usePendingCard<T>({
   // Through a ref: a caller's `cells` is a fresh arrow every render, and the send must not be rebuilt for it.
   const cellsOf = useRef(cells);
   cellsOf.current = cells;
+  const keptNow = useRef(kept);
+  keptNow.current = kept;
   const holdsNow = useCallback((card: T) => {
     clubNow.current = card;
     setOnServer(card);
@@ -208,12 +244,15 @@ export function usePendingCard<T>({
         madeOver.current = over ? (JSON.parse(over) as T) : null;
         setRecoveredOver(madeOver.current);
         setRecovered(JSON.parse(raw) as T);
+      } else if (keptNow.current) {
+        const shelved = keptForThisCard(window.localStorage.getItem(keptKey), keptNow.current);
+        if (shelved?.copy && typeof shelved.copy === "object") setNotTaken({ copy: shelved.copy as T, words: shelved.words });
       }
     } catch {
       // A malformed or unreadable entry is not worth failing a round over.
       // The card on the server is still there; this was only the safety net.
     }
-  }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
+  }, [key, heldKey, keptKey, setNotTaken, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
     // A deleted round is answered once and for good: nothing more is sent (`round-gone.ts`).
@@ -300,6 +339,8 @@ export function usePendingCard<T>({
         goAgain = true;
         return;
       }
+      // The club's card is the one on the screen: the signal coming back has nothing of this one to send again.
+      if (theirsWins) value.current = null;
       // Cleared ONLY here. Anywhere else and there is a moment where neither
       // the device nor the server is holding the scorer's holes. And only the
       // copy THIS screen put there: one left and opened again keeps its newer
@@ -316,6 +357,36 @@ export function usePendingCard<T>({
       setOnPhone(null);
       queuedAt.current = 0;
     } catch (e) {
+      /**
+       * THE LAST WORD ON THIS CARD (n13). No other try can change it, so it leaves the queue: the timer, the signal and the
+       * next visit all find nothing to send. The holes stay on the screen, marked "Not saved", under the club's sentence.
+       */
+      if (e instanceof NeverTaken && (e.fate === "forgotten" || keptNow.current)) {
+        // Settled by the person while it was out.
+        if (value.current === null) return;
+        // A newer card was entered meanwhile: it has not been answered, so it goes, and gets an answer of its own.
+        if (value.current !== sent) {
+          goAgain = true;
+          return;
+        }
+        try {
+          // THE KEPT COPY FIRST, then the queue's goes. A store that will not have it leaves the queue's where it is: never
+          // a moment on neither. And only the copy this screen put there.
+          if (e.fate === "kept" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words: e.message, at: e.at }));
+          if (window.localStorage.getItem(key) === onDevice.current) forget();
+        } catch {
+          /* still under the queue's key, and sent again when the card is next opened */
+        }
+        value.current = null;
+        madeOver.current = null;
+        queuedAt.current = 0;
+        setQueued(false);
+        setRefused(false);
+        setHeld(false);
+        setStopped(true);
+        setRefusal(e.message);
+        return;
+      }
       /**
        * A refusal is not an outage.
        *
@@ -363,7 +434,7 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, gone, stageId, key, heldKey, forget, holdsNow, send, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
+  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, forget, holdsNow, send, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -389,6 +460,7 @@ export function usePendingCard<T>({
       if (!queued) queuedAt.current = Date.now();
       setQueued(true);
       setRefused(false);
+      setStopped(false);
       // A new hole is a new decision. Whatever the last conflict was, the
       // scorer has carried on, so this card is worth another attempt.
       setHeld(false);
@@ -399,7 +471,7 @@ export function usePendingCard<T>({
         void latestAttempt.current();
       }, debounceMs);
     },
-    [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setUnkept],
+    [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setStopped, setUnkept],
   );
 
   /** Retry on a schedule, and immediately when the signal comes back. */
@@ -503,6 +575,7 @@ export function usePendingCard<T>({
     onPhone: phoneCells,
     onServer: serverCells,
     refused,
+    stopped,
     holes: Math.max(phoneCells.length, serverCells?.length ?? 0),
   });
 
@@ -514,6 +587,7 @@ export function usePendingCard<T>({
       waitingMs: queuedAt.current ? Date.now() - queuedAt.current : 0,
       refused,
       held,
+      stopped,
       holding,
       unsent: unsentHoles(holes),
       refusal,
@@ -522,10 +596,30 @@ export function usePendingCard<T>({
     }),
     holes,
     refusal,
+    noMoreTries: stopped,
     push,
     recovered,
     recoveredOver,
     heard: holdsNow,
+    notTaken,
+    showNotTaken: (shown: T) => {
+      // On the screen and nowhere else: `value` is what is sent, and it stays empty.
+      setOnPhone(shown);
+      setStopped(true);
+      setRefusal(notTaken?.words ?? "");
+      setNotTaken(null);
+    },
+    letGo: (refusedFor, copy, kind) => {
+      const fate = sendFate(refusedFor);
+      if (fate === "forgotten") return true;
+      if (fate !== "kept" || !kept) return false;
+      try {
+        keepNotTaken(window.localStorage, keptKey, keptCopy(kept, { copy, words: refusedFor.error ?? "", at: refusedFor.at ?? "", kind }));
+        return true;
+      } catch {
+        return false;
+      }
+    },
     landed: () => inFlight.current ?? Promise.resolve(),
     gone,
     done: () => {
@@ -555,6 +649,7 @@ export function usePendingCard<T>({
       setQueued(false);
       setHeld(false);
       setRefused(false);
+      setStopped(false);
       setRefusal("");
       setRecovered(null);
       forget();

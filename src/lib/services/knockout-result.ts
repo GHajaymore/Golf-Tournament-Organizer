@@ -26,6 +26,7 @@ import {
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
+import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { drawnAsSeen, sidesRead, sidesWritten, type Sides } from "@/lib/domain/drawn-as-seen";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
@@ -35,7 +36,7 @@ import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
-import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { loadEventState, loadEventStateUncached } from "./tournament";
 
@@ -810,6 +811,12 @@ async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): 
   return new Map(lines.map((l) => [l.matchId ?? "", l.createdAt]));
 }
 
+/** On the record when the event stayed busy: nothing else would say the play-off may still show the old pair. */
+export const PLAY_OFF_NOT_CHECKED = "The play-off for third could not be checked after a semi-final was changed. Open Rounds to check who plays it";
+
+/** What became of the play-off, and the line for the club's record where it moved. */
+type PlayOffMoved = { did: "none" | "kept" | "redrawn" | "removed"; line?: string };
+
 /**
  * A PLAY-OFF FOR THIRD THAT HAS NOT BEEN PLAYED FOLLOWS THE SEMI-FINALS (review of
  * #1143, F1). It is made from the two beaten semi-finalists and stored as a match
@@ -817,36 +824,61 @@ async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): 
  * wrong players, and `createThirdPlaceMatch` refuses a second one. Called after
  * every change to a knockout result:
  *
- *   - played (a hole in, or conceded)  untouched: `laterTieHold` refused the change;
+ *   - begun (a hole, a stroke, conceded)  untouched, asked before it is taken down as before it is drawn again;
  *   - the semi-finals still have losers  its two sides drawn again from them;
  *   - a semi-final has no result now      taken down, to be made again on Rounds
  *                                         when both are played;
  *   - the knockout is in flights         taken down: each flight's beaten two share third.
  *
  * Each move is on the record. Answers what it did, for the caller's sentence.
+ *
+ * ONE TRANSACTION BEHIND THE EVENT'S LOCK (n13, 23 Dec 2026): a hole tapped as a semi-final was being taken back landed
+ * between the look at the play-off and its delete, and went with it, nobody told. Now the row is held first, so that hole
+ * is counted and the play-off stands, or it arrives after and is told. Call it AFTER the caller's own transaction has
+ * committed, never inside it: this one would wait for a lock its caller holds.
+ *
+ * THE RESULT IT FOLLOWS IS ALREADY SAVED, so a busy lock never fails the press: it is tried three times, and then the record
+ * says the play-off was not checked. Anything else is thrown, as it was.
  */
 export async function syncThirdPlace(eventId: string): Promise<"none" | "kept" | "redrawn" | "removed"> {
-  const playoff = await prisma.match.findFirst({
-    where: { eventId, round: 0 },
-    select: { id: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true },
-  });
-  if (!playoff) return "none";
-  if (thirdPlaceFrom([{ round: 0, ...playoff }], false)?.played) return "kept";
-  const state = await loadEventState(eventId);
-  if (state?.brackets.draws) {
-    await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
-    await logAudit(eventId, "third-place", `Took down the play-off for third. ${THIRD_PLACE_IN_FLIGHTS}`);
-    return "removed";
+  for (let tries = 1; tries <= 3; tries++) {
+    try {
+      return await followTheSemiFinals(eventId);
+    } catch (e) {
+      if (!redrawBusy(e)) throw e;
+      reportBusy(e);
+    }
   }
-  const pairing = state ? resolveThirdPlace(state.brackets.winners).pairing : null;
-  if (!pairing?.a.playerId || !pairing.b.playerId) {
-    await prisma.match.deleteMany({ where: { id: playoff.id, eventId } });
-    await logAudit(eventId, "third-place", "Took down the play-off for third: a semi-final has no result now. Make it again on Rounds once both are played");
-    return "removed";
-  }
-  const same = [playoff.playerAId, playoff.playerBId].sort().join("|") === [pairing.a.playerId, pairing.b.playerId].sort().join("|");
-  if (same) return "kept";
-  await prisma.match.updateMany({ where: { id: playoff.id, eventId }, data: { playerAId: pairing.a.playerId, playerBId: pairing.b.playerId } });
-  await logAudit(eventId, "third-place", `The play-off for third is now ${pairing.a.name} v ${pairing.b.name}, after a semi-final was changed`);
-  return "redrawn";
+  await logAudit(eventId, "third-place", PLAY_OFF_NOT_CHECKED);
+  return "kept";
+}
+
+async function followTheSemiFinals(eventId: string): Promise<"none" | "kept" | "redrawn" | "removed"> {
+  const done = await prisma.$transaction(async (tx): Promise<PlayOffMoved> => {
+    await lockEventFirst(tx, eventId);
+    await tx.$queryRaw`SELECT id FROM "Match" WHERE "eventId" = ${eventId} AND round = 0 ORDER BY id FOR UPDATE`;
+    const playoff = await tx.match.findFirst({
+      where: { eventId, round: 0 },
+      select: { id: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true, scoreStatus: true, matchScorecards: { select: { strokes: true } } },
+    });
+    if (!playoff) return { did: "none" };
+    if (matchHasBegun(playoff, playoff.matchScorecards)) return { did: "kept" };
+    const state = await loadEventStateUncached(eventId, undefined, tx);
+    if (state?.brackets.draws) {
+      await tx.match.deleteMany({ where: { id: playoff.id, eventId } });
+      return { did: "removed", line: `Took down the play-off for third. ${THIRD_PLACE_IN_FLIGHTS}` };
+    }
+    const pairing = state ? resolveThirdPlace(state.brackets.winners).pairing : null;
+    if (!pairing?.a.playerId || !pairing.b.playerId) {
+      await tx.match.deleteMany({ where: { id: playoff.id, eventId } });
+      return { did: "removed", line: "Took down the play-off for third: a semi-final has no result now. Make it again on Rounds once both are played" };
+    }
+    const same = [playoff.playerAId, playoff.playerBId].sort().join("|") === [pairing.a.playerId, pairing.b.playerId].sort().join("|");
+    if (same) return { did: "kept" };
+    const moved = await redrawMatchSides(tx, { eventId, matchId: playoff.id, to: [pairing.a.playerId, pairing.b.playerId] });
+    if (moved !== "drawn") return { did: "kept" };
+    return { did: "redrawn", line: `The play-off for third is now ${pairing.a.name} v ${pairing.b.name}, after a semi-final was changed` };
+  }, UNDER_THE_EVENT_LOCK);
+  if (done.line) await logAudit(eventId, "third-place", done.line);
+  return done.did;
 }

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { STAMPED } from "@/lib/domain/drawn-as-seen";
 import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
@@ -161,8 +162,8 @@ const anotherMatch = async (t: Made, stageId: string, a: string, b: string, hole
   return (await prisma.match.create({ data: { eventId: t.event, stageId, groupId, round: 1, playerAId: a, playerBId: b, holes: JSON.stringify(holes) } })).id;
 };
 const both = () => [f.first, f.second].sort();
-/** A match scored hole by hole, with no card: side A has won the first. */
-const tapped = (id: string) => prisma.match.update({ where: { id }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } });
+/** A match scored hole by hole, with no card: side A has won the first. Stamped, as every door's write is: some of these had a side changed first (A075). */
+const tapped = (id: string) => prisma.match.update({ where: { id }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]), ...STAMPED } });
 /** What the round froze for one player, or null. */
 const frozenFor = async (stageId: string, playerId: string) => (await prisma.roundHandicap.findFirst({ where: { stageId, playerId } }))?.frozen ?? null;
 /** The course a match names, and whether it reads the round's frozen strokes there. */

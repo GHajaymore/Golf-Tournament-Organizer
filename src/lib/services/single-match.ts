@@ -8,6 +8,9 @@ import { onBoard } from "../domain/board-hold";
 import { isFinished } from "@/lib/domain/lifecycle-state";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import { roundLabel } from "../domain/round-label";
+import { decideWhichWords } from "../domain/card-write";
+import { matchWordOf } from "../domain/title-match";
+import { OLD_PAIR_READ, OLD_PAIR_SENT } from "./drawn-again";
 import {
   cardRoundFeeding,
   drawnMatch,
@@ -47,6 +50,11 @@ export interface SingleMatchView {
    * rule gives (`drawnMatch`). Null when it is, and when none is made.
    */
   drawn: DrawnMatch | null;
+  /**
+   * What phones sent for a pair this match no longer has (`drawn-again.ts`), oldest first, since somebody at the club last
+   * said Got it (`dismissOldPairNotice`); and, said once under the last line, that the club decides which match counts.
+   */
+  sentForAnOldPair: { lines: string[]; tail: string | null };
   /**
    * The other rounds and the field, for the picker's dropdowns.
    *
@@ -113,10 +121,10 @@ function winnerOfStageFrom(
 export async function singleMatchFor(eventId: string, stageId: string): Promise<SingleMatchView | null> {
   const [state, stage, rows] = await Promise.all([
     loadEventState(eventId),
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, singleMatchRule: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { id: true, type: true, singleMatchRule: true } }),
     prisma.match.findMany({
       where: { eventId },
-      select: { id: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, scoreStatus: true },
+      select: { id: true, stageId: true, round: true, drawnFrom: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, scoreStatus: true },
     }),
   ]);
   if (!state || !stage) return null;
@@ -234,6 +242,7 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
     matchId: existing?.id ?? null,
     canCreate: !!pair && !existing,
     drawn,
+    sentForAnOldPair: existing ? await sentForAnOldPairOf(eventId, existing, stage) : { lines: [], tail: null },
     /**
      * Only rounds that are PLAYED can be offered here.
      *
@@ -246,4 +255,21 @@ export async function singleMatchFor(eventId: string, stageId: string): Promise<
     rounds: playingStages(state.stages).map((s) => ({ id: s.id, label: roundLabel(state.stages, s.id) })),
     players: state.confirmed.map((p) => ({ id: p.id, name: p.name })),
   };
+}
+
+/** The notice of `SingleMatchView.sentForAnOldPair`. A match never drawn again has none, and nothing is read for it. */
+async function sentForAnOldPairOf(
+  eventId: string,
+  match: { id: string; round: number; drawnFrom: string },
+  stage: { type: string; singleMatchRule: string },
+): Promise<SingleMatchView["sentForAnOldPair"]> {
+  if (!match.drawnFrom) return { lines: [], tail: null };
+  const told = await prisma.auditLog.findMany({
+    where: { eventId, matchId: match.id, action: { in: [OLD_PAIR_SENT, OLD_PAIR_READ] } },
+    orderBy: { createdAt: "desc" },
+    select: { action: true, detail: true },
+  });
+  const read = told.findIndex((l) => l.action === OLD_PAIR_READ);
+  const newestFirst = (read < 0 ? told : told.slice(0, read)).map((l) => l.detail);
+  return { lines: [...newestFirst].reverse(), tail: decideWhichWords(newestFirst, matchWordOf(match, stage)) };
 }
