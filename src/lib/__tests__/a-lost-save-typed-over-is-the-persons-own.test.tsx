@@ -74,7 +74,8 @@ import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
  * next press says both, the newest first (the Principal Engineer's design for #1895: `saw` a record, or a list of records). R2: the
  * club holding either is "seen", and the press is saved; anything else is refused, naming it.
  *
- *   SEEN-1..10  `useSeenFigures().press` itself: what a press says it saw after a lost answer, a yes, a refusal, a lock, no signal.
+ *   SEEN-1..14  `useSeenFigures().press` itself: what a press says it saw after a lost answer, a yes, a refusal, a lock, no signal;
+ *               SEEN-13 a fact sent with no figure and lost (the review's F2; RED at f9d28e584, by reading), SEEN-14 its CONTROL.
  *   TERMS-1..4  the real card, against a club that judges a press as the door does (`pressAsSeen`, the real judge).
  *   RL-1..12    the ruling's rows on the card's places, the club holding 44 when it opens; and its CONTROL.
  *
@@ -272,6 +273,38 @@ describe("what a press says it saw, after a press of the same figure whose answe
       await pressing(seen, { sent: { capacity: 52 }, shown: { capacity: 52, format: "medal" } }, YES),
       "the next press said the refusal's figure for a decision it did not send, not what the screen shows",
     ).toEqual({ capacity: 50, format: "medal" });
+  });
+
+  /*
+   * F2 (the review of #1895, F2; the merge design, section 7). A fact sent with NO figure (a cup holder taken off, a note emptied:
+   * Piece D's forms send optional values) and then lost. Nothing is no part of a record, so if "nothing" were put first in what was
+   * seen, the next press's newest record would name no part of the fact, and the door would write over whatever the club holds
+   * unjudged. The figure last known stays the one seen, and the fact is still OWED.
+   */
+  const PLACES_FACT: readonly SeenFact[] = [{ name: PLACES, parts: ["capacity"], decides: true }];
+
+  it("SEEN-13 a fact sent with no figure and lost: still owed, and the next press still says the figure last known, so another screen's 50 is refused", async () => {
+    const seen = await seenFigures();
+    seen.typed(PLACES, 40);
+    await pressing(seen, { sent: { capacity: undefined }, shown: { capacity: 40 } }, "lost");
+    expect(seen.unsure(PLACES), "a lost press of no figure is not owed: the form would say Saved over what nobody knows").toBe(true);
+    expect(seen.isTyped(PLACES)).toBe(true);
+    const saw = await pressing(seen, places(52), YES);
+    expect(saw, "the press after a lost press of no figure says nothing of the places: the door would judge nothing").toEqual({ capacity: 40 });
+    const landed = pressAsSeen(PLACES_FACT, { capacity: 50 }, { capacity: 52, saw });
+    expect(landed.ok, "another screen's 50 was written over by a press that saw only the 40 and nothing").toBe(false);
+  });
+
+  it("SEEN-14 CONTROL the same press with a second fact that has a figure: that one is put beside what was seen, as any lost figure is", async () => {
+    const seen = await seenFigures();
+    seen.typed("regOpens", "2099-05-01");
+    seen.typed(PLACES, 40);
+    await pressing(seen, { sent: { capacity: undefined, regOpens: "2099-05-08" }, shown: { capacity: 40, regOpens: "2099-05-08" } }, "lost");
+    expect(seen.unsure("regOpens")).toBe(true);
+    expect(seen.unsure(PLACES)).toBe(true);
+    const saw = await pressing(seen, { sent: { regOpens: "2099-05-15" }, shown: { capacity: 40, regOpens: "2099-05-15" } }, YES);
+    const records = Array.isArray(saw) ? (saw as Record<string, unknown>[]) : [saw as Record<string, unknown>];
+    expect(records.map((r) => r.regOpens), "a fact with no figure in the same press stopped the opening day's lost figure being seen").toEqual(["2099-05-08", "2099-05-01"]);
   });
 });
 

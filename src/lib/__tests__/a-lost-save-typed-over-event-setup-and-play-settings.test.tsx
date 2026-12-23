@@ -2,18 +2,22 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** How a press is answered: it arrives; the club stores it and the answer is lost; or it is lost before it reaches the club. */
 type Loss = "stored, answer lost" | "never reached the club";
+/** Either of those; or the club stores it and the door answers with nothing at all, as Next does when a redirect brought no screen. */
+type How = Loss | "answered with nothing";
 type Answer = { ok: boolean; error?: string; changed?: Record<string, unknown>; kept?: { startOn: string; endOn: string } };
 
 /**
  * The club behind both forms: every press of an action it judges, how the next ones are answered, how it judges each, and what was
  * thrown on to React (an error a press did not catch: with no boundary round the card, React takes the whole card off the screen).
+ * `pick`: the course picker's own choice, as the person makes it (the picker itself is not drawn here).
  */
 const club = vi.hoisted(() => {
   const state = {
     sent: [] as [string, ...unknown[]][],
-    next: [] as Loss[],
+    next: [] as How[],
     decide: {} as Record<string, (args: unknown[]) => Answer>,
     thrown: [] as unknown[],
+    pick: null as ((id: string) => void) | null,
   };
   // React looks this up as it loads, so it is given before anything is imported.
   (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void state.thrown.push(e);
@@ -35,6 +39,7 @@ function actionModule() {
               if (how === "never reached the club") throw new TypeError("Failed to fetch");
               const answer = decide(args);
               if (how === "stored, answer lost") throw new TypeError("Failed to fetch");
+              if (how === "answered with nothing") return undefined;
               return answer;
             }
           : undefined,
@@ -55,12 +60,18 @@ vi.mock("@/app/actions/standard-tees", actionModule);
 vi.mock("@/app/actions/tournament", actionModule);
 // A plain link: `next/link` watches the window, and there is none here.
 vi.mock("@/components/RoomLink", () => ({ default: ({ children, ...rest }: React.ComponentProps<"a">) => <a {...rest}>{children}</a> }));
-vi.mock("@/components/CoursePicker", () => ({ CoursePicker: () => null }));
+vi.mock("@/components/CoursePicker", () => ({
+  CoursePicker: ({ onChange }: { onChange: (id: string) => void }) => {
+    club.pick = onChange;
+    return null;
+  },
+}));
 
 import { EventSetupClient } from "@/components/EventSetupClient";
 import { PlaySettings } from "@/components/PlaySettings";
 import { lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
 import { pressAsSeen } from "@/lib/services/seen-press";
+import { pressFailureWords } from "@/lib/press-in-words";
 import { DEFAULT_SETTINGS, TEE_POLICY_LABEL, type TeePolicy, type TournamentSettings } from "@/lib/tournament-settings";
 import { act, pressable } from "./pressable";
 import { seenAll, seenIn, seenRecords } from "./a-press-says-what-it-saw";
@@ -83,6 +94,17 @@ import { seenAll, seenIn, seenRecords } from "./a-press-says-what-it-saw";
  *   RL-14    the Golf Product Lead's ruling of 23 Dec 2026 (R1 to R6), its RL-1, RL-3 and RL-5 walks on the days (Save dates and
  *            Save event) and on the tee policy: after a lost answer the next press has seen BOTH the figure last known and the one
  *            sent, so a different figure typed then is the organizer's own, and another screen's is still refused, naming it.
+ *   F1       Save dates and Save settings, the door answering with NOTHING (Next, after a redirect that brought no screen): the
+ *            form stays, says the answer may not have come in `inWords`' sentence, and the next press has seen what was sent
+ *            (the merge design for #1895, section 7: "The press was not answered."). CONTROL: a door that answers.
+ *   F4       Event setup's days, the last day emptied: the club keeps that as a one-day event (`daysToKeep`), so after a lost
+ *            answer the next press has seen the days AS THE CLUB KEEPS THEM, by either save. CONTROL: a last day given.
+ *   F5       Event setup, a typed course's own card: the club keeps it when the course is only given another name, and drops
+ *            it on any other move (#1881's `dropTheTypedCard`; the design's section 4, `typedCardIsKept`). After a lost rename,
+ *            and after a yes, the next press has seen the card kept. CONTROL (the twin): a move to a club course drops it.
+ *
+ * F1, F4 and F5 are RED at f9d28e584 (by reading; not run) and turn green with the design's fixes; their CONTROL rows are green
+ * on both. F5's club keeps the card by the ruling #1881 brought (design section 4), written here from its words, not its code.
  *
  * RED on bd0e27384 (by reading; not run): EVENT-1, EVENT-2, PLAY-1..3. EVENT-3 is green there and must stay green. The clubs judge a
  * press with the door's own judge (`pressAsSeen`), and EVENT-3, PLAY-3 and RL-14 read the list of figures a press saw after a lost
@@ -120,6 +142,7 @@ beforeEach(() => {
   club.next = [];
   club.thrown = [];
   club.decide = {};
+  club.pick = null;
   // The club cannot be asked after a failed press (`press-in-words.ts`): nobody can tell whether it went through.
   vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
 });
@@ -315,6 +338,117 @@ describe("Event setup: a lost save, then the form changed again", () => {
     expect(sentTo("setTournamentDates").map(daysSeen).at(-1), "the refusal did not leave D as the only days seen").toEqual([DAYS_D]);
     expect(said()).toContain(daysWords(DAYS_A));
   });
+
+  /*
+   * F1 (the review of #1895, F1; the merge design, section 7). Next answers a press with nothing at all when a redirect brought no
+   * screen with it. Nothing is not a yes, and it is not a refusal either: the club may have stored the days. The press must never
+   * throw on to React (which takes the form off the screen); it is the lost case, "The press was not answered.", said in
+   * `inWords`' sentence for a failure nobody can read, and what was sent is one of the figures the club may hold.
+   */
+  it("F1 Save dates, the door answers with nothing: the form stays, says it may not have gone through, and C moved to then has seen B", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      screen = await pressable(form());
+      club.next = ["answered with nothing"];
+      moveDays(DAYS_B);
+      await saveDates();
+      expect(heldDays(), "CONTROL: the club did not store the days, so this is another case").toEqual(DAYS_B);
+      expect(club.thrown, "an answer of nothing was thrown on to React, and took the form off the screen").toEqual([]);
+      expect(said(), "an answer of nothing is not said as a press whose answer nobody can read").toContain(pressFailureWords("unknown"));
+      expect(
+        logged.mock.calls.some(([e]) => e instanceof Error && e.message === "The press was not answered."),
+        "an answer of nothing was not taken as the press not answered (the design's words), so no trace of it is left",
+      ).toBe(true);
+      expect(plain(buttonSaying(/^Save dates$/).textContent).trim(), "the days may not be stored, and Save dates is gone").toBe("Save dates");
+
+      moveDays(DAYS_C);
+      await saveDates();
+      expect(heldDays(), "the days moved over the organizer's own days, stored behind an answer of nothing, were refused as another screen's").toEqual(DAYS_C);
+      expect(sentTo("setTournamentDates").map(daysSeen), "after an answer of nothing the next press did not say it may be over the days it sent").toEqual([[DAYS_A], [DAYS_B, DAYS_A]]);
+      expect(said()).not.toMatch(ANOTHER_SCREEN);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("F1 CONTROL Save dates, the door answers yes: nothing thrown, nothing said of a lost answer, and the next press has seen B alone", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      screen = await pressable(form());
+      moveDays(DAYS_B);
+      await saveDates();
+      expect(heldDays()).toEqual(DAYS_B);
+      expect(club.thrown).toEqual([]);
+      expect(said(), "an answer that came is said as one that may not have").not.toContain(pressFailureWords("unknown"));
+      expect(logged.mock.calls.some(([e]) => e instanceof Error && e.message === "The press was not answered."), "an answer that came is called not answered").toBe(false);
+      moveDays(DAYS_C);
+      await saveDates();
+      expect(heldDays()).toEqual(DAYS_C);
+      expect(sentTo("setTournamentDates").map(daysSeen), "a yes left the days sent in what the next press saw").toEqual([[DAYS_A], [DAYS_B]]);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  /*
+   * F4 (the review of #1895, F4; the merge design, section 7). The club keeps an empty last day as the first (`daysToKeep`: "A blank
+   * last day is a one-day event"), so a press of 9 Jan with the last day emptied leaves the club holding 9 Jan to 9 Jan. The hook
+   * is told each fact "as the club will hold it", so after a lost answer the next press has seen 9 Jan to 9 Jan, not the 9 Jan and
+   * nothing that no club ever holds; otherwise the organizer's own day is refused as another screen's.
+   */
+  const ONE_DAY_TYPED = { startOn: "2099-01-09", endOn: "" };
+  const ONE_DAY_KEPT = { startOn: "2099-01-09", endOn: "2099-01-09" };
+  /** The club behind both saves keeps an empty last day as the first day, as `daysToKeep` does, and answers with what it kept. */
+  const theClubKeepsAOneDayEvent = () => {
+    for (const action of ["saveEvent", "setTournamentDates"]) {
+      const judge = club.decide[action];
+      club.decide[action] = (args) => {
+        const answer = judge(args);
+        held = { ...held, endOn: held.endOn || held.startOn };
+        return answer.ok ? { ...answer, kept: heldDays() } : answer;
+      };
+    }
+  };
+
+  for (const [by, save, action] of [
+    ["Save dates", saveDates, "setTournamentDates"],
+    ["Save event", saveTheEvent, "saveEvent"],
+  ] as const) {
+    it(`F4 by ${by}: 9 Jan with the last day emptied, kept as 9 to 9 Jan and the answer lost; 10 Jan typed as the last day: the organizer's own`, async () => {
+      theClubKeepsAOneDayEvent();
+      screen = await pressable(form());
+      club.next = ["stored, answer lost"];
+      moveDays(ONE_DAY_TYPED);
+      await save();
+      expect(heldDays(), "CONTROL: the club did not keep a one-day event on 9 Jan, so this proves nothing").toEqual(ONE_DAY_KEPT);
+      expect(club.thrown).toEqual([]);
+      expect(said(), "the lost answer is not said").toMatch(MAY_NOT_HAVE);
+
+      on().fire(day("last"), "onChange", { target: { value: "2099-01-10" } });
+      await save();
+      expect(heldDays(), "the last day, typed over the organizer's own one-day event, was refused as another screen's").toEqual({ startOn: "2099-01-09", endOn: "2099-01-10" });
+      expect(
+        sentTo(action).map(daysSeen).at(-1),
+        "after the lost answer the press said the days as typed (9 Jan and nothing), not as the club keeps them (9 to 9 Jan)",
+      ).toEqual([ONE_DAY_KEPT, DAYS_A]);
+      expect(said()).not.toMatch(ANOTHER_SCREEN);
+    });
+
+    it(`F4 CONTROL by ${by}: 9 to 11 Jan, kept and the answer lost; 12 Jan typed as the last day: the organizer's own, the days as sent`, async () => {
+      theClubKeepsAOneDayEvent();
+      screen = await pressable(form());
+      club.next = ["stored, answer lost"];
+      moveDays({ startOn: "2099-01-09", endOn: "2099-01-11" });
+      await save();
+      expect(heldDays(), "CONTROL: the club did not keep 9 to 11 Jan").toEqual({ startOn: "2099-01-09", endOn: "2099-01-11" });
+
+      on().fire(day("last"), "onChange", { target: { value: "2099-01-12" } });
+      await save();
+      expect(heldDays()).toEqual({ startOn: "2099-01-09", endOn: "2099-01-12" });
+      expect(sentTo(action).map(daysSeen).at(-1), "a last day that was given is no longer the one sent").toEqual([{ startOn: "2099-01-09", endOn: "2099-01-11" }, DAYS_A]);
+      expect(said()).not.toMatch(ANOTHER_SCREEN);
+    });
+  }
 });
 
 describe("Players & scoring: a lost save of who may play other tees, then the policy chosen again", () => {
@@ -437,5 +571,173 @@ describe("Players & scoring: a lost save of who may play other tees, then the po
       "Who may play other tees was changed to “Everyone plays the tournament's tees” on another screen. Look again before saving.",
     );
     expect(said(), "the club answered, and the card still speaks of a lost answer").not.toMatch(MAY_NOT_HAVE);
+  });
+
+  /* F1 on the other form whose press does not read the answer itself (the review of #1895, F1: `PlaySettings.tsx:162`). */
+  it("F1 Save settings, the door answers with nothing: the card stays, says it may not have gone through, and one set for everyone then has seen a flight's tees", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      screen = await pressable(card(held));
+      club.next = ["answered with nothing"];
+      await choose(FLIGHT);
+      await save();
+      expect(held.teePolicy, "CONTROL: the club did not store a flight's tees, so this is another case").toBe(FLIGHT);
+      expect(club.thrown, "an answer of nothing was thrown on to React, and took the card off the screen").toEqual([]);
+      expect(said(), "an answer of nothing is not said as a press whose answer nobody can read").toContain(pressFailureWords("unknown"));
+      expect(logged.mock.calls.some(([e]) => e instanceof Error && e.message === "The press was not answered."), "an answer of nothing was not taken as the press not answered").toBe(true);
+      expect(radio(FLIGHT).props.checked, "the policy the organizer chose is gone from the card").toBe(true);
+
+      await choose(ONE);
+      await save();
+      expect(held.teePolicy, "chosen over the organizer's own choice, stored behind an answer of nothing, it was refused as another screen's").toBe(ONE);
+      expect(sawsAll(), "after an answer of nothing the next press did not say it may be over the policy it sent").toEqual([[OWN], [FLIGHT, OWN]]);
+      expect(said()).not.toMatch(ANOTHER_SCREEN);
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+/*
+ * F5 (the review of #1895, F5; the merge design, section 4). Since #1881 the club decides what a venue's move does to the event's own
+ * typed card (`detailsAnswer`, `dropTheTypedCard`): "a typed course only given another name keeps its typed card. Any other move of
+ * the venue drops it." The form tells the hook the course AS THE CLUB WILL HOLD IT, card and all, so it must ask the same rule
+ * (`typedCardIsKept`, one place), or after a lost rename, and after a yes, the next press says it saw a course with no card that
+ * the club never held, and the organizer's own rename is refused as another screen's.
+ */
+describe("Event setup: a typed course's own card, after a rename and after a move", () => {
+  /** An invented typed card: par 72, pars in no order, no four par 5s in a row, every stroke index once. */
+  const CARD = {
+    pars: JSON.stringify([4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 5, 4]),
+    strokeIndex: JSON.stringify([7, 11, 15, 1, 9, 3, 17, 13, 5, 8, 16, 4, 10, 2, 14, 18, 6, 12]),
+  };
+  const NO_CARD = { pars: "", strokeIndex: "" };
+  type Venue = { course: string; courseId: string; courseMode: string; card: { pars: string; strokeIndex: string } };
+  const TYPED: Venue = { course: "zz-Hollin Moor", courseId: "", courseMode: "fixed", card: CARD };
+  const DAYS = { startOn: "2099-06-12", endOn: "2099-06-13" };
+  /** What the club holds of the event's course, its own card with it. */
+  let venue: Venue = { ...TYPED };
+
+  /** The course and its own card are one decision (rule 5), compared as the club stores them. */
+  const cardText = (v: unknown) => {
+    const c = (v ?? {}) as { pars?: string; strokeIndex?: string };
+    return `${c.pars ?? ""}|${c.strokeIndex ?? ""}`;
+  };
+  const COURSE_FACT: readonly SeenFact[] = [
+    {
+      name: "course",
+      parts: ["course", "courseId", "courseMode", "card"],
+      decides: true,
+      clean: (p, v) => (p === "card" ? cardText(v) : p === "courseMode" ? (v === "open" ? "open" : "fixed") : String(v ?? "").trim()),
+    },
+  ];
+  /**
+   * The club's rule since #1881, from the design's words: the typed card stays when the venue did not move, or when a typed course
+   * (no club course before or after, not "players choose", a whole card, a name still given) is only given another name.
+   */
+  const typedCardStays = (was: Venue, next: Omit<Venue, "card">) =>
+    (was.course === next.course && was.courseId === next.courseId) ||
+    (was.courseId === "" && next.courseId === "" && next.courseMode !== "open" && was.card.pars !== "" && was.card.strokeIndex !== "" && next.course.trim() !== "");
+
+  const form = () => (
+    <EventSetupClient
+      playersCount={4}
+      today="2099-01-01"
+      hasKnockout={false}
+      courses={[
+        { id: "c1", name: "zz-Larchmere Links", city: "", address: "" },
+        { id: "c2", name: "zz-Fellbrook", city: "", address: "" },
+      ]}
+      roundFormats={["Stroke Play"]}
+      initial={{
+        name: "zz-Autumn Foursomes", playKind: "tournament", ...DAYS, dates: "", datesTentative: false,
+        format: "stroke", course: TYPED.course, courseId: "", courseMode: "fixed", city: "", address: "",
+        regDeadline: "", regOpens: "", capacity: 32, playerCountMode: "registration", manualPlayerCount: 0,
+      }}
+      stored={{ course: TYPED.course, courseId: "", courseMode: "fixed", card: CARD, ...DAYS, format: "stroke", playerCountMode: "registration" }}
+    />
+  );
+  const nameBox = () => on().find("the course name box", (n) => n.nodeName === "INPUT" && typeof n.props.id === "string" && n.props.id.endsWith("-course"));
+  const typeName = (name: string) => on().fire(nameBox(), "onChange", { target: { value: name } });
+  const pick = async (id: string) => {
+    const choose = club.pick;
+    if (!choose) throw new Error("the course picker was never drawn");
+    await act(async () => choose(id));
+  };
+  const saveEvent = () => buttonSaying(/^(Save event|Saved|Adding the course…)$/);
+  const saveIt = async () => {
+    on().press(saveEvent());
+    await settled();
+  };
+  /** The course of every record the last press says the club may hold, the newest first. */
+  const courseSeen = () =>
+    seenRecords(sentTo("saveEvent").at(-1) ?? []).map((r) => ({ course: r.course, courseId: r.courseId, courseMode: r.courseMode, card: r.card }));
+
+  beforeEach(() => {
+    venue = { ...TYPED };
+    club.decide.saveEvent = (args) => {
+      const press = args[0] as { course?: string; courseId?: string; courseMode?: string };
+      const judged = pressAsSeen(COURSE_FACT, { ...venue }, press);
+      if (!judged.ok) return { ok: false, error: lookAgain("The course", venue.course), changed: { ...venue } };
+      if (judged.write.length > 0) {
+        const next = { course: press.course ?? venue.course, courseId: press.courseId ?? venue.courseId, courseMode: press.courseMode ?? venue.courseMode };
+        venue = { ...next, card: typedCardStays(venue, next) ? venue.card : NO_CARD };
+      }
+      return { ok: true };
+    };
+  });
+
+  for (const [variant, again] of [
+    ["a third name typed", "zz-Hollin Moor GC"],
+    ["the first name put back", "zz-Hollin Moor"],
+  ] as const) {
+    it(`F5 a typed course renamed, kept with its card and the answer lost; ${variant}: the organizer's own, and the card still held`, async () => {
+      screen = await pressable(form());
+      club.next = ["stored, answer lost"];
+      typeName("zz-Hollin Moor Golf Club");
+      await saveIt();
+      expect(venue, "CONTROL: the club did not keep the typed card on a rename, so this proves nothing").toEqual({ ...TYPED, course: "zz-Hollin Moor Golf Club" });
+      expect(club.thrown).toEqual([]);
+      expect(said(), "the lost answer is not said").toMatch(MAY_NOT_HAVE);
+
+      typeName(again);
+      await saveIt();
+      expect(venue, "the organizer's own lost rename, named again, was refused as another screen's").toEqual({ ...TYPED, course: again });
+      expect(courseSeen(), "after the lost rename the press said it saw the course with no card, which the club never held").toEqual([
+        { ...TYPED, course: "zz-Hollin Moor Golf Club" },
+        TYPED,
+      ]);
+      expect(said()).not.toMatch(ANOTHER_SCREEN);
+    });
+  }
+
+  it("F5 a typed course renamed and Saved, then renamed again: the second press has seen the card the club kept, and is the organizer's own", async () => {
+    screen = await pressable(form());
+    typeName("zz-Hollin Moor Golf Club");
+    await saveIt();
+    expect(venue, "CONTROL: the club did not keep the typed card on a rename").toEqual({ ...TYPED, course: "zz-Hollin Moor Golf Club" });
+    expect(plain(saveEvent().textContent).trim(), "CONTROL: the rename was stored and the form does not say Saved").toBe("Saved");
+
+    typeName("zz-Hollin Moor GC");
+    await saveIt();
+    expect(venue, "the second rename, over the card the club kept, was refused as another screen's").toEqual({ ...TYPED, course: "zz-Hollin Moor GC" });
+    expect(courseSeen(), "after a yes the form took the card as gone, though the club kept it").toEqual([{ ...TYPED, course: "zz-Hollin Moor Golf Club" }]);
+    expect(said()).not.toMatch(ANOTHER_SCREEN);
+  });
+
+  it("F5 CONTROL (the twin) a typed course moved to a club course, the card dropped and the answer lost; another club course picked: the organizer's own", async () => {
+    screen = await pressable(form());
+    club.next = ["stored, answer lost"];
+    await pick("c1");
+    await saveIt();
+    const LARCHMERE: Venue = { course: "zz-Larchmere Links", courseId: "c1", courseMode: "fixed", card: NO_CARD };
+    expect(venue, "CONTROL: the club kept the typed card on a move to a club course, so this proves nothing").toEqual(LARCHMERE);
+    expect(said(), "the lost answer is not said").toMatch(MAY_NOT_HAVE);
+
+    await pick("c2");
+    await saveIt();
+    expect(venue, "the move, over the organizer's own lost move, was refused as another screen's").toEqual({ course: "zz-Fellbrook", courseId: "c2", courseMode: "fixed", card: NO_CARD });
+    expect(courseSeen(), "after a lost move the press did not say the club may hold the club course with no card").toEqual([LARCHMERE, TYPED]);
+    expect(said()).not.toMatch(ANOTHER_SCREEN);
   });
 });

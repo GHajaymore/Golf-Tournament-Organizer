@@ -74,6 +74,9 @@ import { sawIn, seenAll } from "./a-press-says-what-it-saw";
  * The club here judges a press with the door's own judge (`pressAsSeen`: rules 2 and 4, R1, R2), in the door's words
  * (`prizeRefusal`). The rows read the list a press carries, so they do not pass until that build. The same rows on a form:
  * `a-lost-save-typed-over-is-the-persons-own.test.tsx` (Entry terms places).
+ *
+ * The last block is the review's F3 (a box put back after a lock keeps a stale seen figure): its row is RED at f9d28e584 (by
+ * reading; not run) and its CONTROL is green there and after the fix.
  */
 const WINNER = "Winner";
 const SECOND = "Runner-up";
@@ -402,5 +405,54 @@ describe("a box's press that cannot have been stored moves nothing of what was s
     expect(sawAll(), "a press nothing can have stored put its 48 beside the 44 seen, as if the club might hold it").toEqual([[44], [44]]);
     expect(Array.isArray(sawIn(runnerUp()[1])), "the press after it says a list: what was seen widened").toBe(false);
     savedAs(50, "typed over the 44 the club holds and the secretary saw, the 50 was not kept");
+  });
+});
+
+/**
+ * F3 (the review of #1895, F3; the merge design, section 7). A box refused for a lock keeps what its press saw, for the press that
+ * will send it again. But once the secretary types the club's own figure back, the row owes nothing: nothing is sent and the lock's
+ * words go. What it saw then is over. When another screen later stores 30 and the box shows 30, a figure typed over it saw 30, and
+ * is the secretary's own; it must not say it saw the 44 of a press that was settled by putting the figure back.
+ */
+describe("a box put back after a lock, then typed over another screen's figure", () => {
+  /** Runner-up open on 44; 48 typed and refused for a lock; the box says the lock's words and keeps the 48. */
+  const a48Locked = async () => {
+    held = 44;
+    screen = await pressable(page(44));
+    club.next = [{ lock: LOCKED }];
+    await typeAndLeave("48");
+    expect(held, "CONTROL: the lock let the 48 through").toBe(44);
+    expect(said(), "CONTROL: the lock's own words are not said").toContain(LOCKED);
+    expect(shows()).toBe("48");
+  };
+  /** Another screen stores 30, and the prize list is drawn again with it. */
+  const anotherScreenStores30 = async () => {
+    held = 30;
+    on().show(page(30));
+    await settled();
+  };
+
+  it("F3 the lock's 48 put back to 44, another screen stores 30, the box shows 30, 35 typed: Saved, and it saw 30", async () => {
+    await a48Locked();
+    await typeAndLeave("44");
+    expect(runnerUp(), "the club's own figure, put back, was sent").toHaveLength(1);
+    expect(said(), "the box shows what the club holds, and the lock's words are still there").not.toContain(LOCKED);
+
+    await anotherScreenStores30();
+    expect(shows(), "CONTROL: the box did not follow the 30 another screen stored, so the secretary never saw it").toBe("30");
+
+    await typeAndLeave("35");
+    savedAs(35, "35, typed over the 30 the box showed, was refused as another screen's: the press said it saw the 44 of a press already settled");
+    expect(sawAll().at(-1), "the press said it saw the figure of the locked press, not the 30 the box showed").toEqual([30]);
+  });
+
+  it("F3 CONTROL the lock's 48 NOT put back: another screen stores 30, the box still shows the 48, 35 typed: refused naming 30, and it saw 44", async () => {
+    await a48Locked();
+    await anotherScreenStores30();
+    expect(shows(), "CONTROL: the box let go of the 48 the club never stored").toBe("48");
+
+    await typeAndLeave("35");
+    refusedAs(30, "Changed to $30 on another screen. You typed $35: type it again to replace it.");
+    expect(sawAll().at(-1), "a row that still owes its press forgot what that press saw").toEqual([44]);
   });
 });
