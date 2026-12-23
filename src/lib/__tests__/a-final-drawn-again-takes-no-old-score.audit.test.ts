@@ -1586,6 +1586,15 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect(before.map((e) => [e.a, e.b]), "CONTROL: the earlier pair, Ann v Bea, is known to the club").toEqual([[w.ids.ann, w.ids.bea]]);
   });
 
+  it("6d. the same file with a card of Dan's, who was never in the final: Dan still has a line of his own, beside the one for the match", async () => {
+    const w = await redrawn("cards");
+    const file = await fileOfCards(w, [...ANN_AND_BEA, { who: "dan", strokes: three(5, 5, 5) }]);
+    expect(file.written, "a card nobody took is counted as written").toBe(0);
+    expect(file.problems, "one line for the match drawn again, and Dan's own").toHaveLength(2);
+    expect(file.problems[0]).toContain("were not taken: that match was drawn again as");
+    expect(file.problems[1], "Dan is in neither pair, so the line for the match does not speak for him").toMatch(new RegExp(`^${called("dan")} isn't drawn in a match in this round`));
+  });
+
   it("6e. CONTROL: a file of Cat's and Ann's cards after the redraw is taken: both cards, the match worked from them, no throw (green on main, stays green)", async () => {
     // Gross. Hole 1: 4 and 4, halved. Hole 2: Cat 4, Ann 5, Cat's (side A). Hole 3: Cat 5, Ann 4, Ann's (side B). Rule 3.2a(1).
     const w = await redrawn("cards");

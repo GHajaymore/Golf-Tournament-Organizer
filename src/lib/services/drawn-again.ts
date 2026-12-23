@@ -222,7 +222,8 @@ export async function fileRowDrawnAgain(input: { eventId: string; matchId: strin
 /**
  * A FILE OF CARDS NAMES PLAYERS, NEVER A PAIR (n13), so one made for the pair a match had before says so only by holding a
  * card of somebody who is not in it now. None of that match's cards is taken then: Ann's, in both pairs, was made against
- * Bea. Answers the problem line for each such match. A match drawn again before its pairs were kept says nothing here.
+ * Bea. Answers the problem line for each such match, and the pair it names: a card of one of those two who is in no match now
+ * is this line's, and is not said a second time. A match drawn again before its pairs were kept says nothing here.
  */
 export async function fileCardsForAnOldPair(input: {
   eventId: string;
@@ -231,7 +232,7 @@ export async function fileCardsForAnOldPair(input: {
   matches: readonly DrawnRow[];
   /** Everybody the file holds a card for. */
   cardsOf: ReadonlySet<string>;
-}): Promise<Map<string, string>> {
+}): Promise<Map<string, { line: string; was: Sides }>> {
   const { eventId, matches, cardsOf } = input;
   const old = matches.flatMap((row) => {
     const now = sidesOf(row);
@@ -243,7 +244,7 @@ export async function fileCardsForAnOldPair(input: {
   if (old.length === 0) return new Map();
   const players = await prisma.player.findMany({ where: { eventId, id: { in: old.flatMap((m) => [...m.now, ...m.was]) } }, select: { id: true, name: true } });
   const names = new Map(players.map((p) => [p.id, p.name]));
-  return new Map(old.map((m) => [m.id, fileCardsNotTakenWords({ was: named(m.was, names), now: named(m.now, names), match: m.match })]));
+  return new Map(old.map((m) => [m.id, { line: fileCardsNotTakenWords({ was: named(m.was, names), now: named(m.now, names), match: m.match }), was: m.was }]));
 }
 
 /** ONE line for one refused save, however many times the phone sends it: the same match, the same figures. */

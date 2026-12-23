@@ -8545,8 +8545,10 @@ export async function importScores(
           matches,
           cardsOf: new Set(rows.flatMap((r) => (r.playerId && Array.isArray(r.strokes) && r.strokes.some(isStroke) ? [r.playerId] : []))),
         })
-      : new Map<string, string>();
-  problems.push(...forAnOldPair.values());
+      : new Map<string, { line: string; was: Sides }>();
+  problems.push(...[...forAnOldPair.values()].map((said) => said.line));
+  /** Each of them by name in one of those lines: with no match of their own now, their card is that line's too. */
+  const saidByName = new Set([...forAnOldPair.values()].flatMap((said) => said.was));
   /** Those, and any drawn again while this file came in: said once for the match, and none of its other cards is taken. */
   const notTaken = new Set(forAnOldPair.keys());
   // Whether any imported card carried a stroke, rather than merely a row —
@@ -8623,6 +8625,7 @@ export async function importScores(
         const theirs = matches.filter((m) => m.playerAId === row.playerId || m.playerBId === row.playerId);
         const who = nameOf.get(row.playerId) ?? "A player";
         if (theirs.length === 1 && notTaken.has(theirs[0].id)) continue;
+        if (theirs.length === 0 && saidByName.has(row.playerId)) continue;
         if (theirs.length !== 1) {
           problems.push(
             theirs.length === 0
