@@ -4,7 +4,9 @@ import { PrismaClient } from "@prisma/client";
 import { courseHandicapExact, roundPlayingHandicap, NO_PAR_STROKES } from "@/lib/domain/handicap";
 import { effectiveAllowance, recommendedAllowance } from "@/lib/round-allowance";
 import { potCents } from "@/lib/domain/money";
-import { DRAWN, INDEX, NOTHING_THERE, TEE, drawn, held, larchFourHeld, makeClub, potAt, presses, scrubClub, stakeSeen, type Club } from "./money-settings-fixture-untouched-box";
+import {
+  DRAWN, INDEX, NOTHING_THERE, TEE, drawn, gameUnder, held, larchFourGame, larchFourHeld, lines, makeClub, potAt, potUnder, presses, scrubClub, stakeSeen, type Club,
+} from "./money-settings-fixture-untouched-box";
 
 /**
  * THE CONTROLS FOR PIECE D OF D19-UNTOUCHED-BOX, AT THE CLUB: what the cure must NOT refuse. GREEN on main, every row, and green after
@@ -20,7 +22,10 @@ import { DRAWN, INDEX, NOTHING_THERE, TEE, drawn, held, larchFourHeld, makeClub,
  *
  * And what the Golf Product Lead's ruling of 23 Dec ("Piece D, Fable") says is NOT refused:
  *   a note over a note, no money stored and none sent: rule 3, the typed one saves                                       SG-NT3
- *   the start form where nothing stands under that name: a create, started                                               SB-C1
+ *   the start form where nothing stands under that name: a create, started with the people the press carried (a
+ *   player: herself), in ONE press and ONE audit line (Golf, "Gaps decided" (a): red on main, which makes the people
+ *   in a second press)                                                                                                   SB-C1
+ *   another kind under the same name is not a game of that kind: the start form's skins beside a Birdie pot      SB-2c
  *   another nine chosen with the buy-in untouched: a NEW pot at the buy-in on screen, the All 18 pot untouched     SK-S1, SK-S2
  *   Back to 95% pressed again having seen the 90% the refusal named: stored; pressed where the other screen had already
  *   gone back: the allowance in force is what was asked for, so Saved, never asked                                 AL-B2, AL-B3
@@ -123,12 +128,31 @@ describe("a note over a note, and the start form where nothing stands (Golf, 23 
     expect({ stake: h.birdies, note: h.birdieNote }).toEqual({ stake: 0, note: "the next green fee" });
   });
 
-  it("SB-C1 nothing stands under Larch four's name; A starts its Birdie pot at $20 on the start form: started at $20", async () => {
+  // Golf, "Gaps decided" (a), and "Piece D: consent and wording": a start carries its people, and a player's carries the presser alone.
+  // NO LONGER GREEN ON MAIN (Golf says so): main writes the game in one press and its people in a second, so it is started with nobody.
+  it("SB-C1 nothing stands under Larch four's name; p0 starts its Birdie pot at $20 on the start form: started at $20 with herself in it, one audit line", async () => {
     session = club.playerSession;
-    const said = await press.start("birdies", 2000, "", NOTHING_THERE);
+    const logged = { save: await lines(prisma, club.event, "sidegame.save"), entrants: await lines(prisma, club.event, "sidegame.entrants") };
+    const said = await press.start("birdies", 2000, "", [club.players[0]]);
     expect(said.ok, `a game nobody had started was refused: ${said.error ?? ""}`).toBe(true);
-    // Its people are named in the form's second press (`setSideGameEntrants`), so none yet.
-    expect(await larchFourHeld(prisma, club, "birdies")).toEqual({ buyInCents: 2000, stakeNote: "", entrants: 0 });
+    const game = await gameUnder(prisma, club, "birdies");
+    expect(game, "not started with the people the press carried").toMatchObject({ buyInCents: 2000, stakeNote: "", in: [club.players[0]], asked: [] });
+    expect(said.id, "Started, but not answered with the game it made").toBe(game?.id);
+    // $20 x the one in it: a $20 pot.
+    expect(potCents(game?.buyInCents ?? 0, game?.in.length ?? 0)).toBe(2000);
+    expect(
+      { save: await lines(prisma, club.event, "sidegame.save"), entrants: await lines(prisma, club.event, "sidegame.entrants") },
+      "a start is ONE `sidegame.save` line and no `sidegame.entrants` line",
+    ).toEqual({ save: logged.save + 1, entrants: logged.entrants });
+  });
+
+  it("SB-2c a Birdie pot at $15 (p0, p1) and no skins stand under Larch four; p0 starts its skins at $5: started, and the Birdie pot unchanged", async () => {
+    session = club.playerSession;
+    await larchFourGame(prisma, club, "birdies", 1500);
+    const said = await press.startSkins(500, "", [club.players[0]]);
+    expect(said.ok, `another kind under the same name was taken for a game of that kind: ${said.error ?? ""}`).toBe(true);
+    expect((await potUnder(prisma, club)).pot).toMatchObject({ buyInCents: 500, stakeNote: "", in: [club.players[0]] });
+    expect(await larchFourHeld(prisma, club, "birdies")).toEqual({ buyInCents: 1500, stakeNote: "", entrants: 2 });
   });
 });
 
