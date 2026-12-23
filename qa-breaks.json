@@ -1,0 +1,236 @@
+[
+  {
+    "what": "F-R2 B1 setPlayerTee writes in its transaction without taking the Event lock: a put landing after a remove's holder read is told Saved, then emptied by the delete",
+    "file": "src/app/actions/courses.ts",
+    "from": "        await lockEventFirst(tx, eventId);\n        const frozen = (player.teeId",
+    "to": "        const frozen = (player.teeId",
+    "note": "landsWithBuild: true. Anchored on the shape in design-notes-fr2-2026-12-23.md; re-anchor to the lines the builder writes, keeping the meaning (the lock line inside setPlayerTee's transaction removed). Turns R1 and R1b red (Dan told Saved, then off Blue). Re-anchored by main 23 Dec for S(1898): setPlayerTee now asks the rounds rule under the lock (F-R6), so the lock line is followed by the frozen ask.",
+    "audit": [
+      "src/lib/__tests__/a-player-put-on-tees-during-a-remove-is-kept-or-refused.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R2 B2 setPlayerTee takes the lock but does not ask for the set again behind it: the write meets a set already deleted and throws",
+    "file": "src/app/actions/courses.ts",
+    "from": "        if (teeId && !onIt) return { ok: false, error: NOT_ON_THIS_COURSE };",
+    "to": "        if (teeId && !onIt && teeId === \"\") return { ok: false, error: NOT_ON_THIS_COURSE };",
+    "note": "landsWithBuild: true. Anchored on the shape in the design note; re-anchor if the builder's re-read line differs. Turns R1 and R1b red at 'the put answers in words; it threw' (a foreign-key P2003 thrown, never an answer).",
+    "audit": [
+      "src/lib/__tests__/a-player-put-on-tees-during-a-remove-is-kept-or-refused.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R2 B3 the set is asked again behind the lock by the wrong id: every put of a set is refused, the unrelated one included",
+    "file": "src/app/actions/courses.ts",
+    "from": "        const onIt = teeId ? await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) }, select: { id: true } }) : null;",
+    "to": "        const onIt = teeId ? await tx.tee.findFirst({ where: { id: playerId, course: playedOnBy(eventId) }, select: { id: true } }) : null;",
+    "note": "landsWithBuild: true. The over-refusal the controls exist for. Turns R2 (the put first is refused) and R3 (an unrelated put is refused) red; R1 and R1b stay green (a refusal is honest there).",
+    "audit": [
+      "src/lib/__tests__/a-player-put-on-tees-during-a-remove-is-kept-or-refused.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R2 B4 the holder read no longer sees a player's own set: a set a player is on is removed from under him",
+    "file": "src/lib/services/tees-in-use.ts",
+    "from": "    db.player.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),",
+    "to": "    db.player.findMany({ where: { teeId: `${tee.id} never` }, select: { eventId: true, name: true } }),",
+    "note": "landsWithBuild: false: applies today. Turns R2 red at the holder sentence: the remove is still refused, but it names the tournament (its field is priced off Blue) instead of the player (Fable review of the F-R2 build, 23 Dec). Also reddens the player rows of tees-a-tournament-plays-are-not-removed and what-the-course-doors-leave-alone R3.",
+    "audit": [
+      "src/lib/__tests__/a-player-put-on-tees-during-a-remove-is-kept-or-refused.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B1 setPlayerTee no longer asks the rounds rule behind the Event lock: a first card landing after its outside ask is never seen, and Dan is told Saved on Blue with Round 1 frozen off White",
+    "file": "src/app/actions/courses.ts",
+    "from": "        const frozen = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "to": "        const frozen = (player.teeId ?? null) !== (teeId ?? null) && teeId === \"never\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "note": "landsWithBuild: true. Anchored on the shape in design-notes-fr6-2026-12-23.md; re-anchor to the line the builder writes, keeping the meaning (setPlayerTee's ask behind the lock never made). Turns R1 and R1L red at 'told Saved on Blue (18), and Round 1 was frozen off White (13) at its first card: Dan's own tees and the card disagree'.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B2 setPlayerTee asks the rounds rule a second time OUTSIDE the transaction instead of behind the lock: the window moves, it does not close",
+    "file": "src/app/actions/courses.ts",
+    "from": "        const frozen = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "to": "        const frozen = (player.teeId ?? null) !== (teeId ?? null) && teeId === \"never\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "also": [
+      {
+        "from": "  if (refused) return { ok: false, error: refused };\n  // THE SET IS ASKED AGAIN BEHIND THE EVENT LOCK (F-R2",
+        "to": "  if (refused) return { ok: false, error: refused };\n  const again = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;\n  if (again) return { ok: false, error: again };\n  // THE SET IS ASKED AGAIN BEHIND THE EVENT LOCK (F-R2"
+      }
+    ],
+    "note": "landsWithBuild: true. The 'Read before the lock' fault STANDARDS names. R1 stays GREEN (its card lands after the FIRST outside ask, and the second sees it); R1L turns red (its card lands inside the transaction, after both asks, before the lock) at 'told Saved on Blue (18), and Round 1 was frozen off White (13)'. The 'also' anchor is today's F-R2 comment, found once; re-anchor both edits if the builder rewords them.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B3 setFlightTee no longer asks the rounds rule behind the Event lock: Flight A told Saved on Blue with Round 1 frozen off White",
+    "file": "src/app/actions/courses.ts",
+    "from": "        const frozen = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "to": "        const frozen = (flight.teeId ?? null) !== (teeId ?? null) && teeId === \"never\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "note": "landsWithBuild: true. Anchored on the design note's shape; re-anchor to the builder's line in setFlightTee. Turns R2 and R2L red at 'told Saved on Blue (18), and Round 1 was frozen off White (13) at its first card: Flight A's tees and the card disagree'.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B4 setEventDefaultTee takes the lock but does not ask the rounds rule behind it: the tournament told Saved on Blue, Round 1 neither kept on White nor frozen off Blue",
+    "file": "src/app/actions/courses.ts",
+    "from": "          const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }, excused) : null;",
+    "to": "          const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) && teeId === \"never\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }, excused) : null;",
+    "note": "landsWithBuild: true. Anchored on the design note's shape; re-anchor to the builder's line in setEventDefaultTee's one transaction. Turns R3 and R3L red at 'told Saved on Blue (18), and Round 1 was frozen off White (13) at its first card: the tournament's tees and the card disagree'.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B5 setEventDefaultTee's transaction writes without taking the Event lock (today's last branch, an array transaction, has none): no lock for a first card to wait behind",
+    "file": "src/app/actions/courses.ts",
+    "from": "          await lockEventFirst(tx, eventId);\n          const frozen = (was?.defaultTeeId",
+    "to": "          const frozen = (was?.defaultTeeId",
+    "note": "landsWithBuild: true. Turns R3L red at its staging line ('the first card landed as the press took the Event lock, after its rounds check (0: the press wrote without taking the lock)'), which is this fault itself. R3 may stay green: the ask on the transaction still sees a card that landed after the outside ask. event-lock-is-taken-first.test.ts may go red too.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B6 the rounds rule behind the lock forgets the rounds the tournament's tees excuse: a started round that keeps White now refuses the tournament's tees (over-refusal)",
+    "file": "src/lib/services/round-change.ts",
+    "from": "  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };",
+    "nth": 2,
+    "to": "  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id) || excused.length > 0) };",
+    "note": "landsWithBuild: true. The over-refusal the card-first control exists for. 'nth': 2 is the copy in the new under-lock helper, written AFTER acrossRoundsRefusal with the same line; re-anchor if the builder shares the filter (it must be the under-lock helper's, never the outside one's). Turns 'R3 CONTROL, card first' red at its first expectation (ok false, expected true: Round 1, started, keeps White, N6f).",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B7 the ask behind the lock reads the tournament's facts through the request's cache (roundsFactsFor), not on the transaction: in a real request it repeats the answer read before the lock",
+    "file": "src/lib/services/round-change.ts",
+    "from": "  const facts = await roundsFactsOn(tx, eventId);",
+    "to": "  const facts = (await roundsFactsFor(eventId)) ?? (await roundsFactsOn(tx, eventId));",
+    "note": "landsWithBuild: true. NOT seen by the audit rows: React's cache is a pass-through outside a server request, so under vitest the cached reader reads afresh and R1-R3L stay green. Caught by the unit guard (rule 2: an await inside a scope handed a client is on that client or handed it). tx stays used, so nothing goes unused. Re-anchor to the builder's facts line in the under-lock helper. In the list to prove the guard and to say in writing what the rows cannot see.",
+    "unit": [
+      "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 T1 setPlayerTee asks no rounds rule outside the lock: a player's tees are taken after Round 1's first card",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const refused = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "to": "  const refused = (player.teeId ?? null) !== (teeId ?? null) && teeId === \"never\" ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "note": "landsWithBuild: false: applies today and with the build. On the build the audit rows do NOT catch it for its own reason: 'R1 CONTROL, card first' stays green (the ask behind the lock still refuses in the same words), and R1 / R1-team go red only at the staging line 'fixture: the first card landed after the press's rounds check' (0), because no outside ask is made for the card to land after. breaks.mjs counts ANY red in a named test as CAUGHT (run(): failures from redTests, no reason read), so that staging red would be read as the catch; the audit file is therefore taken off this break (Principal Engineer's review of the build, change 2). The proof is the unit guard alone: its pinned outside 'const refused = …' shape (round-changes-ask-the-rounds-rule.test.ts) goes red on this edit. (On the pre-build head 'R1 CONTROL, card first' went red at the rule's words; that head is gone.)",
+    "unit": [
+      "src/lib/__tests__/round-changes-ask-the-rounds-rule.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 T2 setFlightTee asks no rounds rule outside the lock: a flight's tees are taken after Round 1's first card",
+    "file": "src/app/actions/courses.ts",
+    "from": "  const refused = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "to": "  const refused = (flight.teeId ?? null) !== (teeId ?? null) && teeId === \"never\" ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "note": "landsWithBuild: false: applies today and with the build. As T1: on the build 'R2 CONTROL, card first' stays green and R2 goes red only at the staging line 'fixture: the first card landed after the press's rounds check' (0), which breaks.mjs would count as CAUGHT (any red in a named test), so the audit file is taken off this break. The proof is the unit guard alone (round-changes-ask-the-rounds-rule.test.ts, the pinned outside 'const refused = …' shape).",
+    "unit": [
+      "src/lib/__tests__/round-changes-ask-the-rounds-rule.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 T3 a medal's first card no longer freezes the round (the upsert path): the rows would read a figure nobody froze",
+    "file": "src/lib/services/scorecard-write.ts",
+    "from": "  if (isReturnedCard(clean)) await freezeRoundHandicaps(eventId, stageId);\n  else await handicapsFollowAgain(eventId, stageId);\n\n  // The revision this write produced",
+    "to": "  if (isReturnedCard(clean) && stageId === \"\") await freezeRoundHandicaps(eventId, stageId);\n  else if (!isReturnedCard(clean)) await handicapsFollowAgain(eventId, stageId);\n\n  // The revision this write produced",
+    "note": "landsWithBuild: false: applies today and with the build. Proves the rows read the FROZEN figure, not the live one: the card-first controls go red at 'fixture: Round 1 froze Dan off White (13)' (null), the no-card controls at the (b) line (null, expected 18), and with the build every refused race row at 'Round 1 stays frozen off White (13)'.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B8 saveTournamentSettings does not ask the rounds rule behind the Event lock for a change of tee policy: told Saved on own tees with Round 1 frozen off the tournament's White",
+    "file": "src/app/actions/settings.ts",
+    "from": "      const frozen = await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" });",
+    "to": "      const frozen = eventId === \"\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "note": "landsWithBuild: true. Anchored on the shape in the design note's 'R4 / team' section; re-anchor to the builder's line in saveTournamentSettings. Turns R4 and R4L red at 'told Saved on Blue (18), and Round 1 was frozen off White (13) at its first card: Dan's tees by the stored policy and the card disagree'.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B9 saveTournamentSettings asks the rounds rule on the transaction but takes no Event lock for a change of policy: for a club with no plan limit nothing makes a first card wait",
+    "file": "src/app/actions/settings.ts",
+    "from": "      await lockEventFirst(tx, eventId);\n      const frozen = await acrossRoundsRefusalUnderLock(",
+    "to": "      const frozen = await acrossRoundsRefusalUnderLock(",
+    "note": "landsWithBuild: true. Turns R4L red at its staging line ('the first card landed as the press took the Event lock, after its rounds check (0: the press wrote without taking the lock)'), which is this fault itself: the audit club has no plan limit, so changeWithinLimit takes none. R4 stays green (the ask on the transaction sees a card that landed after the outside ask). lockEventFirst's import goes unused (lint, not the type check).",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B10 saveTournamentSettings asks the rounds rule a second time OUTSIDE the transaction instead of behind the lock: the window moves, it does not close",
+    "file": "src/app/actions/settings.ts",
+    "from": "      const frozen = await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" });",
+    "to": "      const frozen = eventId === \"\" ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: \"field-tees\" }) : null;",
+    "also": [
+      {
+        "from": "  if (teeRefusal) return { ok: false, error: teeRefusal };",
+        "to": "  if (teeRefusal) return { ok: false, error: teeRefusal };\n  const again = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;\n  if (again) return { ok: false, error: again };"
+      }
+    ],
+    "note": "landsWithBuild: true. The 'Read before the lock' fault (STANDARDS). R4 stays GREEN (its card lands after the FIRST outside ask, and the second sees it); R4L turns red (its card lands inside the transaction at the lock, after both asks) at 'told Saved on Blue (18), and Round 1 was frozen off White (13) ... Dan's tees by the stored policy and the card disagree'. The 'also' anchor is today's line, found once.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 T4 saveTournamentSettings asks no rounds rule outside the lock: the tee policy is changed after Round 1's first card",
+    "file": "src/app/actions/settings.ts",
+    "from": "  const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "to": "  const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy && eventId === \"\" ? await acrossRoundsRefusal(eventId, { kind: \"field-tees\" }) : null;",
+    "note": "landsWithBuild: false: applies today and with the build. On the build the ask behind the lock still refuses, so 'R4 CONTROL, card first' and a-tee-policy-change-after-play-is-refused.audit.test.ts stay green; R4 goes red only at its staging line ('fixture: the first card landed after the press's rounds check', 0), because the press makes no outside ask for its card to land after. breaks.mjs counts any red in a named test as CAUGHT, so that staging red would be read as the catch: both audit files are taken off this break (the policy file per the Principal Engineer's review of the build, change 2; the rows file for the same reason as T1 and T2). The proof is the unit guard alone: since 3ccb3bed0 round-changes-ask-the-rounds-rule.test.ts pins settings.ts's outside 'const teeRefusal = next.teePolicy !== cleanSettings(event).teePolicy ? …' line, which this edit breaks.",
+    "unit": [
+      "src/lib/__tests__/round-changes-ask-the-rounds-rule.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 T5 a side's card is not a result: the rounds rule no longer counts a TeamScorecard as a round started",
+    "file": "src/lib/services/tournament-facts.ts",
+    "from": "  const cardsOf = byEvent([...cardRows, ...teamCardRows]);",
+    "to": "  const cardsOf = byEvent([...cardRows, ...teamCardRows.filter(() => false)]);",
+    "note": "landsWithBuild: false: applies today and with the build (the batch and the read under the lock are the same readCore). Today turns 'R1-team CONTROL, side card first' red (told Saved, expected the rule's words); with the build R1-team too, at 'told Saved on Blue (18), and Round 1 was frozen off White (13) ... Dan's own tees and the card disagree'. Other files that read setup facts may go red as well; only this one is listed.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 T6 a side's returned card no longer freezes the round: the team rows would read a figure nobody froze",
+    "file": "src/lib/services/team-card-write.ts",
+    "from": "  if (wrote.ok && isReturnedCard(strokesOfCells(wrote.stored))) await freezeRoundHandicaps(eventId, round.id);\n  else if (wrote.ok) await handicapsFollowAgain(eventId, round.id);",
+    "to": "  if (wrote.ok && isReturnedCard(strokesOfCells(wrote.stored)) && eventId === \"\") await freezeRoundHandicaps(eventId, round.id);\n  else if (wrote.ok && !isReturnedCard(strokesOfCells(wrote.stored))) await handicapsFollowAgain(eventId, round.id);",
+    "note": "landsWithBuild: false: applies today and with the build. Turns 'R1-team CONTROL, side card first' red at 'fixture: the side's card froze Dan off White (13)' (null); with the build R1-team too, at 'Round 1 stays frozen off White (13)' (null). audit-guards.test.ts may also see it; not listed.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B11 the rounds rule behind the lock waves every round through once any round is excused: a round started in the window is never asked when another keeps its tees",
+    "file": "src/lib/services/round-change.ts",
+    "from": "  const asked = { ...facts, rounds: facts.rounds.filter((r) => !excused.includes(r.id)) };",
+    "nth": 2,
+    "to": "  const asked = { ...facts, rounds: facts.rounds.filter((r) => excused.length === 0 && !excused.includes(r.id)) };",
+    "note": "landsWithBuild: false: applies on the build head (3ccb3bed0 and after). 'nth': 2 is the copy in acrossRoundsRefusalUnderLock, below acrossRoundsRefusal's identical line (2 occurrences at the head). From the Principal Engineer's review of the build (row that passes on a broken build). Every older row stays green: R3 CONTROL has only the excused round, R3 and R3L excuse none. Turns 'R3-two' red at its first expectation after the press: \"told Saved (<the press's said words>): Round 2's first card landed before the lock, and the tournament's tees were written over it\" (ok true, expected false).",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F-R6 B12 setEventDefaultTee does not ask for the set again behind the Event lock (F3): a set removed after its outside check is written onto the tournament and the press throws P2003",
+    "file": "src/app/actions/courses.ts",
+    "from": "tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) } })",
+    "to": "tx.tee.findFirst({ where: { course: playedOnBy(eventId) } })",
+    "note": "landsWithBuild: true. Anchored on the line the Principal Engineer's review suggests (F3: `tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) } })` after the ask behind the lock in setEventDefaultTee, about courses.ts:900, answered NOT_ON_THIS_COURSE). Not found at 3ccb3bed0 (setPlayerTee's sibling ends `}, select: { id: true } })`, so it does not match). If the builder copies that sibling with its `select`, or the line lands in more than one door, re-anchor to setEventDefaultTee's own copy (10-space indent inside its transaction). The break asks for ANY set at the course, so White is found, the check passes, and `tx.event.update` writes the removed Blue: 'R3-gone' red at 'answered in words, never a raw throw (P2003: the tournament written onto a set that is gone)'. tx and teeId stay used.",
+    "audit": [
+      "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+    ]
+  }
+]
