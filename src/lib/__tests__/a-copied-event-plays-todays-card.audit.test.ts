@@ -65,7 +65,7 @@ vi.mock("@/lib/services/best-ball-at-change", async (original) => {
 });
 
 const { deleteClubCourse, saveClubCourse } = await import("@/app/actions/courses");
-const { cloneEvent, saveEvent } = await import("@/app/actions/tournament");
+const { cloneEvent, saveCustomCourse, saveEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { tournamentStatusNow } = await import("../services/tournament-status");
 const { eventNextFor } = await import("../services/event-next");
@@ -351,6 +351,25 @@ describe("the course taken out of the library, then the copy", () => {
     expect(await saveEvent({ ...rest, name, course: next.name, courseId: next.id }), "the course chosen was refused").toMatchObject({ ok: true });
     expect(await asks(), "a course was chosen and it still asks").toBeNull();
     expect(await row()).toMatchObject({ courseId: next.id, course: next.name, customPars: "", fromCourseId: "" });
+  });
+
+  it("C7g: C7's copy is given a card typed for itself instead of a course: it stops asking, and a copy of IT takes that card as typed", async () => {
+    const links = await course(`Sanderling Point ${RUN}`, PARS_A, SI_A, "no tees");
+    const source = await medal({ courseId: links.id, course: links.name });
+    await correct(links, PARS_B, SI_B, "keep-history");
+    await removeCourse(links);
+    const copy = await copyOf(source.event);
+    expect(await copyStands(copy), "CONTROL: the copy does not start with no course and no card").toEqual(NO_COURSE(links.name));
+
+    session.current = { ...session.current!, eventId: copy.event };
+    const typed = `${MARK} Dunlin Sands ${RUN}`;
+    expect(await saveCustomCourse(typed, "Invented Vale", PARS_C, YARDS, SI_C), "CONTROL: the card typed was refused").toEqual({ ok: true });
+    expect(await card(copy), "CONTROL: the copy is not on the card typed for it").toEqual(whole(PARS_C, SI_C, ON_C));
+    const row = await prisma.event.findUniqueOrThrow({ where: { id: copy.event }, select: { id: true, courseId: true, course: true, customPars: true, fromCourseId: true } });
+    expect((await courseGoneForMany([row])).get(copy.event) ?? null, "it has a card of its own and still asks for a course").toBeNull();
+
+    const again = await copyOf(copy.event);
+    expect(await card(again), "the card typed for the tournament was lost, for the memory of a course it was never played at").toEqual(whole(PARS_C, SI_C, ON_C));
   });
 
   it("C7e RED: C7's copy says one thing everywhere: the Now stop, What's next, the status card and the one button all name the course", async () => {
