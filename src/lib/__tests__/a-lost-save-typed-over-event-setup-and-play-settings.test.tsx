@@ -59,10 +59,11 @@ vi.mock("@/components/CoursePicker", () => ({ CoursePicker: () => null }));
 
 import { EventSetupClient } from "@/components/EventSetupClient";
 import { PlaySettings } from "@/components/PlaySettings";
-import { lookAgain } from "@/lib/domain/seen-figure";
+import { lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen } from "@/lib/services/seen-press";
 import { DEFAULT_SETTINGS, TEE_POLICY_LABEL, type TeePolicy, type TournamentSettings } from "@/lib/tournament-settings";
 import { act, pressable } from "./pressable";
-import { seenIn } from "./a-press-says-what-it-saw";
+import { seenAll, seenIn, seenRecords } from "./a-press-says-what-it-saw";
 
 /**
  * A SAVE WHOSE ANSWER WAS LOST, TYPED OVER, IS THE ORGANIZER'S OWN FIGURE, NOT ANOTHER SCREEN'S: EVENT SETUP AND PLAYERS & SCORING
@@ -79,9 +80,13 @@ import { seenIn } from "./a-press-says-what-it-saw";
  *   PLAY-1   Players & scoring, the tee policy: own tees, a flight's tees stored and its answer lost, own tees put back.
  *   PLAY-2   the same, then the tournament's tees for everyone.
  *   PLAY-3   the same, never reached the club: Save settings again, nothing chosen, repeats what it saw.
+ *   RL-14    the Golf Product Lead's ruling of 23 Dec 2026 (R1 to R6), its RL-1, RL-3 and RL-5 walks on the days (Save dates and
+ *            Save event) and on the tee policy: after a lost answer the next press has seen BOTH the figure last known and the one
+ *            sent, so a different figure typed then is the organizer's own, and another screen's is still refused, naming it.
  *
- * RED on bd0e27384 (by reading; not run): EVENT-1, EVENT-2, PLAY-1..3. EVENT-3 is green there and must stay green. Left out, awaiting
- * a ruling: a DIFFERENT figure typed after a save that never reached the club.
+ * RED on bd0e27384 (by reading; not run): EVENT-1, EVENT-2, PLAY-1..3. EVENT-3 is green there and must stay green. The clubs judge a
+ * press with the door's own judge (`pressAsSeen`), and EVENT-3, PLAY-3 and RL-14 read the list of figures a press saw after a lost
+ * answer (the Principal Engineer's design for #1895): they do not pass until that build.
  */
 
 const MAY_NOT_HAVE = /may not have saved|cannot tell whether this went through|may already have gone through/;
@@ -162,27 +167,42 @@ describe("Event setup: a lost save, then the form changed again", () => {
     await settled();
   };
   const heldDays = () => ({ startOn: held.startOn, endOn: held.endOn });
+  /** Every pair of days a press says the club may hold, the newest first: one, unless an answer was lost before it. */
+  const daysSeen = (args: unknown[]) => seenRecords(args).map((r) => ({ startOn: r.startOn, endOn: r.endOn }));
+
+  /** The format, and the days as ONE decision (rule 5, R4: the first and last day are seen whole). */
+  const EVENT_FACTS: readonly SeenFact[] = [
+    { name: "format", parts: ["format"], decides: true },
+    { name: "days", parts: ["startOn", "endOn"], decides: true },
+  ];
+  const DAYS_FACT: readonly SeenFact[] = EVENT_FACTS.filter((f) => f.name === "days");
+  /** The door's refusal of a fact, in the ruling's words, naming what the club holds. */
+  const refusalOf = (fact: string): Answer =>
+    fact === "format"
+      ? { ok: false, error: lookAgain("The format", formatWords(held.format)), changed: { format: held.format } }
+      : { ok: false, error: lookAgain("The days", `${held.startOn} to ${held.endOn}`, true), changed: heldDays() };
+  const daysWords = (d: { startOn: string; endOn: string }) => `The days were changed to ${d.startOn} to ${d.endOn} on another screen. Look again before saving.`;
 
   beforeEach(() => {
     held = { format: "stroke", ...DAYS_A };
-    // Rule 2 and rule 4: a decision sent over one the club no longer holds is refused once, naming it; one it holds already is Saved.
+    // Rule 2 and rule 4, R1 and R2, by the door's own judge: a decision sent over one the club holds and the organizer never saw is
+    // refused once, naming it; one it holds already is Saved.
     club.decide.saveEvent = (args) => {
-      const press = args[0] as { format?: string };
-      if (press.format === undefined || press.format === held.format) return { ok: true };
-      const saw = seenIn(args, "format");
-      if (saw !== undefined && saw !== held.format) {
-        return { ok: false, error: lookAgain("The format", formatWords(held.format)), changed: { format: held.format } };
-      }
-      held = { ...held, format: press.format };
-      return { ok: true };
+      const press = args[0] as { format?: string; startOn?: string; endOn?: string };
+      const judged = pressAsSeen(EVENT_FACTS, held, press);
+      if (!judged.ok) return refusalOf(judged.fact);
+      const writes = judged.write;
+      held = {
+        format: writes.includes("format") ? String(press.format) : held.format,
+        startOn: writes.includes("startOn") ? String(press.startOn) : held.startOn,
+        endOn: writes.includes("endOn") ? String(press.endOn) : held.endOn,
+      };
+      return { ok: true, kept: heldDays() };
     };
     club.decide.setTournamentDates = (args) => {
-      const [startOn, endOn] = args as [string, string];
-      if (startOn === held.startOn && endOn === held.endOn) return { ok: true, kept: { startOn, endOn } };
-      const saw = { startOn: seenIn(args, "startOn"), endOn: seenIn(args, "endOn") };
-      if (saw.startOn !== undefined && (saw.startOn !== held.startOn || saw.endOn !== held.endOn)) {
-        return { ok: false, error: lookAgain("The days", `${held.startOn} to ${held.endOn}`, true), changed: heldDays() };
-      }
+      const [startOn, endOn, , rest] = args as [string, string, boolean, { saw?: unknown } | undefined];
+      const judged = pressAsSeen(DAYS_FACT, held, { startOn, endOn, saw: rest?.saw });
+      if (!judged.ok) return refusalOf("days");
       held = { ...held, startOn, endOn };
       return { ok: true, kept: { startOn, endOn } };
     };
@@ -225,7 +245,7 @@ describe("Event setup: a lost save, then the form changed again", () => {
     expect(said(), "the second move is said to be over another screen's days").not.toMatch(ANOTHER_SCREEN);
   });
 
-  it("EVENT-3 the days moved and never reached the club: Save dates again, nothing typed, repeats what it saw and is kept", async () => {
+  it("EVENT-3 the days moved and never reached the club: Save dates again, nothing typed, its seen days still hold the first, and it is kept", async () => {
     screen = await pressable(form());
     club.next = ["never reached the club"];
     moveDays(DAYS_B);
@@ -237,7 +257,63 @@ describe("Event setup: a lost save, then the form changed again", () => {
     expect(heldDays(), "sent again as the words ask, the days were not kept").toEqual(DAYS_B);
     const sent = sentTo("setTournamentDates");
     expect(sent.map(([startOn, endOn]) => ({ startOn, endOn }))).toEqual([DAYS_B, DAYS_B]);
-    expect(sent.map((args) => ({ startOn: seenIn(args, "startOn"), endOn: seenIn(args, "endOn") })), "sent again untouched, the press no longer said it saw the days it began over").toEqual([DAYS_A, DAYS_A]);
+    expect(sent.map(daysSeen), "sent again untouched, the press no longer said it may be over the days the club was last known to hold").toEqual([[DAYS_A], [DAYS_B, DAYS_A]]);
+  });
+
+  /*
+   * RL-14 (the ruling's finding 1): the RL-1, RL-3 and RL-5 walks on the days, by both saves. The club holds DAYS_A; DAYS_B is moved
+   * to and its save never reaches the club; DAYS_C is moved to and saved. DAYS_D is another screen's.
+   */
+  const DAYS_D = { startOn: "2099-09-11", endOn: "2099-09-12" };
+  const saveDates = () => press(buttonSaying(/^Save dates$/));
+  const saveTheEvent = () => press(saveEvent());
+  /** The days moved to B and saved by `save`; that save never reaches the club, and the form says so. */
+  const daysBLost = async (save: () => Promise<void>) => {
+    screen = await pressable(form());
+    club.next = ["never reached the club"];
+    moveDays(DAYS_B);
+    await save();
+    expect(heldDays(), "CONTROL: it reached the club, so this is the other case").toEqual(DAYS_A);
+    expect(club.thrown).toEqual([]);
+    expect(said(), "the lost answer is not said").toMatch(MAY_NOT_HAVE);
+  };
+
+  for (const [by, save, action] of [
+    ["Save dates", saveDates, "setTournamentDates"],
+    ["Save event", saveTheEvent, "saveEvent"],
+  ] as const) {
+    it(`RL-14 the days by ${by}: B never reached the club, C moved to and saved: kept, and nothing about another screen (RL-1)`, async () => {
+      await daysBLost(save);
+      moveDays(DAYS_C);
+      await save();
+      expect(heldDays(), "the days moved over the organizer's own lost days were refused as another screen's").toEqual(DAYS_C);
+      expect(sentTo(action).map(daysSeen).at(-1), "the second move did not say both the days last known and its own lost days").toEqual([DAYS_B, DAYS_A]);
+      expect(said()).not.toMatch(ANOTHER_SCREEN);
+      expect(said(), "the club answered, and the form still speaks of a lost answer").not.toMatch(MAY_NOT_HAVE);
+    });
+
+    it(`RL-14 the days by ${by}: B never reached, another screen stores D, C moved to: refused naming D, no lost answer left (RL-3)`, async () => {
+      await daysBLost(save);
+      held = { ...held, ...DAYS_D };
+      moveDays(DAYS_C);
+      await save();
+      expect(heldDays(), "the organizer's days went over another screen's they never saw").toEqual(DAYS_D);
+      expect(said(), "the refusal does not name the days now held").toContain(daysWords(DAYS_D));
+      expect(said(), "the club answered, and the form still speaks of a lost answer").not.toMatch(MAY_NOT_HAVE);
+    });
+  }
+
+  it("RL-14 the days by Save dates: after RL-3, a third screen puts A back; Save dates again: refused naming A (R3, N6: what was seen is D alone)", async () => {
+    await daysBLost(saveDates);
+    held = { ...held, ...DAYS_D };
+    moveDays(DAYS_C);
+    await saveDates();
+    expect(said()).toContain(daysWords(DAYS_D));
+    held = { ...held, ...DAYS_A };
+    await saveDates();
+    expect(heldDays(), "after a refusal named D, the days once seen before it were taken as seen still, and C went over A").toEqual(DAYS_A);
+    expect(sentTo("setTournamentDates").map(daysSeen).at(-1), "the refusal did not leave D as the only days seen").toEqual([DAYS_D]);
+    expect(said()).toContain(daysWords(DAYS_A));
   });
 });
 
@@ -272,14 +348,19 @@ describe("Players & scoring: a lost save of who may play other tees, then the po
     await settled();
   };
   const saws = () => sentTo("saveTournamentSettings").map((args) => seenIn(args, "teePolicy"));
+  /** Every policy each press says the club may hold, the newest first. */
+  const sawsAll = () => sentTo("saveTournamentSettings").map((args) => seenAll(args, "teePolicy"));
+
+  /** Who may play other tees decides every Course Handicap (rule 2). */
+  const TEE_FACT: readonly SeenFact[] = [{ name: "teePolicy", parts: ["teePolicy"], decides: true }];
 
   beforeEach(() => {
     held = { ...DEFAULT_SETTINGS, teePolicy: OWN };
-    // Rule 2 and rule 4, as `a-tee-policy-nobody-chose-is-not-sent.test.tsx` has the club answer.
+    // Rule 2 and rule 4, R1 and R2, by the door's own judge, in the words `a-tee-policy-nobody-chose-is-not-sent.test.tsx` has the club answer.
     club.decide.saveTournamentSettings = (args) => {
       const sent = args[0] as Partial<TournamentSettings>;
-      const saw = seenIn(args, "teePolicy");
-      if (sent.teePolicy !== undefined && sent.teePolicy !== held.teePolicy && saw !== undefined && saw !== held.teePolicy) {
+      const judged = pressAsSeen(TEE_FACT, { teePolicy: held.teePolicy }, sent);
+      if (!judged.ok) {
         return {
           ok: false,
           error: `Who may play other tees was changed to “${TEE_POLICY_LABEL[held.teePolicy]}” on another screen. Look again before saving.`,
@@ -323,10 +404,38 @@ describe("Players & scoring: a lost save of who may play other tees, then the po
     expect(said()).not.toMatch(ANOTHER_SCREEN);
   });
 
-  it("PLAY-3 a flight's tees never reached the club: Save settings again, nothing chosen, repeats what it saw and is kept", async () => {
+  it("PLAY-3 a flight's tees never reached the club: Save settings again, nothing chosen, its seen policies still hold own tees, and it is kept", async () => {
     await aFlightsTeesLost("never reached the club");
     await save();
     expect(held.teePolicy, "sent again as the words ask, a flight's tees were not kept").toBe(FLIGHT);
-    expect(saws(), "sent again untouched, the press no longer said it saw the own tees it began over").toEqual([OWN, OWN]);
+    expect(sawsAll(), "sent again untouched, the press no longer said it may be over the own tees the club was last known to hold").toEqual([[OWN], [FLIGHT, OWN]]);
+  });
+
+  /*
+   * RL-14 (the ruling's finding 1) on the tee policy: own tees held; a flight's tees chosen and that save never reaching the club;
+   * then another choice. Everyone on the tournament's tees is the third policy, so another screen's is "one" in RL-3.
+   */
+  it("RL-14 the tee policy: a flight's tees never reached the club, then one set for everyone chosen and saved: kept (RL-1)", async () => {
+    await aFlightsTeesLost("never reached the club");
+    await choose(ONE);
+    await save();
+    expect(held.teePolicy, "chosen over the organizer's own lost choice, it was refused as another screen's").toBe(ONE);
+    expect(sawsAll().at(-1), "the second choice did not say both the policy last known and its own lost one").toEqual([FLIGHT, OWN]);
+    expect(said()).not.toMatch(ANOTHER_SCREEN);
+    expect(said(), "the club answered, and the card still speaks of a lost answer").not.toMatch(MAY_NOT_HAVE);
+    expect(plain(saveSettings().textContent).trim()).toBe("Saved");
+  });
+
+  it("RL-14 the tee policy: a flight's tees never reached; another screen chooses one set for everyone; own tees chosen: refused naming it (RL-3)", async () => {
+    await aFlightsTeesLost("never reached the club");
+    held = { ...held, teePolicy: ONE };
+    await choose(OWN);
+    expect(saveSettings().props.disabled, "own tees chosen after a lost answer cannot be sent: Save settings is shut").toBeFalsy();
+    await save();
+    expect(held.teePolicy, "the organizer's choice went over another screen's policy they never saw").toBe(ONE);
+    expect(said(), "the refusal does not name the policy now held").toContain(
+      "Who may play other tees was changed to “Everyone plays the tournament's tees” on another screen. Look again before saving.",
+    );
+    expect(said(), "the club answered, and the card still speaks of a lost answer").not.toMatch(MAY_NOT_HAVE);
   });
 });

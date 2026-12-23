@@ -5,7 +5,8 @@ import ts from "typescript";
  *
  * Read from the syntax tree, not by a pattern: the same press is written as an awaited call, a bare arrow handed to `startTransition`, a
  * call inside `caughtUp(...)`, or a callback handed to a helper of the file's own. A call is CAUGHT when it sits
- *   - in what is handed to `inWords(...)`, or to `run(...)` from `useAction()`, which goes through it;
+ *   - in what is handed to `inWords(...)`, or to `run(...)` from `useAction()`, or as the second argument of `press(...)` from
+ *     `useSeenFigures()`, both of which go through it;
  *   - in what is handed to a function of the same file that does one of these with it;
  *   - in a `try` with a `catch`, or before a `.catch(...)`, where nothing puts it off to later (`startTransition` inside a `try` does);
  *   - in a function of the same file that is only ever called from such a place.
@@ -52,6 +53,10 @@ export function bareActionCalls(src: string, file = "x.tsx"): string[] {
         for (const e of list.elements) if (!e.isTypeOnly) actions.add(e.name.text);
       }
       return;
+    }
+    // `useSeenFigures().press(what, act)` runs `act` through `inWords` (the design for #1895, section 3): its second argument is caught.
+    if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer) && calleeName(n.initializer) === "useSeenFigures" && ts.isIdentifier(n.name)) {
+      catchers.set(`${n.name.text}.press`, new Set([1]));
     }
     if (ts.isVariableDeclaration(n) && n.initializer && ts.isCallExpression(n.initializer) && calleeName(n.initializer) === "useAction") {
       if (ts.isIdentifier(n.name)) catchers.set(`${n.name.text}.run`, new Set([0]));

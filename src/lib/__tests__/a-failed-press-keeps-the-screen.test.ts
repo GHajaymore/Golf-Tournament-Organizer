@@ -304,7 +304,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayCardStep.tsx": 2,
   "src/components/PlayClient.tsx": 5,
   "src/components/PlayMatchStep.tsx": 5,
-  "src/components/PlaySettings.tsx": 3,
   "src/components/PlayerCard.tsx": 1,
   "src/components/PlayerLinkOpener.tsx": 1,
   "src/components/PlayerLinkPanel.tsx": 6,
@@ -368,10 +367,20 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 303;
+const STILL_BARE_IN_ALL = 300;
 
-/** Holding a screen a set-up press must never take away: none, ever. */
-const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];
+/**
+ * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through
+ * `useSeenFigures().press`, the club's defaults and the event's tee through `inWords`) and Entry terms' Save (through the same press)
+ * joined with #1895 (the design, sections 4.1, 4.3 and 6.2): a lost answer there took the card, and what was chosen, off the screen.
+ */
+const DONE = [
+  "src/components/EventSwitcher.tsx",
+  "src/components/EventSetupClient.tsx",
+  "src/components/launch/LaunchConfirm.tsx",
+  "src/components/PlaySettings.tsx",
+  "src/components/EntryTermsCard.tsx",
+];
 
 const ROOT = process.cwd();
 function clientFiles(dir: string): string[] {
@@ -421,6 +430,8 @@ import { saveIt, dropIt, type Kept } from "@/app/actions/thing";
       "in the catch, not the try": "const a = async () => { try { go(); } catch { await saveIt(1); } };",
       "a helper of the file's own that does not catch": "const save = (call: () => Promise<unknown>) => startTransition(async () => { await call(); }); const A = () => <button onClick={() => save(() => saveIt(1))} />;",
       "run that is not useAction's": "const run = (f: () => void) => f(); const a = () => run(() => saveIt(1));",
+      "a press that is not useSeenFigures'": "function A() { const margins = useMargins(); return <button onClick={() => margins.press({ sent: {}, shown: {} }, (saw) => saveIt(saw))} />; }",
+      "the seen hook's press, its FIRST argument": "function A() { const seen = useSeenFigures(); return <button onClick={() => seen.press(saveIt(1), async () => ({ ok: true }))} />; }",
     };
     for (const [how, body] of Object.entries(planted)) expect(bare(body), how).toEqual(["saveIt"]);
     expect(bare("const a = () => startTransition(async () => { await saveIt(1); await dropIt(2); await saveIt(3); });")).toEqual(["saveIt", "dropIt", "saveIt"]);
@@ -439,6 +450,8 @@ import { saveIt, dropIt, type Kept } from "@/app/actions/thing";
       "in a helper of the file's own": "const onRow = (id: string, press: () => Promise<void>) => startTransition(async () => { await inWords(async () => { await press(); return { ok: true }; }); }); const A = () => <button onClick={() => onRow('1', () => saveIt(1))} />;",
       "in a function only called from a try": "const send = async () => saveIt(1); const a = async () => { try { await send(); } catch { setError('no'); } };",
       "a type of the same name": "const a = (k: Kept) => k;",
+      "in a seen press": "function A() { const seen = useSeenFigures(); return <button onClick={() => startTransition(async () => { await seen.press({ sent: {}, shown: {} }, (saw) => saveIt(saw)); })} />; }",
+      "in a seen press, awaited inside its callback": "function A() { const seen = useSeenFigures(); const a = async () => seen.press({ sent: {}, shown: {} }, async (saw) => caughtUp(await saveIt(saw))); return <button onClick={a} />; }",
     };
     for (const [how, body] of Object.entries(good)) expect(bare(body), how).toEqual([]);
   });

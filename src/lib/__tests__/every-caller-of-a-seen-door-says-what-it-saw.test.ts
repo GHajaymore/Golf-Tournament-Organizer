@@ -20,9 +20,18 @@ import { readSource, stripComments } from "./source";
  *      seen and stored over (review item 3). What was seen is kept by the shared hooks (`useTypedBoxes`, `useStoredFacts`,
  *      `useSeenFigures`), or by the form itself when it was opened (a ref, `.current`).
  *
+ *   3. what was seen is kept by a hook that hears EVERY answer (the Principal Engineer's design for #1895, section 6.1; the Golf
+ *      Product Lead's ruling of 23 Dec 2026, finding 1: "It should not be possible for a caller to forget"). After a lost answer the
+ *      press has seen two figures (R1), and only the hook that sent the press hears that the answer was lost. So the door is called
+ *      inside the callback of the hook's own send (`seen.press(…, (saw) => door({ …, saw }))` of `useSeenFigures`,
+ *      `boxes.leave(row, typed, (saw) => door(…, { saw: saw((v) => ({ … })) }))` of `useTypedBoxes`), and hands on the `saw` it is
+ *      given. A screen that still keeps what was seen in a ref of its own is named in `KEEPS_ITS_OWN_SEEN` (design section 9, F1:
+ *      before launch, its own pull request), by how many calls; that table only shrinks, and its total is pinned.
+ *
  * A call that may go without is named in `MAY_GO_WITHOUT` with its reason, and a reason that no longer matches a call fails.
  * RED on c4ad069bb: `RegistrationClient` reads the entry's address (item 3) and its index (the same fault, on `setPlayerIndex`) off
- * the row at the press.
+ * the row at the press. Test 3 and the hook's members are RED on c2c9699e6, by reading: Event setup, Players & scoring and Entry
+ * terms build `saw` by hand outside any press, and `SeenFigures` still has `saw`, `settle`, `tookNow` and `lost`. Green with the build.
  */
 
 const walk = (dir: string): string[] =>
@@ -193,6 +202,46 @@ const said = (c: Call) => `${c.via}(${c.args.replace(/\s+/g, " ").trim()})`;
 const SCOPE = ["src/components", "src/app"];
 const calls = SCOPE.flatMap(walk).flatMap((file) => callsIn(file, readSource(file)));
 
+/** The names a file gives the two hooks that hear every answer: `const seen = useSeenFigures()`, `const amounts = useTypedBoxes(…)`. */
+const hookNames = (src: string): string[] =>
+  /\bimport\b[^;]*\b(useSeenFigures|useTypedBoxes)\b[^;]*\bfrom\b/.test(src)
+    ? [...src.matchAll(/const ([A-Za-z_$][\w$]*) = (?:useSeenFigures|useTypedBoxes)(?:<[^>]*>)?\(/g)].map((m) => m[1])
+    : [];
+/** `saw` handed on as a value (`{ saw }`, `saw: saw((v) => …)`, `...(saw ? { saw } : {})`), never only as a key built by hand. */
+const handsOnSaw = (args: string): boolean => /(?<![\w$.])saw(?![\w$]|\s*:)/.test(args);
+/**
+ * The call is written inside the callback of one of those hooks' sends (`<hook>.press(` or `<hook>.leave(`), which is handed `saw`,
+ * and gives the door that `saw`.
+ */
+function inAHooksSend(src: string, call: Call): boolean {
+  for (const hook of hookNames(src)) {
+    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${hook.replace(/\$/g, "\\$")}\\??\\.(?:press|leave)\\(`, "g"))) {
+      const open = m.index! + m[0].length - 1;
+      const span = bracketed(src, open);
+      if (call.at <= open || call.at >= open + span.length) continue;
+      if (/(?<![\w$])\(\s*saw\s*\)\s*=>/.test(src.slice(open, call.at)) && handsOnSaw(call.args)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The screens that still keep what was seen in a ref or a variable of their own, and so hear no lost answer: each file, each door
+ * (or the screen's own function that only passes its arguments on), and how many calls. EXACT, and it only shrinks: a screen
+ * moved to `useSeenFigures().press` or `useTypedBoxes().leave` comes off; a new call of a seen door may never go on.
+ */
+const F1 = "keeps what was seen in a ref of its own and hears no lost answer (design for #1895, section 9, F1: piece E, before launch)";
+const KEEPS_ITS_OWN_SEEN: Record<string, Record<string, { calls: number; why: string }>> = {
+  "src/components/TeeEditor.tsx": { saveTee: { calls: 1, why: F1 } },
+  "src/components/MoneyClient.tsx": { updateExpense: { calls: 1, why: F1 } },
+  "src/components/CourseLibrary.tsx": { saveClubCourse: { calls: 1, why: F1 }, applySourceCard: { calls: 1, why: `${F1}; what Check source compared` } },
+  "src/components/RosterClient.tsx": { updateMember: { calls: 1, why: F1 } },
+  "src/components/RegistrationClient.tsx": { commitUpdate: { calls: 1, why: F1 }, setPlayerIndex: { calls: 2, why: F1 } },
+  "src/components/RoundHandicaps.tsx": { setPlayerIndex: { calls: 1, why: F1 } },
+};
+/** The table's total, pinned: raising a line is a second edit somebody reads. */
+const KEEPS_ITS_OWN_SEEN_IN_ALL = 9;
+
 describe("every caller of a door that judges what was seen says what its person saw", () => {
   it("CONTROL: it finds a call, a call that forgets, a press passed through a screen's own function, and a figure read off the row", () => {
     const screen = stripComments(
@@ -216,8 +265,14 @@ describe("every caller of a door that judges what was seen says what its person 
     ]);
     expect(found.map((c) => saysSeen(screen, c))).toEqual([true, false, true, true, true]);
     expect(found.map((c) => readOffTheRow(screen, c))).toEqual([[], [], ["p.email"], [], ["p.handicap"]]);
-    // A figure the hook works out is not a field of the row, though the row is handed to it.
-    const hooked = stripComments('const saw = { teePolicy: seen.saw("teePolicy", settings.teePolicy) };\nsaveTournamentSettings({ ...mine, saw });');
+    // What the hook hands the callback is not a field of the row, though the row is handed to the press beside it.
+    const hooked = stripComments(
+      [
+        "seen.press({ sent: mine, shown: { teePolicy: settings.teePolicy } }, (saw) => saveTournamentSettings({ ...mine, saw }));",
+        "amounts.leave(p.id, typed, (saw) => updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) }));",
+      ].join("\n"),
+    );
+    expect(callsIn("y.tsx", hooked)).toHaveLength(2);
     expect(callsIn("y.tsx", hooked).flatMap((c) => readOffTheRow(hooked, c))).toEqual([]);
     // And one made from the row before the press, handed on by name, is read for what it was made of.
     const named = stripComments("const saw = { email: p.email };\nupdateSignup(p.id, { email: v, saw });");
@@ -257,8 +312,75 @@ describe("every caller of a door that judges what was seen says what its person 
     ).toEqual([]);
   });
 
+  it("CONTROL: a call inside a hook's send, handed its `saw`, passes; one outside, on another `.press`, or with a `saw` built by hand is caught", () => {
+    const HOOKS = 'import { useSeenFigures } from "./useStoredFacts";\nimport { useTypedBoxes } from "./useTypedBoxes";\n';
+    const BODY = [
+      "const seen = useSeenFigures();",
+      "const amounts = useTypedBoxes<number>(stored, { read, write, queue });",
+      "const margins = useMargins();",
+      "const a = () => seen.press({ sent: { format }, shown: { format: shown } }, (saw) => saveEvent({ format, saw }));",
+      'const b = () => saveEvent({ format, saw: { format: seen.saw("format", shown) } });',
+      "const c = () => amounts.leave(p.id, typed, async (saw) => await updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) }));",
+      "const d = () => margins.press(m, (saw) => setBracketResult(m.key, typed, w, { saw }));",
+      "const e = () => seen.press({ sent: { format }, shown: { format: shown } }, (saw) => saveEvent({ format, saw: { format: shown } }));",
+      "const f = () => seen.press({ sent: { days }, shown: { days: shown } }, () => setTournamentDates(a, b, false, { saw }));",
+    ].join("\n");
+    const hooked = stripComments(HOOKS + BODY);
+    const found = callsIn("x.tsx", hooked);
+    expect(found.map((c) => c.door), "CONTROL: the planted calls are not all read").toEqual(["updatePrize", "setBracketResult", "saveEvent", "saveEvent", "saveEvent", "setTournamentDates"]);
+    const inside = (src: string) => Object.fromEntries(callsIn("x.tsx", src).map((c) => [src.slice(src.lastIndexOf("const ", c.at) + 6, src.lastIndexOf("const ", c.at) + 7), inAHooksSend(src, c)]));
+    // a: the form's press; c: the box's leave. b: by hand, outside any press; d: a `.press` that is not the hook's; e: a `saw` built
+    // by hand inside the press; f: a callback handed no `saw`, the door given one from outside it.
+    expect(inside(hooked)).toEqual({ a: true, b: false, c: true, d: false, e: false, f: false });
+    // The same screen without the hooks imported: nothing it does is a hook's send.
+    expect(Object.values(inside(stripComments(BODY))), "a file that does not import the hooks is read as if it did").toEqual([false, false, false, false, false, false]);
+  });
+
+  it("3. what was seen is kept by a hook that hears every answer, or the screen is named with how many calls", () => {
+    const own: Record<string, number> = {};
+    for (const c of calls) {
+      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || inAHooksSend(readSource(c.file), c)) continue;
+      const key = `${c.file}: ${c.via}`;
+      own[key] = (own[key] ?? 0) + 1;
+    }
+    const listed: Record<string, number> = Object.fromEntries(
+      Object.entries(KEEPS_ITS_OWN_SEEN).flatMap(([file, doors]) => Object.entries(doors).map(([via, { calls: n }]) => [`${file}: ${via}`, n])),
+    );
+    const differs = (is: (now: number, named: number) => boolean) =>
+      [...new Set([...Object.keys(own), ...Object.keys(listed)])].filter((k) => is(own[k] ?? 0, listed[k] ?? 0)).map((k) => `${k}: ${own[k] ?? 0}, named ${listed[k] ?? 0}`);
+    expect(
+      differs((now, named) => now > named),
+      "a seen door called outside the callback of `useSeenFigures().press` or `useTypedBoxes().leave` cannot hear a lost answer: its next press is refused as another screen's (R1)",
+    ).toEqual([]);
+    expect(differs((now, named) => now < named), "fewer than named: lower the number, or take the screen off, and lower the total").toEqual([]);
+    expect(Object.values(listed).reduce((sum, n) => sum + n, 0), "the total pinned under the table").toBe(KEEPS_ITS_OWN_SEEN_IN_ALL);
+    for (const doors of Object.values(KEEPS_ITS_OWN_SEEN)) for (const { why } of Object.values(doors)) expect(why.length, "a screen named without its reason").toBeGreaterThan(20);
+  });
+
+  it("3. CONTROL: the screens this pass moves are read as inside a hook's send, not named", () => {
+    for (const file of ["src/components/EventSetupClient.tsx", "src/components/EntryTermsCard.tsx", "src/components/PlaySettings.tsx", "src/components/PrizesClient.tsx", "src/components/BracketClient.tsx", "src/components/CasualRoundPanel.tsx"]) {
+      expect(KEEPS_ITS_OWN_SEEN[file], `${file} is named as keeping its own seen figures`).toBeUndefined();
+      const mine = calls.filter((c) => c.file === file && !MAY_GO_WITHOUT[c.file]?.[said(c)]);
+      expect(mine.length, `CONTROL: no seen door is read in ${file}`).toBeGreaterThan(0);
+      expect(mine.filter((c) => !inAHooksSend(readSource(file), c)).map(said), `${file}: a seen door called outside the hook's send`).toEqual([]);
+    }
+  });
+
+  it("the hook gives no way to a `saw` by hand: `SeenFigures` has `press`, and no `saw`, `settle`, `tookNow` or `lost`", () => {
+    const src = readSource("src/components/useStoredFacts.ts");
+    const at = src.indexOf("export interface SeenFigures");
+    expect(at, "CONTROL: the hook's interface is not where it was").toBeGreaterThan(-1);
+    const members = bracketed(src, src.indexOf("{", at));
+    expect(members, "the hook has no press: a caller builds what was seen itself").toMatch(/\bpress\s*:/);
+    expect(members, "CONTROL: the members are not read").toMatch(/\btyped\s*:/);
+    const byHand = [...members.matchAll(/^\s*(saw|settle|tookNow|lost)\s*[?]?\s*:/gm)].map((m) => m[1]);
+    expect(byHand, "a member that lets a caller build or move what was seen by hand, and forget a lost answer").toEqual([]);
+  });
+
   it("the named calls hold only what is still there", () => {
     const listed = Object.entries(MAY_GO_WITHOUT).flatMap(([file, whats]) => Object.keys(whats).map((what) => `${file}: ${what}`));
     expect(listed.filter((l) => !calls.some((c) => l === `${c.file}: ${said(c)}`))).toEqual([]);
+    const named = Object.entries(KEEPS_ITS_OWN_SEEN).flatMap(([file, doors]) => Object.keys(doors).map((via) => `${file}: ${via}`));
+    expect(named.filter((n) => !calls.some((c) => n === `${c.file}: ${c.via}`)), "a screen named as keeping its own seen figures no longer calls that door").toEqual([]);
   });
 });
