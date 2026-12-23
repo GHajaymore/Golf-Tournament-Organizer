@@ -1,6 +1,9 @@
-import { createElement, type ComponentType } from "react";
+import { createElement, type ComponentType, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
+import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
+import { PlayMatchStep } from "@/components/PlayMatchStep";
+import * as pendingCard from "@/lib/domain/pending-card";
 import { pendingKey, RETRY_EVERY_MS } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
@@ -20,11 +23,17 @@ import { act, pressable } from "./pressable";
  *       pair. 4.3-b: never one without the other (row 55's planted fault: the mark dropped, the card never opens).
  * RED on main: the copy is laid on Cat v Ann's card and pushed as the page's own, with no pair.
  *
- * The keeper's new props (`sides`, `drawnAgain`, design 4.1) are passed through ONE adapter below, so this file compiles
- * on main, where the keeper does not know them.
+ * The keeper's new props (`sides`, `drawnAgain`, design 4.1; `kept`, "Kept copies on both doors", section 3) are passed
+ * through ONE adapter below, so this file compiles on main, where the keeper does not know them.
+ *
+ * RETRY STOP (Fable, 23 Dec, design "Retry stop" sections 1 to 7; rows R1 to R8): an answer marked `stopped: "kept"` (1-l,
+ * 3-c) stops the retry, MOVES the copy out of the send queue into `notTakenKey`, and the chip and the line read "Not
+ * saved". Every new name (`notTakenKey`, the `kept` prop) is reached through the adapters below, so main reports which one
+ * is missing rather than failing to compile.
  */
 type Drawn = { holes: HoleResult[]; onPick?: (hole: number, v: HoleResult) => void };
-const drawn = vi.hoisted(() => ({ now: null as unknown }));
+type Struck = { cards: { me: unknown[] }; onSet: (id: string, hole: number, v: number) => void };
+const drawn = vi.hoisted(() => ({ now: null as unknown, strokes: null as unknown }));
 vi.mock("@/components/HoleResultCard", async () => {
   const { createElement: h } = await import("react");
   const { HoleSyncWords } = await import("@/components/HoleSync");
@@ -35,6 +44,30 @@ vi.mock("@/components/HoleResultCard", async () => {
     },
   };
 });
+/** The stroke card stood in for the same way (R4): the REAL mark for hole 1, from the props the keeper hands it. */
+vi.mock("@/components/HoleByHoleCard", async () => {
+  const { createElement: h } = await import("react");
+  const { HoleSyncWords } = await import("@/components/HoleSync");
+  return {
+    HoleByHoleCard: (p: Struck & { sync?: unknown[]; refusal?: string }) => {
+      drawn.strokes = p;
+      return h(HoleSyncWords, { sync: p.sync?.[0] as never, refusal: p.refusal });
+    },
+  };
+});
+/** The round code's wrapper (R4): its three saves reach this file's club; its shell and group bar are stood in for. */
+const roundCode = vi.hoisted(() => ({ save: (async () => ({ ok: true })) as (...args: unknown[]) => Promise<unknown> }));
+vi.mock("@/app/actions/play", () => ({
+  savePlayMatchHoles: (...args: unknown[]) => roundCode.save(...args),
+  savePlayMatchResult: (...args: unknown[]) => roundCode.save(...args),
+  savePlayMatchCard: (...args: unknown[]) => roundCode.save(...args),
+  leavePlay: async () => {},
+}));
+vi.mock("@/components/PlayShell", async () => {
+  const { createElement: h, Fragment: F } = await import("react");
+  return { Shell: (p: { children?: ReactNode }) => h(F, null, p.children) };
+});
+vi.mock("@/components/PlayGroupKeeping", () => ({ EndCheckPanel: () => null, FollowRefresh: () => null, KeepingBar: () => null, MatchFollow: () => null }));
 
 const n = null;
 /** 4.3-a, Ann's phone, a hole card (Fable, 23 Dec). */
@@ -44,14 +77,17 @@ const TOLD = "This final was drawn again: it is now zz-Cat v zz-Ann. Holes 1 to 
 
 /** 1-l (a match drawn again before this shipped, Bea not in it now): no line is written, so the club was NOT told. */
 const NOT_IN_IT = "This final was drawn again and you are not in it: it is now zz-Cat v zz-Ann. Nothing was saved.";
+/** The club's instant on the answer ("Kept copies on both doors", section 3: `stoppedKept(words, now)`, carried beside the mark). */
+const CLUB_AT = "2026-12-19T14:05:00.000Z";
 /**
  * THE ONE ADAPTER for Golf's item 6 (23 Dec): an answer that is FINAL without `forGood`'s forgetting (1-l, 3-c): the retry
- * stops, the copy stays on the phone, the chip reads "Not saved". HOW it is marked is the Principal Engineer's: a builder
- * whose mark is another field changes this line and nothing else.
+ * stops, the copy stays on the phone, the chip reads "Not saved". The mark is the Principal Engineer's (Retry stop,
+ * section 1: `stopped: "kept"`, RETURNED, made by `stoppedKept` and read by `sendFate`), with the club's instant beside it
+ * ("Kept copies", section 3). A builder whose mark is another field changes this line and nothing else.
  */
-const FINAL_KEPT_ANSWER = { ok: false, error: NOT_IN_IT, final: true };
-type Answer = "offline" | "forGood" | "refused" | "fault" | "ok" | "finalKept";
-let club: { calls: unknown[][]; answer: Answer };
+const FINAL_KEPT_ANSWER = { ok: false, error: NOT_IN_IT, stopped: "kept", at: CLUB_AT };
+type Answer = "offline" | "forGood" | "refused" | "fault" | "ok" | "finalKept" | "hold";
+let club: { calls: unknown[][]; answer: Answer; release?: (answer: unknown) => void };
 let phone: Awaited<ReturnType<typeof pressable>>;
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
 /** A tap, if the card takes one: a read-only card may hand no `onPick` at all. */
@@ -63,8 +99,61 @@ const save = async (...args: unknown[]) => {
   if (club.answer === "forGood") return { ok: false, error: TOLD, forGood: true };
   if (club.answer === "finalKept") return FINAL_KEPT_ANSWER;
   if (club.answer === "refused") return { ok: false, error: "zz-a refusal the club may yet take" };
+  // R6: the send is out, and answers when the row says so.
+  if (club.answer === "hold") return new Promise((done) => void (club.release = done));
   return { ok: true };
 };
+
+/**
+ * THE ONE ADAPTER for the kept copy's key (Retry stop, section 2: `notTakenKey(stageId, id)`, beside `clubHeldKey`). Not on
+ * main: the row says which name is missing.
+ */
+function notTakenKey(stageId: string, id: string): string {
+  const made = (pendingCard as unknown as Record<string, unknown>).notTakenKey;
+  expect(typeof made, "pending-card.ts has no notTakenKey (Retry stop, section 2: the copy MOVES out of the send queue to its own key)").toBe("function");
+  return (made as (s: string, i: string) => string)(stageId, id);
+}
+/** What a kept key holds: a short list of records ("Kept copies", section 3); one record is read as a list of one. */
+function keptRecords(key: string): Array<{ by?: { playerId?: string }; matchId?: string; copy?: { strokes?: unknown[] } }> {
+  const raw = phone.kept.get(key);
+  if (raw === undefined) return [];
+  const v = JSON.parse(raw) as unknown;
+  return (Array.isArray(v) ? v : [v]) as Array<{ by?: { playerId?: string }; matchId?: string; copy?: { strokes?: unknown[] } }>;
+}
+
+/**
+ * THE PHONE'S STORE, WHOLE. `pressable` gives `getItem`/`setItem`/`removeItem` over `phone.kept`; the kept list is found by
+ * its prefix (`store.length`, `store.key(i)`, "Kept copies", section 3), so this lays the rest over the SAME map. `refuse`
+ * makes one key's write throw as a full store does (R5). `pressable`'s `close()` puts the old store back.
+ */
+function wholeStore(kept: Map<string, string>, refuse: (key: string) => boolean = () => false): void {
+  const store = {
+    get length() {
+      return kept.size;
+    },
+    key: (i: number) => [...kept.keys()][i] ?? null,
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      if (refuse(k)) throw new Error("QuotaExceededError: zz-the phone's store is full");
+      kept.set(k, String(v));
+    },
+    removeItem: (k: string) => void kept.delete(k),
+    clear: () => kept.clear(),
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: store, configurable: true, writable: true });
+}
+/** The page's own `online` / `offline` events: `pressable` drops every listener, so these are kept to be fired (R1, R7, R8). */
+let heard = new Map<string, Set<(e: unknown) => void>>();
+function hearThePage(): void {
+  heard = new Map();
+  const on = (type: string, f: (e: unknown) => void) => void (heard.get(type) ?? heard.set(type, new Set()).get(type)!).add(f);
+  const off = (type: string, f: (e: unknown) => void) => void heard.get(type)?.delete(f);
+  Object.defineProperty(globalThis, "addEventListener", { value: on, configurable: true, writable: true });
+  Object.defineProperty(globalThis, "removeEventListener", { value: off, configurable: true, writable: true });
+}
+const fire = (type: "online" | "offline") => act(() => heard.get(type)?.forEach((f) => f({ type })));
+/** Every status line on the screen (`role="status"`), as the person reads it. */
+const statusLines = () => phone.box.all().filter((x) => x.getAttribute("role") === "status").map((x) => x.textContent);
 /** The pair each call was handed: the LAST argument (design 4.1, `MatchCardSave` gains `seen` last). */
 const pairOf = (call: unknown[]) => (call.length > 3 ? call[call.length - 1] : undefined) ?? null;
 /** The final as the page draws it NOW, after the redraw: Cat v Ann. */
@@ -78,18 +167,27 @@ const STAMPED_COPY = JSON.stringify({ strokes: ["A", "H", "B", n, n, n], read: [
 const PAIRLESS_COPY = JSON.stringify({ strokes: ["A", "H", "B", n, n, n], read: [n, n, n, n, n, n] });
 const OLD_ARRAY_COPY = JSON.stringify(["A", "H", "B"]);
 
-/** THE ONE ADAPTER: the keeper with the page's sides and whether the match was drawn again (design 4.1, REQUIRED props). */
+/**
+ * Whose phone session keeps a copy the club did not take ("Kept copies on both doors", section 3: both keepers take ONE
+ * new REQUIRED prop `kept`; `by.playerId` is the SESSION's player). Invented ids.
+ */
+type KeptBy = { door: "me" | "code"; playerId: string; eventId: string; matchWord: string };
+const keptBy = (playerId: string, door: KeptBy["door"] = "me"): KeptBy => ({ door, playerId, eventId: "e1", matchWord: "final" });
+/** THE ONE ADAPTER: the keeper with the page's sides, whether the match was drawn again (design 4.1) and `kept` (REQUIRED props). */
 const Keeper = MatchKeeper as unknown as ComponentType<Record<string, unknown>>;
-const keeper = (shown: typeof match = match) =>
+const keeper = (shown: typeof match = match, by: KeptBy = keptBy("ann")) =>
   createElement(Keeper, {
     match: shown, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", saveHoles: save, saveResult: vi.fn(),
-    sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true,
+    sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true, kept: by,
   });
-async function open(copy: string | null, answer: Answer, shown: typeof match = match) {
+async function open(copy: string | null, answer: Answer, shown: typeof match = match, by: KeptBy = keptBy("ann"), refuse?: (key: string) => boolean) {
   club = { calls: [], answer };
+  roundCode.save = save;
   phone = await pressable(createElement("i"));
+  wholeStore(phone.kept, refuse);
+  hearThePage();
   if (copy !== null) phone.kept.set(KEY, copy);
-  phone.show(keeper(shown));
+  phone.show(keeper(shown, by));
   await wait(1_000);
 }
 const blank = () => (drawn.now as Drawn).holes.every((h) => h === null);
@@ -197,16 +295,159 @@ describe("1-l on the phone (Golf, 23 Dec, item 6; RED on main): the retry stops,
   /** Bea's old page: the final as she drew it, Ann v Bea. */
   const oldPage = { ...match, aId: "ann", bId: "bea", aName: "zz-Ann", bName: "zz-Bea" };
   it("Bea taps hole 1 on a backfilled final she is not in now: answered once, never sent again, kept on the phone, 'Not saved' (never 'Not sent')", async () => {
-    await open(null, "finalKept", oldPage);
+    const kept = notTakenKey("s1", "match-a:m1");
+    await open(null, "finalKept", oldPage, keptBy("bea"));
     tap(1, "A");
     await wait(1_000);
     expect(club.calls.length, "CONTROL: the tap went to the club once").toBe(1);
     await wait(RETRY_EVERY_MS * 4 + 5_000);
     expect(club.calls.length, "a final answer is still in the send queue: a retry that never ends (item 6)").toBe(1);
-    expect(phone.kept.has(KEY), "the copy left the phone: nothing was saved and no line was written, so it is the only record").toBe(true);
+    // Retry stop, section 2: the copy MOVES to its own key; the send queue's key is EMPTY.
+    expect(phone.kept.has(kept), "the copy left the phone: nothing was saved and no line was written, so it is the only record").toBe(true);
+    expect(phone.kept.has(KEY), "the stopped copy was left under the send queue's key: the next mount sends it again (Retry stop, section 2)").toBe(false);
     const mark = phone.find("hole 1's mark", (x) => x.getAttribute("data-hole-sync") !== null);
     expect(mark.textContent, "hole 1 does not read Not saved").toMatch(/Not saved/);
     expect(mark.textContent, "'Not sent' promises another try (item 6)").not.toMatch(/Not sent/);
     expect(phone.text(), "1-l's words are not on the screen").toContain(NOT_IN_IT);
+  });
+});
+
+/**
+ * RETRY STOP, rows R1 to R8 (Principal Engineer, Fable, 23 Dec, design section "Retry stop", section 6). RED on main unless
+ * CONTROL: main has no mark, so a "kept" answer is a plain refusal, sent again every 15 s.
+ */
+describe("Retry stop: a kept answer stops the retry, the copy moves to its own key, the line says Not saved (RED on main unless CONTROL)", () => {
+  const oldPage = { ...match, aId: "ann", bId: "bea", aName: "zz-Ann", bName: "zz-Bea" };
+  /** Bea's tap answered 1-l, with the mark: the starting point of R1, R2 and R3. */
+  async function stopped() {
+    await open(null, "finalKept", oldPage, keptBy("bea"));
+    tap(1, "A");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap went to the club once").toBe(1);
+  }
+
+  it("R1. after the stop, the signal coming back sends nothing", async () => {
+    await stopped();
+    await fire("online");
+    await wait(1_000);
+    await fire("online");
+    await wait(RETRY_EVERY_MS + 5_000);
+    expect(club.calls.length, "the signal came back and the stopped copy was sent again (the send still held it: fact a)").toBe(1);
+  });
+
+  it("R2. a second mount sends nothing; the copy is still kept; the stored sentence is shown above the card", async () => {
+    const kept = notTakenKey("s1", "match-a:m1");
+    await stopped();
+    phone.show(createElement("i"));
+    phone.show(keeper(oldPage, keptBy("bea")));
+    await wait(RETRY_EVERY_MS * 2 + 5_000);
+    expect(club.calls.length, "sent again on the second mount: the stopped copy was left in the send queue (Retry stop, section 2)").toBe(1);
+    expect(phone.kept.has(kept), "the kept copy went on the second mount: it is the only record").toBe(true);
+    expect(phone.text(), "after a reload the keeper does not say why this card was not saved (Retry stop, section 3, last bullet)").toContain(NOT_IN_IT);
+  });
+
+  it("R3. the status line is 'Not saved. <the sentence>', never Sent, Not sent or Try saving again", async () => {
+    await stopped();
+    const lines = statusLines();
+    expect(lines.some((t) => t.includes(`Not saved. ${NOT_IN_IT}`)), `the status line is not 'Not saved. <the sentence>' (it reads ${JSON.stringify(lines)})`).toBe(true);
+    for (const t of lines) expect(t, "the status line promises a send the club will never take (Retry stop, section 3)").not.toMatch(/\bsent\b|try saving again/i);
+  });
+
+  it("R4. the stroke keeper: answered once, never sent again, the copy moved to its own key, 'Not saved'", async () => {
+    const kept = notTakenKey("s1", "bea:m1");
+    await open(null, "finalKept", oldPage, keptBy("bea"));
+    const Stroke = MatchStrokeKeeper as unknown as ComponentType<Record<string, unknown>>;
+    phone.show(createElement("i"));
+    phone.show(
+      createElement(Stroke, {
+        match: oldPage, card: { strokes: [n, n, n, n, n, n], shots: [0, 0, 0, 0, 0, 0], sideBall: false, pickUps: false },
+        holes: 6, pars: [4, 4, 4, 4, 4, 4], yards: [], strokeIndex: [1, 2, 3, 4, 5, 6], firstHole: 1, stageId: "s1",
+        holderId: "bea", holderName: "zz-Bea", save, kept: keptBy("bea"),
+        sides: { ids: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"] }, drawnAgain: true,
+      }),
+    );
+    await wait(10);
+    act(() => (drawn.strokes as Struck).onSet("me", 0, 5));
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: hole 1 went to the club once").toBe(1);
+    await wait(RETRY_EVERY_MS * 4 + 5_000);
+    expect(club.calls.length, "the stroke card's kept answer is still in the send queue (the mark dropped by the keeper or `sendAgainstBase`)").toBe(1);
+    expect(phone.kept.has(kept), "the stroke card's copy left the phone").toBe(true);
+    expect(phone.kept.has(pendingKey("s1", "bea:m1")), "the stroke card's stopped copy was left in the send queue").toBe(false);
+    const mark = phone.find("hole 1's mark", (x) => x.getAttribute("data-hole-sync") !== null);
+    expect(mark.textContent, "the stroke card's hole 1 does not read Not saved").toMatch(/Not saved/);
+  });
+
+  it("R4. the round code's wrapper (PlayMatchStep): the mark survives its rebuild of the answer", async () => {
+    const kept = notTakenKey("s1", "match-a:m1");
+    await open(null, "finalKept", oldPage, keptBy("bea", "code"));
+    const Step = PlayMatchStep as unknown as ComponentType<Record<string, unknown>>;
+    phone.show(createElement("i"));
+    phone.show(
+      createElement(Step, {
+        stage: "score", match: oldPage, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", playerId: "bea", playerName: "zz-Bea",
+        roundLabel: "Final", eventName: "zz-Club", eventId: "e1",
+        sides: { ids: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"] }, drawnAgain: true,
+      }),
+    );
+    await wait(10);
+    tap(1, "A");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the round code's tap went to the club once").toBe(1);
+    await wait(RETRY_EVERY_MS * 4 + 5_000);
+    expect(club.calls.length, "the round code's wrapper dropped the mark: the kept answer is sent again every 15 s").toBe(1);
+    expect(phone.kept.has(kept), "the round code's copy left the phone").toBe(true);
+    expect(phone.kept.has(KEY), "the round code's stopped copy was left in the send queue").toBe(false);
+  });
+
+  it("R5. the store refuses the kept write: the copy is still under the send queue's key (never a moment on neither)", async () => {
+    const kept = notTakenKey("s1", "match-a:m1");
+    await open(null, "finalKept", oldPage, keptBy("bea"), (k) => k === kept);
+    tap(1, "A");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap went to the club once").toBe(1);
+    expect(phone.kept.has(kept), "CONTROL: the store refused the kept copy").toBe(false);
+    expect(phone.kept.has(KEY), "the send queue's copy was removed before the kept copy was written: on neither phone key nor club (Retry stop, section 2)").toBe(true);
+  });
+
+  it("R6. a newer card pushed while the send was out is sent, and the kept copy is the newer", async () => {
+    const kept = notTakenKey("s1", "match-a:m1");
+    await open(null, "hold", oldPage, keptBy("bea"));
+    tap(1, "A");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: hole 1 is out").toBe(1);
+    club.answer = "finalKept";
+    tap(2, "H");
+    await wait(1_000);
+    await act(async () => club.release?.(FINAL_KEPT_ANSWER));
+    await wait(2_000);
+    expect(club.calls.length, "the card pushed while hole 1 was out was never sent: the stop took a newer copy than the one answered").toBe(2);
+    expect((club.calls[1][1] as HoleResult[]).slice(0, 2), "the newer card does not hold both holes").toEqual(["A", "H"]);
+    const mine = keptRecords(kept).filter((r) => r.matchId === undefined || r.matchId === "m1");
+    expect(mine, "the newer kept copy did not replace the older for the same pair, door and player").toHaveLength(1);
+    expect((mine[0].copy?.strokes ?? []).slice(0, 2), "the kept copy is the older one: hole 2 is on neither").toEqual(["A", "H"]);
+  });
+
+  it("R7. refused for good, then the signal comes back: nothing is sent", async () => {
+    await open(null, "forGood");
+    tap(1, "B");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap went to the club once").toBe(1);
+    await fire("online");
+    await wait(1_000);
+    await fire("online");
+    await wait(RETRY_EVERY_MS + 5_000);
+    expect(club.calls.length, "refused for good, and the signal coming back sent it again (Retry stop, section 7, fault 2's twin for 4.4)").toBe(1);
+  });
+
+  it("R8. CONTROL: no signal, then signal: sent again (a network failure is no answer; green on main, stays green)", async () => {
+    await open(null, "offline");
+    tap(1, "B");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap was tried").toBe(1);
+    club.answer = "ok";
+    await fire("online");
+    await wait(500);
+    expect(club.calls.length, "no signal, then signal: the tap was not sent again (a TypeError was read as a stop)").toBeGreaterThan(1);
   });
 });

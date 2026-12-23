@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vites
 import { PrismaClient } from "@prisma/client";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import * as pendingCard from "@/lib/domain/pending-card";
 import { readVerbatim } from "./source";
 
 /**
@@ -127,6 +128,16 @@ async function dismissOldPairNotice(stageId: string): Promise<Answer> {
   const door = (tournamentDoors as unknown as Record<string, unknown>).dismissOldPairNotice;
   expect(typeof door, "actions/tournament.ts has no dismissOldPairNotice (design section 3: the staff press Got it)").toBe("function");
   return answered(() => (door as (stageId: string) => Promise<Answer>)(stageId));
+}
+
+/**
+ * THE ONE ADAPTER for the mark's one reader (Retry stop, section 1: `sendFate(res): "taken" | "again" | "forgotten" |
+ * "kept"` in `pending-card.ts`). Not on main: the row says so.
+ */
+function sendFate(res: unknown): string {
+  const read = (pendingCard as unknown as Record<string, unknown>).sendFate;
+  expect(typeof read, "pending-card.ts has no sendFate (Retry stop, section 1: ONE reader of the mark)").toBe("function");
+  return (read as (r: unknown) => string)(res);
 }
 
 /** Some doors throw their refusal (Score entry), the others return it: one shape to read. */
@@ -925,9 +936,11 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     refusedInWords(res, "Bea, sides unknown");
     expect(res.error, "1-l: Bea may have been in it, so not 'You can only enter scores for your own match'").toMatch(SAID23.notInIt);
     expect(res.error, "no line is written, so the club has NOT been told (1-l)").not.toMatch(/club has been told/i);
-    // Golf, 23 Dec, item 6: the build stops the retry, KEEPS the copy and shows "Not saved"; HOW it marks that answer is
-    // the Principal Engineer's, so this database row asks no flag. The phone's side is the component file's 1-l row.
+    // Golf, 23 Dec, item 6: the build stops the retry, KEEPS the copy and shows "Not saved". The mark is the Principal
+    // Engineer's (Retry stop, section 1): `stopped: "kept"`, RETURNED, read by ONE `sendFate`. The phone's side is the
+    // component file's 1-l row; this row holds the door to the mark, so a door that never sets it fails here too.
     expect((res as Record<string, unknown>).forGood, "1-l's copy stays on the phone (item 6): an answer that makes the phone forget it is wrong").not.toBe(true);
+    expect(sendFate(res), "1-l answered without the mark (`stoppedKept`): the phone sends it again every 15 s for ever").toBe("kept");
     expect((await recentLines(w)).filter((l) => /phone sent/i.test(l))).toEqual([]);
   });
 
