@@ -43,7 +43,7 @@ const TOLD = `This final was drawn again: it is now zz-Cat v zz-Ann. Your "hole 
  * THE ONE ADAPTER: the club's answer to a tap on a final drawn again, as the cure's door gives it (`drawnAgainWords`). A
  * cure that marks that answer as well as wording it (a flag beside the words) adds the mark HERE and nowhere else.
  */
-const drawnAgainAnswer = () => ({ ok: false, error: TOLD });
+const drawnAgainAnswer = () => ({ ok: false, error: TOLD, forGood: true });
 
 let club: { tries: number; signal: boolean };
 let phone: Awaited<ReturnType<typeof pressable>>;

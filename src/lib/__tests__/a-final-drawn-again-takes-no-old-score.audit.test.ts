@@ -105,6 +105,8 @@ const CAT_71 = JSON.stringify(PARS.map((p, i) => (i === 0 ? 3 : p)));
 const tapsSeen = keepMyMatchHoles as unknown as (matchId: string, holes: Won[], read: Won[], seen: string[]) => Promise<Answer>;
 const deskSeen = saveMatchHoles as unknown as (matchId: string, holes: Won[], from: Won[][], read: undefined, seen: string[]) => Promise<Answer>;
 const resultSeen = keepMyMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, nines: null, from: Won[][], seen: string[]) => Promise<Answer>;
+/** The round code's stamped save: the pair rides in `PlaySaveOptions.seen` (design section 3's table). */
+const playSeen = savePlayMatchHoles as unknown as (matchId: string, holes: Won[], opts: { readHoles: Won[]; seen: string[] }) => Promise<Answer>;
 
 /** Some doors throw their refusal (Score entry), the others return it: one shape to read. */
 async function answered(press: () => Promise<Answer>): Promise<Answer> {
@@ -147,21 +149,50 @@ const SAID = {
   annResult: drawnAgain("This final was drawn again", `Your result, ${called("ann")} won 3&2, was not saved, and the club has been told\\.`),
   bea: drawnAgain("This final was drawn again and you are no longer in it", quoted(`hole 1 won by ${called("ann")}`)),
   desk: drawnAgain("This final was drawn again since this page was opened", "Hole 1 was not saved\\."),
+  /**
+   * 1-k (Design sentences, Fable, 23 Dec; design section 1A): NO pair came with the save, so the door does not know whose
+   * hole it was (the holes may be the CURRENT pair's, an old page during a build: 7-e). The hole NUMBER only, never a
+   * winner's name, never "halved".
+   */
+  noPair: drawnAgain("This final was drawn again", "Hole 1 was not saved, and the club has been told\\."),
 };
-/** Ruling Q3: what the secretary reads on the final's place and in Recent changes, by name, when a press is refused. */
+/** 1-k: a phone that sent no pair names no winner and no result, and nobody is called "side A" or "the pair drawn before". */
+const NAMES_NO_RESULT = /won by|halved|side [AB]\b|pair drawn before/i;
+/** Ruling Q3, 1-a (23 Dec): what the secretary reads on the final's place and in Recent changes. NO quotation marks. */
 const NOTICE = new RegExp(
-  `${called("ann")}['’]s phone sent ["“]hole 1 won by ${called("ann")}["”] for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. It was not saved\\.`,
+  `${called("ann")}['’]s phone sent hole 1 won by ${called("ann")} for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. It was not saved\\.`,
   "i",
 );
 /**
- * 1b-m (second read, 22 Dec, section 3): THREE holes refused in one send leave the phone, so the club's line is the only
- * record of them. It holds EACH hole's result as sent (won by Ann, halved, won by Bea), never only "holes 1 to 3": a
- * committee that rules the old match stands must have the three results to put back.
+ * 1-k's club line, ONE hole, no pair sent. ASSUMPTION — Golf to confirm (design 1A, assumptions 1 and 2): one hole reads
+ * "The phone did not say which pair it was for. It was not saved."; and the last sentence carries no pronoun ("which
+ * match that phone was scoring"), because no rule says which pronoun the club's record may use for a player.
  */
-const HOLES_NOTICE = new RegExp(
-  `${called("ann")}['’]s phone sent ["“]hole 1 won by ${called("ann")}, hole 2 halved, hole 3 won by ${called("bea")}["”] for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. It was not saved\\.`,
+const NOTICE_NO_PAIR = new RegExp(
+  `${called("ann")}['’]s phone sent hole 1 won by the first-named player on its card, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair it was for\\. It was not saved\\. Ask ${called("ann")} which match that phone was scoring\\.`,
   "i",
 );
+/**
+ * 1b-m (second read, 22 Dec, section 3; 1-a, 23 Dec): THREE holes refused in one send leave the phone, so the club's line
+ * is the only record of them. It holds EACH hole's result as sent (won by Ann, halved, won by Bea), never only "holes 1
+ * to 3", with no quotation marks, and several holes end "They were not saved."
+ */
+const HOLES_NOTICE = new RegExp(
+  `${called("ann")}['’]s phone sent hole 1 won by ${called("ann")}, hole 2 halved, hole 3 won by ${called("bea")} for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. They were not saved\\.`,
+  "i",
+);
+/**
+ * 1-k's club line, three holes, no pair sent (ruled form). Side B's hole: ASSUMPTION — Golf to confirm (1A, assumption 2,
+ * "won by the second-named player on its card"); the last sentence: ASSUMPTION — Golf to confirm (1A, assumption 1).
+ */
+const HOLES_NOTICE_NO_PAIR = new RegExp(
+  `${called("ann")}['’]s phone sent hole 1 won by the first-named player on its card, hole 2 halved, hole 3 won by the second-named player on its card, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair they were for\\. They were not saved\\. Ask ${called("ann")} which match that phone was scoring\\.`,
+  "i",
+);
+/** No club line holds a quotation mark (1-a). */
+const QUOTES = /["“”]/;
+/** 1-b: the tail is said on the draw's place only, never in a Recent changes line. */
+const ANY_DECIDE = /decide which match/i;
 /** Any line of the club's record for a press Ann's phone sent: one per refused SEND, never one per hole. */
 const ANNS_PHONE_SENT = new RegExp(`${called("ann")}['’]s phone sent`, "i");
 const DECIDE = new RegExp(`If ${called("ann")} v ${called("bea")} had already begun, decide which match is the final\\.`, "i");
@@ -376,7 +407,9 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     const w = await redrawn();
     asPlayer("ann");
     const replay = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
-    toldDrawnAgain(replay, "the queued tap", SAID.annHole);
+    // 1-k (23 Dec): no pair came, so the door names the hole only; "hole 1 won by Ann" may be a claim about the wrong pair.
+    toldDrawnAgain(replay, "the queued tap", SAID.noPair);
+    expect(replay.error, "the phone sent no pair, so the door cannot know whose hole it was (1-k): it names no winner").not.toMatch(NAMES_NO_RESULT);
     await newDrawStandsBlank(w, "the queued hole 1");
   });
 
@@ -388,12 +421,21 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     await newDrawStandsBlank(w, "the queued holes 1 to 3");
   });
 
-  it("3. the round code, hole 1 halved: refused, told that hole 1 halved was not saved, nothing written", async () => {
+  it("3. the round code, hole 1 halved, sent with NO pair: refused in 1-k's words (hole 1 only, never 'halved'), nothing written", async () => {
     const w = await redrawn();
     play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
     const tap = await answered(() => savePlayMatchHoles(w.oldId, won("H"), { readHoles: NONE }));
-    toldDrawnAgain(tap, "the round code", SAID.annHalved);
+    toldDrawnAgain(tap, "the round code", SAID.noPair);
+    expect(tap.error, "the round code sent no pair, so the door names no result (1-k)").not.toMatch(NAMES_NO_RESULT);
     await newDrawStandsBlank(w, "the round code's hole 1");
+  });
+
+  it("3s. the round code's STAMPED save, hole 1 halved, sent with Ann v Bea: refused, told that \"hole 1 halved\" was not saved (Q1), nothing written", async () => {
+    const w = await redrawn();
+    play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
+    const tap = await answered(() => playSeen(w.oldId, won("H"), { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }));
+    toldDrawnAgain(tap, "the round code, stamped", SAID.annHalved);
+    await newDrawStandsBlank(w, "the round code's stamped hole 1");
   });
 
   it("4. Score entry, the secretary's page drawn before the redraw: refused, nothing written", async () => {
@@ -428,20 +470,29 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
    * cure that hands the notice to that place through another reader changes `finalsPlaceSays` only.
    */
   const finalsPlaceSays = async (w: Final) => textsIn(await singleMatchFor(w.eventId, w.finalId));
-  const SENT_FOR_THE_OLD_PAIR: { row: string; send: (w: Final) => Promise<Answer> }[] = [
-    { row: "1b, after row 1 (Ann's phone, signal fine)", send: (w) => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]) },
-    { row: "1b, after row 2 (the queued tap)", send: (w) => keepMyMatchHoles(w.oldId, won("A"), NONE) },
+  /**
+   * 23 Dec: a send WITH the pair is named from its own ids (1-a, no quotation marks) and the place ends on 1-b's tail; a
+   * send with NO pair is 1-k's line (the phone did not say which pair; no "for Ann v Bea") and, by ASSUMPTION — Golf to
+   * confirm (1A, assumption 5: the tail names a pair, so a notice of 1-k lines only has none), the place holds no tail.
+   * Neither Recent changes line ever holds the tail (1-b).
+   */
+  const SENT_FOR_THE_OLD_PAIR: { row: string; line: RegExp; tail: boolean; send: (w: Final) => Promise<Answer> }[] = [
+    { row: "1b, after row 1 (Ann's phone, signal fine)", line: NOTICE, tail: true, send: (w) => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]) },
+    { row: "1b, after row 2 (the queued tap, no pair: 1-k)", line: NOTICE_NO_PAIR, tail: false, send: (w) => keepMyMatchHoles(w.oldId, won("A"), NONE) },
   ];
-  it.each(SENT_FOR_THE_OLD_PAIR)("$row: the secretary is told by name, on the final's place and in Recent changes", async ({ send }) => {
+  it.each(SENT_FOR_THE_OLD_PAIR)("$row: the secretary is told by name, on the final's place and in Recent changes", async ({ line, tail, send }) => {
     const w = await redrawn();
     asPlayer("ann");
     await answered(() => send(w));
     asStaff();
     const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
-    expect(lines.filter((l) => NOTICE.test(l)), `Recent changes has no line naming Ann's refused hole 1 for Ann v Bea: ${JSON.stringify(lines)}`).toHaveLength(1);
+    expect(lines.filter((l) => line.test(l)), `Recent changes has no line, in the ruled words, for Ann's refused hole 1: ${JSON.stringify(lines)}`).toHaveLength(1);
+    expect(lines.filter((l) => ANNS_PHONE_SENT.test(l) && QUOTES.test(l)), "a club line holds quotation marks (1-a)").toEqual([]);
+    expect(lines.filter((l) => ANY_DECIDE.test(l)), "Recent changes is a record, not an instruction: the tail is said on the draw's place only (1-b)").toEqual([]);
+    if (!tail) expect(lines.filter((l) => ANNS_PHONE_SENT.test(l) && new RegExp(`for ${called("ann")} v ${called("bea")}`, "i").test(l)), "no pair came, yet the line says the hole was for Ann v Bea (1-k)").toEqual([]);
     const place = await finalsPlaceSays(w);
-    expect(place.some((t) => NOTICE.test(t)), `the final's place on the draw does not tell the secretary what Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
-    expect(place.some((t) => DECIDE.test(t)), "the notice does not ask the secretary to decide which match is the final").toBe(true);
+    expect(place.some((t) => line.test(t)), `the final's place on the draw does not tell the secretary what Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
+    expect(place.filter((t) => DECIDE.test(t)).length, tail ? "the notice does not ask, ONCE, to decide which match is the final (1-b)" : "a notice of 1-k lines only names no pair, so it has no tail (ASSUMPTION — Golf to confirm, 1A 5)").toBe(tail ? 1 : 0);
   });
 
   /**
@@ -450,11 +501,11 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
    * send. Two shapes of the same queued send: as a phone's queue holds it today (no pair), and as a cured phone's queue
    * holds it (the pair stamped at push, design section 4).
    */
-  const THREE_HOLES_SENT: { row: string; send: (w: Final) => Promise<Answer> }[] = [
-    { row: "1b-m, after row 2m (the queue as it is today, no pair)", send: (w) => keepMyMatchHoles(w.oldId, won("A", "H", "B"), NONE) },
-    { row: "1b-m, after row 2m (a queue that stamps the pair it drew)", send: (w) => tapsSeen(w.oldId, won("A", "H", "B"), NONE, [w.ids.ann, w.ids.bea]) },
+  const THREE_HOLES_SENT: { row: string; line: RegExp; tail: boolean; send: (w: Final) => Promise<Answer> }[] = [
+    { row: "1b-m, after row 2m (the queue as it is today, no pair: 1-k)", line: HOLES_NOTICE_NO_PAIR, tail: false, send: (w) => keepMyMatchHoles(w.oldId, won("A", "H", "B"), NONE) },
+    { row: "1b-m, after row 2m (a queue that stamps the pair it drew)", line: HOLES_NOTICE, tail: true, send: (w) => tapsSeen(w.oldId, won("A", "H", "B"), NONE, [w.ids.ann, w.ids.bea]) },
   ];
-  it.each(THREE_HOLES_SENT)("$row: ONE line holds each hole's result as sent, on the final's place and in Recent changes", async ({ send }) => {
+  it.each(THREE_HOLES_SENT)("$row: ONE line holds each hole's result as sent, on the final's place and in Recent changes", async ({ line, tail, send }) => {
     const w = await redrawn();
     asPlayer("ann");
     await answered(() => send(w));
@@ -462,10 +513,12 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
     const sent = lines.filter((l) => ANNS_PHONE_SENT.test(l));
     expect(sent, `Recent changes must hold ONE line for Ann's refused send of holes 1 to 3 (none is no record; one per hole is a stale phone writing eighteen): ${JSON.stringify(lines)}`).toHaveLength(1);
-    expect(sent[0], "the club's line does not hold each hole's result as sent: once the phone lets them go, 'holes 1 to 3' is all that is left").toMatch(HOLES_NOTICE);
+    expect(sent[0], "the club's line does not hold each hole's result as sent, in the ruled words: once the phone lets them go, it is all that is left").toMatch(line);
+    expect(sent[0], "a club line holds quotation marks (1-a)").not.toMatch(QUOTES);
+    expect(lines.filter((l) => ANY_DECIDE.test(l)), "Recent changes is a record, not an instruction: the tail is said on the draw's place only (1-b)").toEqual([]);
     const place = await finalsPlaceSays(w);
-    expect(place.some((t) => HOLES_NOTICE.test(t)), `the final's place on the draw does not tell the secretary each hole Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
-    expect(place.some((t) => DECIDE.test(t)), "the notice does not ask the secretary to decide which match is the final").toBe(true);
+    expect(place.some((t) => line.test(t)), `the final's place on the draw does not tell the secretary each hole Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
+    expect(place.filter((t) => DECIDE.test(t)).length, tail ? "the notice does not ask, ONCE, to decide which match is the final (1-b)" : "a notice of 1-k lines only names no pair, so it has no tail (ASSUMPTION — Golf to confirm, 1A 5)").toBe(tail ? 1 : 0);
   });
 });
 

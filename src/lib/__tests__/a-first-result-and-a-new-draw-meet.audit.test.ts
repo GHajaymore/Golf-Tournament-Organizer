@@ -121,6 +121,43 @@ const approveSetAside = (reporter: Who, beat: Who) =>
     `The draw has changed since ${called(reporter)} reported beating ${called(beat)} 3&2: that place now holds ${called("Ann")} v ${called("Cal")}, so the report was set aside and nothing was recorded\\.`,
   );
 
+/** The time a line carries ("14:05", "2:05 pm"): the club's clock, whatever its zone. */
+const CLOCK = "\\d{1,2}[:.]\\d{2}(\\s*[ap]\\.?m\\.?)?";
+/** 5.2-a (Design sentences, Fable, 23 Dec): Ann's report refused at filing, Ann still in that place (now v Cal). */
+const NOT_TAKEN_ANSWER = new RegExp(
+  `^The draw has changed: your match is now ${called("Ann")} v ${called("Cal")}, so your result, ${called("Ann")} beat ${called("Dee")} 3&2, was not sent on\\. The club has been told\\.$`,
+);
+/** 5.2-a, second sentence: the reporter is no longer in the draw. */
+const notTakenOut = (reporter: Who, beat: Who) =>
+  new RegExp(`^The draw has changed and you are no longer in that tie, so your result, ${called(reporter)} beat ${called(beat)} 3&2, was not sent on\\. The club has been told\\.$`);
+/** 5.2-b: the Recent changes line a refused filing writes BEFORE its answer. */
+const NOT_TAKEN_LINE = new RegExp(
+  `^Report not taken: ${called("Ann")} reported beating ${called("Dee")} 3&2 at ${CLOCK}, after the draw changed; that place now holds ${called("Ann")} v ${called("Cal")}\\.$`,
+  "i",
+);
+const ANY_NOT_TAKEN = /^Report not taken:/i;
+/** 7-b: the out-of-date family (a press or report with no pair the door can read). */
+const OUT_OF_DATE = {
+  press: /^This page is out of date, so nothing was recorded\. Reload it to see the draw as it is\.$/,
+  report: /^This page is out of date, so your result was not sent on\. Reload it to see your match as it is\.$/,
+};
+/** 5.2-c: the reporter LOST (Ann reported losing to Dee), Approve's belt, its line, and Ann's own screen. */
+const LOST_APPROVE = new RegExp(
+  `^The draw has changed since ${called("Ann")} reported losing to ${called("Dee")} 3&2: that place now holds ${called("Ann")} v ${called("Cal")}, so the report was set aside and nothing was recorded\\.$`,
+);
+const LOST_LINE = new RegExp(`^Report set aside: ${called("Ann")} reported losing to ${called("Dee")} 3&2 at ${CLOCK}; `, "i");
+const LOST_HER_SCREEN = new RegExp(
+  `Your report, ${called("Dee")} beat ${called("Ann")} 3&2, was set aside because the draw changed: your match is now ${called("Ann")} v ${called("Cal")}\\.`,
+);
+/** 5.2-d: Set aside says which it did (the second half is `drawAskedWords`). */
+const SET_ASIDE = {
+  changed: /^Report set aside\. The draw has changed\. Look at the Bracket and tell the players\.$/,
+  stands: /^Report set aside\. The draw stands\.$/,
+};
+/** 5.3-a: several reports kept the draw at a close. */
+const KEPT_FOR_TWO = new RegExp(
+  `The draw was kept: results have been reported for ${called("Ann")} v ${called("Dee")} and ${called("Bob")} v ${called("Cal")}\\. Approve or set aside the reports first if the draw should change\\.`,
+);
 /** Every sentence an answer carries, wherever in it the words sit: the field is the builder's to name. */
 function textsIn(v: unknown): string[] {
   if (typeof v === "string") return [v];
@@ -322,7 +359,7 @@ describe("CONTROLS (green on main, and stay green)", () => {
   it("C4. Ann's report, nothing changed, approved: Ann beat Dee 3&2", async () => {
     const w = await closedMedal();
     asPlayer(w.eventId, "Ann");
-    expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
     staff(w.eventId);
     expect(await approveBracketReport(FIRST)).toEqual({ ok: true });
     expect(await ties(w.eventId)).toEqual(OLD);
@@ -357,7 +394,7 @@ describe("n14: a result or a report from before the new draw, saved after it (RE
   it("2. Ann's report 'I beat Dee 3&2', filed before Eve's correction: the report counts as played, the draw is KEPT, and Approve records Ann beat Dee 3&2", async () => {
     const w = await closedMedal();
     asPlayer(w.eventId, "Ann");
-    expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
     staff(w.eventId);
     await eveCorrected(w, false);
     expect(await ties(w.eventId), "a waiting report counts as played (ruling Q3), and the corrected card drew again over Ann's report of Ann v Dee").toEqual(OLD);
@@ -370,7 +407,7 @@ describe("n14: a result or a report from before the new draw, saved after it (RE
   it("2c. the same by the close: reported, Round 1 reopened for Eve's 71 and closed again: the draw is KEPT, the close says why, and Approve records Ann beat Dee 3&2", async () => {
     const w = await closedMedal();
     asPlayer(w.eventId, "Ann");
-    expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
     staff(w.eventId);
     await eveCorrected(w, true);
     const closed = await answered(() => setRoundClosed(w.medal, true, true));
@@ -395,7 +432,7 @@ describe("n14: a result or a report from before the new draw, saved after it (RE
       row: "2d, after row 2c's own steps",
       reach: async (w) => {
         asPlayer(w.eventId, "Ann");
-        expect(await reportBracketResult(FIRST, w.id.Ann, "3&2")).toMatchObject({ ok: true });
+        expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
         staff(w.eventId);
         await eveCorrected(w, true);
         expect((await answered(() => setRoundClosed(w.medal, true, true))).ok, "the close was refused").toBe(true);
@@ -437,10 +474,15 @@ describe("n14: a result or a report from before the new draw, saved after it (RE
     const res = await answered(() => reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee]));
     refusedInWords(res, "Ann's report");
     expect(res.error).toMatch(/draw has changed/i);
+    // 5.2-a (23 Dec): the tie as it is now, what was not sent on, and the club told (a line WAS written: 5.2-b).
+    expect(res.error, "Ann is not told her match as it is now, her result, and that the club has been told (5.2-a)").toMatch(NOT_TAKEN_ANSWER);
     staff(w.eventId);
     expect(await waiting(w.eventId), "a report that Ann beat Dee waits on Ann v Cal: Approve would record a match nobody played").toEqual([]);
     expect(await ties(w.eventId)).toEqual(NEW);
     expect(await results(w.eventId)).toEqual([]);
+    // 5.2-b (23 Dec): the strongest sign the old tie was played (Q3) leaves ONE Recent changes line, with the time.
+    const lines = (await watch.auditLog.findMany({ where: { eventId: w.eventId }, select: { detail: true } })).map((l) => l.detail);
+    expect(lines.filter((l) => NOT_TAKEN_LINE.test(l)), `Recent changes holds no line (or more than one) for Ann's refused filing (5.2-b): ${JSON.stringify(lines)}`).toHaveLength(1);
   });
 
   /**
