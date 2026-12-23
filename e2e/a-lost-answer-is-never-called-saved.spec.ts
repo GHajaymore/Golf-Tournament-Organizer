@@ -21,7 +21,8 @@ import { buildBracket } from "../src/lib/domain/bracket";
  *   never reached         the club does not hold it. The same words; opened again, the box shows the old figure. Sent again, it is kept
  *
  * Every save is recorded in the order it was sent, so a figure sent that nobody typed fails too. One loss is with the signal gone
- * and the next with it back: the screen has a sentence for each.
+ * and the next with it back: a form and a box each say their own one sentence for both ("That may not have saved.", then what to do
+ * on that screen).
  *
  * Their own club and event, invented names. Memory: light, one page. Not here: a press made with no signal at all (nothing is sent,
  * and "Not saved" is true), a winner pressed, and WebKit's own service worker.
@@ -58,7 +59,13 @@ interface Screen {
   words: { signalGone: string; signalBack: string };
 }
 
-const BOX_WORDS = { signalGone: CANNOT_TELL, signalBack: MAY_HAVE };
+/**
+ * A box says its own sentence whichever way its answer was lost (the Golf Product Lead's ruling (a), 23 Dec 2026): "check in another
+ * tab before you press it again" is for a press that could happen twice, and a box has nothing to press. The other failures (no
+ * signal when it was left, signed out) keep `inWords`' sentence, and none of them is walked here.
+ */
+const BOX_MAY_NOT = "That may not have saved. Leave the box again to send it.";
+const BOX_WORDS = { signalGone: BOX_MAY_NOT, signalBack: BOX_MAY_NOT };
 
 async function prizeAmount(page: Page, club: rf.Club): Promise<{ eventId: string; screen: Screen }> {
   const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });

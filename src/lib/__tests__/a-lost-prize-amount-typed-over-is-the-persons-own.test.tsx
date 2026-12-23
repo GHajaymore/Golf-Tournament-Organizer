@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type Loss = "stored, answer lost" | "never reached the club";
 /**
  * Any of those; or answered; or held on the way, its answer lost at once, landing at the club LATER (`club.late`); or refused for a
- * lock, in these words.
+ * lock, in these words; or it throws this, as a press does when the person is signed out or another event is open.
  */
-type How = "answered" | Loss | "held on the way" | { lock: string };
+type How = "answered" | Loss | "held on the way" | { lock: string } | { throws: unknown };
 type Answer = { ok: boolean; error?: string; changed?: Record<string, unknown> };
 
 /** Every amount the screen sent, how the next ones are answered, how the club judges one, and what was thrown on to React. */
@@ -40,7 +40,10 @@ vi.mock("@/app/actions/tournament", () => {
       club.late.push(args);
       throw new TypeError("Failed to fetch");
     }
-    if (typeof how === "object") return { ok: false, error: how.lock };
+    if (typeof how === "object") {
+      if ("throws" in how) throw how.throws;
+      return { ok: false, error: how.lock };
+    }
     const answer = club.decide(args);
     if (how === "stored, answer lost") throw new TypeError("Failed to fetch");
     return answer;
@@ -51,8 +54,11 @@ vi.mock("@/app/actions/tournament", () => {
 import { PrizesClient } from "@/components/PrizesClient";
 import { clearedOverUnseen, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
 import { pressAsSeen } from "@/lib/services/seen-press";
+import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
+import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { pressFailureWords } from "@/lib/press-in-words";
 import { act, pressable, type Pressable } from "./pressable";
-import { ALL_WELL, theClubAnswers } from "./the-press-check";
+import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
 import { sawIn, seenAll } from "./a-press-says-what-it-saw";
 
 /**
@@ -68,16 +74,18 @@ import { sawIn, seenAll } from "./a-press-says-what-it-saw";
  * The club here judges a press with the door's own judge (`pressAsSeen`: rules 2 and 4, R1, R2), in the door's words
  * (`prizeRefusal`). The rows read the list a press carries, so they do not pass until that build. The same rows on a form:
  * `a-lost-save-typed-over-is-the-persons-own.test.tsx` (Entry terms places).
- *
- * The ruling's case 1 for a box says "That may not have saved. Leave the box again to send it."; a dropped connection is said there
- * in `inWords`' own sentence ("… this may already have gone through …"), which the design keeps (no new sentence). These rows ask
- * for either, as every lost-answer row of a box does.
  */
 const WINNER = "Winner";
 const SECOND = "Runner-up";
 const line = (id: string, category: string, amount: number) => ({ id, category, detail: "", amount, winnerId: null, counts: false });
 const page = (second: number) => <PrizesClient part="offer" locked={false} prizes={[line("p1", WINNER, 100), line("p2", SECOND, second)]} players={[]} />;
-const MAY_NOT_HAVE = /may not have saved|cannot tell whether this went through|may already have gone through/;
+/** Case 1 on a box, word for word: the Golf Product Lead's ruling (a) of 23 Dec 2026, whichever way the answer was lost. */
+const CASE_1 = "That may not have saved. Leave the box again to send it.";
+/**
+ * Where the line of case 1 must be GONE, none of the lost-answer sentences may be there: wider is stronger (the same ruling).
+ * Never used to say that the line IS there: that is `CASE_1`, exactly.
+ */
+const ANY_LOST_WORDS = /may not have saved|cannot tell whether this went through|may already have gone through/;
 /** A lock's refusal, as a door says one: no figure named (invented words). */
 const LOCKED = "Prizes are locked while the tournament is under way. Ask the organizer to unlock them first.";
 
@@ -176,14 +184,14 @@ const aLost48 = async (how: Loss | "held on the way") => {
   await typeAndLeave("48");
   expect(held, "CONTROL: the club holds the wrong figure for this case, so it proves nothing").toBe(how === "stored, answer lost" ? 48 : 44);
   expect(club.reported, "the lost answer was thrown on to React, and took the list off the screen").toEqual([]);
-  expect(said(), "case 1: the lost answer is not said beside the box").toMatch(MAY_NOT_HAVE);
+  expect(said(), "case 1: the lost answer is not said beside the box in the box's own sentence").toContain(CASE_1);
   expect(shows(), "case 1: the box lost the figure typed").toBe("48");
 };
 /** Saved: stored, the box showing it, and nothing left of case 1 or of another screen (cases 2 and 3). */
 const savedAs = (figure: number, why: string) => {
   expect(held, why).toBe(figure);
   expect(shows(), "the box does not show the figure stored").toBe(String(figure));
-  expect(said(), "the line of case 1 is still there after the club answered").not.toMatch(MAY_NOT_HAVE);
+  expect(said(), "the line of case 1 is still there after the club answered").not.toMatch(ANY_LOST_WORDS);
   expect(said(), "the secretary's own figure is said to be another screen's").not.toMatch(/on another screen/);
 };
 /** Refused, nothing written, the box showing the figure held, in exactly these words, and no line of case 1 left (case 4). */
@@ -191,7 +199,7 @@ const refusedAs = (heldNow: number, words: string) => {
   expect(held, "a figure the secretary never saw was written over without a word").toBe(heldNow);
   expect(said(), "the refusal is not the ruling's sentence").toContain(words);
   expect(shows(), "the box does not show the figure the club named").toBe(String(heldNow));
-  expect(said(), "the club answered, and the line of case 1 is still there").not.toMatch(MAY_NOT_HAVE);
+  expect(said(), "the club answered, and the line of case 1 is still there").not.toMatch(ANY_LOST_WORDS);
 };
 
 describe("a prize amount typed after a lost answer: the ruling's rows on a box", () => {
@@ -279,7 +287,7 @@ describe("a prize amount typed after a lost answer: the ruling's rows on a box",
       await aLost48(losses[0]);
       club.next = [losses[1]];
       await typeAndLeave("50");
-      expect(said(), "case 8: the second lost answer is not said beside the box").toMatch(MAY_NOT_HAVE);
+      expect(said(), "case 8: the second lost answer is not said beside the box in the box's own sentence").toContain(CASE_1);
       if (other !== null) held = other;
       await typeAndLeave("52");
       expect(sawAll().at(-1), "after two lost answers the press forgot a figure the club may hold").toEqual([50, 48, 44]);
@@ -292,7 +300,7 @@ describe("a prize amount typed after a lost answer: the ruling's rows on a box",
     await aLost48("never reached the club");
     club.next = ["never reached the club"];
     await typeAndLeave("50");
-    expect(said(), "the second lost answer is not said beside the box").toMatch(MAY_NOT_HAVE);
+    expect(said(), "the second lost answer is not said beside the box in the box's own sentence").toContain(CASE_1);
     expect(said(), "a lost answer is called Saved").not.toMatch(/\bSaved\b/);
     expect(said(), "a lost answer is called Not saved").not.toMatch(/\bnot saved\b/i);
     expect(shows()).toBe("50");
@@ -356,9 +364,43 @@ describe("a prize amount typed after a lost answer: the ruling's rows on a box",
       await typeAndLeave("");
       if (other === null) {
         expect(held, "the box cleared over the secretary's own lost 48 was refused as another screen's").toBe(0);
-        expect(said()).not.toMatch(MAY_NOT_HAVE);
+        expect(said()).not.toMatch(ANY_LOST_WORDS);
         expect(said()).not.toMatch(/on another screen/);
       } else refusedAs(46, "Changed to $46 on another screen. You cleared it: clear it again to replace it.");
     });
   }
+});
+
+/**
+ * A FAILURE AFTER WHICH THE CLUB CANNOT HOLD WHAT WAS SENT ADDS NOTHING TO WHAT WAS SEEN (R1: "every figure this person sent ...
+ * whose answer never came"; the design's section 2, `no`). No signal when the box was left: nothing left the phone. Signed out, or
+ * another event open: the club answered, and refused it unrun. So the next press has seen the 44 alone, as a first press does, and
+ * the box keeps those words, not case 1's. The builder's deviation 1 (`build-1895-retype`): the design's section 5 had every throw
+ * of a box put its figure beside the one seen; section 2 and R1 say only an answer that may have gone through does.
+ */
+describe("a box's press that cannot have been stored moves nothing of what was seen", () => {
+  const blanked = (digest?: string) => Object.assign(new Error("blanked"), digest ? { digest } : {});
+  const NOT_STORED: [string, () => void, How, () => void, string][] = [
+    ["no signal when the box was left", phoneHasNoSignal, "never reached the club", () => void Object.assign(globalThis.navigator, { onLine: true }), NO_SIGNAL_PRESS_AGAIN],
+    ["signed out in another tab", () => void theClubAnswers({ signedIn: false, reaches: true }), { throws: blanked() }, () => void theClubAnswers(ALL_WELL), pressFailureWords("signed-out")],
+    ["another event open in this browser", () => {}, { throws: blanked(OTHER_EVENT_DIGEST) }, () => {}, OTHER_EVENT_WORDS],
+  ];
+  it.each(NOT_STORED)("%s: 48 not stored, said in its own words; 50 typed then has seen the 44 alone, and is Saved", async (_, given, how, after, words) => {
+    held = 44;
+    screen = await pressable(page(44));
+    given();
+    club.next = [how];
+    await typeAndLeave("48");
+    after();
+    expect(held, "CONTROL: the club took the 48, so this is another case").toBe(44);
+    expect(club.reported, "the failure was thrown on to React, and took the list off the screen").toEqual([]);
+    expect(said(), "the failure is not said in its own words").toContain(words);
+    expect(said(), "a press that cannot have been stored is said to be one that may have been").not.toContain(CASE_1);
+    expect(shows(), "the box lost the figure typed").toBe("48");
+
+    await typeAndLeave("50");
+    expect(sawAll(), "a press nothing can have stored put its 48 beside the 44 seen, as if the club might hold it").toEqual([[44], [44]]);
+    expect(Array.isArray(sawIn(runnerUp()[1])), "the press after it says a list: what was seen widened").toBe(false);
+    savedAs(50, "typed over the 44 the club holds and the secretary saw, the 50 was not kept");
+  });
 });

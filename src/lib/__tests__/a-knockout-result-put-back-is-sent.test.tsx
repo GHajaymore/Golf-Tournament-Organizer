@@ -111,7 +111,11 @@ const fail = async (e: unknown) => {
 };
 /** The phone had signal and no answer came back, so the club may hold what was sent. `theClubAnswers` says whether it can be reached. */
 const answerIsLost = () => fail(new TypeError("Failed to fetch"));
-const LOST = pressFailureWords("lost");
+/**
+ * What a box says when its answer may have gone through (`lost`, `no-answer`, `unknown`), word for word: its own sentence (the Golf
+ * Product Lead's ruling (a), 23 Dec 2026). It does not open with "Not saved", so the label beside the box still says "Not sure".
+ */
+const LOST = "That may not have saved. Leave the box again to send it.";
 /** How often a fault was written down, for us to find: `inWords` does it, and once is enough. */
 const timesWritten = (error: unknown) => written.mock.calls.filter(([what]) => what === error).length;
 const show = async (winners: Record<string, string>, results: Record<string, string>) => {
@@ -147,7 +151,7 @@ describe("the margin in the box is the one the club holds, or its tie says it is
   const NOT_KEPT: [string, () => void, string, string, number][] = [
     ["the phone had no signal when the box was left", phoneHasNoSignal, "Not saved", NO_SIGNAL_PRESS_AGAIN, 0],
     ["the answer was lost", () => {}, "Not sure", LOST, 1],
-    ["the answer was lost, and the club cannot be reached", () => void (clubAsked = theClubAnswers("nothing")), "Not sure", pressFailureWords("no-answer"), 1],
+    ["the answer was lost, and the club cannot be reached", () => void (clubAsked = theClubAnswers("nothing")), "Not sure", LOST, 1],
   ];
   it.each(NOT_KEPT)("%s: the margin stays, its tie says so, and whatever is left in the box next is sent", async (_, given, label, words, asks) => {
     given();
@@ -189,7 +193,7 @@ describe("the margin in the box is the one the club holds, or its tie says it is
     const error = new Error("An unexpected response was received from the server.");
     await leaveWith("2&1");
     await fail(error);
-    expect(alerts()).toEqual([`Result of ${FIRST}: ${pressFailureWords("unknown")}`]);
+    expect(alerts()).toEqual([`Result of ${FIRST}: ${LOST}`]);
     expect([box().value, beside()]).toEqual(["2&1", "Not sure"]);
     expect(timesWritten(error), "the error was swallowed, so nobody is told of it, or it was told twice").toBe(1);
     expect(club.reported, "what `inWords` has written down already was reported again").toEqual([]);

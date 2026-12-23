@@ -118,21 +118,25 @@ type Said = { ok: boolean; error?: string; changed?: Record<string, unknown> };
 const YES: Said = { ok: true };
 /**
  * One press through the hook, the only way to a door that judges what was seen. The door is handed `saw` and answers as told:
- * "lost" throws as a dropped connection does; "no signal" throws the same with the phone saying it has none BEFORE the press.
+ * "lost" throws as a dropped connection does; "no signal" throws the same with the phone saying it has none BEFORE the press;
+ * "signed out" throws as a press does when the club, asked, says the person is signed out (it ran nothing).
  * Hands back what the door was handed.
  */
-async function pressing(seen: SeenFigures, what: { sent: Record<string, unknown>; shown: Record<string, unknown> }, answer: Said | "lost" | "no signal") {
+async function pressing(seen: SeenFigures, what: { sent: Record<string, unknown>; shown: Record<string, unknown> }, answer: Said | "lost" | "no signal" | "signed out") {
   const handed: { saw?: unknown; called: boolean } = { called: false };
   if (answer === "no signal") phoneHasNoSignal();
+  if (answer === "signed out") theClubAnswers({ signedIn: false, reaches: true });
   await act(async () => {
     await seen.press(what, async (saw) => {
       handed.called = true;
       handed.saw = saw;
       if (answer === "lost" || answer === "no signal") throw new TypeError("Failed to fetch");
+      if (answer === "signed out") throw new Error("blanked");
       return answer;
     });
   });
   if (answer === "no signal") Object.assign(globalThis.navigator, { onLine: true });
+  if (answer === "signed out") theClubAnswers(ALL_WELL);
   if (!handed.called) throw new Error("the press never reached the door, so what it saw cannot be read");
   return handed.saw;
 }
@@ -245,6 +249,29 @@ describe("what a press says it saw, after a press of the same figure whose answe
     expect(await pressing(seen, places(50), locked)).toEqual([{ capacity: 48 }, { capacity: 44 }]);
     expect(seen.unsure(PLACES), "a lock is not an answer about the 48: whether the club holds it is still unknown").toBe(true);
     expect(await pressing(seen, places(50), YES), "the lock moved what was seen").toEqual([{ capacity: 48 }, { capacity: 44 }]);
+  });
+
+  it("SEEN-11 signed out in another tab: the club ran nothing, so the 44 sent is not seen and nothing is owed (R1, design section 2)", async () => {
+    const seen = await seenFigures();
+    seen.typed(PLACES, 40);
+    await pressing(seen, places(44), "signed out");
+    expect(seen.unsure(PLACES), "a press the club refused unrun is called one it may hold").toBe(false);
+    expect(seen.isTyped(PLACES), "the change was dropped: the 44 would not be sent once signed in again").toBe(true);
+    expect(await pressing(seen, places(44), YES), "a press the club refused unrun added its figure to what was seen").toEqual({ capacity: 40 });
+  });
+
+  it("SEEN-12 a refusal naming a decision this press only SHOWED leaves it untyped: the next press says what the screen shows then", async () => {
+    const seen = await seenFigures();
+    seen.typed(PLACES, 40);
+    const refused: Said = { ok: false, error: "Changed to 50 places on another screen. You typed 44: type it again to replace it.", changed: { capacity: 50, format: "match" } };
+    await pressing(seen, { sent: { capacity: 44 }, shown: { capacity: 44, format: "stroke" } }, refused);
+    expect(seen.isTyped("format"), "a decision nobody typed or sent would travel after another screen's refusal named it").toBe(false);
+    expect(seen.unsure("format")).toBe(false);
+    seen.typed(PLACES, 50);
+    expect(
+      await pressing(seen, { sent: { capacity: 52 }, shown: { capacity: 52, format: "medal" } }, YES),
+      "the next press said the refusal's figure for a decision it did not send, not what the screen shows",
+    ).toEqual({ capacity: 50, format: "medal" });
   });
 });
 
