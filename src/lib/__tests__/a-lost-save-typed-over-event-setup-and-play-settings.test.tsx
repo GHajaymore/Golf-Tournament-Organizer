@@ -95,6 +95,8 @@ import { seenAll, seenIn, seenRecords } from "./a-press-says-what-it-saw";
  *   EVENT-1  Event setup, the format: Stroke play, Match play stored and its answer lost, Stroke play put back.
  *   EVENT-2  Event setup, the days: the days moved, stored and the answer lost, then moved again.
  *   EVENT-3  Event setup, the days, never reached the club: Save dates again, nothing typed, repeats what it saw (kept as it is).
+ *   EVENT-4  Event setup, the format: Match play saved by Save event and ANSWERED, Stroke play put back before the screen is drawn
+ *            again: has seen match play (R1: a yes is how a figure is known). EVENT-5: the same for the days, then Save dates.
  *   PLAY-1   Players & scoring, the tee policy: own tees, a flight's tees stored and its answer lost, own tees put back.
  *   PLAY-2   the same, then the tournament's tees for everyone.
  *   PLAY-3   the same, never reached the club: Save settings again, nothing chosen, repeats what it saw.
@@ -289,6 +291,45 @@ describe("Event setup: a lost save, then the form changed again", () => {
     const sent = sentTo("setTournamentDates");
     expect(sent.map(([startOn, endOn]) => ({ startOn, endOn }))).toEqual([DAYS_B, DAYS_B]);
     expect(sent.map(daysSeen), "sent again untouched, the press no longer said it may be over the days the club was last known to hold").toEqual([[DAYS_A], [DAYS_B, DAYS_A]]);
+  });
+
+  /*
+   * EVENT-4 and EVENT-5: Save event ANSWERED YES, and the next change made before the club's new screen is drawn (this form is never
+   * drawn again here, which is that window; CI 51314927180 on #1895 walked into it in a browser, `a-lost-save-put-back-is-the-organizers-own.spec.ts:119`).
+   * R1 of the ruling of 23 Dec 2026: what a press saw is the figure the club was last KNOWN to hold, and a yes is how it is known. So the
+   * next press has seen what the yes stored, and is never refused as another screen's change over the organizer's own saved figure.
+   * RED on 2a28a9c17 by reading (not run): the yes forgets the facts typed (`useSeenFigures().press`) before Save event's after-yes
+   * step asks `mine(...)` of them, so what the club said yes to is never kept and the next press says it saw the screen as drawn.
+   */
+  it("EVENT-4 Match play saved and answered, before the screen is drawn again; Stroke play put back: has seen match play, is stored, and is Saved", async () => {
+    screen = await pressable(form());
+    choose("Match play");
+    await press(saveEvent());
+    expect(held.format, "CONTROL: the club did not store match play").toBe("match");
+    expect(club.thrown).toEqual([]);
+    expect(plain(saveEvent().textContent).trim(), "CONTROL: the answer came and the form does not say Saved").toBe("Saved");
+
+    choose("Stroke play");
+    expect(plain(saveEvent().textContent).trim(), "CONTROL: Stroke play put back after a save is called Saved").toBe("Save event");
+    await press(saveEvent());
+    expect(sentTo("saveEvent").map((args) => seenAll(args, "format")), "after a yes, the next press said it saw the format the screen opened on, not the one the club said yes to").toEqual([["stroke"], ["match"]]);
+    expect(held.format, "the put-back, over the organizer's own answered save, was refused as another screen's: the club still holds match play").toBe("stroke");
+    expect(said(), "the put-back is said to be another screen's change").not.toMatch(ANOTHER_SCREEN);
+    expect(plain(saveEvent().textContent).trim(), "the put-back was stored and the form does not say Saved").toBe("Saved");
+  });
+
+  it("EVENT-5 the days moved to B and saved by Save event, answered; C moved to and saved by Save dates: has seen B alone, and is kept", async () => {
+    screen = await pressable(form());
+    moveDays(DAYS_B);
+    await press(saveEvent());
+    expect(heldDays(), "CONTROL: the club did not store the days B").toEqual(DAYS_B);
+    expect(club.thrown).toEqual([]);
+
+    moveDays(DAYS_C);
+    await press(buttonSaying(/^Save dates$/));
+    expect(sentTo("setTournamentDates").map(daysSeen), "after Save event's yes, Save dates said it saw the days the screen opened on, not the days the club said yes to").toEqual([[DAYS_B]]);
+    expect(heldDays(), "the days moved over the organizer's own answered days were refused as another screen's").toEqual(DAYS_C);
+    expect(said(), "the second move is said to be over another screen's days").not.toMatch(ANOTHER_SCREEN);
   });
 
   /*
