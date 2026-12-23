@@ -447,8 +447,8 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
     expect(copy.madeIn, "the copy on the phone still does not say where it was made: it was not queued again like a tap").toBe("e1");
   });
 
-  /** The stroke card's page for Ann, on Cat v Ann, with what this phone holds under her card's key. */
-  async function strokePage(copy: string | null) {
+  /** The stroke card's page for Ann, on Cat v Ann, with what this phone holds under her card's key. `more`: another ball, or another door. */
+  async function strokePage(copy: string | null, more: Record<string, unknown> = {}) {
     await open(null, "offline");
     if (copy !== null) phone.kept.set(pendingKey("s1", "ann:m1"), copy);
     const Stroke = MatchStrokeKeeper as unknown as ComponentType<Record<string, unknown>>;
@@ -458,7 +458,7 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
         match, card: { strokes: [n, n, n, n, n, n], shots: [0, 0, 0, 0, 0, 0], sideBall: false, pickUps: false },
         holes: 6, pars: [4, 4, 4, 4, 4, 4], yards: [], strokeIndex: [1, 2, 3, 4, 5, 6], firstHole: 1, stageId: "s1",
         holderId: "ann", holderName: "zz-Ann", save, kept: keptBy("ann"),
-        sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true,
+        sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true, ...more,
       }),
     );
     await wait(1_000);
@@ -552,6 +552,90 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
     pressResult();
     await wait(1_000);
     saysAll("result", "e1|s1", "the round code's result does not say where it was pressed");
+  });
+
+  /** W1 to W4 (23 Dec 2026): from its first tap a copy says whose it is, so none without an owner is ever on a phone. */
+  const DOORS = [
+    { on: "My match", door: "me" as const, made: "e1" },
+    { on: "the round code", door: "code" as const, made: "e1|s1" },
+  ];
+  /** What a copy says beyond its cells, its read, its pair and where it was made. */
+  const saysOf = (key: string) => {
+    const { strokes, read, seen, names, madeIn, ...rest } = JSON.parse(phone.kept.get(key) ?? "{}") as Record<string, unknown>;
+    expect([strokes, read, seen, names].every(Array.isArray), "CONTROL: the copy is on the phone, with its pair").toBe(true);
+    return { madeIn, rest };
+  };
+  /** The save is handed the pair and where the copy was made after its read, and nothing else. */
+  const handedNoMore = (made: string | null) => {
+    expect(club.calls.length, "CONTROL: the copy was sent").toBeGreaterThan(0);
+    for (const call of club.calls) expect(call.slice(3), "a save was handed more than the pair and where the copy was made").toEqual([["cat", "ann"], ...(made === null ? [] : [made])]);
+  };
+
+  it.each(DOORS)("W1. a tap ($on): the copy says who pressed, by which door, what the match is called and its first hole; the save is handed none of it", async ({ door, made }) => {
+    await open(null, "offline", match, keptBy("ann", door));
+    tap(1, "B");
+    await wait(1_000);
+    // A card from the 1st does not say so: only the 10th is written.
+    expect(saysOf(KEY)).toEqual({ madeIn: made, rest: { by: { door, playerId: "ann", eventId: "e1", stageId: "s1" }, matchWord: "final" } });
+    handedNoMore(made);
+    phone.show(createElement("i"));
+    phone.kept.clear();
+    phone.show(createElement(Keeper, { ...keeper(match, keptBy("ann", door)).props, firstHole: 10 }));
+    await wait(10);
+    tap(1, "B");
+    await wait(1_000);
+    expect(saysOf(KEY).rest, "a card from the 10th does not say where it starts").toEqual({ by: { door, playerId: "ann", eventId: "e1", stageId: "s1" }, matchWord: "final", firstHole: 10 });
+  });
+
+  it.each(DOORS)("W2. a stroke card Ann keeps for Cat ($on): the copy says the same, and names Cat; `by` is Ann; the save is handed none of it", async ({ door, made }) => {
+    await strokePage(null, { holderId: "cat", holderName: "zz-Cat", firstHole: 10, kept: keptBy("ann", door) });
+    act(() => (drawn.strokes as Struck).onSet("me", 0, 5));
+    await wait(1_000);
+    expect(saysOf(pendingKey("s1", "cat:m1"))).toEqual({
+      madeIn: made,
+      rest: { by: { door, playerId: "ann", eventId: "e1", stageId: "s1" }, matchWord: "final", firstHole: 10, holder: "zz-Cat" },
+    });
+    handedNoMore(made);
+  });
+
+  it("W3. the desk (kept: null): neither card's copy says anything of whose it is", async () => {
+    await open(null, "offline", match, null);
+    tap(1, "B");
+    await wait(1_000);
+    expect(saysOf(KEY)).toEqual({ madeIn: undefined, rest: {} });
+    handedNoMore(null);
+    phone.close();
+    await strokePage(null, { firstHole: 10, kept: null });
+    act(() => (drawn.strokes as Struck).onSet("me", 0, 5));
+    await wait(1_000);
+    expect(saysOf(pendingKey("s1", "ann:m1"))).toEqual({ madeIn: undefined, rest: {} });
+    handedNoMore(null);
+  });
+
+  it.each([
+    { card: "the holes", door: "holes" as const, more: {} },
+    { card: "one player's stroke card", door: "card" as const, more: { strokeCard } },
+    {
+      card: "a ball the group's scorer keeps",
+      door: "card" as const,
+      more: {
+        strokeCard,
+        group: { members: [], me: "ann", keeperId: "ann", keeperName: "zz-Ann", epoch: 1 },
+        strokeBalls: [{ id: "cat", name: "zz-Cat", card: strokeCard }, { id: "ann", name: "zz-Ann", card: strokeCard }],
+      },
+    },
+  ])("W4. the round code's own save is handed none of it: $card", async ({ door, more }) => {
+    await roundCodePage({}, { matchWord: "final", firstHole: 10, ...more });
+    if (door === "holes") tap(1, "B");
+    else act(() => (drawn.strokes as Struck).onSet("me", 0, 5));
+    await wait(1_000);
+    // Whichever of the scorer's two balls was drawn last took the score: one copy is on the phone, and Ann pressed.
+    const copies = [...phone.kept.keys()].filter((k) => k.startsWith(pendingKey("s1", "")));
+    expect(copies, "CONTROL: one copy is on the phone").toHaveLength(1);
+    expect(saysOf(copies[0]).rest, "CONTROL: the copy says it").toMatchObject({ by: { door: "code", playerId: "ann", eventId: "e1", stageId: "s1" }, matchWord: "final", firstHole: 10 });
+    const sent = roundCode.sent.filter((s) => s.door === door);
+    expect(sent.length, "CONTROL: the round code's save was called").toBeGreaterThan(0);
+    for (const s of sent) expect(Object.keys(s.opts).filter((k) => ["by", "matchWord", "firstHole", "holder"].includes(k)), "the save was handed what is for the phone alone").toEqual([]);
   });
 
   it("M5. /entry keeps no copy for anybody (kept: null): no save says where it was made", async () => {

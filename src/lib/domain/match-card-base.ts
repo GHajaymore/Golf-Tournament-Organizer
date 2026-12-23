@@ -92,6 +92,15 @@ export type QueuedMatchCard<C extends AnyHole = CardCell> = {
   names?: readonly [string, string];
   /** Where it was made (`madeInOf`). None: the desk's, or a copy from before this. */
   madeIn?: string;
+  /**
+   * WHOSE IT IS (23 Dec 2026), written so that a copy can be told apart, and said in words, once its match is gone from the
+   * page: who pressed and by which door; what the match was called; 10 where the card starts there; and on a stroke card the
+   * name of the ball's player. For the phone alone: no save is handed any of them. None at the desk. Read back by `saidOnTheCopy`.
+   */
+  by?: KeptAs["by"];
+  matchWord?: string;
+  firstHole?: 10;
+  holder?: string;
 };
 
 /** The match a page draws: its two sides, by id (as `sidesOf` reads them) and by name. */
@@ -109,16 +118,42 @@ export function pairDrawn(sides: DrawnSides): Sides | undefined {
 }
 
 /** What a page's own save says of where it was made: the event, and at the round code the round too. None at the desk. */
-export function madeInAt(kept: KeptAt | null): string | undefined {
+export function madeInAt(kept: Pick<KeptAt, "door" | "eventId" | "stageId"> | null): string | undefined {
   if (!kept) return undefined;
   return kept.door === "code" ? madeInOf({ eventId: kept.eventId, stageId: kept.stageId }) : madeInOf({ eventId: kept.eventId });
 }
 
 /** A card ready for the queue, saying whose it is and where it was made. Every tap of a keeper goes through here, so none can leave without. */
-export function queuedFor<C extends AnyHole>(card: { strokes: (C | null)[]; read: (C | null)[] }, sides: DrawnSides, kept: KeptAt | null): QueuedMatchCard<C> {
+export function queuedFor<C extends AnyHole>(card: { strokes: (C | null)[]; read: (C | null)[] }, sides: DrawnSides, kept: KeptAs | null): QueuedMatchCard<C> {
   const seen = pairDrawn(sides);
-  const madeIn = madeInAt(kept);
-  return { strokes: card.strokes, read: card.read, ...(seen ? { seen, names: sides.names } : {}), ...(madeIn ? { madeIn } : {}) };
+  const madeIn = madeInAt(kept && kept.by);
+  return { strokes: card.strokes, read: card.read, ...(seen ? { seen, names: sides.names } : {}), ...(madeIn ? { madeIn } : {}), ...saidOnTheCopy(kept) };
+}
+
+const isWord = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/**
+ * WHOSE A COPY SAYS IT IS: the one reader, which the writer above goes through too, so nothing is written that would not be read.
+ * What it does not say, or says in a way that cannot be read, is absent: a copy from before this says none of it.
+ */
+export function saidOnTheCopy(copy: unknown): Pick<QueuedMatchCard, "by" | "matchWord" | "firstHole" | "holder"> {
+  if (!copy || typeof copy !== "object") return {};
+  const { by, matchWord, firstHole, holder } = copy as { by?: unknown; matchWord?: unknown; firstHole?: unknown; holder?: unknown };
+  const whose = keeperRead(by);
+  return {
+    ...(whose ? { by: whose } : {}),
+    ...(isWord(matchWord) ? { matchWord } : {}),
+    ...(firstHole === 10 ? { firstHole: 10 as const } : {}),
+    ...(isWord(holder) ? { holder } : {}),
+  };
+}
+
+/** Who pressed, by which door, in which event and round: all four, or it is not read at all. */
+function keeperRead(raw: unknown): KeptAs["by"] | null {
+  if (!raw || typeof raw !== "object") return null;
+  const { door, playerId, eventId, stageId } = raw as Partial<KeptAs["by"]>;
+  if (door !== "me" && door !== "code") return null;
+  return isWord(playerId) && isWord(eventId) && isWord(stageId) ? { door, playerId, eventId, stageId } : null;
 }
 
 /** Whether a card in the queue, or found on the phone, was made for the pair the page draws now. */
@@ -133,7 +168,7 @@ export function namesOnTheCopy(copy: { names?: unknown }): PairNames | null {
   return names && { a: names[0], b: names[1] };
 }
 
-/** What a keeper's queue writes down beside a copy the club will never take (`keptCopy`). None at the desk, which keeps no player's card. */
+/** What a keeper's queue writes on every copy (`queuedFor`), and beside one the club will never take (`keptCopy`). None at the desk, which keeps no player's card. */
 export function keptAs(kept: KeptAt | null, card: { matchId: string; kind: "holes" | "scores"; holder: string | null; firstHole: number }): KeptAs | null {
   if (!kept) return null;
   const { door, playerId, eventId, stageId, matchWord } = kept;
