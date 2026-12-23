@@ -96,9 +96,7 @@ export function EntryTermsCard({
   /** A held term put in its box as the card draws it. */
   const inBox = (fact: string, value: unknown): Partial<typeof facts.now.terms> =>
     fact === "regOpens" ? { opens: parseDeadlineIso(String(value ?? "")) } : fact === "regDeadline" ? { closes: String(value ?? "") } : { cap: Math.max(0, Number(value) || 0) };
-  /** Only the terms changed here; the regex guard in `registration.test.ts` reads this call. */
-  const termsPress = (opens: string | undefined, closes: string | undefined, cap: number | undefined, saw: Record<string, unknown>) =>
-    saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap, saw });
+
   const [error, setError] = useState("");
   const [saidSaved, setSaidSaved] = useState(false);
   const dirty = facts.owes("terms", { opens, closes, cap });
@@ -140,12 +138,12 @@ export function EntryTermsCard({
       const sent = ["regOpens", "regDeadline", "capacity"].filter((f) => seen.isTyped(f));
       const saw = { regOpens: seen.saw("regOpens", opens), regDeadline: seen.saw("regDeadline", closes), capacity: seen.saw("capacity", cap) };
       const mine = (fact: string) => sent.includes(fact);
+      const shown = { opens, closes, cap };
+      const pressed = { opens: mine("regOpens") ? opens : undefined, closes: mine("regDeadline") ? closes : undefined, cap: mine("capacity") ? cap : undefined };
       try {
-        const res = caughtUp(
-          await facts.send({ terms: { opens, closes, cap } }, () =>
-            termsPress(mine("regOpens") ? opens : undefined, mine("regDeadline") ? closes : undefined, mine("capacity") ? cap : undefined, saw),
-          ),
-        );
+        // Only the terms changed here travel: a term nobody touched is not sent.
+        const { opens, closes, cap } = pressed;
+        const res = caughtUp(await facts.send({ terms: shown }, () => saveEntryTerms({ regOpens: opens, regDeadline: closes, capacity: cap, saw })));
         const changed = res.changed ?? {};
         if (!res.ok) {
           if (!res.changed && !saysChangedElsewhere(res.error)) {
