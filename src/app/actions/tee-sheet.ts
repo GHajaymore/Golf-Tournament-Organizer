@@ -1,4 +1,5 @@
 "use server";
+import type { Prisma } from "@prisma/client";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
@@ -9,7 +10,7 @@ import { GROUP_MOST, groupSizeRefusal, parseTeeSheet, placeInGroup, validateTeeS
 import { applyMoves, GROUPS_NOTE, moveKindsOf, moveModeOf, settleSheet, SIDES_NOTE, type SheetMove } from "@/lib/domain/tee-sheet-moves";
 import { sheetCutRefusal, sheetFieldFor } from "@/lib/services/sheet-field";
 import { slotLocksFor } from "@/lib/services/tee-sheet-locks";
-import { lockEventFirst, redrawBusy, REDRAW_BUSY_REFUSAL, reportBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, REDRAW_BUSY_REFUSAL, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
 import { needsTeams } from "@/lib/formats";
 import { teamsForStage } from "@/lib/services/teams";
 import { sidesByMatch } from "@/lib/domain/draw";
@@ -21,7 +22,7 @@ import { strokeCutField } from "@/lib/services/stroke-cut";
 import { fieldRefusal } from "@/lib/services/field-change";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
-import { startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
+import { shownSheetStays, startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
 import { revokePlayerAccount } from "@/lib/services/player-access";
 import { withdrawEntry } from "@/lib/services/playing-history";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
@@ -110,16 +111,47 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
  * SHOW OR HIDE A ROUND'S SHEET, and say whether THIS press moved it (S4, F1). The write is conditional on the flag still being the
  * other way, so of two presses at once exactly one is the edge, and only the edge tells anybody: a tap twice, a second desk or
  * Publish to players a moment earlier never sends the field its times twice. `data` is the sheet saved with it; it is always
- * stored, edge or not. Asked only after `teeSheetVerdictFor` (`tee-sheet-writers-ask-the-rule.test.ts`).
+ * stored, edge or not. Asked only after `teeSheetVerdictFor` (`tee-sheet-writers-ask-the-rule.test.ts`), and to hide one only by
+ * `hideSheet`.
  */
-async function showSheet(eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<boolean> {
-  const edge = await prisma.stage.updateMany({
+async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<boolean> {
+  const edge = await db.stage.updateMany({
     where: { id: stageId, eventId, teeSheetPublished: !show },
     data: { ...data, teeSheetPublished: show },
   });
   if (edge.count === 1) return true;
-  await prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { ...data, teeSheetPublished: show } });
+  await db.stage.updateMany({ where: { id: stageId, eventId }, data: { ...data, teeSheetPublished: show } });
   return false;
+}
+
+/** A press that hides the sheet: refused in words, or made, with whether THIS press hid it and the sheet its players had. */
+type Hidden = { ok: false; error: string } | { ok: true; edge: boolean; was: TeeSheet | null };
+
+/**
+ * HIDE A ROUND'S SHEET, the one way there is: Unpublish (`draft` null) and a draft saved over it. Whether a group has started is asked
+ * here, under the Event lock and on this transaction's own reads, as Replace asks it: a first card that lands after the press's first
+ * look is seen, and one that lands later waits. A shown sheet stays shown once a group has started (`shownSheetStays`); a draft of a
+ * sheet nobody has been shown keeps only its started groups, as they were (`startedGroupsRefusal`).
+ */
+async function hideSheet(eventId: string, stageId: string, draft: { json: string; sheet: TeeSheet } | null): Promise<Hidden> {
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx): Promise<Hidden> => {
+        await lockEventFirst(tx, eventId);
+        const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true } });
+        const was = parseTeeSheet(now?.teeSheet ?? "");
+        if (was) {
+          const locks = await slotLocksFor(eventId, stageId, was, tx);
+          const stays = now?.teeSheetPublished ? shownSheetStays(locks) : null;
+          const kept = draft ? startedGroupsRefusal(was, draft.sheet, locks) : null;
+          const refused = stays ?? kept;
+          if (refused) return { ok: false, error: refused };
+        }
+        const edge = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json } : {});
+        return { ok: true, edge, was };
+      }, SIDE_WRITE_TRANSACTION),
+    EVENT_BUSY_REFUSAL,
+  );
 }
 
 /** A published sheet has just been hidden: its players are told a new time will follow (`notifyTeeSheetTakenBack`). */
@@ -179,25 +211,30 @@ export async function saveTeeSheet(
   if (missed) return { ok: false, error: missed };
   const problems = validateTeeSheet(clean, new Set(field));
   if (problems.length) return { ok: false, error: problems[0] };
-  // A group that has started (teed off by the club's clock, or a card in) stays as it was, scores or none, as the moves
-  // hold it; the rest may be drawn again.
   const before = parseTeeSheet(stage.teeSheet ?? "");
-  if (verdict?.ok && before) {
-    const kept = startedGroupsRefusal(before, clean, await slotLocksFor(session.eventId, stageId, before));
-    if (kept) return { ok: false, error: kept };
-  }
-
   const show = publish === true;
-  const edge = await showSheet(session.eventId, stageId, show, { teeSheet: json });
+  let edge = false;
+  if (show) {
+    // A group that has started (teed off by the club's clock, or a card in) stays as it was, scores or none, as the moves
+    // hold it; the rest may be drawn again.
+    if (verdict?.ok && before) {
+      const kept = startedGroupsRefusal(before, clean, await slotLocksFor(session.eventId, stageId, before));
+      if (kept) return { ok: false, error: kept };
+    }
+    edge = await showSheet(prisma, session.eventId, stageId, true, { teeSheet: json });
+  } else {
+    const hidden = await hideSheet(session.eventId, stageId, { json, sheet: clean });
+    if (!hidden.ok) return { ok: false, error: hidden.error };
+    if (hidden.edge) await tellTakenBack(session.eventId, stageId, hidden.was);
+  }
 
   /**
    * Publishing is the confirm, so it is the act that notifies. A draft save
    * over a sheet nobody has seen pings nobody; over a PUBLISHED one it takes
-   * the sheet back, and its players are told. The diff baseline is the sheet as
-   * it stood BEFORE this write; the press that first shows it tells everyone
-   * drawn, a re-publish only whom it moved.
+   * the sheet back, and its players are told (above). The diff baseline is the
+   * sheet as it stood BEFORE this write; the press that first shows it tells
+   * everyone drawn, a re-publish only whom it moved.
    */
-  if (!show && edge) await tellTakenBack(session.eventId, stageId, before);
   if (show) {
     const [event, stages] = await Promise.all([
       prisma.event.findUnique({ where: { id: session.eventId }, select: { name: true } }),
@@ -250,13 +287,20 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
     const tooMany = stored ? groupSizeRefusal(stored, (await sheetFieldFor(session.eventId, stageId)).ids) : null;
     if (tooMany) return { ok: false, error: tooMany };
   }
-  const edge = await showSheet(session.eventId, stageId, published);
+  let edge = false;
+  if (published) {
+    edge = await showSheet(prisma, session.eventId, stageId, true);
+  } else {
+    const hidden = await hideSheet(session.eventId, stageId, null);
+    if (!hidden.ok) return { ok: false, error: hidden.error };
+    edge = hidden.edge;
+    // Taking one back tells the players it had given a time, once (S4 slice 3).
+    if (hidden.edge) await tellTakenBack(session.eventId, stageId, hidden.was);
+  }
 
   // Publishing an already-drawn sheet from behind the toggle is a first
   // announcement too — tell everyone drawn. Only on the edge this press made, so
-  // re-affirming a published sheet pings nobody. Taking one back tells the
-  // players it had given a time, once (S4 slice 3).
-  if (!published && edge) await tellTakenBack(session.eventId, stageId, parseTeeSheet(stage.teeSheet ?? ""));
+  // re-affirming a published sheet pings nobody.
   if (published && edge) {
     const sheet = parseTeeSheet(stage.teeSheet ?? "");
     if (sheet) {

@@ -310,10 +310,11 @@ describe("a round with scores keeps its started groups, and nothing else", () =>
 
   it("a group that has teed off with NO card in survives a re-draw attempt: refused, nothing written", async () => {
     // YESTERDAY at the club: every group has teed off by the club's clock at ANY hour (a day gone is a day gone — never a
-    // tee time against the minute the test happens to run); no scorecard exists, so only the clock can hold them.
+    // tee time against the minute the test happens to run); no scorecard exists, so only the clock can hold them. A sheet nobody
+    // has been shown: a draft over a SHOWN one is refused whatever it keeps (`a-tee-sheet-stays-shown-while-a-group-is-out`).
     const times = ["8:00 AM", "8:10 AM", "8:20 AM"];
     const stored = { ...draft([["ann", "bob", "cat", "dan"], ["eve", "fay", "gus"], ["hal", "ivy"]], times), savedAt: SAVED };
-    await prisma.stage.update({ where: { id: stageId }, data: { playedOn: clubDayFrom(-1), teeSheet: JSON.stringify(stored) } });
+    await prisma.stage.update({ where: { id: stageId }, data: { playedOn: clubDayFrom(-1), teeSheetPublished: false, teeSheet: JSON.stringify(stored) } });
     const before = await row();
     const res = await saveTeeSheet(stageId, draft([["ann", "bob", "cat", "eve"], ["dan", "fay", "gus"], ["hal", "ivy"]], times), false);
     expect(res).toEqual({ ok: false, error: "Group 1 teed off at 8:00 AM. Its players, time and hole stay as they are. Change the groups that have not started." });

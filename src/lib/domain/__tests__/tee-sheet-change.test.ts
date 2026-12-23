@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   COMPLETED_TEE_SHEET,
   scoredSheetStaysOut,
+  shownSheetStays,
   startedGroupsRefusal,
   teeSheetChangeAllowed,
   teeSheetChangeFactsOf,
@@ -27,6 +28,7 @@ import { round as roundOf } from "./tournament-facts-fixtures";
  *   after scores     open — a round with scores does NOT shut its sheet; the groups that
  *                    have started are held by their own locks (`slotLocks`), the rest move;
  *                    TAKING A PUBLISHED SHEET BACK is refused (the Golf Product Lead, 9 Dec, point 6)
+ *   a group started  taking a published sheet back is refused, in the lock's own words (23 Dec, T11)
  *   completed        refuse, every change, the way out Reopen on the dashboard
  *
  * The matrix (`matrix.test.ts`, "an upstream edit to the tee sheet") walks every
@@ -168,6 +170,19 @@ describe("a re-draw of a round with scores keeps the groups that have started", 
   });
   it("nobody started, nothing is held", () => {
     expect(startedGroupsRefusal(before, sheet(group("08:00", ["a"])), {})).toBeNull();
+  });
+});
+
+describe("a shown sheet is not taken back once a group has started", () => {
+  it("says the lock's own sentence and one ending, whichever way the group has started", () => {
+    expect(shownSheetStays({ 0: "Group 1 teed off at 8:00 AM." })).toBe("Group 1 teed off at 8:00 AM. The tee sheet stays shown once a group has started.");
+    expect(shownSheetStays({ 2: "Group 3 has a card in." })).toBe("Group 3 has a card in. The tee sheet stays shown once a group has started.");
+  });
+  it("names the first of them on the sheet", () => {
+    expect(shownSheetStays({ 3: "Group 4 has a card in.", 1: "Group 2 teed off." })).toBe("Group 2 teed off. The tee sheet stays shown once a group has started.");
+  });
+  it("nobody started, nothing is held", () => {
+    expect(shownSheetStays({})).toBeNull();
   });
 });
 

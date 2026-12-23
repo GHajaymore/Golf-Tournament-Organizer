@@ -21,7 +21,9 @@
  *     is a warning, not a refusal: a no-show at 9:00 is the everyday case.
  *   - TAKING A PUBLISHED SHEET BACK (S4 slice 3; unpublishing, or saving it as a draft): its players are sent one notice that a
  *     new time will follow. REFUSED once the round holds any score (the Golf Product Lead, 9 Dec, point 6): the field is out
- *     playing from it, so its times are corrected on the sheet, which tells only the players it moves.
+ *     playing from it, so its times are corrected on the sheet, which tells only the players it moves. And refused once any
+ *     GROUP has started (the Golf Product Lead, 23 Dec): its time has come at the club, or a card of it is in (`shownSheetStays`).
+ *     A round moved to another day has nobody out, so its sheet can be taken back.
  *   - AFTER SCORES IN THIS ROUND: otherwise open, and the GROUPS decide. A round with scores
  *     does not shut its whole sheet: a no-show at 9:00 while 7:30 is out playing
  *     is the league day this was built for. A group that has teed off or holds a
@@ -158,6 +160,16 @@ export function startedGroupsRefusal(previous: TeeSheet, next: TeeSheet, locks: 
     if (group && !kept.has(key(group))) return `${why} Its players, time and hole stay as they are. Change the groups that have not started.`;
   }
   return null;
+}
+
+/**
+ * A SHOWN SHEET STAYS SHOWN once any group has started (`slotLocks`, what a move asks): the phones that keep a group's scores
+ * take the group from the sheet, and hiding it loses them the group. The first such group's own sentence and one ending, or null
+ * where nobody has started. "Started" is true of all the lock holds: a time that has come, a group out, a group already in.
+ */
+export function shownSheetStays(locks: SlotLocks): string | null {
+  const [why] = Object.values(locks);
+  return why ? `${why} The tee sheet stays shown once a group has started.` : null;
 }
 
 /** EVERY CHANGE'S REFUSAL AS A SENTENCE for one round, or null where open — what the screen draws its controls from. */
