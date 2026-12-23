@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { getSession } from "../auth";
-import { roundLabel } from "@/lib/domain/round-label";
+import { roundInWords } from "@/lib/domain/round-label";
 
 /**
  * The two things nearly every server action does, written once.
@@ -68,7 +68,7 @@ export async function logAudit(
 }
 
 /**
- * A round as an audit line names it — its own description, or "Round 2".
+ * A round as an audit line names it — its own name, or "Round 2" (`roundInWords`, never its type's sentence).
  *
  * NOT its id. `recentChanges` turns every id in a line that is not a player's
  * into "someone no longer in the field", so a line carrying a round's id read
@@ -80,6 +80,5 @@ export async function roundWordsFor(eventId: string, stageId: string): Promise<s
     orderBy: { position: "asc" },
     select: { id: true, type: true, position: true, description: true },
   });
-  const stage = stages.find((s) => s.id === stageId);
-  return stage?.description || roundLabel(stages, stageId) || "a round";
+  return roundInWords(stages, stageId);
 }
