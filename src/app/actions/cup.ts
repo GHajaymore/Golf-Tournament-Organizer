@@ -14,6 +14,7 @@ import { joinerTakesSideFigure, SIDE_WRITE_TRANSACTION } from "@/lib/services/ro
 import { EVENT_BUSY_REFUSAL, lockEventFirst, lockRoundRows, refusedIfBusy } from "@/lib/services/round-cards";
 import { announceRefusal, cupMoveRefusal, lineupMatches } from "@/lib/services/cup-lineup";
 import { CUP_MATCH_HAS_SCORES, CUP_SESSION_UNDER_WAY, cupSideSize } from "@/lib/domain/cup-lineup";
+import { roundNameInWords } from "@/lib/domain/round-label";
 import { isMatch } from "@/lib/tournament-shape";
 import { TEAM_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -340,7 +341,7 @@ export async function addCupMatch(stageId: string, teamAPlayers: string[], teamB
   if (stage.lineupPublished) {
     await notifyLineupPublished(eventId, {
       id: stage.id,
-      name: stage.description.trim() || "Your session",
+      name: roundNameInWords(stage.description, "Your session"),
       kind: sessionKind(stage.format),
       matches: [{ a: nameOf(a), aIds: a, b: nameOf(b), bIds: b }],
     });
@@ -386,7 +387,7 @@ export async function publishCupLineup(stageId: string): Promise<Result> {
     EVENT_BUSY_REFUSAL,
   );
   if (refused) return refused;
-  await logAudit(eventId, "cup.lineup.publish", `Lineup announced: ${stage.description.trim() || "a session"}`);
+  await logAudit(eventId, "cup.lineup.publish", `Lineup announced: ${roundNameInWords(stage.description, "a session")}`);
   const board = await cupBoard(eventId, { staff: true });
   const session = board.ok ? board.board.sessions.find((s) => s.id === stage.id) : undefined;
   if (session) await notifyLineupPublished(eventId, session);
@@ -423,7 +424,7 @@ export async function hideCupLineup(stageId: string): Promise<Result> {
     EVENT_BUSY_REFUSAL,
   );
   if (refused) return refused;
-  await logAudit(eventId, "cup.lineup.hide", `Lineup taken back: ${stage.description.trim() || "a session"}`);
+  await logAudit(eventId, "cup.lineup.hide", `Lineup taken back: ${roundNameInWords(stage.description, "a session")}`);
   await refresh(eventId);
   return { ok: true };
 }
