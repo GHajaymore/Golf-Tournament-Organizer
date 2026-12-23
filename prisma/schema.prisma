@@ -2489,6 +2489,21 @@ model Match {
   playerBId String
   teamAId   String @default("")
   teamBId   String @default("")
+  /**
+   * THE SIDES THIS MATCH WAS DRAWN WITH BEFORE, oldest first (n13, A075): JSON
+   * `[{a,b,at}]`, "" for a match never drawn again. Draw again keeps the row, so
+   * a save made for the old pair names a match that still exists; this says it
+   * is another pair's now. An entry with no ids was drawn again before this was
+   * kept. Read through `readDrawnFrom` (domain/drawn-as-seen.ts); written by
+   * `redrawMatchSides` (services/round-cards.ts), and by a trigger where a
+   * writer forgot.
+   */
+  drawnFrom String @default("")
+  /**
+   * Moved on by every write of a result (`STAMPED`). A trigger refuses a result
+   * written without it on a match drawn again (SQLSTATE TQ013).
+   */
+  writeNo   Int    @default(0)
   // JSON array of 'A' | 'B' | 'H' | null, one per hole.
   holes     String @default("[]")
 
@@ -3076,6 +3091,8 @@ model MatchScorecard {
   slot    String // "A" | "B"
   // JSON array of per-hole gross strokes (number | null), one per hole.
   strokes String @default("[]")
+  /// Moved on by every write of the card (A075), as `Match.writeNo` is by a result.
+  writeNo Int    @default(0)
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)

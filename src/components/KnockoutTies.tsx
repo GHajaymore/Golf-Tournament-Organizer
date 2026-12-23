@@ -6,6 +6,7 @@ import { goesThroughWords, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard }
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
+import { OpenMatch } from "./DrawnAgainNote";
 import { inWords } from "./useAction";
 
 const HOW = [
@@ -260,10 +261,15 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
   const [said, setSaid] = useState("");
   const [refused, setRefused] = useState("");
   const [armed, setArmed] = useState(false);
+  /** The play-off as it is now, by name, where the last press was refused because it had been drawn again. */
+  const [openAs, setOpenAs] = useState("");
   const pair = `${p.a.name} v ${p.b.name}`;
-  const act = (fn: () => Promise<{ ok: boolean; error?: string }>, after: string) =>
+  /** The two this card drew: every press here is for them, and is refused in words once the play-off has others. */
+  const seen = [p.a.id, p.b.id];
+  const act = (fn: () => Promise<{ ok: boolean; error?: string; open?: string }>, after: string) =>
     start(async () => {
       const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
+      setOpenAs(r.open ?? "");
       if (r.ok) {
         setRefused("");
         setSaid(after);
@@ -301,7 +307,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                   className="btn btn-name btn-primary"
                   style={BIG}
                   disabled={pending}
-                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN), `Play-off for third: ${who.name} is third.`)}
+                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN, seen), `Play-off for third: ${who.name} is third.`)}
                 >
                   {who.name} won
                 </button>
@@ -325,7 +331,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                 disabled={pending}
                 onClick={() => {
                   setArmed(false);
-                  act(() => clearMatch(p.matchId), "Taken back: the play-off has no result. Record it again below.");
+                  act(() => clearMatch(p.matchId, seen), "Taken back: the play-off has no result. Record it again below.");
                 }}
               >
                 Clear the result
@@ -346,6 +352,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
           {refused}
         </p>
       )}
+      {refused && openAs && <OpenMatch name={openAs} />}
     </li>
   );
 }

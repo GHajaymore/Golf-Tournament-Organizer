@@ -119,6 +119,7 @@ export async function cupLineupPropsFor(eventId: string, board: CupBoard, only?:
           label: m.state.label,
           aSideId: m.aSideId,
           bSideId: m.bSideId,
+          sides: m.sides,
           conceded: m.conceded,
         })),
       })),

@@ -42,7 +42,7 @@ describe("the next match opens its own card", () => {
       return { ok: v.ok, error: v.ok ? undefined : "changed", holes: rows[id] };
     };
     const keep = (id: string, b: string) => (
-      <MatchKeeper match={matchOf(id, b, rows[id])} holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={async () => ({ ok: true })} />
+      <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} match={matchOf(id, b, rows[id])} holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={async () => ({ ok: true })} />
     );
     const card = () => drawn.taps as { holes: HoleResult[]; onPick: (h: number, v: HoleResult) => void };
     phone.show(keep("m1", "Ben Zz"));
@@ -65,7 +65,7 @@ describe("the next match opens its own card", () => {
 
   it("a Final result typed for one match is not in the next one's boxes", async () => {
     const keep = (id: string, b: string) => (
-      <MatchKeeper match={matchOf(id, b, [n, n, n, n])} holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveHoles={async () => ({ ok: true })} saveResult={async () => ({ ok: true })} />
+      <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} match={matchOf(id, b, [n, n, n, n])} holes={4} pars={[4, 4, 4, 4]} stageId="s1" saveHoles={async () => ({ ok: true })} saveResult={async () => ({ ok: true })} />
     );
     const inputs = (name: string) => phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === name);
     const margin = () => phone.find("By how much", (x) => x.nodeName === "INPUT" && String(x.props.placeholder ?? "").includes("3&2"));
@@ -88,7 +88,7 @@ describe("the next match opens its own card", () => {
       return { ok: v.ok, error: v.ok ? undefined : "changed", cells: rows[id], card: rows[id] as (number | null)[] };
     };
     const keep = (id: string, b: string) => (
-      <MatchStrokeKeeper
+      <MatchStrokeKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
         match={matchOf(id, b, [n, n, n, n])} card={{ strokes: rows[id], shots: [0, 0, 0, 0], sideBall: false, pickUps: false } as never}
         holes={4} pars={[4, 4, 4, 4]} yards={[]} strokeIndex={[1, 2, 3, 4]} firstHole={1} stageId="s1" holderId="ann" holderName="Ann Zz" save={save}
       />

@@ -230,3 +230,23 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
 closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
 it committed, which is why each check of the tie is asked after `lockEventFirst` and not before.
+
+## A score is for the match its page drew (n13, 23 Dec 2026)
+
+Draw again gives a match other players and keeps its row, so a phone opened before it held an id that was still good, and
+"Ann won hole 1" on Ann v Bea was written on Cat v Ann as Cat's hole. Every door that writes a match is now sent the two
+sides its page drew (`seen`) and holds them in the WHERE of its write (`asDrawn`), with `STAMPED` in its data. What meets
+what:
+
+- **a hole or a result** is one conditional `updateMany` and takes no event lock (a concession or a clear is the same write
+  inside `takeBackAwardsWith`, which does). If a draw is in flight it waits on the match's row lock, checks its WHERE again on the new row, and matches 0: the door then asks
+  `refuseIfDrawnAgain` for the words;
+- **a stroke card** has no pair of its own, so it is written in a short transaction that takes `FOR SHARE` on the match, reads
+  the row again with `asDrawn`, and then writes the card (`services/match-side-card.ts`, the one writer: the desk, a phone and
+  a file of results). It never takes the event lock, so it cannot meet a draw the wrong way round;
+- **the draw itself** goes through `redrawMatchSides` (`services/round-cards.ts`) in a transaction that called
+  `lockEventFirst`, for a round's one match and for a knockout's play-off for third: it holds the match row, and a match
+  somebody has begun stands (Rule 20.2e(2)).
+
+All of this is READ COMMITTED; never pass `isolationLevel` to a transaction holding one of these. At a higher level the
+waiting write fails instead of reading the new row, and the person is told nothing true.

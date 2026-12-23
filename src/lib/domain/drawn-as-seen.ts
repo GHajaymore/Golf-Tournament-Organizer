@@ -47,6 +47,45 @@ export function drawnAsSeen(input: { now: Sides; seen: Sides | null; slotted: bo
   return [seen[0], seen[1]].sort().join("|") === [now[0], now[1]].sort().join("|");
 }
 
+/**
+ * The sides a write holds in its WHERE, so a redraw that lands between the door's read and its write leaves it 0 rows:
+ * the player ids (or a match of sides' team ids) as sent, or, with no pair, a match never drawn again.
+ */
+export function asDrawn(
+  seen: Sides | null,
+  row: { teamAId: string; teamBId: string },
+): { playerAId: string; playerBId: string } | { teamAId: string; teamBId: string } | { drawnFrom: "" } {
+  if (seen === null) return { drawnFrom: "" };
+  if (row.teamAId || row.teamBId) return { teamAId: seen[0], teamBId: seen[1] };
+  return { playerAId: seen[0], playerBId: seen[1] };
+}
+
+/** In the DATA of every write that carries `asDrawn`: the database refuses a result on a match drawn again without it. */
+export const STAMPED = { writeNo: { increment: 1 } } as const;
+/** Its twin for a card's first write: a row made under the rule starts at one, where a build that does not know it starts at none. */
+export const STAMPED_NEW = { writeNo: 1 } as const;
+
+/** A match's record of the sides it was drawn with before, oldest first. "" or anything unreadable is no history. */
+export function readDrawnFrom(json: string): { a: string; b: string; at: string }[] {
+  if (!json) return [];
+  try {
+    const list: unknown = JSON.parse(json);
+    if (!Array.isArray(list)) return [];
+    return list.flatMap((e) => {
+      if (!e || typeof e !== "object") return [];
+      const { a, b, at } = e as Record<string, unknown>;
+      return typeof a === "string" && typeof b === "string" && typeof at === "string" ? [{ a, b, at }] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/** What a page does with a copy found on the device: lay it on the card only if it was made for this draw. */
+export function copyIsForThisDraw(input: { copySeen: Sides | null; page: Sides; drawnAgain: boolean }): boolean {
+  return drawnAsSeen({ now: input.page, seen: input.copySeen, slotted: true, drawnAgain: input.drawnAgain });
+}
+
 /** "a|b", as a tie is written down beside its result or report (`BracketWinner.players`, `BracketReport.players`). */
 export function sidesWritten(sides: Sides): string {
   return `${sides[0]}|${sides[1]}`;

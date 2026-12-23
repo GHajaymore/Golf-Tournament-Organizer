@@ -5,6 +5,8 @@ import { heldFromBoard } from "../domain/board-hold";
 import { everyFigureHoled } from "../domain/pick-up-mark";
 import { matchResultStored } from "../domain/committee-figure";
 import { redrawRefusal } from "../domain/tournament-status";
+import { readDrawnFrom, sidesOf, type Sides } from "../domain/drawn-as-seen";
+import { matchHasBegun } from "../domain/single-match";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { leagueOf, type LockDb } from "./tournament-facts";
 
@@ -435,6 +437,44 @@ export async function redrawRefusalUnderLock(tx: LockDb, eventId: string, stageI
   await lockEventFirst(tx, eventId);
   await lockRoundRows(tx, eventId, stageId);
   return redrawRefusalOn(tx, eventId, stageId);
+}
+
+/**
+ * THE ONE WRITER OF A KEPT MATCH'S SIDES (n13, 23 Dec 2026): two other players in the match already made, its row, its tee
+ * time and its place kept. Only on a transaction whose first act was `lockEventFirst`; the match is held `FOR UPDATE` here,
+ * so a hole landing this instant is waited for and counted, and one landing after finds other sides (`asDrawn`) and is told.
+ *
+ *   "begun"   a hole, a stroke, a concession or a result is on it: it stands, and nothing is written;
+ *   "gone"    no such match in this event, or a match of sides, whose lineup has its own door;
+ *   "drawn"   blank cards taken off, the new sides in, and the pair it had written down behind them (`Match.drawnFrom`).
+ */
+export async function redrawMatchSides(tx: LockDb, input: { eventId: string; matchId: string; to: Sides }): Promise<"begun" | "gone" | "drawn"> {
+  const { eventId, matchId, to } = input;
+  await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} AND "eventId" = ${eventId} FOR UPDATE`;
+  const match = await tx.match.findFirst({
+    where: { id: matchId, eventId },
+    select: {
+      holes: true,
+      forfeitedBy: true,
+      scoreStatus: true,
+      drawnFrom: true,
+      playerAId: true,
+      playerBId: true,
+      teamAId: true,
+      teamBId: true,
+      matchScorecards: { select: { strokes: true } },
+    },
+  });
+  if (!match || match.teamAId || match.teamBId) return "gone";
+  if (matchHasBegun(match, match.matchScorecards)) return "begun";
+  const [a, b] = sidesOf(match);
+  // Pressed twice, or worked out twice: it already holds these two, so nothing is taken off it and no history is made up.
+  if (a === to[0] && b === to[1]) return "drawn";
+  const drawnFrom = JSON.stringify([...readDrawnFrom(match.drawnFrom), { a, b, at: new Date().toISOString() }]);
+  // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
+  await tx.matchScorecard.deleteMany({ where: { matchId } });
+  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom } });
+  return "drawn";
 }
 
 /**

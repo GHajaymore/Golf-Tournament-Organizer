@@ -1,6 +1,7 @@
 "use client";
 import { SingleMatchRulePicker } from "@/components/SingleMatchRulePicker";
 import { SectionLabel } from "@/components/rounds/shared";
+import { OldPairNotice } from "@/components/rounds/OldPairNotice";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RoundSingleMatch({ ctx }: { ctx: RoundCtx }) {
@@ -11,6 +12,7 @@ export function RoundSingleMatch({ ctx }: { ctx: RoundCtx }) {
         {stage.type === "Single Match Stage" && singleMatch && (
           <div>
             <SectionLabel>The match</SectionLabel>
+            <OldPairNotice stageId={stage.id} sent={singleMatch.sentForAnOldPair} />
             <SingleMatchRulePicker
               stageId={stage.id}
               rule={singleMatch.rule}

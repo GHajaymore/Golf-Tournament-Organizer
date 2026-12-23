@@ -6,6 +6,7 @@ import { MoreInfo } from "./MoreInfo";
 import type { GroupPartner } from "./GroupScoring";
 import type { EndCheckView, GroupKeepingView } from "./PlayGroupKeeping";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
+import type { DrawnSides } from "@/lib/domain/match-card-base";
 import type { KeptHole } from "@/lib/domain/phone-card";
 
 /** A match as its holder keeps it — built by `matchCardFor`, one type for both pages. */
@@ -61,6 +62,12 @@ export interface PlayProps {
   roundLabel?: string;
   submitWhole?: boolean;
   match?: PlayMatch;
+  /** The match's two sides, whether it was drawn again, and what it is called (`MatchCardData`): every save names them (n13). */
+  sides?: DrawnSides;
+  drawnAgain?: boolean;
+  matchWord?: string;
+  /** The code's own tournament, from the play session. */
+  eventId?: string;
   /**
    * How many holes THIS ROUND is played over.
    *

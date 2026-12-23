@@ -1,7 +1,10 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import type { CardCell } from "@/lib/domain/card-write";
+import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { notAtTheClub, readKeptTyping, typedKey, type KeptCell, type KeptTyping } from "@/lib/domain/kept-typing";
+
+const NONE_HELD: readonly string[] = [];
 
 /**
  * EVERY HOLE TYPED ON SCORE ENTRY IS KEPT ON THE DEVICE UNTIL THE CLUB HAS IT (`domain/kept-typing.ts` holds the rule).
@@ -11,18 +14,24 @@ import { notAtTheClub, readKeptTyping, typedKey, type KeptCell, type KeptTyping 
  * screen opens goes to `found` ONCE, before anything is written: the screen puts it back, or says why it did not.
  * Nothing here sends anything.
  *
+ * `held` is the cards whose copy belongs to a pair no longer in the match (n13): it is the only place those figures are, so
+ * while a card is held its copy is neither written over nor taken off. Let go, it is forgotten the one way every copy is.
+ *
  * `notSaved` is the cards waiting, each with how many holes; `kept` is false where the device refused to keep one.
  */
 export function useKeptTyping<C extends KeptCell = CardCell>({
   stageId,
   ids,
   cards,
+  held = NONE_HELD,
   found,
 }: {
   stageId: string;
   /** Every card this screen can show: whose kept copies are looked for when it opens. */
   ids: readonly string[];
-  cards: readonly { id: string; now: readonly (C | null)[]; read: readonly (C | null)[] }[];
+  /** A match's card says the pair on the screen, and its copy carries them. */
+  cards: readonly { id: string; now: readonly (C | null)[]; read: readonly (C | null)[]; seen?: Sides; names?: readonly [string, string] }[];
+  held?: readonly string[];
   found: (copies: { id: string; kept: KeptTyping<C> }[]) => void;
 }): { notSaved: { id: string; holes: number }[]; kept: boolean } {
   const [ready, setReady] = useState(false);
@@ -60,9 +69,9 @@ export function useKeptTyping<C extends KeptCell = CardCell>({
     // Not before the copies from last time have been looked at: an untouched card would take its own copy off the device.
     if (!ready) return;
     const waiting = new Set(notSaved.map((c) => c.id));
-    for (const { id, now, read } of cards) {
-      if (!waiting.has(id)) continue;
-      const copy = JSON.stringify({ cells: now, read });
+    for (const { id, now, read, seen, names } of cards) {
+      if (!waiting.has(id) || held.includes(id)) continue;
+      const copy = JSON.stringify({ cells: now, read, ...(seen ? { seen, names } : {}) });
       if (written.current[id] === copy) continue;
       try {
         window.localStorage.setItem(typedKey(stageId, id), copy);
@@ -73,7 +82,7 @@ export function useKeptTyping<C extends KeptCell = CardCell>({
       }
     }
     for (const id of Object.keys(written.current)) {
-      if (waiting.has(id)) continue;
+      if (waiting.has(id) || held.includes(id)) continue;
       delete written.current[id];
       try {
         window.localStorage.removeItem(typedKey(stageId, id));

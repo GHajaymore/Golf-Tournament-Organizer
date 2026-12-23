@@ -1,6 +1,7 @@
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults, cleanStartingCards } from "@/lib/domain/score-payload";
+import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -13,7 +14,7 @@ import type { HoleResult } from "@/lib/domain/types";
 export type ResultOver = { holes: HoleResult[]; result: boolean };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
-export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver };
+export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver } & RefusalMarks;
 export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed });
 
 /**

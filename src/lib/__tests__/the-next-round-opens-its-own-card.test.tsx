@@ -159,8 +159,8 @@ const TIED: Record<string, { in: string; by: RegExp }> = {
   StrokePlayEntry: { in: "src/components/EntryModes.tsx", by: /<StrokePlayEntry\s+key=\{round\.stageId\}/ },
   TeamEntryClient: { in: "src/app/(app)/entry/page.tsx", by: /<TeamEntryClient\s+key=\{activeStage\.id\}/ },
   // The actions reach these two from the page, as `saveHoles` and `saveCard`.
-  MatchKeeper: { in: "src/components/MatchKeeper.tsx", by: /<TapCard key=\{props\.match\.id\}/ },
-  MatchStrokeKeeper: { in: "src/components/MatchStrokeKeeper.tsx", by: /<StrokeCard key=\{`\$\{props\.match\.id\}:\$\{props\.holderId\}`\}/ },
+  MatchKeeper: { in: "src/components/MatchKeeper.tsx", by: /<TapCard key=\{`\$\{props\.match\.id\}:\$\{props\.sides\.ids\.join\(":"\)\}`\}/ },
+  MatchStrokeKeeper: { in: "src/components/MatchStrokeKeeper.tsx", by: /<StrokeCard key=\{`\$\{props\.match\.id\}:\$\{props\.sides\.ids\.join\(":"\)\}:\$\{props\.holderId\}`\}/ },
 };
 const SAVES = /\b(saveScorecards?|saveTeamScorecards?|saveMatch(Holes|Scorecard)|applyMatchResult|savePlay\w+|keepMyMatch\w+|certify(Scorecard|PlayCard)|import(Team)?Scores|reportBracketResult|recordTieResult)\b/;
 

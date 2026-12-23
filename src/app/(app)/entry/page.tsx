@@ -66,6 +66,8 @@ import Link from "@/components/RoomLink";
 import type { ReactNode } from "react";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
+import { sidesOf } from "@/lib/domain/drawn-as-seen";
+import { matchWordOf } from "@/lib/domain/title-match";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
@@ -513,6 +515,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           <DistanceUnitProvider unit={tapCard.unit}>
             <MatchKeeper
               match={tapCard.match}
+              sides={tapCard.sides}
+              drawnAgain={tapCard.drawnAgain}
+              kept={null}
               holes={tapCard.holes}
               pars={tapCard.pars}
               yards={tapCard.yards}
@@ -1235,6 +1240,10 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             bId: m.playerBId,
             aName: nameById.get(m.playerAId) ?? "—",
             bName: nameById.get(m.playerBId) ?? "—",
+            // Which match this is: its two sides, whether it was drawn again with others, and what a sentence calls it.
+            sides: sidesOf(m),
+            drawnAgain: !!m.drawnFrom,
+            matchWord: matchWordOf(m, stage),
             /**
              * The ROUND's Playing Handicap, resolved on the server.
              *

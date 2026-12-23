@@ -74,6 +74,7 @@ export async function finalResultWrite(input: {
  */
 export async function landedMeanwhile(
   matchId: string,
+  eventId: string,
   total: number,
   writing: { holes: HoleResult[]; resultOnly: string },
   startedFrom: unknown,
@@ -81,7 +82,7 @@ export async function landedMeanwhile(
   clears = false,
 ): Promise<ResultSaved | null> {
   if (startedFrom === undefined) return null;
-  const row = await prisma.match.findUnique({ where: { id: matchId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
+  const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
   const over = row ? resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" }) : "write";
   return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
 }

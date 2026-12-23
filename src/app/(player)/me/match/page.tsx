@@ -186,6 +186,12 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
       ])
     : new Map<string, string>();
 
+  /** The pair on this card, and whose phone it is: a save names both, so one made for the pair before is never the new pair's (n13). */
+  const drawnHere = {
+    sides: card.sides,
+    drawnAgain: card.drawnAgain,
+    kept: { door: "me" as const, playerId: me.playerId, eventId: state.event.id, stageId: match.stageId, matchWord: card.matchWord },
+  };
   const otherMatches = others.map((x, i) => ({ href: `/me/match?m=${encodeURIComponent(x.id)}`, label: `v ${otherNames.get(otherIds[i]) ?? "opponent"}` }));
   const backToToday = (
     <Link className="btn btn-secondary" href="/me" style={{ minHeight: 44 }}>
@@ -209,6 +215,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
       <DistanceUnitProvider unit={card.unit}>
         {courseChosen}
         <MatchStrokeKeeper
+          {...drawnHere}
           match={card.match}
           card={strokeCard}
           holes={card.holes}
@@ -235,6 +242,7 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
     <DistanceUnitProvider unit={card.unit}>
       {courseChosen}
       <MatchKeeper
+        {...drawnHere}
         match={card.match}
         holes={card.holes}
         pars={card.pars}

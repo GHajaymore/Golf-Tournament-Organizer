@@ -644,6 +644,10 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       roundLabel={session.roundLabel}
       submitWhole={settings.scoreEntryWindow === "after"}
       match={card.match}
+      sides={card.sides}
+      drawnAgain={card.drawnAgain}
+      matchWord={card.matchWord}
+      eventId={session.eventId}
       holes={card.holes}
       pars={card.pars}
       yards={card.yards}

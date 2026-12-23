@@ -1702,7 +1702,8 @@ describe("a round freezes the handicaps it is scored against", () => {
    * way to store a card fails this test the day it is written.
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
+  // `putSideCard` holds the write of a match's side card, for `writeMatchSideCard` and the results file (23 Dec 2026).
+  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(/.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1728,7 +1729,7 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      expect(a.body.search(/scorecard\.upsert\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      expect(a.body.search(/scorecard\.upsert\(|\bputSideCard\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {

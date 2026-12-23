@@ -237,7 +237,7 @@ describe("every reader of a cup cut short", () => {
   it("the board: the usual line, then what was not played; nothing 'to win', 'need', 'to be decided' or 'on the course'", () => {
     const { settled } = cut({ friday: [WON_BY_A, WON_BY_A, WON_BY_B, STOPPED], saturday: { matches: [], announced: false }, typed: 14.5 });
     const row = (id: string, m: CupMatchInput) => ({
-      id, a: [`zz A${id}`], b: [`zz B${id}`], playerIds: [], aIds: [], bIds: [], aSideId: "", bSideId: "", conceded: null, cards: null,
+      id, a: [`zz A${id}`], b: [`zz B${id}`], playerIds: [], aIds: [], bIds: [], aSideId: "", bSideId: "", sides: ["", ""] as const, conceded: null, cards: null,
       state: settledMatchState(cupMatchState(m)),
     });
     const base = { kind: "Singles", sideSize: 1, holes: 18, nine: "", basis: "net", keptBy: "holes" as const };
