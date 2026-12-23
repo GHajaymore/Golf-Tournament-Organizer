@@ -503,8 +503,8 @@ describe("a transaction stays on its own connection", () => {
       expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
     }
     // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
-    // The three words calls of `knockout-result.ts` are `domain/bracket.ts`'s, which reaches no database: held here.
-    expect(readSource("src/lib/domain/bracket.ts"), "bracket.ts imports a database client: its calls are no longer pure").not.toMatch(/from "@\/lib\/db"|from "@prisma\/client"|server-only/);
+    // The three words calls of `knockout-result.ts` are `domain/bracket.ts`'s, which reaches no database: that is read in
+    // `the-bracket-words-a-transaction-returns-reach-no-database.test.ts` (a module under mutation, so out of the sandbox).
   });
 });
 
