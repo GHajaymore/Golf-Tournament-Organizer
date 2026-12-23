@@ -261,6 +261,31 @@ describe("the tee policy: one sent as the club held it is still never written ov
   });
 });
 
+describe("the tee policy chosen over the one seen: another screen's, stored after the club's read, is never written over (the join with main's lock, 23 Dec)", () => {
+  it("LB-TP2 one set for everyone chosen having seen 'own', which the club reads; another organizer's 'each flight' lands before the write: refused naming theirs, theirs kept", async () => {
+    // The change takes the Event lock and asks the rounds rule again behind it; neither reads the policy again. The write's own guard does.
+    const staged = stageOnce(
+      "Event",
+      "Event",
+      ids.event,
+      (phase, operation, answered) => afterTheFirstRead(phase, operation) && !!answered && typeof answered === "object" && "teePolicy" in answered,
+      (tx) => tx.event.update({ where: { id: ids.event }, data: { teePolicy: "flight" } }),
+    );
+    const said = await saveTournamentSettings(saw({ teePolicy: "one" as const }, { teePolicy: "own" }));
+    const how = staged.landed();
+    expect(how, "STAGING: the door never read the tournament's tee policy, so the other organizer's never landed and this proves nothing").not.toBe("not staged");
+    if (how === "held off") {
+      expect(said.ok, `the press held the tournament and saw the policy held, so it was right to be stored, and was refused: ${said.error ?? ""}`).toBe(true);
+      return;
+    }
+    expect(await policy(), "the policy chosen was written over the one another organizer saved between the club's read and its write").toBe("flight");
+    expect(said.ok, "the press was answered yes, though a policy it never saw was held when it wrote").toBe(false);
+    expect(said.error ?? "", "the refusal does not name the policy now held").toMatch(/flight may play its own tees/i);
+    expect(said.error ?? "").toMatch(LOOK_AGAIN);
+    expect(said.changed, "the answer does not hand the screen the policy now held").toEqual({ teePolicy: "flight" });
+  });
+});
+
 describe("a prize amount that moves at both of the door's writes is refused for that reason (review item 9)", () => {
   it("LB-PF 25 typed having seen 20; 40 lands before each write, 20 between them: refused naming 40, never 'That prize isn't in this tournament'", async () => {
     let writes = 0;
