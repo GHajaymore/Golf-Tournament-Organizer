@@ -1,0 +1,209 @@
+[
+  {
+    "what": "n14 PR1-1: a report waiting is not counted as played (Q3), so a close or a correction makes the draw again under it",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  return { results, reports: reports.length, reportKeys: reports.map((r) => r.key) };",
+    "to": "  return { results, reports: 0 * reports.length, reportKeys: [] };",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-2: the one write under the lock no longer asks that the tie still holds the two players the page drew",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!tieHolds(m, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(m)) };",
+    "to": "  if (!tieHolds(m, input.seen) && input.key === \"\") return { ok: false, error: drawChangedWords(tieNamed(m)) };",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-3: a report from a page drawn before the draw changed is filed on whoever holds the place now (5.2-a/b)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        if (!tieHolds(m, input.seen)) return notTakenUnderLock(tx, { ...input, state, now: m });",
+    "to": "        if (!tieHolds(m, input.seen) && input.key === \"\") return notTakenUnderLock(tx, { ...input, state, now: m });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-4: a report not taken writes no Recent changes line, yet the club is said to have been told (5.2-a)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!told) await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: \"knockout.report-not-taken\", detail: line } });",
+    "to": "  if (!told && line === \"\") await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: \"knockout.report-not-taken\", detail: line } });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-5: Approve on a report whose tie has changed since is not set aside (5.2-c, Q4)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        if (stale) {",
+    "to": "        if (stale && input.key === \"\") {",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-6: Turn down does not ask the draw again, so a draw kept only for that report stays kept (5.2-d)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        const asked = await keepPublishedDraw(tx, input.eventId, { again: true });",
+    "to": "        const asked = await keepPublishedDraw(tx, input.eventId, { again: false });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-7: the draw is made again over a report waiting (keepPublishedDraw forgets 'reported')",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (played.reports > 0) return drawn ? \"reported\" : \"unasked\";",
+    "to": "  if (played.reports > 0 && !drawn) return \"unasked\";",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-8: a report does not write the draw down, so a correction moves the tie under it (row 24, 5.3)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await writeTheDrawDown(tx, input.eventId, state, \"report\");",
+    "to": "        if (input.key === \"\") await writeTheDrawDown(tx, input.eventId, state, \"report\");",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-9: a new result row does not name its tie, so the database refuses it on a draw that has changed (TQ014)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "    await db.bracketWinner.create({ data: { eventId, key, winnerId, players, ...margin } });",
+    "to": "    await db.bracketWinner.create({ data: { eventId, key, winnerId, players: players && \"\", ...margin } });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-10: Undo of the last result re-opens the draw while a report waits on another tie (26/53)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!playedAtAll(await knockoutHasBeenPlayed(db, eventId))) {",
+    "to": "  if ((await knockoutHasBeenPlayed(db, eventId)).results === 0) {",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-11: the bracket's arrangement is changed over a report waiting (5.3-b)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    const held = current && current.bracketMode !== mode ? await reportsHold(eventId, \"draw\") : \"\";",
+    "to": "    const held = current && current.bracketMode === mode ? await reportsHold(eventId, \"draw\") : \"\";",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-12: closing a round no longer asks the draw on its own transaction (the close and its draw are not one act)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          const asked = closed ? await closingAsksTheDraw(tx, eventId) : \"\";",
+    "to": "          const asked = closed && eventId === \"\" ? await closingAsksTheDraw(tx, eventId) : \"\";",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-13: a report sent with no pair is answered in the desk's words, not the player's (7-b, row 23/46)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (sides === null || sides === \"bad\") return { ok: false, error: outOfDateWords(\"report\") };",
+    "to": "  if (sides === null || sides === \"bad\") return { ok: false, error: outOfDateWords(\"press\") };",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-14 (sweep 1): the Bracket's press sends no pair, so a page drawn before a redraw records on whoever holds that place now. Sweep 1 must go red naming BracketClient.tsx.",
+    "file": "src/components/BracketClient.tsx",
+    "from": "setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? \"\", m.b.playerId ?? \"\"])",
+    "to": "setBracketWinner(matchKey, slot.playerId!)",
+    "unit": [
+      "src/lib/__tests__/the-knockout-doors-ask-under-the-event-lock.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-15 (sweep 2): askTheDrawAgain asks the draw on a transaction that never took the event's lock. Sweep 2 must go red naming knockout-result.ts askTheDrawAgain's keepPublishedDraw(tx, ...).",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await lockEventFirst(tx, eventId);\n        return keepPublishedDraw(tx, eventId, { again: true });",
+    "to": "        void lockEventFirst;\n        return keepPublishedDraw(tx, eventId, { again: true });",
+    "unit": [
+      "src/lib/__tests__/the-knockout-doors-ask-under-the-event-lock.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-16 (sweep 3): a bare count of results decides whether the flights may change. Sweep 3 must go red naming tournament.ts flightsOpenForChange. Its baseline is green only on the correction's head (on c52ee7a68 sweep 3 is already red at setBracketMode, by design).",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const locked = await refuseIfLocked(eventId, \"draw\", \"change the flights\");",
+    "to": "  const locked = (await prisma.bracketWinner.count({ where: { eventId } })) < 0 ? null : await refuseIfLocked(eventId, \"draw\", \"change the flights\");",
+    "unit": [
+      "src/lib/__tests__/the-knockout-doors-ask-under-the-event-lock.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-17 (pinned on the correction's head): the plain bracketMode write in setBracketMode no longer refuses on what drawHeldUnderLock (knockoutHasBeenPlayed on tx) found after its lockEventFirst. Row 'setBracketMode, one bracket to split' must go red ('TAKEN: the draw was changed under a report filed between the door's question and its write').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        if (held) return { ok: false as const, error: held };",
+    "to": "        if (held && eventId === \"\") return { ok: false as const, error: held };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-18 (pinned on the correction's head): keepDivision no longer refuses on what drawHeldUnderLock (knockoutHasBeenPlayed on tx) found after lockEventForPrizes. Rows 'keepDivision, by setBracketMode into flights' and 'keepDivision, by Clear flights' must go red ('TAKEN: the draw was changed under a report ...').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (stopped) return { ok: false as const, error: stopped };",
+    "to": "    if (stopped && eventId === \"\") return { ok: false as const, error: stopped };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-19 (pinned on the correction's head): keepFlights writes the new plan without refusing on what drawHeldUnderLock found under its lockEventFirst. Row 'keepFlights, by moving P1's opponent' must go red ('TAKEN: the draw was changed under a report ...').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        if (refused) return { ok: false as const, error: refused };",
+    "to": "        if (refused && eventId === \"\") return { ok: false as const, error: refused };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-20 (change 3; the review's own line, so it applies once built as written): Undo deletes by the place without asking the tie as its page saw it under the lock. Row 'Undo from a page that showed Ann beat Dee ...' must go red ('the Undo pressed on Ann v Dee took back Ann beat Cal').",
+    "file": "src/app/actions/knockout-results.ts",
+    "from": "    if (!asSeen.ok) return { ok: false, error: asSeen.error };",
+    "to": "    if (!asSeen.ok && key === \"\") return { ok: false, error: asSeen.error };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-21 (pinned on the correction's head): a refused report no longer records the draw as held. Row 'a refused report records the draw as held' must go red.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const [x, y] = before && drawnAsSeen({ now: before, seen: input.seen, slotted: false, drawnAgain: true }) ? before : NO_TIE;",
+    "to": "  const [x, y] = input.seen;",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-22 (PE ruling 23 Dec, stop 1): a score in an OPEN round asks the draw again, so it queues on the event lock behind any press. Row 30 must go red, its message naming SELECT id FROM \"Event\" ... FOR UPDATE.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (stage?.closedAt) await askTheDrawAgain(eventId);",
+    "to": "  await askTheDrawAgain(eventId);",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-23 (PE ruling 23 Dec, stop 2): bracket.ts takes a server-only import, so the three words calls KNOWN_OFF_CLIENT names pure are no longer known to be. 'the bracket words a transaction returns off its client > come from a file that imports no database client' must go red ('bracket.ts imports a database client'). Moved 23 Dec out of transactions-stay-on-their-own-connection.test.ts into its own file, held out of Stryker's sandbox (it reads a mutated module's text).",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "import type { BracketKind, Player } from \"./types\";",
+    "to": "import \"server-only\";\nimport type { BracketKind, Player } from \"./types\";",
+    "unit": [
+      "src/lib/__tests__/the-bracket-words-a-transaction-returns-reach-no-database.test.ts"
+    ]
+  }
+]
