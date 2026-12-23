@@ -84,7 +84,7 @@ import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButto
  *   another nine is another pot              SP-1 holds with the same holes; SP-S2 B's $10 redrawn, Front 9 chosen, Save untouched:
  *                                                the new pot starts at the $10 on screen (the control SP-S1: at $5, the $5)
  *   a Save sends no note                     SP-NT1 on a pot played for a pint, Save untouched sends no buy-in without the note
- *   every screen pressing these doors        RC-1 Rounds & formats: 15 typed, the holder (one `cup` fact with the points today) not
+ *   every screen pressing these doors        RC-1 Rounds & formats: 15 typed, the holder (its own `cup-holder` fact now) not
  *                                                sent; RC-2 Rounds & formats: 75 over 100 says it saw 100; RT-1 a team round's
  *                                                allowance (`RoundTeamScoring`), the same
  *

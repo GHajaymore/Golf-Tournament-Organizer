@@ -54,6 +54,12 @@ const DOORS: Record<string, "saw" | "expectedFrom" | "saw|start"> = {
   setPlayerIndex: "expectedFrom",
   saveSideGame: "saw|start",
   saveSkinsPot: "saw|start",
+  // How the cup is decided (points to win and the holder, two facts), the league's points table, a round's allowance: piece D,
+  // ruling 8 ("no caller of these five doors presses without saying what it saw"), on CupTile, LeagueSettings, RoundAllowance,
+  // RoundTeamScoring and Rounds & formats.
+  setCupSettings: "saw",
+  setLeagueSettings: "saw",
+  setStageAllowance: "saw",
 };
 
 /** From the opening bracket at `from` to the one that closes it. */
@@ -124,20 +130,24 @@ function callsIn(file: string, src: string): Call[] {
 
 /**
  * The text a press is built from: the call itself, and for each name it passes (`saw`, `press`), the `const <name> = …` written
- * before it in the file (`const press = { …, saw: { ...seenOf.current } }; updateMember(editing, press)`).
+ * before it in the file (`const press = { …, saw: { ...seenOf.current } }; updateMember(editing, press)`). One step further, a press
+ * a screen's own helper builds (`const press = sawNow(); setStageAllowance(id, to, force, press)`, with `const sawNow = () => ({ saw:
+ * … })` above): the helper's body is what the press is made of, so it is read for both holds, the row as much as the word.
  */
 function seenText(src: string, call: Call): string {
   const before = src.slice(0, call.at);
-  const names = new Set([...call.args.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$])/g)].map((m) => m[1]));
-  const defined = [...names].flatMap((name) => {
+  const definedBefore = (name: string): string[] => {
     const at = before.lastIndexOf(`const ${name} = `);
     if (at < 0) return [];
     const from = at + `const ${name} = `.length;
     const value = valueAt(src, from);
     // The function the call is written in is not what it passes.
     return from + value.length > call.at ? [] : [value];
-  });
-  return [call.args, ...defined].join("\n");
+  };
+  const names = new Set([...call.args.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$])/g)].map((m) => m[1]));
+  const defined = [...names].flatMap(definedBefore);
+  const helpers = new Set(defined.flatMap((value) => [...value.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1])));
+  return [call.args, ...defined, ...[...helpers].flatMap(definedBefore)].join("\n");
 }
 /** Says what was seen at all. */
 const saysSeen = (src: string, call: Call): boolean => new RegExp(`\\b(?:${DOORS[call.door]})\\b`).test(seenText(src, call));
@@ -230,6 +240,23 @@ describe("every caller of a door that judges what was seen says what its person 
     expect(callsIn("z.tsx", named).flatMap((c) => readOffTheRow(named, c))).toEqual(["p.email"]);
   });
 
+  it("CONTROL: a press built by the screen's own helper is read through the helper, for the word and for the row", () => {
+    const screen = stripComments(
+      [
+        'const sawNow = () => ({ saw: { allowance: seen.saw("allowance", storedFigure) } });',
+        "const drawnShare = (r: Row) => ({ saw: { allowance: r.allowance } });",
+        "const nothingSeen = () => ({ force: true });",
+        "const keep = () => { const press = sawNow(); setStageAllowance(stageId, 90, false, press); };",
+        "const offRow = () => { const press = drawnShare(r); setStageAllowance(stageId, 90, false, press); };",
+        "const blind = () => { const press = nothingSeen(); setStageAllowance(stageId, 90, false, press); };",
+      ].join("\n"),
+    );
+    const found = callsIn("w.tsx", screen);
+    expect(found.map(said)).toEqual(Array.from({ length: 3 }, () => "setStageAllowance(stageId, 90, false, press)"));
+    expect(found.map((c) => saysSeen(screen, c))).toEqual([true, true, false]);
+    expect(found.map((c) => readOffTheRow(screen, c))).toEqual([[], ["r.allowance"], []]);
+  });
+
   it("CONTROL: it reads the real callers", () => {
     expect(calls.length, "the calls of the listed doors").toBeGreaterThanOrEqual(15);
     for (const [file, door] of [
@@ -250,6 +277,12 @@ describe("every caller of a door that judges what was seen says what its person 
       ["src/components/SkinsPotClient.tsx", "saveSkinsPot"],
       ["src/components/SideBetStart.tsx", "saveSideGame"],
       ["src/components/SideBetStart.tsx", "saveSkinsPot"],
+      ["src/components/CupTile.tsx", "setCupSettings"],
+      ["src/components/rounds/RoundsCard.tsx", "setCupSettings"],
+      ["src/components/LeagueSettings.tsx", "setLeagueSettings"],
+      ["src/components/RoundAllowance.tsx", "setStageAllowance"],
+      ["src/components/RoundTeamScoring.tsx", "setStageAllowance"],
+      ["src/components/rounds/RoundsCard.tsx", "setStageAllowance"],
     ])
       expect(calls.some((c) => c.file === file && c.door === door), `${file} calls ${door}`).toBe(true);
   });
