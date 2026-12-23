@@ -1,0 +1,366 @@
+[
+  {
+    "what": "NB1 SPEC 1: Replace <player> loses btn-name",
+    "file": "src/components/ReplacePlayer.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', ReplacePlayer 1.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB2 SPEC 1, in the browser: Replace <player> loses btn-name",
+    "file": "src/components/ReplacePlayer.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Replace …\" runs past the edge.",
+    "spec": "e2e/tee-sheet-replace.spec.ts",
+    "project": "small-phone",
+    "grep": "the button that replaces a player with a long name stays on a screen 320 wide"
+  },
+  {
+    "what": "NB3 SPEC 2: the shared rule loses white-space: normal",
+    "file": "src/app/design-system.css",
+    "from": "  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;",
+    "to": "  overflow-wrap: anywhere; text-wrap: balance;",
+    "note": "landsWithBuild: true. Anchored on the design's own line. Expected red: 'wraps inside the button …', both classes.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB4 SPEC 2, in the browser: the shared rule loses white-space: normal",
+    "file": "src/app/design-system.css",
+    "from": "  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;",
+    "to": "  overflow-wrap: anywhere; text-wrap: balance;",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Add 2 to …\" runs past the edge.",
+    "spec": "e2e/roster.spec.ts",
+    "project": "small-phone",
+    "grep": "the button that adds the ticked members to a tournament with a long name stays on a screen 320 wide"
+  },
+  {
+    "what": "NB5 SPEC 3: no room above and below the words",
+    "file": "src/app/design-system.css",
+    "from": "  line-height: 1.3; padding-block: 6px;",
+    "to": "  line-height: 1.3; padding-block: 0;",
+    "note": "landsWithBuild: true. Anchored on the design's own line. Expected red: 'wraps inside the button …': the words of a tall button touch its edges.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB6 SPEC 3, in the browser: no room above and below the words",
+    "file": "src/app/design-system.css",
+    "from": "  line-height: 1.3; padding-block: 6px;",
+    "to": "  line-height: 1.3; padding-block: 0;",
+    "note": "landsWithBuild: true. Only three lines can show it: under a finger two lines stand in 48px with about 6px to spare whatever the padding. Expected red: 'long names' of the other match, less than 4px of room. If the pair takes two lines on the runner this is NOT CAUGHT and the unit row above is the proof.",
+    "spec": "e2e/scoring-by-group-phones.spec.ts",
+    "project": "small-phone",
+    "grep": "the names on the scorer's phone stay on a screen 320 wide, matches kept on stroke cards"
+  },
+  {
+    "what": "NB7 SPEC 4: Yes, <player> withdrew is not told it says a name",
+    "file": "src/components/entry/MissingCards.tsx",
+    "from": "saysAName",
+    "to": "saysAName={false}",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', MissingCards 1.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB8 SPEC 4, in the browser: Yes, <player> withdrew is not told it says a name",
+    "file": "src/components/entry/MissingCards.tsx",
+    "from": "saysAName",
+    "to": "saysAName={false}",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Yes, … withdrew\" runs past the edge.",
+    "spec": "e2e/closing-a-round-where-the-cards-are.spec.ts",
+    "project": "small-phone",
+    "grep": "the second press that withdraws a player with a long name stays on a screen 320 wide"
+  },
+  {
+    "what": "NB9 the names go back on the button that opens the choice",
+    "file": "src/components/HonoursBoard.tsx",
+    "from": "Choose who won",
+    "to": "Decide between{\" \"}\n                      {p.suggestion.tied.map((t) => t.name).join(\" and \")}",
+    "note": "landsWithBuild: true. Expected red: everybody level is told by a button of fixed words.",
+    "unit": [
+      "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+    ]
+  },
+  {
+    "what": "NB10 the sentence no longer names who is level",
+    "file": "src/components/HonoursBoard.tsx",
+    "from": "namesOf(p.suggestion.tied)",
+    "to": "\"Two players\"",
+    "note": "landsWithBuild: true. Anchored on the call the design asks for (namesOf). Expected red: the sentence with zz a1, zz a2 and zz a3.",
+    "unit": [
+      "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+    ]
+  },
+  {
+    "what": "NB11 the names go back on the button, in the browser",
+    "file": "src/components/HonoursBoard.tsx",
+    "from": "Choose who won",
+    "to": "Decide between{\" \"}\n                      {p.suggestion.tied.map((t) => t.name).join(\" and \")}",
+    "note": "landsWithBuild: true. Expected red: no button says exactly Choose who won.",
+    "spec": "e2e/club-record.spec.ts",
+    "project": "small-phone",
+    "grep": "the buttons that decide a shared title between two long names stay on a screen 320 wide"
+  },
+  {
+    "what": "NB12 <name> won on a shared title loses btn-name",
+    "file": "src/components/HonoursBoard.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"… won\" runs past the edge.",
+    "spec": "e2e/club-record.spec.ts",
+    "project": "small-phone",
+    "grep": "the buttons that decide a shared title between two long names stay on a screen 320 wide"
+  },
+  {
+    "what": "NB13 Reopen <round> for a disqualified qualifier loses btn-name",
+    "file": "src/components/DisqualifiedInDrawAdvice.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Reopen The Captain's Charity Shield, first round\" runs past the edge. Reopen Round 1 fits either way.",
+    "spec": "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
+    "project": "small-phone",
+    "grep": "the button that reopens the round for a disqualified qualifier stays on a screen 320 wide"
+  },
+  {
+    "what": "NB14 Add N to <tournament> loses btn-name",
+    "file": "src/components/RosterClient.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Add 2 to …\" runs past the edge.",
+    "spec": "e2e/roster.spec.ts",
+    "project": "small-phone",
+    "grep": "the button that adds the ticked members to a tournament with a long name stays on a screen 320 wide"
+  },
+  {
+    "what": "NB15 Show <player> loses btn-name",
+    "file": "src/components/BracketClient.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Show …\" runs past the edge.",
+    "spec": "e2e/bracket-sections.spec.ts",
+    "project": "small-phone",
+    "grep": "the button Find a player offers for a long name stays on a screen 320 wide"
+  },
+  {
+    "what": "NB16 <name> won on a tie loses btn-name",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "nth": 1,
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"… won\" runs past the edge.",
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "small-phone",
+    "grep": "the two buttons that record who won a tie stay on a screen 320 wide when the names are long"
+  },
+  {
+    "what": "NB17 <name> won on the play-off for third loses btn-name",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "nth": 2,
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB18 who to hand the card to loses btn-name",
+    "file": "src/components/PlayGroupKeeping.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "nth": 1,
+    "note": "landsWithBuild: true. Expected red: 'who to hand the card to'.",
+    "spec": "e2e/scoring-by-group-phones.spec.ts",
+    "project": "small-phone",
+    "grep": "the names on the scorer's phone stay on a screen 320 wide, matches kept by tapping"
+  },
+  {
+    "what": "NB19 Yes, hand it to <first name> loses btn-name",
+    "file": "src/components/PlayGroupKeeping.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "nth": 2,
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB20 the other match, kept by tapping loses btn-name",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'long names' for certain; whether 'ordinary names' is red too says if an everyday pair is over the edge.",
+    "spec": "e2e/scoring-by-group-phones.spec.ts",
+    "project": "small-phone",
+    "grep": "the names on the scorer's phone stay on a screen 320 wide, matches kept by tapping"
+  },
+  {
+    "what": "NB21 the other match, on stroke cards loses btn-name",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'long names' for certain; whether 'ordinary names' is red too says if an everyday pair is over the edge.",
+    "spec": "e2e/scoring-by-group-phones.spec.ts",
+    "project": "small-phone",
+    "grep": "the names on the scorer's phone stay on a screen 320 wide, matches kept on stroke cards"
+  },
+  {
+    "what": "NB22 the other match, on stroke cards, by the pin loses btn-name",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'a player's other matches, which say people under the word label, wrap'.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB23 whose card is open loses btn-name",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'whose card is open'.",
+    "spec": "e2e/scoring-by-group-phones.spec.ts",
+    "project": "small-phone",
+    "grep": "the names on the scorer's phone stay on a screen 320 wide, matches kept on stroke cards"
+  },
+  {
+    "what": "NB24 a cup session's link loses btn-name",
+    "file": "src/components/CupSessionNav.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the session named in capitals. The ordinary one may fit.",
+    "spec": "e2e/the-cup-lineup-has-one-door.spec.ts",
+    "project": "small-phone",
+    "grep": "the links between a cup's sessions stay on a screen 320 wide"
+  },
+  {
+    "what": "NB25 a cup session's name and kind are two pieces again",
+    "file": "src/components/CupSessionNav.tsx",
+    "from": "{s.name}",
+    "to": "{s.name}</span><span>",
+    "note": "landsWithBuild: true. Splits the one <span> the design asks for in two. Expected red: 'every btn-name keeps the class's own rules', one <span>.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB26 Open <round> on Score entry loses btn-name",
+    "file": "src/components/CutReadyCard.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB27 somebody to play with loses btn-name",
+    "file": "src/components/PlayWithPicker.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB28 Leave <club> is not told it says a name",
+    "file": "src/components/LeaveClub.tsx",
+    "from": "saysAName",
+    "to": "saysAName={false}",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB29 <team> conceded is not told it says a name",
+    "file": "src/components/CupLineup.tsx",
+    "from": "saysAName",
+    "to": "saysAName={false}",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB30 Remove <point> is not told it says a name",
+    "file": "src/components/CupOtherPoints.tsx",
+    "from": "saysAName",
+    "to": "saysAName={false}",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB31 <side> concedes is not told it says a name",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "saysAName",
+    "to": "saysAName={false}",
+    "note": "landsWithBuild: true. Expected red: 'every button that says a name wraps', which names this file. No 320 test reaches it.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB32 a button's own 44px beats the class's 48",
+    "file": "src/components/ReplacePlayer.tsx",
+    "from": "minHeight: 48",
+    "to": "minHeight: 44",
+    "note": "landsWithBuild: true. Expected red: 'every btn-name keeps the class's own rules', minHeight 44.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB33 44px under a finger",
+    "file": "src/app/design-system.css",
+    "from": "  .btn.btn.btn-name { min-height: 48px; }",
+    "to": "  .btn.btn.btn-name { min-height: 44px; }",
+    "note": "landsWithBuild: true. Expected red: 'is 48px under a finger'.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB34 44px under a finger, in the browser",
+    "file": "src/app/design-system.css",
+    "from": "  .btn.btn.btn-name { min-height: 48px; }",
+    "to": "  .btn.btn.btn-name { min-height: 44px; }",
+    "note": "landsWithBuild: true. Expected red on the phone: tall 44px, not 48px.",
+    "spec": "e2e/touch.spec.ts",
+    "project": "phone",
+    "grep": "a button that says a short name looks like any other button"
+  },
+  {
+    "what": "NB35 a one-line button grows at a desk",
+    "file": "src/app/design-system.css",
+    "from": "  line-height: 1.3; padding-block: 6px;",
+    "to": "  line-height: 1.6; padding-block: 6px;",
+    "note": "landsWithBuild: true. Expected red: 'on one line is no taller than any other button at a desk'.",
+    "unit": [
+      "src/lib/__tests__/a-button-that-says-a-name-wraps.test.ts"
+    ]
+  },
+  {
+    "what": "NB36 a one-line button grows at a desk, in the browser",
+    "file": "src/app/design-system.css",
+    "from": "  line-height: 1.3; padding-block: 6px;",
+    "to": "  line-height: 1.3; padding-block: 10px;",
+    "note": "landsWithBuild: true. Expected red at the desk: tall about 39px, not 34px, block buttons too.",
+    "spec": "e2e/touch.spec.ts",
+    "project": "desktop",
+    "grep": "a button that says a short name looks like any other button"
+  }
+]
