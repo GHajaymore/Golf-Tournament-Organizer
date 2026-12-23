@@ -94,9 +94,9 @@ export interface TournamentRead {
   defaultTeeId: string | null;
   /**
    * The app kept the tournament's set after it was taken off, so with no `defaultTeeId` it keeps NO set (`keepsNoSet`). Always given
-   * by `tournamentsRead`; a hand-made tournament that leaves it out is one that keeps its set as usual.
+   * by `tournamentsRead`.
    */
-  defaultTeeKept?: boolean;
+  defaultTeeKept: boolean;
   rounds: RoundRead[];
   cards: ReadonlyMap<string, StoredCard>;
   sets: readonly { id: string; courseId: string }[];

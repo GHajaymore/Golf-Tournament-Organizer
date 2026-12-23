@@ -70,7 +70,6 @@ describe("a tournament that keeps no set: a round naming no course reads no cour
   it("CONTROLS: a tournament that keeps its set, a round naming the course, a tournament naming it, still read the course's tees", () => {
     const said = SAID["home taken off"];
     expect(teesAt(tournament(said, { defaultTeeKept: false }), round(1)), "keeps its set: the only course with sets").toBe("second");
-    expect(teesAt(tournament(said, { defaultTeeKept: undefined }), round(1)), "not told: reads as it did").toBe("second");
     expect(teesAt(tournament(said, { defaultTeeId: "blue" }), round(1)), "a set is the tournament's: keeps one").toBe("second");
     expect(teesAt(tournament(said), round(3, { courseId: "second" })), "the round names the course").toBe("second");
     expect(teesAt(tournament({ ...said, courseId: "second" }), round(1)), "the tournament names the course").toBe("second");
