@@ -3,6 +3,7 @@ import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, CARD_PARS, type Club } from "./rounds-fixture";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
+import { EventScreen } from "./console/event";
 
 /**
  * THE TOURNAMENT'S TEES CHANGED WHILE A MEDAL IS UNDER WAY (N6f, the Golf Product Lead, 22 Dec 2026): the press is TAKEN,
@@ -21,6 +22,8 @@ import { pageSidewaysPx } from "./overflow";
  *   Round 1 has one card in (the first player's), the second player still out; Round 2 has none
  *
  *     Score entry · Round 2   → CONTROL before: both on White, 16 and 8
+ *     Event details, new look → the Tees row reads "A round that has started keeps its tees", and the page nowhere reads
+ *                               the retired "Open until the first score" (the Golf Product Lead, 23 Dec)
  *     Event details           → Who may play other tees shut, the reason under it; Played from OPEN
  *                               Blue chosen, Save settings → the ruled answer, nothing refused, nothing sideways
  *     Score entry · Round 1   → still 16 and 8, off the White it keeps (never 21 and 12 off Blue)
@@ -51,6 +54,9 @@ const markFor = (project: string) => `zz-startedmedal-${project}`;
 
 const SAID = "Saved: Blue from Round 2. Round 1 keeps White, because it has started.";
 const FROZEN = "Round 1’s handicaps were frozen off its tees at its first card. Clear Round 1’s scores on Score entry first.";
+/** The Tees row's words while Played from is open on a published event, and the promise they replace (23 Dec). */
+const KEEPS = "A round that has started keeps its tees";
+const RETIRED = "Open until the first score";
 /** A stroke index to go with the fixture's pars: invented, every hole once. */
 const SI = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
 const WHITE = { rating: 70.1, slope: 125 };
@@ -162,6 +168,12 @@ test("the tournament's tees changed while a medal is under way: taken, the ruled
 
     // CONTROL before the press: Round 2 is on White too.
     expect(await playsOffOn(page, r2.id, names), "Round 2 before the press").toEqual(offWhite);
+
+    // ── Event details in the new look, after Round 1's first card: the Tees row says what stays true ──
+    const screen = new EventScreen(page);
+    await screen.open();
+    await expect(screen.row("tees"), "the Tees row does not say that a round that has started keeps its tees").toContainText(KEEPS);
+    await expect(page.locator("body"), "the page still promises the tees are open until the first score").not.toContainText(RETIRED);
 
     // ── Event details: the policy shut, Played from open ────────────────
     await page.goto(`/event?bust=${Date.now()}`);

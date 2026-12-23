@@ -10,8 +10,8 @@ import {
   SAVE_WORDS,
   SAVED_WORDS,
   STAFF_NOTE,
+  STARTED_ROUND_KEEPS_TEES,
   TEES_FIXED,
-  TEES_OPEN_UNTIL,
   customiseTitle,
   eventBand,
   eventDock,
@@ -147,9 +147,12 @@ describe("the tees line, state by state", () => {
     expect(rows({ ...event({ courseId: "", course: "Barrow Vale" }), venueIds: [], teeCourses: [], defaultTeeId: null }).tees.press).toEqual({ word: "Add course", href: "/courses" });
   });
 
-  it("after publishing they stay open until the first score, and say so; once shut they do not promise it", () => {
-    expect(rows({ published: true }).tees.detail).toContain(TEES_OPEN_UNTIL);
-    expect(rows({ published: true, teesDoor: "Round 1 has cards." }).tees.detail).not.toContain(TEES_OPEN_UNTIL);
+  it("after publishing, Played from says a round that has started keeps its tees, before a card and after one; shut, it does not", () => {
+    expect(rows({ published: true }).tees.detail).toContain(STARTED_ROUND_KEEPS_TEES);
+    // A medal's first card shuts who may play other tees (`teesDoor`), not Played from (N6f): the sentence is still true.
+    expect(rows({ published: true, teesDoor: "Round 1 has cards." }).tees.detail).toContain(STARTED_ROUND_KEEPS_TEES);
+    expect(rows({ published: true, teesDoor: "The tournament is completed.", playedFromDoor: "The tournament is completed." }).tees.detail).not.toContain(STARTED_ROUND_KEEPS_TEES);
+    expect(rows({ published: false }).tees.detail, "a draft has nothing started and nothing published").not.toContain(STARTED_ROUND_KEEPS_TEES);
     expect(rows({ published: true, teesOwed: true, defaultTeeId: null, teesDoor: "Round 1 has cards." }).tees.asks, "a shut line still asks").toBe(false);
   });
 });

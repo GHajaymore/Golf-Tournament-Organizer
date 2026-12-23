@@ -279,7 +279,7 @@ export function LookKit({ ground }: { ground: "dark" | "light" }) {
           <SetupRow id="name" label="Name" value={EVENT} mark={null} dflt={null} asks={false} locked="published" editor={null} onUseStandard={null} />
           <SetupRow id="course" label="Course" value="Zz Hollow Pines" mark={null} dflt={null} asks={false} locked="published" editor={null} onUseStandard={null} />
           <SetupRow id="format" label="Format" value="" mark={null} dflt={null} asks={false} locked="scores" editor={null} onUseStandard={null} />
-          <TeesRow mark="default" detail="Open until the first score" />
+          <TeesRow mark="default" detail="A round that has started keeps its tees" />
         </RoomCard>
       </Specimen>
       <Specimen title="Empty: one sentence, its act in the dock">

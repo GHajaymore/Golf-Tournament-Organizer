@@ -298,6 +298,7 @@ export default async function EventPage({
       onlyTeeId: teeCourses.length === 1 ? onlySetAt(teeCourses[0].id, eventTees.filter((t) => t.courseId === teeCourses[0].id)) : null,
       teesOwed: teesStillOwed({ mark: teesMark, published, on: told?.facts.teesOwed?.on ?? null }),
       teesDoor,
+      playedFromDoor: playedFrom,
       settings,
       standard,
       roundFormats,

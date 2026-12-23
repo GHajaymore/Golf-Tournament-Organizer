@@ -99,6 +99,8 @@ export interface EventRowsInput {
   teesOwed: boolean;
   /** The rounds rule's sentence, where the tees cannot change. */
   teesDoor: string | null;
+  /** Why Played from cannot change now whatever is chosen (`playedFromDoor`), or null: a started medal keeps its tees (N6f). */
+  playedFromDoor: string | null;
   settings: TournamentSettings;
   /** The settings a standard event of this kind starts with (`standardSettings`). */
   standard: TournamentSettings;
@@ -115,7 +117,11 @@ const sentences = (...parts: (string | false | null | undefined)[]) => parts.fil
 const own = (value: string, answer: string, detail = ""): RowFace => ({ value, answer, detail, dflt: null, standardSays: "" });
 
 export const PUBLISHED_DATES = "Players' schedules follow a change";
-export const TEES_OPEN_UNTIL = "Open until the first score";
+/**
+ * Played from, open on a published event (the Golf Product Lead, 23 Dec): true before any score and after one, for cards and for
+ * matches. No row promises when it will shut ("Open until the first score" is retired); a shut control says why.
+ */
+export const STARTED_ROUND_KEEPS_TEES = "A round that has started keeps its tees";
 /** The card has sets, and none of them may be the event's. */
 export const NO_TEES_TO_CHOOSE = "This course has no rated tees that men can play. Add a set, or add the rating to one";
 export const NO_TEES_HERE = "No tees are set up for this course. Until they are, players get strokes off their raw Handicap Index";
@@ -200,7 +206,8 @@ function teesFace(x: EventRowsInput, where: Where): TeesRowFace {
   const choices = x.teeCourses.flatMap((c) => choicesOn(c).map((t) => ({ id: t.id, name: t.name, note: several ? `${teeFigures(t)} · ${c.name}` : teeFigures(t) })));
   const [first] = x.teeCourses;
   const asks = x.teesOwed && !x.teesDoor;
-  const stays = x.published && !x.teesDoor ? TEES_OPEN_UNTIL : "";
+  // Played from's own door, not the policy's: after a medal's first card the box is open and the sentence is still true.
+  const stays = x.published && !x.playedFromDoor ? STARTED_ROUND_KEEPS_TEES : "";
   if (!first) return { ...blank, answer: "Not chosen yet", detail: "This course is not one of your Courses, so it has no tees to choose", press: { word: "Add course", href: x.coursesHref } };
   const base = { ...blank, asks, question: teesQuestion(first, x.askedOf), choices };
   const at = x.teeCourses.find((c) => c.tees.some((t) => t.id === x.defaultTeeId));

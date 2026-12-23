@@ -45,6 +45,7 @@ export const rowsInput = (over: Partial<EventRowsInput> = {}): EventRowsInput =>
   onlyTeeId: null,
   teesOwed: false,
   teesDoor: null,
+  playedFromDoor: null,
   settings: STANDARD,
   standard: STANDARD,
   roundFormats: ["Stroke Play (Gross)"],

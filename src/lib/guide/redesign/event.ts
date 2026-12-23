@@ -45,7 +45,7 @@ export const EVENT_GUIDE: GuideVariant = {
         { kind: "h", text: "After you publish" },
         {
           kind: "p",
-          text: "Once the event is published, the name, the course, the kind and the overall result read **Fixed**, with the reason once under the lines and a **Make a committee correction** that opens them for a recorded change. The date still changes, and players' schedules follow it. The tees stay open until the first score. If a line becomes fixed while you have it open, because somebody else published or a first score came in, the line closes, says so, and says that your change was not saved.",
+          text: "Once the event is published, the name, the course, the kind and the overall result read **Fixed**, with the reason once under the lines and a **Make a committee correction** that opens them for a recorded change. The date still changes, and players' schedules follow it. A round that has started keeps its tees. If a line becomes fixed while you have it open, because somebody else published or a first score came in, the line closes, says so, and says that your change was not saved.",
         },
         {
           kind: "tip",
