@@ -17,12 +17,14 @@ import { directorySourceUrl } from "@/lib/domain/course-directory";
  *           keeps the card it was scored on, and the question about played rounds is not asked a second time.
  *   LB-S1   `applySourceCard` (Take the directory's card) saying it saw the card Check source compared, another organizer's pars stored
  *           since: refused in the Check source sentence, the card as they left it. LB-S1k its own keep-history path, landed inside the
- *           keep-history step: the same sentence, nothing copied, nothing cut.
+ *           keep-history step: the same sentence, nothing copied, nothing cut. LB-S1w their pars land BETWEEN the door's one read
+ *           and `writeScoringCard` (staged from the mocked directory fetch): the same sentence, `changed` their card, nothing written
+ *           (the mapping of the write's CARD_CHANGED, and a second read of the course, are proven by this row alone).
  *   LB-S2   It saw the card the club holds: the directory's card is taken.
  *   LB-S3   Sent again after a lost answer, the club already holding the directory's card: Saved, nothing written (rule 4).
  *   LB-S4   A press that says nothing of what it saw: CARD_CHANGED or the refusal the Principal Engineer shapes for it; never written.
  *
- * LB-S1 TO LB-S4 AWAIT THE PRINCIPAL ENGINEER'S DESIGN. `applySourceCard(courseId, played)` says nothing of what it saw on 0fea44f2b.
+ * LB-S1 TO LB-S4 (AND LB-S1w) AWAIT THE PRINCIPAL ENGINEER'S DESIGN. `applySourceCard(courseId, played)` says nothing of what it saw on 0fea44f2b.
  * The rows are written against the ruled behaviour, with the press's own argument named `saw` and holding the card Check source
  * compared (the shape `a-press-says-what-it-saw.ts` chose for a door with positional arguments: one more trailing object,
  * `{ saw: { pars, strokeIndex } }`). Where the PE shapes it otherwise, `takeTheDirectorysCard` below changes and no row does.
@@ -35,7 +37,7 @@ import { directorySourceUrl } from "@/lib/domain/course-directory";
  *
  * Expected on 0fea44f2b (NOT RUN here; the desktop runs no tests): LB-K red on CARD_CHANGED; LB-K-r red on the card written over and
  * the old card copied onto the played tournament; LB-K2 green (a control of the second press); LB-S1 red (the directory's card taken
- * over theirs); LB-S1k red on CARD_CHANGED; LB-S2 green (control); LB-S3 red (the card stamped checked again); LB-S4 red (taken).
+ * over theirs); LB-S1w red on CARD_CHANGED (the write's guard keeps their card, its answer is not mapped); LB-S1k red on CARD_CHANGED; LB-S2 green (control); LB-S3 red (the card stamped checked again); LB-S4 red (taken).
  *
  *   npx vitest run --config vitest.audit.config.ts a-press-that-saw-the-card
  */
@@ -79,18 +81,27 @@ const directory = vi.hoisted(() => {
     yards: pars.map((p) => p * 95 + 5),
   };
 });
+/**
+ * LB-S1w: the other organizer's save, run once at the moment the door asks the directory for its card (after the door's one read
+ * of the course, before `writeScoringCard`), as the Principal Engineer's design says to land it.
+ */
+const asked = vi.hoisted(() => ({ then: null as null | (() => Promise<unknown>) }));
 vi.mock("@/lib/services/course-directory", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/services/course-directory")>();
+  const { landsFreely } = await import("./lands-in-between");
   return {
     ...real,
-    fetchLiveDirectoryCourse: async (id: string) =>
-      id === directory.id
-        ? {
-            id, name: "zz Brackenholm (directory)", city: "Zedbury", state: "", country: "", website: "", address: "",
-            card: { usable: true as const, pars: directory.pars, strokeIndex: directory.strokeIndex, yards: directory.yards },
-            tees: [],
-          }
-        : null,
+    fetchLiveDirectoryCourse: async (id: string) => {
+      if (id !== directory.id) return null;
+      const land = asked.then;
+      asked.then = null;
+      if (land) await landsFreely(land);
+      return {
+        id, name: "zz Brackenholm (directory)", city: "Zedbury", state: "", country: "", website: "", address: "",
+        card: { usable: true as const, pars: directory.pars, strokeIndex: directory.strokeIndex, yards: directory.yards },
+        tees: [],
+      };
+    },
   };
 });
 
@@ -178,6 +189,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   gap.at = null;
+  asked.then = null;
   // As the club holds it before anybody else's change: what this secretary's screen was drawn with, and Check source compared.
   await plain.course.update({ where: { id: ids.course }, data: { pars: J(PARS), yards: J(YARDS), strokeIndex: J(SI), verifiedAt: null, verifiedBy: "" } });
   await plain.event.update({
@@ -212,18 +224,23 @@ type Landing = "in between" | "held off" | "not staged";
  * The other organizer's save of the course, staged once, the moment `when` says: taken in between when nothing holds the course,
  * otherwise held off (the door holds it, and the other save is stored after the press).
  */
+/** The other organizer's save itself: stored if nothing holds the course ("in between"), otherwise not ("held off"). */
+async function theirSave(write: (tx: Prisma.TransactionClient) => Promise<unknown>): Promise<Landing> {
+  const took = await plain.$transaction(async (tx) => {
+    const free = await tx.$queryRawUnsafe<{ id: string }[]>(`SELECT id FROM "Course" WHERE id = $1 FOR UPDATE SKIP LOCKED`, ids.course);
+    if (free.length === 0) return false;
+    await write(tx);
+    return true;
+  });
+  return took ? "in between" : "held off";
+}
+
 function stageOnce(when: (seen: Seen) => boolean, write: (tx: Prisma.TransactionClient) => Promise<unknown>): { landed: () => Landing } {
   let landed: Landing = "not staged";
   gap.at = (seen) => {
     if (landed !== "not staged" || !when(seen)) return null;
     return async () => {
-      const took = await plain.$transaction(async (tx) => {
-        const free = await tx.$queryRawUnsafe<{ id: string }[]>(`SELECT id FROM "Course" WHERE id = $1 FOR UPDATE SKIP LOCKED`, ids.course);
-        if (free.length === 0) return false;
-        await write(tx);
-        return true;
-      });
-      landed = took ? "in between" : "held off";
+      landed = await theirSave(write);
     };
   };
   return { landed: () => landed };
@@ -312,6 +329,39 @@ describe("Take the directory's card says what Check source compared, and is refu
     expect(said.ok).toBe(false);
     expect(said.error, "the refusal is CARD_CHANGED, to a press that said what it saw").not.toBe(CARD_CHANGED);
     expect(straight(said.error), "the refusal is not the ruling's Check source sentence").toBe(CHECK_SOURCE_AGAIN);
+  });
+
+  it("LB-S1w Check source compared the club's card, which the door reads as held; another organizer's 7th-hole par lands between that read and the write (while the directory is asked): refused in the Check source sentence, `changed` their card, nothing written", async () => {
+    // The door's one read of the card must come first: a landing before the door opens is LB-S1, and proves nothing of the write.
+    let cardRead = false;
+    gap.at = (s) => {
+      if (afterTheCardIsRead(s)) cardRead = true;
+      return null;
+    };
+    // Held in an object, set from the landing: a plain `let` assigned inside a callback stays narrowed to its first value.
+    const staged: { how: Landing; readFirst: boolean } = { how: "not staged", readFirst: false };
+    asked.then = async () => {
+      staged.readFirst = cardRead;
+      staged.how = await theirSave(theirPars);
+    };
+    const said = await takeTheDirectorysCard(ids.course, "ask", compared);
+    expect(staged.how, "STAGING: the door never asked the directory, so the other organizer's pars never landed and this proves nothing").not.toBe("not staged");
+    expect(staged.readFirst, "STAGING: the directory was asked before the door read the card, so the landing was not between the read and the write").toBe(true);
+    if (staged.how === "held off") {
+      // The door held the course from its read across the directory's answer: their pars are stored after the press, as they would be.
+      expect(said.ok, `the press held the course and saw the card held, so it was right to be taken, and was refused: ${said.error ?? ""}`).toBe(true);
+      return;
+    }
+    expect(await card(), "the directory's card went over the pars another organizer saved between the door's read and its write").toEqual({ pars: PARS_THEIRS, strokeIndex: SI });
+    expect((await stamped()).verifiedAt, "a refused press stamped the card checked").toBeNull();
+    expect(said.ok, "the press was answered yes, though a card it never saw was held when it wrote").toBe(false);
+    expect(said.error, "the write's own refusal (CARD_CHANGED, 'Open the course again') reached a press that said what it saw").not.toBe(CARD_CHANGED);
+    expect(said.error ?? "").not.toMatch(/while you were saving/);
+    expect(straight(said.error), "the refusal is not the ruling's Check source sentence").toBe(CHECK_SOURCE_AGAIN);
+    expect(
+      { pars: setOf(said.changed?.pars), strokeIndex: setOf(said.changed?.strokeIndex) },
+      "the answer does not hand the screen the card the other organizer left, so the screen cannot say what is held now",
+    ).toEqual({ pars: PARS_THEIRS, strokeIndex: SI });
   });
 
   it("LB-S1k its keep-history path: the medal played on the card, keep history chosen; another organizer's pars land inside the keep-history step: the same sentence, nothing copied, nothing cut", async () => {
