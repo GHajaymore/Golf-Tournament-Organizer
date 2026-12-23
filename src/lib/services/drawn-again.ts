@@ -19,7 +19,8 @@ import {
 } from "@/lib/domain/card-write";
 import { cleanMadeIn, cleanSeen, drawnAsSeen, madeHere, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
-import { isStroke } from "@/lib/domain/score-payload";
+import { marginRefusal } from "@/lib/domain/match";
+import { cleanMargin, isStroke } from "@/lib/domain/score-payload";
 import { matchCalledOf } from "@/lib/domain/title-match";
 import { mayWriteMatch, playerRoundRefusal } from "@/lib/services/match-membership";
 import { myPlayerIds } from "@/lib/services/me";
@@ -64,7 +65,7 @@ export type DrawnAgainActor =
 /** What the save held, as it came: nothing here is trusted, and only what reads as a hole or a stroke is repeated. */
 export type HeldPress =
   | { kind: "holes"; sent: unknown; read: unknown }
-  /** `ball`: a phone's own card is `null`; a scorer's names the player; the desk's names the slot. */
+  /** `ball`: a phone's own card is `null`; a scorer's names the player; the console's saver names the slot, of the pair sent with it. */
   | { kind: "strokes"; sent: unknown; read: unknown; ball: { playerId: string } | { slot: "A" | "B" } | null }
   | { kind: "result"; winner: unknown; margin: unknown }
   /** Who conceded, or "" where a concession is being taken back. */
@@ -97,8 +98,20 @@ export const outOfDate = (): DrawnAgainRefusal => ({ ok: false, error: outOfDate
 const named = (sides: Sides, names: ReadonlyMap<string, string>): PairNames => ({ a: names.get(sides[0]) ?? "a player", b: names.get(sides[1]) ?? "a player" });
 
 const isWon = (v: unknown): v is HoleWon => v === "A" || v === "B" || v === "H";
-/** "3&2", "2 UP": as the phone sent it, and nothing else a caller might put there. */
-const marginSaid = (v: unknown): string => (typeof v === "string" && /^\d{1,2}\s?(&\s?\d{1,2}|up)$/i.test(v.trim()) ? v.trim() : "");
+const LONGEST_CARD = 18;
+/**
+ * A RESULT AS THE CLUB'S LINE MAY SAY IT, or null where no door would take it. The margin is judged by the doors' own rule
+ * (`marginRefusal`), at the longest round so never more strictly than the door that asks next. One it takes is said as it came,
+ * so "3  &  2" is not lost; one it does not is free text, and none of that goes on the club's record. Then nothing is told and
+ * nothing forgotten: the door refuses it in its own words ("isn't a margin"), as it refuses it for any match.
+ */
+function resultSent(winner: unknown, margin: unknown): SentPress | null {
+  if (!isWon(winner)) return null;
+  // Halved carries no margin: whatever is left in the box is not read.
+  if (winner === "H") return { kind: "result", winner, margin: "" };
+  const typed = cleanMargin(margin).replace(/\s+/g, " ").trim();
+  return marginRefusal(winner, typed, LONGEST_CARD) === null ? { kind: "result", winner, margin: typed } : null;
+}
 
 export async function refuseIfDrawnAgain(input: {
   eventId: string;
@@ -167,7 +180,8 @@ export function noSuchMatchAnswer(input: { madeIn: unknown; here: { eventId: str
 /**
  * THE SAME QUESTION AT A SIGNED-IN DOOR (the player's match page, Score entry), which has not found the match yet. Answers
  * the pair to hold in the write's WHERE (`asDrawn`), or the refusal. A match this event does not hold is the door's own to
- * answer. Its entry gates are asked here only where a save is being refused, so the ordinary save costs one small read.
+ * answer. Its entry gates are asked here only where a save is being refused, so asking costs an ordinary save one small read
+ * (two on My match: its doors ask, and so does the saver each of them hands the card to).
  */
 export async function forThisDraw(input: {
   eventId: string;
@@ -251,14 +265,17 @@ function asSaid(
   const { seen, names, mine } = on;
   if (press.kind === "clear") return { own: false, sent: { kind: "clear" } };
   if (press.kind === "concession") return { own: false, sent: { kind: "concession", by: press.by ? (seen?.includes(press.by) ? (names.get(press.by) ?? "a player") : "a player") : "" } };
-  if (press.kind === "result") return isWon(press.winner) ? { own: false, sent: { kind: "result", winner: press.winner, margin: marginSaid(press.margin) } } : null;
+  if (press.kind === "result") {
+    const sent = resultSent(press.winner, press.margin);
+    return sent && { own: false, sent };
+  }
   if (press.kind === "holes") {
     return { own: false, sent: { kind: "holes", changed: changed(press.sent, press.read, (v) => (isWon(v) ? v : null)).map(([i, won]) => ({ hole: holeNumber(i, on.firstHole), won })) } };
   }
   const { ball } = press;
-  const own = ball === null || ("playerId" in ball && mine.includes(ball.playerId));
   // A name is said only where the pair that came holds it: slot A today is not the page's slot A. With no pair, only the sender's own.
   const whoseId = !seen ? undefined : ball === null ? seen.find((id) => mine.includes(id)) : "slot" in ball ? seen[ball.slot === "A" ? 0 : 1] : seen.find((id) => id === ball.playerId);
+  const own = ball === null || ("playerId" in ball ? mine.includes(ball.playerId) : whoseId !== undefined && mine.includes(whoseId));
   return {
     own,
     sent: {
@@ -269,7 +286,6 @@ function asSaid(
   };
 }
 
-const LONGEST_CARD = 18;
 function changed<C>(sent: unknown, read: unknown, cell: (v: unknown) => C | null): [number, C | null][] {
   const card = (v: unknown): (C | null)[] => (Array.isArray(v) ? v.slice(0, LONGEST_CARD).map(cell) : []);
   const now = card(sent);

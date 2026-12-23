@@ -229,7 +229,7 @@ import {
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
 import { reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
-import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
 // The boundary's one margin rule — a player's report and the console's result
 // box keep the same text.
@@ -4177,9 +4177,11 @@ export async function keepMyMatchCard(
   madeIn?: unknown,
 ): Promise<{ ok: boolean; error?: string; card?: (number | null)[]; cells?: CardCell[]; theirs?: CardCell[] } & RefusalMarks> {
   const { eventId, session } = await requireScoreEntry();
+  let pair: Sides | null;
   try {
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "strokes", sent: strokes, read, ball: null }, from: "phone" });
     if (!drawn.ok) return drawn;
+    pair = drawn.seen;
     await assertOwnMatch(session, eventId, String(matchId));
   } catch (err) {
     if (err instanceof ClubNotTold) throw err;
@@ -4201,7 +4203,10 @@ export async function keepMyMatchCard(
   try {
     const sideMatch = match.teamAId !== "" && match.teamBId !== "" && match.playerAId === "" && match.playerBId === "";
     if (!sideMatch) {
-      const slot = mine.has(match.playerAId) ? "A" : mine.has(match.playerBId) ? "B" : null;
+      // THE SLOT OF THE PAIR THE CARD WAS MADE FOR, not of the row read since: the final drawn again between the two gives this
+      // player the other slot, and the saver would tell the club it was the other player's card.
+      const [first, second] = pair ?? sidesOf(match);
+      const slot = mine.has(first) ? "A" : mine.has(second) ? "B" : null;
       if (!slot) return { ok: false, error: "You can only enter your own card." };
       const res = await saveMatchScorecard(match.id, slot, strokes as (number | null)[], read as (number | null)[] | undefined, seen);
       if (!res.ok) return res;
