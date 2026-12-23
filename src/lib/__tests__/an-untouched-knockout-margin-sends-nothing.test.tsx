@@ -2,13 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Every press the draw sent, in order, and the answer to each, given by the test when it chooses. */
 type Answer = { ok: boolean; error?: string };
+type Waiting = { what: string; args: unknown[]; answer: (a: Answer) => void; fail: (e: unknown) => void };
 const club = vi.hoisted(() => {
   const reported: unknown[] = [];
   // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
   (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void reported.push(e);
   return {
     sent: [] as string[][],
-    waiting: [] as { answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[],
+    /** What the club holds, tie by tie: the screen's results as it is drawn, and every margin it has said yes to. */
+    held: new Map<string, string>(),
+    waiting: [] as { what: string; args: unknown[]; answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[],
     reported,
   };
 });
@@ -18,13 +21,13 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => null,
 }));
 vi.mock("@/app/actions/tournament", () => {
-  const held = (...press: string[]) => {
-    club.sent.push(press);
-    return new Promise<Answer>((answer, fail) => void club.waiting.push({ answer, fail }));
+  const held = (what: string, args: unknown[]) => {
+    club.sent.push([what, ...args.slice(0, 3).map(String)]);
+    return new Promise<Answer>((answer, fail) => void club.waiting.push({ what, args, answer, fail }));
   };
   return {
-    setBracketResult: (...asked: string[]) => held("margin", ...asked),
-    setBracketWinner: (...asked: string[]) => held("winner", ...asked),
+    setBracketResult: (...args: unknown[]) => held("margin", args),
+    setBracketWinner: (...args: unknown[]) => held("winner", args),
   };
 });
 
@@ -33,17 +36,25 @@ import { buildBracket } from "@/lib/domain/bracket";
 import type { Player } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
+import { seenIn } from "./a-press-says-what-it-saw";
 
 /**
- * A KNOCKOUT'S RESULT BOX NOBODY TYPED IN SENDS NOTHING (D19-UNTOUCHED-BOX, hard cases written before the build; QA 19 Dec 2026, 5a).
+ * A KNOCKOUT'S RESULT BOX NOBODY TYPED IN SENDS NOTHING, AND ONE TYPED OVER A RESULT NOBODY SAW IS REFUSED ONCE (D19-UNTOUCHED-BOX;
+ * hard cases written before the build; QA 19 Dec 2026, 5a; the Golf Product Lead's ruling of 22 Dec 2026).
  *
- * The first tie's result is stored as 3&2. The committee's box for it has the keyboard in it, and the screen since says the
- * result was put right to 2&1 on another phone (the match's own card said 2&1). The box is left with nothing typed. Today the 3&2
- * it still shows is sent, and the result sheet, the report and the draw all go back to a margin nobody now holds.
+ * The first tie's result is stored as 3&2. The committee's box for it has the keyboard in it, and the screen since says the result
+ * was put right to 2&1 on another phone (the match's own card said 2&1).
  *
- * The ruling (`qa-places-open-faults-2026-12-19`, 5a): a box left without typing sends nothing when the screen has moved on, and
- * shows the new figure. Every row here is RED on main and its first failing line is that send. Controls, green on main:
- * `an-untouched-knockout-margin-sends-nothing-controls.test.tsx`.
+ *   Left with nothing typed (Q1, Q4): nothing is sent, the box shows 2&1, and the line beside it says
+ *   "Changed to 2&1 on another screen."
+ *   5&4 typed over the 3&2 the box still showed (Q2): refused once; the box shows 2&1 and the line says
+ *   "Changed to 2&1 on another screen. You typed 5&4: type it again to replace it." Typed again, it is saved.
+ *   Cleared and 3&2 typed back (Q3): refused the same way.
+ *
+ * Today the 3&2 nobody typed is sent, and a result typed over one nobody saw is stored without a word: the result sheet, the report
+ * and the draw go back to a margin nobody now holds. Every row here is RED on main and its first failing line is that. Controls,
+ * green on main: `an-untouched-knockout-margin-sends-nothing-controls.test.tsx`. The club here answers `setBracketResult` as the
+ * ruling says it must (see the head of `an-untouched-prize-amount-sends-nothing.test.tsx`).
  */
 const people: Player[] = ["Ann Zed", "Bob Zed", "Cal Zed", "Dee Zed"].map((name, i) => ({ id: `p${i + 1}`, name, handicap: i, seed: i + 1, groupId: null }));
 const [first, second] = buildBracket("winners", people, {}).rounds[0].matches;
@@ -53,6 +64,9 @@ const draw = (winners: Record<string, string>, results: Record<string, string>) 
 );
 /** Both ties decided: the first tie by its first player, the second by its first player. */
 const BOTH = { [first.key]: first.a.playerId!, [second.key]: second.a.playerId! };
+const changedOnAnotherScreen = (now: string) => new RegExp(`Changed to ${now} on another screen\\.`);
+const typeItAgain = (now: string, typed: string) => new RegExp(`Changed to ${now} on another screen\\. You typed ${typed}: type it again to replace it\\.`);
+const refusedOver = (now: string, typed: string) => `Changed to ${now} on another screen. You typed ${typed}: type it again to replace it.`;
 
 let screen: Awaited<ReturnType<typeof pressable>>;
 const box = (tie = first) =>
@@ -85,7 +99,28 @@ const answer = async (a: Answer) => {
   club.waiting.shift()!.answer(a);
   await settled();
 };
+/** The oldest press waiting, answered as the club must answer it. A winner pressed is answered yes. */
+const answerAsTheClub = async () => {
+  const { what, args, answer: say } = club.waiting.shift() as Waiting;
+  if (what !== "margin") {
+    say({ ok: true });
+    await settled();
+    return;
+  }
+  const [key, result] = args.map(String);
+  const now = club.held.get(key) ?? "";
+  const seen = seenIn(args, "result");
+  if (seen === undefined || String(seen) === now || result === now) {
+    club.held.set(key, result);
+    say({ ok: true });
+  } else say({ ok: false, error: refusedOver(now, result) });
+  await settled();
+};
+const answerEveryOne = async () => {
+  while (club.waiting.length > 0) await answerAsTheClub();
+};
 const show = async (winners: Record<string, string>, results: Record<string, string>) => {
+  for (const [key, result] of Object.entries(results)) club.held.set(key, result);
   screen.show(draw(winners, results));
   await settled();
 };
@@ -93,7 +128,10 @@ const margins = () => club.sent.filter(([what]) => what === "margin").map(([, ke
 
 beforeEach(async () => {
   for (const list of [club.sent, club.waiting, club.reported]) list.length = 0;
+  club.held.clear();
   theClubAnswers(ALL_WELL);
+  club.held.set(first.key, "3&2");
+  club.held.set(second.key, "4&3");
   screen = await pressable(draw(BOTH, { [first.key]: "3&2", [second.key]: "4&3" }));
 });
 /** React ends no press until every save begun beside it is answered: one left waiting would keep the names shut. */
@@ -103,17 +141,18 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe("a knockout margin nobody typed is not sent over another phone's", () => {
-  it("in the first tie's box, another phone's 2&1 arrives, and the box is left with nothing typed: nothing is sent, and it shows 2&1", async () => {
+describe("a knockout margin nobody typed is not sent over another phone's, and says so", () => {
+  it("K1 in the first tie's box, another phone's 2&1 arrives, and the box is left with nothing typed: nothing is sent, it shows 2&1, and says so", async () => {
     const tie = box(first);
     await enter(tie);
     await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
     await leave(tie);
     expect(margins(), "the 3&2 nobody typed was sent over the 2&1 another phone saved").toEqual([]);
     expect(box(first).value, "the box left untouched does not show the result the club holds").toBe("2&1");
+    expect(screen.text(), "nothing beside the box says the 2&1 came from another screen").toMatch(changedOnAnotherScreen("2&1"));
   });
 
-  it("5&4 typed in the second tie and the keyboard moved on to the first; that save's answer brings back another phone's 2&1; the first left untouched", async () => {
+  it("K2 5&4 typed in the second tie and the keyboard moved on to the first; that save's answer brings back another phone's 2&1; the first left untouched", async () => {
     const other = box(second);
     await enter(other);
     await typeInto(other, "5&4");
@@ -121,10 +160,48 @@ describe("a knockout margin nobody typed is not sent over another phone's", () =
     const tie = box(first);
     await enter(tie);
     expect(margins(), "the second tie's 5&4 was never sent, so this proves nothing").toEqual([[second.key, "5&4"]]);
-    await answer({ ok: true });
+    await answerAsTheClub();
     await show(BOTH, { [first.key]: "2&1", [second.key]: "5&4" });
     await leave(tie);
     expect(margins(), "the first tie's 3&2, which nobody typed, went after the 5&4 and undid another phone's 2&1").toEqual([[second.key, "5&4"]]);
     expect(box(first).value).toBe("2&1");
+    expect(screen.text(), "nothing beside the first tie says the 2&1 came from another screen").toMatch(changedOnAnotherScreen("2&1"));
+  });
+});
+
+describe("a margin typed over a result that changed while they were in the box is refused once (Q2, Q3)", () => {
+  it("KC2b at 3&2, another phone's 2&1 arrives, 5&4 typed over the 3&2 still showing: refused once, the box shows 2&1, and says so; typed again, 5&4 is saved", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
+    await typeInto(tie, "5&4");
+    await leave(tie);
+    await answerEveryOne();
+    expect(club.held.get(first.key), "5&4, typed over the 3&2 they saw, was stored over the 2&1 they never saw, without a word").toBe("2&1");
+    expect(box(first).value, "once left, the box shows a result the club does not hold").toBe("2&1");
+    expect(screen.text(), "the refusal is not said beside the box in the ruling's words").toMatch(typeItAgain("2&1", "5&4"));
+
+    const again = box(first);
+    await enter(again);
+    await typeInto(again, "5&4");
+    await leave(again);
+    await answerEveryOne();
+    expect(club.held.get(first.key), "typed again over the result they could see, it was still not saved").toBe("5&4");
+    await show(BOTH, { [first.key]: "5&4", [second.key]: "4&3" });
+    expect(box(first).value).toBe("5&4");
+    expect(screen.text(), "the refusal is still said after the result was saved").not.toMatch(/type it again/);
+  });
+
+  it("N2 at 3&2, another phone's 2&1 arrives, the box cleared and 3&2 typed back: typing is typing, so it is refused once the same way", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
+    await typeInto(tie, "");
+    await typeInto(tie, "3&2");
+    await leave(tie);
+    await answerEveryOne();
+    expect(club.held.get(first.key), "the 3&2 typed back over a 2&1 nobody saw was stored without a word").toBe("2&1");
+    expect(box(first).value).toBe("2&1");
+    expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "3&2"));
   });
 });
