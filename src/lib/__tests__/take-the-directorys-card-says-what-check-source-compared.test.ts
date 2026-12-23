@@ -1,0 +1,78 @@
+import { readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { readSource } from "./source";
+
+/**
+ * TAKE THE DIRECTORY'S CARD SAYS WHAT CHECK SOURCE COMPARED, AND NEVER READS IT OFF THE LIBRARY ROW AT THE PRESS (D19-UNTOUCHED-BOX;
+ * the Golf Product Lead's ruling "Two more, 23 Dec", section 1: "The press must carry the club's pars and stroke indexes that Check
+ * source compared (required, as Piece D 8)"). Row LB-S0, the caller's half of LB-S1 to LB-S4
+ * (`a-press-that-saw-the-card-is-never-told-card-changed.audit.test.ts`). Written by the Test Engineer, not the builder.
+ *
+ * `applySourceCard` writes all eighteen pars and stroke indexes (rule 2). A door that judges what was seen stores a press that says
+ * nothing of it as every press was stored before, so a screen that forgets is not refused: the comparison drawn ten minutes ago goes
+ * over another organizer's correction without a word. And what was seen is the card Check source COMPARED, never the library's row
+ * as last drawn (`c.pars`): a redraw brings another organizer's card into that row while the list of differences still shows the old
+ * one, and the press would then say it saw a card nobody compared.
+ *
+ * AWAITS THE PRINCIPAL ENGINEER'S DESIGN of `saw` on this door (the press's own argument, named `saw`, as `a-press-says-what-it-saw.ts`
+ * has it for a door with positional arguments). Expected on 0fea44f2b (NOT RUN here): red, the one call (`CourseLibrary.tsx`) says
+ * nothing of what was compared.
+ */
+
+const walk = (dir: string): string[] =>
+  readdirSync(dir).flatMap((name) => {
+    const p = join(dir, name);
+    if (statSync(p).isDirectory()) return name === "__tests__" || name === "node_modules" ? [] : walk(p);
+    return /\.(ts|tsx)$/.test(p) && !p.endsWith(".d.ts") ? [p.replace(/\\/g, "/")] : [];
+  });
+
+/** From the opening bracket at `from` to the one that closes it. */
+const bracketed = (src: string, from: number): string => {
+  let depth = 0;
+  for (let i = from; i < src.length; i++) {
+    if ("{([".includes(src[i])) depth++;
+    else if ("})]".includes(src[i]) && --depth === 0) return src.slice(from, i + 1);
+  }
+  return src.slice(from);
+};
+
+type Call = { file: string; args: string; at: number };
+/** Every call of the door in `src` (its definition is not a call), with its argument text. */
+const callsOf = (file: string, src: string): Call[] =>
+  [...src.matchAll(/(?<![\w.$])applySourceCard\(/g)]
+    .filter((m) => !/function\s+$/.test(src.slice(Math.max(0, m.index! - 12), m.index!)))
+    .map((m) => ({ file, args: bracketed(src, m.index! + "applySourceCard".length).slice(1, -1), at: m.index! }));
+
+/** The call's own arguments, and for each name it passes, the `const <name> = …` written before it in the file. */
+function pressText(src: string, call: Call): string {
+  const before = src.slice(0, call.at);
+  const names = new Set([...call.args.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$])/g)].map((m) => m[1]));
+  const defined = [...names].flatMap((name) => {
+    const at = before.lastIndexOf(`const ${name} = `);
+    return at < 0 ? [] : [src.slice(at, Math.min(call.at, at + 600))];
+  });
+  return [call.args, ...defined].join("\n");
+}
+
+/** The screens and the actions, as `every-caller-of-a-seen-door-says-what-it-saw.test.ts` sweeps them. */
+const SCOPE = ["src/components", "src/app"];
+const calls = SCOPE.flatMap(walk).flatMap((file) => callsOf(file, readSource(file)));
+
+describe("every press of Take the directory's card says what Check source compared (Two more, 1; LB-S0)", () => {
+  it("CONTROL: the sweep finds the Take the directory's card press on the course library", () => {
+    expect(calls.map((c) => c.file), "no call of applySourceCard was found, so the sweep below proves nothing").toContain("src/components/CourseLibrary.tsx");
+  });
+
+  it("LB-S0 each call carries `saw`: the club's pars and stroke indexes as Check source compared them", () => {
+    const blind = calls.filter((c) => !/\bsaw\b/.test(pressText(readSource(c.file), c))).map((c) => `${c.file}: applySourceCard(${c.args})`);
+    expect(blind, "Take the directory's card is pressed saying nothing of the card Check source compared").toEqual([]);
+  });
+
+  it("LB-S0b what each call says it saw is never the library row as last drawn (`c.pars`, `course.strokeIndex`)", () => {
+    const offTheRow = calls
+      .filter((c) => /\b(c|course|row)\.(pars|strokeIndex)\b/.test(pressText(readSource(c.file), c)))
+      .map((c) => `${c.file}: applySourceCard(${c.args})`);
+    expect(offTheRow, "the card seen is read off the library row at the press, which a redraw has already moved").toEqual([]);
+  });
+});
