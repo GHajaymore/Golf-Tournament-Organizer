@@ -71,7 +71,8 @@ import { PaceOfPlay } from "@/components/PaceOfPlay";
 import { firstHoleForRound, startHoleNumber } from "@/lib/domain/hole-number";
 import { paceRoundsFor } from "@/lib/services/pace";
 import { wipesOnCloseFor, keepItOffer } from "@/lib/services/close-terms";
-import { dayAtClubForEvent } from "@/lib/services/club-clock";
+import { dayAtClubForEvent, zoneOfEvent } from "@/lib/services/club-clock";
+import { parDeletionBegins } from "@/lib/domain/close-terms";
 import { flightLabel } from "@/lib/domain/flight-label";
 
 /**
@@ -1047,7 +1048,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 deletesOnComplete: true,
                 keepOffer: await keepItOffer(event.organizationId),
                 // The club's day in the club's words: it was the server's day, written the American way for every club.
-                closesOn: event.closesAt ? (await dayAtClubForEvent(event.id))(event.closesAt) : undefined,
+                // The day it is DELETED, read as the sweep reads it (`parDeletionBegins`, P1 22 Dec 2026).
+                closesOn: event.closesAt ? (await dayAtClubForEvent(event.id))(parDeletionBegins(event.closesAt, await zoneOfEvent(event.id))) : undefined,
               }
             : {})}
           summary={{

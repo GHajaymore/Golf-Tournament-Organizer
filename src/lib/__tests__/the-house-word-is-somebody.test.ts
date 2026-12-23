@@ -24,7 +24,6 @@ const ALLOWED: Record<string, string> = {
   "src/components/RegistrationClient.tsx": "PR 1358 and PR 1365",
   "src/components/PlayGroupKeeping.tsx": "its button is named in player-help.ts (PR 1370)",
   "src/components/EntryTermsCard.tsx": "its caption is named in guide-steps.ts (PR 1355)",
-  "src/lib/domain/membership-rule.ts": "e2e/club-staff.spec.ts pins it (PR 1355)",
   "src/lib/domain/tee-sheet.ts": "guide-steps.ts quotes it (PR 1355)",
   "src/app/privacy/page.tsx": "Ajay's (privacy)",
   "src/app/terms/page.tsx": "Ajay's (terms)",

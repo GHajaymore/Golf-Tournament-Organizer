@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 import { mayChangeMembership } from "@/lib/domain/membership-rule";
 
 /**
@@ -7,18 +8,47 @@ import { mayChangeMembership } from "@/lib/domain/membership-rule";
  * strand. Named, so the refusal can say which.
  */
 export async function soleOwnedClubs(userId: string): Promise<string[]> {
-  const owned = await prisma.organizationMember.findMany({
-    where: { userId, role: "owner" },
-    select: { organizationId: true, organization: { select: { name: true } } },
+  return (await strandedClubs(userId)).soleOwnerOf;
+}
+
+/** The clubs this person's going would leave with nobody to run them, named for the refusal. */
+export interface StrandedClubs {
+  /** Clubs where they are the only Commissioner. */
+  soleOwnerOf: string[];
+  /** Clubs with no Commissioner where they are the only Admin. */
+  soleAdminOf: string[];
+}
+
+/** `clubsLeftWithNobody`, read now: for the press's first answer, before the transaction asks it again. */
+export async function strandedClubs(userId: string): Promise<StrandedClubs> {
+  return clubsLeftWithNobody(prisma, userId);
+}
+
+/**
+ * THE MEMBERSHIP RULE FOR EACH CLUB THIS PERSON RUNS, as if they were removed from it — the one rule Staff & access
+ * and Leave ask (`mayChangeMembership`), so a club keeps a Commissioner, and a club with none keeps an Admin. Every
+ * read is on `db`, which is the deleting transaction's own when it is asked there.
+ */
+async function clubsLeftWithNobody(db: Prisma.TransactionClient, userId: string): Promise<StrandedClubs> {
+  const seats = await db.organizationMember.findMany({
+    where: { userId, role: { in: ["owner", "admin"] } },
+    select: { role: true, organizationId: true, organization: { select: { name: true } } },
   });
-  const names: string[] = [];
-  for (const o of owned) {
-    const others = await prisma.organizationMember.count({
-      where: { organizationId: o.organizationId, role: "owner", userId: { not: userId } },
+  const stranded: StrandedClubs = { soleOwnerOf: [], soleAdminOf: [] };
+  for (const seat of seats) {
+    const commissionerCount = await db.organizationMember.count({ where: { organizationId: seat.organizationId, role: "owner" } });
+    const adminCount = await db.organizationMember.count({ where: { organizationId: seat.organizationId, role: "admin" } });
+    const v = mayChangeMembership({
+      actorRole: seat.role,
+      targetCurrentRole: seat.role,
+      targetNewRole: null,
+      commissionerCount,
+      adminCount,
+      targetIsActor: true,
     });
-    if (others === 0) names.push(o.organization.name || "your club");
+    if (!v.ok) (seat.role === "owner" ? stranded.soleOwnerOf : stranded.soleAdminOf).push(seat.organization.name || "your club");
   }
-  return names;
+  return stranded;
 }
 
 /**
@@ -31,23 +61,14 @@ export async function soleOwnedClubs(userId: string): Promise<string[]> {
  * one that matters most: left behind, anybody who later registered the same
  * address would inherit it.
  */
-export async function deleteAccountAndAccess(userId: string, email: string): Promise<string[]> {
+export async function deleteAccountAndAccess(userId: string, email: string): Promise<StrandedClubs & { changedAtOnce?: boolean }> {
   const byEmail = { email: { equals: email, mode: "insensitive" as const } };
   try {
     return await prisma.$transaction(
       async (tx) => {
-        // The membership rule, asked INSIDE this transaction: a club must keep a Commissioner.
-        const blocked: string[] = [];
-        const owned = await tx.organizationMember.findMany({
-          where: { userId, role: "owner" },
-          select: { organizationId: true, organization: { select: { name: true } } },
-        });
-        for (const o of owned) {
-          const commissionerCount = await tx.organizationMember.count({ where: { organizationId: o.organizationId, role: "owner" } });
-          const v = mayChangeMembership({ actorRole: "owner", targetCurrentRole: "owner", targetNewRole: null, commissionerCount });
-          if (!v.ok) blocked.push(o.organization.name || "your club");
-        }
-        if (blocked.length) return blocked;
+        // The membership rule, asked INSIDE this transaction: a club must keep a Commissioner, or with none an Admin.
+        const stranded = await clubsLeftWithNobody(tx, userId);
+        if (stranded.soleOwnerOf.length || stranded.soleAdminOf.length) return stranded;
         await tx.account.deleteMany({ where: byEmail });
         await tx.pushSubscription.deleteMany({ where: byEmail });
         // The who-key of an account IS its email (J39/J40 PR 2): the same rows, under the renamed field.
@@ -55,12 +76,13 @@ export async function deleteAccountAndAccess(userId: string, email: string): Pro
         await tx.threadRead.deleteMany({ where: byWhoKey });
         await tx.threadParticipant.deleteMany({ where: byWhoKey });
         await tx.user.delete({ where: { id: userId } });
-        return [];
+        return { soleOwnerOf: [], soleAdminOf: [] };
       },
       { isolationLevel: "Serializable" },
     );
   } catch (e) {
-    if ((e as { code?: string } | null)?.code === "P2034") return ["a club whose people were changing at that moment — try again"];
+    // Somebody changed a club's people at the same moment: nothing was deleted, and the press is said so.
+    if ((e as { code?: string } | null)?.code === "P2034") return { soleOwnerOf: [], soleAdminOf: [], changedAtOnce: true };
     throw e;
   }
 }

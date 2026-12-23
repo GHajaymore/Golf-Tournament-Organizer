@@ -7981,7 +7981,7 @@ describe("a casual round the plan will not let anybody keep", () => {
    * terms the round keeps its 24 hours, and a "Keep this round" that always
    * says no is a control that lies. The control is the round that CAN be kept.
    */
-  const notice = "This round is temporary — it's deleted about a day after it was set up.";
+  const notice = "This round is temporary — it's deleted once nobody has scored on it for about a day.";
   const banner = async (keepRefusal: string | null) => {
     const { RoundExpiryBanner } = await import("@/components/RoundExpiryBanner");
     return render(<RoundExpiryBanner notice={notice} canKeep keepRefusal={keepRefusal} />);
@@ -8034,9 +8034,9 @@ describe("a Par tournament is offered the upgrade before it is deleted", () => {
     expect(html).toContain('href="/organization#plan"');
   });
 
-  it("once completed, says until when it is kept, and where the report is", async () => {
+  it("once completed, says the day it is deleted, and where the report is", async () => {
     const html = await bar(true, "completed", "Thu 5 November");
-    expect(html).toContain("Completed. Kept read-only until Thu 5 November, then deleted.");
+    expect(html).toContain("Completed and read-only. Deleted on Thu 5 November.");
     expect(html).toContain('href="/reports/final"');
     expect(html).not.toContain(BEFORE);
   });
@@ -8045,7 +8045,7 @@ describe("a Par tournament is offered the upgrade before it is deleted", () => {
     for (const status of ["live", "completed"]) {
       const html = await bar(false, status, "Thu 5 November");
       expect(html).not.toContain(BEFORE);
-      expect(html).not.toContain("Kept read-only until");
+      expect(html).not.toContain("Deleted on");
       expect(html).not.toContain("/organization#plan");
     }
   });
@@ -9500,7 +9500,7 @@ describe("setting up a casual round", () => {
     // The whole justification for deleting it after a day is that nobody
     // finds out afterwards. On the setup screen, before any names are typed.
     const html = render(<NewMatchForm {...noClub} />);
-    expect(html).toMatch(/deleted about a day/i);
+    expect(html).toMatch(/deleted once nobody has scored on it for about a day/i);
   });
 
   it("offers money without asking for it first", () => {
@@ -9681,7 +9681,7 @@ describe("the event switcher, with a quick round in the list", () => {
   it("lists the quick round separately, and says it is temporary", () => {
     const html = render(<EventSwitcher events={both} />);
     expect(html).toContain("Quick rounds");
-    expect(html).toMatch(/deleted about a day/i);
+    expect(html).toMatch(/deleted once nobody has scored on it for about a day/i);
     // Still reachable — this is where somebody comes back to the round they
     // set up an hour ago.
     expect(html).toContain("Ada v Bo");

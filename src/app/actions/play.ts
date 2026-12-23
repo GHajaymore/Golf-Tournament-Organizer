@@ -46,6 +46,7 @@ import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/conf
 import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
+import { scoreReachedTheRound } from "@/lib/services/casual-day";
 
 /**
  * A ROUND CODE'S SECOND STEP: say which player you are, and start the play
@@ -316,6 +317,7 @@ export async function savePlayMatchHoles(
   // And a round the organizer keeps from paper cards refuses it too.
   const refused = await entryRefusal(session, settings);
   if (refused) return { ok: false, error: refused };
+  await scoreReachedTheRound(session.eventId, new Date());
 
   // AND THE TOURNAMENT HAS TO HAVE STARTED. Launch is the transition from
   // setting up to playing and it gated nothing, so a tournament left in draft
@@ -480,6 +482,7 @@ export async function savePlayMatchResult(
   // just as completely as tapping eighteen holes.
   const refused = await entryRefusal(session, settingsOf(event));
   if (refused) return { ok: false, error: refused };
+  await scoreReachedTheRound(session.eventId, new Date());
 
   // AND THE TOURNAMENT HAS TO HAVE STARTED. Launch is the transition from
   // setting up to playing and it gated nothing, so a tournament left in draft
@@ -628,6 +631,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
    */
   const refused = await entryRefusal(session, settings);
   if (refused) return { ok: false, error: refused };
+  await scoreReachedTheRound(session.eventId, new Date());
 
   // AND THE TOURNAMENT HAS TO HAVE STARTED. Launch is the transition from
   // setting up to playing and it gated nothing, so a tournament left in draft
@@ -824,6 +828,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   const settings = settingsOf(event);
   const refused = await entryRefusal(session, settings);
   if (refused) return { ok: false, error: refused };
+  await scoreReachedTheRound(session.eventId, new Date());
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
   const scoresClosed = await refuseScoreWriteIfCompleted(session.eventId);

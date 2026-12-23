@@ -126,7 +126,7 @@ export interface PlayProps {
   /**
    * That this round is temporary, in words, or "" for a tournament.
    *
-   * A casual round deletes itself about a day after it is set up, and the
+   * A casual round deletes itself once nobody has scored on it for about a day, and the
    * whole justification for that being acceptable is that the people it
    * belongs to are told BEFORE it happens. This surface was the last place
    * they were not.

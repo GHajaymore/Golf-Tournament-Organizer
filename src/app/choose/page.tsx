@@ -18,6 +18,7 @@ import { roleName } from "@/lib/roles";
 import { casualRoundKinds, golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { LOGO_SIZE } from "@/components/Logo";
 import { Lockup } from "@/components/Lockup";
+import { RoundGoneOnPhone } from "@/components/RoundGoneOnPhone";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import { CreateEvent } from "@/components/create/CreateEvent";
 import { CreateGround } from "@/components/create/CreateGround";
@@ -167,6 +168,8 @@ export default async function ChooseTournamentPage({
         <p className="text-muted" style={{ fontSize: 14, margin: "0 0 28px" }}>
           {greeting.line}
         </p>
+        {/* A quick round the club deleted under a phone that was scoring it: the phone's copy, until Done. */}
+        <RoundGoneOnPhone />
         {/* The last event deleted: the line says what went and to create one to carry on, once (`deleteEvent`, GPL ruling 11 Dec 2026). */}
         <DeletedNotice line={(await cookies()).get(DELETED_COOKIE)?.value ?? ""} />
         {/* The event they had open was deleted somewhere else, and the Events list is not theirs to open (`requireEventSession`). */}

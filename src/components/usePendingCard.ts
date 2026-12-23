@@ -18,6 +18,7 @@ import {
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
+import { goneRoundKey, isRoundGoneAnswer, ROUND_GONE_EVENT } from "@/lib/domain/round-gone";
 
 /**
  * Keeps a card on the phone until the server has it.
@@ -85,6 +86,13 @@ export interface PendingCard<T> {
    * before it, and is answered as a conflict with the phone's own hole.
    */
   landed: () => Promise<void>;
+  /**
+   * The club answered that this round was DELETED (`round-gone.ts`): final. The holes stay on the phone and on the card,
+   * nothing is sent again and no clock runs, until `done`.
+   */
+  gone: boolean;
+  /** Done, on a deleted round's card: the phone's copy is forgotten. */
+  done: () => void;
 }
 
 /** Two cards say the same on every hole either of them has. */
@@ -155,6 +163,8 @@ export function usePendingCard<T>({
   const [refusal, setRefusal] = useStateHere("");
   /** The device would not take the last write — private browsing, or a full store. */
   const [unkept, setUnkept] = useStateHere(false);
+  /** The club said the round was deleted: final (`round-gone.ts`). */
+  const [gone, setGone] = useStateHere(false);
   const [, tick] = useStateHere(0);
 
   const value = useRef<T | null>(null);
@@ -206,6 +216,8 @@ export function usePendingCard<T>({
   }, [key, heldKey, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
+    // A deleted round is answered once and for good: nothing more is sent (`round-gone.ts`).
+    if (gone) return;
     if (!enabled || holding || value.current === null) return;
     /**
      * ONE CARD ON ITS WAY AT A TIME (2026-10-13).
@@ -315,6 +327,22 @@ export function usePendingCard<T>({
       const networkish =
         e instanceof TypeError ||
         (typeof navigator !== "undefined" && navigator.onLine === false);
+      /**
+       * THE ROUND WAS DELETED (`round-gone.ts`): final, and not a refusal to retry. The copy stays where it is, and the
+       * round is marked on the phone so the card that says it (`RoundGoneOnPhone`) can be found again after a reload.
+       */
+      if (!networkish && isRoundGoneAnswer(e instanceof Error ? e.message : "")) {
+        setGone(true);
+        try {
+          if (window.localStorage.getItem(goneRoundKey(stageId)) === null) {
+            window.localStorage.setItem(goneRoundKey(stageId), JSON.stringify({ stageId, players: [], pars: [], firstHole: 1 }));
+            window.dispatchEvent(new Event(ROUND_GONE_EVENT));
+          }
+        } catch {
+          /* the card on screen still says it */
+        }
+        return;
+      }
       setRefused(!networkish);
       // The server's own sentence, said at the hole — when it gave one a golfer can act on.
       setRefusal(networkish ? "" : refusalWords(e instanceof Error ? e.message : ""));
@@ -335,7 +363,7 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, key, heldKey, forget, holdsNow, send, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
+  }, [enabled, holding, gone, stageId, key, heldKey, forget, holdsNow, send, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -420,7 +448,7 @@ export function usePendingCard<T>({
      * Every flag it reads is in the dependency array, so the timer starts
      * again the moment a send is outstanding.
      */
-    if (!shouldPoll({ queued, held, holding })) {
+    if (!shouldPoll({ queued, held, holding, gone })) {
       return () => {
         window.removeEventListener("online", wake);
         window.removeEventListener("offline", sleep);
@@ -439,6 +467,7 @@ export function usePendingCard<T>({
           sinceLastAttemptMs: Date.now() - lastAttempt.current,
           held,
           holding,
+          gone,
         })
       ) {
         void attempt();
@@ -450,7 +479,7 @@ export function usePendingCard<T>({
       window.removeEventListener("offline", sleep);
       clearInterval(t);
     };
-  }, [attempt, queued, sending, held, holding, setOnline, tick]);
+  }, [attempt, queued, sending, held, holding, gone, setOnline, tick]);
 
   /**
    * THE LAST TAP GOES WHEN THE SCREEN IS LEFT, OR THE PHONE LOCKED (13 Dec 2026). It used to wait out its 0.6 seconds on a
@@ -489,6 +518,7 @@ export function usePendingCard<T>({
       unsent: unsentHoles(holes),
       refusal,
       unkept: unkept && queued,
+      gone,
     }),
     holes,
     refusal,
@@ -497,6 +527,20 @@ export function usePendingCard<T>({
     recoveredOver,
     heard: holdsNow,
     landed: () => inFlight.current ?? Promise.resolve(),
+    gone,
+    done: () => {
+      value.current = null;
+      setOnPhone(null);
+      queuedAt.current = 0;
+      setQueued(false);
+      setGone(false);
+      forget();
+      try {
+        window.localStorage.removeItem(goneRoundKey(stageId));
+      } catch {
+        /* nothing to take off a store that cannot be reached */
+      }
+    },
     clearRecovered: (open = false) => {
       setRecovered(null);
       if (!open) madeOver.current = null;

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import { purgeEvents } from "./purge";
-import { golfBeganAt, closesAtFrom, holesEntered, PLANS_THAT_DELETE } from "../domain/close-terms";
+import { golfBeganOn, closesAtFrom, holesEntered, parDeletionBegins, PLANS_THAT_DELETE } from "../domain/close-terms";
 
 /**
  * A PAR TOURNAMENT CLOSES ON ITS OWN — the half of the Par terms that holds
@@ -61,15 +61,18 @@ async function resultRecorded(eventId: string): Promise<boolean> {
 export async function stampParClocks(now: Date = new Date()): Promise<number> {
   const open = await prisma.event.findMany({
     where: { ...onParTerms, closesAt: null, status: { not: "completed" } },
-    select: { id: true, stages: { select: { playedOn: true } } },
+    select: { id: true, stages: { select: { playedOn: true } }, organization: { select: { timeZone: true } } },
     take: SWEEP_LIMIT,
   });
   let stamped = 0;
   for (const e of open) {
     const seen = (await resultRecorded(e.id)) ? now : null;
-    const began = golfBeganAt(
+    // The fourteen days are the CLUB's (P1, 22 Dec 2026): its day the golf began, and its midnight fourteen days on.
+    const zone = e.organization?.timeZone ?? "";
+    const began = golfBeganOn(
       e.stages.map((s) => s.playedOn),
       seen,
+      zone,
       now,
     );
     if (!began) continue;
@@ -77,7 +80,7 @@ export async function stampParClocks(now: Date = new Date()): Promise<number> {
     // twice and a stamped clock is never moved.
     const r = await prisma.event.updateMany({
       where: { id: e.id, closesAt: null },
-      data: { closesAt: closesAtFrom(began) },
+      data: { closesAt: closesAtFrom(began, zone) },
     });
     stamped += r.count;
   }
@@ -98,12 +101,18 @@ export async function sweepClosedPar(now: Date = new Date()): Promise<ParSweepRe
   };
   const rows = await prisma.event.findMany({
     where: due,
-    select: { id: true },
+    select: { id: true, closesAt: true, organization: { select: { timeZone: true } } },
     orderBy: { closesAt: "asc" },
     take: SWEEP_LIMIT + 1,
   });
   let deleted = 0;
   for (const r of rows.slice(0, SWEEP_LIMIT)) {
+    /**
+     * AND ONLY ONCE THE CLUB'S DELETION DAY HAS BEGUN (P1, 22 Dec 2026): the day the club was told, read by the one
+     * rule that names it (`parDeletionBegins`). A clock stamped before the cure, mid-day, is never taken during the
+     * club's day it fell in. Only ever keeps a row the WHERE above would have taken.
+     */
+    if (!r.closesAt || parDeletionBegins(r.closesAt, r.organization?.timeZone ?? "").getTime() > now.getTime()) continue;
     deleted += await purgeEvents({ id: r.id, ...due });
   }
   return { deleted, more: rows.length > SWEEP_LIMIT };

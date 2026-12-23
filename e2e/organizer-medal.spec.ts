@@ -283,8 +283,8 @@ test("a new organizer runs a net medal from nothing to a finished board", async 
     // then deleted (2026-10-21), so the warning offers the report first.
     await expect(confirm.getByRole("link", { name: "Open the final report" })).toHaveAttribute("href", "/reports/final");
     await confirm.getByRole("button", { name: /^Complete/ }).click();
-    // It stays, completed, and the dashboard says until when.
-    await expect(page.getByRole("note").filter({ hasText: "Kept read-only until" })).toBeVisible({ timeout: 30_000 });
+    // It stays, completed, and the dashboard names the day it is deleted.
+    await expect(page.getByRole("note").filter({ hasText: "Completed and read-only. Deleted on" })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("alertdialog")).toBeHidden();
   });
 
