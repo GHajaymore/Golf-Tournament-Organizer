@@ -14,11 +14,15 @@ describe("a prize amount is compared with what was last sent", () => {
   const amountBox = src.slice(src.indexOf("const amountBox ="), src.indexOf("const amountSaid"));
 
   it("remembers the sent figure BEFORE it queues the save, and compares with it", () => {
-    expect(amountBox).toMatch(/if \(amounts\.leave\(p\.id, typed, \(\) => updatePrize\(p\.id, \{ amount: typed \}\)\)\) press\(\);/);
+    // Since D19-UNTOUCHED-BOX (22 Dec 2026) the press also says what the box showed when the typing began: the shared hook hands
+    // `saw` to the send, and the amount goes with it, so one another screen changed meanwhile is refused rather than written over.
+    // Since #1895 (23 Dec 2026) the screen can only MAP that `saw` into the door's record: after a lost answer the hook hands back
+    // every figure the club may hold, the newest first, and the screen never reads or builds it.
+    expect(amountBox).toMatch(/if \(amounts\.leave\(p\.id, typed, \(saw\) => updatePrize\(p\.id, \{ amount: typed, saw: saw\(\(amount\) => \(\{ amount \}\)\) \}\)\)\) press\(\);/);
     expect(amountBox, "the box decides for itself by the stored figure, which may be old").not.toMatch(/[=<>]=+\s*p\.amount|p\.amount\s*[=!<>]=/);
     expect(src.match(/updatePrize\(/g), "an amount is sent by another way than the shared one").toHaveLength(1);
     expect(shared).toMatch(
-      /const left = boxLeft\(now\(row\), typed, shownFor\(row\)\);\s*keep\(row, left\.box, saidAfterPress\);\s*if \(left\.send\) queue\.run\(queue\.tag\(row, \(\) => save\(row, send\)\)\);/,
+      /const left = boxLeft\(now\(row\), typed, shownFor\(row\)\);\s*keep\(row, left\.box, saidAfterPress\);\s*if \(left\.send\) queue\.run\(queue\.tag\(row, \(\) => save\(row, typed, send\)\)\);/,
     );
   });
   it("a refused box goes back to what the row holds now: the amount on its way, else the stored one", () => {

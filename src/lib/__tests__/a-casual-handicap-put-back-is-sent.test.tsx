@@ -83,7 +83,11 @@ const fail = async (e: unknown) => {
 };
 /** The phone had signal and no answer came back, so the club may hold what was sent. `theClubAnswers` says whether it can be reached. */
 const answerIsLost = () => fail(new TypeError("Failed to fetch"));
-const LOST = pressFailureWords("lost");
+/**
+ * What a box says when its answer may have gone through (`lost`, `no-answer`, `unknown`), word for word: its own sentence (the Golf
+ * Product Lead's ruling (a), 23 Dec 2026), not `inWords`' "check in another tab before you press it again".
+ */
+const LOST = "That may not have saved. Leave the box again to send it.";
 /** How often a fault was written down, for us to find: `inWords` does it, and once is enough. */
 const timesWritten = (error: unknown) => written.mock.calls.filter(([what]) => what === error).length;
 const show = async (ann: string, bea?: string) => {
@@ -126,7 +130,8 @@ describe("the handicap in the box is the one the round is played on, or the play
     await leaveWith("12");
     await answerIsLost();
     expect(asked, "the club was not asked, so this proves nothing").toHaveBeenCalledTimes(1);
-    expect(said()).toContain(pressFailureWords("no-answer"));
+    expect(said()).toContain(LOST);
+    expect(said(), "a box says what to do after a press it does not have").not.toContain(pressFailureWords("no-answer"));
     expect(said(), "the club may hold the 12, and the row says it does not").not.toContain("Not saved");
     expect([saysSaved(), box().value]).toEqual([false, "12"]);
     await leaveWith("10");
@@ -210,7 +215,7 @@ describe("what cannot be read as an answer", () => {
     const error = new Error("An unexpected response was received from the server.");
     await leaveWith("12");
     await fail(error);
-    expect(said()).toContain(pressFailureWords("unknown"));
+    expect(said()).toContain(LOST);
     expect([saysSaved(), box().value]).toEqual([false, "12"]);
     expect(timesWritten(error), "the error was swallowed, so nobody is told of it, or it was told twice").toBe(1);
     expect(club.reported, "what `inWords` has written down already was reported again").toEqual([]);

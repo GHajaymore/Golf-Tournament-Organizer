@@ -1,6 +1,6 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { overCapacity } from "@/lib/registration";
 import { saveEvent, applyManualCount, setTournamentDates } from "@/app/actions/tournament";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
@@ -12,11 +12,36 @@ import { datesStayBehindWords } from "@/lib/domain/dates-stay-behind";
 import { onlyDays, useEventDays } from "./event/use-event-days";
 import { EventWhere, type CourseOption } from "./event/EventWhere";
 import { useCaughtUp } from "./useAction";
+import { useSeenFigures } from "./useStoredFacts";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { typedCardIsKept } from "@/lib/courses";
 import { StickySave } from "./StickySave";
 import { overallResultLabel } from "@/lib/domain/overall-result";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
 import Link from "@/components/RoomLink";
+
+/** What the club holds of each decision on Event details, as stored (`stored`). */
+export interface EventStored {
+  course: string;
+  courseId: string;
+  courseMode: string;
+  /** The event's own card, as stored (JSON text). */
+  card?: { pars: string; strokeIndex: string };
+  startOn: string;
+  endOn: string;
+  format: string;
+  playerCountMode: string;
+}
+
+/** The fact each box of the form is (D19-UNTOUCHED-BOX): the course's id, name and mode are one choice. */
+const FACT_OF: Partial<Record<keyof EventForm, string>> = {
+  name: "name", playKind: "playKind", datesTentative: "datesTentative", format: "format", course: "course", courseId: "course",
+  courseMode: "course", city: "city", address: "address", playerCountMode: "playerCountMode",
+};
+/** The boxes that follow the club when nobody here changed them (the days follow by `useEventDays`). */
+const FOLLOWS = ["name", "playKind", "datesTentative", "format", "course", "courseId", "courseMode", "city", "address", "playerCountMode"] as const;
 
 interface EventForm {
   name: string;
@@ -71,7 +96,14 @@ export function EventSetupClient({
   hasKnockout,
   locked = false,
   fieldCap = null,
+  stored,
 }: {
+  /**
+   * What the club holds of each decision on this form, as stored (D19-UNTOUCHED-BOX): the course with the event's own card, the
+   * days, the format, how the field is counted. `initial` may show a venue the event only inherits; a press says what was SEEN of
+   * the stored one. Absent (a test), the decisions are taken from `initial` and the card is not said.
+   */
+  stored?: EventStored;
   /**
    * The plan's field cap where one is enforced (`fieldCapFor`) — ten on Free
    * for a club on the published terms, null otherwise. The save stores at most
@@ -106,6 +138,33 @@ export function EventSetupClient({
   hasKnockout: boolean;
 }) {
   const [f, setF] = useState<EventForm>(initial);
+  /**
+   * ONLY WHAT WAS CHANGED HERE IS SENT (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026). Each fact the person
+   * changes is marked, with what the club held of it as this screen showed it (`saw`); Save event sends those facts alone, and the
+   * figures seen of every decision, so a course or days another organizer saved meanwhile are kept (and said), never put back, and a
+   * decision changed over one nobody here saw is refused once in words. `known`: what the club said yes to, until the screen
+   * catches up with it.
+   */
+  const seen = useSeenFigures();
+  const held: EventStored = stored ?? {
+    course: initial.course, courseId: initial.courseId, courseMode: initial.courseMode,
+    startOn: initial.startOn, endOn: initial.endOn, format: initial.format, playerCountMode: initial.playerCountMode,
+  };
+  const [known, setKnown] = useState<Partial<EventStored>>({});
+  const heldNow: EventStored = { ...held, ...known };
+  const shownOf = (fact: string): unknown =>
+    fact === "course"
+      ? { course: heldNow.course, courseId: heldNow.courseId, courseMode: heldNow.courseMode, ...(heldNow.card ? { card: heldNow.card } : {}) }
+      : fact === "days"
+        ? { startOn: heldNow.startOn, endOn: heldNow.endOn }
+        : fact === "format" || fact === "playerCountMode"
+          ? heldNow[fact]
+          : null;
+  const typing = (...facts: string[]) => {
+    for (const fact of facts) seen.typed(fact, shownOf(fact));
+  };
+  /** A refusal said by the club because something here was changed over a figure another screen changed: information (rule 6). */
+  const [seenWords, setSeenWords] = useState<string | null>(null);
   // Captions below are real <label>s for their controls (a screen reader said
   // an unnamed "edit text" for the name, dates, course and deadline).
   const fid = useId();
@@ -120,7 +179,9 @@ export function EventSetupClient({
   // not a timed flash — it only reads "Save event" when something has
   // actually changed since the last save (or since load).
   const [savedSnapshot, setSavedSnapshot] = useState<EventForm>(initial);
-  const isDirty = JSON.stringify(f) !== JSON.stringify(savedSnapshot);
+  // And after a save whose answer never came, the form OWES the club what it sent (`seen.unsure`): "unchanged" from the last
+  // snapshot is not what the club holds, so a figure put back is still to be saved (the Golf Product Lead's ruling of 23 Dec, R6).
+  const isDirty = JSON.stringify(f) !== JSON.stringify(savedSnapshot) || seen.unsure();
 
   // Course selector: a preset name, "__other" (manual entry), "__open" (no
   // fixed course), or "" (none yet). The open mode is checked first because
@@ -160,9 +221,14 @@ export function EventSetupClient({
   const datesDirty =
     f.startOn !== savedDates.startOn ||
     f.endOn !== savedDates.endOn ||
-    f.datesTentative !== savedDates.datesTentative;
+    f.datesTentative !== savedDates.datesTentative ||
+    seen.unsure("days");
 
-  const set = <K extends keyof EventForm>(k: K, v: EventForm[K]) => setF((prev) => ({ ...prev, [k]: v }));
+  const set = <K extends keyof EventForm>(k: K, v: EventForm[K]) => {
+    const fact = FACT_OF[k];
+    if (fact) typing(fact);
+    setF((prev) => ({ ...prev, [k]: v }));
+  };
 
   /**
    * THE DATES, AS DATES (2026-09-19). The picker used to write only a display
@@ -176,6 +242,31 @@ export function EventSetupClient({
    * reverse-parsed and is the only record of when that tournament was played.
    */
   const days = useEventDays(initial, locale, setF);
+  /**
+   * A BOX NOBODY TYPED IN FOLLOWS THE CLUB (D19-UNTOUCHED-BOX, rule 1): when the screen is drawn again with a figure another screen
+   * saved, a fact not changed here takes it, and so does what the form counts as saved.
+   */
+  const drawnWith = useRef({ initial, held });
+  const storedKey = JSON.stringify([initial, held]);
+  useEffect(() => {
+    const was = drawnWith.current;
+    drawnWith.current = { initial, held };
+    setKnown((k) => (Object.keys(k).length ? {} : k));
+    const moved = (FOLLOWS as readonly (keyof EventForm)[]).filter((k) => !seen.isTyped(FACT_OF[k] ?? k) && was.initial[k] !== initial[k]);
+    if (moved.length > 0) {
+      const now = Object.fromEntries(moved.map((k) => [k, initial[k]])) as Partial<EventForm>;
+      setF((prev) => ({ ...prev, ...now }));
+      setSavedSnapshot((prev) => ({ ...prev, ...now }));
+      if (moved.includes("courseId") || moved.includes("course") || moved.includes("courseMode")) setCourseSelect(initialSelect);
+    }
+    if (!seen.isTyped("days") && (was.initial.startOn !== initial.startOn || was.initial.endOn !== initial.endOn)) {
+      days.keep({ ...initial, startOn: f.startOn, endOn: f.endOn }, initial);
+      setSavedDates((prev) => ({ ...prev, startOn: initial.startOn, endOn: initial.endOn }));
+      setSavedSnapshot((prev) => ({ ...prev, ...onlyDays(initial) }));
+    }
+    // Only a screen drawn with other figures; what was typed here stays.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storedKey]);
   /** What the last save of the days said: a refusal, or what happened to the rounds. Said beside the button that was pressed. */
   const [datesSaid, setDatesSaid] = useState<{ refused: boolean; words: string } | null>(null);
   /** What "Save event" said about the rounds, when the days moved with it. */
@@ -196,6 +287,7 @@ export function EventSetupClient({
   const [courseAdding, setCourseAdding] = useState(false);
 
   const onSelectCourse = (val: string, taken?: { name: string; city: string }) => {
+    typing("course", "city", "address");
     setCourseSelect(val);
     if (val === "") {
       setF((prev) => ({ ...prev, course: "", city: "", address: "", courseId: "", courseMode: "fixed" }));
@@ -301,8 +393,14 @@ export function EventSetupClient({
           tentative={f.datesTentative}
           dirty={datesDirty}
           saving={datesPending}
-          onStart={days.onStart}
-          onEnd={days.onEnd}
+          onStart={(v) => {
+            typing("days");
+            days.onStart(v);
+          }}
+          onEnd={(v) => {
+            typing("days");
+            days.onEnd(v);
+          }}
           said={datesSaid}
           today={today}
           stays={datesStayBehindWords({ regDeadline: initial.regDeadline, hasKnockout, locale })}
@@ -313,13 +411,20 @@ export function EventSetupClient({
               setDatesSaid(null);
               setSaveSaid("");
               const sent = f;
-              const result: Awaited<ReturnType<typeof setTournamentDates>> = await inWords(() =>
-                setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative),
+              // The days decide the event: the hook hands the door what the person saw of them (D19-UNTOUCHED-BOX), and hears the answer.
+              const result: Awaited<ReturnType<typeof setTournamentDates>> = await seen.press(
+                // As the club will hold them: a blank last day is a one-day event, no first day is no days (`daysToKeep`).
+                {
+                  sent: { days: sent.startOn ? { startOn: sent.startOn, endOn: sent.endOn || sent.startOn } : { startOn: "", endOn: "" } },
+                  shown: { days: shownOf("days") },
+                },
+                (saw) => setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, { saw }),
               );
               if (!result.ok || !result.kept) {
                 setDatesSaid({ refused: true, words: result.error ?? "Those dates weren't saved. Try again." });
                 return;
               }
+              setKnown((was) => ({ ...was, startOn: result.kept!.startOn, endOn: result.kept!.endOn }));
               // The boxes, the sentence and "what is stored" all take what the SERVER kept, never what was sent.
               const kept = onlyDays(result.kept);
               days.keep(sent, kept);
@@ -428,15 +533,17 @@ export function EventSetupClient({
           onSelectCourse={onSelectCourse}
           onBusyChange={setCourseAdding}
           onEnterNew={(name) => {
+            typing("course");
             setCourseSelect("__other");
             setF((prev) => ({ ...prev, course: name, courseId: "", courseMode: "fixed" }));
           }}
           onCourseName={(v) => set("course", v)}
           onCity={(v) => set("city", v)}
           onAddress={(v) => set("address", v)}
-          onPlaceFound={(city, addressIfEmpty) =>
-            setF((prev) => ({ ...prev, city, address: prev.address.trim() ? prev.address : addressIfEmpty }))
-          }
+          onPlaceFound={(city, addressIfEmpty) => {
+            typing("city", "address");
+            setF((prev) => ({ ...prev, city, address: prev.address.trim() ? prev.address : addressIfEmpty }));
+          }}
         />
 
         {/* THE ENTRY TERMS LIVE ON ENTRIES (the entries cleanup, 2026-11-05).
@@ -560,6 +667,7 @@ export function EventSetupClient({
             onClick={() => {
               setSaveError("");
               setSaveSaid("");
+              setSeenWords(null);
               setDatesSaid(null);
               // Said here, beside the press, rather than sent: the name box is a
               // thousand pixels up the card (the text-box crawl, 2026-10-21).
@@ -569,19 +677,65 @@ export function EventSetupClient({
                 return;
               }
               const sent = f;
+              /**
+               * The facts changed here, and what was seen of every decision. A venue this form shows only because the event
+               * inherits it from its club is sent, as it always was: saving the form heals the old shape. A line drawn EMPTY over a
+               * course that has left the club's list (P-COPY-CARD) shows nothing to send: it asks, and is sent when somebody answers it.
+               */
+              const inherited = !stored ? false : initial.courseId !== stored.courseId || (initial.course !== "" && initial.course !== stored.course);
+              const mine = (fact: string) => seen.isTyped(fact) || (fact === "course" && inherited);
+              const sentFacts = ["name", "playKind", "datesTentative", "format", "course", "city", "address", "playerCountMode", "days"].filter(mine);
+              /** The event's own card once this is stored: kept or dropped by the club's one rule (`typedCardIsKept`), the venue as the door reads it. */
+              const cardStored = !heldNow.card || typedCardIsKept(
+                { course: heldNow.course, courseId: heldNow.courseId || null, customPars: heldNow.card.pars, customStrokeIndex: heldNow.card.strokeIndex },
+                { course: sent.courseMode === "open" ? "" : sent.course, courseId: sent.courseMode === "open" ? null : sent.courseId || null, open: sent.courseMode === "open" },
+              ) ? heldNow.card : { pars: "", strokeIndex: "" };
+              const asStored: Record<string, unknown> = {
+                name, playKind: sent.playKind, datesTentative: sent.datesTentative, format: sent.format, city: sent.city, address: sent.address,
+                playerCountMode: sent.playerCountMode,
+                course: { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(cardStored ? { card: cardStored } : {}) },
+                // As the club will hold them: a blank last day is a one-day event, no first day is no days (`daysToKeep`).
+                days: sent.startOn ? { startOn: sent.startOn, endOn: sent.endOn || sent.startOn } : { startOn: "", endOn: "" },
+              };
+              const what = {
+                sent: Object.fromEntries(sentFacts.map((fact) => [fact, asStored[fact]])),
+                shown: { course: shownOf("course"), days: shownOf("days"), format: shownOf("format"), playerCountMode: shownOf("playerCountMode") },
+              };
               startTransition(async () => {
-                const result: Awaited<ReturnType<typeof saveEvent>> = await inWords(async () => caughtUp(await saveEvent({
-                  name, playKind: sent.playKind, datesTentative: sent.datesTentative,
+                // The hook hands the door what was seen of every decision, and hears the answer.
+                const result: Awaited<ReturnType<typeof saveEvent>> = await seen.press(what, async (saw) => caughtUp(await saveEvent({
+                  ...(mine("name") ? { name } : {}),
+                  ...(mine("playKind") ? { playKind: sent.playKind } : {}),
+                  ...(mine("datesTentative") ? { datesTentative: sent.datesTentative } : {}),
                   // The calendar days; their sentence is written from them on the server (`eventDaysToSave`).
-                  startOn: sent.startOn, endOn: sent.endOn,
-                  format: sent.format, course: sent.course, courseId: sent.courseId, city: sent.city,
-                  address: sent.address, playerCountMode: sent.playerCountMode,
-                  courseMode: sent.courseMode,
+                  ...(mine("days") ? { startOn: sent.startOn, endOn: sent.endOn } : {}),
+                  ...(mine("format") ? { format: sent.format } : {}),
+                  ...(mine("course") ? { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode } : {}),
+                  ...(mine("city") ? { city: sent.city } : {}),
+                  ...(mine("address") ? { address: sent.address } : {}),
+                  ...(mine("playerCountMode") ? { playerCountMode: sent.playerCountMode } : {}),
+                  saw,
                 })));
                 if (!result.ok) {
+                  const changed = "changed" in result ? result.changed : undefined;
+                  if (changed || saysChangedElsewhere(result.error)) {
+                    // What the club named is what the person has now seen (the hook took it); what they changed stays on the form.
+                    setSeenWords(result.error ?? null);
+                    return;
+                  }
                   setSaveError(result.error ?? "That didn't save. Try again.");
                   return;
                 }
+                // What was SENT, as it was before the press: the hook's yes has already forgotten what was typed, so `mine` is false now.
+                setKnown((was) => ({
+                  ...was,
+                  ...(sentFacts.includes("course")
+                    ? { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(cardStored ? { card: cardStored } : {}) }
+                    : {}),
+                  ...(sentFacts.includes("days") && result.kept ? { startOn: result.kept.startOn, endOn: result.kept.endOn } : {}),
+                  ...(sentFacts.includes("format") ? { format: sent.format } : {}),
+                  ...(sentFacts.includes("playerCountMode") ? { playerCountMode: sent.playerCountMode } : {}),
+                }));
                 const kept = onlyDays(result.kept ?? sent);
                 days.keep(sent, kept);
                 setSavedSnapshot({ ...sent, ...kept });
@@ -598,6 +752,7 @@ export function EventSetupClient({
               {saveError}
             </p>
           )}
+          <SeenLine words={seenWords} />
           {saveSaid && (
             <p role="status" data-rounds-said style={{ margin: 0, fontSize: 13 }} ref={bringIntoView}>
               {saveSaid}

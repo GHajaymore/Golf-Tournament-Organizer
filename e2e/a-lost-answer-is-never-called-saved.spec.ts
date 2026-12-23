@@ -21,7 +21,8 @@ import { buildBracket } from "../src/lib/domain/bracket";
  *   never reached         the club does not hold it. The same words; opened again, the box shows the old figure. Sent again, it is kept
  *
  * Every save is recorded in the order it was sent, so a figure sent that nobody typed fails too. One loss is with the signal gone
- * and the next with it back: the screen has a sentence for each.
+ * and the next with it back: a form and a box each say their own one sentence for both ("That may not have saved.", then what to do
+ * on that screen).
  *
  * Their own club and event, invented names. Memory: light, one page. Not here: a press made with no signal at all (nothing is sent,
  * and "Not saved" is true), a winner pressed, and WebKit's own service worker.
@@ -48,14 +49,23 @@ interface Screen {
   badge: string;
   /** The stored figure, as the box writes it. */
   stored: () => Promise<string>;
-  /** The figure as it is in the body of a save of this row; every save of it holds this. */
+  /**
+   * The figure as it is in the body of a save of this row; every save of it holds this. Each ends where the figure SENT ends and the
+   * figure the box SAW begins (`,"saw":`), so a figure is never matched inside what the box saw: Entry terms sends `saw.capacity`.
+   */
   inBody: (figure: string) => string;
   /** The figure stored first, the one typed, and another. */
   figures: readonly [string, string, string];
   words: { signalGone: string; signalBack: string };
 }
 
-const BOX_WORDS = { signalGone: CANNOT_TELL, signalBack: MAY_HAVE };
+/**
+ * A box says its own sentence whichever way its answer was lost (the Golf Product Lead's ruling (a), 23 Dec 2026): "check in another
+ * tab before you press it again" is for a press that could happen twice, and a box has nothing to press. The other failures (no
+ * signal when it was left, signed out) keep `inWords`' sentence, and none of them is walked here.
+ */
+const BOX_MAY_NOT = "That may not have saved. Leave the box again to send it.";
+const BOX_WORDS = { signalGone: BOX_MAY_NOT, signalBack: BOX_MAY_NOT };
 
 async function prizeAmount(page: Page, club: rf.Club): Promise<{ eventId: string; screen: Screen }> {
   const { event } = await rf.makeEvent(club, "Spring Medal", { stages: [{}] });
@@ -72,7 +82,7 @@ async function prizeAmount(page: Page, club: rf.Club): Promise<{ eventId: string
       card: prizesCard(page),
       badge: 'main .card span[aria-live="polite"]',
       stored: async () => String((await rf.prisma.prize.findUniqueOrThrow({ where: { id: prize.id } })).amount),
-      inBody: (figure) => `"${prize.id}",{"amount":${figure}}`,
+      inBody: (figure) => `"${prize.id}",{"amount":${figure},"saw":`,
       figures: ["50", "60", "75"],
       words: BOX_WORDS,
     },
@@ -94,7 +104,7 @@ async function casualHandicap(page: Page, club: rf.Club): Promise<{ eventId: str
       card: more,
       badge: 'main details span[aria-live="polite"]',
       stored: async () => String((await rf.prisma.player.findUniqueOrThrow({ where: { id: player.id } })).handicap),
-      inBody: (figure) => `"${player.id}",{"handicap":${figure}}`,
+      inBody: (figure) => `"${player.id}",{"handicap":${figure},"saw":`,
       figures: ["6", "14.2", "9.1"],
       words: BOX_WORDS,
     },
@@ -144,7 +154,7 @@ async function entryTerms(page: Page, club: rf.Club): Promise<{ eventId: string;
       card,
       badge: 'main section[aria-label="Entry terms"] button, main section[aria-label="Entry terms"] span',
       stored: async () => String((await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).capacity),
-      inBody: (figure) => `"capacity":${figure}}`,
+      inBody: (figure) => `"capacity":${figure},"saw":`,
       figures: ["40", "44", "48"],
       words: { signalGone: FORM_MAY_NOT, signalBack: FORM_MAY_NOT },
     },

@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { setStageHoles, setStageScoringBasis, updateSignup, removeSignup } from "@/app/actions/tournament";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
@@ -25,6 +26,14 @@ const figureIn = (box: HTMLInputElement): string => {
   const read = readHandicapIndex(box.value);
   return read.kind === "index" ? indexFigure(read.value) : box.value.trim();
 };
+/** The index a box showed, as the club holds it ("+2" is -2), for what a press says it saw; none when it showed no index. */
+const indexSeen = (shown: string | undefined): number | undefined => {
+  const read = readHandicapIndex(shown ?? "");
+  return read.kind === "index" ? read.value : undefined;
+};
+/** The index a refusal names, as the box writes it. */
+const indexHeld = (changed: Record<string, unknown>): string | undefined =>
+  typeof changed.handicap === "number" ? indexFigure(changed.handicap) : undefined;
 
 /**
  * Everything a casual round lets you change, on the round's own screen.
@@ -97,7 +106,7 @@ export function CasualRoundPanel({
   // is close enough not to matter; the browser test plays eight.)
   const [handicapRefusal, setHandicapRefusal] = useState("");
   // A net round gives its strokes off these, so each box shows what is stored or its player's row says it is not saved (19 Dec 2026).
-  const handicaps = useTypedBoxes(new Map(players.map((p) => [p.id, p.handicap] as const)), { read: figureIn, write: (figure) => figure, queue });
+  const handicaps = useTypedBoxes(new Map(players.map((p) => [p.id, p.handicap] as const)), { read: figureIn, write: (figure) => figure, queue, heldAs: indexHeld });
   const saveStatus = useSaveStatus(pending, error || handicapRefusal || handicaps.anyNotSaved);
 
   /**
@@ -285,6 +294,7 @@ export function CasualRoundPanel({
                 aria-invalid={handicaps.notSaved(p.id) !== null || undefined}
                 aria-describedby={handicaps.notSaved(p.id) !== null ? `not-saved-${p.id}` : undefined}
                 ref={handicaps.box(p.id)}
+                onInput={handicaps.typing(p.id)}
                 defaultValue={p.handicap}
                 onKeyDown={leaveOnEnter}
                 onBlur={(e) => {
@@ -307,8 +317,9 @@ export function CasualRoundPanel({
                   // Shown as the club writes it, as on a screen opened again: "+2,40" is the +2.4 it holds.
                   e.target.value = indexFigure(read.value);
                   // A refusal, or an answer that never came, is said in this player's row (`notSaved`, below).
-                  const sent = handicaps.leave(p.id, indexFigure(read.value), async () => {
-                    const res = await updateSignup(p.id, { handicap: read.value });
+                  const sent = handicaps.leave(p.id, indexFigure(read.value), async (saw) => {
+                    // With the index the box showed when the typing began: one another screen changed meanwhile is refused in words.
+                    const res = await updateSignup(p.id, { handicap: read.value, saw: saw((shown) => ({ handicap: indexSeen(shown) })) });
                     if (res?.ok) router.refresh();
                     return res;
                   });
@@ -331,6 +342,7 @@ export function CasualRoundPanel({
                   onConfirm={() => run(() => removeSignup(p.id))}
                 />
               )}
+              <SeenLine words={handicaps.said(p.id)} />
               {handicaps.notSaved(p.id) && (
                 <p id={`not-saved-${p.id}`} role="alert" ref={bringIntoView} style={{ flexBasis: "100%", fontSize: 13.5, margin: 0, lineHeight: 1.5, color: "var(--color-danger)" }}>
                   <Icon name="warning-circle" /> {handicaps.notSaved(p.id)}

@@ -31,6 +31,7 @@ import { usePrizeMoney } from "./usePrizeMoney";
 import { ConfirmButton } from "./ConfirmButton";
 import Link from "@/components/RoomLink";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { useCaughtUp } from "./useAction";
 import type { PrizeTableHalf } from "@/lib/domain/money-parts";
@@ -157,7 +158,8 @@ export function PrizesClient({
   const pending = queue.pending;
   const startTransition = queue.run;
   // Each amount box shows what is stored, or its line says it is not saved (WA-4; 19 Dec 2026): one rule, for every line and both layouts.
-  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText, queue });
+  // A box nobody typed in sends nothing, and an amount typed over one another screen changed is refused in words (D19-UNTOUCHED-BOX).
+  const amounts = useTypedBoxes(new Map(stored.map((p) => [p.id, p.amount] as const)), { read: readAmount, write: amountText, queue, say: money });
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the table is shut. The winner picker asks only `pending`. */
   const offerBusy = pending || locked; // BUTTONS only; a typed-in box asks `locked` alone
@@ -234,6 +236,7 @@ export function PrizesClient({
         type="number"
         min={0}
         ref={amounts.box(p.id)}
+        onInput={amounts.typing(p.id)}
         defaultValue={amountText(p.amount)}
         disabled={locked}
         aria-label={`Amount for ${p.category}`}
@@ -252,13 +255,14 @@ export function PrizesClient({
             return;
           }
           setAmountRefused(null);
-          if (amounts.leave(p.id, typed, () => updatePrize(p.id, { amount: typed }))) press();
+          if (amounts.leave(p.id, typed, (saw) => updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) }))) press();
         }}
       />
     );
     const notSaved = amounts.notSaved(p.id);
     const amountSaid = (
       <>
+        <SeenLine words={amounts.said(p.id)} />
         {notSaved && (
           <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
             <Icon name="warning-circle" /> {notSaved}

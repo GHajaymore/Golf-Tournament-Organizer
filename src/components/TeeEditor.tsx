@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
@@ -10,6 +10,8 @@ import { REMOVE_TEES_NOTE } from "@/lib/domain/tees-held";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 
 export interface TeeRow {
   id: string;
@@ -22,6 +24,9 @@ export interface TeeRow {
   pars: readonly number[] | null;
   rated: boolean;
 }
+
+/** The figure boxes of a set, each sent on an edit only when it was typed in. */
+type TeeBox = "courseRating" | "slopeRating" | "par";
 
 /**
  * The tees a course is played from, and their ratings.
@@ -95,8 +100,39 @@ export function TeeEditor({
     par: "",
   });
 
+  /**
+   * THE RATING AND SLOPE THE EDITOR WAS OPENED ON (D19-UNTOUCHED-BOX): sent with the press, so figures another screen saved meanwhile
+   * are never put back unseen; a refusal names them, and they are what has been seen when Save is pressed again.
+   */
+  const seenFigures = useRef<Record<string, unknown> | null>(null);
+  /**
+   * THE BOXES TYPED IN, EACH ON ITS OWN (the review of 23 Dec, item 2, and its second read, B and C1; ruling rule 1, Q3: typing is
+   * told by the input event): an edit sends the rating, the slope and the par each only when its own box was typed, so a rename
+   * sends none of them and a rating typed sends no slope, on the first press or after a refusal. A figure another screen saved is
+   * kept and said, never put back by a box nobody typed in.
+   */
+  const typedBoxes = useRef(new Set<TeeBox>());
+  /** "Saved." and the figures another screen changed that this press kept (Q1). */
+  const [notice, setNotice] = useState("");
+  /**
+   * AFTER A LOOK-AGAIN REFUSAL, A BOX NOBODY TYPED IN SHOWS WHAT THE CLUB HOLDS (the second read, B; Golf, "Two more", 1: the screen
+   * redraws with the typing kept). It read the old figure, so pressed again it would have looked like the person's own.
+   */
+  const theClubsFiguresInUntypedBoxes = (changed: Record<string, unknown>) =>
+    setDraft((d) => ({
+      ...d,
+      ...(typedBoxes.current.has("courseRating") || typeof changed.courseRating !== "number"
+        ? {}
+        : { courseRating: changed.courseRating ? String(changed.courseRating) : "" }),
+      ...(typedBoxes.current.has("slopeRating") || typeof changed.slopeRating !== "number"
+        ? {}
+        : { slopeRating: changed.slopeRating ? String(changed.slopeRating) : "" }),
+    }));
   const open = (t?: TeeRow) => {
     setError("");
+    setNotice("");
+    typedBoxes.current.clear();
+    seenFigures.current = t ? { courseRating: t.courseRating, slopeRating: t.slopeRating } : null;
     if (t) {
       setDraft({
         name: t.name,
@@ -127,20 +163,31 @@ export function TeeEditor({
     if (rating.kind === "unreadable") return setError("Course Rating: type a number like 71.3, or leave it empty.");
     if (slope.kind === "unreadable") return setError("Slope: type a whole number like 129, or leave it empty.");
     if (!draftCard && par.kind !== "number") return setError("Par: type the par for these tees, a whole number like 72.");
+    const aSetOpened = !!editing && editing !== "new";
+    // A new set sends every figure; an opened one, each only when its own box was typed (rule 1).
+    const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box);
+    setNotice("");
     startTransition(async () => {
       const res = await saveTee(
         courseId,
         {
           name: draft.name,
           gender: draft.gender,
-          courseRating: figureOr(rating, 0),
-          slopeRating: figureOr(slope, 0),
-          par: draftCard ? previewPar : figureOr(par, 0),
+          ...(sends("courseRating") ? { courseRating: figureOr(rating, 0) } : {}),
+          ...(sends("slopeRating") ? { slopeRating: figureOr(slope, 0) } : {}),
+          // The par nobody typed is not sent: on a set with no card it is the set's own figure, and a rename would put it back.
+          ...(sends("par") ? { par: draftCard ? previewPar : figureOr(par, 0) } : {}),
+          ...(seenFigures.current ? { saw: seenFigures.current } : {}),
         },
         editing && editing !== "new" ? editing : undefined,
       );
+      if (!res.ok && res.changed) seenFigures.current = res.changed;
+      if (!res.ok && res.changed) theClubsFiguresInUntypedBoxes(res.changed);
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
-      else setEditing(null);
+      else {
+        setEditing(null);
+        if (res.said) setNotice(res.said);
+      }
     });
   };
 
@@ -391,6 +438,7 @@ export function TeeEditor({
           {error}
         </p>
       )}
+      {!editing && <SeenLine words={notice || null} />}
 
       {editing && canEdit && (
         <div
@@ -436,7 +484,10 @@ export function TeeEditor({
                 inputMode="decimal"
                 value={draft.courseRating}
                 placeholder="71.5"
-                onChange={(e) => setDraft({ ...draft, courseRating: e.target.value })}
+                onChange={(e) => {
+                  typedBoxes.current.add("courseRating");
+                  setDraft({ ...draft, courseRating: e.target.value });
+                }}
               />
             </div>
             <div className="field" style={{ width: 100 }}>
@@ -447,7 +498,10 @@ export function TeeEditor({
                 inputMode="numeric"
                 value={draft.slopeRating}
                 placeholder={String(STANDARD_SLOPE)}
-                onChange={(e) => setDraft({ ...draft, slopeRating: e.target.value })}
+                onChange={(e) => {
+                  typedBoxes.current.add("slopeRating");
+                  setDraft({ ...draft, slopeRating: e.target.value });
+                }}
               />
             </div>
             {/* The par is added up from the card, so nobody is asked for a figure the card already says (F3).
@@ -467,7 +521,10 @@ export function TeeEditor({
                   className="input"
                   inputMode="numeric"
                   value={draft.par}
-                  onChange={(e) => setDraft({ ...draft, par: e.target.value })}
+                  onChange={(e) => {
+                    typedBoxes.current.add("par");
+                    setDraft({ ...draft, par: e.target.value });
+                  }}
                 />
               </div>
             )}
@@ -502,11 +559,14 @@ export function TeeEditor({
               Cancel
             </button>
           </div>
-          {error && errorFromSave && (
+          {/* Figures changed on another screen are information, never red or an alert (D19-UNTOUCHED-BOX, rule 6). */}
+          {error && errorFromSave && saysChangedElsewhere(error) ? (
+            <SeenLine words={error} />
+          ) : error && errorFromSave ? (
             <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
               {error}
             </p>
-          )}
+          ) : null}
         </div>
       )}
     </div>

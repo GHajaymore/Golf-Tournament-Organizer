@@ -48,6 +48,8 @@ import { ConfirmButton } from "./ConfirmButton";
 import { hasIndex, indexLabel, indexFigure } from "@/lib/domain/handicap-label";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { SignUpPoster } from "./SignUpPoster";
 import { GuestApprovals, GuestEntrySwitch, type GuestWaitingRow } from "./GuestEntryStaff";
 import { GUEST_WORDS } from "@/lib/domain/guest-entry";
@@ -380,10 +382,26 @@ export function RegistrationClient({
   // Whose Player link panel is open (J39/J40): one guest's at a time, under their row.
   const [linkFor, setLinkFor] = useState<string | null>(null);
   const [memberOffer, setMemberOffer] = useState<{ playerId: string; name: string; to: number; memberFrom: number; done?: string } | null>(null);
-  // The figure and its kind together, whichever of the two was changed: the row shows both, so both are sent (H13).
-  const commitIndex = (p: { id: string; name: string; handicap: number; handicapType?: string }, value: number, kind: "9" | "18") =>
+  /**
+   * WHAT A BOX SHOWED WHEN THE TYPING IN IT BEGAN (the review of 23 Dec, item 3; ruling Q2: "'Saw' means the figure the box showed
+   * when they began typing"), kept per box from its first input event to its leave. Never the row at the leave: this screen is drawn
+   * again after any of its own saves, and a figure another screen saved arrives in the row while the person is still in the box. A
+   * box left with no input event sends nothing (rule 1; Q3: typing is told by the input event, never by comparing). Kept by the
+   * element, so a box drawn afresh (a new figure) starts afresh.
+   */
+  const indexShown = useRef(new WeakMap<HTMLInputElement, { figure: number; kind: "9" | "18" }>());
+  /**
+   * THE SAME FOR THE KIND CONTROL (18h / 9h; the second read of 23 Dec, C2): what the row showed as the choice BEGAN, kept from the
+   * control's focus, or the press or key that opens its list, to the choice. Never the row at the choice: a redraw while the list is
+   * open brings another screen's figure or kind into the row, and it would then be sent as seen and written over.
+   */
+  const kindShown = useRef(new WeakMap<HTMLSelectElement, { figure: number; kind: "9" | "18" }>());
+  const emailShown = useRef(new WeakMap<HTMLInputElement, string>());
+  // The figure and its kind together, whichever of the two was changed: the row shows both, so both are sent (H13), with both as
+  // they were shown when the change began (`shown`).
+  const commitIndex = (p: { id: string; name: string }, value: number, kind: "9" | "18", shown: { figure: number; kind: "9" | "18" }) =>
     startTransition(async () => {
-      const res = await setPlayerIndex(p.id, { index: value, kind, expectedFrom: p.handicap, expectedKind: p.handicapType === "9" ? "9" : "18", alsoMember: false, reason: "" });
+      const res = await setPlayerIndex(p.id, { index: value, kind, expectedFrom: shown.figure, expectedKind: shown.kind, alsoMember: false, reason: "" });
       if (!res.ok) {
         setRowError(`${p.name}: ${res.error ?? "Couldn't save that handicap."}`, p.id);
         return;
@@ -931,7 +949,8 @@ export function RegistrationClient({
                         aria-label={`Handicap for ${p.name}`}
                         // Keyed on what is stored: the box is the browser's own between saves,
                         // so without this it goes on showing a figure the server has replaced.
-                        key={`${p.id}:${p.handicap}`}
+                        // And on its kind: a refusal that names a nine-hole 12.4 over the 12.4 shown draws the box afresh too (Golf, "Two more", 2).
+                        key={`${p.id}:${p.handicap}:${p.handicapType === "9" ? "9" : "18"}`}
                         defaultValue={indexFigure(p.handicap)}
                         // Not behind the setup lock: a committee changes a handicap mid-event,
                         // and a round with a card keeps what it was scored off. Shut only where the action
@@ -940,7 +959,12 @@ export function RegistrationClient({
                         aria-describedby={doors.index ? lockSaid : undefined}
                         style={{ width: 56, padding: "3px 4px", textAlign: "right", fontVariantNumeric: "tabular-nums" }}
                         onKeyDown={leaveOnEnter}
+                        onInput={(e) => {
+                          if (!indexShown.current.has(e.currentTarget)) indexShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
+                        }}
                         onBlur={(e) => {
+                          const shown = indexShown.current.get(e.target);
+                          indexShown.current.delete(e.target);
                           const typed = parseHandicapInput(e.target.value);
                           // Emptied: nothing is saved (it never was), and the box says again what is stored.
                           if (typed.ok && typed.source === "none") {
@@ -954,7 +978,7 @@ export function RegistrationClient({
                             return;
                           }
                           if (handicapRefused?.at === p.id) setHandicapRefused(null);
-                          if (typed.value !== p.handicap) commitIndex(p, typed.value, p.handicapType === "9" ? "9" : "18");
+                          if (shown) commitIndex(p, typed.value, p.handicapType === "9" ? "9" : "18", shown);
                           else setRowError("");
                         }}
                       />
@@ -967,11 +991,20 @@ export function RegistrationClient({
                         disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}
                         aria-describedby={(hasIndex(p) ? doors.index : doors.edit) ? lockSaid : undefined}
                         style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
+                        onFocus={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
+                        onPointerDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
+                        onKeyDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onChange={(e) => {
                           const kind = e.target.value === "9" ? "9" : "18";
                           // Nobody has given a figure: the choice is kept with no figure claimed, never as scratch.
                           if (!hasIndex(p)) commitUpdate(p.id, { handicapType: kind });
-                          else commitIndex(p, p.handicap, kind);
+                          else {
+                            // A choice no hand began (a script's, with no focus first): what the control drew is what was seen.
+                            if (!kindShown.current.has(e.currentTarget)) kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
+                            const seen = kindShown.current.get(e.currentTarget);
+                            kindShown.current.delete(e.currentTarget);
+                            if (seen) commitIndex(p, p.handicap, kind, seen);
+                          }
                         }}
                         // The one static tooltip on this screen that was
                         // load-bearing. This select has no visible label at
@@ -1025,9 +1058,16 @@ export function RegistrationClient({
                       // is a fact ("No email yet"), not an alarm.
                       aria-label={p.email ? `Email for ${p.name}` : `Email for ${p.name} — ${NO_EMAIL_YET}`}
                       onKeyDown={leaveOnEnter}
+                      onInput={(e) => {
+                        if (!emailShown.current.has(e.currentTarget)) emailShown.current.set(e.currentTarget, e.currentTarget.defaultValue);
+                      }}
                       onBlur={(e) => {
-                        const v = e.target.value.trim();
-                        if (v !== (p.email ?? "")) commitUpdate(p.id, { email: v });
+                        const shown = emailShown.current.get(e.target);
+                        emailShown.current.delete(e.target);
+                        // Not typed in: nothing travels. Typed: with the address the box showed when the typing began, so one another screen
+                        // saved meanwhile is refused naming it, never stored over unseen (D19-UNTOUCHED-BOX, rule 2 for an entry's email).
+                        if (shown === undefined) return;
+                        commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: shown } });
                       }}
                     />
                     )}
@@ -1130,11 +1170,14 @@ export function RegistrationClient({
                           <Icon name="warning-circle" /> {handicapRefused.text}
                         </p>
                       )}
-                      {rowSaid.at === p.id && rowSaid.text && (
+                      {/* A figure or an address changed on another screen is information, never an alert (D19-UNTOUCHED-BOX, rule 6). */}
+                      {rowSaid.at === p.id && rowSaid.text && saysChangedElsewhere(rowSaid.text) ? (
+                        <SeenLine words={rowSaid.text} />
+                      ) : rowSaid.at === p.id && rowSaid.text ? (
                         <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
                           <Icon name="warning-circle" /> {rowSaid.text}
                         </p>
-                      )}
+                      ) : null}
                     </td>
                   </tr>
                 )}

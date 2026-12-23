@@ -7,7 +7,7 @@ const club = vi.hoisted(() => {
   // What React does with an error thrown on from a press. It is looked up as React loads, so it is given before anything is imported.
   (globalThis as { reportError?: (e: unknown) => void }).reportError = (e) => void reported.push(e);
   return {
-    sent: [] as string[][],
+    sent: [] as unknown[][],
     waiting: [] as { answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[],
     reported,
   };
@@ -18,12 +18,12 @@ vi.mock("next/navigation", async (original) => ({
   useSearchParams: () => null,
 }));
 vi.mock("@/app/actions/tournament", () => {
-  const held = (...press: string[]) => {
+  const held = (...press: unknown[]) => {
     club.sent.push(press);
     return new Promise<Answer>((answer, fail) => void club.waiting.push({ answer, fail }));
   };
   return {
-    setBracketResult: (...asked: string[]) => held("margin", ...asked),
+    setBracketResult: (...asked: unknown[]) => held("margin", ...asked),
     // The pair the page drew is sent with every press (n14), written here as "a v b".
     setBracketWinner: (key: string, winnerId: string, seen?: string[]) => held("winner", key, winnerId, (seen ?? []).join(" v ")),
   };
@@ -112,7 +112,11 @@ const fail = async (e: unknown) => {
 };
 /** The phone had signal and no answer came back, so the club may hold what was sent. `theClubAnswers` says whether it can be reached. */
 const answerIsLost = () => fail(new TypeError("Failed to fetch"));
-const LOST = pressFailureWords("lost");
+/**
+ * What a box says when its answer may have gone through (`lost`, `no-answer`, `unknown`), word for word: its own sentence (the Golf
+ * Product Lead's ruling (a), 23 Dec 2026). It does not open with "Not saved", so the label beside the box still says "Not sure".
+ */
+const LOST = "That may not have saved. Leave the box again to send it.";
 /** How often a fault was written down, for us to find: `inWords` does it, and once is enough. */
 const timesWritten = (error: unknown) => written.mock.calls.filter(([what]) => what === error).length;
 const show = async (winners: Record<string, string>, results: Record<string, string>) => {
@@ -148,7 +152,7 @@ describe("the margin in the box is the one the club holds, or its tie says it is
   const NOT_KEPT: [string, () => void, string, string, number][] = [
     ["the phone had no signal when the box was left", phoneHasNoSignal, "Not saved", NO_SIGNAL_PRESS_AGAIN, 0],
     ["the answer was lost", () => {}, "Not sure", LOST, 1],
-    ["the answer was lost, and the club cannot be reached", () => void (clubAsked = theClubAnswers("nothing")), "Not sure", pressFailureWords("no-answer"), 1],
+    ["the answer was lost, and the club cannot be reached", () => void (clubAsked = theClubAnswers("nothing")), "Not sure", LOST, 1],
   ];
   it.each(NOT_KEPT)("%s: the margin stays, its tie says so, and whatever is left in the box next is sent", async (_, given, label, words, asks) => {
     given();
@@ -190,7 +194,7 @@ describe("the margin in the box is the one the club holds, or its tie says it is
     const error = new Error("An unexpected response was received from the server.");
     await leaveWith("2&1");
     await fail(error);
-    expect(alerts()).toEqual([`Result of ${FIRST}: ${pressFailureWords("unknown")}`]);
+    expect(alerts()).toEqual([`Result of ${FIRST}: ${LOST}`]);
     expect([box().value, beside()]).toEqual(["2&1", "Not sure"]);
     expect(timesWritten(error), "the error was swallowed, so nobody is told of it, or it was told twice").toBe(1);
     expect(club.reported, "what `inWords` has written down already was reported again").toEqual([]);
@@ -285,7 +289,7 @@ describe("the winner changes while somebody is at the tie's box", () => {
     expect(box(second) === el && el.ownerDocument.activeElement === el, "the box was taken from under the person").toBe(true);
     expect([el.value, alerts()]).toEqual(["1 u", []]);
     await leaveWith("1 up", second);
-    expect(club.sent).toEqual([["margin", second.key, "1 up", second.a.playerId]]);
+    expect(club.sent).toEqual([["margin", second.key, "1 up", second.a.playerId, { saw: { result: "" } }]]);
   });
 
   it("the winner changed while another draw was looked at: the box starts from what is stored for the new one", async () => {
@@ -294,7 +298,7 @@ describe("the winner changes while somebody is at the tie's box", () => {
     await choose(0);
     expect([box().value, alerts()]).toEqual(["", []]);
     await leaveWith("2 up");
-    expect(club.sent).toEqual([["margin", first.key, "2 up", first.b.playerId]]);
+    expect(club.sent).toEqual([["margin", first.key, "2 up", first.b.playerId, { saw: { result: "" } }]]);
   });
 
   it("the margin was on its way when the winner changed: refused, it is said though its box is gone; stored, there is nothing to say", async () => {
@@ -325,7 +329,7 @@ describe("a tie whose winner was just pressed", () => {
     expect([box().disabled, box().value, beside(), alerts()]).toEqual([false, "", "", []]);
     expect([box(second) === other, other.value]).toEqual([true, "1 up"]);
     await leaveWith("2 up");
-    expect(club.sent).toEqual([["winner", first.key, first.b.playerId, `${first.a.playerId} v ${first.b.playerId}`], ["margin", first.key, "2 up", first.b.playerId]]);
+    expect(club.sent).toEqual([["winner", first.key, first.b.playerId, `${first.a.playerId} v ${first.b.playerId}`], ["margin", first.key, "2 up", first.b.playerId, { saw: { result: "" } }]]);
   });
 
   it("taken back by the same press: shut the same way, and then there is no box", async () => {
@@ -384,7 +388,7 @@ describe("a tie whose winner was just pressed", () => {
 describe("a margin belongs to the winner it was typed for", () => {
   it("is sent with that winner, so the club can refuse it for another one", async () => {
     await leaveWith("2&1");
-    expect(club.sent).toEqual([["margin", first.key, "2&1", first.a.playerId]]);
+    expect(club.sent).toEqual([["margin", first.key, "2&1", first.a.playerId, { saw: { result: "3&2" } }]]);
   });
 
   it("another winner starts from the margin stored for them, never the one typed for the first", async () => {

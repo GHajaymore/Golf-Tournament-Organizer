@@ -203,7 +203,10 @@ export async function writeScoringCard(
   /** The course as this save read it. */
   old: OldCard,
   organizationId: string,
-  data: Prisma.CourseUncheckedUpdateManyInput & ScoringCard,
+  /** Only what this press writes. Nothing in it: the card is left as it is, and what an earlier save left is still finished. */
+  data: Prisma.CourseUncheckedUpdateManyInput,
+  /** What the course will hold of its scoring half once this is saved: what was sent, and the half as it was read where it was not. */
+  next: ScoringCard,
   /** What was answered, and the tournaments it was answered for; or null where this save changes nothing they are scored with. */
   answer: { mode: PlayedCardChoice; asked: readonly string[] } | null,
 ): Promise<CourseResult> {
@@ -232,7 +235,7 @@ export async function writeScoringCard(
               const scoredOn = await scoredThere(tx, courseId, organizationId, read);
               // Keep answers for the tournaments it was asked about. One scored since, or that cannot be kept now, is asked about with them all.
               const unanswered = scoredOn.some((e) => !answer.asked.includes(e.t.id) || e.keeping.how === "cannot");
-              const again = keeping ? (unanswered ? theQuestion(scoredOn) : null) : playedCardQuestion(old, data, scoredOn, answer.mode);
+              const again = keeping ? (unanswered ? theQuestion(scoredOn) : null) : playedCardQuestion(old, next, scoredOn, answer.mode);
               if (again) return { refused: again };
 
               // Under Keep, everyone. Under Re-score, whoever is over or archived: the new card would move results that are final.
@@ -247,7 +250,7 @@ export async function writeScoringCard(
                 kept.add(t.id);
                 toKeep.push({ t, keeping: howACasualRoundIsKept(t, courseId) });
               }
-              const newIsWhole = isWholeCard(data.pars, data.strokeIndex);
+              const newIsWhole = isWholeCard(next.pars, next.strokeIndex);
               for (const { t, keeping: how } of toKeep) {
                 if (how.how !== "copy" && how.how !== "typed") continue;
                 // Its tees first: once the link is cut, a round not yet played has no course to find them at.
@@ -267,7 +270,9 @@ export async function writeScoringCard(
                 stillToPlay = true;
               }
             }
-            const { count } = await tx.course.updateMany({ where: theCardRead, data });
+            // A press that writes nothing (rule 4) still finishes what an earlier save left, on the card as it was read. Asked by a count:
+            // Prisma answers an updateMany with nothing in `data` with a count of 0, which would read as a card somebody else changed.
+            const count = Object.keys(data).length === 0 ? await tx.course.count({ where: theCardRead }) : (await tx.course.updateMany({ where: theCardRead, data })).count;
             if (count === 0) throw new CardMoved();
             return { kept, stays, stillToPlay };
           },

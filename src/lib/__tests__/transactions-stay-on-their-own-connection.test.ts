@@ -482,6 +482,8 @@ describe("a transaction stays on its own connection", () => {
         "src/lib/services/corrected-card.ts",
         "src/lib/services/match-played-at.ts",
         "src/app/actions/player-index.ts",
+        // The expense edit's one transaction (D19-UNTOUCHED-BOX): judged and written on one connection.
+        "src/app/actions/expenses.ts",
       ]),
     );
     // The helpers handed a client: the shape the first defect hid in. (The stroke cut had a transaction of its own until

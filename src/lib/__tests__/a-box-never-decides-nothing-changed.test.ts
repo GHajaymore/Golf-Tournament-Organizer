@@ -69,8 +69,6 @@ const JUDGED: Record<string, Record<string, string>> = {
   "src/components/TeamsClient.tsx": { "next === t.name": SHUT },
   "src/components/RegistrationClient.tsx": {
     "handicapRefused?.at === p.id": "which row's words are on the screen: nothing is decided about sending",
-    "typed.value !== p.handicap": SHUT,
-    "v !== p.email": SHUT,
     "invite === savedInvite.current": "compared with what was last sent, not with the screen; no signal takes the screen away",
   },
 };

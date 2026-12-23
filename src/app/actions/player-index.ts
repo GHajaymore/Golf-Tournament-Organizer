@@ -8,6 +8,7 @@ import { fieldRefusal } from "@/lib/services/field-change";
 import { roundLabel } from "@/lib/domain/round-label";
 import { isPlayingRound } from "@/lib/stage-types";
 import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
+import { indexChangedMeanwhile } from "@/lib/domain/seen-figure";
 import { eighteenHoleFigure, indexKind, storedIndex, type IndexKind } from "@/lib/domain/stored-index";
 import { handicapPolicyOf, mayEditHandicapByHand } from "@/lib/domain/handicap-policy";
 import { roundHasReturnedCard } from "@/lib/services/round-handicap";
@@ -198,7 +199,7 @@ export interface IndexChangeInput {
 export async function setPlayerIndex(
   playerId: string,
   input: IndexChangeInput,
-): Promise<{ ok: boolean; error?: string; said?: string; plan?: IndexChangePlan }> {
+): Promise<{ ok: boolean; error?: string; said?: string; plan?: IndexChangePlan; changed?: { handicap: number; handicapType: IndexKind } }> {
   const { eventId, admin, actor } = await requireStaffEvent();
   // A completed event's field is as it finished (REOPEN); a live one stays open to a committee's change.
   const closed = await fieldRefusal(eventId, "index");
@@ -212,8 +213,19 @@ export async function setPlayerIndex(
   const f = await factsFor(eventId, playerId, admin);
   if (!f) return { ok: false, error: "That player isn't in this tournament." };
   if (Number(input?.expectedFrom) !== f.from || input?.expectedKind !== f.fromKind) {
+    /**
+     * THE SAME FIGURE SENT AGAIN IS SAVED, NEVER REFUSED (D19-UNTOUCHED-BOX, rule 4; N1): a press whose answer was lost, though the
+     * club stored it, is sent again over the figure the screen still shows. The club already holds what it asks for, so there is
+     * nothing to refuse and nothing to write.
+     */
+    // Asked "and on Members" as well, it is Saved only when Members holds it too (review of 23 Dec, item 7): otherwise the entry's
+    // figure moved meanwhile, and the press is refused like any other, so the next one, over the figure now shown, reaches Members.
+    const membersHoldIt = !input?.alsoMember || (!!f.member && f.member.handicap === index && f.member.handicapType === kind);
+    if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== "none" && membersHoldIt) return { ok: true };
     const now = indexLabel({ handicap: f.from, handicapType: f.fromKind, handicapSource: f.stored.handicapSource });
-    return { ok: false, error: `${f.name}'s index was changed to ${now} meanwhile. Look again before saving.` };
+    // The row is drawn again with the figure AND the kind held (Golf, "Two more, 23 Dec", 2), and the answer carries both (N6).
+    revalidatePath("/", "layout");
+    return { ok: false, error: indexChangedMeanwhile(f.name, now), changed: { handicap: f.from, handicapType: f.fromKind } };
   }
   // A NEW figure has one decimal. The one already held is not being typed: 9h to 18h beside a stored 14.25 is a change
   // of kind, and refusing it left the entry on the wrong one.
@@ -257,8 +269,15 @@ export async function setPlayerIndex(
     if (e instanceof Error && e.message === "STALE_MEMBER") return "member" as const;
     throw e;
   });
-  if (stale === true) return { ok: false, error: `${f.name}'s index was changed meanwhile. Look again before saving.` };
-  if (stale === "member") return { ok: false, error: `${f.name}'s index on Members was changed meanwhile. Look again before saving.` };
+  // Moved between the read and the write: nothing written, and the row drawn again so it shows what is held (Golf, "Two more", 2).
+  if (stale === true) {
+    revalidatePath("/", "layout");
+    return { ok: false, error: `${f.name}'s index was changed meanwhile. Look again before saving.` };
+  }
+  if (stale === "member") {
+    revalidatePath("/", "layout");
+    return { ok: false, error: `${f.name}'s index on Members was changed meanwhile. Look again before saving.` };
+  }
 
   revalidatePath("/", "layout");
   boardChanged(eventId);

@@ -11,8 +11,8 @@ import { randomBytes } from "node:crypto";
  * THE RULING: the take is allowed only while BOTH sides are what was compared, the club's scoring card (compared FIRST, before
  * the directory is asked) and the directory's. Yardage alone moving does not refuse. Any refusal writes nothing at all: no card,
  * no "checked" mark, no keep-history, no re-score. Its words, shown where Take was pressed:
- *   the club's card changed   "This course's card was changed after you checked it, so nothing was taken. Check against the
- *                              directory again to see the differences now."
+ *   the club's card changed   "The card of <Course> was changed on another screen. Check source again before taking the directory's
+ *                              card." ("Two more, 23 Dec", 1: one sentence for both rulings, #1895)
  *   the directory's changed   "The directory's card has changed since you checked it, so nothing was taken. Check again to see
  *                              the new differences."
  *
@@ -31,8 +31,8 @@ import { randomBytes } from "node:crypto";
  * statement of par and stroke index (Committee Procedures 5A; the stroke index, Rules of Handicapping Appendix E), and
  * "checked" is a person's word that it is right, given for the figures in front of them.
  *
- * WHAT THE PRESS SENDS is the builder's to choose. Here it is the third argument of `applySourceCard`: the club's card and
- * the directory's card as the check showed them (`Judged`). Change only `take()` if the build sends it another way.
+ * WHAT THE PRESS SENDS is the third argument of `applySourceCard`: the club's card (`saw`) and the directory's (`shown`), as the
+ * check handed them back.
  *
  * THE CARDS, by hand (each passes `cardRefusal`):
  *   A, the club's     4 4 3 5 4 4 3 4 5 | 4 3 4 4 5 3 4 4 4   par 71, index 1 at hole 4, index 3 at hole 9
@@ -98,8 +98,7 @@ const RUN = randomBytes(4).toString("hex");
 const EMAIL = `${MARK}-secretary-${RUN}@example.invalid`;
 const SOURCE_URL = `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}`;
 
-const CLUB_CARD_CHANGED =
-  "This course's card was changed after you checked it, so nothing was taken. Check against the directory again to see the differences now.";
+const clubCardChanged = (name: string) => `The card of ${name} was changed on another screen. Check source again before taking the directory's card.`;
 const DIRECTORY_CARD_CHANGED = "The directory's card has changed since you checked it, so nothing was taken. Check again to see the new differences.";
 
 const f = { org: "", user: "", desk: "" };
@@ -139,16 +138,16 @@ async function check(id: string): Promise<{ holes: string[]; judged: Judged }> {
   const club = await stored(id);
   const r = await checkCourseAgainstSource(id);
   expect({ ok: r.ok, error: r.error ?? "" }, "CONTROL: Check source itself was refused").toEqual({ ok: true, error: "" });
+  expect([r.compared, r.shown], "CONTROL: Check source did not hand back the two cards it compared").toEqual([{ pars: club.pars, strokeIndex: club.strokeIndex }, directory.card]);
   return {
     holes: (r.differences ?? []).map((d) => `${d.hole} ${d.field} ${d.ours}>${d.theirs}`),
-    judged: { club: { pars: club.pars, strokeIndex: club.strokeIndex }, source: { ...directory.card } },
+    judged: { club: r.compared!, source: r.shown! },
   };
 }
 
-/** Take the directory's card, sending what was judged. ONE place to change if the build sends it another way. */
+/** Take the directory's card, sending both cards the check compared, as the screen does. ONE place to change if it is sent another way. */
 async function take(id: string, judged: Judged, played: "ask" | "keep-history" | "rescore" = "ask"): Promise<{ ok: boolean; error: string }> {
-  const press = applySourceCard as unknown as (courseId: string, played: string, judged: Judged) => Promise<{ ok: boolean; error?: string }>;
-  const r = await press(id, played, judged);
+  const r = await applySourceCard(id, played, { saw: judged.club, shown: judged.source });
   return { ok: r.ok, error: r.error ?? "" };
 }
 
@@ -226,7 +225,7 @@ describe("changed between the check and the take", () => {
     expect({ pars: after.pars, strokeIndex: after.strokeIndex }, "the take wrote over a card nobody compared").toEqual(B);
     expect(r.ok, "a take of a card nobody compared was answered as done").toBe(false);
     expect(after.checked, "a card nobody compared is marked checked").toBe(false);
-    expect(r.error, "the refusal does not say the club's card changed, in the ruling's words").toBe(CLUB_CARD_CHANGED);
+    expect(r.error, "the refusal does not say the club's card changed, in the ruling's words").toBe(clubCardChanged(c.name));
   });
 
   it("I2 RED: the directory's card changes after the check: the take imports nothing nobody saw", async () => {
@@ -288,6 +287,6 @@ describe("changed between the check and the take", () => {
     expect({ pars: after.pars, strokeIndex: after.strokeIndex }, "the take wrote over a card nobody compared").toEqual(B);
     expect(event, "a take that should not have happened kept a card on the medal and cut it from its course").toEqual({ courseId: c.id, customPars: "", customStrokeIndex: "" });
     expect(after.checked, "a card nobody compared is marked checked").toBe(false);
-    expect(r).toEqual({ ok: false, error: CLUB_CARD_CHANGED });
+    expect(r).toEqual({ ok: false, error: clubCardChanged(c.name) });
   });
 });

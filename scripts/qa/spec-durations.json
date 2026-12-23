@@ -2,6 +2,7 @@
  "note": "Seconds per spec file per Playwright project, summed from list-reporter logs. Refresh: scripts/qa/spec-durations-refresh.mjs",
  "projects": {
   "phone": {
+   "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 0,
    "e2e/a-copied-event-plays-todays-card.spec.ts": 90,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 2.3,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
@@ -15,6 +16,7 @@
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 4.4,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 2,
    "e2e/a-lost-answer-is-never-called-saved.spec.ts": 80,
+   "e2e/a-lost-save-put-back-is-the-organizers-own.spec.ts": 0,
    "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts": 12.3,
    "e2e/a-new-device-is-confirmed.spec.ts": 7.7,
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 0.1,
@@ -41,6 +43,7 @@
    "e2e/an-address-is-proved.spec.ts": 8.2,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 6.4,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 2.9,
+   "e2e/an-untouched-box-takes-the-clubs-figure-after-a-refusal.spec.ts": 0,
    "e2e/announcements.spec.ts": 16.7,
    "e2e/best-ball-card-saves.spec.ts": 6.5,
    "e2e/boards-by-the-rules.spec.ts": 0,
@@ -339,6 +342,7 @@
    "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
+   "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 720,
    "e2e/a-copied-event-plays-todays-card.spec.ts": 85,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
@@ -352,6 +356,7 @@
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 3.9,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1.6,
    "e2e/a-lost-answer-is-never-called-saved.spec.ts": 70,
+   "e2e/a-lost-save-put-back-is-the-organizers-own.spec.ts": 90,
    "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts": 8.5,
    "e2e/a-new-device-is-confirmed.spec.ts": 8.5,
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 12,
@@ -378,6 +383,7 @@
    "e2e/an-address-is-proved.spec.ts": 8.5,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 8.1,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 1.8,
+   "e2e/an-untouched-box-takes-the-clubs-figure-after-a-refusal.spec.ts": 240,
    "e2e/announcements.spec.ts": 17.2,
    "e2e/best-ball-card-saves.spec.ts": 6.2,
    "e2e/boards-by-the-rules.spec.ts": 12,
@@ -676,6 +682,7 @@
    "e2e/where-a-match-is-played.spec.ts": 80.4
   },
   "small-phone": {
+   "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 0,
    "e2e/a-copied-event-plays-todays-card.spec.ts": 0,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.9,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
@@ -689,6 +696,7 @@
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 2.4,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1.6,
    "e2e/a-lost-answer-is-never-called-saved.spec.ts": 1,
+   "e2e/a-lost-save-put-back-is-the-organizers-own.spec.ts": 0,
    "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts": 11.5,
    "e2e/a-new-device-is-confirmed.spec.ts": 9,
    "e2e/a-nine-hole-index-is-doubled-once.spec.ts": 0.1,
@@ -715,6 +723,7 @@
    "e2e/an-address-is-proved.spec.ts": 8.3,
    "e2e/an-archived-tournament-is-read-only-in-one-place.spec.ts": 7.4,
    "e2e/an-away-halve-on-the-away-card.spec.ts": 2.1,
+   "e2e/an-untouched-box-takes-the-clubs-figure-after-a-refusal.spec.ts": 0,
    "e2e/announcements.spec.ts": 16.9,
    "e2e/best-ball-card-saves.spec.ts": 0,
    "e2e/boards-by-the-rules.spec.ts": 0,

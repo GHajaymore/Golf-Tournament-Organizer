@@ -53,7 +53,8 @@ describe("the tournament's dates", () => {
     // The screen calls the unlocked action rather than the locked bulk save,
     // or the button is there and does nothing on a live tournament.
     const setup = readSource("src", "components", "EventSetupClient.tsx");
-    expect(setup).toMatch(/setTournamentDates\(sent\.startOn, sent\.endOn, sent\.datesTentative\)/);
+    // Since D19-UNTOUCHED-BOX (22 Dec 2026) the press carries what the person saw of the days, as a fourth argument.
+    expect(setup).toMatch(/setTournamentDates\(sent\.startOn, sent\.endOn, sent\.datesTentative, \{ saw \}\)/);
   });
 
   it("is what the launch gate reads, so the two cannot drift", () => {

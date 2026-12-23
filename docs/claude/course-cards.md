@@ -189,10 +189,11 @@ The Golf Product Lead's ruling of 22 Dec 2026.
   line sent back with another change is no answer: the name and the memory stay until a course is chosen or typed (`saveEvent`). The Copy last event card says which before
   the press (`copyCourseNote`): an older card, or a course no longer there.
 - Copies made before this carry the old card and are left alone (follow-up: count them read-only).
-- **The directory take** (`applySourceCard`, `domain/take-as-checked.ts`) is told what the check compared (`judged`, REQUIRED):
-  the club's scoring card is compared FIRST, before the directory is asked, then the directory's. Either moved: nothing is
-  written (no card, no checked mark, no keep-history, no re-score), the refusal is said where Take was pressed, and Check
-  against the directory is offered again. Yardage alone never refuses: nothing scores off it. The same take pressed again, once
+- **The directory take** (`applySourceCard`, `domain/take-as-checked.ts`) is told both cards the check compared (`press`, REQUIRED:
+  `saw`, the club's, and `shown`, the directory's, handed back by `checkCourseAgainstSource`). The club's scoring card is compared
+  FIRST, before the directory is asked, then the directory's. Either moved: nothing is written (no card, no checked mark, no
+  keep-history, no re-score), the refusal is said where Take was pressed, and Check source is offered again. The club's half says
+  the Check source sentence (`checkSourceAgain`, 23 Dec, which replaced the ruling's first words for it); the directory's, `DIRECTORY_CARD_CHANGED`. Yardage alone never refuses: nothing scores off it. The same take pressed again, once
   its card is the club's, is not a change: it is how a take that could not finish its matches or prizes is finished (H13-2).
 
 ## A corrected card works its matches again (H13-2, 18 Dec 2026)

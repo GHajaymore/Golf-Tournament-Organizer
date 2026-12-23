@@ -119,6 +119,21 @@ export function isWholeCard(parsJson: string, strokeIndexJson: string): boolean 
 }
 
 /**
+ * IS THE TOURNAMENT'S OWN TYPED CARD KEPT when its course is saved like this? The one answer: the save asks it (`detailsAnswer`), and
+ * Event setup asks it to know what the club holds once a press is stored or its answer is lost, so the next press says what it saw.
+ *
+ * A typed course only given another name keeps its card: that is the same card with its name put right. Any other move drops it,
+ * because a card belongs to the course it was typed for. A course that did not move keeps it.
+ */
+export function typedCardIsKept(
+  said: { course: string; courseId: string | null; customPars: string; customStrokeIndex: string },
+  asked: { course: string; courseId: string | null; open: boolean },
+): boolean {
+  if (said.course === asked.course && said.courseId === asked.courseId) return true;
+  return said.courseId === null && asked.courseId === null && !asked.open && isWholeCard(said.customPars, said.customStrokeIndex) && asked.course.trim() !== "";
+}
+
+/**
  * True once real course data backs this event — either a known preset name,
  * or a custom course the organizer has saved (pars/yards/stroke index all
  * present). False for a blank or unrecognized course name, which is when

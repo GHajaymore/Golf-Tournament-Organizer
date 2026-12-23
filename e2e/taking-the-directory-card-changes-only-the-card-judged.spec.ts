@@ -5,7 +5,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-
 
 /**
  * D22-TAKE-AS-CHECKED, AS THE SECRETARY MEETS IT (hard case E2, written before the build, 22 Dec 2026; moved here from
- * D19-IMPORT-ONLY by the Golf Product Lead's ruling of 22 Dec, section 3, which also set the refusal's words, asserted below).
+ * D19-IMPORT-ONLY by the Golf Product Lead's ruling of 22 Dec, section 3). The refusal's words, asserted below, are the later
+ * ruling's ("Two more, 23 Dec", 1): one sentence for a club card that is not the one Check source compared.
  *
  * In one tab the secretary presses Check source on a course the club took from the directory, and reads the two holes
  * where the directory's stroke index differs from the club's. In a second tab, before they decide, the card is put right
@@ -32,9 +33,8 @@ const PARS = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4, 5, 3, 4, 4, 4];
 const INDEX = [9, 5, 17, 1, 11, 7, 15, 13, 3, 10, 18, 6, 12, 2, 16, 8, 14, 4];
 const SECOND_TAB = PARS.map((p, i) => (i === 6 ? 4 : p));
 /** The ruling's words when the club's card changed after the check. */
-const CLUB_CARD_CHANGED =
-  "This course's card was changed after you checked it, so nothing was taken. Check against the directory again to see the differences now.";
-/** What the directory says, as Check source answers it: the two holes, ours then theirs. */
+const clubCardChanged = (name: string) => `The card of ${name} was changed on another screen. Check source again before taking the directory's card.`;
+/** What the directory says, as Check source answers it: the two holes, ours then theirs, and the two cards it compared. */
 const CHECKED = {
   ok: true,
   confirmed: false,
@@ -42,6 +42,8 @@ const CHECKED = {
     { hole: 4, field: "strokeIndex", ours: 1, theirs: 3 },
     { hole: 9, field: "strokeIndex", ours: 3, theirs: 1 },
   ],
+  compared: { pars: PARS, strokeIndex: INDEX },
+  shown: { pars: PARS, strokeIndex: INDEX.map((s, i) => (i === 3 ? 3 : i === 8 ? 1 : s)) },
 };
 
 test.describe.configure({ timeout: 240_000 });
@@ -89,6 +91,8 @@ test("Check source in one tab, the card saved in another, then Take the director
     // The CHECK's answer, and only the check's: its body is the course alone.
     let frame: string | undefined;
     let stubbed = 0;
+    /** What each press of Take sent as seen, as it left the screen. */
+    const takes: unknown[] = [];
     await page.route("**/event**", async (route) => {
       const req = route.request();
       if (req.method() === "POST" && "next-action" in req.headers() && (req.postData() ?? "").trim() === JSON.stringify([course.id])) {
@@ -97,6 +101,9 @@ test("Check source in one tab, the card saved in another, then Take the director
         stubbed += 1;
         await route.fulfill({ status: 200, headers: { "content-type": "text/x-component" }, body: `${frame}\n1:${JSON.stringify(CHECKED)}\n` });
         return;
+      }
+      if (req.method() === "POST" && "next-action" in req.headers() && (req.postData() ?? "").startsWith(`[${JSON.stringify(course.id)},"ask"`)) {
+        takes.push((JSON.parse(req.postData()!) as unknown[])[2]);
       }
       await route.continue();
     });
@@ -120,6 +127,8 @@ test("Check source in one tab, the card saved in another, then Take the director
       await answered(page, () => take.click());
       await expect(refusal(courses).filter({ hasText: "The course directory didn't answer" }), "the control take was not answered as before").toBeVisible({ timeout: 20_000 });
       expect(await stored(), "the control take changed the card").toEqual(PARS);
+      // What it says it saw is what the check showed, each side as itself.
+      expect(takes, "the take did not say both cards the check compared").toEqual([{ saw: CHECKED.compared, shown: CHECKED.shown }]);
     });
 
     await test.step("a second tab puts hole 7 right and saves the card", async () => {
@@ -145,7 +154,7 @@ test("Check source in one tab, the card saved in another, then Take the director
       await answered(page, () => take.click());
       const said = refusal(courses).first();
       await expect(said, "the take was answered with no refusal").toBeVisible({ timeout: 20_000 });
-      await expect(said, "the take did not say, in the ruling's words, that the card it compared has changed since").toContainText(CLUB_CARD_CHANGED);
+      await expect(said, "the take did not say, in the ruling's words, that the card it compared has changed since").toContainText(clubCardChanged(name));
       await expect(said, "the refusal is not where the secretary pressed").toBeInViewport();
       expect(await stored(), "the take wrote over the second tab's card").toEqual(SECOND_TAB);
       const checked = (await prisma.course.findUniqueOrThrow({ where: { id: course.id } })).verifiedAt;

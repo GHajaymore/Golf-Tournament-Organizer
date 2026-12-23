@@ -27,8 +27,8 @@ import { randomBytes } from "node:crypto";
  * statement of par and stroke index (Committee Procedures 5A; the stroke index, Rules of Handicapping Appendix E), and
  * "checked" is a person's word that it is right, given for the figures in front of them.
  *
- * WHAT THE PRESS SENDS is the builder's to choose. Here it is the third argument of `applySourceCard`: the club's card and
- * the directory's card as the check showed them (`Judged`). Change only `take()` if the build sends it another way.
+ * WHAT THE PRESS SENDS is the third argument of `applySourceCard`: the club's card (`saw`) and the directory's (`shown`), as the
+ * check handed them back.
  *
  * THE CARDS, by hand (each passes `cardRefusal`):
  *   A, the club's     4 4 3 5 4 4 3 4 5 | 4 3 4 4 5 3 4 4 4   par 71, index 1 at hole 4, index 3 at hole 9
@@ -131,16 +131,16 @@ async function check(id: string): Promise<{ holes: string[]; judged: Judged }> {
   const club = await stored(id);
   const r = await checkCourseAgainstSource(id);
   expect({ ok: r.ok, error: r.error ?? "" }, "CONTROL: Check source itself was refused").toEqual({ ok: true, error: "" });
+  expect([r.compared, r.shown], "CONTROL: Check source did not hand back the two cards it compared").toEqual([{ pars: club.pars, strokeIndex: club.strokeIndex }, directory.card]);
   return {
     holes: (r.differences ?? []).map((d) => `${d.hole} ${d.field} ${d.ours}>${d.theirs}`),
-    judged: { club: { pars: club.pars, strokeIndex: club.strokeIndex }, source: { ...directory.card } },
+    judged: { club: r.compared!, source: r.shown! },
   };
 }
 
-/** Take the directory's card, sending what was judged. ONE place to change if the build sends it another way. */
+/** Take the directory's card, sending both cards the check compared, as the screen does. ONE place to change if it is sent another way. */
 async function take(id: string, judged: Judged, played: "ask" | "keep-history" | "rescore" = "ask"): Promise<{ ok: boolean; error: string }> {
-  const press = applySourceCard as unknown as (courseId: string, played: string, judged: Judged) => Promise<{ ok: boolean; error?: string }>;
-  const r = await press(id, played, judged);
+  const r = await applySourceCard(id, played, { saw: judged.club, shown: judged.source });
   return { ok: r.ok, error: r.error ?? "" };
 }
 
