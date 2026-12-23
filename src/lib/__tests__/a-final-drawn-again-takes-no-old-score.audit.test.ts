@@ -742,15 +742,27 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect(lines[0], "the club's line does not say whose scores they were").toMatch(sentFor("ann", `${called("bea")}['’]s scores, hole 1: 5, hole 2: 4,`, "They were"));
   });
 
-  /** The words for this one are not ruled, so only what any ruling would hold is asked: refused, nothing written, Dan not named. */
-  it("43. the same phone naming a player who is NOT in the pair it sends (Dan, for Ann v Bea): refused, no card, and Dan is named nowhere", async () => {
-    const w = await redrawn("cards");
+  /**
+   * Ruled 23 Dec (the ruling on PR 2's questions, 8.2): no page can draw a card for a player outside its own pair, so it is
+   * the out-of-date page's sentence, word for word; the club gets NO line (the name came from the request, and the door
+   * cannot say what the press was for); a plain refusal, with no `forGood` and no mark. Asked of any singles match a pair
+   * AND a player are both sent for, drawn again or not.
+   */
+  it.each([
+    { row: "drawn again as Cat v Ann", again: true },
+    { row: "never drawn again (still Ann v Bea)", again: false },
+  ])("43. the same phone naming a player who is NOT in the pair it sends (Dan, for Ann v Bea), on a final $row: told the page is out of date; no card, no line, Dan named nowhere", async ({ again }) => {
+    const w = again ? await redrawn("cards") : await final(false, "cards");
     annAtTheCode(w);
     const res = await answered(() => playCardSeen(w.oldId, strokes(5, 4), { seen: [w.ids.ann, w.ids.bea], playerId: w.ids.dan }));
-    refusedInWords(res, "a card named for a player outside its own pair");
-    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the strokes are on Cat v Ann").toEqual([]);
-    const said = [res.error ?? "", ...(await recentLines(w)).filter((l) => /phone sent/i.test(l))];
-    expect(said.filter((t) => new RegExp(called("dan"), "i").test(t)), "the name was not checked against the pair sent").toEqual([]);
+    expect(res.ok, "a card for a player outside its own pair was TAKEN").toBe(false);
+    expect(res.error, "not the out-of-date page's sentence (8.2): the player named was not checked against the pair sent").toMatch(OUT_OF_DATE);
+    expect((res as Record<string, unknown>).forGood, "a plain refusal carries no forGood").not.toBe(true);
+    expect(sendFate(res), "a plain refusal carries no mark").toBe("again");
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the strokes are on a card of the match").toEqual([]);
+    const lines = await recentLines(w);
+    expect(lines.filter((l) => /phone sent/i.test(l)), "the club was given a line for a card no page can draw").toEqual([]);
+    expect([res.error ?? "", ...lines].filter((t) => /phone sent|out of date/i.test(t) && new RegExp(called("dan"), "i").test(t)), "the name was not checked against the pair sent").toEqual([]);
   });
 
   it("3/43. Score entry, slot A (Ann on the page drawn before), hole 1: 5: refused in the desk's 1-e words, no card on Cat v Ann", async () => {
@@ -849,6 +861,36 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(sentFor("ann", `a result, ${called("ann")} won 3&2,`, "It was"));
+  });
+
+  /**
+   * 13, /entry (ruled 23 Dec, section 5): staff keep a match there through My match's own two doors, and are answered by
+   * MEMBERSHIP like a player. In it now, or in a known earlier pair: Q1's words and the club's one line. In neither: the desk's
+   * words, and no line, because the desk is the club. All staff below, on the page drawn as Ann v Bea.
+   */
+  const asStaffWhoPlays = (who: keyof typeof CARDS) => void Object.assign(session, { email: at(who), role: "admin", viewRole: "admin", name: `${TAG} ${who}` });
+  const ENTRY: { row: string; staff: () => void; by: keyof typeof CARDS | null; tap: RegExp; result: RegExp }[] = [
+    { row: "Ann, who is staff and in the final now", staff: () => asStaffWhoPlays("ann"), by: "ann", tap: SAID.annHole, result: SAID.annResult },
+    {
+      row: "Bea, who is staff and was in the final before", staff: () => asStaffWhoPlays("bea"), by: "bea", tap: SAID.bea,
+      result: drawnAgain("This final was drawn again and you are no longer in it", `Your result, ${called("ann")} won 3&2, was not saved, and the club has been told\\.`),
+    },
+    { row: "Dan, who is staff, a player, and never in the final", staff: () => asStaffWhoPlays("dan"), by: null, tap: SAID.desk, result: SAID23.deskResult },
+    { row: "the secretary, who does not play", staff: asStaff, by: null, tap: SAID.desk, result: SAID23.deskResult },
+  ];
+  it.each(ENTRY)("13, /entry: $row: refused in the words for them, a tap and a result, Cat v Ann untouched, and the club's lines only for a side of it", async ({ staff, by, tap, result }) => {
+    const w = await redrawn();
+    const pair = [w.ids.ann, w.ids.bea];
+    staff();
+    toldDrawnAgain(await answered(() => tapsSeen(w.oldId, won("A"), NONE, pair)), "the tap from /entry", tap);
+    toldDrawnAgain(await answered(() => resultSeen(w.oldId, "A", "3&2", null, [NONE], pair)), "the result from /entry", result);
+    await newDrawStandsBlank(w, "a press from /entry");
+    expect((await w.now()).scoreStatus, "the 3&2 was stored on Cat v Ann").not.toBe("confirmed");
+    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    if (by === null) return void expect(lines, "the desk is the club: no 'phone sent' line").toEqual([]);
+    expect(lines, "one line for each refused press").toHaveLength(2);
+    expect(lines[0], "the tap's line is not the ruled one").toMatch(sentFor(by, `hole 1 won by ${called("ann")}`, "It was"));
+    expect(lines[1], "the result's line is not the ruled one").toMatch(sentFor(by, `a result, ${called("ann")} won 3&2,`, "It was"));
   });
 
   it("45. /me/match, a HALVED result: phone 'Your result, match halved, was not saved'; club 'sent a result, match halved, for ...' (1-h)", async () => {
