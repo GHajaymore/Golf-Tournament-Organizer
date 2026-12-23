@@ -381,7 +381,10 @@ describe("every place a round is priced says whether the pars are in it", () => 
         const viaRow =
           /roundParStrokesOf\([^;]*$/.test(lead) ||
           /playingHandicap(Parts)?InRound\([^;]*parStrokes: [^;,]*$/.test(code.slice(Math.max(0, at - 400), at));
-        const theFreeze = f === "src/lib/services/round-handicap.ts" && /const parFor = [^;]*$/.test(lead);
+        // The freeze, and the freeze made again at the course a round was played on, chosen after it was scored.
+        const theFreeze =
+          (f === "src/lib/services/round-handicap.ts" && /const parFor = [^;]*$/.test(lead)) ||
+          (f === "src/lib/services/round-course-put-right.ts" && /frozenParStrokes: there$/.test(lead));
         if (!viaRow && !theFreeze) bad.push(`${f}: …${lead.slice(-50).replace(/\s+/g, " ")}.parStrokes(`);
         at = code.indexOf(".parStrokes(", at + 1);
       }

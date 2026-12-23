@@ -3,12 +3,13 @@ import { isLaunched } from "../domain/lifecycle-state";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { casualHomeAfter, chosenEventTee, courseModeOf, matchesFollowingTheRound, teeAfterVenue } from "../domain/venue";
 import { isWholeCard } from "../courses";
-import { filedOnMatches } from "../stage-types";
+import { filedOnMatches, isKnockoutRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
-import { cleanNine } from "./course-resolution";
+import { cleanNine, courseAnswer } from "./course-resolution";
+import { aTieIsDecided, noteRoundsScoredWithNoCourse } from "./course-not-chosen";
 import { teeForPlay } from "./handicaps";
 import { roundCardLines } from "./round-card-lines";
-import { enteredCardCount, EVENT_BUSY_REFUSAL, playedOf } from "./round-cards";
+import { enteredCardCount, EVENT_BUSY_REFUSAL, hasAResult, playedOf } from "./round-cards";
 import { nineRefusal } from "./skins-holes";
 import type { LockDb } from "./tournament-facts";
 
@@ -97,6 +98,8 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
  * keeps it on itself, and a pair still to play is asked where they played, as before. Which of the two a round is, is asked of how
  * it is played and not of its type alone (`filedOnMatches`). No stored result is touched.
  *
+ * A KNOCKOUT DECIDED ON THE BRACKET keeps it on the round, whichever it is: the winner of a tie is written on no match and no card.
+ *
  * THE MATCH KEEPS ITS STROKES TOO, and that is what `courseKept` says: the round froze them where the match was played. A match that
  * names a course is otherwise worked again off the tees of today, and those may be changed once a round of matches has cards in.
  *
@@ -110,8 +113,15 @@ export async function roundsKeepTheOnlyCourse(tx: LockDb, eventId: string, addin
 async function whatWasPlayedKeeps(tx: LockDb, eventId: string, only: string, moving: string | null): Promise<void> {
   const unnamed = await tx.stage.findMany({ where: { eventId, courseId: null }, select: { id: true, type: true, format: true } });
   const ofMatches = unnamed.filter((r) => filedOnMatches(r.type, r.format)).map((r) => r.id);
+  const knockouts = unnamed.filter((r) => isKnockoutRound(r.type)).map((r) => r.id);
+  const decided = knockouts.length > 0 && (await aTieIsDecided(tx, eventId)) ? knockouts : [];
   for (const round of unnamed) {
-    if (ofMatches.includes(round.id) || round.id === moving) continue;
+    if (round.id === moving) continue;
+    if (decided.includes(round.id)) {
+      await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
+      continue;
+    }
+    if (ofMatches.includes(round.id)) continue;
     if ((await enteredCardCount(eventId, round.id, tx)) > 0) await tx.stage.update({ where: { id: round.id }, data: { courseId: only } });
   }
   const matches = await tx.match.findMany({
@@ -182,14 +192,48 @@ export async function keepTheSetInUse(db: LockDb, eventId: string, courseId: str
   await db.event.update({ where: { id: eventId }, data: { defaultTeeId: using, defaultTeeKept: true } });
 }
 
-/** One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent. */
+/**
+ * One course made a venue of a tournament that exists: the one write of it, so no door can leave the other rounds behind. Idempotent.
+ * A round scored with no course has that written down first: it may read this one from here on, and nobody chose it for that round.
+ */
 export async function addVenue(tx: LockDb, eventId: string, courseId: string, moving: string | null): Promise<void> {
+  await noteRoundsScoredWithNoCourse(tx, eventId, moving);
   await roundsKeepTheOnlyCourse(tx, eventId, [courseId], moving);
   await tx.eventCourse.upsert({
     where: { eventId_courseId: { eventId, courseId } },
     update: {},
     create: { eventId, courseId },
   });
+}
+
+/**
+ * A MATCH THAT HAS A RESULT AND NO COURSE, where players choose: the course is WRITTEN DOWN and nothing else moves (19 Dec 2026).
+ *
+ * Its holes were decided with no card to place a stroke on, and both players have seen the result. Naming the course afterwards says
+ * where it was; working the holes again there would take a result off somebody who only answered a question. Its strokes stay the ones
+ * the round froze, which is what `courseKept` says, and that is written only where every player in it has one (`everyFigureFrozen`).
+ *
+ * False, with nothing written, for every other match: one with no result is still to be scored there, and one whose course IS known is
+ * being moved, which works it again (`moveMatchTo`). On the caller's transaction, the Event locked first.
+ */
+export async function nameWhereAResultWasPlayed(tx: LockDb, eventId: string, matchId: string, to: { courseId: string; teeId: string | null; nine: string }): Promise<boolean> {
+  const match = await tx.match.findFirst({
+    where: { id: matchId, eventId },
+    select: { id: true, stageId: true, courseId: true, holes: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
+  });
+  const event = await tx.event.findUnique({
+    where: { id: eventId },
+    select: { courseId: true, customPars: true, customStrokeIndex: true, courseMode: true, courses: { select: { courseId: true } } },
+  });
+  if (!match || !event || courseModeOf(event.courseMode) !== "open" || !hasAResult(match.holes)) return false;
+  const stage = await tx.stage.findUnique({ where: { id: match.stageId }, select: { courseId: true } });
+  const { at } = courseAnswer({ match: match.courseId, round: stage?.courseId ?? null, event, venues: event.courses.map((c) => c.courseId) });
+  if (at !== "not-chosen" && at !== "none") return false;
+
+  const kept = (await everyFigureFrozen(tx, eventId, [match])).length > 0;
+  await addVenue(tx, eventId, to.courseId, null);
+  await tx.match.update({ where: { id: matchId }, data: { ...to, courseKept: kept } });
+  return true;
 }
 
 /** May this round be played there? Asked of the rows, with nothing written. */

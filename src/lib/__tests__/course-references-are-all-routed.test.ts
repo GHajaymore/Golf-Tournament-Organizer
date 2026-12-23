@@ -62,8 +62,11 @@ describe("every column that references a Course is routed", () => {
   });
 
   it("is what the edit and the directory's card both ask", () => {
-    const src = readSource("src/app/actions/courses.ts");
-    expect(src).toContain("playedOnCourse(");
-    expect(src).not.toMatch(/event\.findMany\(\{\s*where: \{ courseId, organizationId, customPars/);
+    // Both doors ask it through the one question (`settlePlayedCards`), which is where it is asked.
+    const doors = readSource("src/app/actions/courses.ts");
+    const asked = readSource("src/lib/services/corrected-card.ts");
+    expect(asked).toContain("playedOnCourse(");
+    expect(doors.match(/await settlePlayedCards\(/g)).toHaveLength(2);
+    for (const src of [doors, asked]) expect(src).not.toMatch(/event\.findMany\(\{\s*where: \{ courseId, organizationId, customPars/);
   });
 });

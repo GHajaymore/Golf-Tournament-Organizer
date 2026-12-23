@@ -64,6 +64,23 @@ export function needsVenue(
 }
 
 /**
+ * IS "WHERE WAS THIS PLAYED?" ASKED IN PLACE OF THE CARD? Only of a match nobody has scored: its strokes cannot be placed until
+ * somebody says. One with a result drew the question too, and the result was off the screen of whoever had come to check it
+ * (19 Dec 2026). That one keeps its card, and the question sits beneath it. A concession and a typed margin are results.
+ */
+export function asksWhereBeforeScoring(m: {
+  venueNeeded?: boolean;
+  holes: readonly unknown[];
+  aStrokes?: readonly unknown[];
+  bStrokes?: readonly unknown[];
+  resultOnly?: unknown;
+  forfeitedBy?: string;
+}): boolean {
+  const any = (xs?: readonly unknown[]) => (xs ?? []).some((x) => x !== null && x !== undefined);
+  return m.venueNeeded === true && !any(m.holes) && !any(m.aStrokes) && !any(m.bStrokes) && !m.resultOnly && !m.forfeitedBy;
+}
+
+/**
  * DOES SCORE ENTRY ASK WHERE A ROUND OR MATCH WAS PLAYED? (R12; phase 1 §3: "Played at" is a fact learnt on the day, not a
  * set-up question.) On the redesigned screen (`onlyForOpenCourse`) only for an open-course event, where each pairing arranges
  * its own venue and whoever enters the card names it; a fixed course was answered once at set-up and its tees have one home.
@@ -351,6 +368,19 @@ export function defaultTeeFor(courseId: string | null, tees: TeeLike[]): TeeLike
   return [...pool].sort(
     (a, b) => a.position - b.position || a.name.localeCompare(b.name),
   )[0];
+}
+
+/**
+ * WHICH COURSE A LIST OF TEES IS AT, where nobody named a course (19 Dec 2026): the course of the first chosen set still in the list,
+ * else the only course they are all at, else null. Null is an answer: several courses and nothing chosen, so none of these sets is
+ * the round's. Asked for a card typed onto the tournament, and for a round whose course is not chosen yet.
+ */
+export function courseOfSets(sets: readonly { id: string; courseId: string }[], chosen: readonly (string | null | undefined)[]): string | null {
+  for (const id of chosen) {
+    const set = id ? sets.find((t) => t.id === id) : undefined;
+    if (set) return set.courseId;
+  }
+  return new Set(sets.map((t) => t.courseId)).size === 1 ? sets[0].courseId : null;
 }
 
 /**
