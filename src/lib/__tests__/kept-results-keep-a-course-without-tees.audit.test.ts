@@ -52,6 +52,16 @@ import { randomBytes } from "node:crypto";
  * sorts whole strokes; a draw that sorted the unrounded figure would order them as the index does off any set, and this
  * row could not see the fault. The registration and flights screens' own figure is not reachable from here.)
  *
+ * K15-K17, THE PRINCIPAL ENGINEER'S SECOND READ OF #1892's CURE (23 Dec, C1 SERIOUS, C2, C3), written by somebody other than
+ * the builder. K15: another door still wiped the mark. The course with no tees unticked once nothing names it, the tournament
+ * has one venue (the second course) and a card of its own; ANY other course then arriving (ticked, a round named there, a match
+ * named there) asks `keepTheSetInUse` to keep "the set in use" at the second course, and it wrote its first set, White, over
+ * the mark. A round naming no course was then given White again: 20.6 x 131 / 113 = 23.881; + (72.9 - 71) = 25.781 -> 26,
+ * where the index as it is, 21, is right; and the member's record took White's course as where the round was played and rated
+ * it: (90 - 72.9) x 113 / 131 = 14.75, a permanent differential for a round at a course with no rating (Rule 5.1). K16: the
+ * answer names only the rounds the set is written on (a round that NAMES the course; the write is by `Stage.courseId`). K17: a
+ * started round on tees an earlier press wrote is said to keep them "because it has started" (section 6: started wins).
+ *
  * Rows are this file's, under `zz-kept-no-tees`, deleted by the mark in a `finally`.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts
@@ -61,7 +71,7 @@ const session: { current: Session | null } = { current: null };
 vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveClubCourse, setEventCourses, setEventDefaultTee, setStageCourse } = await import("@/app/actions/courses");
+const { saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
 const { addStage, clearRoundScores, regenGroups } = await import("@/app/actions/tournament");
 const { setStageAllowance } = await import("@/app/actions/teams");
 const { loadEventState } = await import("@/lib/services/tournament");
@@ -275,6 +285,14 @@ describe("the figures, worked by hand", () => {
         expect(byTheRule(300, rating, slope, par)).toBeGreaterThan(byTheRule(206, rating, slope, par));
       }
     }
+  });
+
+  it("K15: 21 on the index; 26 off the White kept over the mark, on the card's par 71; and the 14.75 the record must never take", () => {
+    expect([Math.round(20.6), OFF_THEIR_WHITE]).toEqual([BARE_INDEX, 26]);
+    // Rules of Handicapping 6.1, the absolute row in decimals: 20.6 x 131 / 113 + (72.9 - 71) = 23.881 + 1.9 = 25.781.
+    expect(Math.abs((20.6 * 131) / 113 + (72.9 - 71) - 25.781)).toBeLessThan(0.001);
+    // Rule 5.1, the differential a 90 rated off that White would be: (90 - 72.9) x 113 / 131 = 1932.3 / 131 = 14.750.
+    expect(Math.abs(((90 - 72.9) * 113) / 131 - 14.75)).toBeLessThan(0.001);
   });
 });
 
@@ -496,5 +514,139 @@ describe("K10-K13: a set chosen after 'no set' was kept, where a round IS played
     expect([await roundTees(t.one), await strokes(t, t.one)], "Round 1 keeps the index it started on, nothing written on it").toEqual([null, BARE_INDEX]);
     expect([await roundTees(t.two), await strokes(t, t.two)]).toEqual([t.blue, BLUE_THERE]);
     expect(asOneLine(res)).toContain(`Saved: ${TAG} Blue for Round 2 at ${t.secondName}. ${STAYS}`);
+  });
+});
+
+/** A third course of the club's with one rated set, Red 70.1 / 125, on a card of its own (par 71). */
+async function thirdCourse(): Promise<string> {
+  const course = await prisma.course.create({
+    data: { organizationId: f.org, name: `${TAG} third links ${made}`, city: "", pars: JSON.stringify(PARS), yards: JSON.stringify(YARDS), strokeIndex: JSON.stringify(SI) },
+  });
+  await prisma.tee.create({ data: { courseId: course.id, name: `${TAG} Red`, courseRating: 70.1, slopeRating: 125, par: 71, position: 0 } });
+  return course.id;
+}
+/** The golfer as a member of the club, 20.6, so his record can be read. */
+async function memberFor(t: Made): Promise<string> {
+  const member = await prisma.member.create({
+    data: { organizationId: f.org, name: `${TAG} golfer ${made}`, email: `${TAG}-member-${made}-${RUN}@example.invalid`, handicap: 20.6 },
+  });
+  await prisma.player.update({ where: { id: t.player }, data: { memberId: member.id } });
+  return member.id;
+}
+/** The member's record, by its reason: an empty list alone passes on any reason, so the round is asserted counted out as `unrated-tee`. */
+async function recordOf(memberId: string) {
+  const r = await memberHandicapRecord(f.org, memberId);
+  return { differentials: r?.differentials ?? null, unratedTee: r?.skipped["unrated-tee"] ?? null };
+}
+const OUT_OF_RECORD = { differentials: [], unratedTee: 1 };
+/** After Keep those results: the course with no tees unticked on Event details. Nothing names it, so it may come off. */
+async function untickTheCourseWithNoTees(t: Made): Promise<void> {
+  expect(await markOf(t), "the fixture: Keep those results kept no set").toEqual(KEEPS_NO_SET);
+  expect(await setEventCourses([t.second]), "the fixture: nothing names the course with no tees").toEqual({ ok: true });
+  expect(await markOf(t), "the fixture: unticking it writes nothing on the tournament").toEqual(KEEPS_NO_SET);
+  expect(await prisma.eventCourse.count({ where: { eventId: t.event } }), "the fixture: one venue, the second course").toBe(1);
+}
+
+describe("K15-K17: the second read of the cure (C1, C2, C3)", () => {
+  /**
+   * K15 (C1, SERIOUS): the mark kept, the course with no tees unticked, then ANY other course arriving. The tournament has one venue
+   * and a card of its own, so `roundsKeepTheOnlyCourse` keeps "the set in use" at the only venue before the second is added: there
+   * the second course's first set, White, was written over the mark. The event must still keep no set, a round naming no course
+   * must stay on 21 (never 26), and the member's record must not rate the round (never 14.75 off White). Three ways in, each its own row.
+   */
+  it("K15a: a third course TICKED: the mark kept, Round 2 21 (it was given White's 26), Round 1 out of the record", async () => {
+    const t = await weekend();
+    const member = await memberFor(t);
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
+    await roundOneIn(t, true);
+    expect(await keepThose(t)).toMatchObject({ ok: true });
+    await untickTheCourseWithNoTees(t);
+    expect(await strokes(t, t.two), "the fixture: Round 2 names no course, the index as it is").toBe(BARE_INDEX);
+    const third = await thirdCourse();
+    expect(await setEventCourses([t.second, third])).toEqual({ ok: true });
+    expect(await markOf(t), "the mark is never cleared: White was written over it as the set in use").toEqual(KEEPS_NO_SET);
+    expect(await strokes(t, t.two), "26 is the second course's White, kept on the tournament, against the card's par 71").toBe(BARE_INDEX);
+    expect(await strokes(t, t.one), "CONTROL: Round 1 keeps the 21 it froze at").toBe(BARE_INDEX);
+    expect(await recordOf(member), "rated off the kept White: (90 - 72.9) x 113 / 131 = 14.75, a permanent record").toEqual(OUT_OF_RECORD);
+  });
+
+  it("K15b: a ROUND named at a third course: the mark kept, Round 3 (names none) 21, never 26, Round 1 out of the record", async () => {
+    const t = await weekend({ third: true });
+    const member = await memberFor(t);
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
+    await roundOneIn(t, true);
+    expect(await keepThose(t)).toMatchObject({ ok: true });
+    await untickTheCourseWithNoTees(t);
+    expect(await strokes(t, t.three!), "the fixture: Round 3 names no course, the index as it is").toBe(BARE_INDEX);
+    const third = await thirdCourse();
+    // Rounds & formats: Round 2 played at the third course, which adds it to the tournament.
+    expect(await setStageCourse(t.two, third)).toMatchObject({ ok: true });
+    expect(await markOf(t), "the mark is never cleared: White was written over it as the set in use").toEqual(KEEPS_NO_SET);
+    expect(await strokes(t, t.three!), "26 is the second course's White, kept on the tournament, against the card's par 71").toBe(BARE_INDEX);
+    expect(await recordOf(member), "rated off the kept White: (90 - 72.9) x 113 / 131 = 14.75, a permanent record").toEqual(OUT_OF_RECORD);
+  });
+
+  it("K15c: a MATCH named at a third course (Score entry): the mark kept, Round 2 played after it 21, never 26, out of the record", async () => {
+    const t = await weekend({ roundOne: "matches" });
+    const member = await memberFor(t);
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await keepThose(t)).toMatchObject({ ok: true });
+    await untickTheCourseWithNoTees(t);
+    expect(await pairStrokes(t), "the fixture: the pair still to play on the index").toEqual([BARE_INDEX, 10]);
+    const third = await thirdCourse();
+    // Where the golfer and Dan's match is played, corrected at the desk: the course is added to the tournament first.
+    expect(await setMatchCourse(t.pair!.match, third)).toMatchObject({ ok: true });
+    expect(await markOf(t), "the mark is never cleared: White was written over it as the set in use").toEqual(KEEPS_NO_SET);
+    // Round 2, a medal naming no course, played and approved after the press.
+    await cardIn(t, t.two, true);
+    expect(await strokes(t, t.two), "26 is the second course's White, kept on the tournament, against the card's par 71").toBe(BARE_INDEX);
+    expect(await recordOf(member), "rated off the kept White: (90 - 72.9) x 113 / 131 = 14.75, a permanent record").toEqual(OUT_OF_RECORD);
+  });
+
+  /**
+   * K16 (C2): the answer names the rounds the write REACHES. `putTheSetOnItsRounds` writes by `Stage.courseId`, the course a round
+   * names ("names", the ruling's word); asking the course played instead (the round's, else the tournament's) counted a round that
+   * names none, at the tournament's own course, as taking the set, and said "Saved: Blue for Rounds 1 and 2" with nothing written on
+   * Round 1. No door writes the mark with the tournament's own course named today, so the row plants that state on the row itself.
+   */
+  it("K16: the mark with the tournament's own course named: 'Saved: Blue for Round 2' only, never Round 1, which names no course", async () => {
+    const t = await weekend();
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    await prisma.event.update({ where: { id: t.event }, data: { courseId: t.second, defaultTeeId: null, defaultTeeKept: true } });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    expect([await strokes(t, t.one), await strokes(t, t.two)], "the fixture: both at the second course, on White, par 72").toEqual([WHITE_THERE, WHITE_THERE]);
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect(await markOf(t)).toEqual(KEEPS_NO_SET);
+    expect([await roundTees(t.one), await roundTees(t.two)], "the write reaches the round that names the course").toEqual([null, t.blue]);
+    expect(asOneLine(res), "'Rounds 1 and 2' says Blue went on Round 1, which was not written").toContain(`Saved: ${TAG} Blue for Round 2 at ${t.secondName}.`);
+    expect([await strokes(t, t.one), await strokes(t, t.two)]).toEqual([WHITE_THERE, BLUE_THERE]);
+  });
+
+  /**
+   * K17 (C3): section 6, started wins where both apply. Round 2 started on its fallback White; the first press wrote White on it as
+   * kept, so at the next press it is on tees of its own AND started, and was said to keep White "because it has its own tees".
+   */
+  it("K17: at the next press, a started round on the White an earlier press kept says 'because it has started'", async () => {
+    const t = await weekend({ typedCard: true, third: true });
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await setStageCourse(t.two, t.second)).toMatchObject({ ok: true });
+    expect(await setStageCourse(t.three!, t.second)).toMatchObject({ ok: true });
+    await cardIn(t, t.two);
+    expect(await setEventDefaultTee(t.blue)).toMatchObject({ ok: true });
+    expect(await roundTees(t.two), "the fixture: the first press wrote the White Round 2 started on").toBe(t.white);
+    // Round 1 named at the second course too, so a round there can take the set when it is chosen again.
+    expect(await setStageCourse(t.one, t.second)).toMatchObject({ ok: true });
+    const res = await setEventDefaultTee(t.blue);
+    expect(res, res.error).toMatchObject({ ok: true });
+    const words = asOneLine(res);
+    expect(words).toContain(`Saved: ${TAG} Blue for Round 1 at ${t.secondName}.`);
+    expect(words, "section 6: started wins").toContain(`Round 2 keeps ${TAG} White, because it has started.`);
+    expect(words).not.toContain(`Round 2 keeps ${TAG} White, because it has its own tees.`);
+    expect([await roundTees(t.two), await strokes(t, t.two)], "Round 2 keeps the White it started on").toEqual([t.white, WHITE_THERE]);
+    expect([await roundTees(t.one), await strokes(t, t.one)]).toEqual([t.blue, BLUE_THERE]);
+    expect(await markOf(t)).toEqual(KEEPS_NO_SET);
   });
 });
