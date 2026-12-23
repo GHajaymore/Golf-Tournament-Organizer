@@ -274,7 +274,9 @@ export async function setCupSettings(
   const locked = await refuseIfLocked(eventId, "rounds", "change how the cup is decided");
   if (locked) return locked;
   const sent: { pointsToWin?: number; holderGroupId?: string } = {};
-  if (pointsToWin !== undefined) {
+  // `null` is left out too, never a figure: "left out" is a meaning now (rule 1), and a null read as 0 or "nobody" would be a
+  // change nobody typed.
+  if (pointsToWin != null) {
     const target = Number(pointsToWin);
     // Whole or half points, within reason; 0 means "more than half on offer".
     if (!Number.isFinite(target) || target < 0 || target > 200 || Math.round(target * 2) !== target * 2) {
@@ -283,7 +285,7 @@ export async function setCupSettings(
     sent.pointsToWin = target;
   }
   let holder: { id: string; name: string } | null = null;
-  if (holderGroupId !== undefined) {
+  if (holderGroupId != null) {
     const asked = String(holderGroupId ?? "").trim();
     // Narrowed to one of THIS event's team flights, in the query itself.
     holder = asked
@@ -297,10 +299,12 @@ export async function setCupSettings(
   }
   // Judged against what is held, and written only over it: a figure landed between this read and the write is judged again from
   // a fresh read, never written over unseen.
+  let lastHeld: { pointsToWin: number; holderGroupId: string } | null = null;
   for (let attempt = 0; attempt < 2; attempt++) {
     const row = await prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } });
     if (!row) return { ok: false, error: "Tournament not found." };
     const held = { pointsToWin: row.cupPointsToWin, holderGroupId: row.cupHolderGroupId };
+    lastHeld = held;
     const seen = pressAsSeen(CUP_FACTS, held, { ...sent, saw: press?.saw });
     if (!seen.ok) return cupRefusal(eventId, seen.fact, held, sent);
     const written = onlyWritten(sent, seen.write);
@@ -326,10 +330,15 @@ export async function setCupSettings(
     await refresh(eventId);
     return { ok: true };
   }
-  // Moved at both writes: said for what it is, from what the club holds now.
+  // Moved at both writes: said for what it is, from what the club holds now, judged once more as the league does. The fact named
+  // is the one the press would be refused on now; if it would pass now, the fact that moved since the last read, so the sentence
+  // never names a figure that did not change.
   const now = await prisma.event.findUnique({ where: { id: eventId }, select: { cupPointsToWin: true, cupHolderGroupId: true } });
   if (!now) return { ok: false, error: "Tournament not found." };
-  return cupRefusal(eventId, sent.pointsToWin !== undefined ? "pointsToWin" : "holderGroupId", { pointsToWin: now.cupPointsToWin, holderGroupId: now.cupHolderGroupId }, sent);
+  const heldNow = { pointsToWin: now.cupPointsToWin, holderGroupId: now.cupHolderGroupId };
+  const again = pressAsSeen(CUP_FACTS, heldNow, { ...sent, saw: press?.saw });
+  const movedFact = (["pointsToWin", "holderGroupId"] as const).find((f) => sent[f] !== undefined && lastHeld !== null && lastHeld[f] !== heldNow[f]);
+  return cupRefusal(eventId, !again.ok ? again.fact : (movedFact ?? (sent.pointsToWin !== undefined ? "pointsToWin" : "holderGroupId")), heldNow, sent);
 }
 
 export async function addCupMatch(stageId: string, teamAPlayers: string[], teamBPlayers: string[]): Promise<Result> {

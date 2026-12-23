@@ -68,7 +68,9 @@ export function RoundAllowance({
   const storedFigure = info.overridden ? info.allowance : 0;
   /** A press refused over a figure another screen changed: information, beside the box (rule 6). */
   const [seenWords, setSeenWords] = useState<string | null>(null);
-  const sawNow = () => ({ saw: { allowance: seen.saw("allowance", storedFigure) } });
+  // The figure the editor was opened with, never the row drawn at the press: the box does not follow the props, so "Back to N%"
+  // after a redraw would otherwise say it saw a figure the person was never shown.
+  const sawNow = () => ({ saw: { allowance: seen.saw("allowance", opened.current) } });
   /** Refused over a figure another screen changed: the box shows the figure now in force, and the line says so. */
   const tookRefusal = (res: TeamResult): boolean => {
     if (res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;

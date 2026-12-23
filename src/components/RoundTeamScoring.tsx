@@ -146,7 +146,8 @@ export function RoundTeamScoring({
   const perSide = info.bestBall !== null && !info.allowanceOverridden;
   const [allowance, setAllowance] = useState("");
   const [seenWords, setSeenWords] = useState<string | null>(null);
-  const allowanceSaw = () => ({ saw: { allowance: seen.saw("allowance", storedAllowance) } });
+  // The figure the editor was opened with, never the row drawn at the press (the box does not follow the props).
+  const allowanceSaw = () => ({ saw: { allowance: seen.saw("allowance", opened.current) } });
   const tookRefusal = (kind: RescoreKind, res: TeamResult): boolean => {
     if (kind !== "allowance" || res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
     const held = Number(res.changed?.allowance ?? storedAllowance);

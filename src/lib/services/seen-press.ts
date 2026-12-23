@@ -69,6 +69,9 @@ export function pressAsSeen<H extends Record<string, unknown>>(facts: readonly S
   return { ok: true, whole: { ...held, ...sent } as H, write: judged.write, guard, kept: judged.kept };
 }
 
+/** Not the held row any more: a write guarded by `guard` in its WHERE found no row to write (Prisma's P2025). The one detector. */
+export const movedInBetween = (e: unknown): boolean => !!e && typeof e === "object" && (e as { code?: unknown }).code === "P2025";
+
 /** Only the parts a press writes, of what it would store. */
 export function onlyWritten<T extends Record<string, unknown>>(data: T, write: readonly string[]): Partial<T> {
   return Object.fromEntries(Object.entries(data).filter(([k]) => write.includes(k))) as Partial<T>;
