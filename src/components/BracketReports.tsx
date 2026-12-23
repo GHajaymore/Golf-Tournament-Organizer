@@ -24,13 +24,23 @@ export interface BracketReportRow {
 export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  if (rows.length === 0) return null;
+  // What a press did to the draw (Set aside asks it again: "Report set aside. The draw stands."), kept after its row goes.
+  const [said, setSaid] = useState("");
+  if (rows.length === 0) {
+    return said ? (
+      <p role="status" style={{ margin: "0 0 20px", fontSize: 14 }}>
+        {said}
+      </p>
+    ) : null;
+  }
 
-  const act = (fn: () => Promise<{ ok: boolean; error?: string }>) => {
+  const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string }>) => {
     setError("");
+    setSaid("");
     startTransition(async () => {
       const r = await fn();
       if (!r.ok) setError(r.error ?? "That didn't save. Try again.");
+      else setSaid(r.said ?? "");
     });
   };
 
@@ -86,6 +96,11 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
           </li>
         ))}
       </ul>
+      {said && (
+        <p role="status" style={{ margin: "10px 0 0", fontSize: 14 }}>
+          {said}
+        </p>
+      )}
       {error && (
         <p role="alert" style={{ margin: "10px 0 0", fontSize: 13, color: "var(--color-danger)" }}>
           {error}

@@ -102,3 +102,24 @@ replays folders in text order; `migrations-replay-in-the-order-written.test.ts` 
 (Hard rule 6). After a new model: `npx prisma generate` and RESTART the dev server (a running Next process
 holds the old client: `prisma.yourNewModel` is `undefined`). `docs/claude/migrations.md`.
 
+
+## The first triggers: A074, a knockout result names its tie (n14, 23 Dec 2026)
+
+`A074_a_result_names_its_tie` adds `BracketWinner.players`, `BracketReport.players` (the tie, "a|b") and
+`Event.bracketDrawWas` (the draw as it stood the last time a non-empty draw was replaced), and the schema's FIRST
+two triggers: `event_keeps_the_draw_it_had` (a changed draw is kept in `bracketDrawWas`, whichever build changed it)
+and `bracket_winner_names_its_tie` (a result written with no tie, on a tournament whose draw has changed, is refused
+with SQLSTATE `TQ014`). They hold the rule for a build that does not know the columns: the minutes of a deploy, a warm
+function on the old code.
+
+What a trigger changes about migrations here:
+
+- **Prisma does not model triggers or functions.** `prisma migrate diff` never shows one, in either direction, so a
+  drift "fixed by hand" from its output could drop one and nothing would say so. CI's drift check (the setup's
+  `prisma migrate diff --from-migrations` into an empty shadow database) is blind to them for the same reason.
+- **So a test says they exist:** `the-database-holds-the-tie-rule.audit.test.ts` asks `pg_trigger` for both, enabled,
+  on the right tables, and reads A074's own file to prove each statement in it is safe to replay.
+- **The empty-database replay is CI's own setup step** ("Apply migrations": every folder in text order, on a fresh
+  database, for every job that needs one). A074 is additive, constant defaults, `IF NOT EXISTS`, `CREATE OR REPLACE`
+  and `DROP TRIGGER IF EXISTS`: it runs on an empty database and on a populated one, and twice.
+- A new trigger is written the same way, named in its migration's header, and added to that test.

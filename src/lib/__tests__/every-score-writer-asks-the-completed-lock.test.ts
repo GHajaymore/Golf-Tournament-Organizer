@@ -18,7 +18,8 @@ import { readSource } from "./source";
  * through a knockout's winner, a dispute, a reopen, an approval and a disqualification, none of which write a stroke. So the
  * sweep reads every table a result is made of — a match and its card, a side's card, a stroke card, a bracket's winner and
  * its report, a play-off hole, a round's frozen handicap — and a player's STATUS (a disqualification takes the result off
- * every board). The card sink and the knockout sinks (`clearTieResult`, `recordBracketWinner`, `writeBracketWinner`) count as writes too, so an
+ * every board). The card sink and the knockout sinks (`clearTieResult`, `writeBracketWinner`, and the four that write under the event's
+ * lock: `recordTieUnderLock`, `fileTieReportUnderLock`, `approveTieReportUnderLock`, `setTieReportAsideUnderLock`) count as writes too, so an
  * action that reaches a table through a helper is found; so does `reworkSide` (F-1515-2), which writes a side's frozen
  * `RoundHandicap.frozenAllowance` for `reworkSideAllowance`. And the two writers that take a round's matches with it when its
  * venue or its holes change (`writeRoundVenue`, `roundHolesOn`), which a round's one save calls on its own transaction.
@@ -28,7 +29,7 @@ import { readSource } from "./source";
  * completed ones are left out and named rather than refusing the card. Its own order is held below.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|recordBracketWinner|writeBracketWinner|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|writeBracketWinner|recordTieUnderLock|fileTieReportUnderLock|approveTieReportUnderLock|setTieReportAsideUnderLock|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(|\bwriteScoringCard\(/;
 
