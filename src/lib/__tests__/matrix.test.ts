@@ -2563,7 +2563,7 @@ describe("one venue and no course named on the tournament, on every field size (
  * `defaultTeeKept` with no `defaultTeeId`. Invariants, from the Rules of Handicapping 6.1 (a Course Handicap comes from the
  * tees of the round played, and there are none at A):
  *   - a round, or a match, that names no course is played at A: the Handicap Index as it is (20.6 is 21, never 29 or 26);
- *   - a round at B with Blue as its own tees: Blue on B's par 72 (20.6 is 27.875, 28);
+ *   - a round at B with Blue as its own tees: Blue on B's par 72 (20.6 is 27.8752, 28);
  *   - a round at B with no tees of its own: B's first set in its list, on B's par 72, never the index and never par 71.
  * Worked in 1/1130ths, by another route: CH x 1130 = Index10 x Slope + (CR10 - Par x 10) x 113.
  */
@@ -2579,10 +2579,11 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
     (index10 * RATED[set].slopeRating + (Math.round(RATED[set].courseRating * 10) - 720) * 113) / 1130;
   const orders: SetAtB[][] = [["white", "blue"], ["blue", "white"]];
 
-  it("the figures: A's card is par 71, B's 72; 20.6 is 21 at A and 27.875 off Blue at B", () => {
+  it("the figures: A's card is par 71, B's 72; 20.6 is 21 at A and 27.8752 off Blue at B", () => {
     expect(cardA.pars.reduce((a, b) => a + b, 0)).toBe(71);
     expect((JSON.parse(courseB.pars) as number[]).reduce((a, b) => a + b, 0)).toBe(72);
-    expect(onB(206, "blue")).toBeCloseTo(27.875, 9);
+    // 20.6 x 137 / 113 = 24.97522124, + (74.9 - 72) = 27.87522124 (31499 / 1130): Rule 6.1 rounds only the final whole stroke.
+    expect(onB(206, "blue")).toBeCloseTo(27.8752212389, 9);
     expect(onB(206, "white")).toBeCloseTo(24.78141593, 6);
   });
 
