@@ -66,8 +66,9 @@ vi.mock("@/lib/db", async () => {
             const at = raced.arms.findIndex((a) => a.when(String(model), String(operation), args));
             if (at >= 0) {
               const [arm] = raced.arms.splice(at, 1);
-              await arm.run();
+              // Counted first: an arm may THROW in place of the query (row 50, "the line cannot be written").
               raced.ran += 1;
+              await arm.run();
             }
             return query(args);
           },
@@ -85,6 +86,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { approveBracketReport, recordTieResult, rejectBracketReport, reportBracketResult, saveScorecard, setBracketWinner, setRoundClosed } = await import("@/app/actions/tournament");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
+const { undoTieResult } = await import("@/app/actions/knockout-results");
+const { setBracketMode } = await import("@/app/actions/tournament");
 
 /** Fixtures, reads and the lock watch: a plain client, so nothing here ever fires an arm. */
 const watch = new PrismaClient();
@@ -145,10 +148,11 @@ const OUT_OF_DATE = {
 const LOST_APPROVE = new RegExp(
   `^The draw has changed since ${called("Ann")} reported losing to ${called("Dee")} 3&2: that place now holds ${called("Ann")} v ${called("Cal")}, so the report was set aside and nothing was recorded\\.$`,
 );
+/**
+ * Her own screen's sentence (5.2-c, "Your report, zz-Dee beat zz-Ann 3&2, was set aside ...") is NOT asked: design
+ * section 11 keeps "Q4's line on the reporter's own screen" as a follow-up (`BracketReport.setAsideAt`), not this build.
+ */
 const LOST_LINE = new RegExp(`^Report set aside: ${called("Ann")} reported losing to ${called("Dee")} 3&2 at ${CLOCK}; `, "i");
-const LOST_HER_SCREEN = new RegExp(
-  `Your report, ${called("Dee")} beat ${called("Ann")} 3&2, was set aside because the draw changed: your match is now ${called("Ann")} v ${called("Cal")}\\.`,
-);
 /** 5.2-d: Set aside says which it did (the second half is `drawAskedWords`). */
 const SET_ASIDE = {
   changed: /^Report set aside\. The draw has changed\. Look at the Bracket and tell the players\.$/,
@@ -607,5 +611,241 @@ describe("n14: the first result, or a report, and a new draw at the same moment 
     const closed = await other.close!.done;
     expect(closed.ok || /try again/i.test(closed.error ?? ""), `the close: ${JSON.stringify(closed)}`).toBe(true);
     await oneReportTruth(w, report, [closed.said ?? ""]);
+  });
+});
+
+/**
+ * DESIGN SECTION 10 (final design, amended 23 Dec), THE n14 DATABASE ROWS THIS FIXTURE REACHES. Numbered as the design
+ * numbers them; RED on main for the reason the first failing check prints, unless it says CONTROL.
+ */
+const SECOND = "winners-0-1";
+const recentLines = async (eventId: string) => (await watch.auditLog.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, select: { detail: true } })).map((l) => l.detail);
+/** A report already waiting on the Approve list, written by the plain client (the state an older phone or a race leaves). */
+const leftWaiting = (w: World, key: string, reporter: Who, winner: Who) =>
+  watch.bracketReport.create({
+    data: { eventId: w.eventId, key, winnerId: w.id[winner], result: "3&2", reportedById: w.id[reporter], reportedBy: `${TAG} ${reporter}`, createdAt: new Date("2026-12-22T19:05:00Z") },
+  });
+async function eventColumn(eventId: string, column: string, migration: string): Promise<string> {
+  const [has] = await watch.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'Event' AND column_name = ${column}`;
+  expect(has?.n ?? 0, `"Event"."${column}" does not exist: ${migration} is not applied (design section 2)`).toBe(1);
+  const [row] = await watch.$queryRawUnsafe<Record<string, string>[]>(`SELECT "${column}" AS v FROM "Event" WHERE id = $1`, eventId);
+  return row?.v ?? "";
+}
+
+describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
+  it("23/46. NO pair: the draw's press and a player's report, nothing changed: refused in 7-b's two sentences, nothing recorded or waiting, no line", async () => {
+    const w = await closedMedal();
+    const press = await answered(() => setBracketWinner(FIRST, w.id.Ann));
+    refusedInWords(press, "the draw's press with no pair");
+    expect(press.error, "a knockout press with no pair is refused as out of date (7-b), not taken on whoever holds the place").toMatch(OUT_OF_DATE.press);
+    asPlayer(w.eventId, "Ann");
+    const report = await answered(() => reportBracketResult(FIRST, w.id.Ann, "3&2"));
+    refusedInWords(report, "Ann's report with no pair");
+    expect(report.error, "a report with no pair: 7-b's report sentence").toMatch(OUT_OF_DATE.report);
+    staff(w.eventId);
+    expect(await results(w.eventId)).toEqual([]);
+    expect(await waiting(w.eventId)).toEqual([]);
+    expect((await recentLines(w.eventId)).filter((l) => ANY_NOT_TAKEN.test(l)), "a filing with no pair writes nothing: the door does not know which tie it was for (5.2-a/b)").toEqual([]);
+  });
+
+  it("24. a report writes the draw down: after Ann's report the event holds the draw, and the correction then does not move her tie", async () => {
+    const w = await closedMedal();
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    const drawn = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
+    expect(drawn.bracketDraw, "the report did not write the draw down, so the draw is 'unasked' and the tie moves under the report (5.3)").not.toBe("");
+    staff(w.eventId);
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId)).toEqual(OLD);
+  });
+
+  it("25/53. a report waiting, then the draw's arrangement changed (single into split): refused in 5.3-b's words, the arrangement unchanged", async () => {
+    const w = await closedMedal();
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    staff(w.eventId);
+    const res = await answered(() => setBracketMode("split"));
+    refusedInWords(res, "the arrangement");
+    expect(res.error).toMatch(
+      new RegExp(`^A result has been reported for ${called("Ann")} v ${called("Dee")}, so the draw was not changed\\. Approve or set aside the report first\\.$`),
+    );
+    expect((await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketMode: true } })).bracketMode, "the arrangement moved under a waiting report").toBe("single");
+    expect(await ties(w.eventId)).toEqual(OLD);
+  });
+
+  it("25/53. two reports waiting, the arrangement: 5.3-b's several form names both ties", async () => {
+    const w = await closedMedal();
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    asPlayer(w.eventId, "Bob");
+    expect(await reportSeen(SECOND, w.id.Bob, "3&2", [w.id.Bob, w.id.Cal])).toMatchObject({ ok: true });
+    staff(w.eventId);
+    const res = await answered(() => setBracketMode("split"));
+    expect(res.error).toMatch(
+      new RegExp(`^Results have been reported for ${called("Ann")} v ${called("Dee")} and ${called("Bob")} v ${called("Cal")}, so the draw was not changed\\. Approve or set aside the reports first\\.$`),
+    );
+  });
+
+  it("26/53. the last result undone while a report waits on another tie: the draw is not re-opened (Eve's correction then leaves it), and Undo says nothing new", async () => {
+    const w = await closedMedal();
+    expect(await answered(() => pressOnTheDraw(SECOND, w.id.Bob, [w.id.Bob, w.id.Cal]))).toMatchObject({ ok: true });
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    staff(w.eventId);
+    const undone = await answered(() => undoTieResult({ key: SECOND, players: [w.id.Bob, w.id.Cal] }));
+    expect(undone.ok, `Undo: ${JSON.stringify(undone)}`).toBe(true);
+    expect(textsIn(undone).join(" "), "Undo of the last result needs no sentence about reports (5.3-b)").not.toMatch(/reported/i);
+    expect(await results(w.eventId)).toEqual([]);
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId), "the last result undone re-opened the draw under Ann's waiting report").toEqual(OLD);
+  });
+
+  it("27/52. Set aside with NOTHING changed: 'Report set aside. The draw stands.', word for word; the draw as it was", async () => {
+    const w = await closedMedal();
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    staff(w.eventId);
+    const aside = await answered(() => rejectBracketReport(FIRST));
+    expect(aside.ok).toBe(true);
+    expect(textsIn(aside), "Set aside does not say which it did (5.2-d)").toContainEqual(expect.stringMatching(SET_ASIDE.stands));
+    expect(await ties(w.eventId)).toEqual(OLD);
+    expect(await waiting(w.eventId)).toEqual([]);
+  });
+
+  it("27/52. Set aside after Eve's correction was kept for the report (2d's written state): 'Report set aside. The draw has changed. Look at the Bracket and tell the players.'", async () => {
+    const w = await closedMedal();
+    // As 2d's second way in: Eve's 71 stored, the draw as published, Ann's report waiting.
+    await watch.scorecard.update({ where: { stageId_playerId: { stageId: w.medal, playerId: w.id.Eve } }, data: { strokes: JSON.stringify(card(71)) } });
+    await leftWaiting(w, FIRST, "Ann", "Ann");
+    staff(w.eventId);
+    expect(await ties(w.eventId), "CONTROL: written directly, the draw is as published").toEqual(OLD);
+    const aside = await answered(() => rejectBracketReport(FIRST));
+    expect(aside.ok).toBe(true);
+    expect(textsIn(aside), "Set aside's answer is not 5.2-d's, word for word").toContainEqual(expect.stringMatching(SET_ASIDE.changed));
+  });
+
+  it("28/51. 5.2-c, Approve where the reporter LOST (Ann reported losing to Dee), left waiting after the draw changed: set aside in 5.2-c's words, its line", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    expect(await ties(w.eventId), "CONTROL: with nothing reported, the correction drew again").toEqual(NEW);
+    await leftWaiting(w, FIRST, "Ann", "Dee");
+    const res = await answered(() => approveBracketReport(FIRST));
+    refusedInWords(res, "Approve");
+    expect(res.error, "Approve's belt where the reporter lost (5.2-c)").toMatch(LOST_APPROVE);
+    expect(await results(w.eventId), "Dee is recorded as beating Ann in a tie that now holds Ann v Cal").toEqual([]);
+    expect(await waiting(w.eventId)).toEqual([]);
+    expect((await recentLines(w.eventId)).filter((l) => LOST_LINE.test(l)), "no Recent changes line in 5.2-c's form").toHaveLength(1);
+  });
+
+  it("28/53. two reports waiting at a close (Ann beat Dee, Bob beat Cal), Eve's 71 in: the draw is KEPT and 5.3-a names both ties", async () => {
+    const w = await closedMedal();
+    asPlayer(w.eventId, "Ann");
+    expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
+    asPlayer(w.eventId, "Bob");
+    expect(await reportSeen(SECOND, w.id.Bob, "3&2", [w.id.Bob, w.id.Cal])).toMatchObject({ ok: true });
+    staff(w.eventId);
+    await eveCorrected(w, true);
+    const closed = await answered(() => setRoundClosed(w.medal, true, true));
+    expect(closed.ok, JSON.stringify(closed)).toBe(true);
+    expect(await ties(w.eventId), "two waiting reports count as played (Q3)").toEqual(OLD);
+    expect(closed.said ?? "", "the close names both ties (5.3-a)").toMatch(KEPT_FOR_TWO);
+  });
+
+  it("30. CONTROL: a score saved in an OPEN round takes no event lock (the closedAt read stays outside): it lands while another press holds the event", async () => {
+    const w = await closedMedal();
+    expect((await setRoundClosed(w.medal, false)).ok).toBe(true);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    let locked = () => {};
+    const isLocked = new Promise<void>((r) => (locked = r));
+    const holder = watch.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${w.eventId} FOR UPDATE`;
+        locked();
+        await held;
+      },
+      { timeout: 20_000 },
+    );
+    await isLocked;
+    const save = answered(() => saveScorecard(w.medal, w.id.Dee, card(76)));
+    const landed = await Promise.race([save.then(() => true), new Promise<boolean>((r) => setTimeout(() => r(false), 2_500))]);
+    release();
+    await holder;
+    const saved = await save;
+    expect(landed, "a score in an OPEN round waited on the event lock: every score write would queue behind a close").toBe(true);
+    expect(saved.ok, JSON.stringify(saved)).toBe(true);
+  });
+
+  it("50. 5.2-a, the reporter no longer in the draw: Dee's report from the old page is refused in 5.2-a's second sentence, ONE line", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    asPlayer(w.eventId, "Dee");
+    const res = await answered(() => reportSeen(FIRST, w.id.Dee, "3&2", [w.id.Ann, w.id.Dee]));
+    refusedInWords(res, "Dee's report");
+    expect(res.error).toMatch(notTakenOut("Dee", "Ann"));
+    staff(w.eventId);
+    expect(await waiting(w.eventId)).toEqual([]);
+    expect((await recentLines(w.eventId)).filter((l) => ANY_NOT_TAKEN.test(l))).toHaveLength(1);
+  });
+
+  it("50. the same refused filing twice: ONE line (deduplicated on event, tie, reporter and result)", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    asPlayer(w.eventId, "Ann");
+    for (let i = 0; i < 2; i += 1) await answered(() => reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee]));
+    staff(w.eventId);
+    expect((await recentLines(w.eventId)).filter((l) => NOT_TAKEN_LINE.test(l)), "a second press of the same report wrote a second line").toHaveLength(1);
+  });
+
+  it("50. the line cannot be written: the filing THROWS, and nothing says 'The club has been told'", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    raced.arms.push({
+      when: (model, op, args) => model === "AuditLog" && ["create", "createMany"].includes(op) && /Report not taken/i.test(JSON.stringify(dataOf(args) ?? "")),
+      run: async () => {
+        throw new Error(`${TAG}: the line could not be written`);
+      },
+    });
+    asPlayer(w.eventId, "Ann");
+    let answer: unknown = null;
+    let thrown = false;
+    try {
+      answer = await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee]);
+    } catch {
+      thrown = true;
+    }
+    expect(raced.ran, "no line was ever attempted for the refused filing (5.2-b)").toBe(1);
+    expect(thrown, `the filing answered (${JSON.stringify(answer)}) though its line was never written`).toBe(true);
+    staff(w.eventId);
+    expect(await waiting(w.eventId)).toEqual([]);
+  });
+
+  it("50. a filing with NO pair after the change: 7-b's report sentence, no line", async () => {
+    const w = await closedMedal();
+    await eveCorrected(w, false);
+    asPlayer(w.eventId, "Ann");
+    const res = await answered(() => reportBracketResult(FIRST, w.id.Ann, "3&2"));
+    refusedInWords(res, "Ann's pair-less report");
+    expect(res.error).toMatch(OUT_OF_DATE.report);
+    staff(w.eventId);
+    expect(await waiting(w.eventId)).toEqual([]);
+    expect((await recentLines(w.eventId)).filter((l) => ANY_NOT_TAKEN.test(l))).toEqual([]);
+  });
+
+  it("22 (A074). a changed draw keeps bracketDrawWas; a plain-client result with no players is refused (TQ014) only there", async () => {
+    const fresh = await closedMedal();
+    await watch.bracketWinner.create({ data: { eventId: fresh.eventId, key: FIRST, winnerId: fresh.id.Ann, result: "3&2" } });
+    expect(await results(fresh.eventId), "CONTROL: on a draw never changed, a plain result is taken").toHaveLength(1);
+    const w = await closedMedal();
+    await watch.event.update({ where: { id: w.eventId }, data: { bracketDraw: `${TAG}-draw-one` } });
+    await watch.event.update({ where: { id: w.eventId }, data: { bracketDraw: `${TAG}-draw-two` } });
+    expect(await eventColumn(w.eventId, "bracketDrawWas", "A074"), "trigger 1 did not keep the draw as it was before the change").toBe(`${TAG}-draw-one`);
+    let refused = "";
+    try {
+      await watch.bracketWinner.create({ data: { eventId: w.eventId, key: FIRST, winnerId: w.id.Ann, result: "3&2" } });
+    } catch (err) {
+      refused = String(err);
+    }
+    expect(refused, "the database took a result with no players on an event whose draw has changed (an OLD build's write)").toMatch(/TQ014/);
   });
 });
