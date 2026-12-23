@@ -644,7 +644,7 @@ export async function disqualifiedInDraw(eventId: string): Promise<DisqualifiedI
  */
 export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
   // Read OUTSIDE the lock (n14): about twenty doors call this after every score write, and only a closed round's
-  // question queues on the event. A score saved in an open round takes no event lock at all.
+  // question queues on the event. In an open round this asks nothing, opens no transaction and takes no lock.
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
   if (stage?.closedAt) await askTheDrawAgain(eventId);
 }
