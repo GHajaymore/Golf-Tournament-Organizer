@@ -137,8 +137,14 @@ tournament money code entirely.
      `src/` asks for `latest_invoice` (`every-stripe-subscription-read-asks-for-its-invoice.test.ts`).
      A second Pay is refused in the ruled words while a first payment is open,
      asked of Stripe too (`paymentAtStripeFor`), so the seconds before the webhook
-     are covered. The club cannot be deleted while one is open, asked of the row
-     (`paidPlanRunning`) and of Stripe (`deleteClub`). A renewal is unchanged (A4).
+     are covered. Stripe's answer reads the club's paid pages as well as its
+     subscriptions (`paymentOfPaidPage`), so a page paid moments ago whose
+     subscription Stripe's list does not hold yet still counts. The club cannot be
+     deleted while one is open, asked of the row (`paidPlanRunning`) and of Stripe
+     (`deleteClub`); the club's open payment pages are closed first
+     (`paymentAtStripeAfterClosingPages`), so no page is left that could be paid
+     for a club that is gone, and a page that will not close refuses the deletion
+     as Stripe not answering does. A renewal is unchanged (A4).
      Checkout asks for **cards only** (`payment_method_types: ["card"]`) until
      launch; bank debits come back after it as their own item. Every Stripe call
      gives up after 8 seconds (`STRIPE_TIMEOUT_MS`) and is not retried by the SDK
@@ -150,7 +156,13 @@ tournament money code entirely.
      (owner item A of the ruling): a missing one means a club that has paid
      never gets its plan, or a failed payment is never seen.
 5. **Add a checkout entry point** — an "Upgrade" button on the plan panel that
-   starts the provider's checkout for the chosen tier and billing period.
+   starts the provider's checkout for the chosen tier and billing period. A club
+   has ONE payment page open at a time: a new press closes the older page
+   (`whyNotThisPage`, `services/billing.ts`). A club Stripe already holds a
+   payment for, whose row the webhook has not written yet, is told so in the
+   ruled words (`secondPayRefusal`) and is handed no page; once the row is
+   written it is sent to Manage billing. A press that is refused, or that
+   Stripe does not answer, closes the page it made.
 
 That is the whole of it. The pricing, the tiers, the limits, the enforcement and
 the owner-side visibility are done; the provider is the missing wire.
