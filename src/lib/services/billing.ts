@@ -7,7 +7,9 @@ import {
   cannotTellIfPaid,
   checkoutLineItem,
   paymentAtStripe,
+  paymentOfPaidPage,
   isFirstPaymentState,
+  secondPayRefusal,
   subscriptionIdOf,
   subscriptionWrite,
   type BillingInterval,
@@ -61,6 +63,9 @@ export function billingEnabled(): boolean {
 /** Said when Stripe can't be reached or refuses — nothing was charged either way. */
 export const STRIPE_DOWN = "Couldn't reach the payment page just now. Nothing was charged — try again in a moment.";
 
+/** Said to the press that lost to a newer payment page: its own page is already closed. */
+const ANOTHER_PAGE = "Another payment page for this club was opened at the same moment. Pay on that one, or press again here for a new one. Nothing was charged.";
+
 /** Said to anybody who asks to pay for the demo club's plan. */
 export const DEMO_NOT_BILLED = "The demo club is on no plan and is never billed.";
 
@@ -78,13 +83,95 @@ async function customerFor(stripe: Stripe, organizationId: string, email: string
     email: email ?? undefined,
     metadata: { organizationId },
   });
-  // Recorded straight away, so a second click cannot create a second customer.
-  await prisma.subscription.upsert({
-    where: { organizationId },
-    create: { organizationId, providerCustomerId: customer.id },
-    update: { providerCustomerId: customer.id },
+  // Recorded straight away, and THE FIRST ONE WRITTEN STAYS: of two first presses at once each
+  // made a customer, and the later write used to replace the earlier, so the two payment pages
+  // belonged to different customers and neither could be found from the other.
+  await prisma.subscription.createMany({ data: { organizationId }, skipDuplicates: true });
+  await prisma.subscription.updateMany({
+    where: { organizationId, providerCustomerId: null },
+    data: { providerCustomerId: customer.id },
   });
-  return customer.id;
+  const kept = await prisma.subscription.findUnique({ where: { organizationId }, select: { providerCustomerId: true } });
+  return kept?.providerCustomerId ?? customer.id;
+}
+
+/**
+ * Every payment page of this customer that can still be paid on. FAILS CLOSED: when Stripe says there
+ * are more than one answer holds, it throws, so nothing is handed out (or deleted) on a list read in part.
+ */
+async function openPagesOf(stripe: Stripe, customer: string): Promise<Stripe.Checkout.Session[]> {
+  const list = await stripe.checkout.sessions.list({ customer, status: "open", limit: 100 });
+  if (list.has_more) throw new Error(`stripe holds more open payment pages for ${customer} than one answer lists`);
+  return list.data;
+}
+
+/**
+ * Close these payment pages. One that would not close is read again: Stripe closes only an open page,
+ * so it was closed or paid in between. Closed is done; paid is not this function's business (the one
+ * answer, `paymentAtStripeOf`, reads the club's paid pages next); anything else, or a page Stripe will
+ * not describe, may still be paid on, and is `unclosed`.
+ */
+async function closePages(stripe: Stripe, pages: readonly { id: string }[]): Promise<{ unclosed: boolean }> {
+  const closes = await Promise.allSettled(pages.map((p) => stripe.checkout.sessions.expire(p.id)));
+  const notClosed = pages.filter((_, i) => closes[i].status === "rejected");
+  const states = await Promise.all(
+    notClosed.map((p) => stripe.checkout.sessions.retrieve(p.id).then((s) => s.status, () => null)),
+  );
+  return { unclosed: states.some((s) => s !== "expired" && s !== "complete") };
+}
+
+/**
+ * ONE PAYMENT PAGE FOR ONE CLUB, AND NONE BESIDE A PAYMENT STRIPE ALREADY HOLDS (P3, 2026-12-12; the
+ * combined billing change, 23 Dec).
+ *
+ * The action asks the club's own row, which is written by the webhook AFTER a payment, and asks Stripe
+ * before the page is made. Two tabs, or two admins, both passed both and held two live pages, and
+ * paying both is two subscriptions. So Stripe is asked again once the new page exists:
+ *
+ *   - the NEWEST open page stays and every other is closed. Newest is one order for everybody
+ *     (created, then id), so two presses in the same second close the same page and keep the same
+ *     one. Every checkout page this customer has is a plan payment.
+ *   - then, AFTER the closing, whether a payment already stands, asked of the one answer
+ *     (`paymentAtStripeOf`, which reads the club's paid pages too) and told in the ruled words
+ *     (`secondPayRefusal`). Closed first and asked after, a page paid in the instant between is seen
+ *     either as a payment or as a page that would not close.
+ *
+ * EVERY WAY OUT THAT DOES NOT HAND THE PAGE OVER CLOSES IT: a payment held, an older page that would
+ * not close, a newer page (this one was closed with the older ones), and Stripe not answering (a
+ * throw, closed here before it goes on). `checkoutUrl` closes it for the fifth, the club gone.
+ *
+ * Returns why the new page must not be handed out, or null when it is the only one.
+ */
+async function whyNotThisPage(
+  stripe: Stripe,
+  customer: string,
+  organizationId: string,
+  page: { id: string; created: number },
+): Promise<string | null> {
+  try {
+    const open = await openPagesOf(stripe, customer);
+    const newest = open.reduce<{ id: string; created: number }>(
+      (a, b) => (b.created > a.created || (b.created === a.created && b.id > a.id) ? b : a),
+      page,
+    );
+    const { unclosed } = await closePages(stripe, open.filter((p) => p.id !== newest.id));
+    const held = await paymentAtStripeOf(stripe, customer, organizationId);
+    if (held) {
+      // Whoever's page the newest is, nobody should pay on it now; nor on this press's own.
+      await Promise.allSettled(Array.from(new Set([newest.id, page.id]), (id) => stripe.checkout.sessions.expire(id)));
+      return secondPayRefusal(held);
+    }
+    if (unclosed) {
+      // Nothing is handed out while any other page could be paid on.
+      await closePages(stripe, [page]);
+      return STRIPE_DOWN;
+    }
+    if (newest.id !== page.id) return ANOTHER_PAGE;
+    return null;
+  } catch (err) {
+    await Promise.allSettled([stripe.checkout.sessions.expire(page.id)]);
+    throw err;
+  }
 }
 
 /**
@@ -178,7 +265,17 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
       success_url: `${req.origin}/organization?billing=success#plan`,
       cancel_url: `${req.origin}/organization?billing=cancelled#plan`,
     });
-    return session.url ? { url: session.url } : { error: STRIPE_DOWN };
+    if (!session.url) return { error: STRIPE_DOWN };
+    const refused = await whyNotThisPage(stripe, customer, req.organizationId, session);
+    if (refused) return { error: refused };
+    // THE CLUB IS READ ONCE MORE before its page is handed out: deleted while the page was being made,
+    // nobody should pay on it. This narrows the window to milliseconds; it does not shut it.
+    const stillThere = await prisma.organization.findUnique({ where: { id: req.organizationId }, select: { id: true } }).catch(() => null);
+    if (!stillThere) {
+      await closePages(stripe, [session]);
+      return { error: STRIPE_DOWN };
+    }
+    return { url: session.url };
   } catch (err) {
     console.error("stripe checkout failed", err);
     return { error: STRIPE_DOWN };
@@ -240,20 +337,65 @@ export async function paymentAtStripeFor(organizationId: string): Promise<Paymen
 }
 
 /**
- * The same question for a customer already in hand: THE ONE ANSWER to "does a subscription already
- * stand at Stripe for this club" (one rule, one place). #1827's page closing (`whyNotThisPage`) asks
- * it, rather than a second reading of the status alone, once it is rebased on this.
+ * The same question asked by Delete club, which first CLOSES every payment page of the club still open:
+ * deleted with one open, the page could still be paid, and Stripe would then bill a club that is gone.
+ * It closes rather than refuses, because an abandoned page stays open for a day and the owner has no
+ * control that closes it; closing an unpaid page charges nobody. Closed FIRST and asked AFTER, so a
+ * page paid in the instant between is seen. A page that would not close throws (the "could not ask"
+ * refusal). A club with no Stripe customer on its row is answered with no call to Stripe at all.
+ */
+export async function paymentAtStripeAfterClosingPages(organizationId: string): Promise<PaymentAtStripe | null> {
+  const stripe = stripeClient();
+  if (!stripe) return null;
+  const row = await prisma.subscription.findUnique({ where: { organizationId }, select: { providerCustomerId: true } });
+  if (!row?.providerCustomerId) return null;
+  const { unclosed } = await closePages(stripe, await openPagesOf(stripe, row.providerCustomerId));
+  if (unclosed) throw new Error(`a payment page of club ${organizationId} would not close`);
+  return paymentAtStripeOf(stripe, row.providerCustomerId, organizationId);
+}
+
+/**
+ * The same question for a customer already in hand: THE ONE ANSWER to "does a payment already stand
+ * at Stripe for this club" (one rule, one place), asked by Pay before a page is made, by the page
+ * closing once it exists (`whyNotThisPage`), by Delete club and by the plan panel.
+ *
+ * Its subscriptions first. Then, only when none of them answered, its PAID PAGES (the paid-page window,
+ * 23 Dec): Stripe makes the subscription as it confirms a page, but its list may not hold it yet, and a
+ * page already paid is never among the open ones. Each of the ten newest, read with the subscription it
+ * made (`paymentOfPaidPage`): the one the list already read, else read by its id, else none.
  */
 async function paymentAtStripeOf(stripe: Stripe, customer: string, organizationId: string): Promise<PaymentAtStripe | null> {
   const subs = await stripe.subscriptions.list({ customer, limit: 20, expand: ["data.latest_invoice.payments"] });
+  const read = new Map<string, { asItIs: StripeSubscriptionLike; intent: string | null }>();
   for (const sub of subs.data) {
     if (sub.metadata?.organizationId !== organizationId) continue;
     const asItIs = await withEverPaid(stripe, sub as unknown as StripeSubscriptionLike);
     if (cannotTellIfPaid(asItIs)) throw new Error(`stripe subscription ${sub.id} was read without its invoices`);
-    const open = paymentAtStripe(asItIs, await firstIntentStatus(stripe, sub));
+    const intent = await firstIntentStatus(stripe, sub);
+    const open = paymentAtStripe(asItIs, intent);
     if (open) return open;
+    read.set(sub.id, { asItIs, intent });
+  }
+  const paidPages = await stripe.checkout.sessions.list({ customer, status: "complete", limit: 10 });
+  for (const page of paidPages.data) {
+    if (page.metadata?.organizationId !== organizationId) continue;
+    const id = typeof page.subscription === "string" ? page.subscription : (page.subscription?.id ?? null);
+    const made = id ? (read.get(id) ?? (await subscriptionMadeBy(stripe, id))) : null;
+    const onPage = paymentOfPaidPage(page, made?.asItIs ?? null, made?.intent ?? null);
+    if (onPage) return onPage;
   }
   return null;
+}
+
+/**
+ * A subscription a paid page names that the list did not hold, read by its id, failing closed as the
+ * list does. Read this way its first payment's status is not asked (`intent` null): for one still
+ * `incomplete` the page's own word answers.
+ */
+async function subscriptionMadeBy(stripe: Stripe, id: string): Promise<{ asItIs: StripeSubscriptionLike; intent: string | null }> {
+  const asItIs = await subscriptionAsItIs(stripe, id);
+  if (cannotTellIfPaid(asItIs)) throw new Error(`stripe subscription ${id} was read without its invoices`);
+  return { asItIs, intent: null };
 }
 
 /**

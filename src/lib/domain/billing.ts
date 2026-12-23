@@ -398,6 +398,42 @@ export function paymentAtStripe(sub: StripeSubscriptionLike, firstIntentStatus: 
   return write.plan !== "free" && PAYING_STATUSES.includes(write.status) ? { state: "paid", plan } : null;
 }
 
+/** The parts of a Stripe payment page (a Checkout Session) this app reads. */
+export interface StripePageLike {
+  status: string | null;
+  /** Stripe's word on the money: `paid` once a card is through; a bank debit completes the page `unpaid`. */
+  payment_status?: string | null;
+  metadata?: Record<string, string> | null;
+}
+
+/**
+ * A payment page that is paid, read as the same answer a subscription gives; null for any other page.
+ * A page completed by a payment that settles later (a bank debit) is `unpaid` until the money is in, and
+ * is never told "has gone through".
+ */
+export function paymentOnPage(page: StripePageLike): PaymentAtStripe | null {
+  if (page.status !== "complete") return null;
+  const plan = page.metadata?.plan?.trim() ?? "";
+  return { state: page.payment_status === "unpaid" ? "clearing" : "paid", plan: isPurchasablePlan(plan) ? plan : null };
+}
+
+/**
+ * A PAID PAGE OF THE CLUB, AND THE SUBSCRIPTION IT MADE (when Stripe has made one), read as one answer
+ * (the paid-page window, 23 Dec). Stripe makes the subscription as it confirms the page, but its list of
+ * the club's subscriptions may not hold it yet, or may hold it `incomplete`: until then the page's own
+ * word answers. A subscription in any other state answers for itself, so a page paid long ago whose
+ * subscription has since ended or lapsed refuses nothing, and a club that paid, cancelled and buys
+ * again is handed its page.
+ *
+ * `firstIntentStatus` as `paymentAtStripe` takes it: the status of an `incomplete` subscription's first
+ * payment, or null when it was not read.
+ */
+export function paymentOfPaidPage(page: StripePageLike, sub: StripeSubscriptionLike | null, firstIntentStatus: string | null): PaymentAtStripe | null {
+  if (!sub) return paymentOnPage(page);
+  if (sub.status === "incomplete") return paymentAtStripe(sub, firstIntentStatus) ?? paymentOnPage(page);
+  return paymentAtStripe(sub, null);
+}
+
 /** The events that can change a club's plan. Everything else is acknowledged and ignored. */
 export const PLAN_EVENTS = new Set([
   "checkout.session.completed",

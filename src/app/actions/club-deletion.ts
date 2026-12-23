@@ -5,7 +5,7 @@ import { sessionOnScreen } from "@/lib/services/shown-event";
 import { prisma } from "@/lib/db";
 import { primaryOrganizationFor } from "@/lib/services/organization";
 import { clubDeletionRefusal, stillAtStripeRefusal } from "@/lib/domain/club-deletion";
-import { paymentAtStripeFor } from "@/lib/services/billing";
+import { paymentAtStripeAfterClosingPages } from "@/lib/services/billing";
 import { orgProfile } from "@/lib/domain/org-profile";
 import { deleteClubAndEverything } from "@/lib/services/club-deletion";
 
@@ -57,8 +57,9 @@ export async function deleteClub(typedNameInput: unknown): Promise<{ ok: false; 
   // STRIPE IS ASKED AS WELL AS OUR ROW (F-DELAYED-PAY, code review of #1891, M3). The row is written
   // by the webhook: before its news arrives, or while Stripe holds a first payment `incomplete`
   // (which writes no row), only Stripe knows. Deleted then, Stripe would go on billing a club nobody
-  // can cancel for. Any payment it holds refuses, and so does Stripe not answering.
-  const atStripe = await paymentAtStripeFor(organizationId).catch((err: unknown) => {
+  // can cancel for. Any payment it holds refuses, and so does Stripe not answering. The club's payment
+  // pages still open are CLOSED first, so none is left that could be paid for a club that is gone.
+  const atStripe = await paymentAtStripeAfterClosingPages(organizationId).catch((err: unknown) => {
     console.error("stripe check before deleting a club failed", err);
     return "unasked" as const;
   });
