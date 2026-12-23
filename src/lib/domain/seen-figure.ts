@@ -106,10 +106,24 @@ export const changedLookAgain = (subject: string, plural = false): string =>
 /** A whole form saved, keeping a fact it did not send (Q1): "Saved. The course was changed to Fellside on another screen and is kept." */
 export const savedAndKept = (subject: string, now: string, plural = false): string =>
   `Saved. ${keptSentence(subject, now, plural)}`;
+/** The same, of a fact whose new figure is not one line (an expense's split): "Saved. The split was changed on another screen and is kept." */
+export const savedChangedAndKept = (subject: string, plural = false): string =>
+  `Saved. ${subject} ${plural ? "were" : "was"} changed on another screen and ${plural ? "are" : "is"} kept.`;
+/**
+ * AN INDEX WITH ITS KIND, in a sentence (the Golf Product Lead, "Three sentences, 23 Dec", 1, and "Two more, 23 Dec", 2): the app's
+ * full words for the kind ("9-hole index"), never a control's abbreviation ("9h"). `named`: the kind is said only where it is part
+ * of what changed; both eighteen all through, the figure alone, as before.
+ */
+export const indexKindWords = (kind: "9" | "18"): string => (kind === "9" ? "9-hole index" : "18-hole index");
+export const indexWithKind = (figure: string, kind: "9" | "18", named: boolean): string =>
+  named ? `${kind === "9" ? "a" : "an"} ${indexKindWords(kind)} of ${figure}` : figure;
 /** An entry's or a member's index, in the words `setPlayerIndex` has always used (kept word for word). */
 export const indexChangedMeanwhile = (name: string, now: string): string => `${name}'s index was changed to ${now} meanwhile. Look again before saving.`;
-/** Words that say a figure was changed on another screen (a refusal by rule 2), whichever door said them. */
+/**
+ * Words that say a figure was changed on another screen (a refusal by rule 2), whichever door said them; `setPlayerIndex`'s own
+ * "… meanwhile. Look again before saving." among them.
+ */
 export const saysChangedElsewhere = (words: string | undefined | null): boolean =>
-  !!words && / on another screen\. (Look again before saving\.|You (typed|cleared|chose) )/.test(words);
+  !!words && / (on another screen|meanwhile)\. (Look again before saving\.|You (typed|cleared|chose) )/.test(words);
 /** "Saved." with each kept sentence after it, or null when nothing was kept. */
 export const savedKeeping = (sentences: readonly string[]): string | null => (sentences.length ? `Saved. ${sentences.join(" ")}` : null);

@@ -279,8 +279,11 @@ import {
   changedLookAgain,
   choseOverUnseen,
   clearedOverUnseen,
+  indexKindWords,
+  indexWithKind,
   keptSentence,
   lookAgain,
+  plainFigure,
   sameFigure,
   savedKeeping,
   typedOverUnseen,
@@ -1002,7 +1005,7 @@ export interface SignupPatch {
   email?: string;
   phone?: string;
   /** What the box showed when the typing began, by fact (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
-  saw?: { handicap?: unknown; email?: unknown };
+  saw?: { handicap?: unknown; handicapType?: unknown; email?: unknown };
 }
 
 /**
@@ -1011,16 +1014,35 @@ export interface SignupPatch {
  * too (the ruling's "Unruled fields", 23 Dec): typed over an address another screen changed, it is refused naming it.
  */
 const SIGNUP_FACTS: readonly SeenFact[] = [
-  { name: "handicap", parts: ["handicap"], decides: true },
+  // The figure WITH ITS KIND, one fact (rule 5; the review of 23 Dec, item 5): a nine-hole 12.4 plays as 24.8 over eighteen.
+  { name: "handicap", parts: ["handicap", "handicapType"], decides: true, clean: (p, v) => (p === "handicapType" ? indexKind(v) : plainFigure(p, v)) },
   { name: "email", parts: ["email"], decides: true, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
   { name: "name", parts: ["name"], decides: false },
   { name: "phone", parts: ["phone"], decides: false },
 ];
-const signupHeld = (p: { handicap: number; email: string; name: string; phone: string }) => ({ handicap: p.handicap, email: p.email, name: p.name, phone: p.phone });
-/** The refusal of a press typed over a figure the person never saw, in the ruling's words. */
-function signupRefusal(fact: string, player: { name: string; handicap: number; email: string }, patch: SignupPatch): SignupResult {
+const signupHeld = (p: { handicap: number; handicapType: string; email: string; name: string; phone: string }) => ({
+  handicap: p.handicap, handicapType: indexKind(p.handicapType), email: p.email, name: p.name, phone: p.phone,
+});
+/**
+ * The refusal of a press typed over a figure the person never saw, in the ruling's words. An index is said with its kind where the
+ * kind held is not the kind seen, or not the kind sent (Golf, "Three sentences, 23 Dec", 1): "Changed to a 9-hole index of 12.4 on
+ * another screen. You typed 9.8: type it again to replace it." Both eighteen all through: the figure alone, as before.
+ */
+function signupRefusal(fact: string, player: { name: string; handicap: number; handicapType: string; email: string }, patch: SignupPatch): SignupResult {
   if (fact === "email") return { ok: false, error: lookAgain(`${player.name}'s email`, player.email || "no email"), changed: { email: player.email } };
-  return { ok: false, error: typedOverUnseen(indexFigure(player.handicap), indexFigure(Number(patch.handicap))), changed: { handicap: player.handicap } };
+  const held = indexKind(player.handicapType);
+  const seen = sawOf(patch)?.handicapType;
+  const chose = saidKind(patch.handicapType);
+  const typed = patch.handicap !== undefined && Number.isFinite(patch.handicap);
+  const named = (seen !== undefined && indexKind(seen) !== held) || (chose !== null && chose !== held);
+  const now = indexWithKind(indexFigure(player.handicap), held, named);
+  const error =
+    typed && chose
+      ? typedOverUnseen(now, `${indexFigure(Number(patch.handicap))} as ${chose === "9" ? "a" : "an"} ${indexKindWords(chose)}`)
+      : typed
+        ? typedOverUnseen(now, indexFigure(Number(patch.handicap)))
+        : choseOverUnseen(now, indexKindWords(chose ?? held));
+  return { ok: false, error, changed: { handicap: player.handicap, handicapType: held } };
 }
 
 /** Edit an existing player's details in place — e.g. correcting a handicap after import. */
@@ -1049,7 +1071,9 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     // this action exists for, correcting an index that arrived blank in a CSV.
     // Without this the roster would keep refusing the correction as "no claim".
     // With its kind: a figure typed over a nine-hole index by a caller that does not say is an eighteen's.
-    Object.assign(data, storedIndex(patch.handicap, kindOfFigure(patch.handicap, saidKind(patch.handicapType), player), "manual"));
+    // A press that says what it saw and chose no kind keeps the kind held (rule 1: the kind was not sent; Golf, "Three sentences", 1).
+    const kind = saidKind(patch.handicapType) ?? (sawOf(patch) ? indexKind(player.handicapType) : kindOfFigure(patch.handicap, null, player));
+    Object.assign(data, storedIndex(patch.handicap, kind, "manual"));
   } else if (saidKind(patch.handicapType)) {
     // The figure on file, said to be the other kind.
     Object.assign(data, storedIndex(player.handicap, indexKind(patch.handicapType), player.handicapSource));
@@ -1105,7 +1129,22 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     await refresh();
     return signupRefusal(judged.fact, player, patch);
   }
-  const guard = { ...(data.handicap !== undefined ? { handicap: player.handicap } : {}), ...(data.email !== undefined ? { email: player.email } : {}) };
+  // Only what was judged is written (the review of 23 Dec, item 5): a fact sent as the club holds it writes nothing (rule 4).
+  if (sawOf(patch)) {
+    const indexWritten = judged.write.includes("handicap") || judged.write.includes("handicapType");
+    for (const key of Object.keys(data)) {
+      const index = key === "handicap" || key === "handicapType" || key === "handicapSource";
+      if (index ? !indexWritten : !judged.write.includes(key)) delete data[key];
+    }
+    if (Object.keys(data).length === 0) {
+      await refresh();
+      return { ok: true };
+    }
+  }
+  const guard = {
+    ...(data.handicap !== undefined || data.handicapType !== undefined ? { handicap: player.handicap, handicapType: player.handicapType } : {}),
+    ...(data.email !== undefined ? { email: player.email } : {}),
+  };
   const wrote = await prisma.player.updateMany({ where: { id: playerId, eventId, ...guard }, data });
   if (wrote.count === 0) {
     const now = await prisma.player.findFirst({ where: { id: playerId, eventId } });
@@ -5519,22 +5558,28 @@ export async function setBracketResult(
   // same margin sent again is Saved (rule 4). The held margin is in the WHERE, so one landed between the read and the write is too.
   let before: { result: string } | null = null;
   let moved = { count: 0 };
+  // Refused over a margin never seen, naming the one held; a cleared margin is said as a Clear (the review of 23 Dec, item 9).
+  const marginRefusal = async (held: string) => {
+    await refresh();
+    return { ok: false, error: now ? typedOverUnseen(held || "no result", now) : clearedOverUnseen(held || "no result"), changed: { result: held } };
+  };
   for (let attempt = 0; attempt < 2 && moved.count === 0; attempt++) {
     before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
     if (!before) break; // the winner moved: said below, before any word of a margin
     const judged = pressAsSeen(MARGIN_FACTS, { result: before.result }, press);
-    if (!judged.ok) {
-      await refresh();
-      return { ok: false, error: typedOverUnseen(before.result || "no result", now || "no result"), changed: { result: before.result } };
-    }
+    if (!judged.ok) return marginRefusal(before.result);
     if (judged.write.length === 0) return { ok: true }; // the club holds it already
     moved = await prisma.bracketWinner.updateMany({
       where: { eventId, key: tie, winnerId: winner, result: before.result },
       data: { result: now },
     });
   }
-  if (moved.count === 0)
+  if (moved.count === 0) {
+    // The winner still stands and its margin moved at both writes: that is the reason, said as one (review item 9).
+    const still = before ? await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } }) : null;
+    if (still) return marginRefusal(still.result);
     return { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
+  }
   // A margin is part of the result, so changing it is on the record too (review of
   // #1143, F2): who, when, and from what to what. Nothing changed, nothing written.
   if (before && before.result !== now) {
@@ -7240,6 +7285,13 @@ const PRIZE_FACTS: readonly SeenFact[] = [
 ];
 /** A prize's amount as the club writes it: `Prize.amount` is in WHOLE units, unlike every other money column. */
 const prizeWords = (amount: number, currency: string) => moneyWords(Math.round(amount * 10 ** minorUnitDigits(currency)), currency);
+/** A prize amount refused over one the secretary never saw, naming the one held: a Clear is said as a Clear (the review of 23 Dec, item 9). */
+async function prizeRefusal(eventId: string, held: number, typed: number | undefined): Promise<{ ok: false; error: string; changed: Record<string, unknown> }> {
+  const currency = await currencyForEvent(eventId);
+  const now = prizeWords(held, currency);
+  await refresh();
+  return { ok: false, error: typed === 0 ? clearedOverUnseen(now) : typedOverUnseen(now, prizeWords(typed ?? 0, currency)), changed: { amount: held } };
+}
 
 export async function updatePrize(
   prizeId: string,
@@ -7278,11 +7330,7 @@ export async function updatePrize(
     const held = await prisma.prize.findFirst({ where: { id: prizeId, eventId }, select: { amount: true, category: true, detail: true } });
     if (!held) break;
     const seen = pressAsSeen(PRIZE_FACTS, held, { ...patch, saw: data?.saw });
-    if (!seen.ok) {
-      const currency = await currencyForEvent(eventId);
-      await refresh();
-      return { ok: false, error: typedOverUnseen(prizeWords(held.amount, currency), prizeWords(patch.amount ?? 0, currency)), changed: { amount: held.amount } };
-    }
+    if (!seen.ok) return prizeRefusal(eventId, held.amount, patch.amount);
     written = onlyWritten(patch, seen.write);
     if (Object.keys(written).length === 0) return { ok: true }; // the club holds it already
     moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId, ...seen.guard }, data: written });
@@ -7290,7 +7338,12 @@ export async function updatePrize(
   // Only what happened is on the record: a prize that is not this
   // tournament's changes nothing, and used to be logged as edited all the same
   // (the class of `disputeMatch`, 2026-10-11).
-  if (moved.count === 0) return { ok: false, error: "That prize isn't in this tournament." };
+  if (moved.count === 0) {
+    // Not written at either try: either the prize is gone, or its amount moved at both writes. Said for what it is (review item 9).
+    const now = await prisma.prize.findFirst({ where: { id: prizeId, eventId }, select: { amount: true, category: true, detail: true } });
+    if (!now) return { ok: false, error: "That prize isn't in this tournament." };
+    return prizeRefusal(eventId, now.amount, patch.amount);
+  }
   // What actually changed, rather than "a prize was edited" — the amount is
   // the half somebody would come back and ask about.
   await logAudit(
@@ -8091,7 +8144,11 @@ export async function saveEntryTerms(data: {
   if (!held) return { ok: false, error: "That tournament isn't there any more." };
   const locale = resolveLocale(held.organization, held);
   const judged = pressAsSeen(TERMS_FACTS, termsHeld(held), data);
-  if (!judged.ok) return { ok: false, error: termsRefusal(judged.fact, held, data, locale), changed: judged.changed };
+  if (!judged.ok) {
+    // Refused: every screen is drawn again with what the club holds (design section 3); the card keeps what was typed.
+    await refresh();
+    return { ok: false, error: termsRefusal(judged.fact, held, data, locale), changed: judged.changed };
+  }
   const writes = new Set(judged.write);
   const whole = judged.whole;
   const opens = parseDeadlineIso(String(whole.regOpens ?? ""));

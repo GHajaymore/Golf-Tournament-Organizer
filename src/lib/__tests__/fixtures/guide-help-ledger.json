@@ -1416,5 +1416,7 @@
 {"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263},
 {"k":"guide:faq:faq:“changed to … on another screen”","t":"“Changed to … on another screen”","w":6},
 {"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~2561c2808a","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":83},
-{"k":"help:casual:somebody in the group changed a","t":"somebody in the group changed a handicap while your screen was open? what you typed over it is not saved, and ","w":37}
+{"k":"help:casual:somebody in the group changed a","t":"somebody in the group changed a handicap while your screen was open? what you typed over it is not saved, and ","w":37},
+{"k":"guide:faq:faq:“… were changed on another screen. look again before saving.”","t":"“… were changed on another screen. Look again before saving.”","w":10},
+{"k":"guide:faq:faq:“… were changed on another screen. look again before saving.”:answer:somebody else saved part of the same thing ~3077266af1","t":"somebody else saved part of the same thing while your screen was open: a course's pars or stroke indexes, say,","w":159}
 ]

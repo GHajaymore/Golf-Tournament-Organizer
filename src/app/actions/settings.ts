@@ -81,11 +81,25 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
 
   // The tee policy, judged against what it was seen as; a policy sent as held is no change (rule 4).
   const judged = pressAsSeen(TEE_POLICY_FACTS, { teePolicy: cleanSettings(event).teePolicy }, input);
-  if (!judged.ok) return { ok: false, error: teePolicyMoved(cleanSettings(event).teePolicy), changed: judged.changed };
+  if (!judged.ok) {
+    // Refused: every screen is drawn again with the policy the club holds (design section 3); the card keeps the choice.
+    await refresh();
+    return { ok: false, error: teePolicyMoved(cleanSettings(event).teePolicy), changed: judged.changed };
+  }
   const next = cleanSettings({ ...event, ...input });
-  /** ONLY WHAT WAS SENT IS WRITTEN (rule 1): a setting this press did not name stays as the club holds it, whoever set it. */
+  /**
+   * ONLY WHAT WAS SENT IS WRITTEN (rule 1): a setting this press did not name stays as the club holds it, whoever set it. And the tee
+   * policy only when the judge says to write it (the review of 23 Dec, item 4): sent as held, it writes nothing (rule 4), so it is
+   * never written unguarded over one another screen chose between this read and the write.
+   */
   const sent = Object.fromEntries(
-    Object.entries(next).filter(([k]) => k !== "saw" && Object.prototype.hasOwnProperty.call(input ?? {}, k) && (input as Record<string, unknown>)[k] !== undefined),
+    Object.entries(next).filter(
+      ([k]) =>
+        k !== "saw" &&
+        (k !== "teePolicy" || judged.write.includes("teePolicy")) &&
+        Object.prototype.hasOwnProperty.call(input ?? {}, k) &&
+        (input as Record<string, unknown>)[k] !== undefined,
+    ),
   ) as Partial<TournamentSettings>;
   const guarded = judged.write.includes("teePolicy") ? { teePolicy: event.teePolicy } : {};
   const wasUsingCodes = usesAccessCodes(cleanSettings(event));
@@ -140,6 +154,7 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
     if (!(e instanceof Error) || e.message !== SEEN_MOVED) throw e;
     const now = await prisma.event.findUnique({ where: { id: eventId }, select: { teePolicy: true } });
     const policy = cleanSettings({ teePolicy: now?.teePolicy }).teePolicy;
+    await refresh();
     return { ok: false, error: teePolicyMoved(policy), changed: { teePolicy: policy } };
   }
   if (!saved.ok) return { ok: false, error: saved.error };

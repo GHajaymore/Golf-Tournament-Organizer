@@ -9,6 +9,8 @@ import { teeNote } from "@/lib/domain/venue";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 
 export interface TeeRow {
   id: string;
@@ -99,8 +101,18 @@ export function TeeEditor({
    * are never put back unseen; a refusal names them, and they are what has been seen when Save is pressed again.
    */
   const seenFigures = useRef<Record<string, unknown> | null>(null);
+  /**
+   * WHETHER THE RATING OR THE SLOPE WAS TYPED IN (the review of 23 Dec, item 2; ruling Q3, typing is told by the input event): an
+   * edit sends the two figures only then, so a rename sends none of them, on the first press or after a refusal, and figures another
+   * screen saved are kept and said, never put back by a box nobody typed in.
+   */
+  const figuresTyped = useRef(false);
+  /** "Saved." and the figures another screen changed that this press kept (Q1). */
+  const [notice, setNotice] = useState("");
   const open = (t?: TeeRow) => {
     setError("");
+    setNotice("");
+    figuresTyped.current = false;
     seenFigures.current = t ? { courseRating: t.courseRating, slopeRating: t.slopeRating } : null;
     if (t) {
       setDraft({
@@ -132,14 +144,16 @@ export function TeeEditor({
     if (rating.kind === "unreadable") return setError("Course Rating: type a number like 71.3, or leave it empty.");
     if (slope.kind === "unreadable") return setError("Slope: type a whole number like 129, or leave it empty.");
     if (!draftCard && par.kind !== "number") return setError("Par: type the par for these tees, a whole number like 72.");
+    const aSetOpened = !!editing && editing !== "new";
+    const figures = !aSetOpened || figuresTyped.current ? { courseRating: figureOr(rating, 0), slopeRating: figureOr(slope, 0) } : {};
+    setNotice("");
     startTransition(async () => {
       const res = await saveTee(
         courseId,
         {
           name: draft.name,
           gender: draft.gender,
-          courseRating: figureOr(rating, 0),
-          slopeRating: figureOr(slope, 0),
+          ...figures,
           par: draftCard ? previewPar : figureOr(par, 0),
           ...(seenFigures.current ? { saw: seenFigures.current } : {}),
         },
@@ -147,7 +161,10 @@ export function TeeEditor({
       );
       if (!res.ok && res.changed) seenFigures.current = res.changed;
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
-      else setEditing(null);
+      else {
+        setEditing(null);
+        if (res.said) setNotice(res.said);
+      }
     });
   };
 
@@ -399,6 +416,7 @@ export function TeeEditor({
           {error}
         </p>
       )}
+      {!editing && <SeenLine words={notice || null} />}
 
       {editing && canEdit && (
         <div
@@ -444,7 +462,10 @@ export function TeeEditor({
                 inputMode="decimal"
                 value={draft.courseRating}
                 placeholder="71.5"
-                onChange={(e) => setDraft({ ...draft, courseRating: e.target.value })}
+                onChange={(e) => {
+                  figuresTyped.current = true;
+                  setDraft({ ...draft, courseRating: e.target.value });
+                }}
               />
             </div>
             <div className="field" style={{ width: 100 }}>
@@ -455,7 +476,10 @@ export function TeeEditor({
                 inputMode="numeric"
                 value={draft.slopeRating}
                 placeholder={String(STANDARD_SLOPE)}
-                onChange={(e) => setDraft({ ...draft, slopeRating: e.target.value })}
+                onChange={(e) => {
+                  figuresTyped.current = true;
+                  setDraft({ ...draft, slopeRating: e.target.value });
+                }}
               />
             </div>
             {/* The par is added up from the card, so nobody is asked for a figure the card already says (F3).
@@ -510,11 +534,14 @@ export function TeeEditor({
               Cancel
             </button>
           </div>
-          {error && errorFromSave && (
+          {/* Figures changed on another screen are information, never red or an alert (D19-UNTOUCHED-BOX, rule 6). */}
+          {error && errorFromSave && saysChangedElsewhere(error) ? (
+            <SeenLine words={error} />
+          ) : error && errorFromSave ? (
             <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>
               {error}
             </p>
-          )}
+          ) : null}
         </div>
       )}
     </div>

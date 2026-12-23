@@ -429,7 +429,11 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
    * the press after a refusal is judged like the first (N6), so a third screen's figure is refused again.
    */
   const judged = pressAsSeen(MEMBER_FACTS, memberFacts(member), input);
-  if (!judged.ok) return { ok: false, error: memberRefusal(judged.fact, member), changed: judged.changed };
+  if (!judged.ok) {
+    // Refused: the screens are drawn again with what the club holds (design section 3); the form keeps what was typed.
+    await refresh();
+    return { ok: false, error: memberRefusal(judged.fact, member), changed: judged.changed };
+  }
   const writes = new Set(judged.write);
   const sent: MemberInput = { ...input, name: input.name ?? member.name };
 
@@ -510,6 +514,7 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
       if (!MOVED_IN_BETWEEN(e)) throw e;
       const now = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
       const again = now ? pressAsSeen(MEMBER_FACTS, memberFacts(now), input) : null;
+      await refresh();
       if (now && again && !again.ok) return { ok: false, error: memberRefusal(again.fact, now), changed: again.changed };
       return { ok: false, error: `${member.name}'s details were changed on another screen. Look again before saving.` };
     }

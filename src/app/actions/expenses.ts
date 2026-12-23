@@ -14,7 +14,7 @@ import {
   canUndoSettlement,
 } from "@/lib/domain/expenses";
 import { money as fmtMoney } from "@/lib/domain/money-format";
-import { changedLookAgain, lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
+import { changedLookAgain, lookAgain, savedAndKept, savedChangedAndKept, type SeenFact } from "@/lib/domain/seen-figure";
 import { pressAsSeen, sawOf, sentOf } from "@/lib/services/seen-press";
 import { currencyForEvent } from "@/lib/services/organization";
 import { inTheMoney, moneyFor } from "@/lib/services/expenses";
@@ -54,6 +54,8 @@ export interface ExpenseResult {
   id?: string;
   /** The split changed over one another screen moved since it was seen: the amount, payer, split and payers held now (D19-UNTOUCHED-BOX). */
   changed?: Record<string, unknown>;
+  /** "Saved." and the split this press did not send, kept because another screen changed it (D19-UNTOUCHED-BOX, Q1). */
+  said?: string;
 }
 
 export interface ExpenseInput {
@@ -516,16 +518,30 @@ const expenseFacts = (x: ExpenseHeld) => ({
   amountCents: x.amountCents, paidBy: x.paidBy, shares: x.shares, payers: x.payments, description: x.description, category: x.category,
   stageId: x.stageId ?? "", spentOn: x.spentOn,
 });
-/** The line refused for its split, naming what moved: the amount, else who paid, else the split itself. */
-async function expenseRefusal(eventId: string, x: ExpenseHeld, saw: Record<string, unknown> | undefined): Promise<string> {
+/** What moved of the line's split since it was seen: the amount, else who paid (each with its figure now), else the split itself. */
+async function splitMoved(eventId: string, x: ExpenseHeld, saw: Record<string, unknown> | undefined): Promise<{ subject: string; now: string | null }> {
   const split = EXPENSE_FACTS[0];
   const moved = (p: string) => !!saw && p in saw && JSON.stringify(split.clean!(p, saw[p])) !== JSON.stringify(split.clean!(p, expenseFacts(x)[p as "amountCents"]));
-  if (moved("amountCents") || !saw) return lookAgain("The amount", money(x.amountCents, await currencyForEvent(eventId)));
+  if (moved("amountCents") || !saw) return { subject: "The amount", now: money(x.amountCents, await currencyForEvent(eventId)) };
   if (moved("paidBy")) {
     const payer = await prisma.player.findFirst({ where: { id: x.paidBy, eventId }, select: { name: true } });
-    return lookAgain("Who paid", payer?.name ?? "somebody else");
+    return { subject: "Who paid", now: payer?.name ?? "somebody else" };
   }
-  return changedLookAgain("The split");
+  return { subject: "The split", now: null };
+}
+/** The line refused for its split, naming what moved. */
+async function expenseRefusal(eventId: string, x: ExpenseHeld, saw: Record<string, unknown> | undefined): Promise<string> {
+  const { subject, now } = await splitMoved(eventId, x, saw);
+  return now === null ? changedLookAgain(subject) : lookAgain(subject, now);
+}
+/**
+ * Saved, keeping a split this press did not send that another screen changed since it was seen (Q1): "Saved. The amount was changed
+ * to $80 on another screen and is kept." Null when nothing was kept, or the press said nothing of what it saw.
+ */
+async function expenseKept(eventId: string, x: ExpenseHeld, saw: Record<string, unknown> | undefined, kept: readonly string[]): Promise<string | null> {
+  if (!saw || !kept.includes("split")) return null;
+  const { subject, now } = await splitMoved(eventId, x, saw);
+  return now === null ? savedChangedAndKept(subject) : savedAndKept(subject, now);
 }
 
 export async function updateExpense(expenseId: string, input: Partial<ExpenseInput> & { saw?: Record<string, unknown> }): Promise<ExpenseResult> {
@@ -551,7 +567,11 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
    * the split as the club holds them, whoever set them. The split changed over a figure the person never saw is refused, whole.
    */
   const judged = pressAsSeen(EXPENSE_FACTS, expenseFacts(existing), input);
-  if (!judged.ok) return { ok: false, error: await expenseRefusal(eventId, existing, sawOf(input)), changed: judged.changed };
+  if (!judged.ok) {
+    // Refused: the screens are drawn again with what the club holds (design section 3), the pressing one keeps its typing.
+    revalidatePath("/", "layout");
+    return { ok: false, error: await expenseRefusal(eventId, existing, sawOf(input)), changed: judged.changed };
+  }
   const writes = new Set(judged.write);
   const splitWritten = SPLIT_PARTS.some((p) => writes.has(p));
   // The line judged complete: what was not sent, as held. Payers not sent stay only while the amount and the payer do.
@@ -576,9 +596,16 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
     ...(writes.has("description") ? { description: clean.data.description } : {}),
     ...(writes.has("category") ? { category: clean.data.category } : {}),
     ...(splitWritten ? { amountCents: clean.data.amountCents, paidBy: clean.data.paidBy } : {}),
-    ...(input.stageId === undefined ? {} : { stageId }),
-    ...(input.spentOn === undefined ? {} : { spentOn }),
+    // The round and the day only when sent and not as held (rule 4): the same round sent again writes nothing.
+    ...(writes.has("stageId") ? { stageId } : {}),
+    ...(writes.has("spentOn") ? { spentOn } : {}),
   };
+  // Sent exactly as the club holds it (a resend after a lost answer): Saved, nothing written, so nothing on the record (rule 4).
+  if (Object.keys(scalar).length === 0) {
+    revalidatePath("/", "layout");
+    const said = await expenseKept(eventId, existing, sawOf(input), judged.kept);
+    return { ok: true, id: expenseId, ...(said ? { said } : {}) };
+  }
   const heldSplit = JSON.stringify([splitOf(existing.shares), payersOf(existing.payments)]);
 
   if (Object.keys(scalar).length > 0) {
@@ -606,6 +633,7 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
       });
     } catch (e) {
       if (!(e instanceof Error) || e.message !== EXPENSE_MOVED) throw e;
+      revalidatePath("/", "layout");
       const now = await prisma.expense.findFirst({ where: { id: expenseId, eventId }, select: EXPENSE_HELD });
       if (!now) return { ok: false, error: "That expense isn't in this tournament." };
       const held = expenseFacts(now);
@@ -623,7 +651,8 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
     `${existing.description} ${money(existing.amountCents, clean.currency)} → ${clean.data.description} ${money(clean.data.amountCents, clean.currency)}`,
   );
   revalidatePath("/", "layout");
-  return { ok: true, id: expenseId };
+  const said = await expenseKept(eventId, existing, sawOf(input), judged.kept);
+  return { ok: true, id: expenseId, ...(said ? { said } : {}) };
 }
 
 export async function removeExpense(expenseId: string): Promise<ExpenseResult> {

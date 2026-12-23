@@ -4,7 +4,7 @@ import { inWords, useCaughtUp } from "./useAction";
 import type { SaveQueue } from "./useSaveQueue";
 import { saidAfterPress } from "@/lib/after-the-press";
 import { isOtherEventError } from "@/lib/domain/shown-event";
-import { changedElsewhere } from "@/lib/domain/seen-figure";
+import { changedElsewhere, saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import {
   answeredChanged,
   answeredNo,
@@ -216,11 +216,13 @@ export function useTypedBoxes<V extends string | number>(
       unsettled();
       return keep(row, answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED));
     }
-    // Refused because the club holds a figure the person never saw (rule 2): the figure it names, else (an answer that names none)
-    // the one the club is known to hold (what it said yes to, else the screen now up), when that is not the one the press saw.
+    // Refused because the club holds a figure the person never saw (rule 2): the figure it names, else (an answer that names none,
+    // in the words of that refusal) the one the club is known to hold (what it said yes to, else the screen now up), when that is
+    // not the one the press saw. Any other refusal (a lock, a figure out of range) is said in its own words only, keeps the typing
+    // and leaves what was seen where it was (the review of 23 Dec, item 6; Golf, "Three sentences, 23 Dec", 3).
     const named = answer.changed ? heldAs(answer.changed) : undefined;
     const known = boxKnown(now(row), shownFor(row));
-    const held = named !== undefined ? named : saw !== undefined && saw !== known ? known : undefined;
+    const held = named !== undefined ? named : saysChangedElsewhere(answer.error) && saw !== undefined && saw !== known ? known : undefined;
     if (held === undefined) {
       unsettled();
       return keep(row, answeredNo(now(row), answer.error ?? "That didn't save."));

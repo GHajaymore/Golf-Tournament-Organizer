@@ -21,6 +21,8 @@ import { PersonChip } from "@/components/PersonChip";
 import { useMoney } from "@/components/CurrencyProvider";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 
 /**
@@ -77,6 +79,8 @@ export function MoneyClient({
   const { money, plain, parse: centsFrom } = useMoney();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  /** "Saved." and a split another screen changed that this press did not send, kept (D19-UNTOUCHED-BOX, Q1). */
+  const [notice, setNotice] = useState("");
   const [adding, setAdding] = useState(false);
   /** The expense being changed, or null when this is a new one. */
   const [editing, setEditing] = useState<string | null>(null);
@@ -190,6 +194,14 @@ export function MoneyClient({
         .map((playerId) => ({ playerId, amountCents: centsFrom(paidAmounts[playerId] ?? "") }))
         .filter((p) => p.amountCents !== 0)
     : [];
+  /**
+   * WHETHER THE AMOUNT, WHO PAID OR THE SPLIT WAS TOUCHED (the review of 23 Dec, item 2; ruling Q3: typing is told by the input
+   * event, never by comparing). Save changes on a line sends those only then: a press of the description alone sends none of them,
+   * on the first press or after a refusal, so a figure nobody typed never travels (rule 1) and is never put back over a newer one.
+   * Any control of the form but the description and the category is part of them; a round chosen re-scopes the split, so it is too.
+   */
+  const splitTyped = useRef(false);
+  const PLAIN_CONTROLS = new Set(["exp-what", "exp-category"]);
 
   /**
    * The two sums a person can get wrong, checked here so the answer arrives
@@ -258,6 +270,8 @@ export function MoneyClient({
    */
   const drawnSplit = useRef<Record<string, unknown> | null>(null);
   const startEdit = (e: MoneyView["expenses"][number]) => {
+    setNotice("");
+    splitTyped.current = false;
     drawnSplit.current = {
       amountCents: e.amountCents,
       paidBy: e.paidBy,
@@ -300,6 +314,8 @@ export function MoneyClient({
 
   const submit = () => {
     setError("");
+    setNotice("");
+    const splitUntouched = !!editing && !splitTyped.current;
     startTransition(async () => {
       const input = {
         description,
@@ -314,13 +330,16 @@ export function MoneyClient({
         // every expense on the screen.
         ...(payers.length > 0 ? { payers } : {}),
       };
-      const res = editing ? await updateExpense(editing, { ...input, ...(drawnSplit.current ? { saw: drawnSplit.current } : {}) }) : await addExpense(input);
+      // An edit: the split only when it was changed in the form; what was seen of it always, so a newer one is kept and said.
+      const edited = splitUntouched ? { description, stageId, category } : input;
+      const res = editing ? await updateExpense(editing, { ...edited, ...(drawnSplit.current ? { saw: drawnSplit.current } : {}) }) : await addExpense(input);
       if (!res.ok) {
         if (res.changed) drawnSplit.current = res.changed;
         setError(res.error ?? "Couldn't save that.");
         return;
       }
       reset();
+      if (res.said) setNotice(res.said);
     });
   };
 
@@ -535,7 +554,13 @@ export function MoneyClient({
           <Icon name="plus" /> Add an expense
         </button>
       ) : (
-        <section className="card elev-sm" style={{ marginTop: 12, gap: 10 }}>
+        <section
+          className="card elev-sm"
+          style={{ marginTop: 12, gap: 10 }}
+          onChangeCapture={(ev) => {
+            if (!PLAIN_CONTROLS.has((ev.target as HTMLElement).id)) splitTyped.current = true;
+          }}
+        >
           <div className="field">
             <label htmlFor="exp-what">What was it for?</label>
             <input
@@ -868,13 +893,17 @@ export function MoneyClient({
               {editing ? "Save changes" : "Save expense"}
             </button>
           </div>
-          {error && (
+          {/* A figure changed on another screen is information, never red (D19-UNTOUCHED-BOX, rule 6). */}
+          {error && saysChangedElsewhere(error) ? (
+            <SeenLine words={error} />
+          ) : error ? (
             <p style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
               <Icon name="warning-circle" /> {error}
             </p>
-          )}
+          ) : null}
         </section>
       )}
+      {!adding && <SeenLine words={notice || null} />}
 
 
 

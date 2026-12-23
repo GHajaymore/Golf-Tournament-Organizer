@@ -28,6 +28,8 @@ import { useClubDistanceUnit } from "./DistanceUnitProvider";
 import { distanceWords, type DistanceUnit } from "@/lib/domain/distance-unit";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { MoreInfo } from "./MoreInfo";
 
 // Behind "Look up a course" and "Paste a card": opened by a press, so neither is part of
@@ -210,6 +212,17 @@ export function CourseLibrary({
   // holding a typo — "4x", which `parseInt` called a par of 4 — is nought, and
   // the card's own rules then refuse the hole by name.
   const nums = (a: string[]) => a.map((v) => figureOr(readWhole(v), 0));
+  /**
+   * THE ROWS OF THE CARD TYPED IN OR PASTED (the review of 23 Dec, item 2; ruling Q3, typing is told by the input event): an edit
+   * sends a row only then, so a rename sends no pars and no stroke indexes, on the first press or after a refusal, and a set another
+   * screen saved is kept and said, never put back by boxes nobody typed in.
+   */
+  const typedRows = useRef(new Set<"pars" | "yards" | "strokeIndex">());
+  /**
+   * What the organizer answered about the rounds already played, kept across a refusal of the card (Golf, "Two more, 23 Dec",
+   * section 1): the typing and that answer stay, and the next press travels with both, so the question is not asked again.
+   */
+  const playedAnswer = useRef<"keep-history" | "rescore" | undefined>(undefined);
 
   /**
    * Fill the boxes from a card pasted off the club's website.
@@ -242,7 +255,11 @@ export function CourseLibrary({
     }
     setPars(card.pars.map(String));
     setSi(card.strokeIndex.map(String));
-    if (card.yards.length === 18) setYards(card.yards.map(String));
+    typedRows.current.add("pars").add("strokeIndex");
+    if (card.yards.length === 18) {
+      setYards(card.yards.map(String));
+      typedRows.current.add("yards");
+    }
     setPasteNote(
       `Read 18 pars and 18 stroke indexes${card.yards.length === 18 ? ` and 18 lengths in ${distanceWords(unit).noun}` : ""}. Check the boxes below, then save.`,
     );
@@ -265,6 +282,8 @@ export function CourseLibrary({
   };
 
   const resetForm = () => {
+    typedRows.current.clear();
+    playedAnswer.current = undefined;
     setName("");
     setCity("");
     setPars(BLANK);
@@ -284,6 +303,8 @@ export function CourseLibrary({
   const seenCard = useRef<Record<string, unknown> | null>(opened ? { pars: opened.pars, strokeIndex: opened.strokeIndex } : null);
   const openEdit = (c: ClubCourse) => {
     seenCard.current = { pars: c.pars, strokeIndex: c.strokeIndex };
+    typedRows.current.clear();
+    playedAnswer.current = undefined;
     setAdding(false);
     setEditing(c.id);
     setName(c.name);
@@ -304,22 +325,27 @@ export function CourseLibrary({
    * first attempt, so the server can say what the change costs, then
    * "keep-history" or "rescore" once they have decided.
    */
-  const save = (played?: "keep-history" | "rescore") => {
+  const save = (answered?: "keep-history" | "rescore") => {
     setError("");
     setNotice("");
+    const played = answered ?? playedAnswer.current;
+    // A new course sends its whole card; an edit sends only the rows typed in or pasted.
+    const sends = (row: "pars" | "yards" | "strokeIndex") => !editing || typedRows.current.has(row);
     startTransition(async () => {
       const res = await saveClubCourse({
         id: editing ?? undefined,
         name,
         city,
-        pars: nums(pars),
-        yards: nums(yards),
-        strokeIndex: nums(si),
+        ...(sends("pars") ? { pars: nums(pars) } : {}),
+        ...(sends("yards") ? { yards: nums(yards) } : {}),
+        ...(sends("strokeIndex") ? { strokeIndex: nums(si) } : {}),
         distanceUnit: unit,
         played,
         ...(editing && seenCard.current ? { saw: seenCard.current } : {}),
       });
       if (!res.ok && res.changed) seenCard.current = { ...seenCard.current, ...res.changed };
+      // Refused because the card moved: the answer about the played rounds travels with the next press, as the typing does.
+      if (!res.ok && saysChangedElsewhere(res.error)) playedAnswer.current = played;
       if (res.needsConfirm) {
         setScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
         return;
@@ -341,7 +367,9 @@ export function CourseLibrary({
         setNotice(left);
         return;
       }
-      setNotice([saved, left].filter(Boolean).join(" "));
+      // A half of the card another screen changed, which this press did not send, is kept and said (Q1); "Saved." is said once.
+      const kept = res.said ? res.said.replace(/^Saved\. /, "") : "";
+      setNotice([saved, left, kept].filter(Boolean).join(" "));
       resetForm();
     });
   };
@@ -411,6 +439,7 @@ export function CourseLibrary({
         const next = [...arr];
         next[i] = e.target.value;
         set(next);
+        typedRows.current.add(set === setPars ? "pars" : set === setSi ? "strokeIndex" : "yards");
       }}
       style={{ width: 42, padding: "4px 2px", textAlign: "center", fontSize: 13 }}
     />
@@ -1005,11 +1034,16 @@ export function CourseLibrary({
               2026-10-13: none of the sentence in view). So pressing "Add
               course" on a wrong card looked exactly like pressing nothing, on
               the one form where a typo is most likely and matters longest. */}
-          {error && (
+          {/* A card changed on another screen is information, never red or an alert (D19-UNTOUCHED-BOX, rule 6). */}
+          {error && saysChangedElsewhere(error) ? (
+            <div style={{ margin: "12px 0 0" }}>
+              <SeenLine words={error} />
+            </div>
+          ) : error ? (
             <p role="alert" className="form-error" style={{ margin: "12px 0 0" }}>
               <Icon name="warning-circle" /> {error}
             </p>
-          )}
+          ) : null}
 
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
             <button
