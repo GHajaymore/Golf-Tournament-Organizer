@@ -526,7 +526,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "A card in dispute holds its games until it is settled.",
       "Games pay once every card is signed or approved. Closing the round pays too.",
       "A casual round pays once every hole is in.",
-      "A new tee sheet never moves a group's game to other people.",
+      "A new tee sheet never moves a group's game to others.",
       "Splitting a cost by percent? Use up to 2 decimal places.",
       "Picked up a hole? You can't win low gross or low net.",
       "Skins: lowest score of those who finish the hole. A pick-up never wins or halves one. A score you press can.",
