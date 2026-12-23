@@ -123,7 +123,9 @@ export async function refuseIfDrawnAgain(input: {
     prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true } }),
   ]);
   const names = new Map(players.map((p) => [p.id, p.name]));
-  if (seen && !seen.every((id) => names.has(id))) return outOfDate();
+  // Where the match's own record holds the pair, that is the proof, and somebody whose entry was deleted since is still in it:
+  // the copy is answered, not told "out of date" for ever. Asked only where the record cannot say.
+  if (seen && unknown && !seen.every((id) => names.has(id))) return outOfDate();
 
   const nowNamed = named(now, names);
   const match = matchCalledOf(row, stage);
