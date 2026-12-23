@@ -8,7 +8,7 @@ import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { saveEntryTerms, setEntriesOpen, setRegistrationApproval } from "@/app/actions/tournament";
 import { formatDeadline, parseDeadlineIso, type EntriesOpen } from "@/lib/registration";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
-import { pressFailure } from "@/lib/domain/shown-event";
+import { isOtherEventError, pressFailure } from "@/lib/domain/shown-event";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
 
 /**
@@ -164,6 +164,8 @@ export function EntryTermsCard({
         setLines(res.lines ?? {});
         setSaidSaved(true);
       } catch (e) {
+        // Its answer lost, the club may hold what was sent: typed over, that is the person's own figure, not another screen's.
+        if (!isOtherEventError(e)) seen.lost(sent);
         setError(pressFailure(e, FORM_MAY_NOT_HAVE_SAVED));
       }
     });

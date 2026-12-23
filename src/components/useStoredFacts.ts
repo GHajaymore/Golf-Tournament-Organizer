@@ -63,6 +63,12 @@ export interface SeenFigures {
   tookNow: (fact: string, held?: unknown) => void;
   /** Changed back: the box is the club's again, not typed. */
   forget: (fact: string) => void;
+  /**
+   * A press of these went and its answer was lost, so the club may hold what it sent. Sent again with nothing typed, it repeats what
+   * that press saw; typed in again, it is a new change over what the box shows then, as a box that is left begins one
+   * (`useTypedBoxes`). Without it the person's own lost save, typed over, is refused as another screen's.
+   */
+  lost: (facts: readonly string[]) => void;
 }
 
 const SHOWN_AT_PRESS = Symbol("shown at the press");
@@ -70,10 +76,13 @@ const SHOWN_AT_PRESS = Symbol("shown at the press");
 export function useSeenFigures(): SeenFigures {
   // Only events write it, never a screen being drawn, and nothing is drawn from it.
   const seen = useRef(new Map<string, unknown>());
+  /** Facts whose last press went and was never answered: the next typing in one begins a new change. */
+  const unanswered = useRef(new Set<string>());
   return useMemo<SeenFigures>(
     () => ({
       typed: (fact, showing) => {
-        if (!seen.current.has(fact)) seen.current.set(fact, showing);
+        if (!seen.current.has(fact) || unanswered.current.has(fact)) seen.current.set(fact, showing);
+        unanswered.current.delete(fact);
       },
       isTyped: (fact) => seen.current.has(fact),
       saw: (fact, showingNow) => {
@@ -81,13 +90,21 @@ export function useSeenFigures(): SeenFigures {
         return was === SHOWN_AT_PRESS ? showingNow : was;
       },
       settle: (facts) => {
-        for (const fact of facts) seen.current.delete(fact);
+        for (const fact of facts) {
+          seen.current.delete(fact);
+          unanswered.current.delete(fact);
+        }
       },
       tookNow: (fact, held) => {
+        unanswered.current.delete(fact);
         if (seen.current.has(fact)) seen.current.set(fact, held === undefined ? SHOWN_AT_PRESS : held);
       },
       forget: (fact) => {
         seen.current.delete(fact);
+        unanswered.current.delete(fact);
+      },
+      lost: (facts) => {
+        for (const fact of facts) if (seen.current.has(fact)) unanswered.current.add(fact);
       },
     }),
     [],
