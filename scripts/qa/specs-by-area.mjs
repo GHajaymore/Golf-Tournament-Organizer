@@ -619,6 +619,8 @@ export const FULL_ONLY = [
   "e2e/seo.spec.ts",
   "e2e/setup-checklist-outlives-the-field.spec.ts",
   "e2e/shared-costs.spec.ts",
+  // D19-BILL-SPLIT hard cases (22 Dec 2026): a bill split by percent is split as typed, refused in words when it is not 100%.
+  "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
   "e2e/side-bet-named-winner.spec.ts",
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",

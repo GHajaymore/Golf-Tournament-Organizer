@@ -48,8 +48,9 @@ describe("a match bet set up the ordinary way", () => {
 it("a group's pot paid while others are still out is won money, and no longer to play for", async () => {
   const e = await club.event();
   const stageId = await e.stage();
-  await e.card(stageId, e.id.Ann, new Array(18).fill(3));
-  await e.card(stageId, e.id.Bea, LEVEL);
+  // Ann and Bea have signed (D19-MONEY-RETURNED: a pot pays on returned cards); Cat's half card is only entered.
+  await e.card(stageId, e.id.Ann, new Array(18).fill(3), { status: "certified" });
+  await e.card(stageId, e.id.Bea, LEVEL, { status: "certified" });
   await e.card(stageId, e.id.Cat, [...LEVEL.slice(0, 9), ...new Array(9).fill(null)]);
   const pot = (names: Who[], groupKey: string) =>
     prisma.skinsPot.create({ data: { eventId: e.eventId, stageId, net: false, scope: "full", groupKey, buyInCents: 1000, entrants: { create: names.map((w) => ({ playerId: e.id[w], confirmed: true })) } } });

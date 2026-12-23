@@ -50,7 +50,8 @@ const level = () => JSON.stringify(PARS);
 const birdieOnFirst = () => JSON.stringify(PARS.map((p, i) => (i === 0 ? p - 1 : p)));
 
 async function card(w: Who, strokes: string) {
-  await prisma.scorecard.create({ data: { eventId, stageId, playerId: id[w], strokes, status: "entered" } });
+  // Signed as each wave comes in (D19-MONEY-RETURNED): what is asked here is the wave still to tee off.
+  await prisma.scorecard.create({ data: { eventId, stageId, playerId: id[w], strokes, status: "certified" } });
 }
 /** The morning wave in: Ann birdies the 1st, the rest level. */
 async function morning() {

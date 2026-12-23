@@ -1,5 +1,6 @@
 "use client";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
+import { PERCENT_WHOLE, percentBox, percentOffWords } from "@/lib/domain/percent-split";
 import {
   EXPENSE_CATEGORIES,
   expenseCategoryLabel,
@@ -81,7 +82,7 @@ export function MoneyClient({
   /** What `more` holds, by name, for the extender's label. */
   moreParts?: string[];
 }) {
-  const { money, plain, parse: centsFrom } = useMoney();
+  const { money, plain, parse: centsFrom, locale } = useMoney();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   /** "Saved." and a split another screen changed that this press did not send, kept (D19-UNTOUCHED-BOX, Q1). */
@@ -186,8 +187,10 @@ export function MoneyClient({
       return { playerId, weight: 1, amountCents: centsFrom(typed[playerId] ?? "") };
     }
     if (splitMode === "percent") {
-      // A percentage typed "12,5" is twelve and a half, not nothing (`readDecimal`).
-      return { playerId, weight: Math.max(0, Math.round(figureOr(readDecimal(typed[playerId] ?? ""), 0))) };
+      // In hundredths of a percent, as typed: "50.4" is 5040 and "12,5" is 1250, never rounded (`percentBox`). A box refused
+      // in words weighs nothing, and Save stays off while it shows.
+      const box = percentBox(typed[playerId] ?? "");
+      return { playerId, weight: box.kind === "hundredths" ? box.value : 0 };
     }
     if (splitMode === "shares") return { playerId, weight: weights[playerId] ?? 1 };
     return { playerId, weight: 1 };
@@ -218,11 +221,16 @@ export function MoneyClient({
    * split that does not add up should never be submittable in the first place.
    */
   const splitTotal = splitMode === "exact" ? shares.reduce((s, r) => s + (r.amountCents ?? 0), 0) : cents;
-  const percentTotal = splitMode === "percent" ? shares.reduce((s, r) => s + r.weight, 0) : 100;
+  const percentTotal = splitMode === "percent" ? shares.reduce((s, r) => s + r.weight, 0) : PERCENT_WHOLE;
+  /** What a box says is wrong with it (a third decimal place, below 0), each said once. */
+  const percentRefusals =
+    splitMode === "percent"
+      ? [...new Set(shareIds.flatMap((id): string[] => { const box = percentBox(typed[id] ?? ""); return box.kind === "refused" ? [box.says] : []; }))]
+      : [];
   const paidTotal = payers.reduce((s, p) => s + p.amountCents, 0);
 
   const splitOff = splitMode === "exact" && cents !== 0 ? cents - splitTotal : 0;
-  const percentOff = splitMode === "percent" ? 100 - percentTotal : 0;
+  const percentOff = splitMode === "percent" ? PERCENT_WHOLE - percentTotal : 0;
   const paidOff = manyPayers && cents !== 0 ? cents - paidTotal : 0;
 
   const valid =
@@ -232,6 +240,7 @@ export function MoneyClient({
     shareIds.length > 0 &&
     splitOff === 0 &&
     percentOff === 0 &&
+    percentRefusals.length === 0 &&
     paidOff === 0;
 
   /**
@@ -860,9 +869,15 @@ export function MoneyClient({
                   {splitOff > 0 ? `${money(splitOff)} still to allocate` : `${money(-splitOff)} over the total`}
                 </span>
               )}
-              {splitMode === "percent" && percentOff !== 0 && (
+              {/* A box refused in words is said in place of the total, which it would only make look wrong. */}
+              {splitMode === "percent" && percentRefusals.map((says) => (
+                <span key={says} style={{ fontSize: 13, color: "var(--color-danger)" }}>
+                  {says}
+                </span>
+              ))}
+              {splitMode === "percent" && percentRefusals.length === 0 && percentOff !== 0 && (
                 <span style={{ fontSize: 13, color: "var(--color-danger)" }}>
-                  {percentOff > 0 ? `${percentOff}% still to allocate` : `${-percentOff}% over 100`}
+                  {percentOffWords(percentOff, locale)}
                 </span>
               )}
               {splitMode === "shares" && (

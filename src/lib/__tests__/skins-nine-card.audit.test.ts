@@ -190,7 +190,7 @@ async function potFor(stageId: string, scope: "full" | "front" | "back", holes: 
         eventId,
         stageId,
         playerId: player[who],
-        strokes: JSON.stringify(new Array(holes).fill(4)),
+        strokes: JSON.stringify(new Array(holes).fill(4)), status: "certified",
       },
     });
   }
@@ -244,7 +244,7 @@ describe("a nine-hole round played on the back nine", () => {
         eventId,
         stageId: backNineStageId,
         playerId: player.scratch,
-        strokes: JSON.stringify([2, 4, 4, 4, 4, 4, 4, 4, 4]),
+        strokes: JSON.stringify([2, 4, 4, 4, 4, 4, 4, 4, 4]), status: "certified",
       },
     });
     await prisma.scorecard.create({
@@ -252,7 +252,7 @@ describe("a nine-hole round played on the back nine", () => {
         eventId,
         stageId: backNineStageId,
         playerId: player.nine,
-        strokes: JSON.stringify(new Array(9).fill(4)),
+        strokes: JSON.stringify(new Array(9).fill(4)), status: "certified",
       },
     });
 

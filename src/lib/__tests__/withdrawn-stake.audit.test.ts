@@ -87,10 +87,10 @@ async function seedPot(opts: { withdrawnPaid: boolean }) {
   // eighteen skins outright and nothing carries.
   const card = (n: number) => JSON.stringify(new Array(18).fill(n));
   await prisma.scorecard.create({
-    data: { eventId, stageId: stage.id, playerId: winner, strokes: card(3) },
+    data: { eventId, stageId: stage.id, playerId: winner, strokes: card(3), status: "certified" },
   });
   await prisma.scorecard.create({
-    data: { eventId, stageId: stage.id, playerId: loser, strokes: card(5) },
+    data: { eventId, stageId: stage.id, playerId: loser, strokes: card(5), status: "certified" },
   });
 
   const pot = await prisma.skinsPot.create({
