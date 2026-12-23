@@ -2624,7 +2624,7 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
             rosterTeeId(tees, event),
             18,
             policy,
-            players,
+            players.map((p) => ({ ...p, flightTeeId: null })),
           );
           for (const p of players) {
             const got = roster.exact(p.id);
@@ -8429,9 +8429,9 @@ describe("matrix: the tees a field plays when nobody chose, or a women's set was
         const dflt = chosen ?? defaultTeeFor("c", tees)?.id ?? null;
         for (const index10 of [124, 206]) {
           const field = [
-            { id: "man", handicap: index10 / 10, gender: "M" },
-            { id: "woman", handicap: index10 / 10, gender: "F" },
-            { id: "unknown", handicap: index10 / 10, gender: "" },
+            { id: "man", handicap: index10 / 10, gender: "M", flightTeeId: null },
+            { id: "woman", handicap: index10 / 10, gender: "F", flightTeeId: null },
+            { id: "unknown", handicap: index10 / 10, gender: "", flightTeeId: null },
           ];
           const map = courseHandicapMap(field, byId, dflt, 18, "own", field, chosen);
           const forWomen = chosen === "red" || chosen === "gold" ? chosen : "gold";
