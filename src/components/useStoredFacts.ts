@@ -120,7 +120,12 @@ export function useSeenFigures(): SeenFigures {
         }
         const saw: Saw | undefined = records.length === 0 ? undefined : records.length === 1 ? records[0] : records;
 
-        const answered = await inWords(() => act(saw), says);
+        // Next answers with nothing at all when a redirect brought no screen with it. Nothing is not a yes: it is an answer lost.
+        const answered = await inWords(async () => {
+          const a = await act(saw);
+          if (!a) throw new Error("The press was not answered.");
+          return a;
+        }, says);
         const answer: SeenAnswered | { ok: false; error: string; failed: PressFailure } = answered;
         const sent = Object.keys(what.sent);
         if (answer.ok) {
@@ -142,6 +147,8 @@ export function useSeenFigures(): SeenFigures {
         } else if ("failed" in answer && mayHaveGoneThrough(answer.failed)) {
           // The answer never came: the club may hold what was sent, or still what was seen (R1).
           for (const fact of sent) {
+            // A fact sent as nothing names no part: its list stays as it was, so the next press still says what was seen. Still owed.
+            if (what.sent[fact] === undefined) { owed.current.add(fact); continue; }
             seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], "lost") ?? []);
             owed.current.add(fact);
           }

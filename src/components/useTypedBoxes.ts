@@ -312,7 +312,7 @@ export function useTypedBoxes<V extends string | number>(
       // After a press whose answer has not come, or never came, the figure it sent is one the club may hold too (R1).
       const was = now(row);
       const onWayList = sawOnWay.current.get(row)?.at(-1);
-      const before = was.onWay.length > 0 && onWayList ? seenAfter(onWayList, was.onWay[was.onWay.length - 1], "lost") : sawUnsettled.current.get(row);
+      const before = was.onWay.length > 0 && onWayList ? seenAfter(onWayList, was.onWay[was.onWay.length - 1], "lost") : was.notSaved ? sawUnsettled.current.get(row) : undefined;
       const list: readonly V[] = typedHere
         ? (before && before.length > 0 ? before : seen === undefined ? [] : [seen])
         : (was.onWay.length > 0 ? (onWayList ?? []) : (sawUnsettled.current.get(row) ?? []));

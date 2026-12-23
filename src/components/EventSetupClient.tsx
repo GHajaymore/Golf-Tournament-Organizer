@@ -412,7 +412,11 @@ export function EventSetupClient({
               const sent = f;
               // The days decide the event: the hook hands the door what the person saw of them (D19-UNTOUCHED-BOX), and hears the answer.
               const result: Awaited<ReturnType<typeof setTournamentDates>> = await seen.press(
-                { sent: { days: { startOn: sent.startOn, endOn: sent.endOn } }, shown: { days: shownOf("days") } },
+                // As the club will hold them: a blank last day is a one-day event, no first day is no days (`daysToKeep`).
+                {
+                  sent: { days: sent.startOn ? { startOn: sent.startOn, endOn: sent.endOn || sent.startOn } : { startOn: "", endOn: "" } },
+                  shown: { days: shownOf("days") },
+                },
                 (saw) => setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, { saw }),
               );
               if (!result.ok || !result.kept) {
@@ -685,7 +689,8 @@ export function EventSetupClient({
                 name, playKind: sent.playKind, datesTentative: sent.datesTentative, format: sent.format, city: sent.city, address: sent.address,
                 playerCountMode: sent.playerCountMode,
                 course: { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(heldNow.card ? { card: movesVenue ? { pars: "", strokeIndex: "" } : heldNow.card } : {}) },
-                days: { startOn: sent.startOn, endOn: sent.endOn },
+                // As the club will hold them: a blank last day is a one-day event, no first day is no days (`daysToKeep`).
+                days: sent.startOn ? { startOn: sent.startOn, endOn: sent.endOn || sent.startOn } : { startOn: "", endOn: "" },
               };
               const what = {
                 sent: Object.fromEntries(sentFacts.map((fact) => [fact, asStored[fact]])),
