@@ -174,12 +174,12 @@ describe("a re-draw of a round with scores keeps the groups that have started", 
 });
 
 describe("a shown sheet is not taken back once a group has started", () => {
-  it("says the lock's own sentence and one ending, whichever way the group has started", () => {
-    expect(shownSheetStays({ 0: "Group 1 teed off at 8:00 AM." })).toBe("Group 1 teed off at 8:00 AM. The tee sheet stays shown once a group has started.");
-    expect(shownSheetStays({ 2: "Group 3 has a card in." })).toBe("Group 3 has a card in. The tee sheet stays shown once a group has started.");
+  it("says the lock's own sentence, one ending and the next step, whichever way the group has started", () => {
+    expect(shownSheetStays({ 0: "Group 1 teed off at 8:00 AM." })).toBe("Group 1 teed off at 8:00 AM. The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.");
+    expect(shownSheetStays({ 2: "Group 3 has a card in." })).toBe("Group 3 has a card in. The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.");
   });
   it("names the first of them on the sheet", () => {
-    expect(shownSheetStays({ 3: "Group 4 has a card in.", 1: "Group 2 teed off." })).toBe("Group 2 teed off. The tee sheet stays shown once a group has started.");
+    expect(shownSheetStays({ 3: "Group 4 has a card in.", 1: "Group 2 teed off." })).toBe("Group 2 teed off. The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.");
   });
   it("nobody started, nothing is held", () => {
     expect(shownSheetStays({})).toBeNull();

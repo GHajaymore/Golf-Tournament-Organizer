@@ -11,7 +11,8 @@ import { clubToday } from "@/lib/domain/club-clock";
  * Moving a player already asks each group whether it has begun: its time on the sheet has come at the club, or a card of it is at the
  * club. Hiding the sheet, and saving a draft over it, ask only whether the ROUND has a score. So a sheet can be taken back while its
  * first group is on the 3rd green, and every phone that keeps score for a group loses that group. Ruled: both presses ask the groups
- * too, and are refused in the group's own words with one ending, "The tee sheet stays shown once a group has started."
+ * too, and are refused in the group's own words with one ending, "The tee sheet stays shown once a group has started.", and the
+ * next step, "To change a group that has not started, open this page again."
  *
  *   refused   a group whose time has come, by the CLUB's clock; the round's day gone by; a first card that arrives during the press
  *   taken     no group's time has come; a round with no day; a sheet nobody has been shown; a change that keeps the sheet shown
@@ -101,8 +102,8 @@ const DRAWN: Key[][] = [["ann", "bob", "cat", "dan"], ["eve", "fay", "gus"], ["h
 /** The first group as it was; Hal goes to the second. */
 const REDRAWN: Key[][] = [["ann", "bob", "cat", "dan"], ["eve", "fay", "gus", "hal"], ["ivy"]];
 
-/** The ending is the design's (Golf ruled "refused in Move's words"; Move's own ending is about leaving a group). */
-const STAYS = "The tee sheet stays shown once a group has started.";
+/** The ending, and the next step the golf ruling of 23 Dec adds to it (A1): the page opened again, where a group that has not started can be moved. */
+const STAYS = "The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.";
 const GROUP_ONE_OUT = `Group 1 teed off at 8:00 AM. ${STAYS}`;
 const CARD_CAME_IN = [
   `Group 2 has a card in. ${STAYS}`,

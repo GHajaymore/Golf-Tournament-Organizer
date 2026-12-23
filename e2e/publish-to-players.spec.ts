@@ -210,7 +210,7 @@ test("a sheet whose first group has started is not taken back: both presses say 
     const day = (n: number) => prisma.stage.update({ where: { id: f.stageId }, data: { playedOn: addDays(dayIn(ZONE), n) } });
     await day(-1);
     const wide = await pageSidewaysPx(page);
-    const said = page.getByRole("alert").filter({ hasText: `${GROUP} teed off at ${TIME}. The tee sheet stays shown once a group has started.` });
+    const said = page.getByRole("alert").filter({ hasText: `${GROUP} teed off at ${TIME}. The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.` });
     for (const press of [back, page.getByRole("button", { name: "Save sheet" })]) {
       const what = press === back ? "Unpublish" : "Save sheet";
       const answered = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"], { timeout: 20_000 });

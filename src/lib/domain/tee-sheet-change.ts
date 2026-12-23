@@ -164,12 +164,13 @@ export function startedGroupsRefusal(previous: TeeSheet, next: TeeSheet, locks: 
 
 /**
  * A SHOWN SHEET STAYS SHOWN once any group has started (`slotLocks`, what a move asks): the phones that keep a group's scores
- * take the group from the sheet, and hiding it loses them the group. The first such group's own sentence and one ending, or null
- * where nobody has started. "Started" is true of all the lock holds: a time that has come, a group out, a group already in.
+ * take the group from the sheet, and hiding it loses them the group. The first such group's own sentence, one ending and the next step, or null
+ * where nobody has started. The step is the page opened again, where the moves are offered; never Save & publish, which a fresh draw over
+ * a started group is refused as well (`startedGroupsRefusal`). "Started" is true of all the lock holds: a time that has come, a group out, a group already in.
  */
 export function shownSheetStays(locks: SlotLocks): string | null {
   const [why] = Object.values(locks);
-  return why ? `${why} The tee sheet stays shown once a group has started.` : null;
+  return why ? `${why} The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.` : null;
 }
 
 /** EVERY CHANGE'S REFUSAL AS A SENTENCE for one round, or null where open — what the screen draws its controls from. */
