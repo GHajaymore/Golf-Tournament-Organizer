@@ -1,5 +1,5 @@
 "use client";
-import { useId, useState, useTransition } from "react";
+import { useId, useRef, useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { saveTee, deleteTee } from "@/app/actions/courses";
 import { courseHandicap, STANDARD_SLOPE } from "@/lib/domain/handicap";
@@ -94,8 +94,14 @@ export function TeeEditor({
     par: "",
   });
 
+  /**
+   * THE RATING AND SLOPE THE EDITOR WAS OPENED ON (D19-UNTOUCHED-BOX): sent with the press, so figures another screen saved meanwhile
+   * are never put back unseen; a refusal names them, and they are what has been seen when Save is pressed again.
+   */
+  const seenFigures = useRef<Record<string, unknown> | null>(null);
   const open = (t?: TeeRow) => {
     setError("");
+    seenFigures.current = t ? { courseRating: t.courseRating, slopeRating: t.slopeRating } : null;
     if (t) {
       setDraft({
         name: t.name,
@@ -135,9 +141,11 @@ export function TeeEditor({
           courseRating: figureOr(rating, 0),
           slopeRating: figureOr(slope, 0),
           par: draftCard ? previewPar : figureOr(par, 0),
+          ...(seenFigures.current ? { saw: seenFigures.current } : {}),
         },
         editing && editing !== "new" ? editing : undefined,
       );
+      if (!res.ok && res.changed) seenFigures.current = res.changed;
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
       else setEditing(null);
     });

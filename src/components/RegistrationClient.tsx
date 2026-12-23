@@ -1027,7 +1027,8 @@ export function RegistrationClient({
                       onKeyDown={leaveOnEnter}
                       onBlur={(e) => {
                         const v = e.target.value.trim();
-                        if (v !== (p.email ?? "")) commitUpdate(p.id, { email: v });
+                        // With the address this row was drawn with: typed over one another screen changed, it is refused naming it (D19-UNTOUCHED-BOX).
+                        if (v !== (p.email ?? "")) commitUpdate(p.id, { email: v, saw: { email: p.email ?? "" } });
                       }}
                     />
                     )}

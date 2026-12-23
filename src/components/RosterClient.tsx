@@ -166,6 +166,13 @@ export function RosterClient({
   /** The gender on file for the member being edited — see `startEdit`. */
   const [storedGender, setStoredGender] = useState("");
   /**
+   * EDIT MEMBER SENDS ONLY WHAT WAS TYPED (D19-UNTOUCHED-BOX): `typed`, the fields changed since the member was opened; `seenOf`,
+   * what the form showed of each decision (the index, the handicap id, the email, gender) when it was opened, or what a refusal has
+   * named since. A field nobody touched is left as the club holds it, whoever changed it meanwhile.
+   */
+  const typed = useRef(new Set<keyof MemberInput>());
+  const seenOf = useRef<Record<string, unknown>>({});
+  /**
    * THE HANDICAP BOX, AS TYPED (2026-10-13). It was a number-only field, and a
    * number-only field does not take "+2.4": the browser throws the plus away
    * and leaves the box empty, so the only way to give this club's best players
@@ -257,6 +264,8 @@ export function RosterClient({
     // no option for, and opening the member to fix a phone number must not
     // rewrite it as "Not said".
     setStoredGender(m.gender);
+    typed.current = new Set();
+    seenOf.current = { email: m.email, ghin: m.ghin, gender: m.gender, handicap: hasIndex(m) ? m.handicap : null, handicapType: m.handicapType };
     setForm({
       name: m.name,
       email: m.email,
@@ -318,9 +327,20 @@ export function RosterClient({
       );
       return;
     }
-    const fn = editing ? () => updateMember(editing, form) : () => addMember(form);
+    // An edit sends the fields changed here, and what was seen of each decision; a refusal names what the club holds now, and
+    // that is what the secretary has seen when they press again (never a force: a third change is refused again).
+    const press = { ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), saw: { ...seenOf.current } } as Partial<MemberInput>;
+    let said = "";
+    const fn = editing
+      ? async () => {
+          const r = await updateMember(editing, press);
+          if (!r.ok && r.changed) Object.assign(seenOf.current, r.changed);
+          said = r.said ?? "";
+          return r;
+        }
+      : () => addMember(form);
     run(fn, () => {
-      setNotice(editing ? "Member updated." : `${form.name.trim()} added to the roster.`);
+      setNotice(editing ? said || "Member updated." : `${form.name.trim()} added to the roster.`);
       closeForm();
     });
   };
@@ -366,7 +386,10 @@ export function RosterClient({
     );
   };
 
-  const set = (patch: Partial<MemberInput>) => setForm((f) => ({ ...f, ...patch }));
+  const set = (patch: Partial<MemberInput>) => {
+    for (const k of Object.keys(patch) as (keyof MemberInput)[]) typed.current.add(k);
+    setForm((f) => ({ ...f, ...patch }));
+  };
 
   return (
     <>

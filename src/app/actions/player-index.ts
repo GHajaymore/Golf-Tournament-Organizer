@@ -8,6 +8,7 @@ import { fieldRefusal } from "@/lib/services/field-change";
 import { roundLabel } from "@/lib/domain/round-label";
 import { isPlayingRound } from "@/lib/stage-types";
 import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
+import { indexChangedMeanwhile } from "@/lib/domain/seen-figure";
 import { eighteenHoleFigure, indexKind, storedIndex, type IndexKind } from "@/lib/domain/stored-index";
 import { handicapPolicyOf, mayEditHandicapByHand } from "@/lib/domain/handicap-policy";
 import { roundHasReturnedCard } from "@/lib/services/round-handicap";
@@ -212,8 +213,14 @@ export async function setPlayerIndex(
   const f = await factsFor(eventId, playerId, admin);
   if (!f) return { ok: false, error: "That player isn't in this tournament." };
   if (Number(input?.expectedFrom) !== f.from || input?.expectedKind !== f.fromKind) {
+    /**
+     * THE SAME FIGURE SENT AGAIN IS SAVED, NEVER REFUSED (D19-UNTOUCHED-BOX, rule 4; N1): a press whose answer was lost, though the
+     * club stored it, is sent again over the figure the screen still shows. The club already holds what it asks for, so there is
+     * nothing to refuse and nothing to write.
+     */
+    if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== "none") return { ok: true };
     const now = indexLabel({ handicap: f.from, handicapType: f.fromKind, handicapSource: f.stored.handicapSource });
-    return { ok: false, error: `${f.name}'s index was changed to ${now} meanwhile. Look again before saving.` };
+    return { ok: false, error: indexChangedMeanwhile(f.name, now) };
   }
   // A NEW figure has one decimal. The one already held is not being typed: 9h to 18h beside a stored 14.25 is a change
   // of kind, and refusing it left the entry on the wrong one.

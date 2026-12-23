@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import { PanelLoading, orNeedsSignal } from "./LazyPanel";
 import { screenName } from "@/lib/nav";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { Fragment, useState, useTransition } from "react";
+import { Fragment, useRef, useState, useTransition } from "react";
 import { TeeEditor, PlaysExplainer } from "./TeeEditor";
 import {
   saveClubCourse,
@@ -277,7 +277,13 @@ export function CourseLibrary({
     forgetPaste();
   };
 
+  /**
+   * THE CARD THE EDITOR WAS OPENED ON (D19-UNTOUCHED-BOX): its pars and stroke indexes go with the press, so a set another screen
+   * corrected meanwhile is never put back unseen; a refusal names it, and that is what has been seen when Save is pressed again.
+   */
+  const seenCard = useRef<Record<string, unknown> | null>(opened ? { pars: opened.pars, strokeIndex: opened.strokeIndex } : null);
   const openEdit = (c: ClubCourse) => {
+    seenCard.current = { pars: c.pars, strokeIndex: c.strokeIndex };
     setAdding(false);
     setEditing(c.id);
     setName(c.name);
@@ -311,7 +317,9 @@ export function CourseLibrary({
         strokeIndex: nums(si),
         distanceUnit: unit,
         played,
+        ...(editing && seenCard.current ? { saw: seenCard.current } : {}),
       });
+      if (!res.ok && res.changed) seenCard.current = { ...seenCard.current, ...res.changed };
       if (res.needsConfirm) {
         setScored({ cards: res.cards ?? 0, events: res.events ?? [], cannotKeep: res.cannotKeep });
         return;

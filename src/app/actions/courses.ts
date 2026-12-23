@@ -31,6 +31,8 @@ import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
 import type { Prisma } from "@prisma/client";
 import { hasUsableIndex, isWholeCard, parseHoleArray } from "@/lib/courses";
+import { changedLookAgain, lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen } from "@/lib/services/seen-press";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
@@ -87,6 +89,8 @@ export interface CourseResult extends CardCorrected {
   /** Some of those results are on a round or match, which cannot keep the old card. */
   cannotKeep?: boolean;
   courseId?: string;
+  /** A figure changed over one another screen saved since it was seen: what the club holds now (D19-UNTOUCHED-BOX). */
+  changed?: Record<string, unknown>;
   /** The match's holes, worked again from its saved cards because the course they are scored on moved (F5). */
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
@@ -183,6 +187,31 @@ async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId:
 
 /** Why a press on the club's courses was refused, said where the press was. */
 const KEEPER_REFUSAL = "Only a Commissioner or Admin can change the club's courses.";
+
+/** A row of the card as the club compares it: a hole with nothing (blank, or the 0 a card with no index holds) is nothing. */
+const holeRow = (v: unknown): (number | null)[] | null => {
+  const list: unknown = typeof v === "string" ? parseHoleArray(v) : v;
+  if (!Array.isArray(list)) return null;
+  const row = list.map((x) => (x === "" || x === null || x === undefined || Number(x) === 0 ? null : Number(x)));
+  return row.some((x) => x !== null) ? row : null;
+};
+const textOf = (_p: string, v: unknown) => String(v ?? "").trim();
+/** The facts of a course's card (D19-UNTOUCHED-BOX): the pars and the stroke indexes decide; the rest is plain. */
+const CARD_FACTS: readonly SeenFact[] = [
+  { name: "pars", parts: ["pars"], decides: true, clean: (_p, v) => holeRow(v) },
+  { name: "strokeIndex", parts: ["strokeIndex"], decides: true, clean: (_p, v) => holeRow(v) },
+  { name: "yards", parts: ["yards"], decides: false, clean: (_p, v) => holeRow(v) },
+  { name: "name", parts: ["name"], decides: false, clean: textOf },
+  { name: "city", parts: ["city"], decides: false, clean: textOf },
+  { name: "distanceUnit", parts: ["distanceUnit"], decides: false, clean: textOf },
+];
+/** The facts of a set of tees: the rating and the slope are one fact, and decide; the name, gender and par are plain. */
+const TEE_FACTS: readonly SeenFact[] = [
+  { name: "figures", parts: ["courseRating", "slopeRating"], decides: true, clean: (p, v) => (p === "slopeRating" ? Math.round(Number(v)) : Number(v)) },
+  { name: "name", parts: ["name"], decides: false, clean: textOf },
+  { name: "gender", parts: ["gender"], decides: false, clean: textOf },
+  { name: "par", parts: ["par"], decides: false, clean: (_p, v) => Number(v) },
+];
 
 /** A card corrected by somebody else between this save's reading of it and its writing. */
 const CARD_CHANGED = "This card was changed by somebody else while you were saving it, so yours was not saved. Open the course again and check its card.";
@@ -546,11 +575,41 @@ export interface ClubCourseInput {
  * play time from a full card, so storing halves would make "back nine"
  * meaningless and force the same course to be entered twice.
  */
-export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResult> {
+export async function saveClubCourse(input: ClubCourseInput & { saw?: Record<string, unknown> }): Promise<CourseResult> {
+  /**
+   * AN EDIT SENDS WHAT WAS CHANGED, AND THE CARD IS NEVER PUT OVER ONE NOBODY SAW (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling
+   * of 22 Dec 2026, "Forms still to cover"). The eighteen pars and the eighteen stroke indexes each decide every net score (rule 2):
+   * changed over a set another screen saved since it was seen, the whole press is refused in words. The name, the town and the
+   * yardages are plain. What an edit does not send is filled from the course as held, so the card is still judged whole, and only
+   * what it sends is written.
+   */
+  let early: Awaited<ReturnType<typeof requireCourseKeeper>> | null = null;
+  let writes: ReadonlySet<string> | null = null;
+  const editId = input && typeof input === "object" && typeof (input as { id?: unknown }).id === "string" ? (input as { id: string }).id : "";
+  if (editId) {
+    early = await requireCourseKeeper("change");
+    if ("refused" in early) return { ok: false, error: early.refused };
+    const held = await prisma.course.findFirst({
+      where: { id: editId, organizationId: early.organizationId },
+      select: { name: true, city: true, pars: true, yards: true, strokeIndex: true, distanceUnit: true },
+    });
+    if (!held) return { ok: false, error: "Course not found." };
+    const asHeld = {
+      name: held.name, city: held.city, distanceUnit: held.distanceUnit,
+      pars: parseHoleArray(held.pars) ?? [], yards: parseHoleArray(held.yards) ?? [], strokeIndex: parseHoleArray(held.strokeIndex) ?? [],
+    };
+    const judged = pressAsSeen(CARD_FACTS, asHeld, input);
+    if (!judged.ok) {
+      await refresh();
+      return { ok: false, error: changedLookAgain(`The ${judged.fact === "pars" ? "pars" : "stroke indexes"} of ${held.name}`, true), changed: judged.changed };
+    }
+    writes = new Set(judged.write);
+    input = { ...asHeld, ...input, ...judged.whole, id: editId } as ClubCourseInput;
+  }
   // Types are erased: look at the payload before anything reads it.
   const shape = courseInputProblem(input);
   if (shape) return { ok: false, error: shape };
-  const gate = await requireCourseKeeper(input.id ? "change" : "add");
+  const gate = early ?? (await requireCourseKeeper(input.id ? "change" : "add"));
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const name = input.name.trim();
@@ -621,6 +680,14 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
     if (stored.hasCard && !stored.hasIndex && storedIndex?.length === holes && needsStrokeIndex(storedIndex)) {
       data.strokeIndex = existing.strokeIndex;
     }
+    // Only what this press changed is written: a set it did not send is the club's, whoever saved it (D19-UNTOUCHED-BOX).
+    const written = writes;
+    const edit: Partial<typeof data> = written ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k))) : data;
+    // Sent as the club holds it (a resend, a double tap): Saved, and nothing is written (rule 4).
+    if (written && Object.keys(edit).length === 0) {
+      await refresh();
+      return { ok: true, courseId: input.id };
+    }
 
     /**
      * A CARD IS HISTORY THE MOMENT SOMETHING HAS BEEN SCORED ON IT.
@@ -643,7 +710,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
      * those save without a question, as they always did.
      */
     const scoringChanged =
-      existing.pars !== data.pars || existing.strokeIndex !== data.strokeIndex;
+      (edit.pars !== undefined && existing.pars !== edit.pars) || (edit.strokeIndex !== undefined && existing.strokeIndex !== edit.strokeIndex);
     const mode: PlayedCardChoice = playedChoice(input.played);
 
     if (scoringChanged) {
@@ -651,7 +718,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
       if (refusal) { await refresh(); return refusal; }
     }
 
-    const worked = await writeScoringCard(existing, organizationId, data, scoringChanged);
+    const worked = await writeScoringCard(existing, organizationId, edit, scoringChanged);
     // Refused over somebody else's card: the screen still holds the one before it, and a save from that would undo theirs.
     if (!worked.ok) { await refresh(); return worked; }
     await refresh();
@@ -1052,12 +1119,34 @@ export interface TeeInput {
 const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
-export async function saveTee(courseId: string, input: TeeInput, teeId?: string): Promise<CourseResult> {
+export async function saveTee(courseId: string, input: TeeInput & { saw?: Record<string, unknown> }, teeId?: string): Promise<CourseResult> {
+  /**
+   * AN EDIT SENDS WHAT WAS CHANGED (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still to cover"). The
+   * Course Rating and the Slope Rating are ONE fact (rule 5): they make every Course Handicap off these tees, so changed over figures
+   * another screen saved since they were seen, the whole press is refused in words (rule 2). The name, gender and par are plain;
+   * a press of the name alone leaves the figures as the club holds them.
+   */
+  const editing = typeof teeId === "string" && teeId !== "";
+  const gate = editing ? await requireCourseKeeper("change") : null;
+  if (gate && "refused" in gate) return { ok: false, error: gate.refused };
+  const held = gate && !("refused" in gate) ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId: gate.organizationId } } }) : null;
+  if (editing && !held) return { ok: false, error: "Tees not found." };
+  let writes: ReadonlySet<string> | null = null;
+  if (held) {
+    const asHeld = { name: held.name, gender: held.gender, courseRating: held.courseRating, slopeRating: held.slopeRating, par: held.par };
+    const judged = pressAsSeen(TEE_FACTS, asHeld, input);
+    if (!judged.ok) {
+      await refresh();
+      return { ok: false, error: lookAgain(`The rating and slope of ${held.name}`, `${held.courseRating} / ${held.slopeRating}`, true), changed: judged.changed };
+    }
+    writes = new Set(judged.write);
+    input = { ...asHeld, ...input, ...judged.whole };
+  }
   const shape = teeInputProblem(input);
   if (shape) return { ok: false, error: shape };
-  const gate = await requireCourseKeeper(teeId ? "change" : "add");
-  if ("refused" in gate) return { ok: false, error: gate.refused };
-  const { organizationId } = gate;
+  const keeper = gate ?? (await requireCourseKeeper(teeId ? "change" : "add"));
+  if ("refused" in keeper) return { ok: false, error: keeper.refused };
+  const { organizationId } = keeper;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
   if (!course) return { ok: false, error: "Course not found." };
 
@@ -1094,8 +1183,25 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
     par: figuresChanged ? par : existing.par,
   };
 
-  if (teeId) {
-    await prisma.tee.update({ where: { id: teeId }, data });
+  if (teeId && existing) {
+    // Only what this press changed, and the figures only over the ones read: a pair saved in between is judged again.
+    const written = writes;
+    const edit = written
+      ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k) || (k === "par" && figuresChanged && (written.has("courseRating") || written.has("slopeRating")))))
+      : data;
+    if (Object.keys(edit).length > 0) {
+      const figures = "courseRating" in edit || "slopeRating" in edit;
+      const wrote = await prisma.tee.updateMany({
+        where: { id: teeId, courseId, ...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {}) },
+        data: edit,
+      });
+      if (wrote.count === 0) {
+        const now = await prisma.tee.findFirst({ where: { id: teeId, courseId } });
+        await refresh();
+        if (!now) return { ok: false, error: "Tees not found." };
+        return { ok: false, error: lookAgain(`The rating and slope of ${now.name}`, `${now.courseRating} / ${now.slopeRating}`, true), changed: { courseRating: now.courseRating, slopeRating: now.slopeRating } };
+      }
+    }
   } else {
     await prisma.tee.create({ data: { ...data, courseId, position: await nextTeePosition(courseId) } });
   }

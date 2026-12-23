@@ -1007,11 +1007,12 @@ export interface SignupPatch {
 
 /**
  * An entry's facts, as a press judges them: the index decides strokes (rule 2); name and phone are plain text (rule 3). The email
- * hands the entry's sign-in to whoever holds it (`tournament.ts` revokes the old address and grants the new one).
+ * hands the entry's sign-in to whoever holds it (`tournament.ts` revokes the old address and grants the new one), so it is rule 2
+ * too (the ruling's "Unruled fields", 23 Dec): typed over an address another screen changed, it is refused naming it.
  */
 const SIGNUP_FACTS: readonly SeenFact[] = [
   { name: "handicap", parts: ["handicap"], decides: true },
-  { name: "email", parts: ["email"], decides: false, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
+  { name: "email", parts: ["email"], decides: true, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
   { name: "name", parts: ["name"], decides: false },
   { name: "phone", parts: ["phone"], decides: false },
 ];

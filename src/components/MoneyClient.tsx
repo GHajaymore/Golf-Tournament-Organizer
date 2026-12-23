@@ -7,7 +7,7 @@ import {
   totalsByCategory,
 } from "@/lib/domain/expense-categories";
 import { golfTermsFor, type GolfTerm } from "@/lib/domain/golf-terms";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { addExpense, updateExpense, removeExpense, recordSettlement, removeSettlement } from "@/app/actions/expenses";
 import { requestContestEntry } from "@/app/actions/contests";
 import { requestSideGameEntry } from "@/app/actions/side-games";
@@ -251,7 +251,19 @@ export function MoneyClient({
    * The saved shape decides the mode, so a line entered as exact amounts
    * reopens as exact amounts rather than being silently re-split evenly.
    */
+  /**
+   * WHAT THE LINE SHOWED WHEN IT WAS OPENED (D19-UNTOUCHED-BOX): the amount, who paid and the split are one fact, sent with what was
+   * seen of it, so a figure another phone saved meanwhile is never put back unseen: the press is refused naming it, and the figure
+   * named is what has been seen when it is pressed again.
+   */
+  const drawnSplit = useRef<Record<string, unknown> | null>(null);
   const startEdit = (e: MoneyView["expenses"][number]) => {
+    drawnSplit.current = {
+      amountCents: e.amountCents,
+      paidBy: e.paidBy,
+      shares: e.shares.map((s) => ({ playerId: s.playerId, weight: s.weight, amountCents: s.exactCents })),
+      payers: e.payers.map((p) => ({ playerId: p.playerId, amountCents: p.amountCents })),
+    };
     setError("");
     setEditing(e.id);
     setDescription(e.description);
@@ -302,8 +314,9 @@ export function MoneyClient({
         // every expense on the screen.
         ...(payers.length > 0 ? { payers } : {}),
       };
-      const res = editing ? await updateExpense(editing, input) : await addExpense(input);
+      const res = editing ? await updateExpense(editing, { ...input, ...(drawnSplit.current ? { saw: drawnSplit.current } : {}) }) : await addExpense(input);
       if (!res.ok) {
+        if (res.changed) drawnSplit.current = res.changed;
         setError(res.error ?? "Couldn't save that.");
         return;
       }

@@ -14,6 +14,8 @@ import {
   canUndoSettlement,
 } from "@/lib/domain/expenses";
 import { money as fmtMoney } from "@/lib/domain/money-format";
+import { changedLookAgain, lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen, sawOf, sentOf } from "@/lib/services/seen-press";
 import { currencyForEvent } from "@/lib/services/organization";
 import { inTheMoney, moneyFor } from "@/lib/services/expenses";
 import { playerLensFor } from "@/lib/services/money-shown";
@@ -50,6 +52,8 @@ export interface ExpenseResult {
   ok: boolean;
   error?: string;
   id?: string;
+  /** The split changed over one another screen moved since it was seen: the amount, payer, split and payers held now (D19-UNTOUCHED-BOX). */
+  changed?: Record<string, unknown>;
 }
 
 export interface ExpenseInput {
@@ -462,12 +466,74 @@ export async function addExpense(input: ExpenseInput): Promise<ExpenseResult> {
  * are owed being edited by somebody else, silently, is the one thing that
  * would make a group stop trusting the ledger.
  */
-export async function updateExpense(expenseId: string, input: ExpenseInput): Promise<ExpenseResult> {
+/** A split as the club compares it: each person, their weight and any exact amount, in one order; none is null. */
+const splitOf = (v: unknown) => {
+  if (!Array.isArray(v) || v.length === 0) return null;
+  return v
+    .map((s: { playerId?: unknown; weight?: unknown; amountCents?: unknown }) => ({
+      p: String(s?.playerId ?? ""),
+      w: Number(s?.weight ?? 1),
+      a: s?.amountCents === null || s?.amountCents === undefined ? null : Number(s.amountCents),
+    }))
+    .sort((x, y) => (x.p < y.p ? -1 : x.p > y.p ? 1 : 0));
+};
+const payersOf = (v: unknown) => {
+  if (!Array.isArray(v) || v.length === 0) return null;
+  return v.map((s: { playerId?: unknown; amountCents?: unknown }) => ({ p: String(s?.playerId ?? ""), a: Number(s?.amountCents ?? 0) })).sort((x, y) => (x.p < y.p ? -1 : x.p > y.p ? 1 : 0));
+};
+/**
+ * THE FACTS OF A LINE (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still to cover"). The amount, who
+ * paid and the split are ONE fact (rule 5): each decides what everybody owes, so changed over a figure another screen moved since
+ * it was seen, the whole press is refused in words (rule 2). The description, the category, the round and the day are plain.
+ */
+const EXPENSE_FACTS: readonly SeenFact[] = [
+  {
+    name: "split",
+    parts: ["amountCents", "paidBy", "shares", "payers"],
+    decides: true,
+    clean: (p, v) => (p === "amountCents" ? Number(v) : p === "paidBy" ? String(v ?? "").trim() : p === "shares" ? splitOf(v) : payersOf(v)),
+  },
+  ...["description", "category", "stageId", "spentOn"].map((n): SeenFact => ({ name: n, parts: [n], decides: false, clean: (_p, v) => String(v ?? "").trim() })),
+];
+const SPLIT_PARTS = ["amountCents", "paidBy", "shares", "payers"];
+const EXPENSE_MOVED = "EXPENSE_MOVED";
+type ExpenseHeld = {
+  amountCents: number;
+  paidBy: string;
+  description: string;
+  category: string;
+  stageId: string | null;
+  spentOn: string;
+  shares: { playerId: string; weight: number; amountCents: number | null }[];
+  payments: { playerId: string; amountCents: number }[];
+};
+const EXPENSE_HELD = {
+  amountCents: true, paidBy: true, description: true, category: true, stageId: true, spentOn: true,
+  shares: { select: { playerId: true, weight: true, amountCents: true } },
+  payments: { select: { playerId: true, amountCents: true } },
+} as const;
+const expenseFacts = (x: ExpenseHeld) => ({
+  amountCents: x.amountCents, paidBy: x.paidBy, shares: x.shares, payers: x.payments, description: x.description, category: x.category,
+  stageId: x.stageId ?? "", spentOn: x.spentOn,
+});
+/** The line refused for its split, naming what moved: the amount, else who paid, else the split itself. */
+async function expenseRefusal(eventId: string, x: ExpenseHeld, saw: Record<string, unknown> | undefined): Promise<string> {
+  const split = EXPENSE_FACTS[0];
+  const moved = (p: string) => !!saw && p in saw && JSON.stringify(split.clean!(p, saw[p])) !== JSON.stringify(split.clean!(p, expenseFacts(x)[p as "amountCents"]));
+  if (moved("amountCents") || !saw) return lookAgain("The amount", money(x.amountCents, await currencyForEvent(eventId)));
+  if (moved("paidBy")) {
+    const payer = await prisma.player.findFirst({ where: { id: x.paidBy, eventId }, select: { name: true } });
+    return lookAgain("Who paid", payer?.name ?? "somebody else");
+  }
+  return changedLookAgain("The split");
+}
+
+export async function updateExpense(expenseId: string, input: Partial<ExpenseInput> & { saw?: Record<string, unknown> }): Promise<ExpenseResult> {
   const { session, isStaff, eventId } = await requireEventSession();
 
   const existing = await prisma.expense.findFirst({
     where: { id: expenseId, eventId },
-    select: { id: true, createdBy: true, amountCents: true, description: true },
+    select: { id: true, createdBy: true, amountCents: true, description: true, ...EXPENSE_HELD },
   });
   if (!existing) return { ok: false, error: "That expense isn't in this tournament." };
   const changing = await outsiderRefusal(eventId, session.email, isStaff);
@@ -480,33 +546,76 @@ export async function updateExpense(expenseId: string, input: ExpenseInput): Pro
     return { ok: false, error: "Only whoever entered this, or an organizer, can change it." };
   }
 
-  const clean = await cleanInput(eventId, input);
+  /**
+   * ONLY WHAT WAS SENT IS WRITTEN (D19-UNTOUCHED-BOX, rule 1): a press of the description alone leaves the amount, the payer and
+   * the split as the club holds them, whoever set them. The split changed over a figure the person never saw is refused, whole.
+   */
+  const judged = pressAsSeen(EXPENSE_FACTS, expenseFacts(existing), input);
+  if (!judged.ok) return { ok: false, error: await expenseRefusal(eventId, existing, sawOf(input)), changed: judged.changed };
+  const writes = new Set(judged.write);
+  const splitWritten = SPLIT_PARTS.some((p) => writes.has(p));
+  // The line judged complete: what was not sent, as held. Payers not sent stay only while the amount and the payer do.
+  const sent = sentOf(EXPENSE_FACTS, input) as Partial<ExpenseInput>;
+  const keepsPayers = sent.payers === undefined && !writes.has("amountCents") && !writes.has("paidBy") && existing.payments.length > 0;
+  const whole: ExpenseInput = {
+    description: existing.description,
+    amountCents: existing.amountCents,
+    paidBy: existing.paidBy,
+    shares: existing.shares.map((s) => ({ playerId: s.playerId, weight: s.weight, ...(s.amountCents === null ? {} : { amountCents: s.amountCents }) })),
+    category: existing.category,
+    ...(keepsPayers ? { payers: existing.payments } : {}),
+    ...sent,
+    ...(input.stageId === undefined ? {} : { stageId: input.stageId }),
+    ...(input.spentOn === undefined ? {} : { spentOn: input.spentOn }),
+  };
+  const clean = await cleanInput(eventId, whole);
   if (!clean.ok) return { ok: false, error: clean.error };
   // The round and the day stay as they are when the caller says nothing of them (H6 10).
-  const { stageId, spentOn, ...said } = clean.data;
+  const { stageId, spentOn } = clean.data;
+  const scalar = {
+    ...(writes.has("description") ? { description: clean.data.description } : {}),
+    ...(writes.has("category") ? { category: clean.data.category } : {}),
+    ...(splitWritten ? { amountCents: clean.data.amountCents, paidBy: clean.data.paidBy } : {}),
+    ...(input.stageId === undefined ? {} : { stageId }),
+    ...(input.spentOn === undefined ? {} : { spentOn }),
+  };
+  const heldSplit = JSON.stringify([splitOf(existing.shares), payersOf(existing.payments)]);
 
-  // Shares are replaced wholesale rather than merged: a diff would have to
-  // decide what an absent id means, and "removed from the split" and "not
-  // sent this time" are not the same thing.
-  await prisma.$transaction([
-    prisma.expenseShare.deleteMany({ where: { expenseId } }),
-    // Payments go the same way as shares, and for the same reason: a diff
-    // would have to decide what an absent id means, and "no longer paid
-    // anything" and "not sent this time" are different facts. Leaving them
-    // behind would also collide with the (expenseId, playerId) unique key on
-    // the way back in.
-    prisma.expensePayment.deleteMany({ where: { expenseId } }),
-    prisma.expense.update({
-      where: { id: expenseId },
-      data: {
-        ...said,
-        ...(input.stageId === undefined ? {} : { stageId }),
-        ...(input.spentOn === undefined ? {} : { spentOn }),
-        shares: { create: clean.shares },
-        payments: { create: clean.payers },
-      },
-    }),
-  ]);
+  if (Object.keys(scalar).length > 0) {
+    try {
+      await prisma.$transaction(async (tx) => {
+        // The line's row first, and only as it was read: a split another phone saved in between leaves nothing to write here.
+        const wrote = await tx.expense.updateMany({
+          where: { id: expenseId, eventId, ...(splitWritten ? { amountCents: existing.amountCents, paidBy: existing.paidBy } : {}) },
+          data: scalar,
+        });
+        if (wrote.count === 0) throw new Error(EXPENSE_MOVED);
+        if (!splitWritten) return;
+        // Holding the row, the split is read again: changed since the first read, nothing of this press is written.
+        const shares = await tx.expenseShare.findMany({ where: { expenseId }, select: { playerId: true, weight: true, amountCents: true } });
+        const payments = await tx.expensePayment.findMany({ where: { expenseId }, select: { playerId: true, amountCents: true } });
+        if (JSON.stringify([splitOf(shares), payersOf(payments)]) !== heldSplit) throw new Error(EXPENSE_MOVED);
+        // Shares are replaced wholesale rather than merged: a diff would have to
+        // decide what an absent id means, and "removed from the split" and "not
+        // sent this time" are not the same thing. Payments go the same way, and
+        // leaving them behind would collide with the (expenseId, playerId) unique key.
+        await tx.expenseShare.deleteMany({ where: { expenseId } });
+        await tx.expensePayment.deleteMany({ where: { expenseId } });
+        if (clean.shares.length > 0) await tx.expenseShare.createMany({ data: clean.shares.map((s) => ({ ...s, expenseId })) });
+        if (clean.payers.length > 0) await tx.expensePayment.createMany({ data: clean.payers.map((p) => ({ ...p, expenseId })) });
+      });
+    } catch (e) {
+      if (!(e instanceof Error) || e.message !== EXPENSE_MOVED) throw e;
+      const now = await prisma.expense.findFirst({ where: { id: expenseId, eventId }, select: EXPENSE_HELD });
+      if (!now) return { ok: false, error: "That expense isn't in this tournament." };
+      const held = expenseFacts(now);
+      return {
+        ok: false,
+        error: await expenseRefusal(eventId, now, sawOf(input) ?? { amountCents: existing.amountCents, paidBy: existing.paidBy }),
+        changed: { amountCents: held.amountCents, paidBy: held.paidBy, shares: held.shares, payers: held.payers },
+      };
+    }
+  }
 
   await logAudit(
     eventId,
