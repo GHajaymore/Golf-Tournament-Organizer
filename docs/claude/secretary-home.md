@@ -17,13 +17,15 @@ which honours `JOB_SCREENS` (`/registration`, `/foursomes`, `/stages`, `/entry`,
 **Copy last event** is `cloneEvent` given a first day: `copiedCalendar` moves the entry window and the
 rounds by the same distance against the club's own today, side games come across as games with nobody
 in them (`CLONED_CONTEST_FIELDS` and its two siblings in `clone.ts`), and the copy is made only by the
-club's Commissioner or an Admin (`organizationAccessFor`). A card KEPT on the source never travels: the copy
-plays the course it was kept from as the club has it today, or has no course when that course was removed
-(`copiedCourse`, `domain/copied-course.ts`; the card says which before the press; `docs/claude/course-cards.md`). **The journeys are MEASURED and RATCHETED**
+club's Commissioner or an Admin (`organizationAccessFor`). **The journeys are MEASURED and RATCHETED**
 (row 0b, 14 Nov): seven walks at a person's pace — sign-up to an entry link, a first event somebody can
 PLAY (held under ten minutes), copy last event, a member's and a guest's first hole, a signed-out member,
 a whole card on one bar — print one `JOURNEY {…}` line each, and fail CI over OR under their ceilings in
 `e2e/journey-budgets.ts`. Read `docs/claude/journeys.md` before touching one or answering a breach.
+
+**Which card the copy plays (22 Dec 2026):** a card KEPT on the source never travels. The copy plays the course it was kept from
+as the club has it today, or has no course when that course has left the club's list (`copiedCourse`, `domain/copied-course.ts`);
+the Copy last event card says which before the press (`docs/claude/course-cards.md`).
 
 
 **Home and the redesign (R10a, 30 Nov 2026):** while `home` is shown, Home holds the Share card (who can see the board, its links, the Round Codes; `components/home/ShareCard.tsx`) and drops the event checklist (`SetupChecklist`; the stepper is the only progress), and its shortcut tiles follow their rooms (`relocate`).

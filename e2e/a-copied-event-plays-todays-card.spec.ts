@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
-import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, addDays, dayIn, gotoStages, openRound } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, addDays, dayIn, openRound } from "./rounds-fixture";
 
 /**
  * P-COPY-CARD, AS THE SECRETARY MEETS IT (hard cases, written before the build, 22 Dec 2026; the Golf Product Lead's ruling of
@@ -21,7 +21,8 @@ import { prisma, makeClub, dropClub, makeEvent, returnCard, signIn, centre, addD
  * BY HAND, from the holes:
  *   the old card    4 4 3 5 4 4 3 4 5 | 4 3 4 4 5 3 4 4 4   36 + 35 = 71
  *   corrected       hole 7 a par 4                           36 + 1 + 35 = 72
- * What the copy's Rounds screen must draw for Round 1 in E1: "18 holes · par 72", hole 7 a 4.
+ * What the copy's Rounds & formats must draw for Round 1 in E1: "18 holes · par 72", hole 7 a 4. The course as a printed card
+ * (`CourseCard`) is drawn in the round's side panel, which only the timeline has (`?view=timeline`), so that is the screen read.
  *
  * THE WORDS, the ruling's own (section 1 and 2):
  *   the Copy card's sentence   "Never its players, score cards, results, money or links."
@@ -152,7 +153,8 @@ test("E1: a card corrected with 'Keep those results', then Copy last event: next
 
     await test.step("the copy's Round 1 is drawn on the corrected card: par 72, hole 7 a par 4", async () => {
       const copy = await prisma.event.findFirstOrThrow({ where: { organizationId: club.orgId, name: copyName }, include: { stages: { orderBy: { position: "asc" } } } });
-      await gotoStages(page);
+      await page.goto(`/stages?view=timeline&bust=${Date.now()}`);
+      await expect(page.locator("main h1"), "Rounds & formats did not draw").toBeVisible();
       const round = await openRound(page, copy.stages[0].id);
       const strip = round.getByRole("list", { name: /^Par for each hole:/ });
       await expect(strip, "the copy's round draws no card at all").toBeVisible({ timeout: 20_000 });
