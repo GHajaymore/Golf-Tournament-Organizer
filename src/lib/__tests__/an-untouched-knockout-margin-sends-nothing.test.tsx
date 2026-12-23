@@ -205,3 +205,84 @@ describe("a margin typed over a result that changed while they were in the box i
     expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "3&2"));
   });
 });
+
+/** The margin the oldest margin press waiting says its person saw, read through the one place that knows how (`seenIn`). */
+const seenByTheNextMargin = () => {
+  const next = club.waiting.find((w) => w.what === "margin");
+  expect(next, "no margin was sent, so what it saw cannot be read").toBeDefined();
+  const seen = seenIn((next as Waiting).args, "result");
+  return seen === undefined ? undefined : String(seen);
+};
+/** The oldest margin press's answer never came back. `reached`: the club had run it first; otherwise it never got there. */
+const theMarginsAnswerLost = async (reached: boolean) => {
+  const at = club.waiting.findIndex((w) => w.what === "margin");
+  expect(at, "no margin was sent, so no answer can be lost").toBeGreaterThanOrEqual(0);
+  const [{ args, fail }] = club.waiting.splice(at, 1) as Waiting[];
+  const [key, result] = args.map(String);
+  if (reached) club.held.set(key, result);
+  fail(new TypeError("Failed to fetch"));
+  await settled();
+};
+const firstTieSent = () => margins().filter(([key]) => key === first.key).map(([, margin]) => margin);
+
+/*
+ * A REFUSAL IS NEVER A FORCE (N6), AND A LOST ANSWER MEETS ANOTHER PHONE'S NEWER RESULT (N1c). Fable's second read of the ruling,
+ * 22 Dec 2026, section 4; the design, sections 0 (6) and 4.1. RED on main, at the first refusal it never makes. As for the prizes:
+ * the press after a refusal travels with the result the refusal named, and a resend after a lost answer with the result first seen.
+ * 4&2 is a margin a match can end on (three up with three to play, the 16th won).
+ */
+describe("a refused margin is judged again against the result the refusal named, and a lost answer is not sent over a newer one (N6, N1c)", () => {
+  it("N6 refused naming 2&1; a third screen stores 4&2 while they are in the box; 5&4 typed again is refused naming 4&2; typed over the 4&2 then showing, it is saved", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
+    await typeInto(tie, "5&4");
+    await leave(tie);
+    await answerEveryOne();
+    expect(club.held.get(first.key), "5&4, typed over the 3&2 they saw, was stored over the 2&1 they never saw, without a word").toBe("2&1");
+    expect(screen.text(), "the first refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "5&4"));
+
+    const again = box(first);
+    await enter(again);
+    await show(BOTH, { [first.key]: "4&2", [second.key]: "4&3" }); // a third screen, while the keyboard is in the box
+    await typeInto(again, "5&4");
+    await leave(again);
+    expect(seenByTheNextMargin(), "the press after a refusal does not travel with the 2&1 the refusal named").toBe("2&1");
+    await answerEveryOne();
+    expect(club.held.get(first.key), "the press after a refusal went through as a force, over a 4&2 nobody showed them").toBe("4&2");
+    expect(box(first).value, "once refused again, the box shows a result the club does not hold").toBe("4&2");
+    expect(screen.text(), "the second refusal does not name the 4&2 now held").toMatch(typeItAgain("4&2", "5&4"));
+
+    const third = box(first);
+    await enter(third);
+    await typeInto(third, "5&4");
+    await leave(third);
+    expect(seenByTheNextMargin(), "typed over the 4&2 showing, the press does not say it saw 4&2").toBe("4&2");
+    await answerEveryOne();
+    expect(club.held.get(first.key), "typed over the 4&2 they could now see, it was still not saved").toBe("5&4");
+  });
+
+  for (const [variant, reached] of [
+    ["the 5&4 had reached the club before the other phone's 2&1", true],
+    ["the 5&4 never reached the club", false],
+  ] as const) {
+    it(`N1c 5&4 typed having seen 3&2 and its answer lost (${variant}); another phone stores 2&1; left untouched: sent again with the 3&2 seen, refused naming 2&1`, async () => {
+      const tie = box(first);
+      await enter(tie);
+      await typeInto(tie, "5&4");
+      await leave(tie);
+      expect(firstTieSent(), "the 5&4 was never sent, so this proves nothing").toEqual(["5&4"]);
+      await theMarginsAnswerLost(reached);
+      await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" }); // the other phone's 2&1, on the screen that is up
+      const once = firstTieSent().length;
+      await enter(box(first));
+      await leave(box(first)); // nothing typed
+      expect(firstTieSent().slice(once), "a save whose answer was lost was dropped without a word").toEqual(["5&4"]);
+      expect(seenByTheNextMargin(), "the resend says it saw the 2&1 on the screen, which nobody typed over: the club cannot refuse it").toBe("3&2");
+      await answerEveryOne();
+      expect(club.held.get(first.key), "the lost 5&4, sent again, was stored over the 2&1 another phone saved after it").toBe("2&1");
+      expect(box(first).value, "once refused, the box shows a result the club does not hold").toBe("2&1");
+      expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "5&4"));
+    });
+  }
+});

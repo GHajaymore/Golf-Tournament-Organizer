@@ -132,4 +132,15 @@ describe("CONTROL: what a details press still does", () => {
     const after = await held();
     expect({ name: after.name, courseId: after.rest.courseId }).toEqual({ name: `${MARK} Spring Medal (sponsored)`, courseId: cowlEdge.id });
   });
+
+  it("N4b twin: Cowl Edge chosen by somebody who saw Thornwick AND the own card the club holds for it is stored, the old card dropped as a move drops it", async () => {
+    const press = saw(await asHeld({ name: `${MARK} Spring Medal (sponsored)`, course: cowlEdge.name, courseId: cowlEdge.id, address: "" }), {
+      courseId: thornwick.id,
+      card: { pars: OWN_PARS, strokeIndex: SI },
+    });
+    const said = await saveEvent(press);
+    expect(said.ok, `a course chosen over the course and card the secretary saw was refused: ${said.error ?? ""}`).toBe(true);
+    const after = await held();
+    expect({ courseId: after.rest.courseId, customPars: after.rest.customPars }).toEqual({ courseId: cowlEdge.id, customPars: "" });
+  });
 });

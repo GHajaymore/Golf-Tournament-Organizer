@@ -20,6 +20,13 @@ import { saw } from "./a-press-says-what-it-saw";
  *   N4     Rule 2: a course chosen is sent with the course the person SAW. Chosen over Brackenholm (what they saw) while the club
  *          holds Thornwick (another organizer's): refused once, and NOTHING of the press is stored, the new name included. RED on
  *          main: the press is stored as sent. Its twin, the same press having seen Thornwick, is stored (controls file).
+ *   N4b    (Fable's second read, 22 Dec, section 4.) The course and the event's own card for it are ONE fact (rule 5). The secretary
+ *          saw Thornwick with its own card; another organizer corrected a par on that card; the secretary chooses Cowl Edge. The
+ *          course they saw is the one held, the card is not: refused, naming the card, and the other organizer's card kept. The
+ *          card seen rides in `saw` as `card: { pars, strokeIndex }` (design, section 6, "Save event"); its shape is the builder's
+ *          to confirm. Twin in the controls file: the card seen is the one held, so Cowl Edge is stored.
+ *   N6     (The same read.) A refusal is never a force: refused naming Thornwick, a third screen moves it to Skelderby, Cowl Edge
+ *          chosen again having been shown Thornwick: refused again naming Skelderby; again having seen Skelderby: stored.
  *
  * How a press says what it saw is the builder's (`a-press-says-what-it-saw.ts`, the one place that knows). Controls, green on main:
  * `a-fact-nobody-sent-is-left-as-the-club-holds-it-controls.audit.test.ts`. Every name here is invented and carries the mark.
@@ -47,6 +54,8 @@ let eventId = "";
 let brackenholm = { id: "", name: "" };
 let thornwick = { id: "", name: "" };
 let cowlEdge = { id: "", name: "" };
+/** A third screen's course (N6). */
+let skelderby = { id: "", name: "" };
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: MARK } } });
@@ -65,6 +74,7 @@ beforeAll(async () => {
   brackenholm = await course(org.id, "Brackenholm");
   thornwick = await course(org.id, "Thornwick");
   cowlEdge = await course(org.id, "Cowl Edge");
+  skelderby = await course(org.id, "Skelderby");
   eventId = (
     await prisma.event.create({
       data: { organizationId: org.id, name: `${MARK} Spring Medal`, dates: "", course: "", city: "", address: "", regDeadline: "", shareToken: `${MARK}-${process.pid}` },
@@ -159,5 +169,50 @@ describe("a course chosen over one the person never saw is refused, whole (rule 
     expect(said.error ?? "", "the refusal does not name the course now held, in the ruling's words").toBe(
       `The course was changed to ${thornwick.name} on another screen. Look again before saving.`,
     );
+  });
+
+  it("N4b the course seen is the one held, its own card is not: Cowl Edge chosen is refused naming the card, and the corrected card kept", async () => {
+    // Another organizer corrects the 2nd hole's par on Thornwick's own card after the secretary's screen was drawn.
+    const corrected = [...OWN_PARS];
+    corrected[1] = 5;
+    await prisma.event.update({ where: { id: eventId }, data: { customPars: JSON.stringify(corrected) } });
+    const before = await held();
+    const press = saw(await asHeld({ name: `${MARK} Spring Medal (sponsored)`, course: cowlEdge.name, courseId: cowlEdge.id, address: "" }), {
+      courseId: thornwick.id,
+      card: { pars: OWN_PARS, strokeIndex: SI },
+    });
+    const said = await saveEvent(press);
+    const after = await held();
+    expect(after.rest.customPars, "the card another organizer corrected was thrown away by a course chosen over a card nobody showed the secretary").toBe(
+      JSON.stringify(corrected),
+    );
+    expect(after.rest, "a refused press changed part of what the club holds").toEqual(before.rest);
+    expect(after.name, "a refused press stored its name").toBe(before.name);
+    expect(said.ok, "the press was refused and answered as if it had saved").toBe(false);
+    expect(said.error ?? "", "the refusal does not say the card was changed").toMatch(/\bcard\b/i);
+    expect(said.error ?? "", "the refusal does not name the course whose card it is").toContain(thornwick.name);
+    expect(said.error ?? "").toMatch(/on another screen\. Look again before saving\.$/);
+  });
+
+  it("N6 refused naming Thornwick; a third screen moves it to Skelderby; Cowl Edge again, having been shown Thornwick, refused naming Skelderby; again having seen Skelderby, stored", async () => {
+    const choose = async (seen: string) =>
+      saveEvent(saw(await asHeld({ course: cowlEdge.name, courseId: cowlEdge.id, address: "" }), { courseId: seen }));
+    const first = await choose(brackenholm.id);
+    expect((await held()).rest.courseId, "a course chosen over one the secretary never saw was stored, without a word").toBe(thornwick.id);
+    expect(first.error ?? "").toBe(`The course was changed to ${thornwick.name} on another screen. Look again before saving.`);
+
+    // A third screen: the course moves on, and the old course's own card goes with the move, as a move does.
+    await prisma.event.update({
+      where: { id: eventId },
+      data: { course: skelderby.name, courseId: skelderby.id, customPars: "", customStrokeIndex: "", customYards: "" },
+    });
+    const second = await choose(thornwick.id);
+    expect((await held()).rest.courseId, "the press after a refusal went through as a force, over a Skelderby nobody showed the secretary").toBe(skelderby.id);
+    expect(second.ok, "the press after a refusal was answered as if it had saved").toBe(false);
+    expect(second.error ?? "", "the second refusal does not name Skelderby").toBe(`The course was changed to ${skelderby.name} on another screen. Look again before saving.`);
+
+    const third = await choose(skelderby.id);
+    expect(third.ok, `chosen over the Skelderby the refusal named, it was refused: ${third.error ?? ""}`).toBe(true);
+    expect((await held()).rest.courseId).toBe(cowlEdge.id);
   });
 });

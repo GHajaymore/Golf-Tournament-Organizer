@@ -123,6 +123,21 @@ describe("CONTROL: entry terms", () => {
     expect(said.ok, `the same figure sent twice was refused: ${said.error ?? ""}`).toBe(true);
     expect(await terms()).toEqual({ places: 30, closes: D1 });
   });
+
+  it("ET-O3 rule 4: an opening day typed having seen another, stored and its answer lost, sent again: Saved, and the day kept", async () => {
+    const [drawn, typed] = ["2027-02-01", "2027-02-15"];
+    await prisma.event.update({ where: { id: ids.event }, data: { regOpens: typed } }); // the club ran the first press; its answer was lost
+    const said = await saveEntryTerms(saw({ regOpens: typed, regDeadline: D1, capacity: 40 }, { regOpens: drawn }));
+    expect(said.ok, `the same opening day sent twice was refused: ${said.error ?? ""}`).toBe(true);
+    const e = await prisma.event.findUniqueOrThrow({ where: { id: ids.event }, select: { regOpens: true, regDeadline: true, capacity: true } });
+    expect(e).toEqual({ regOpens: typed, regDeadline: D1, capacity: 40 });
+  });
+
+  it("ET-O3b nobody else changed anything: an opening day typed over the one they saw is stored", async () => {
+    const said = await saveEntryTerms(saw({ regOpens: "2027-02-15", regDeadline: D1, capacity: 40 }, { regOpens: "" }));
+    expect(said.ok, said.error).toBe(true);
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: ids.event }, select: { regOpens: true } })).regOpens).toBe("2027-02-15");
+  });
 });
 
 describe("CONTROL: an expense edit", () => {

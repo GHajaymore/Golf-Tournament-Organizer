@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { saw } from "./a-press-says-what-it-saw";
+import { formatDeadline } from "@/lib/deadline";
 
 /**
  * THE FORMS STILL TO COVER BEFORE LAUNCH, AT THEIR DOORS (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms
@@ -56,6 +57,9 @@ const SI_MINE = [7, 3, 1, 11, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
 const PARS_MINE = [4, 4, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 4];
 const [D1, D2, D3] = ["2027-03-01", "2027-03-08", "2027-03-15"];
 const LOOK_AGAIN = /on another screen\. Look again before saving\./;
+/** The entry-terms card's sentence for a day typed over one it did not show, in the club's date words (`formatDeadline`; this club sets no locale). */
+const dayTypedOver = (now: string, typed: string) =>
+  `Changed to ${formatDeadline(now)} on another screen. You typed ${formatDeadline(typed)}: type it again to replace it.`;
 
 const ids = { org: "", event: "", course: "", tee: "", expense: "", p1: "", p2: "", p3: "" };
 
@@ -155,16 +159,71 @@ describe("entry terms: the places and the closing day are separate facts", () =>
     const said = await saveEntryTerms(saw({ regOpens: "", regDeadline: D1, capacity: 36 }, { capacity: 40 }));
     expect(await terms(), "36, typed over the 40 the secretary saw, were stored over the 30 they never saw, without a word").toEqual({ places: 30, closes: D1 });
     expect(said.ok).toBe(false);
-    expect(said.error ?? "", "the refusal does not name the 30 places now held").toMatch(/\b30\b/);
-    expect(said.error ?? "").toMatch(LOOK_AGAIN);
+    // The card's own words (the ruling, "Entry terms: the words", 23 Dec), said beside the box refused.
+    expect(said.error ?? "", "the refusal is not the ruling's sentence for the places").toBe("Changed to 30 places on another screen. You typed 36: type it again to replace it.");
   });
 
-  it("ET-R3 own typing: a closing day typed over the one they saw, while the club holds another organizer's: refused once", async () => {
+  it("ET-R3 own typing: a closing day typed over the one they saw, while the club holds another organizer's: refused, naming theirs", async () => {
     await prisma.event.update({ where: { id: ids.event }, data: { regDeadline: D3 } });
     const said = await saveEntryTerms(saw({ regOpens: "", regDeadline: D2, capacity: 40 }, { regDeadline: D1 }));
     expect(await terms(), "a closing day typed over one the secretary never saw was stored without a word").toEqual({ places: 40, closes: D3 });
     expect(said.ok).toBe(false);
-    expect(said.error ?? "").toMatch(LOOK_AGAIN);
+    expect(said.error ?? "", "the refusal is not the ruling's sentence for the closing day, in the club's date words").toBe(dayTypedOver(D3, D2));
+  });
+});
+
+/*
+ * THE OPENING DAY IS A THIRD FACT (the ruling, "Unruled fields, Fable, 23 Dec": places, closing day and opening day are three
+ * separate facts; before the opening day an entry is refused, so it decides who may enter: rule 2). RED on main: `saveEntryTerms`
+ * writes the opening day whether it was sent or not (a press without it empties it), and stores a day typed over one nobody saw.
+ * Each press carries the places as the club holds them, as the card sends them today, so main's red is the opening day's, not a
+ * refusal for places missing. ET-O3, the same day sent again, is a CONTROL (controls file).
+ */
+const [OPENS_DRAWN, OPENS_THEIRS, OPENS_TYPED] = ["2027-02-01", "2027-02-08", "2027-02-15"];
+const allTerms = async () => {
+  const e = await prisma.event.findUniqueOrThrow({ where: { id: ids.event }, select: { capacity: true, regDeadline: true, regOpens: true } });
+  return { places: e.capacity, opens: e.regOpens, closes: e.regDeadline };
+};
+
+describe("entry terms: the opening day is its own fact (ET-O1, ET-O2, ET-O4)", () => {
+  beforeEach(async () => {
+    // What the secretary's card was drawn with: the opening day set.
+    await prisma.event.update({ where: { id: ids.event }, data: { regOpens: OPENS_DRAWN } });
+  });
+
+  it("ET-O1 another organizer moved the opening day; a press of the places alone keeps their day", async () => {
+    await prisma.event.update({ where: { id: ids.event }, data: { regOpens: OPENS_THEIRS } });
+    const said = await saveEntryTerms(saw({ capacity: 36 } as unknown as Terms, { capacity: 40 }));
+    expect((await allTerms()).opens, "a press that did not send the opening day emptied the one another organizer set").toBe(OPENS_THEIRS);
+    expect(said.ok, `a press of the places alone was refused: ${said.error ?? ""}`).toBe(true);
+    expect(await allTerms()).toEqual({ places: 36, opens: OPENS_THEIRS, closes: D1 });
+  });
+
+  it("ET-O2 an opening day typed over one nobody showed them, with a new closing day on the same press: refused, nothing written; typed again, both saved", async () => {
+    await prisma.event.update({ where: { id: ids.event }, data: { regOpens: OPENS_THEIRS } });
+    const said = await saveEntryTerms(saw({ capacity: 40, regOpens: OPENS_TYPED, regDeadline: D2 }, { capacity: 40, regOpens: OPENS_DRAWN, regDeadline: D1 }));
+    expect(await allTerms(), "an opening day typed over one the secretary never saw was stored, or the closing day of the same press was").toEqual({
+      places: 40,
+      opens: OPENS_THEIRS,
+      closes: D1,
+    });
+    expect(said.ok).toBe(false);
+    expect(said.error ?? "", "the refusal is not the ruling's sentence for the opening day").toBe(dayTypedOver(OPENS_THEIRS, OPENS_TYPED));
+
+    const again = await saveEntryTerms(saw({ capacity: 40, regOpens: OPENS_TYPED, regDeadline: D2 }, { capacity: 40, regOpens: OPENS_THEIRS, regDeadline: D1 }));
+    expect(again.ok, `typed again over the day the refusal named, it was refused: ${again.error ?? ""}`).toBe(true);
+    expect(await allTerms()).toEqual({ places: 40, opens: OPENS_TYPED, closes: D2 });
+  });
+
+  it("ET-O4 the closing day moved, having seen the old opening day, past which another organizer has moved it: refused as closing before it opens, naming their day", async () => {
+    const [closesTyped, opensLate] = ["2027-02-20", "2027-02-25"];
+    await prisma.event.update({ where: { id: ids.event }, data: { regOpens: opensLate } });
+    const said = await saveEntryTerms(saw({ capacity: 40, regDeadline: closesTyped }, { capacity: 40, regOpens: OPENS_DRAWN, regDeadline: D1 }));
+    expect(await allTerms(), "a closing day before the opening day another organizer set was stored, or their day emptied").toEqual({ places: 40, opens: opensLate, closes: D1 });
+    expect(said.ok).toBe(false);
+    expect(said.error ?? "", "the opening day was not sent, so this is not a refusal for typing over it").not.toMatch(/type it again/);
+    expect(said.error ?? "", "the press is not refused as closing before it opens").toMatch(/cannot close before they open/);
+    expect(said.error ?? "", "the refusal does not name the opening day now held").toContain(formatDeadline(opensLate));
   });
 });
 

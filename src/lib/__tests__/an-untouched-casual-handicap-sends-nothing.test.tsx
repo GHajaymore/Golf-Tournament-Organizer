@@ -198,3 +198,78 @@ describe("a handicap typed over a figure that changed while they were in the box
     expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain(18, 20));
   });
 });
+
+/** The figure the oldest save waiting says its person saw, read through the one place that knows how (`seenIn`). */
+const seenByTheNext = () => {
+  expect(club.waiting.length, "nothing was sent, so what it saw cannot be read").toBeGreaterThan(0);
+  return Number(seenIn((club.waiting[0] as Waiting).args, "handicap"));
+};
+/** The answer never came back. `reached`: the club had run it first (it holds the figure); otherwise it never got there. */
+const theAnswerLost = async (reached: boolean) => {
+  const { args, fail } = club.waiting.shift() as Waiting;
+  const [id, patch] = args as [string, { handicap: number }];
+  if (reached) club.held.set(id, patch.handicap);
+  fail(new TypeError("Failed to fetch"));
+  await settled();
+};
+
+/*
+ * A REFUSAL IS NEVER A FORCE (N6), AND A LOST ANSWER MEETS ANOTHER PHONE'S NEWER FIGURE (N1c). Fable's second read of the ruling,
+ * 22 Dec 2026, section 4; the design, sections 0 (6) and 4.1. RED on main, at the first refusal it never makes. As for the prizes:
+ * the press after a refusal travels with the figure the refusal named, and a resend after a lost answer with the figure first seen.
+ */
+describe("a refused handicap is judged again against the figure the refusal named, and a lost answer is not sent over a newer one (N6, N1c)", () => {
+  it("N6 refused naming 18; a third screen stores 19 while they are in the box; 16 typed again is refused naming 19; typed over the 19 then showing, it is saved", async () => {
+    const bea = box(BEA);
+    await enter(bea);
+    await show("10", "18");
+    await typeInto(bea, "16");
+    await leave(bea);
+    await answerEveryOne();
+    expect(club.held.get(BEA.id), "16, typed over the 20 they saw, was stored over the 18 they never saw, without a word").toBe(18);
+    expect(screen.text(), "the first refusal is not said in the ruling's words").toMatch(typeItAgain(18, 16));
+
+    const again = box(BEA);
+    await enter(again);
+    await show("10", "19"); // a third screen, while the keyboard is in the box: it still shows the 18 the refusal named
+    await typeInto(again, "16");
+    await leave(again);
+    expect(seenByTheNext(), "the press after a refusal does not travel with the 18 the refusal named").toBe(18);
+    await answerEveryOne();
+    expect(club.held.get(BEA.id), "the press after a refusal went through as a force, over a 19 nobody showed them").toBe(19);
+    expect(box(BEA).value, "once refused again, the box shows an index the club does not hold").toBe("19");
+    expect(screen.text(), "the second refusal does not name the 19 now held").toMatch(typeItAgain(19, 16));
+
+    const third = box(BEA);
+    await enter(third);
+    await typeInto(third, "16");
+    await leave(third);
+    expect(seenByTheNext(), "typed over the 19 showing, the press does not say it saw 19").toBe(19);
+    await answerEveryOne();
+    expect(club.held.get(BEA.id), "typed over the 19 they could now see, it was still not saved").toBe(16);
+  });
+
+  for (const [variant, reached] of [
+    ["the 16 had reached the club before the other phone's 18", true],
+    ["the 16 never reached the club", false],
+  ] as const) {
+    it(`N1c 16 typed having seen 20 and its answer lost (${variant}); another phone stores 18; left untouched: sent again with the 20 seen, refused naming 18`, async () => {
+      const bea = box(BEA);
+      await enter(bea);
+      await typeInto(bea, "16");
+      await leave(bea);
+      expect(beaWasSent(), "the 16 was never sent, so this proves nothing").toEqual([16]);
+      await theAnswerLost(reached);
+      await show("10", "18"); // the other phone's 18, on the screen that is up
+      const once = beaWasSent().length;
+      await enter(box(BEA));
+      await leave(box(BEA)); // nothing typed
+      expect(beaWasSent().slice(once), "a save whose answer was lost was dropped without a word").toEqual([16]);
+      expect(seenByTheNext(), "the resend says it saw the 18 on the screen, which nobody typed over: the club cannot refuse it").toBe(20);
+      await answerEveryOne();
+      expect(club.held.get(BEA.id), "the lost 16, sent again, was stored over the 18 another phone saved after it").toBe(18);
+      expect(box(BEA).value, "once refused, the box shows an index the club does not hold").toBe("18");
+      expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain(18, 16));
+    });
+  }
+});

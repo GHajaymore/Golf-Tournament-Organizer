@@ -335,7 +335,7 @@
    "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
-   "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 540,
+   "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 720,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 65,

@@ -267,3 +267,84 @@ describe("a prize amount typed over a figure that changed while they were in the
     expect(screen.text(), "answered yes, the box still says it may not have saved").not.toMatch(/may not have saved/);
   });
 });
+
+/** The figure the oldest save waiting says its person saw, read through the one place that knows how (`seenIn`). */
+const seenByTheNext = () => {
+  expect(club.waiting.length, "nothing was sent, so what it saw cannot be read").toBeGreaterThan(0);
+  return Number(seenIn((club.waiting[0] as Waiting).args, "amount"));
+};
+/** The answer never came back. `reached`: the club had run it first (it holds the figure); otherwise it never got there. */
+const theAnswerLost = async (reached: boolean) => {
+  const { args, fail } = club.waiting.shift() as Waiting;
+  const [id, data] = args as [string, { amount: number }];
+  if (reached) club.held.set(id, data.amount);
+  fail(new TypeError("Failed to fetch"));
+  await settled();
+};
+
+/*
+ * A REFUSAL IS NEVER A FORCE (N6), AND A LOST ANSWER MEETS ANOTHER PHONE'S NEWER FIGURE (N1c). Fable's second read of the ruling,
+ * 22 Dec 2026, section 4; the Principal Engineer's design, sections 0 (6) and 4.1. RED on main, at the first refusal it never makes.
+ *
+ * N6: the refusal hands the screen the figure it named, and the next press travels with THAT figure as the one seen. A third screen
+ * that moves the figure again while the person is in the box (the box still shows the figure the refusal named) is refused again,
+ * naming the new one. There is no second kind of press that goes through whatever is stored.
+ * N1c: 30 typed having seen 20, the answer lost; another phone then stores 40; the box left untouched. The resend goes with the 20
+ * the person saw, not the 40 now on the screen (which they never typed over), so it is refused naming 40. Never 30 over 40, and
+ * never dropped without a word. The same whether the 30 had reached the club before the 40 or not.
+ */
+describe("a refused amount is judged again against the figure the refusal named, and a lost answer is not sent over a newer one (N6, N1c)", () => {
+  it("N6 refused naming 40; a third screen stores 45 while they are in the box; 25 typed again is refused naming 45; typed over the 45 then showing, it is saved", async () => {
+    const runnerUp = box(SECOND);
+    await enter(runnerUp);
+    await show(50, 40);
+    await typeInto(runnerUp, "25");
+    await leave(runnerUp);
+    await answerEveryOne();
+    expect(club.held.get("p2"), "25, typed over the 20 the secretary saw, was stored over the 40 they never saw, without a word").toBe(40);
+    expect(screen.text(), "the first refusal is not said in the ruling's words").toMatch(typeItAgain(40, 25));
+
+    const again = box(SECOND);
+    await enter(again);
+    await show(50, 45); // a third screen, while the keyboard is in the box: it still shows the 40 the refusal named
+    await typeInto(again, "25");
+    await leave(again);
+    expect(seenByTheNext(), "the press after a refusal does not travel with the 40 the refusal named").toBe(40);
+    await answerEveryOne();
+    expect(club.held.get("p2"), "the press after a refusal went through as a force, over a 45 nobody showed the secretary").toBe(45);
+    expect(runnerUpShows(), "once refused again, the box shows a figure the club does not hold").toEqual(["45", "45"]);
+    expect(screen.text(), "the second refusal does not name the 45 now held").toMatch(typeItAgain(45, 25));
+
+    const third = box(SECOND);
+    await enter(third);
+    await typeInto(third, "25");
+    await leave(third);
+    expect(seenByTheNext(), "typed over the 45 showing, the press does not say it saw 45").toBe(45);
+    await answerEveryOne();
+    expect(club.held.get("p2"), "typed over the 45 the secretary could now see, it was still not saved").toBe(25);
+  });
+
+  for (const [variant, reached] of [
+    ["the 30 had reached the club before the other phone's 40", true],
+    ["the 30 never reached the club", false],
+  ] as const) {
+    it(`N1c 30 typed having seen 20 and its answer lost (${variant}); another phone stores 40; left untouched: sent again with the 20 seen, refused naming 40`, async () => {
+      const runnerUp = box(SECOND);
+      await enter(runnerUp);
+      await typeInto(runnerUp, "30");
+      await leave(runnerUp);
+      expect(runnerUpSent(), "the 30 was never sent, so this proves nothing").toEqual([30]);
+      await theAnswerLost(reached);
+      await show(50, 40); // the other phone's 40, on the screen that is up
+      const once = runnerUpSent().length;
+      await enter(box(SECOND));
+      await leave(box(SECOND)); // nothing typed
+      expect(runnerUpSent().slice(once), "a save whose answer was lost was dropped without a word").toEqual([30]);
+      expect(seenByTheNext(), "the resend says it saw the 40 on the screen, which the secretary never typed over: the club cannot refuse it").toBe(20);
+      await answerEveryOne();
+      expect(club.held.get("p2"), "the lost 30, sent again, was stored over the 40 another phone saved after it").toBe(40);
+      expect(runnerUpShows(), "once refused, the box shows a figure the club does not hold").toEqual(["40", "40"]);
+      expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain(40, 30));
+    });
+  }
+});
