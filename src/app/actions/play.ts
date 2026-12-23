@@ -32,6 +32,7 @@ import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
+import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
 import { blanksOverAReplacedResult, scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
@@ -1028,6 +1029,12 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   } catch (e) {
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
     if (e instanceof ClubNotTold) throw e;
+    // It waited too long behind another press, or the database ended one of the two: never the database's own text. No card
+    // goes back with it, so there is nothing to choose between, and the phone keeps its copy and sends it again.
+    if (redrawBusy(e)) {
+      reportBusy(e);
+      return { ok: false, error: EVENT_BUSY_REFUSAL };
+    }
     // A net round with no course card, said by the deriver in words. The card itself is in by then, and the answer says so.
     return notTaken(e, "Couldn't save that card.");
   }

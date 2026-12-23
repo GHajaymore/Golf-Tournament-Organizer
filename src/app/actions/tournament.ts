@@ -23,7 +23,7 @@ import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { clubCardToStore } from "@/lib/domain/club-course-card";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawMatchSides, redrawRefusalFor, refusedIfBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawBusy, redrawMatchSides, redrawRefusalFor, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
 import type { Prisma } from "@prisma/client";
 import { oneCardPerSide, sideTakesPickUps, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
@@ -4296,6 +4296,11 @@ export async function keepMyMatchCard(
     unstable_rethrow(err);
     if (err instanceof ClubNotTold) throw err;
     if (err instanceof NoSuchMatch) return noMatchHere({ session, eventId, madeIn });
+    // As the round code's twin, `savePlayMatchCard`: in words, with no card, so the phone keeps its copy and sends it again.
+    if (redrawBusy(err)) {
+      reportBusy(err);
+      return { ok: false, error: EVENT_BUSY_REFUSAL };
+    }
     return notTaken(err, "Couldn't save.");
   }
 }
