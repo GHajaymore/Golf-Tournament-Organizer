@@ -48,7 +48,9 @@ import { randomBytes } from "node:crypto";
  * Item 2, the roster (flights, registration, flights made by handicap): none from any set, the Handicap Index as it is.
  * Asserted through the one roster reader a door reaches, flights made by handicap (Divisions, two flights): 20.6 and 20.4
  * are 21 and 20 on the index, and TIE off either set at the second course on either par (26 / 26, 29 / 29, 25 / 25,
- * 28 / 28), so the seed order then puts 20.6 in the lower division with 5.0, where the index puts him with 30.0.
+ * 28 / 28), so the seed order then puts 20.6 in the lower division with 5.0, where the index puts him with 30.0. (The draw
+ * sorts whole strokes; a draw that sorted the unrounded figure would order them as the index does off any set, and this
+ * row could not see the fault. The registration and flights screens' own figure is not reachable from here.)
  *
  * Rows are this file's, under `zz-kept-no-tees`, deleted by the mark in a `finally`.
  *
