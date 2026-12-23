@@ -369,10 +369,36 @@ export function keepPieces(report, pieces, cuts = MODULE_CUTS) {
   return { ...report, files };
 }
 
-/** How many mutants of each piece were caught and not, by the same count `scoresOf` makes. A piece the report has no judged mutant of is absent. */
+/**
+ * The mutants of each piece that ENDED WITH NO ANSWER, counted by status (RuntimeError, CompileError, Ignored, Pending):
+ * neither caught nor not caught, so `scoresOf` leaves them out without a word, and a module could be judged on fewer
+ * mutants than it has (QA, 23 Dec 2026). None has been seen: 0 of 2,547 on 23 Dec. A piece with none is absent.
+ * @returns {Record<string, Record<string, number>>}
+ */
+export function unansweredOf(report, pieces, cuts = MODULE_CUTS) {
+  /** @type {Record<string, Record<string, number>>} */
+  const out = {};
+  for (const piece of pieces) {
+    for (const entry of Object.values(keepPieces(report, [piece], cuts).files)) {
+      for (const m of entry.mutants) {
+        if (caught(m) || notCaught(m)) continue;
+        out[piece] ??= {};
+        out[piece][m.status] = (out[piece][m.status] ?? 0) + 1;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * How many mutants of each piece were caught and not, by the same count `scoresOf` makes. A piece the report has no judged
+ * mutant of is absent, and so is a piece with any that ended with no answer: the verdict then reads its module as not measured.
+ */
 export function countsOf(report, pieces, root = process.cwd(), cuts = MODULE_CUTS) {
   const counts = {};
+  const unanswered = unansweredOf(report, pieces, cuts);
   for (const piece of pieces) {
+    if (unanswered[piece]) continue;
     const s = scoresOf(keepPieces(report, [piece], cuts), root)[fileOf(piece)];
     if (s && s.detected + s.undetected > 0) counts[piece] = [s.detected, s.undetected];
   }

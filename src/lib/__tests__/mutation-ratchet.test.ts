@@ -26,6 +26,7 @@ import {
   ratchetSlack,
   readPartLine,
   scoresOf,
+  unansweredOf,
   withoutPlainTimeouts,
 } from "../../../scripts/qa/mutation-ratchet.mjs";
 import { MUTATED_MODULES } from "../../../stryker.config.mjs";
@@ -326,7 +327,22 @@ describe("the night's parts", () => {
     const whole = scoresOf(night)[A];
     expect([whole.detected, whole.undetected]).toEqual([3, 2]);
     expect(countsOf({ files: { [A]: { source, mutants: [at(2, "Killed")] } } }, [`${A}#2`], process.cwd(), cuts)).toEqual({});
-    expect(readSource("scripts/qa/mutation-part.mjs")).toContain("process.exit(empty.length ? 1 : 0)");
+    expect(readSource("scripts/qa/mutation-part.mjs")).toContain("process.exit(empty.length || Object.keys(unanswered).length ? 1 : 0)");
+  });
+
+  it.each(["RuntimeError", "CompileError", "Ignored", "Pending"])("a mutant that ended with no answer (%s) leaves its piece uncounted, so the night cannot read clean without it", (status) => {
+    const night = { files: { [A]: { source, mutants: [at(2, "Killed"), at(7, "Survived"), at(7, "Killed"), at(8, status)] } } };
+    expect(unansweredOf(night, piecesOf(A, cuts), cuts)).toEqual({ [`${A}#2`]: { [status]: 1 } });
+    const counts = countsOf(night, piecesOf(A, cuts), process.cwd(), cuts);
+    expect(counts, "only the piece it is in").toEqual({ [`${A}#1`]: [1, 0] });
+    // And the verdict says the module was not measured, never a score on what was left.
+    const judged = judgeParts([partLine("p", counts)], { [A]: 0 }, [A], cuts);
+    expect(judged.unmeasured).toEqual([A]);
+    expect(judged.line).toBeNull();
+    // CONTROL: with every mutant answered, slowly or not at all by a test, nothing is unanswered and both pieces count.
+    const whole = { files: { [A]: { source, mutants: [at(2, "Killed"), at(7, "Survived"), at(7, "Timeout"), at(8, "NoCoverage")] } } };
+    expect(unansweredOf(whole, piecesOf(A, cuts), cuts)).toEqual({});
+    expect(countsOf(whole, piecesOf(A, cuts), process.cwd(), cuts)).toEqual({ [`${A}#1`]: [1, 0], [`${A}#2`]: [0, 3] });
   });
 
   it("a part's first line carries its counts, and any other line carries none", () => {

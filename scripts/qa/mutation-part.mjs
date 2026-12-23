@@ -16,13 +16,14 @@
  *   after    prints the part's counts as its FIRST line, which is the one round.mjs hands on to the verdict
  *
  * Exits badly, and says so on a ✗ line, when there is no such part, when the list of parts does not hold every
- * piece of the core once, when Stryker stopped, or when a piece had no mutant measured.
+ * piece of the core once, when Stryker stopped, when a piece had no mutant measured, or when a mutant ended
+ * with no answer (`unansweredOf`).
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { MUTATION_PARTS, countsOf, keepPieces, mutateArgOf, partLine, partsProblems } from "./mutation-ratchet.mjs";
+import { MUTATION_PARTS, countsOf, keepPieces, mutateArgOf, partLine, partsProblems, unansweredOf } from "./mutation-ratchet.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REPORT = join(root, "reports", "mutation", "mutation.json");
@@ -62,12 +63,18 @@ if (!existsSync(REPORT)) {
   process.exit(1);
 }
 
-const counts = countsOf(JSON.parse(readFileSync(REPORT, "utf8")), part.holds, root);
+const report = JSON.parse(readFileSync(REPORT, "utf8"));
+const counts = countsOf(report, part.holds, root);
+const unanswered = unansweredOf(report, part.holds);
 console.log(partLine(part.name, counts, minutes));
 for (const [piece, [d, u]] of Object.entries(counts)) console.log(`  ${piece}   ${d} caught, ${u} not`);
-const empty = part.holds.filter((piece) => !counts[piece]);
+const empty = part.holds.filter((piece) => !counts[piece] && !unanswered[piece]);
 for (const piece of empty) console.error(`✗ ${piece}: no mutant of it was measured`);
+for (const [piece, how] of Object.entries(unanswered)) {
+  const n = Object.values(how).reduce((sum, k) => sum + k, 0);
+  console.error(`✗ ${piece}: ${n} mutant(s) ended with no answer (${Object.entries(how).map(([status, k]) => `${status} ${k}`).join(", ")})`);
+}
 // The per-module list mutation.mjs prints, for whoever opens this part's log. Its scores are of this part's
 // pieces only, so a share of a module can stand under that module's floor here and mean nothing by it.
 if (said) console.log(`\n${said}`);
-process.exit(empty.length ? 1 : 0);
+process.exit(empty.length || Object.keys(unanswered).length ? 1 : 0);
