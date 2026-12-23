@@ -24,6 +24,9 @@ export interface TeeRow {
   rated: boolean;
 }
 
+/** The figure boxes of a set, each sent on an edit only when it was typed in. */
+type TeeBox = "courseRating" | "slopeRating" | "par";
+
 /**
  * The tees a course is played from, and their ratings.
  *
@@ -102,17 +105,32 @@ export function TeeEditor({
    */
   const seenFigures = useRef<Record<string, unknown> | null>(null);
   /**
-   * WHETHER THE RATING OR THE SLOPE WAS TYPED IN (the review of 23 Dec, item 2; ruling Q3, typing is told by the input event): an
-   * edit sends the two figures only then, so a rename sends none of them, on the first press or after a refusal, and figures another
-   * screen saved are kept and said, never put back by a box nobody typed in.
+   * THE BOXES TYPED IN, EACH ON ITS OWN (the review of 23 Dec, item 2, and its second read, B and C1; ruling rule 1, Q3: typing is
+   * told by the input event): an edit sends the rating, the slope and the par each only when its own box was typed, so a rename
+   * sends none of them and a rating typed sends no slope, on the first press or after a refusal. A figure another screen saved is
+   * kept and said, never put back by a box nobody typed in.
    */
-  const figuresTyped = useRef(false);
+  const typedBoxes = useRef(new Set<TeeBox>());
   /** "Saved." and the figures another screen changed that this press kept (Q1). */
   const [notice, setNotice] = useState("");
+  /**
+   * AFTER A LOOK-AGAIN REFUSAL, A BOX NOBODY TYPED IN SHOWS WHAT THE CLUB HOLDS (the second read, B; Golf, "Two more", 1: the screen
+   * redraws with the typing kept). It read the old figure, so pressed again it would have looked like the person's own.
+   */
+  const theClubsFiguresInUntypedBoxes = (changed: Record<string, unknown>) =>
+    setDraft((d) => ({
+      ...d,
+      ...(typedBoxes.current.has("courseRating") || typeof changed.courseRating !== "number"
+        ? {}
+        : { courseRating: changed.courseRating ? String(changed.courseRating) : "" }),
+      ...(typedBoxes.current.has("slopeRating") || typeof changed.slopeRating !== "number"
+        ? {}
+        : { slopeRating: changed.slopeRating ? String(changed.slopeRating) : "" }),
+    }));
   const open = (t?: TeeRow) => {
     setError("");
     setNotice("");
-    figuresTyped.current = false;
+    typedBoxes.current.clear();
     seenFigures.current = t ? { courseRating: t.courseRating, slopeRating: t.slopeRating } : null;
     if (t) {
       setDraft({
@@ -145,7 +163,8 @@ export function TeeEditor({
     if (slope.kind === "unreadable") return setError("Slope: type a whole number like 129, or leave it empty.");
     if (!draftCard && par.kind !== "number") return setError("Par: type the par for these tees, a whole number like 72.");
     const aSetOpened = !!editing && editing !== "new";
-    const figures = !aSetOpened || figuresTyped.current ? { courseRating: figureOr(rating, 0), slopeRating: figureOr(slope, 0) } : {};
+    // A new set sends every figure; an opened one, each only when its own box was typed (rule 1).
+    const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box);
     setNotice("");
     startTransition(async () => {
       const res = await saveTee(
@@ -153,13 +172,16 @@ export function TeeEditor({
         {
           name: draft.name,
           gender: draft.gender,
-          ...figures,
-          par: draftCard ? previewPar : figureOr(par, 0),
+          ...(sends("courseRating") ? { courseRating: figureOr(rating, 0) } : {}),
+          ...(sends("slopeRating") ? { slopeRating: figureOr(slope, 0) } : {}),
+          // The par nobody typed is not sent: on a set with no card it is the set's own figure, and a rename would put it back.
+          ...(sends("par") ? { par: draftCard ? previewPar : figureOr(par, 0) } : {}),
           ...(seenFigures.current ? { saw: seenFigures.current } : {}),
         },
         editing && editing !== "new" ? editing : undefined,
       );
       if (!res.ok && res.changed) seenFigures.current = res.changed;
+      if (!res.ok && res.changed) theClubsFiguresInUntypedBoxes(res.changed);
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
       else {
         setEditing(null);
@@ -463,7 +485,7 @@ export function TeeEditor({
                 value={draft.courseRating}
                 placeholder="71.5"
                 onChange={(e) => {
-                  figuresTyped.current = true;
+                  typedBoxes.current.add("courseRating");
                   setDraft({ ...draft, courseRating: e.target.value });
                 }}
               />
@@ -477,7 +499,7 @@ export function TeeEditor({
                 value={draft.slopeRating}
                 placeholder={String(STANDARD_SLOPE)}
                 onChange={(e) => {
-                  figuresTyped.current = true;
+                  typedBoxes.current.add("slopeRating");
                   setDraft({ ...draft, slopeRating: e.target.value });
                 }}
               />
@@ -499,7 +521,10 @@ export function TeeEditor({
                   className="input"
                   inputMode="numeric"
                   value={draft.par}
-                  onChange={(e) => setDraft({ ...draft, par: e.target.value })}
+                  onChange={(e) => {
+                    typedBoxes.current.add("par");
+                    setDraft({ ...draft, par: e.target.value });
+                  }}
                 />
               </div>
             )}

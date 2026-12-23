@@ -390,6 +390,12 @@ export function RegistrationClient({
    * element, so a box drawn afresh (a new figure) starts afresh.
    */
   const indexShown = useRef(new WeakMap<HTMLInputElement, { figure: number; kind: "9" | "18" }>());
+  /**
+   * THE SAME FOR THE KIND CONTROL (18h / 9h; the second read of 23 Dec, C2): what the row showed as the choice BEGAN, kept from the
+   * control's focus, or the press or key that opens its list, to the choice. Never the row at the choice: a redraw while the list is
+   * open brings another screen's figure or kind into the row, and it would then be sent as seen and written over.
+   */
+  const kindShown = useRef(new WeakMap<HTMLSelectElement, { figure: number; kind: "9" | "18" }>());
   const emailShown = useRef(new WeakMap<HTMLInputElement, string>());
   // The figure and its kind together, whichever of the two was changed: the row shows both, so both are sent (H13), with both as
   // they were shown when the change began (`shown`).
@@ -985,12 +991,20 @@ export function RegistrationClient({
                         disabled={pending || !!(hasIndex(p) ? doors.index : doors.edit)}
                         aria-describedby={(hasIndex(p) ? doors.index : doors.edit) ? lockSaid : undefined}
                         style={{ width: 46, padding: "3px 2px", fontSize: 13 }}
+                        onFocus={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
+                        onPointerDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
+                        onKeyDown={(e) => kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" })}
                         onChange={(e) => {
                           const kind = e.target.value === "9" ? "9" : "18";
                           // Nobody has given a figure: the choice is kept with no figure claimed, never as scratch.
                           if (!hasIndex(p)) commitUpdate(p.id, { handicapType: kind });
-                          // A choice is its own input event: what the row showed as it was made is what was seen.
-                          else commitIndex(p, p.handicap, kind, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
+                          else {
+                            // A choice no hand began (a script's, with no focus first): what the control drew is what was seen.
+                            if (!kindShown.current.has(e.currentTarget)) kindShown.current.set(e.currentTarget, { figure: p.handicap, kind: p.handicapType === "9" ? "9" : "18" });
+                            const seen = kindShown.current.get(e.currentTarget);
+                            kindShown.current.delete(e.currentTarget);
+                            if (seen) commitIndex(p, p.handicap, kind, seen);
+                          }
                         }}
                         // The one static tooltip on this screen that was
                         // load-bearing. This select has no visible label at

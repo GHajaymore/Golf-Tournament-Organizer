@@ -52,6 +52,11 @@ import { MoreInfo } from "./MoreInfo";
 
 type Scope = "group" | "everyone" | "pick";
 type SplitMode = "evenly" | "shares" | "exact" | "percent";
+/** The parts of a line an edit sends, each only when it was touched (D19-UNTOUCHED-BOX, rule 1). */
+type LinePart = "amount" | "payer" | "split" | "description" | "category" | "round";
+/** A line's split as stored, to draw it in the form: who is on it, their weight, and an exact amount where one was given. */
+type SplitSeedShare = { playerId: string; weight: number; exactCents: number | null };
+type SplitSeedPayer = { playerId: string; amountCents: number };
 
 /* What somebody typed is parsed by the CLUB'S currency — `useMoney().parse`,
    taken as `centsFrom` below so the call sites read the same. This was a local
@@ -195,13 +200,16 @@ export function MoneyClient({
         .filter((p) => p.amountCents !== 0)
     : [];
   /**
-   * WHETHER THE AMOUNT, WHO PAID OR THE SPLIT WAS TOUCHED (the review of 23 Dec, item 2; ruling Q3: typing is told by the input
-   * event, never by comparing). Save changes on a line sends those only then: a press of the description alone sends none of them,
-   * on the first press or after a refusal, so a figure nobody typed never travels (rule 1) and is never put back over a newer one.
-   * Any control of the form but the description and the category is part of them; a round chosen re-scopes the split, so it is too.
+   * WHAT OF THE LINE WAS TOUCHED, PART BY PART (the review of 23 Dec, item 2, and its second read, A, B and C3; ruling rule 1, Q3:
+   * typing is told by the input event, never by comparing). Save changes on a line sends each part only when its own control was
+   * touched: a press of who paid sends no amount, and a press of the description alone sends none of the money, on the first press
+   * or after a refusal, so a figure nobody typed never travels and is never put back over a newer one. The amount, who paid, the
+   * description, the category and the round are each their own control; every other control of the form is the split, a person's
+   * chip included (a button, so it is marked by its own press: it fires no change event). A round chosen re-scopes the split on the
+   * screen, so it touches the split too.
    */
-  const splitTyped = useRef(false);
-  const PLAIN_CONTROLS = new Set(["exp-what", "exp-category"]);
+  const touched = useRef(new Set<LinePart>());
+  const OWN_PART_CONTROLS = new Set(["exp-what", "exp-category", "exp-round", "exp-amount", "exp-payer"]);
 
   /**
    * The two sums a person can get wrong, checked here so the answer arrives
@@ -269,9 +277,37 @@ export function MoneyClient({
    * named is what has been seen when it is pressed again.
    */
   const drawnSplit = useRef<Record<string, unknown> | null>(null);
+  /**
+   * The split into the form, from a line as stored: who is on it, how it divides, and who paid what. One place, for a line opened
+   * and for the split the club hands back after a refusal (`theClubsFiguresInUntouchedParts`), so the two cannot draw it differently.
+   */
+  const seedSplit = (lines: readonly SplitSeedShare[], paid: readonly SplitSeedPayer[]) => {
+    setScope("pick");
+    setPicked(new Set(lines.map((s) => s.playerId)));
+
+    const exact = lines.some((s) => s.exactCents !== null);
+    if (exact) {
+      setSplitMode("exact");
+      setTyped(
+        Object.fromEntries(lines.map((s) => [s.playerId, plain(s.exactCents ?? 0)])),
+      );
+      setWeights({});
+    } else {
+      // Weights of all 1 are an even split; anything else was deliberate.
+      const uneven = lines.some((s) => s.weight !== 1);
+      setSplitMode(uneven ? "shares" : "evenly");
+      setWeights(Object.fromEntries(lines.map((s) => [s.playerId, s.weight])));
+      setTyped({});
+    }
+
+    setManyPayers(paid.length > 0);
+    setPaidAmounts(
+      Object.fromEntries(paid.map((p) => [p.playerId, plain(p.amountCents)])),
+    );
+  };
   const startEdit = (e: MoneyView["expenses"][number]) => {
     setNotice("");
-    splitTyped.current = false;
+    touched.current.clear();
     drawnSplit.current = {
       amountCents: e.amountCents,
       paidBy: e.paidBy,
@@ -285,37 +321,30 @@ export function MoneyClient({
     setCategory(e.category || "other");
     setPaidBy(e.paidBy);
     setStageId(view.rounds.some((r) => r.stageId === e.stageId) ? e.stageId : "");
-
-    const ids = e.shares.map((s) => s.playerId);
-    setScope("pick");
-    setPicked(new Set(ids));
-
-    const exact = e.shares.some((s) => s.exactCents !== null);
-    if (exact) {
-      setSplitMode("exact");
-      setTyped(
-        Object.fromEntries(e.shares.map((s) => [s.playerId, plain(s.exactCents ?? 0)])),
-      );
-      setWeights({});
-    } else {
-      // Weights of all 1 are an even split; anything else was deliberate.
-      const uneven = e.shares.some((s) => s.weight !== 1);
-      setSplitMode(uneven ? "shares" : "evenly");
-      setWeights(Object.fromEntries(e.shares.map((s) => [s.playerId, s.weight])));
-      setTyped({});
-    }
-
-    setManyPayers(e.payers.length > 0);
-    setPaidAmounts(
-      Object.fromEntries(e.payers.map((p) => [p.playerId, plain(p.amountCents)])),
-    );
+    seedSplit(e.shares, e.payers);
     setAdding(true);
+  };
+  /**
+   * AFTER A LOOK-AGAIN REFUSAL, A PART NOBODY TOUCHED SHOWS WHAT THE CLUB HOLDS (the second read of 23 Dec, B; Golf, "Two more", 1:
+   * the screen redraws with the typing kept): the amount, who paid and the split each take the club's figure from the answer
+   * (`changed`) unless the person touched that part, so the next press neither sends the old figure nor shows it.
+   */
+  const theClubsFiguresInUntouchedParts = (changed: Record<string, unknown>) => {
+    if (!touched.current.has("amount") && typeof changed.amountCents === "number") setAmount(plain(changed.amountCents));
+    if (!touched.current.has("payer") && typeof changed.paidBy === "string") setPaidBy(changed.paidBy);
+    if (!touched.current.has("split") && Array.isArray(changed.shares)) {
+      const held = changed.shares as { playerId: string; weight: number; amountCents: number | null }[];
+      const paid = Array.isArray(changed.payers) ? (changed.payers as SplitSeedPayer[]) : [];
+      seedSplit(held.map((s) => ({ playerId: s.playerId, weight: s.weight, exactCents: s.amountCents ?? null })), paid);
+    }
   };
 
   const submit = () => {
     setError("");
     setNotice("");
-    const splitUntouched = !!editing && !splitTyped.current;
+    // A new line sends every part; an edit, each part only when its own control was touched (rule 1).
+    const sends = (part: LinePart) => !editing || touched.current.has(part);
+    const moneySent = sends("amount") || sends("payer") || sends("split");
     startTransition(async () => {
       const input = {
         description,
@@ -330,11 +359,21 @@ export function MoneyClient({
         // every expense on the screen.
         ...(payers.length > 0 ? { payers } : {}),
       };
-      // An edit: the split only when it was changed in the form; what was seen of it always, so a newer one is kept and said.
-      const edited = splitUntouched ? { description, stageId, category } : input;
+      // An edit: each part only when it was touched; what was seen of the money always, so a newer figure is kept and said. Who paid
+      // what goes with any of the money: the club reads an amount or a payer sent without it as "the named payer covered it".
+      const edited = {
+        ...(sends("description") ? { description } : {}),
+        ...(sends("round") ? { stageId } : {}),
+        ...(sends("category") ? { category } : {}),
+        ...(sends("amount") ? { amountCents: cents } : {}),
+        ...(sends("payer") ? { paidBy } : {}),
+        ...(sends("split") ? { shares } : {}),
+        ...(moneySent && payers.length > 0 ? { payers } : {}),
+      };
       const res = editing ? await updateExpense(editing, { ...edited, ...(drawnSplit.current ? { saw: drawnSplit.current } : {}) }) : await addExpense(input);
       if (!res.ok) {
         if (res.changed) drawnSplit.current = res.changed;
+        if (res.changed) theClubsFiguresInUntouchedParts(res.changed);
         setError(res.error ?? "Couldn't save that.");
         return;
       }
@@ -558,7 +597,8 @@ export function MoneyClient({
           className="card elev-sm"
           style={{ marginTop: 12, gap: 10 }}
           onChangeCapture={(ev) => {
-            if (!PLAIN_CONTROLS.has((ev.target as HTMLElement).id)) splitTyped.current = true;
+            // Every control but those that mark their own part is the split.
+            if (!OWN_PART_CONTROLS.has((ev.target as HTMLElement).id)) touched.current.add("split");
           }}
         >
           <div className="field">
@@ -574,6 +614,7 @@ export function MoneyClient({
                  into somebody else's app and a second settle-up. */
               placeholder={`Lodging, travel, fuel, ${terms.carts}, food, green fees…`}
               onChange={(e) => {
+                touched.current.add("description");
                 setDescription(e.target.value);
                 // The category follows what they typed until they set it
                 // themselves. Editing an existing line never re-guesses: that
@@ -605,7 +646,10 @@ export function MoneyClient({
               id="exp-payer"
               className="input"
               value={paidBy}
-              onChange={(e) => setPaidBy(e.target.value)}
+              onChange={(e) => {
+                touched.current.add("payer");
+                setPaidBy(e.target.value);
+              }}
               style={{ minHeight: 46 }}
             >
               {paidBy === "" && <option value="">Choose who paid</option>}
@@ -635,6 +679,7 @@ export function MoneyClient({
               value={category}
               onChange={(e) => {
                 // Typed over, so stop guessing for this line.
+                touched.current.add("category");
                 setCategoryTouched(true);
                 setCategory(e.target.value);
               }}
@@ -655,7 +700,10 @@ export function MoneyClient({
               inputMode="decimal"
               value={amount}
               placeholder="0.00"
-              onChange={(e) => setAmount(e.target.value)}
+              onChange={(e) => {
+                touched.current.add("amount");
+                setAmount(e.target.value);
+              }}
               style={{ minHeight: 46, fontSize: 18, fontVariantNumeric: "tabular-nums" }}
             />
             <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
@@ -671,6 +719,8 @@ export function MoneyClient({
                 className="input"
                 value={stageId}
                 onChange={(e) => {
+                  // The round, and the split it re-scopes on the screen.
+                  touched.current.add("round").add("split");
                   setStageId(e.target.value);
                   // Tagging a line to a round makes "my group" the sensible
                   // default: a cart fee belongs to the four who rode in it.
@@ -719,14 +769,16 @@ export function MoneyClient({
                     key={p.id}
                     name={p.name}
                     on={on}
-                    onClick={() =>
+                    onClick={() => {
+                      // A chip is a button: its press fires no change event, so it marks the split itself (the second read, A).
+                      touched.current.add("split");
                       setPicked((prev) => {
                         const next = new Set(prev);
                         if (next.has(p.id)) next.delete(p.id);
                         else next.add(p.id);
                         return next;
-                      })
-                    }
+                      });
+                    }}
                   />
                 );
               })}

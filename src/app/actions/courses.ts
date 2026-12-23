@@ -31,7 +31,7 @@ import type { HoleResult } from "@/lib/domain/types";
 import type { Session } from "@/lib/auth";
 import type { Course, Prisma } from "@prisma/client";
 import { hasUsableIndex, isWholeCard, parseHoleArray } from "@/lib/courses";
-import { changedLookAgain, checkSourceAgain, lookAgain, savedAndKept, savedChangedAndKept, type SeenFact } from "@/lib/domain/seen-figure";
+import { changedLookAgain, checkSourceAgain, lookAgain, sameFigure, savedAndKept, savedChangedAndKept, type SeenFact } from "@/lib/domain/seen-figure";
 import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
@@ -1172,8 +1172,25 @@ export interface TeeInput {
 const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
-/** A set of tees as a screen sends it: an edit may leave out the rating and slope nobody typed in (rule 1); a new set sends them. */
-export type TeeEdit = Omit<TeeInput, "courseRating" | "slopeRating"> & Partial<Pick<TeeInput, "courseRating" | "slopeRating">> & { saw?: Record<string, unknown> };
+/**
+ * A set of tees as a screen sends it: an edit may leave out the rating, the slope and the par nobody typed in (rule 1; the second
+ * read of 23 Dec, B and C1), each filled from what is held; a new set sends all three.
+ */
+export type TeeEdit = Omit<TeeInput, "courseRating" | "slopeRating" | "par"> &
+  Partial<Pick<TeeInput, "courseRating" | "slopeRating" | "par">> & { saw?: Record<string, unknown> };
+
+/**
+ * A set's rating and slope refused, naming what moved since it was seen (rule 2, in the look-again words: "The slope of White was
+ * changed to 135 on another screen. Look again before saving."). The one that moved is named alone, so the figure in the sentence is
+ * the one the screen now puts in its box; both moved, or what was seen is not known, both are named.
+ */
+function teeRefusal(name: string, seen: Record<string, unknown> | undefined, now: { courseRating: number; slopeRating: number }): string {
+  const figures = TEE_FACTS[0];
+  const moved = (part: "courseRating" | "slopeRating") => !!seen && part in seen && !sameFigure(figures, part, seen[part], now[part]);
+  if (moved("slopeRating") && !moved("courseRating")) return lookAgain(`The slope of ${name}`, String(now.slopeRating));
+  if (moved("courseRating") && !moved("slopeRating")) return lookAgain(`The Course Rating of ${name}`, String(now.courseRating));
+  return lookAgain(`The rating and slope of ${name}`, `${now.courseRating} / ${now.slopeRating}`, true);
+}
 
 export async function saveTee(courseId: string, input: TeeEdit, teeId?: string): Promise<CourseResult> {
   /**
@@ -1198,7 +1215,7 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
     }
     if (!judged.ok) {
       await refresh();
-      return { ok: false, error: lookAgain(`The rating and slope of ${held.name}`, `${held.courseRating} / ${held.slopeRating}`, true), changed: judged.changed };
+      return { ok: false, error: teeRefusal(held.name, sawOf(input), held), changed: judged.changed };
     }
     writes = new Set(judged.write);
     input = { ...asHeld, ...input, ...judged.whole };
@@ -1264,7 +1281,8 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
         const now = await prisma.tee.findFirst({ where: { id: teeId, courseId } });
         await refresh();
         if (!now) return { ok: false, error: "Tees not found." };
-        return { ok: false, error: lookAgain(`The rating and slope of ${now.name}`, `${now.courseRating} / ${now.slopeRating}`, true), changed: { courseRating: now.courseRating, slopeRating: now.slopeRating } };
+        // What moved is told against the figures this press was judged on: it saw them, or it would have been refused above.
+        return { ok: false, error: teeRefusal(now.name, { courseRating: existing.courseRating, slopeRating: existing.slopeRating }, now), changed: { courseRating: now.courseRating, slopeRating: now.slopeRating } };
       }
     }
   } else {

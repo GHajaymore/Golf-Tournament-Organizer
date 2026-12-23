@@ -222,6 +222,31 @@ export function CourseLibrary({
    */
   const typedRows = useRef(new Set<"pars" | "yards" | "strokeIndex">());
   /**
+   * AND THE HOLES TYPED IN, ROW BY ROW (the second read of 23 Dec, B): after a look-again refusal a hole nobody typed in shows the
+   * club's figure, and the ones typed keep the typing. A paste fills every hole of the rows it read, so it marks them all.
+   */
+  const typedCells = useRef({ pars: new Set<number>(), yards: new Set<number>(), strokeIndex: new Set<number>() });
+  const forgetTyping = () => {
+    typedRows.current.clear();
+    for (const holes of Object.values(typedCells.current)) holes.clear();
+  };
+  /**
+   * The card the club holds, put into every hole nobody typed in, after a refusal that hands it back (`changed`): pressed again,
+   * the old figures in those holes would have been sent as the person's own and put back over the newer ones (rule 1).
+   */
+  const theClubsCardInUntypedHoles = (changed: Record<string, unknown>) => {
+    const into = (row: "pars" | "strokeIndex", set: (update: (prev: string[]) => string[]) => void) => {
+      const held = changed[row];
+      if (!Array.isArray(held)) return;
+      set((prev) => {
+        const club = cardBoxes(held as number[], prev.length);
+        return prev.map((v, i) => (typedCells.current[row].has(i) ? v : club[i]));
+      });
+    };
+    into("pars", setPars);
+    into("strokeIndex", setSi);
+  };
+  /**
    * What the organizer answered about the rounds already played, kept across a refusal of the card (Golf, "Two more, 23 Dec",
    * section 1): the typing and that answer stay, and the next press travels with both, so the question is not asked again.
    */
@@ -259,9 +284,13 @@ export function CourseLibrary({
     setPars(card.pars.map(String));
     setSi(card.strokeIndex.map(String));
     typedRows.current.add("pars").add("strokeIndex");
+    const every = (row: "pars" | "yards" | "strokeIndex") => card.pars.forEach((_, i) => typedCells.current[row].add(i));
+    every("pars");
+    every("strokeIndex");
     if (card.yards.length === 18) {
       setYards(card.yards.map(String));
       typedRows.current.add("yards");
+      every("yards");
     }
     setPasteNote(
       `Read 18 pars and 18 stroke indexes${card.yards.length === 18 ? ` and 18 lengths in ${distanceWords(unit).noun}` : ""}. Check the boxes below, then save.`,
@@ -285,7 +314,7 @@ export function CourseLibrary({
   };
 
   const resetForm = () => {
-    typedRows.current.clear();
+    forgetTyping();
     playedAnswer.current = undefined;
     setName("");
     setCity("");
@@ -306,7 +335,7 @@ export function CourseLibrary({
   const seenCard = useRef<Record<string, unknown> | null>(opened ? { pars: opened.pars, strokeIndex: opened.strokeIndex } : null);
   const openEdit = (c: ClubCourse) => {
     seenCard.current = { pars: c.pars, strokeIndex: c.strokeIndex };
-    typedRows.current.clear();
+    forgetTyping();
     playedAnswer.current = undefined;
     setAdding(false);
     setEditing(c.id);
@@ -347,6 +376,7 @@ export function CourseLibrary({
         ...(editing && seenCard.current ? { saw: seenCard.current } : {}),
       });
       if (!res.ok && res.changed) seenCard.current = { ...seenCard.current, ...res.changed };
+      if (!res.ok && res.changed) theClubsCardInUntypedHoles(res.changed);
       // Refused because the card moved: the answer about the played rounds travels with the next press, as the typing does.
       if (!res.ok && saysChangedElsewhere(res.error)) playedAnswer.current = played;
       if (res.needsConfirm) {
@@ -458,7 +488,9 @@ export function CourseLibrary({
         const next = [...arr];
         next[i] = e.target.value;
         set(next);
-        typedRows.current.add(set === setPars ? "pars" : set === setSi ? "strokeIndex" : "yards");
+        const row = set === setPars ? "pars" : set === setSi ? "strokeIndex" : "yards";
+        typedRows.current.add(row);
+        typedCells.current[row].add(i);
       }}
       style={{ width: 42, padding: "4px 2px", textAlign: "center", fontSize: 13 }}
     />
