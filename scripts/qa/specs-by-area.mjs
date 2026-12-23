@@ -360,7 +360,7 @@ export const AREAS = {
     // Its pure rules (`domain/setup-questions.ts`) and its writer (`createTournament` in actions/tournament.ts)
     // are shared ground, read by the create action, so a change there is a full round.
     paths: ["src/app/new/", "src/components/SetupQuestions.tsx"],
-    specs: ["e2e/setup-questions.spec.ts"],
+    specs: ["e2e/setup-questions.spec.ts", "e2e/a-knockout-is-for-single-players.spec.ts"],
     scenarios: [],
     // The first day is the club's next Saturday, counted on the club's clock.
     dateSensitive: true,

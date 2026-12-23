@@ -104,7 +104,7 @@ import { generateShareToken } from "@/lib/codes";
 import { templateFor, type TemplateRound } from "@/lib/tournament-templates";
 import { defaultFormatFor } from "@/lib/side-style";
 import { carriedForm, formatFitsRound, naturalFormatFor, newRoundBasis } from "@/lib/domain/round-choices";
-import { roundShapeMismatch } from "@/lib/domain/round-shape";
+import { PAIRS_KNOCKOUT_REFUSAL, isPairsKnockout, pairsDrawRefusal, roundShapeMismatch } from "@/lib/domain/round-shape";
 import { cleanIsoDate, dueBeforePlayed, roundDates, planSeasonDates, proposedRoundDays } from "@/lib/domain/round-dates";
 import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CARD_REFUSAL, SIGNED_PARTNER_REFUSAL } from "@/lib/domain/card-approval";
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
@@ -5338,8 +5338,9 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   }
   const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key } });
   // Taking a result back is always allowed; recording one needs both players
-  // (`tieNotReady` — the same rule a player's report is held to).
-  const notReady = existing?.winnerId === winnerId ? null : tieNotReady(tie.match);
+  // (`tieNotReady` — the same rule a player's report is held to). A pairs knockout not published yet takes none
+  // (`pairsDrawRefusal`), and a take-back is never asked it.
+  const notReady = existing?.winnerId === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
   if (notReady) return { ok: false, error: notReady };
   const sides = cleanSeen(seen);
   if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
@@ -5478,7 +5479,8 @@ export async function recordTieResult(input: {
   const settled = TIE_SETTLED[how as keyof typeof TIE_SETTLED];
   const result = how === "played" ? cleanMargin(input.margin) : settled;
   // Every check of the tie is asked under the event's lock, on the draw a close or a correction waiting on it cannot
-  // move (`tieWriteUnderLock`, n14): the place, both players known, the two this list drew, the winner, no result yet.
+  // move (`tieWriteUnderLock`, n14): the place, not an unpublished pairs knockout, both players known, the two this list
+  // drew, the winner, no result yet.
   const { recordTieUnderLock } = await import("@/lib/services/knockout-result");
   const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides });
   if (!written.ok) return { ok: false, error: written.error };
@@ -6441,6 +6443,9 @@ async function createTournament(
   // The club's house defaults, then the starting bundle over them, and the event owns them outright.
   const settings = { ...(await settingsForNewEvent(organizationId)), ...(input.settings ?? {}) };
   const plannedRounds = input.rounds;
+  // A pairs knockout is refused at this door too (product ruling, 22 Dec 2026). The set-up questions never draft one and
+  // no template holds one, so this is the backstop for any caller written later, before anything is made.
+  if (plannedRounds.some((r) => isPairsKnockout(r.type, r.format))) return { ok: false, error: PAIRS_KNOCKOUT_REFUSAL };
   /**
    * A ROUND WITH NO DAY TAKES THE ONE THE APP PROPOSES (R5, the same rule as R4c's add): `proposedRoundDays` at its place
    * among the playing rounds, written HERE and never at read, and only where the event has a first day. A round the caller

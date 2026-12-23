@@ -43,6 +43,7 @@ import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
 import type { RoundWithoutCard } from "./round-card-status";
+import { isPairsKnockout } from "./round-shape";
 
 /* ------------------------------------------------------------------ facts */
 
@@ -501,6 +502,8 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
       drawsPairings: r.drawsPairings,
       scheduled: r.scheduled,
       scorable: r.scorable,
+      // The reason, said by Publish (product ruling, 22 Dec 2026); only when it is one, so every other round reads as before.
+      ...(isPairsKnockout(r.type, r.format) ? { pairsKnockout: true } : {}),
       cutFed: r.cutFed,
       matches: r.matches,
       ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved }),
