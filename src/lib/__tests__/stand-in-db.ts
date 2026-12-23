@@ -85,6 +85,7 @@ export function standInDb() {
           case "lte": return x !== null && x <= (w as never);
           case "contains": return String(x).includes(String(w));
           case "startsWith": return String(x).startsWith(String(w));
+          case "endsWith": return String(x).endsWith(String(w));
           default: throw new Error(`op ${op}`);
         }
       });
@@ -178,7 +179,7 @@ export function standInDb() {
         }
       };
       if (p === "$queryRaw") return async (text: TemplateStringsArray, ...values: unknown[]) => {
-        if (text.join("?").startsWith('SELECT "closedAt" FROM "Stage"')) return (db.Stage ?? []).filter((r) => r.id === values[0] && r.eventId === values[1]).map((r) => ({ closedAt: r.closedAt }));
+        if (Array.isArray(text) && text.join("?").startsWith('SELECT "closedAt" FROM "Stage"')) return (db.Stage ?? []).filter((r) => r.id === values[0] && r.eventId === values[1]).map((r) => ({ closedAt: r.closedAt }));
         hooks.onLock?.();
         return [];
       };

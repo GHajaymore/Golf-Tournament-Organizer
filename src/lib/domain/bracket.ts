@@ -673,10 +673,10 @@ export const DRAW_NOT_CHECKED_WORDS = "The knockout draw could not be checked ju
 /** Who changed the score: the Committee or a signed-in member, or somebody at the round code, as their round was being closed. */
 export type ScoreCameFrom = "desk" | "round code";
 
-/** The same on the record: whose score it was about, and when the draw is checked. */
+/** The same on the record: whose score it was about, and the one check that cannot be missed (`askTheOwedDraw`; Golf Product Lead, 23 Dec 2026). */
 export function drawNotCheckedLine(round: string, from: ScoreCameFrom): string {
   const after = from === "desk" ? `a card in ${round} was corrected` : `a card for ${round} came in as the round was being closed`;
-  return `The knockout draw could not be checked after ${after}. It is checked at the next corrected card or close of ${round}.`;
+  return `The knockout draw could not be checked after ${after}. It is checked before the next knockout result is recorded.`;
 }
 
 /**
@@ -689,6 +689,29 @@ export function cardAsRoundClosedLine(round: string, asked: DrawAsked, said: str
   if (asked === "drawn") return `${cameIn} It is counted, and the knockout draw has changed.${LOOK_AND_TELL}`;
   if (asked === "stands") return `${cameIn} It is counted. The draw stands.`;
   return [cameIn, "It is counted.", said].filter(Boolean).join(" ");
+}
+
+/**
+ * ON THE COMMITTEE'S BRACKET, WHILE A ROUND IS OWED A CHECK (the same ruling, part 4): the line, its one press, and what the press
+ * answers where the draw has no other words for it. Never a player's, and never on a completed tournament.
+ */
+export const DRAW_OWED_WORDS = "The draw has not been checked against the latest scores.";
+export const CHECK_THE_DRAW = "Check the draw";
+export const DRAW_STANDS_WORDS = "The draw stands.";
+export const DRAW_CHECK_BUSY_WORDS = "Not saved: this tournament was busy. Nothing was changed. Try again.";
+
+/**
+ * THE ROUNDS COMPLETING CLOSES OVER A PUBLISHED DRAW (the same ruling, part 2): the open rounds before the knockout, by id. Complete
+ * moves no draw and asks none, since a knockout called off decides nothing; but reopened it is played, so they are left owed a check.
+ */
+export function closedWithoutAsking(
+  event: { bracketMode: string; bracketDraw: string },
+  /** Every stage, in order, as it stands before Complete closes them. */
+  stages: ReadonlyArray<{ id: string; type: string; closedAt: Date | string | null }>,
+): string[] {
+  const knockout = stages.findIndex((s) => isKnockoutRound(s.type));
+  if (knockout < 0 || !event.bracketDraw || event.bracketMode === "flights") return [];
+  return stages.slice(0, knockout).filter((s) => isPlayingRound(s.type) && s.closedAt === null).map((s) => s.id);
 }
 
 /** How many players a draw holds: the people in its first round, a bye being nobody. */

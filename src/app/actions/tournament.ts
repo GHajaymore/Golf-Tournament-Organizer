@@ -230,7 +230,7 @@ import {
   type FlightPlan,
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
-import { reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
+import { closedWithoutAsking, reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
 import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
@@ -5534,7 +5534,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
       if (!back.ok) return back;
     } else {
       // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
-      const written = await recordTieUnderLock({ eventId, key, winnerId, result: undefined, seen: sides });
+      const written = await recordTieUnderLock({ eventId, key, winnerId, result: undefined, seen: sides, actor: await actorName() });
       if (!written.ok) return { ok: false, error: written.error };
     }
     // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
@@ -5653,7 +5653,7 @@ export async function recordTieResult(input: {
   // move (`tieWriteUnderLock`, n14): the place, not an unpublished pairs knockout, both players known, the two this list
   // drew, the winner, no result yet.
   const { recordTieUnderLock } = await import("@/lib/services/knockout-result");
-  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides });
+  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, actor: await actorName() });
   if (!written.ok) return { ok: false, error: written.error };
   const { tie } = written;
   const m = tie.match;
@@ -6966,7 +6966,7 @@ export async function setEventStatus(
   // among them.
   const current = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true },
+    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true },
   });
   if (!current) return { ok: false, error: "That tournament no longer exists." };
   /**
@@ -7114,6 +7114,10 @@ export async function setEventStatus(
    * card (a late one still counts the moment it is entered), and each round
    * can be re-opened on Rounds & formats, which is where a committee
    * correcting one round goes anyway.
+   *
+   * A PUBLISHED DRAW IS NOT ASKED, AND IS LEFT OWED A CHECK (Golf Product Lead, 23 Dec 2026): completing calls off a knockout
+   * nobody finished, so nobody's opponent is moved as the result is declared; reopened, the draw is asked before a result is
+   * recorded on it (`closedWithoutAsking`, `askTheOwedDraw`).
    */
   if (s === "completed") {
     // Every round, not only the open ones: a round is NAMED by where it sits in
@@ -7125,10 +7129,11 @@ export async function setEventStatus(
     });
     const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));
     if (open.length > 0) {
-      await prisma.stage.updateMany({
-        where: { id: { in: open.map((st) => st.id) } },
-        data: { closedAt: now },
-      });
+      const owed = closedWithoutAsking(current, all);
+      // One statement for each, a round's close and its mark in the same one: neither is ever there without the other.
+      if (owed.length > 0) await prisma.stage.updateMany({ where: { id: { in: owed } }, data: { closedAt: now, drawOwedAt: now } });
+      const rest = open.map((st) => st.id).filter((id) => !owed.includes(id));
+      if (rest.length > 0) await prisma.stage.updateMany({ where: { id: { in: rest } }, data: { closedAt: now } });
       await logAudit(
         eventId,
         "round-closed",

@@ -7,7 +7,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { loadEventState } from "@/lib/services/tournament";
-import { clearTieResult, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock } from "@/lib/services/knockout-result";
+import { checkTheOwedDraw, clearTieResult, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock } from "@/lib/services/knockout-result";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import { outOfDateWords } from "@/lib/domain/card-write";
@@ -91,4 +91,27 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   revalidatePath("/", "layout");
   boardChanged(eventId);
   return { ok: true, said: was };
+}
+
+/**
+ * "CHECK THE DRAW" ON THE BRACKET (Golf Product Lead, 23 Dec 2026): the draw is asked against the scores as they stand, as a
+ * corrected card asks it. It offers no choice and is not a redraw. Staff only, and refused on a completed tournament, whose
+ * Bracket does not offer it. Refused as busy, nothing is drawn again: the line and its button stay where they are.
+ */
+export async function checkTheDraw(): Promise<{ ok: boolean; error?: string; said?: string }> {
+  let eventId: string;
+  try {
+    eventId = await requireStaffEvent();
+  } catch (e) {
+    const archived = archiveRefusalOf(e);
+    if (archived) return { ok: false, error: archived };
+    throw e;
+  }
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "check the draw");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
+  const checked = await checkTheOwedDraw(eventId);
+  if (!checked.ok) return checked;
+  revalidatePath("/", "layout");
+  boardChanged(eventId);
+  return checked;
 }

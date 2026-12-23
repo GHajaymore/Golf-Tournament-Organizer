@@ -5,8 +5,10 @@ import { disqualifiedInDrawWords, drawnWithoutWords, type DisqualifiedInDraw } f
 import {
   buildBracket,
   cardAsRoundClosedLine,
+  DRAW_CHECK_BUSY_WORDS,
   DRAW_MADE_WORDS,
   DRAW_NOT_CHECKED_WORDS,
+  DRAW_STANDS_WORDS,
   drawAskedWords,
   drawBrackets,
   drawFollowsTheScores,
@@ -241,8 +243,8 @@ export async function tieAsSeenUnderLock(tx: Prisma.TransactionClient, input: { 
  * THE ONE WRITE OF A FIRST KNOCKOUT RESULT ON A TIE (n14, design section 5.1, 23 Dec 2026). The draw's press, the To
  * play list and an approved report all come through here, on a transaction whose first act was `lockEventFirst`, so a
  * close or a corrected card that would make the draw again waits for it, or it waits for them and is judged on what
- * they left. In order: the tie at the place; not a pairs knockout still unpublished (`pairsDrawRefusal`); both players
- * known (`tieNotReady`); the two the page drew (`seen`) still in it; the winner one of them; no result landed while this
+ * they left. A draw owed a check has been asked by then (`askTheOwedDraw`). In order: the tie at the place; not a pairs
+ * knockout still unpublished (`pairsDrawRefusal`); both players known (`tieNotReady`); the two the page drew (`seen`) still in it; the winner one of them; no result landed while this
  * waited. Then the draw is written down (as the first result always has), the row with the tie it names, and a player's report of that tie is answered.
  *
  * Not a server action: it trusts its caller to have asked who may. The day of play, the record and the screens are
@@ -270,11 +272,12 @@ export async function tieWriteUnderLock(
 }
 
 /** `tieWriteUnderLock` in its own transaction, the event locked first; a tournament busy with another save is told so. */
-export async function recordTieUnderLock(input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides }): Promise<TieUnderLock> {
+export async function recordTieUnderLock(input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides; actor: string }): Promise<TieUnderLock> {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
+        await askTheOwedDraw(tx, input.eventId, input.actor);
         return tieWriteUnderLock(tx, input);
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
@@ -307,6 +310,7 @@ export async function fileTieReportUnderLock(input: {
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
+        await askTheOwedDraw(tx, input.eventId, input.actor);
         const state = await loadEventStateUncached(input.eventId, undefined, tx);
         const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
         if (!state || !tie) return { ok: false as const, error: "That tie isn't in the draw." };
@@ -383,6 +387,7 @@ export async function approveTieReportUnderLock(input: {
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
+        await askTheOwedDraw(tx, input.eventId, input.actor);
         const report = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
         if (!report) return { ok: false as const, error: "That report has already been dealt with." };
         const state = await loadEventStateUncached(input.eventId, undefined, tx);
@@ -471,17 +476,51 @@ async function askAgainUnderLock(eventId: string, say: boolean): Promise<{ asked
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
-        const before = await drawWrittenDown(tx, eventId);
-        const asked = await keepPublishedDraw(tx, eventId, { again: true });
-        // It stands: who qualified is who is drawn, so this press is no news of the draw.
-        const said = say && asked !== "stands" ? await whatTheDrawAnswered(tx, eventId, asked, before) : "";
-        return { ok: true as const, asked, said };
+        const answer = await askedInWords(tx, eventId, say);
+        return { ok: true as const, ...answer };
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );
   if (told.ok) return { asked: told.asked, said: told.said, busy: false };
   console.error("[knockout] the draw could not be asked again: the tournament was busy", eventId);
   return { asked: "unasked", said: "", busy: true };
+}
+
+/** The draw asked as a corrected card asks it, on a transaction that holds the event; and where `say`, its answer in words. */
+async function askedInWords(tx: Prisma.TransactionClient, eventId: string, say: boolean): Promise<{ asked: DrawAsked; said: string }> {
+  const before = await drawWrittenDown(tx, eventId);
+  const asked = await keepPublishedDraw(tx, eventId, { again: true });
+  // It stands: who qualified is who is drawn, so this press is no news of the draw.
+  const said = say && asked !== "stands" ? await whatTheDrawAnswered(tx, eventId, asked, before) : "";
+  return { asked, said };
+}
+
+/**
+ * NO KNOCKOUT RESULT IS RECORDED ON A DRAW OWED A CHECK (row 45; Golf Product Lead, 23 Dec 2026). A round marked
+ * (`Stage.drawOwedAt`) has a score the draw was never asked about, so every door that records a result or files a player's report
+ * asks it first, behind the event's lock and before it reads the tie. The door then judges the press on the draw as it now is: a
+ * tie that has gone is refused in the words it already has, and that refusal is RETURNED, so the new draw commits with it.
+ *
+ * With nothing owed this is one small read. What the draw answered goes on the record, on this transaction and in the name of
+ * whoever pressed; a draw that stands is no news.
+ */
+async function askTheOwedDraw(tx: Prisma.TransactionClient, eventId: string, actor: string): Promise<void> {
+  const owed = await tx.stage.findFirst({ where: { eventId, drawOwedAt: { not: null } }, select: { id: true } });
+  if (!owed) return;
+  const { said } = await askedInWords(tx, eventId, true);
+  if (said) await tx.auditLog.create({ data: { eventId, actor, action: "round-closed", detail: said } });
+}
+
+/**
+ * THE COMMITTEE'S PRESS "Check the draw" (part 4 of the same ruling): asks what a corrected card asks, and says what was answered,
+ * a draw that stands included. On the record as a corrected card's answer is. Busy, nothing was asked and the mark stays.
+ */
+export async function checkTheOwedDraw(eventId: string): Promise<{ ok: true; said: string } | { ok: false; error: string }> {
+  const { asked, said, busy } = await askAgainUnderLock(eventId, true);
+  if (busy) return { ok: false, error: DRAW_CHECK_BUSY_WORDS };
+  if (said) await logAudit(eventId, "round-closed", said);
+  // Still waiting for a level place to be settled is no news to a card, and is the answer to this press.
+  return { ok: true, said: said || (asked === "level" ? drawAskedWords(asked, [], []) : DRAW_STANDS_WORDS) };
 }
 
 /**

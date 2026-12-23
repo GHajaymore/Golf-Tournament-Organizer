@@ -18,7 +18,9 @@ import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { BracketView } from "@/components/boards/BracketView";
 import { BracketReports, type BracketReportRow } from "@/components/BracketReports";
 import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
+import { DrawNotChecked } from "@/components/DrawNotChecked";
 import { disqualifiedInDraw } from "@/lib/services/knockout-result";
+import { drawFollowsTheScores } from "@/lib/domain/bracket";
 import { openTieReport } from "@/lib/domain/my-tie";
 import { toPlay, playByFormRounds } from "@/lib/domain/knockout-play-by";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
@@ -102,6 +104,11 @@ export default async function BracketPage() {
         .filter((r): r is BracketReportRow => r !== null)
     : [];
 
+  // The latest score the draw was not asked about (`Stage.drawOwedAt`), or null: nothing is asked of a completed tournament's draw,
+  // nor of one the scores do not decide.
+  const marks = state.stages.flatMap((s) => (s.drawOwedAt ? [new Date(s.drawOwedAt).toISOString()] : []));
+  const owed = state.event.status !== "completed" && drawFollowsTheScores(state.event, state.stages) ? (marks.sort().at(-1) ?? null) : null;
+
   /**
    * WHERE THE KNOCKOUT'S SET-UP IS DRAWN (R9c): the flights, the play-by dates and the note about the play-off for third
    * are Tee times & draw's while that screen is shown and builds the round (`knockoutSetupPlace`, the one answer both
@@ -144,6 +151,8 @@ export default async function BracketPage() {
       toPlay={toPlayPanel}
       lead={
         <>
+          {/* The Committee's alone: a player is told nothing of a check the draw is owed. */}
+          {isStaff && <DrawNotChecked owed={owed} />}
           {/* The rounds' lock (PR 5b) — the one `setBracketMode` asks (`refuseIfLocked(…, "rounds")`), and the one
               the same picker on Rounds & formats draws. Never the draw's: a knockout in flights keeps that open while live. */}
           <BracketModePicker mode={mode} secondLabel={secondLabel} readOnly={!isAdmin} locked={(await scopeLockFor(session.eventId, "rounds")) !== null} />

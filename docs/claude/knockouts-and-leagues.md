@@ -101,7 +101,15 @@ staff who pressed read it beside "Saved." and Recent changes keeps a line (`DRAW
 **A card from the round code that lands as its round is being closed is COUNTED** (Golf Product Lead, 23 Dec 2026): the four
 saves in `actions/play.ts` ask as the desk's do, the phone is told nothing of the draw, and Recent changes always says so, in the
 name of "A phone at the round code" (`cardAsRoundClosedLine`). The Committee's strokes for a player with no index ask too.
-Tests: `a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts`, `a-corrected-card-asks-the-draw-again.test.ts`.
+**No knockout result is recorded on a draw owed a question** (Golf Product Lead, 23 Dec 2026). `recordTieUnderLock`,
+`fileTieReportUnderLock` and `approveTieReportUnderLock` ask it first (`askTheOwedDraw`), behind the event's lock and before they read
+the tie: a tie that has gone is refused in the words those doors already have, and the refusal is returned, so the new draw commits.
+A result changed or taken back asks nothing: it stands on a tie with a result, which holds the draw. The Bracket says
+"The draw has not been checked against the latest scores." to staff, with **Check the draw** (`DrawNotChecked`, `checkTheOwedDraw`),
+never to a player and never on a completed tournament. **Complete asks no draw and moves none**, a knockout called off deciding
+nothing; the qualifying rounds it closes are left owed a check (`closedWithoutAsking`), so a result after Reopen asks first.
+Tests: `a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts`, `a-corrected-card-asks-the-draw-again.test.ts`,
+`a-draw-owed-a-question.test.ts`, `e2e/a-draw-owed-a-check.spec.ts`.
 
 **Re-opening the round takes nothing down (G1, 13 Dec 2026; Golf Product Lead).** It wiped the written draw, so the close
 had nothing to compare with and drew from the field as it stood: one withdrawal, the round re-opened and closed with no
