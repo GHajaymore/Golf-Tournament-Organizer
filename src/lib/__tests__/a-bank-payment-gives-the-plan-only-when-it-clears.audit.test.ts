@@ -85,9 +85,11 @@ import { createSession } from "@/lib/auth";
 import { startCheckout, type BillingResult } from "@/app/actions/billing";
 import { deleteClub } from "@/app/actions/club-deletion";
 import { setClubPlan } from "@/app/actions/owner";
+import { registerForEvent } from "@/app/actions/register";
 import { POST } from "@/app/api/stripe/webhook/route";
 import { applySubscriptionWrite, handleStripeEvent, type EventDeps } from "@/lib/services/billing";
 import { limitStatus } from "@/lib/services/limits";
+import { saveLimitOverride, storedLimitOverrides } from "@/lib/services/platform-limits";
 import { LAPSED_ARCHIVE_TERMS, PLANS } from "@/lib/plans";
 import {
   StandInStripe,
@@ -147,13 +149,15 @@ const PLAN_IS_ON = "Thanks. Your Birdie plan is on.";
 const STILL_TO_COME = "Your plan starts here as soon as it clears";
 /*
  * M4 (Golf Product Lead, 23 Dec): the two sentences that name Par name the club's CURRENT plan instead, so a
- * club the TourneyHQ owner put on Eagle (`club`, whose name is Eagle: checked in beforeAll) reads its own plan;
- * and a club Par's terms do not apply to (`planTermsApply` false, on Par) is not told of limits it is not held to.
+ * club the TourneyHQ owner put on Eagle (`club`, whose name is Eagle: checked in beforeAll) reads its own plan.
+ * Grandfathered limits (Golf Product Lead, 23 Dec): the limits clause follows `limitStatus(org).enforced`, the one
+ * question the refusal asks, never `planTermsApply` alone. A club is held when the owner's master switch is on, or
+ * it is on the published terms, or a payment provider is on its row; a club not held is told only that it stays.
  */
-/** ON_ITS_WAY for a club on an owner-given Eagle. */
+/** ON_ITS_WAY for a club on an owner-given Eagle that is held to Eagle's limits. */
 const ON_ITS_WAY_ON_EAGLE =
   "Payment on its way: your first payment for Birdie is clearing at the bank. Until it clears, the club stays on Eagle and Eagle's limits apply. There is nothing more to pay.";
-/** ON_ITS_WAY for a grandfathered club on Par: no limits clause. */
+/** ON_ITS_WAY for a club on Par that is NOT held (`enforced` false: a grandfathered club, the master switch off): no limits clause. */
 const ON_ITS_WAY_NOT_HELD =
   "Payment on its way: your first payment for Birdie is clearing at the bank. Until it clears, the club stays on Par. There is nothing more to pay.";
 /** FIRST_FAILED for a club on an owner-given Eagle. */
@@ -479,6 +483,75 @@ async function standing(c: Club) {
     lapsedAt: sub?.lapsedAt?.getTime() ?? null,
     planTermsApply: sub?.planTermsApply ?? null,
   };
+}
+
+/** Where the owner's master switch and the tiers' limit overrides are kept (`platform-limits.ts`). */
+const LIMITS_SETTING = "limits";
+
+/**
+ * The owner's master switch (`enforce`), saved by the app's own `saveLimitOverride` as the owner console saves it,
+ * for one case only, and put back exactly as it was in a `finally`: the stored row is shared by every club in the
+ * database. No tier's numbers are overridden while it is set, so each plan holds its own published limits.
+ */
+async function withMasterSwitch(enforce: boolean, run: () => Promise<void>): Promise<void> {
+  const before = await prisma.platformSetting.findUnique({ where: { key: LIMITS_SETTING } });
+  try {
+    await saveLimitOverride({ enforce, plans: {} });
+    expect((await storedLimitOverrides()).enforce, `the fixture: the owner's master switch is not ${enforce ? "on" : "off"}`).toBe(enforce);
+    await run();
+  } finally {
+    if (before) {
+      await prisma.platformSetting.upsert({
+        where: { key: LIMITS_SETTING },
+        update: { value: before.value },
+        create: { key: LIMITS_SETTING, value: before.value },
+      });
+    } else {
+      await prisma.platformSetting.deleteMany({ where: { key: LIMITS_SETTING } });
+    }
+  }
+}
+
+/**
+ * Ten are in a tournament of the club's and an eleventh enters on its entry link, signed in as the address they
+ * enter (the proof the link asks for). The tournament sets no limit of its own (capacity 0), so only the plan's
+ * field of ten, when the club is held to it, keeps the eleventh out: a full field waitlists. Answers what the link
+ * said and how many are in the field after.
+ */
+async function eleventhEnters(c: Club): Promise<{ ok: boolean; status: string | null; confirmed: number }> {
+  expect(PLANS.free.limits.playersPerEvent, "the fixture: Par's field is no longer ten").toBe(10);
+  const token = `${MARK}-${c.who}-entries-${process.pid}`;
+  const event = await prisma.event.create({
+    data: {
+      organizationId: c.orgId,
+      name: `${MARK} ${c.who} summer stableford`,
+      status: "draft",
+      shape: "single",
+      dates: "",
+      course: "Home",
+      city: "",
+      address: "",
+      regDeadline: "",
+      capacity: 0,
+      registrationOpen: true,
+      registrationApproval: "auto",
+      registrationToken: token,
+      shareToken: `${token}-share`,
+    },
+  });
+  for (let i = 1; i <= 10; i += 1) {
+    await prisma.player.create({
+      data: { eventId: event.id, name: `Entrant ${c.who} ${i}`, email: email(`${c.who}-entrant-${i}`), status: "confirmed", seed: i },
+    });
+  }
+  const eleventh = await prisma.user.create({
+    data: { email: email(`${c.who}-entrant-11`), name: `Entrant ${c.who} 11`, password: "x", emailVerifiedAt: new Date() },
+  });
+  jar.clear();
+  expect(await createSession(eleventh.id), "the fixture's sign-in was refused").toBe(true);
+  const result = await registerForEvent(token, { name: `Entrant ${c.who} 11`, email: email(`${c.who}-entrant-11`), handicap: "12", handicapType: "18" });
+  const confirmed = await prisma.player.count({ where: { eventId: event.id, status: "confirmed" } });
+  return { ok: result.ok, status: result.status ?? null, confirmed };
 }
 
 beforeAll(async () => {
@@ -993,8 +1066,11 @@ describe("paying by card, what the page is asked for and what the panel says, an
  * M4 (Golf Product Lead, 23 Dec): "an owner-given plan survives a payment that bought nothing. The club keeps
  * exactly the plan it had before it pressed Pay, while the payment clears and if it never clears. Nothing
  * archived, no lapse, terms untouched." When the payment DOES clear, the paid plan replaces the given one.
- * Each club here joined on the published terms (so Eagle's limits hold it), and TourneyHQ's owner put it on
- * Eagle from /owner before anybody at the club pressed Pay for Birdie.
+ * Each club in M4a to M4c joined on the published terms, so it is HELD to Eagle's limits whatever the owner's
+ * master switch says (asserted: the ruling's "stays on Eagle and Eagle's limits apply" is true only of a held
+ * club), and TourneyHQ's owner put it on Eagle from /owner before anybody at the club pressed Pay for Birdie.
+ * M4d and M4e are a grandfathered club on Par with the master switch set off, then on (Grandfathered limits,
+ * Golf Product Lead, 23 Dec): the words and the eleventh entry must agree both ways.
  */
 describe("a club on a plan TourneyHQ's owner gave it, paying for another by bank debit", () => {
   /** A club on the published terms, put on Eagle by TourneyHQ's owner, whose secretary pays for Birdie by debit (news in). */
@@ -1002,6 +1078,7 @@ describe("a club on a plan TourneyHQ's owner gave it, paying for another by bank
     const c = await club(who);
     await rowBeforeCheckout(c, true);
     await tourneyHqOwnerGives(c, "club");
+    expect((await limitStatus(c.orgId)).enforced, "the fixture: a club on the published terms, given Eagle, is not held to Eagle's limits").toBe(true);
     const before = await standing(c);
     const debit = await bankDebitOnItsWay(c, "active", true);
     return { c, before, debit };
@@ -1064,13 +1141,31 @@ describe("a club on a plan TourneyHQ's owner gave it, paying for another by bank
     expect(back.text, "the panel names the owner's gift as the plan the payment put on").not.toContain("Your Eagle plan is on");
   });
 
-  it("M4d (RED ON MAIN): a grandfathered club on Par, its payment for Birdie clearing, is not told of limits it is not held to", async () => {
-    const c = await club("m4d");
-    await rowBeforeCheckout(c, false);
-    await bankDebitOnItsWay(c, "active", true);
-    const later = await planPanelSeenBy(c.ownerId);
-    expect(later.statuses.join(" | "), "the panel does not say, in the ruled words, that the grandfathered club stays on Par while the payment clears").toContain(ON_ITS_WAY_NOT_HELD);
-    expect(later.statuses.join(" | "), "a grandfathered club is told Par's limits apply, though Par's terms do not hold it").not.toMatch(/limits apply/i);
-    expect((await subscriptionRow(c))?.planTermsApply, "a payment still clearing put a grandfathered club on Par's published terms").toBe(false);
+  it("M4d (RED ON MAIN): with the owner's master switch OFF, a grandfathered club on Par, its payment for Birdie clearing, is not told of limits it is not held to, and its eleventh entry is let in", async () => {
+    // The switch is a shared row: set off here, so the case does not depend on what the database last held.
+    await withMasterSwitch(false, async () => {
+      const c = await club("m4d");
+      await rowBeforeCheckout(c, false);
+      await bankDebitOnItsWay(c, "active", true);
+      const later = await planPanelSeenBy(c.ownerId);
+      expect(later.statuses.join(" | "), "the panel does not say, in the ruled words, that the grandfathered club stays on Par while the payment clears").toContain(ON_ITS_WAY_NOT_HELD);
+      expect(later.statuses.join(" | "), "a grandfathered club, the master switch off, is told Par's limits apply, though nothing holds it to them").not.toMatch(/limits apply/i);
+      expect((await subscriptionRow(c))?.planTermsApply, "a payment still clearing put a grandfathered club on Par's published terms").toBe(false);
+      // The words and the gate agree: not held, so Par's field of ten keeps nobody out.
+      expect(await eleventhEnters(c), "the panel says the club is not held to Par's limits, but its eleventh entry was kept out of the field").toEqual({ ok: true, status: "confirmed", confirmed: 11 });
+    });
+  });
+
+  it("M4e (RED ON MAIN): with the owner's master switch ON, the same grandfathered club IS held to Par's limits: it is told so in full, and its eleventh entry is waitlisted", async () => {
+    await withMasterSwitch(true, async () => {
+      const c = await club("m4e");
+      await rowBeforeCheckout(c, false);
+      await bankDebitOnItsWay(c, "active", true);
+      const later = await planPanelSeenBy(c.ownerId);
+      expect(later.statuses.join(" | "), "the master switch holds the grandfathered club to Par's limits, but the panel does not say, in the ruled words, that it stays on Par and Par's limits apply").toContain(ON_ITS_WAY);
+      expect((await subscriptionRow(c))?.planTermsApply, "the master switch, or a payment still clearing, put a grandfathered club on Par's published terms").toBe(false);
+      // The control that the words and the refusal agree: held, so the eleventh is not given a place past Par's ten.
+      expect(await eleventhEnters(c), "the panel says Par's limits apply, but the eleventh entry was given a place in a field of ten").toEqual({ ok: true, status: "waitlisted", confirmed: 10 });
+    });
   });
 });
