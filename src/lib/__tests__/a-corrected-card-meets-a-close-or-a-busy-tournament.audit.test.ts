@@ -76,7 +76,7 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveMatchHoles, saveMatchScorecard, saveScorecard, setRoundClosed } = await import("@/app/actions/tournament");
+const { recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
 const { savePlayCard, savePlayMatchCard, savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { correctRoundStrokes } = await import("@/app/actions/committee-figure");
 const { askTheDrawAgain } = await import("@/lib/services/knockout-result");
@@ -452,8 +452,8 @@ const atTheRoundCode = (w: { eventId: string; stageId: string }, playerId: strin
 };
 
 /* THE RULING'S WORDS (Golf Product Lead, 23 Dec 2026), written out. */
-/** When a draw nobody could check is checked: the first pull request's. */
-const CHECKED_AT = "It is checked at the next corrected card or close of Round 1.";
+/** When a draw nobody could check is checked: the second pull request's, where every result asks first. */
+const CHECKED_AT = "It is checked before the next knockout result is recorded.";
 const STAFF_ARE_TOLD = "Saved. The knockout draw could not be checked just now. Save this card again to check it.";
 const NOT_CHECKED = `The knockout draw could not be checked after a card in Round 1 was corrected. ${CHECKED_AT}`;
 const PHONE = "A phone at the round code";
@@ -973,5 +973,93 @@ describe("ROW 8. the words (the desk's own are in M1), and what they promise", (
     expect.soft(await linesOfTheDraw(w.eventId)).toEqual([{ actor: PHONE, detail: CAME_IN_AND_NOT_CHECKED }]);
     expect(await owedACheck(w.stageId), "the draw is owed a check and nothing says so").toBe(true);
     thePlayerIsToldNothing(answer);
+  });
+});
+
+/* ════════════ THE SECOND PULL REQUEST (design section 8, row 9; the golf ruling, parts 2 to 4). The Bracket's line and button are
+   `e2e/a-draw-owed-a-check.spec.ts`. ════════════ */
+
+describe("ROW 9. a knockout result pressed while the draw is owed a check asks the draw first", () => {
+  /** The tie the page drew, by its two names: its place in the draw, and the two players the page sends. */
+  async function drawnTie(w: Medal, a: Who, b: Who) {
+    const state = (await loadEventStateUncached(w.eventId))!;
+    const tie = state.brackets.winners.rounds[0].matches.find((m) => plain(m.a.name) === a && plain(m.b.name) === b);
+    expect(tie, `STAGING: ${a} v ${b} is on the Bracket`).toBeDefined();
+    return { key: tie!.key, players: [w.id[a], w.id[b]] };
+  }
+  /** The medal closed, and Eve's 71 in with nobody asked. */
+  async function owed() {
+    const w = await medal();
+    await closed(w.stageId);
+    const tie = await drawnTie(w, "Ann", "Dee");
+    return { w, tie };
+  }
+  /** Refused because the draw changed, nothing recorded, the draw made on the cards as they are, and nothing owed any more. */
+  async function askedFirst(w: Medal, answer: Answer) {
+    const results = await watch.bracketWinner.count({ where: { eventId: w.eventId } });
+    const reports = await watch.bracketReport.count({ where: { eventId: w.eventId } });
+    const how = `It answered ${JSON.stringify({ ok: answer.ok, words: textsIn(answer) })}, with ${results} result and ${reports} report on the row.`;
+    expect({ results, reports }, `taken for Ann v Dee, a tie the cards no longer make. ${how}`).toEqual({ results: 0, reports: 0 });
+    expect(answer, how).toMatchObject({ ok: false, error: expect.stringMatching(/^The draw has changed/) });
+    expect(await ties(w.eventId)).toEqual(NEW);
+    expect(await owedACheck(w.stageId), "the draw was checked, and is still said to be owed it").toBe(false);
+  }
+
+  // BASE: RED. `tieWriteUnderLock` judges the press on the draw as it is written down, and nothing tells it that draw is owed a check.
+  inAClub("B1. the tournament was busy when Eve was corrected; then Ann's win over Dee is recorded from To play: refused, and the draw is made again", async () => {
+    const { w, tie } = await owed();
+    expect(await correctedWhileBusy(w.eventId, () => eveCorrected(w))).toMatchObject({ ok: true });
+    expect(await ties(w.eventId), "STAGING: the draw was not checked").toEqual(OLD);
+    await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" })));
+  });
+
+  // BASE: RED, for the same reason, at the draw's own press.
+  inAClub("B2. Ann tapped as the winner on the draw itself: refused, and the draw is made again", async () => {
+    const { w, tie } = await owed();
+    await leftOwed(w.stageId, () => evesCardIsNow71(w));
+    await askedFirst(w, await answered(() => setBracketWinner(tie.key, w.id.Ann, tie.players)));
+  });
+
+  // BASE: RED, for the same reason, at `fileTieReportUnderLock`: Ann's report of a tie she is no longer in waits for the club.
+  inAClub("B3. Ann reports that she beat Dee: not sent on, and the draw is made again", async () => {
+    const { w, tie } = await owed();
+    await leftOwed(w.stageId, () => evesCardIsNow71(w));
+    session = { ...session, email: `${TAG}.${made}.${RUN}.ann@example.invalid`, viewRole: "player", role: "player", name: `${TAG} Ann`, userId: `${TAG}-ann` };
+    await askedFirst(w, await answered(() => reportBracketResult(tie.key, w.id.Ann, "3&2", tie.players)));
+  });
+
+  // BASE: GREEN, there being no mark to act on. It is here for the build that refuses every result while a draw is owed a check.
+  inAClub("B4. owed a check, and the cards still make the same draw: Ann's win over Dee is recorded, and nothing is owed any more", async () => {
+    const { w, tie } = await owed();
+    // Eve's 78 is a 79: last either way.
+    await leftOwed(w.stageId, () => watch.scorecard.updateMany({ where: { eventId: w.eventId, stageId: w.stageId, playerId: w.id.Eve }, data: { strokes: JSON.stringify(card(79)) } }));
+    const answer = await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" }));
+    expect(answer).toMatchObject({ ok: true });
+    expect(await watch.bracketWinner.findMany({ where: { eventId: w.eventId }, select: { key: true, winnerId: true } })).toEqual([{ key: tie.key, winnerId: w.id.Ann }]);
+    expect(await ties(w.eventId)).toEqual(OLD);
+    expect(await owedACheck(w.stageId)).toBe(false);
+  });
+
+  /**
+   * COMPLETE CLOSES THE ROUND AND DOES NOT ASK THE DRAW (the ruling, part 2): what was published stays as it was, and the draw is left
+   * owed a check, so that a result after Reopen asks it first.
+   */
+  // BASE: RED at the mark (Complete leaves none), and at the result, which is recorded on the old tie after Reopen.
+  inAClub("B5. Round 1 opened again, Eve corrected, and the tournament completed: the draw is untouched and owed a check, and after Reopen a result asks it first", async () => {
+    const { w, tie } = await owed();
+    const published = async () => (await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } })).bracketDraw;
+    const before = await published();
+    expect(await answered(() => setRoundClosed(w.stageId, false)), "STAGING: Round 1 opened again").toMatchObject({ ok: true });
+    expect(await answered(() => eveCorrected(w)), "STAGING: Eve corrected while it is open").toMatchObject({ ok: true });
+    // A card nobody has approved holds Complete up; whose approval is not what this is about.
+    await watch.scorecard.updateMany({ where: { eventId: w.eventId }, data: { status: "approved", approvedAt: new Date(), approvedBy: `${TAG}.staff@example.invalid` } });
+    expect(await answered(() => setEventStatus(w.eventId, "completed", false, true)), "STAGING: completed, the knockout not played").toMatchObject({ ok: true });
+    expect(await published(), "Complete changed the draw the players hold").toBe(before);
+    const closing = await watch.auditLog.findMany({ where: { eventId: w.eventId, detail: { startsWith: "Completing the tournament closed Round 1" } }, select: { detail: true } });
+    expect(closing, "Complete's own line, once").toHaveLength(1);
+    expect(await linesOfTheDraw(w.eventId), "Complete says nothing of the draw").toEqual([]);
+    expect.soft(await owedACheck(w.stageId), "Round 1 was closed over a corrected card, the draw was not asked, and nothing says so").toBe(true);
+    expect(await answered(() => setEventStatus(w.eventId, "live")), "STAGING: reopened").toMatchObject({ ok: true });
+    await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" })));
   });
 });
