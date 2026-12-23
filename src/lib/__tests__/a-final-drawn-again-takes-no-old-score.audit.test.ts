@@ -1061,6 +1061,119 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     said.push(...(await recentLines(w)), ...(await finalsPlaceSays23(w)));
     expect(said.filter((s) => /side [AB]\b|pair drawn before/i.test(s)), "a sentence claims whose holes they were").toEqual([]);
   });
+
+  /** Golf, 23 Dec, "Five assumptions", items 1 and 3: 1-k for a result sent with no pair. The margin is kept; nobody is named. */
+  const resultPairless = keepMyMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, nines: null, from: Won[][]) => Promise<Answer>;
+  const annsPairlessLine = (what: string, it: "it was" | "they were") =>
+    new RegExp(
+      `^${called("ann")}['’]s phone sent ${what}, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair ${it} for\\. ${it} not saved\\. Ask ${called("ann")} which match that phone was scoring\\.$`,
+      "i",
+    );
+  it.each([
+    { row: "won 3&2", w: "A" as const, margin: "3&2", what: "a result, the first-named player on its card won 3&2" },
+    { row: "halved", w: "H" as const, margin: "", what: "a result, match halved" },
+  ])("1-k (Golf, item 3), a RESULT with no pair, $row: 'Your result was not saved', nobody named, the club's line keeps the margin", async ({ w: winner, margin, what }) => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const res = await answered(() => resultPairless(w.oldId, winner, margin, null, [NONE]));
+    toldDrawnAgain(res, "Ann's pair-less result", drawnAgain("This final was drawn again", "Your result was not saved, and the club has been told\\."));
+    await newDrawStandsBlank(w, "Ann's pair-less result");
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines, "ONE line for the refused result").toHaveLength(1);
+    expect(lines[0], "not 1-k's club line for a result").toMatch(annsPairlessLine(what, "it was"));
+  });
+
+  it("1-k (Golf, item 3), Ann's OWN stroke card with no pair from /me/match: refused by hole number; the club's line names her own card, each stroke", async () => {
+    const w = await redrawn("cards");
+    asPlayer("ann");
+    const res = await answered(() => keepMyMatchCard(w.oldId, strokes(5, 4), undefined));
+    // The ruling gives the phone "the hole number only"; whether a stroke card also says "Your scores for" is not written, so both pass.
+    toldDrawnAgain(res, "Ann's pair-less card", drawnAgain("This final was drawn again", "(Your scores for )?holes 1 and 2 were not saved, and the club has been told\\."));
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's strokes are on Cat v Ann").toEqual([]);
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the session says whose card it is even when no pair came").toMatch(annsPairlessLine(`${called("ann")}['’]s scores, hole 1: 5, hole 2: 4`, "they were"));
+  });
+
+  it("1-b (Golf, item 5), a MIXED notice: a send with the pair, then one with none: two lines, the tail ONCE, under the last, naming the pair the first line names", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+    await answered(() => keepMyMatchHoles(w.oldId, won(null, "H"), NONE));
+    asStaff();
+    const place = await finalsPlaceSays23(w);
+    const sent = place.map((t, i) => ({ t, i })).filter(({ t }) => ANNS_PHONE_SENT.test(t));
+    const named = sent.filter(({ t }) => NOTICE.test(t));
+    const unnamed = sent.filter(({ t }) => annsPairlessLine("hole 2 halved", "it was").test(t));
+    expect([named.length, unnamed.length], `the place does not hold one line of each kind: ${JSON.stringify(place)}`).toEqual([1, 1]);
+    const tails = place.map((t, i) => ({ t, i })).filter(({ t }) => DECIDE.test(t));
+    expect(tails, "a mixed notice still says the tail, once: a line of it names a pair").toHaveLength(1);
+    expect(tails[0].i, "the tail is said under the LAST line").toBeGreaterThan(Math.max(...sent.map((s) => s.i)));
+  });
+
+  /**
+   * 6, 7 and 47: A RESULTS FILE AND DRAW AGAIN AT THE SAME MOMENT. The file's row was matched to Ann v Bea; the redraw lands
+   * just before the row is written. By hand: the file says Ann won hole 1 (or won 3&2). On Cat v Ann side A is Cat, so
+   * writing "A" there is Cat's hole. A row listed Bea first says "B" for the same hole and is turned round before it is
+   * written: the same wrong hole. Right (3-a): nothing on either pair, and the row is named as not taken.
+   */
+  type FileRow = { aId: string; bId: string; holes?: Won[]; winner?: "A" | "B" | "H"; margin?: string };
+  const FILES: { row: string; shape: string; pair: string; of: (w: Final) => FileRow }[] = [
+    { row: "6/47. hole results, Ann v Bea", shape: "hole-results", pair: `${called("ann")} v ${called("bea")}`, of: (w) => ({ aId: w.ids.ann, bId: w.ids.bea, holes: won("A") }) },
+    {
+      row: "6/47. hole results, the row listed Bea v Ann", shape: "hole-results",
+      pair: `(${called("ann")} v ${called("bea")}|${called("bea")} v ${called("ann")})`, of: (w) => ({ aId: w.ids.bea, bId: w.ids.ann, holes: won("B") }),
+    },
+    { row: "7/47. a result, Ann won 3&2", shape: "match-results", pair: `${called("ann")} v ${called("bea")}`, of: (w) => ({ aId: w.ids.ann, bId: w.ids.bea, winner: "A", margin: "3&2" }) },
+  ];
+  it.each(FILES)("$row: Draw again lands between the file's list and its write: the row is not taken, in 3-a's words; Cat v Ann stays blank", async ({ shape, pair, of }) => {
+    const w = await final(true);
+    const other: { press?: Racer<Answer> } = {};
+    raced.arms.push({
+      when: (model, op, args) => model === "Match" && (op === "update" || op === "updateMany") && writes(dataOf(args), "holes"),
+      run: async () => {
+        const press = start(w.drawAgain);
+        other.press = press;
+        await letItRun(press, "Draw again");
+      },
+    });
+    const file = await tournamentDoors.importScores(w.finalId, shape, [of(w)]);
+    expect(raced.ran, `the file never reached its write of the match (${JSON.stringify(file)}): this step did not run`).toBe(1);
+    expect(await other.press!.done, "CONTROL: Draw again landed before the file's write").toEqual({ ok: true });
+    expect(timedOut, timedOut.join(" ")).toEqual([]);
+    await newDrawStandsBlank(w, "the file's row for Ann v Bea");
+    expect(file.written, "a row nobody took is counted as written").toBe(0);
+    const said = file.problems ?? [];
+    expect(said, `the row is not named, once, in 3-a's words: ${JSON.stringify(said)}`).toHaveLength(1);
+    expect(said[0]).toMatch(new RegExp(`^The file['’]s row for ${pair} was not taken: that match was drawn again as ${called("cat")} v ${called("ann")} while the file came in\\. Nothing was saved for either pair\\.$`, "i"));
+    expect(said[0], "importing the same file again would look for a match the round no longer has").not.toMatch(/import the file again/i);
+  });
+
+  it("8. a result being worked from Ann's and Bea's cards while the secretary presses Clear and then Draw again: Cat v Ann stays blank, and nobody is told somebody else changed it", async () => {
+    const w = await final(true, "cards");
+    const beas = await answered(() => deskCardSeen(w.oldId, "B", strokes(4, 4, 4), undefined, [w.ids.ann, w.ids.bea]));
+    expect(beas.ok, `CONTROL: Bea's card, 4, 4, 4, is in (${beas.error ?? ""})`).toBe(true);
+    const other: { presses?: Racer<Answer[]> } = {};
+    raced.arms.push({
+      // Ann's card is stored; the result worked from both cards (Bea wins holes 1 and 3) is about to be written.
+      when: (model, op, args) => model === "Match" && op === "updateMany" && writes(dataOf(args), "holes"),
+      run: async () => {
+        asStaff();
+        const presses = start(async () => [await answered(() => clearSeen(w.oldId, [w.ids.ann, w.ids.bea])), await w.drawAgain()]);
+        other.presses = presses;
+        await letItRun(presses, "Clear, then Draw again");
+        asPlayer("ann");
+      },
+    });
+    asPlayer("ann");
+    const anns = await answered(() => cardSeen(w.oldId, strokes(5, 4, 5), undefined, [w.ids.ann, w.ids.bea]));
+    expect(raced.ran, `no result was worked from the two cards (${JSON.stringify(anns)}): this step did not run`).toBe(1);
+    expect((await other.presses!.done).map((a) => a.ok), "CONTROL: Clear and Draw again were both taken").toEqual([true, true]);
+    expect(timedOut, timedOut.join(" ")).toEqual([]);
+    await newDrawStandsBlank(w, "a result worked from Ann's and Bea's cards");
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "a card for Ann v Bea is on Cat v Ann").toEqual([]);
+    expect(anns.error ?? "", "the redraw cleared the cards the result was worked from: there is nothing to tell Ann (3-b)").not.toMatch(/somebody else/i);
+  });
 });
 
 describe("section 10, n13 rows 21 and 22: A075 and its triggers (RED on main: neither exists)", () => {

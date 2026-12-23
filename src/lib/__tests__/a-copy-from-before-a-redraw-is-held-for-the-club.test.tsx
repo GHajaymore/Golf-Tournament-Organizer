@@ -224,6 +224,54 @@ describe("row 32 (S1): a copy made on Ann v Bea, found on Cat v Ann's page (RED 
   });
 });
 
+/**
+ * ROW 32's stroke half, and 4.3-a's stroke words. Ann's copy is her own card for Ann v Bea: 5, 4, 5. `MatchStrokeKeeper`
+ * always laid a found copy on the card and pushed it as the page's own; by 4.2 it goes as it was made and the card stays
+ * the club's. Its key is `<holder>:<match id>` (design section 4), its cells are strokes.
+ */
+describe("row 32 (S1), the stroke card: a copy made on Ann v Bea, found on Cat v Ann's page (RED on main)", () => {
+  const STROKE_KEY = pendingKey("s1", "ann:m1");
+  const NO_READ = [n, n, n, n, n, n];
+  const HELD_SCORES = "This phone holds scores entered for zz-Ann v zz-Bea, before the final was drawn again. They are being sent to the club. This card opens as soon as the club answers.";
+  async function openStrokes(copy: Record<string, unknown>): Promise<string> {
+    await open(null, "offline");
+    const kept = JSON.stringify(copy);
+    phone.kept.set(STROKE_KEY, kept);
+    const Stroke = MatchStrokeKeeper as unknown as ComponentType<Record<string, unknown>>;
+    phone.show(createElement("i"));
+    phone.show(
+      createElement(Stroke, {
+        match, card: { strokes: NO_READ, shots: [0, 0, 0, 0, 0, 0], sideBall: false, pickUps: false },
+        holes: 6, pars: [4, 4, 4, 4, 4, 4], yards: [], strokeIndex: [1, 2, 3, 4, 5, 6], firstHole: 1, stageId: "s1",
+        holderId: "ann", holderName: "zz-Ann", save, kept: keptBy("ann"),
+        sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true,
+      }),
+    );
+    await wait(1_000);
+    return kept;
+  }
+  const cardIsBlank = () => (drawn.strokes as Struck).cards.me.every((v) => v === null);
+
+  it("sent with the COPY's pair and its strokes, never laid on Cat v Ann's card; still on the phone; 4.3-a's stroke words above it", async () => {
+    const kept = await openStrokes({ strokes: [5, 4, 5, n, n, n], read: NO_READ, seen: ["ann", "bea"], names: ["zz-Ann", "zz-Bea"] });
+    expect(club.calls.length, "the copy was never sent: it is the only place those strokes are").toBeGreaterThan(0);
+    for (const call of club.calls) {
+      expect(pairOf(call), "Ann's strokes for Ann v Bea went with the PAGE's pair (Cat v Ann), or with none").toEqual(["ann", "bea"]);
+      expect((call[1] as unknown[]).slice(0, 3), "the copy was not sent as it was made").toEqual([5, 4, 5]);
+    }
+    expect(cardIsBlank(), "Ann's strokes for Ann v Bea were laid on her card for Cat v Ann").toBe(true);
+    expect(phone.kept.get(STROKE_KEY), "the copy left the device with no answer from the club").toBe(kept);
+    expect(phone.text(), "the read-only stroke card does not say why (4.3-a: 'holds scores entered for')").toContain(HELD_SCORES);
+  });
+
+  it("a copy with NO pair: sent with none, never laid on the card", async () => {
+    await openStrokes({ strokes: [5, 4, 5, n, n, n], read: NO_READ });
+    expect(club.calls.length).toBeGreaterThan(0);
+    for (const call of club.calls) expect(pairOf(call), "a pair-less copy was handed a pair it never had").toBeNull();
+    expect(cardIsBlank(), "a copy from before the redraw was laid on Cat v Ann's card").toBe(true);
+  });
+});
+
 describe("row 33 (S2): the copy is not forgotten before the club answers (RED on main)", () => {
   it("no signal for 65 s and across a second mount: still on the device; the card is read-only, a tap writes nothing", async () => {
     await open(STAMPED_COPY, "offline");

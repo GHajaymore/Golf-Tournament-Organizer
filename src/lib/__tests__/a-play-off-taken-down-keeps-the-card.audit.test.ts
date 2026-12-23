@@ -6,7 +6,7 @@ import * as pendingCard from "@/lib/domain/pending-card";
 /**
  * 3-c, HARD CASES WRITTEN BEFORE THE BUILD (Test Engineer, 23 Dec 2026): A PLAY-OFF FOR THIRD TAKEN DOWN, AND A PHONE
  * STILL HOLDING IT. Design `design-redraw-race-final-2026-12-22.md`: section 1A (3-c's words), section 3 ("[23 Dec, 3-c]"),
- * section 10 row 48, and "Retry stop, Fable, 23 Dec" sections 1 and 6 (rows 48, R10, R11). Red on main until the cure; the
+ * section 10 rows 48, 9, 10, 11 and 44, and "Retry stop, Fable, 23 Dec" sections 1 and 6 (rows 48, R10, R11). Red on main until the cure; the
  * CONTROL rows are green on main and must stay green.
  *
  * THE KNOCKOUT, BY HAND: four players seeded 1 to 4, semi-finals 1 v 4 and 2 v 3. Seeds 1 and 2 win, so the play-off for
@@ -58,7 +58,7 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { recordTieResult, createThirdPlaceMatch, keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard } = await import("@/app/actions/tournament");
+const { recordTieResult, createThirdPlaceMatch, keepMyMatchHoles, keepMyMatchResult, keepMyMatchCard, setBracketWinner, clearMatch } = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
 const { savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } = await import("@/app/actions/play");
 const { loadEventState } = await import("@/lib/services/tournament");
@@ -89,6 +89,8 @@ const cardSeen = keepMyMatchCard as unknown as (matchId: string, strokes: Cell[]
 const playSeen = savePlayMatchHoles as unknown as (matchId: string, holes: Won[], opts: { readHoles: Won[]; seen: string[] }) => Promise<Answer>;
 const playResultSeen = savePlayMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, opts: { readHoles: Won[]; seen: string[] }) => Promise<Answer>;
 const playCardSeen = savePlayMatchCard as unknown as (matchId: string, strokes: Cell[], opts: { read?: Cell[]; seen: string[] }) => Promise<Answer>;
+/** The desk's Clear on the play-off's card (`KnockoutTies`), from a page drawn on a pair. */
+const clearSeen = clearMatch as unknown as (matchId: string, seen: string[]) => Promise<Answer>;
 
 /** THE ONE ADAPTER for the mark's one reader (Retry stop, section 1: `sendFate` in `pending-card.ts`). Not on main: said. */
 function sendFate(res: unknown): string {
@@ -165,9 +167,25 @@ async function playoff(keptBy: "holes" | "cards" = "holes") {
     asStaff();
     expect((await undoTieResult({ key: second.key, players: pairOf(second) })).ok, "CONTROL: the second semi-final was taken back").toBe(true);
   };
+  /** The bracket's press on the other name: Cal beat Bob after all, so the beaten two are Dee and BOB. */
+  const changeSemi = async () => {
+    asStaff();
+    return setBracketWinner(second.key, ids.cal, pairOf(second));
+  };
+  /** The play-off as it is NOW, found by its round: its sides, its holes and any strokes on its cards. */
+  const now = async () => {
+    const m = await watch.match.findFirst({ where: { eventId, round: 0 } });
+    if (!m) return null;
+    const cards = await watch.matchScorecard.findMany({ where: { matchId: m.id }, select: { strokes: true } });
+    return {
+      sides: [m.playerAId, m.playerBId],
+      holes: JSON.parse(m.holes) as Won[],
+      strokes: cards.flatMap((c) => (JSON.parse(c.strokes) as Cell[]).filter((s) => s !== null)),
+    };
+  };
   const gone = async () => (await watch.match.findFirst({ where: { id: made.id } })) === null;
   const lines = async () => (await watch.auditLog.findMany({ where: { eventId }, select: { detail: true } })).map((l) => l.detail);
-  return { eventId, stageId, ids, oldId: made.id, seen, deeWon, takeDown, gone, lines };
+  return { eventId, stageId, ids, oldId: made.id, seen, deeWon, takeDown, changeSemi, now, gone, lines };
 }
 type Playoff = Awaited<ReturnType<typeof playoff>>;
 
@@ -292,5 +310,124 @@ describe("R10 (Retry stop): the play-off taken down between a door's read and it
     expect(res.ok, `${door}: the press was TAKEN for a match that went between its read and its write`).toBe(false);
     expect(res.error, `${door}: the row that went between the read and the write is not answered 3-c (design: it answers the same as a row already gone)`).toBe(THREE_C);
     expect(sendFate(res), `${door}: answered without the mark`).toBe("kept");
+  });
+});
+
+/**
+ * ROW 9 (design sections 3 and 10): the take-down must not delete a play-off somebody is playing. Taking the second
+ * semi-final back asks whether the play-off has begun, then deletes it. A hole that lands between the two went with the row,
+ * with nobody told. One truth, whichever came first: the row and what Dee sent are kept, or the row is gone and Dee is told
+ * so in 3-c's words. Never taken from Dee and then deleted.
+ */
+describe("row 9: a hole or a stroke lands as the play-off is being taken down (RED on main)", () => {
+  const LANDS = DOORS.filter((d) => d.via === "code" && d.door !== "the round code, a result");
+  it.each(LANDS)("$door: kept with what Dee sent, or gone and Dee told; never both taken and deleted", async ({ door, kept, press }) => {
+    const w = await playoff(kept);
+    // Dee holds the round's code, which is a session of its own: the secretary's press is not disturbed by it.
+    asDee(w, "code");
+    let told: Answer | null = null;
+    let sent: Racer | null = null;
+    raced.ran = 0;
+    raced.arms.push({
+      when: (model, op, args) =>
+        model === "Match" && (op === "delete" || op === "deleteMany") && JSON.stringify((args as { where?: unknown } | undefined)?.where ?? {}).includes(w.oldId),
+      run: async () => {
+        sent = start(async () => void (told = await answered(() => press(w))));
+        await letItRun(sent);
+      },
+    });
+    await w.takeDown();
+    raced.arms.length = 0;
+    expect(raced.ran, `${door}: the take-down never reached its delete: this step did not run`).toBe(1);
+    await (sent as Racer | null)?.done;
+    play = null;
+    const answer = told as Answer | null;
+    const left = await w.now();
+    if (left) {
+      expect(answer?.ok, `${door}: the play-off stands, and Dee was told nothing was saved`).toBe(true);
+      expect(kept === "cards" ? left.strokes : left.holes[0], `${door}: the play-off stands without what Dee sent`).toEqual(kept === "cards" ? [5] : w.deeWon);
+    } else {
+      expect(answer?.ok, `${door}: Dee's ${kept === "cards" ? "stroke" : "hole"} was TAKEN, and then deleted with the play-off`).toBe(false);
+      expect(answer?.error, `${door}: the play-off went first, so Dee is told so in 3-c's words`).toBe(THREE_C);
+    }
+  });
+
+  it("strokes on a card only (Dee's 5, no hole decided yet), then the semi-final is taken back: the play-off and Dee's card are kept", async () => {
+    const w = await playoff("cards");
+    asDee(w, "code");
+    expect(await playCardSeen(w.oldId, strokes(5), { seen: w.seen }), "CONTROL: Dee's 5 on hole 1 is taken").toMatchObject({ ok: true });
+    play = null;
+    expect((await w.now())?.holes.every((h) => h === null), "CONTROL: one card of the two decides no hole").toBe(true);
+    asStaff();
+    await w.takeDown().catch(() => {}); // Refused, or taken with the play-off kept: either way the card stands.
+    const left = await w.now();
+    expect(left, "a play-off with a score on it was taken down, and the score with it (`matchHasBegun` asks the cards)").not.toBeNull();
+    expect(left?.strokes, "Dee's stroke was deleted").toEqual([5]);
+  });
+});
+
+/**
+ * ROWS 10, 11 AND 44 (design sections 1A 1-g, 3 and 10): THE PLAY-OFF DRAWN AGAIN IN PLACE. By hand: Bob beat Cal, so third
+ * was Dee v Cal. The secretary puts it right: Cal beat Bob. The beaten two are Dee and BOB, and the row is kept with its two
+ * sides drawn again. Dee's page still shows Cal, so "hole 1 won by Dee" was won from Cal, not from Bob. The match is named
+ * as the play-off for third in every sentence, never as the final.
+ */
+describe("rows 10, 11 and 44: a play-off for third drawn again after a semi-final is changed, then a page still showing the old pair", () => {
+  const plain = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  async function drawnAgainInPlace() {
+    const w = await playoff();
+    expect(await w.changeSemi(), "CONTROL: the changed semi-final was taken").toMatchObject({ ok: true });
+    const m = await w.now();
+    expect([...(m?.sides ?? [])].sort(), "CONTROL (row 11): the play-off did not follow the changed semi-final (did the redraw answer busy, waiting on its own caller?)").toEqual([w.ids.dee, w.ids.bob].sort());
+    const called = (ids: readonly (string | null)[]) => ids.map((id) => plain(`${TAG} ${WHO.find((who) => w.ids[who] === id) ?? "nobody"}`)).join(" v ");
+    const blankFor = async (what: string) => {
+      const after = await w.now();
+      expect(after?.sides, `${what}: the new play-off was undone`).toEqual(m?.sides);
+      expect(after?.holes.every((h) => h === null), `${what} is on ${called(m?.sides ?? [])}, who did not play it: ${JSON.stringify(after?.holes)}`).toBe(true);
+    };
+    return { ...w, was: called(w.seen), is: called(m?.sides ?? []), dee: plain(`${TAG} dee`), cal: plain(`${TAG} cal`), blankFor };
+  }
+
+  it("11. CONTROL: the semi-final changed, the play-off follows it at once, on the record", async () => {
+    const w = await drawnAgainInPlace();
+    expect((await w.lines()).filter((l) => /^The play-off for third is now /.test(l) && /after a semi-final was changed/.test(l)), "the redraw is not on the record").toHaveLength(1);
+  });
+
+  it("10/44. Dee's tap for Dee v Cal: refused as the PLAY-OFF FOR THIRD, nothing on the new pair, the club's line in the same words (RED on main)", async () => {
+    const w = await drawnAgainInPlace();
+    asDee(w, "me");
+    const res = await answered(() => tapsSeen(w.oldId, won(w.deeWon), NONE, w.seen));
+    expect(res.ok, "Dee's hole against Cal was TAKEN for the match against Bob").toBe(false);
+    expect(res.error).toMatch(new RegExp(`^This play-off for third was drawn again: it is now ${w.is}\\. Your ["“]hole 1 won by ${w.dee}["”] was not saved, and the club has been told\\.$`, "i"));
+    await w.blankFor("Dee's hole 1");
+    const lines = (await w.lines()).filter((l) => /phone sent/i.test(l));
+    expect(lines, "the answer says the club has been told: ONE line").toHaveLength(1);
+    expect(lines[0]).toMatch(new RegExp(`^${w.dee}['’]s phone sent hole 1 won by ${w.dee} for ${w.was}, after the play-off for third was drawn again as ${w.is}\\. It was not saved\\.$`, "i"));
+  });
+
+  it("10/44. Cal, in the old play-off and not in the new one: 'and you are no longer in it', the club told (RED on main)", async () => {
+    const w = await drawnAgainInPlace();
+    play = null;
+    asPlayer("cal");
+    const res = await answered(() => tapsSeen(w.oldId, won(w.deeWon), NONE, w.seen));
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(new RegExp(`^This play-off for third was drawn again and you are no longer in it: it is now ${w.is}\\. Your ["“]hole 1 won by ${w.dee}["”] was not saved, and the club has been told\\.$`, "i"));
+    await w.blankFor("Cal's phone's hole 1");
+    expect((await w.lines()).filter((l) => new RegExp(`^${w.cal}['’]s phone sent hole 1 won by ${w.dee} for ${w.was}, `, "i").test(l))).toHaveLength(1);
+  });
+
+  const DESK: { row: string; press: (w: Playoff) => Promise<Answer>; what: (dee: string) => string }[] = [
+    { row: "the desk's result, Dee won 3&2", press: (w) => resultSeen(w.oldId, w.deeWon === "A" ? "A" : "B", "3&2", null, [NONE], w.seen), what: (dee) => `The result, ${dee} won 3&2, was not saved\\.` },
+    { row: "the desk's Clear", press: (w) => clearSeen(w.oldId, w.seen), what: () => "Nothing was cleared\\." },
+  ];
+  it.each(DESK)("10/44. $row, from a knockout list drawn before: refused in the desk's words, the new pair untouched, no phone line (RED on main)", async ({ row, press, what }) => {
+    const w = await drawnAgainInPlace();
+    play = null;
+    asStaff();
+    const res = await answered(() => press(w));
+    expect(res.ok, `${row}: TAKEN for a pair the page did not show`).toBe(false);
+    expect(res.error).toMatch(new RegExp(`^This play-off for third was drawn again since this page was opened: it is now ${w.is}\\. ${what(w.dee)}$`, "i"));
+    await w.blankFor(row);
+    expect((await w.lines()).filter((l) => /phone sent/i.test(l)), "the desk is the club: it writes no line about itself").toEqual([]);
   });
 });
