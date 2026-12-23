@@ -54,8 +54,8 @@ import type { Screen } from "./untouched-money-box-harness";
  * that step says what it saw. Greensomes, whose own split is Appendix C's 60 / 40; A's screen drawn with the committee's 70 / 30.
  *   RF-15  no flat figure, B stored 55 / 45: "Changed to the 55 / 45 split on another screen. You pressed Use the standard: press it
  *          again to replace it."; 55 / 45 kept; no "Back to", no "That is the standard"
- *   RF-16  after RF-15 the SAME button pressed again, the page not read again in between: Saved, no split held. Whether the card
- *          takes the split the refusal named (`changed.weights`) as seen: this row is the answer (see the notes of 23 Dec)
+ *   RF-16  after RF-15 the SAME button pressed again, the page not read again in between: Saved, no split held, no flat figure.
+ *          RED until the card takes the split the refusal named (`changed.weights`) as seen (finding F1; the team cures it)
  *   RF-16p the same, with the page read again first (the card asks for it, `router.refresh`): Use the standard still drawn (the
  *          split is still the committee's); pressed: Saved; read again, the line is no longer changed
  *   RF-17  flat 50% and 70 / 30, B stored 55 / 45: the flat figure off, 55 / 45 kept, the RF-15 sentence and nothing added
@@ -64,7 +64,15 @@ import type { Screen } from "./untouched-money-box-harness";
  *   RF-19  B stored 60 / 40, the format's own split typed as the committee's: the sentence with "the 60 / 40 split" and "press it
  *          again"; never "That is the standard"
  *   RF-20  two Greensomes rounds at 70 / 30, B stored 55 / 45 on the second: "zz Round 2: <the sentence> zz Round 1 was changed."
+ *   RF-16c (control) after RF-15, a THIRD screen stores 65 / 35, A presses again before the page is read again: refused naming
+ *          65 / 35, kept. Taking the refused split as seen is not leave to clear whatever is held
  *   RF-11c (was `it.todo`) the door's half of RF-11: Saved, sentence 5 after it, 95% held
+ *
+ * THE FIGURE STEP PRESSED AGAIN (the team's decision of 23 Dec on finding F1: cure it; the card takes the refused figure as seen).
+ * Written before the cure, so RF-16 and RF-21 are RED until it lands. The page is never drawn again between the presses here: the
+ * card's `router.refresh` is only counted, so a press again is made over the stale screen, as a quick second tap is.
+ *   RF-21  A saw 80%, B stored 90%, Use the standard refused naming 90%; A presses it again: Saved, the standard held (0), off 14
+ *   RF-21c (control) the same, then a THIRD screen stores 70%; A presses again: refused naming 70%, 70% kept, off 10
  *
  * RF-10's option is not reachable with today's formats: every individual stroke and Stableford format recommends 95%, so two singles
  * rounds never differ and the editor never draws "Each round's own" over two of them. The card is handed the second round's standard
@@ -646,6 +654,7 @@ describe("the split step of Use the standard: a side's round put back on its for
     ).toEqual([]);
     expect(theSaved(on)).toBe("Allowance saved.");
     expect(await splitOn(club.greensomes), "pressed again, the round is still on B's split").toEqual([]);
+    expect(await heldOn(club.greensomes), "pressed again, a flat figure was stored where A asked for the format's own split").toBe(0);
     on.show(createElement(RoundsCard, propsOf([await asHeld(1, club.greensomes)])));
     await settled();
     the(on, "the Allowance line", (n) => n.getAttribute("data-setup-row") === "allowance");
@@ -670,6 +679,21 @@ describe("the split step of Use the standard: a side's round put back on its for
     await settled();
     the(on, "the Allowance line", (n) => n.getAttribute("data-setup-row") === "allowance");
     expect(wayBackOffered(on), "read again, the line still reads changed").toBe(false);
+  });
+
+  it("RF-16c (control) after RF-15's refusal named 55 / 45, a THIRD screen stores 65 / 35, A presses again before the page is read again: refused naming 65 / 35, kept", async () => {
+    const on = await refusedOverB();
+    expect(theRefusal(on), "STAGING: RF-15's refusal was not said, so the press again proves nothing").toBe(splitSentence("55 / 45"));
+    // The third screen: after the refusal told A of 55 / 45, before A's press again. A has never seen 65 / 35.
+    await splitStoredElsewhere(club.greensomes, [65, 35]);
+    const again = doors.splitCalls;
+    await presses(on, "Use the standard for Allowance");
+    splitStepReached(again);
+    expect(await splitOn(club.greensomes), "the press again was taken as leave to clear anything: the format's own split went over a 65 / 35 A never saw").toEqual([65, 35]);
+    expect(await heldOn(club.greensomes)).toBe(0);
+    const words = theRefusal(on);
+    expect(words).toBe(splitSentence("65 / 35"));
+    pressedIsDrawn(on, words);
   });
 
   it("RF-17 a flat 50% and the committee's 70 / 30: B stored 55 / 45, A presses Use the standard: the flat figure off, 55 / 45 kept, the same sentence and nothing added", async () => {
@@ -729,6 +753,56 @@ describe("the split step of Use the standard: a side's round put back on its for
     const words = theRefusal(on);
     expect(words).toBe(`zz Round 2: ${splitSentence("55 / 45")} zz Round 1 was changed.`);
     expect(saysChangedElsewhere(words), "the screens' reader of a refusal does not know the split sentence inside the several-rounds sentence").toBe(true);
+    pressedIsDrawn(on, words);
+  });
+});
+
+describe("the figure step pressed again before the page is read again: the refusal named the figure, so the person has seen it", () => {
+  /** RF-1's staging, held stale: A's screen at 80%, B's 90%, A's first press refused, and the page NOT drawn again (the read-again is only counted here). */
+  async function refusedAt90(): Promise<Screen> {
+    const on = await opens([seedOf(1, club.medal, "Stroke Play", SAW.medal)]);
+    await storedElsewhere(club.medal, 90);
+    const before = doors.calls;
+    await presses(on, "Use the standard for Allowance");
+    reachedTheClub(before);
+    expect(await heldOn(club.medal), "STAGING: the first press wrote over B's 90%, so the press again proves nothing").toBe(90);
+    expect(theRefusal(on), "STAGING: the first press was not refused naming 90%, so the press again proves nothing").toBe(
+      "Changed to 90% on another screen. You pressed Use the standard: press it again to replace it.",
+    );
+    return on;
+  }
+
+  it("RF-21 refused naming 90%, A presses Use the standard again before the page is read again: Saved, the standard held (plays off 14)", async () => {
+    const on = await refusedAt90();
+    const again = doors.calls;
+    await presses(on, "Use the standard for Allowance");
+    reachedTheClub(again);
+    expect(
+      saidOfAnother(on),
+      "pressed again over the 90% the refusal named, and refused again: the card did not take the figure the refusal named (changed.allowance) as seen, so 'press it again to replace it' is not true until the page is read again",
+    ).toEqual([]);
+    expect(theSaved(on)).toBe("Allowance saved.");
+    expect(await heldOn(club.medal), "pressed again, the round still holds B's 90%: A's choice, the standard, was not stored").toBe(0);
+    // The standard for individual stroke play is 95% (Appendix C): 14.5752 x 95% = 13.8464, the field plays off 14, not B's 13.
+    expect(playsOff(95)).toBe(14);
+    on.show(createElement(RoundsCard, propsOf([seedOf(1, club.medal, "Stroke Play", await heldOn(club.medal))])));
+    await settled();
+    the(on, "the Allowance line", (n) => n.getAttribute("data-setup-row") === "allowance");
+    expect(wayBackOffered(on), "read again, the line still reads changed: the round is not at its standard").toBe(false);
+  });
+
+  it("RF-21c (control) refused naming 90%, a THIRD screen then stores 70%, A presses again before the page is read again: refused naming 70%, 70% kept", async () => {
+    const on = await refusedAt90();
+    // The third screen: after the refusal told A of 90%, before A's press again. A has never seen 70%.
+    await storedElsewhere(club.medal, 70);
+    const again = doors.calls;
+    await presses(on, "Use the standard for Allowance");
+    reachedTheClub(again);
+    expect(await heldOn(club.medal), "the press again was taken as leave to write over anything: the standard went over a 70% A never saw").toBe(70);
+    // 14.5752 x 70% = 10.2026: the field plays off 10, as the third screen set it.
+    expect(playsOff(await heldOn(club.medal))).toBe(10);
+    const words = theRefusal(on);
+    expect(words).toBe("Changed to 70% on another screen. You pressed Use the standard: press it again to replace it.");
     pressedIsDrawn(on, words);
   });
 });
