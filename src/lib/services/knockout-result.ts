@@ -696,6 +696,9 @@ async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): 
   return new Map(lines.map((l) => [l.matchId ?? "", l.createdAt]));
 }
 
+/** On the record when the event stayed busy: nothing else would say the play-off may still show the old pair. */
+export const PLAY_OFF_NOT_CHECKED = "The play-off for third could not be checked after a semi-final was changed. Open Rounds to check who plays it";
+
 /** What became of the play-off, and the line for the club's record where it moved. */
 type PlayOffMoved = { did: "none" | "kept" | "redrawn" | "removed"; line?: string };
 
@@ -734,9 +737,6 @@ export async function syncThirdPlace(eventId: string): Promise<"none" | "kept" |
   await logAudit(eventId, "third-place", PLAY_OFF_NOT_CHECKED);
   return "kept";
 }
-
-/** On the record when the event stayed busy: nothing else would say the play-off may still show the old pair. */
-export const PLAY_OFF_NOT_CHECKED = "The play-off for third could not be checked after a semi-final was changed. Open Rounds to check who plays it";
 
 async function followTheSemiFinals(eventId: string): Promise<"none" | "kept" | "redrawn" | "removed"> {
   const done = await prisma.$transaction(async (tx): Promise<PlayOffMoved> => {
