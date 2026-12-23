@@ -32,24 +32,25 @@ import { PrismaClient } from "@prisma/client";
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts
  */
 
-/** For c and n2: the other phone's press, run once, just before the app writes the draw down, with the scores already read. */
+/**
+ * For c and n2: the other phone's press, run once and to its end, as the correction asks for the tournament's row to look at the
+ * draw: its card is stored and nothing is locked yet. Whatever it read of the draw before that moment is out of date.
+ */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
-  const { landsFreely } = await import("./lands-in-between");
+  const { landsFreely, takesTheEventLock } = await import("./lands-in-between");
   return {
     prisma: new Client().$extends({
       query: {
-        event: {
-          async updateMany({ args, query }) {
-            const run = meanwhile.run;
-            if (run && "bracketDraw" in args.data) {
-              meanwhile.run = null;
-              await landsFreely(run);
-              meanwhile.ran += 1;
-            }
-            return query(args);
-          },
+        async $allOperations({ operation, args, query }) {
+          const run = meanwhile.run;
+          if (run && takesTheEventLock(operation, args)) {
+            meanwhile.run = null;
+            await landsFreely(run);
+            meanwhile.ran += 1;
+          }
+          return query(args);
         },
       },
     }),
@@ -312,12 +313,12 @@ describe.each(FORMATS)("a cut that was set and never made (a %s tournament)", (f
 });
 
 /**
- * c. TOMAS IS CORRECTED TO ONE UNDER, which would put him first and make it Tomas v Five and Six v Bea. Between the app reading
- * that no tie has a result and its writing the new draw, the organizer's other screen records that Six beat Five. From then
- * on a tie has a result and the draw is kept: a result left in a tie Five is not in, or Six is not, is a false result.
+ * c. TOMAS IS CORRECTED TO ONE UNDER, which would put him first and make it Tomas v Five and Six v Bea. Between the card being
+ * stored and the draw being looked at, the organizer's other screen records that Six beat Five. From then on a tie has a result
+ * and the draw is kept: a result left in a tie Five is not in, or Six is not, is a false result.
  */
 describe("a tie's result saved while a correction is being worked out", () => {
-  it("c: Six beats Five between the app's look and its write: the draw is kept, his result is in his own tie, and the organizer is told why", async () => {
+  it("c: Six beats Five between the card being stored and the draw being looked at: the draw is kept, his result is in his own tie, and the organizer is told why", async () => {
     const t = await tournament("stroke", [medal({ playedOn: clubDayFrom(-1) }), knockout(3)]);
     await cards(t, 0, FIRST);
     await close(t, 0);
@@ -327,7 +328,7 @@ describe("a tie's result saved while a correction is being worked out", () => {
 
     let result: unknown = null;
     meanwhile.run = async () => {
-      result = await setBracketWinner("winners-0-0", t.id.Six);
+      result = await setBracketWinner("winners-0-0", t.id.Six, [t.id.Six, t.id.Five]);
     };
     const answer = await saveScorecard(t.stages[0], t.id.Tomas, over(-1));
     expect(meanwhile.ran, "the result never landed between the two: this row did not run").toBe(1);
@@ -631,14 +632,14 @@ describe.each(FORMATS)("a medal on handicap, then a knockout of four (a %s tourn
 
 /**
  * n2. TWO CORRECTIONS CROSSING. The draw is out on the medal: Six 0, Tomas 1, Bea 2, Five 3, Kiri 4, Ffion 5. Kiri is corrected to
- * two under. Between the app reading the scores and its writing the new draw, the organizer's other screen corrects Tomas to six
+ * two under. Between his card being stored and the draw being looked at, the organizer's other screen corrects Tomas to six
  * over. On both: Kiri -2, Six 0, Bea 2, Five 3, so KIRI v FIVE and SIX v BEA, with Tomas out.
- * On the scores the first save had read, it would be Kiri v Bea and Six v Tomas, over the top of the right one.
+ * On scores read before that, it would be Kiri v Bea and Six v Tomas, over the top of the right one.
  *
  * The draw's change is said to the correction that wrote it, and is on the record. Whether the other is told too is not asked.
  */
 describe("two corrections saved together", () => {
-  it("n2: Tomas is corrected between the app's look at Kiri's scores and its write: the draw is made on both", async () => {
+  it("n2: Tomas is corrected between Kiri's card being stored and the draw being looked at: the draw is made on both", async () => {
     const t = await tournament("stroke", [medal({ playedOn: clubDayFrom(-1) }), knockout(3)]);
     await cards(t, 0, FIRST);
     await close(t, 0);

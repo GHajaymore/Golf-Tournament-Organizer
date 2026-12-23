@@ -8,6 +8,8 @@ import { PrismaClient } from "@prisma/client";
  *
  *   r  a tie has a result: refused in the ruled words, asked BEFORE the committee correction, asked again under the lock where it is
  *      saved, and nothing at all is written. A completed tournament answers first, in its own words;
+ *   w  a player has REPORTED a tie and the club has not answered: that tie counts as played, so it is refused in the words every press that
+ *      would move a draw is refused in, naming the tie. Turned down, the same press is taken;
  *   s  the same number again, or the number that is not in use, is never refused, and never draws again;
  *   d  no tie has a result: drawn again, said at the press, and one line of Recent changes, `knockout.arrangement`: the number, then
  *      what the press said without what to do about it. Flights already divided stay, and it says so;
@@ -23,11 +25,10 @@ import { PrismaClient } from "@prisma/client";
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), landing: null as null | Promise<unknown>, ran: 0, at: "number" as "number" | "draw" }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
-  const { landsFreely } = await import("./lands-in-between");
   /**
    * The other write lands before this one where nothing holds it back. Where this save holds the tournament's row, the other waits for
-   * it, as it would from another phone: then this one goes on after a second, and the other lands when it has finished. A close
-   * writes the draw after its own transaction, holding nothing, so what lands there is waited for to its end.
+   * it, as it would from another phone: then this one goes on after a second, and the other lands when it has finished. Both writes
+   * hold it, a close's draw with them: whatever is awaited on `landing` afterwards has had its turn.
    */
   const land = async (data: object) => {
     const run = meanwhile.run;
@@ -37,7 +38,7 @@ vi.mock("@/lib/db", async () => {
     meanwhile.ran += 1;
     const landing = run();
     meanwhile.landing = landing;
-    if (meanwhile.at === "draw") return landsFreely(() => landing);
+    landing.catch(() => {});
     await Promise.race([landing, new Promise((r) => setTimeout(r, 1_000))]);
   };
   return {
@@ -68,8 +69,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof import("@/lib/services/push")>()), sendPushTo: async () => {} }));
 
-import { clearFlights, divideIntoFlights, openCorrection, setBracketWinner, setQualifyMode, setQualifyPerGroup, setRoundClosed } from "@/app/actions/tournament";
-import { drawMadeWith } from "@/lib/domain/bracket";
+import { clearFlights, divideIntoFlights, openCorrection, rejectBracketReport, setBracketWinner, setQualifyMode, setQualifyPerGroup, setRoundClosed } from "@/app/actions/tournament";
+import { drawMadeWith, parseBracketDraw } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { loadEventStateUncached } from "../services/tournament";
 import { saveWhoGoesThrough } from "../services/who-goes-through";
@@ -130,7 +131,7 @@ const published = async (how: How, more: Partial<SetUp> = {}, scores: Record<str
 /** The first tie with two players in it is won by whoever is first in it. The same press again takes that back. */
 const aResult = async (t: Club) => {
   const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
-  expect(await setBracketWinner(tie.key, tie.a.playerId!), "the press on the tie is taken").toEqual({ ok: true });
+  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the press on the tie is taken").toEqual({ ok: true });
 };
 const number = async (t: Club) => {
   const { qualifyMode, qualifyOverall, qualifyPerGroup } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true } });
@@ -172,6 +173,40 @@ describe.each(HOW)("r: the qualifying round is %s, and a tie has a result", (how
     expect(await rows.bracketWinner.count({ where: { eventId: t.eventId } }), "no tie has a result").toBe(0);
     expect({ refused, taken: told(await setQualifyMode("overall", 2)), ...(await club.draw(t)) }).toEqual({
       refused: { ok: false, error: REFUSAL, said: "", lock: undefined },
+      taken: taken(how === "a medal" ? DRAWN : HAND),
+      ties: ["Fay v Bea"], byes: [], stored: ["Fay", "Bea"],
+    });
+  });
+});
+
+/** The first tie with two players in it, reported by whoever is first in it as his win, and waiting. Answers how a sentence names it. */
+const aReport = async (t: Club) => {
+  const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
+  const reported = { winnerId: tie.a.playerId!, result: "3&2", reportedById: tie.a.playerId!, reportedBy: tie.a.name, players: `${tie.a.playerId}|${tie.b.playerId}` };
+  await rows.bracketReport.create({ data: { eventId: t.eventId, key: tie.key, ...reported } });
+  return { key: tie.key, named: `${tie.a.name} v ${tie.b.name}` };
+};
+const REPORTED = (tie: string) => `A result has been reported for ${tie}, so the draw was not changed. Approve or set aside the report first.`;
+
+describe.each(HOW)("w: the qualifying round is %s, and a tie is reported and not answered", (how) => {
+  it.each(DOORS.flatMap((d) => [true, false].map((open) => ({ ...d, open }))))("$door, a correction open: $open. Refused, the tie named, and not a row is written", async ({ more, press, open }) => {
+    const t = await published(how, more);
+    const { named } = await aReport(t);
+    if (open) await correction();
+    const before = await club.everything(t);
+    expect({ results: before.results.length, reports: before.reports.length }, "CONTROL: one tie is reported, and none has a result").toEqual({ results: 0, reports: 1 });
+    expect(told(await press())).toEqual({ ok: false, error: REPORTED(named), said: "", lock: undefined });
+    expect(await club.everything(t)).toEqual(before);
+  });
+
+  it("the report is turned down, and the same press is then taken, drawn and said", async () => {
+    const t = await published(how);
+    const { key, named } = await aReport(t);
+    await correction();
+    const refused = told(await setQualifyMode("overall", 2));
+    expect(told(await rejectBracketReport(key))).toEqual(taken("Report set aside. The draw stands."));
+    expect({ refused, taken: told(await setQualifyMode("overall", 2)), ...(await club.draw(t)) }).toEqual({
+      refused: { ok: false, error: REPORTED(named), said: "", lock: undefined },
       taken: taken(how === "a medal" ? DRAWN : HAND),
       ties: ["Fay v Bea"], byes: [], stored: ["Fay", "Bea"],
     });
@@ -233,7 +268,7 @@ it("r: Dan has beaten Ann, the round is open again, and Top 6 becomes the top 2 
   const t = await published("scored by hand", { field: NINE, flights: THREES, top: 6 });
   const matches = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches;
   const tie = matches.find((m) => m.a.playerId === t.id.Dan && m.b.playerId === t.id.Ann)!;
-  expect(await setBracketWinner(tie.key, t.id.Dan), "the result is taken").toEqual({ ok: true });
+  expect(await setBracketWinner(tie.key, t.id.Dan, [t.id.Dan, t.id.Ann]), "the result is taken").toEqual({ ok: true });
   await reopen(t);
   await correction();
   const before = await club.everything(t);
@@ -252,7 +287,7 @@ describe("r: a knockout of three flights, and only the second has a result", () 
     const t = await published("scored by hand", { field: NINE, flights: THREES, inFlights: true, ...more });
     expect(await divideIntoFlights("qualifying", sizes), "the field is divided").toEqual({ ok: true });
     const tie = (await loadEventStateUncached(t.eventId))!.brackets.draws![1].view.rounds[0].matches[0];
-    expect(await setBracketWinner(tie.key, tie.a.playerId!), "the result is taken").toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the result is taken").toEqual({ ok: true });
     await correction();
     const before = await club.everything(t);
     expect(told(await press())).toEqual({ ok: false, error: REFUSAL, said: "", lock: undefined });
@@ -622,6 +657,23 @@ describe("n: scored by hand, the setting the draw was made with is written down,
     });
   });
 
+  /** `bracketDrawWas` is the tie a late report from an old page is read against: the last draw of OTHER players, and never this one again. */
+  it("Top 4 to Top 8, then to Top 9 of a field of eight: the draw kept as the one before is the four, through both", async () => {
+    const t = await published("scored by hand");
+    const before = async () => {
+      const { bracketDrawWas } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDrawWas: true } });
+      return (parseBracketDraw(bracketDrawWas) ?? []).map((id) => club.nameOf(t, id));
+    };
+    expect(await before(), "CONTROL: no draw has been replaced yet").toEqual([]);
+    await correction();
+    expect((await setQualifyMode("overall", 8)).ok, "Top 8 is taken").toBe(true);
+    const eight = { before: await before(), drawn: (await club.stored(t)).length };
+    expect((await setQualifyMode("overall", 9)).ok, "Top 9 is taken").toBe(true);
+    expect({ eight, nine: { before: await before(), drawn: (await club.stored(t)).length }, setting: await setting(t) }).toEqual({
+      eight: { before: FOUR, drawn: 8 }, nine: { before: FOUR, drawn: 8 }, setting: { by: "overall", top: 9 },
+    });
+  });
+
   it("a draw stored before the app wrote the setting down, and an index changed: closed again, nobody moves, and the setting is written down", async () => {
     const t = await published("scored by hand");
     await storedTheOldWay(t);
@@ -649,8 +701,9 @@ describe("n: scored by hand, the setting the draw was made with is written down,
  * c. TWO PRESSES LANDING TOGETHER. Whichever is first is a right answer. What is never right is a number and a draw that do not agree,
  * or a line of Recent changes that says what did not happen.
  *
- * The tie's first result is put in as a row, not pressed at the Bracket. So these say what a press on who goes through does with a
- * result that lands beside it, and nothing of a result's own save, which reads the draw before it and can write the old one back.
+ * The tie's first result is put in as a row, with the two it was played by, and not pressed at the Bracket. So these say what a press
+ * on who goes through does with a result that lands beside it. What the Bracket's own press does with a draw that has changed under
+ * it is asked in `a-first-result-and-a-new-draw-meet.audit.test.ts`.
  */
 describe.each(HOW)("c: two presses landing together (%s)", (how) => {
   it.each([
@@ -661,7 +714,9 @@ describe.each(HOW)("c: two presses landing together (%s)", (how) => {
     await correction();
     const four = await club.stored(t);
     meanwhile.ran = 0;
-    meanwhile.run = () => rows.bracketWinner.create({ data: { eventId: t.eventId, key: "winners-0-0", winnerId: t.id.Fay } });
+    // The first plays the last of four.
+    const players = `${t.id[four[0]]}|${t.id[four[3]]}`;
+    meanwhile.run = () => rows.bracketWinner.create({ data: { eventId: t.eventId, key: "winners-0-0", winnerId: t.id.Fay, players } });
     const answer = told(await press());
     await meanwhile.landing;
     expect(meanwhile.ran, "CONTROL: the result landed inside the press").toBe(1);
@@ -700,10 +755,10 @@ describe.each(HOW)("c: two presses landing together (%s)", (how) => {
 
 /**
  * c. A ROUND CLOSED FOR THE FIRST TIME, AND A PRESS LANDING AS ITS DRAW IS WRITTEN. The close has read Top 4: Fay, Bea and Eve level,
- * Hal. Top 2 lands before it writes, and Bea and Eve are level for its last place, so the draw waits. The stored draw is "" before and
- * after that press, so only the number itself says that the close has read the old one.
+ * Hal. Top 2 is pressed before it writes, and waits its turn: then Bea and Eve are level for its last place, so the draw waits. The
+ * stored draw is "" before and after the two of them, and a draw of four left standing is one of a number that has gone.
  */
-it("c: Top 2 is saved as a round's first close writes the draw of Top 4: no draw is written for a number that has gone", async () => {
+it("c: Top 2 is pressed as a round's first close writes the draw of Top 4: no draw is left for a number that has gone", async () => {
   const t = await club.tournament({ format: "stroke", rounds: [medal(), knockout()], field: EIGHT });
   signedIn(t);
   await club.cards(t, 0, { ...MEDAL, Eve: 2 });
@@ -716,7 +771,8 @@ it("c: Top 2 is saved as a round's first close writes the draw of Top 4: no draw
   };
   try {
     const said = await close(t);
-    expect(meanwhile.ran, "CONTROL: Top 2 landed as the close wrote its draw").toBe(1);
+    expect(meanwhile.ran, "CONTROL: Top 2 was pressed as the close wrote its draw").toBe(1);
+    await meanwhile.landing;
     expect({ press, said, number: await number(t), stored: await club.stored(t) }).toEqual({ press: taken(LEVEL), said: "", number: "top 2", stored: [] });
   } finally {
     meanwhile.at = "number";

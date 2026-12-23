@@ -109,8 +109,9 @@ with one button that re-opens the round and closes it; it is advice, never a Wha
 that close take the draw down, and the close says so.
 
 **Looked at first, written after (20 Dec 2026).** A draw that is out is never emptied before there is another to put up: where fewer
-than two hold a qualifying place it is kept. The write itself asks again that no tie has a result, and that who goes through is still what was read, so a first result saved
-meanwhile keeps the draw it was saved in. Tests: `the-knockout-draw-stays.audit.test.ts`,
+than two hold a qualifying place it is kept. The scores, the number and the results are read and the draw is written on one transaction
+behind the event's lock (n14, below), so a first result, a report or another correction landing meanwhile is counted, or waits and is
+judged on the draw that was written. Tests: `the-knockout-draw-stays.audit.test.ts`,
 `the-knockout-draw-and-the-rounds-around-it.audit.test.ts`.
 
 **A round scored by hand before a knockout (20 Dec 2026; Golf).** The app has no score for it and never will. `EventState.scoredByHand`
@@ -123,12 +124,14 @@ is the one answer to what it is to the draw:
 - **Once that draw is out, only a press made to move it moves it:** a changed setting, a close after somebody in it was
   disqualified, or a close that finds another setting than the one it was made with. A new index, strokes given or a late
   entry never does. So the draw is stored WITH its setting, last in the `Event.bracketDraw` list (`serializeBracketDraw`,
-  `drawMadeWith`); `parseBracketDraw` passes over it, and a draw stored before that is held to its count alone.
+  `drawMadeWith`); `parseBracketDraw` passes over it, and a draw stored before that is held to its count alone. The setting
+  written down beside the same players is not a changed draw: `bracketDrawWas` keeps what it held (`writeTheDraw`).
 
 **Changing who goes through once a draw is out (20 Dec 2026; Golf).** `setQualifyMode` and `setQualifyPerGroup` are two doors to
 one service (`services/who-goes-through.ts`). Asked in this order, before the committee correction: is the setting IN USE changed
-(no: saved, silent) → is the tournament completed → has a tie a result, in any flight (refused) → the rounds lock. Then
-the number, the draw and the record's line (`knockout.arrangement`) are one transaction. The answer is said beside the press
+(no: saved, silent) → is the tournament completed → has a tie a result, or a report waiting, in any flight (refused) → the rounds
+lock. Then the number, the draw and the record's line (`knockout.arrangement`) are one transaction, which asks the refusals again
+behind the event's lock. The answer is said beside the press
 and, less its instruction, kept in Recent changes. Flights already divided stay, and it says so. Tests:
 `a-round-scored-by-hand-draws-by-handicap.audit.test.ts`, `who-goes-through-once-a-tie-has-a-result.audit.test.ts`,
 `who-qualifies-says-what-the-draw-answered.test.tsx`.
@@ -508,7 +511,7 @@ A place in the draw is not a tie. Every knockout door is sent the two players it
 that place still holds them, under the event's lock: otherwise it names the tie as it is now and records nothing
 (Q2: never "record it again", which invites recording a match nobody played). A press with no pair is refused as out
 of date. A report a player has filed counts as PLAYED (Q3) until the club approves it or sets it aside: the close and
-a corrected card keep the draw for it and say which ties were reported; the arrangement and the flights wait for it.
+a corrected card keep the draw for it and say which ties were reported; the arrangement, the flights and how many qualify wait for it.
 Setting a report aside asks the draw again. A report whose tie changed is set aside on Approve, on the record (Q4).
 The doors that move the draw or the flights, and Undo on Score entry, decide on what they read AFTER the event's lock,
 never before it. The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts` and

@@ -200,7 +200,8 @@ const close = (t: Made, round: number) => press(t, () => setRoundClosed(t.stages
 const reopen = async (t: Made, round: number) => expect((await setRoundClosed(t.stages[round], false)).ok, "the round re-opens").toBe(true);
 const correct = (t: Made, w: Who, strokes: number | (number | null)[]) =>
   press(t, () => saveScorecard(t.stages[0], playerId(t, w), typeof strokes === "number" ? over(strokes) : strokes));
-const sixHasWon = async (t: Made) => expect((await setBracketWinner("winners-0-0", playerId(t, "Six"))).ok, "Six's win over Five is recorded").toBe(true);
+const sixHasWon = async (t: Made) =>
+  expect((await setBracketWinner("winners-0-0", playerId(t, "Six"), [playerId(t, "Six"), playerId(t, "Five")])).ok, "Six's win over Five is recorded").toBe(true);
 
 /** The medal closed by the organizer's press, the knockout three days off: the draw is out, and written down. */
 async function drawIsOut(format: Format): Promise<Made> {
@@ -307,6 +308,18 @@ describe.each(FORMATS)("a card corrected in the closed medal (a %s tournament)",
     await sixHasWon(t);
     const answer = await correct(t, "Tomas", -1);
     expect({ ...answer, ...(await drawn(t)) }).toEqual({ ...told(HELD), ...AS_DRAWN });
+  });
+
+  /** Two players saying they have played a tie is as good as a result (Golf Product Lead, 22 Dec 2026), until the club answers. */
+  it("4c: the order changes while Six's report of his win over Five waits: the draw is kept, and the organizer is told which report", async () => {
+    const t = await drawIsOut(format);
+    const [six, five] = [playerId(t, "Six"), playerId(t, "Five")];
+    await prisma.bracketReport.create({
+      data: { eventId: t.eventId, key: "winners-0-0", winnerId: six, result: "3&2", reportedById: six, reportedBy: named("Six"), players: `${six}|${five}` },
+    });
+    const answer = await correct(t, "Tomas", -1);
+    const kept = `The draw was kept: a result has been reported for ${named("Six")} v ${named("Five")}. Approve or set aside the report first if the draw should change.`;
+    expect({ ...answer, ...(await drawn(t)) }).toEqual({ ...told(kept), ...AS_DRAWN });
   });
 
   /** Bea has gone and her tie with Tomas is still to be played, so it is his walkover. */

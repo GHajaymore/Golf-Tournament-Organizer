@@ -178,8 +178,15 @@ async function drawn(t: Made) {
 }
 const AS_DRAWN = { ties: DRAW, stored: QUALIFIED };
 const named = (w: Who) => `${TAG} ${w}`;
+/** The two in a tie as the Bracket draws it, which its press sends with the winner. */
+async function tieOnTheBracket(t: Made, key: string): Promise<string[]> {
+  const { winners, consolation, draws } = (await loadEventStateUncached(t.eventId))!.brackets;
+  const views = [winners, consolation, ...(draws ?? []).map((d) => d.view)];
+  const tie = views.flatMap((view) => view.rounds.flatMap((round) => round.matches)).find((m) => m.key === key);
+  return [tie?.a.playerId ?? "", tie?.b.playerId ?? ""];
+}
 /** The organizer's press that records who won a tie, with its answer, for rows where today's answer is the fault. */
-const wins = (t: Made, key: string, w: Who) => setBracketWinner(key, t.id[w]);
+const wins = async (t: Made, key: string, w: Who) => setBracketWinner(key, t.id[w], await tieOnTheBracket(t, key));
 const reopen = async (t: Made, round: number) => expect((await setRoundClosed(t.stages[round], false)).ok, "the round re-opens").toBe(true);
 /** The play-off for third as it is stored: its two players, in no order. */
 const forThird = async (t: Made, round: number) => {
@@ -273,7 +280,7 @@ describe.each(FORMATS)("a medal, then a knockout of four (a %s tournament)", (fo
   it("CONTROL case 5: one tie already recorded, then the correction: the draw stands", async () => {
     const t = await drawIsOut(format);
     await dayIs(t, 1, TODAY());
-    expect((await setBracketWinner("winners-0-0", t.id.Six)).ok, "Six's win is recorded").toBe(true);
+    expect((await wins(t, "winners-0-0", "Six")).ok, "Six's win is recorded").toBe(true);
     await correct(t, 0, "Kiri", -2);
     expect(await drawn(t)).toEqual(AS_DRAWN);
   });

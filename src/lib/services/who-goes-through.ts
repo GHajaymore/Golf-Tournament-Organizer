@@ -6,7 +6,7 @@ import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { FLIGHTS_STAY_RECORD, flightsStayWords, WHO_GOES_THROUGH_REFUSAL, whoGoesThroughRecord } from "@/lib/domain/who-goes-through";
 import { isStraightKnockout } from "@/lib/stage-types";
-import { keepPublishedDraw, whatTheDrawAnswered } from "./knockout-result";
+import { drawHeldUnderLock, keepPublishedDraw, whatTheDrawAnswered } from "./knockout-result";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { refuseIfCompleted } from "./tournament-status";
 
@@ -42,21 +42,24 @@ async function changeOfWhoGoesThrough(eventId: string, sent: WhoGoesThrough, db:
  * otherwise be opened for a press that is refused all the same: a press that changes nothing is never refused here; a completed
  * tournament answers in its own words; then one tie with a result, in any flight, refuses it. Nothing is forecast: Top 8 to Top 9
  * of a field of eight is a change like any other.
+ *
+ * A tie a player has REPORTED is played as well (Q3, 22 Dec 2026), and refuses it in the words of every press that would move a
+ * draw (`drawHeldUnderLock`): the report is answered first.
  */
 export async function refuseWhoGoesThrough(eventId: string, sent: WhoGoesThrough, db: Prisma.TransactionClient): Promise<Refused | null> {
   const change = await changeOfWhoGoesThrough(eventId, sent, db);
   if (!change) return null;
   const completed = await refuseIfCompleted(eventId, "rounds", "change who qualifies", db);
   if (completed) return completed;
-  const results = await db.bracketWinner.count({ where: { eventId } });
-  return results > 0 ? { ok: false, error: WHO_GOES_THROUGH_REFUSAL } : null;
+  const held = await drawHeldUnderLock(db, eventId, "draw", WHO_GOES_THROUGH_REFUSAL);
+  return held ? { ok: false, error: held } : null;
 }
 
 /**
  * WRITE WHO GOES THROUGH, AND DRAW AGAIN, AS ONE. The number, the draw and the record's line are one transaction holding the
- * tournament's row, so of two presses landing together the second is asked of what the first one left. A tie's first result landing
- * at that moment is seen here and refuses it, or lands after it; a result that had already read the old draw can still write that
- * one back until `recordBracketWinner` takes this lock.
+ * tournament's row, so of two presses landing together the second is asked of what the first one left. A tie's first result, or a
+ * report of one, landing at that moment is seen here and refuses it, or waits for this and is judged on the draw it leaves: they
+ * take the same lock (`tieWriteUnderLock`, `fileTieReportUnderLock`).
  *
  * Answers what the Organizer is told, "" where nothing anybody holds has moved. The record has the number whenever a draw or a
  * division is out to the players (`knockout.arrangement`), with what was said less its instruction; before that, nothing.
@@ -99,9 +102,9 @@ async function tellTheDraw(
     const divided = parseFlightPlan(stored.bracketDraw);
     return divided ? { said: flightsStayWords(flightsOn), record: FLIGHTS_STAY_RECORD } : null;
   }
-  const asked = await keepPublishedDraw(eventId, { again: true, newSetting: true }, tx);
+  const asked = await keepPublishedDraw(tx, eventId, { again: true, newSetting: true });
   if (asked === "unasked") return null;
   if (asked === "stands") return { said: "", record: "" };
-  const said = await whatTheDrawAnswered(eventId, asked, parseBracketDraw(stored.bracketDraw), true, tx);
+  const said = await whatTheDrawAnswered(tx, eventId, asked, parseBracketDraw(stored.bracketDraw), true);
   return { said, record: drawWordsForTheRecord(said, "arrangement") };
 }

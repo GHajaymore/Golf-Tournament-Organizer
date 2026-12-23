@@ -154,6 +154,7 @@ export function knockoutDrawClub(rows: PrismaClient, tag: string) {
       cards: await rows.scorecard.findMany({ where, orderBy }),
       matches: await rows.match.findMany({ where, orderBy }),
       results: await rows.bracketWinner.findMany({ where, orderBy }),
+      reports: await rows.bracketReport.findMany({ where, orderBy }),
       record: await rows.auditLog.findMany({ where, orderBy }),
     };
   };
