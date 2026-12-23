@@ -99,7 +99,7 @@ const EMAIL = `${MARK}-secretary-${RUN}@example.invalid`;
 const SOURCE_URL = `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}`;
 
 const clubCardChanged = (name: string) => `The card of ${name} was changed on another screen. Check source again before taking the directory's card.`;
-const DIRECTORY_CARD_CHANGED = "The directory's card has changed since you checked it, so nothing was taken. Check again to see the new differences.";
+const DIRECTORY_CARD_CHANGED = "The directory's card has changed since you checked it, so nothing was taken. Check source again to see the new differences.";
 
 const f = { org: "", user: "", desk: "" };
 let made = 0;

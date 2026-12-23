@@ -30,7 +30,7 @@ export interface TakePress {
 }
 
 /** The ruling's words, shown where Take was pressed. */
-export const DIRECTORY_CARD_CHANGED = "The directory's card has changed since you checked it, so nothing was taken. Check again to see the new differences.";
+export const DIRECTORY_CARD_CHANGED = "The directory's card has changed since you checked it, so nothing was taken. Check source again to see the new differences.";
 
 /** The club's card once this take is made: the directory's, with the club's own index where the directory has none (S2b). */
 export const onceTaken = ({ saw, shown }: TakePress): ScoringCard => ({

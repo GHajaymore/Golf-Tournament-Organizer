@@ -188,7 +188,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(await applySourceCard("home", "rescore", COMPARED), "a directory card nobody was shown was taken").toMatchObject({
       ok: false,
       checkAgain: true,
-      error: "The directory's card has changed since you checked it, so nothing was taken. Check again to see the new differences.",
+      error: "The directory's card has changed since you checked it, so nothing was taken. Check source again to see the new differences.",
     });
     expect(fake.db.Course[0].strokeIndex).toBe(JSON.stringify(NEW));
     expect(match("m").holes).toBe(FOURTH);
