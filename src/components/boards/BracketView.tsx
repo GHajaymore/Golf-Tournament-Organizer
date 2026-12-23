@@ -64,6 +64,20 @@ export async function BracketView({
           {words}
         </p>
       ))}
+      {/* A play-off at the cut settled the cut, not the order of those it sent through (G1, 22 Dec 2026). Staff's. */}
+      {isStaff &&
+        view.playOffAtTheCut.map((words) => (
+          <p key={words} data-bracket-playoff-at-the-cut="" role="note" className="text-muted" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+            {words}
+          </p>
+        ))}
+      {/* Why the draw holds fewer than the number: players who were cut are never drawn to make it up (ruling, 20 Dec 2026). Staff's. */}
+      {isStaff &&
+        view.drawIsShort.map((words) => (
+          <p key={words} data-bracket-short="" role="note" className="text-muted" style={{ margin: "0 0 12px", fontSize: 14, lineHeight: 1.5, maxWidth: "62ch" }}>
+            {words}
+          </p>
+        ))}
       <BracketClient
         winners={view.winners}
         consolation={view.consolation}

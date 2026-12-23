@@ -9592,6 +9592,7 @@ export async function setRoundClosed(
       stage.id,
     );
   const actor = await actorName();
+  const { closingLeavesSomebodyInNoFlight } = await import("@/lib/services/knockout-result");
 
   /**
    * ONE TRANSACTION, THE EVENT LOCKED FIRST, EVERY CHECK ASKED INSIDE IT (T1, 11 Dec 2026). The mark was one bare write
@@ -9631,6 +9632,9 @@ export async function setRoundClosed(
             // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one flag, one sentence.
             const asks = [ask, check && "ask" in check ? check.ask : ask && "Finish the round and make the cut anyway?"].filter(Boolean).join(" ");
             if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };
+            // The close that would publish a knockout in flights waits for everybody who made the cut to have a flight (G4).
+            const inNoFlight = await closingLeavesSomebodyInNoFlight(tx, eventId, stage.id);
+            if (inNoFlight) return { ok: false, error: inNoFlight };
           }
 
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.

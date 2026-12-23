@@ -99,6 +99,8 @@ export const AREAS = {
       "e2e/the-knockout-draw-stays.spec.ts",
       // 20 Dec 2026: how many go through is changed once the draw is out: the answer on the knockout card and the Bracket, and the refusal.
       "e2e/who-goes-through-on-a-published-draw.spec.ts",
+      // 22 Dec 2026 (G4): a cut made again after the field was divided: the close refused, Divide again, the close taken.
+      "e2e/a-cut-made-again-holds-the-draw.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",

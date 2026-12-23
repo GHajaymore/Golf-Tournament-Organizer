@@ -18,7 +18,8 @@ export function levelAtTheLineWords(groups: readonly (readonly string[])[]): str
     .filter((g) => g.length > 1)
     .map(
       (g) =>
-        `${g.join(", ")} are level for the last qualifying place. Neither is through until the tie is settled, by a play-off or the club's countback, and the draw below may change.`,
+        // "Neither" is of two; three or more level are "none of them" (the Golf Professional, G1, 22 Dec 2026).
+        `${g.join(", ")} are level for the last qualifying place. ${g.length === 2 ? "Neither is" : "None of them is"} through until the tie is settled, by a play-off or the club's countback, and the draw below may change.`,
     );
 }
 
