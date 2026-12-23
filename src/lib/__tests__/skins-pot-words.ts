@@ -19,11 +19,24 @@ export const WON_SHOWS_LATER = "What each player won shows once the pot is final
 
 type PotView = NonNullable<Awaited<ReturnType<typeof skinsPotFor>>>;
 
+/**
+ * Markup with every tag taken out, the strip repeated until nothing changes, so no tag can survive by being split
+ * across another (CodeQL js/incomplete-multi-character-sanitization). React's static markup escapes `<` in text and
+ * attributes, so for what these tests render the first pass already takes everything and the repeat finds nothing.
+ */
+export function withoutTags(html: string): string {
+  let text = html;
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(/<[^>]+>/g, "");
+  }
+  return text;
+}
+
 export function potCardText(stageId: string, view: PotView | null): string {
   if (!view) throw new Error("the pot has no view to draw: nobody is in it, or it is not on this round");
   const html = renderToStaticMarkup(createElement(SkinsPotClient, { rounds: [{ stageId, label: "Round 1" }], activeStageId: stageId, view }));
-  return html
-    .replace(/<[^>]+>/g, "")
+  return withoutTags(html)
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/&amp;/g, "&")

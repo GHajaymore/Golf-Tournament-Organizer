@@ -57,7 +57,7 @@ import { moneyFor, roundMoneyFor } from "@/lib/services/expenses";
 import { skinsPotFor } from "@/lib/services/skins-pot";
 import { RoundMoney } from "@/components/RoundMoney";
 import { LEVEL, moneyClub, WHO, type MoneyEvent, type Who } from "./money-fixture";
-import { CARDS_NOT_RETURNED, HOLES_BLANK, WON_SHOWS_LATER, potCardText } from "./skins-pot-words";
+import { CARDS_NOT_RETURNED, HOLES_BLANK, WON_SHOWS_LATER, potCardText, withoutTags } from "./skins-pot-words";
 
 const prisma = new PrismaClient();
 const TAG = "zz-money-five-retred";
@@ -183,7 +183,7 @@ describe("a skins pot waits for returned cards too (one finality rule, Q2)", () 
     const r2 = view.rounds.find((r) => r.stageId === second);
     expect(r2, "the money card left the open round out").toBeDefined();
     expect(r2?.final, "the open round's money was called final on entered cards").toBe(false);
-    const text = renderToStaticMarkup(createElement(RoundMoney, { view })).replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
+    const text = withoutTags(renderToStaticMarkup(createElement(RoundMoney, { view }))).replace(/\s+/g, " ");
     expect(text, "the money card did not say the round waits on its cards").toContain(`${r2?.label} (every hole in, cards not returned yet)`);
   });
 });
