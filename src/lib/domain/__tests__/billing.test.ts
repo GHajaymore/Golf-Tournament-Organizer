@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   PAYMENT_WORDS,
   PLAN_EVENTS,
@@ -178,6 +178,23 @@ describe("handling an event", () => {
     const stale = { type: "customer.subscription.updated", data: { object: { id: "sub_zz", status: "active" } } };
     expect(await handleStripeEvent(stale, deps(sub({ status: "canceled" })))).toBe("applied");
     expect(applied[0]).toMatchObject({ plan: "free", status: "canceled" });
+  });
+
+  it("read without its invoices, writes nothing and SAYS so: a club that paid and got no plan must be seen (HC11)", async () => {
+    applied.length = 0;
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const e = { type: "customer.subscription.updated", data: { object: { id: "sub_zz" } } };
+      expect(await handleStripeEvent(e, deps(sub({ latest_invoice: "in_zz" })))).toBe("unread");
+      expect(applied, "a subscription read without its invoices was written onto the row").toEqual([]);
+      expect(said.mock.calls.map((c) => String(c[0])).join(" | "), "the row was left alone without a word in the log").toMatch(/read without its invoices/);
+      // CONTROL: read with them, applied, and nothing is logged.
+      said.mockClear();
+      expect(await handleStripeEvent(e, deps(sub()))).toBe("applied");
+      expect(said).not.toHaveBeenCalled();
+    } finally {
+      said.mockRestore();
+    }
   });
 
   it("does nothing with a subscription that names no club", async () => {
