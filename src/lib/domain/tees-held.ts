@@ -79,9 +79,6 @@ export function removalRefusal(played: readonly PlayedOff[], holders: readonly H
 /** The remove question's note, true of every set: what it once said ("their tee reference is cleared") is no longer what happens. */
 export const REMOVE_TEES_NOTE = "Tees a tournament plays from, or was played from, cannot be removed.";
 
-/** Added to the note where the set is the course's standard (`Course.standingTeeId`), which alone holds nothing. */
-export const STANDARD_TEES_NOTE = (course: string) => `These are ${course}'s standard tees. New tournaments here will ask which tees to play from.`;
-
 /**
  * Why a round keeps the tees it had when the tournament's are changed: it has started, it is played at another course, or (where
  * the tournament keeps no set, "Keeps no set", 23 Dec) it is played at the chosen set's course on tees of its own.

@@ -4,6 +4,7 @@ import { ladiesTeeFor, ladiesTeeOn, teeIdFor } from "../domain/handicap";
 import { matchResultStored } from "../domain/committee-figure";
 import { roundLabel } from "../domain/round-label";
 import { courseModeOf } from "../domain/venue";
+import { isLaunched } from "../domain/lifecycle-state";
 import { acrossRounds } from "../domain/round-change";
 import { nothingToPutOn, removalRefusal, teesPutOnRounds, teesSavedFrom, type Holder, type KeptBecause, type KeptRound, type PlayedOff } from "../domain/tees-held";
 import { playedOnBy } from "./courses";
@@ -28,7 +29,7 @@ const teesOf = (where: { course: ReturnType<typeof playedOnBy> } | { courseId: {
  * Held (the ruling, 2): (a) any tournament, draft, live or completed, names it on any of the five links (`Event.defaultTeeId`,
  * `teeId` on `Stage`, `Match`, `Group` and `Player`); (b) a tournament published or completed is priced off it, a choice or the
  * fallback, for anybody in its field in any round. A draft that reaches it only by the fallback does not hold it: nothing is
- * priced, and publishing asks for tees anyway. `Course.standingTeeId` alone does not: it prices nothing. Every link to a set
+ * priced, and publishing asks for tees anyway. The course's standard tees (`standardTeesFor`) alone do not: they price nothing. Every link to a set
  * empties itself when the set goes (`onDelete: SetNull`), so removing one from under a tournament moved its next round, with
  * nothing said, to whatever set came next: 13 strokes became 18.
  *
@@ -40,7 +41,9 @@ export async function removalRefusalFor(tee: { id: string; courseId: string }): 
     prisma.event.findMany({ where: { defaultTeeId: tee.id }, select: { id: true } }),
     prisma.stage.findMany({ where: { teeId: tee.id }, select: { id: true, eventId: true } }),
     prisma.match.findMany({ where: { teeId: tee.id }, select: { eventId: true, stageId: true } }),
-    prisma.group.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),
+    // The FLIGHTS that name the set, each named in the refusal as the place to choose other tees. Never a match carrier: nobody
+    // can choose tees for one (`setFlightTee` refuses it), so a sentence naming it would be a cure nobody could take.
+    prisma.group.findMany({ where: { teeId: tee.id, isCarrier: false }, select: { eventId: true, name: true } }),
     prisma.player.findMany({ where: { teeId: tee.id }, select: { eventId: true, name: true } }),
   ]);
   const named = new Set([...byEvent.map((e) => e.id), ...[...byStage, ...byMatch, ...byGroup, ...byPlayer].map((r) => r.eventId)]);
@@ -55,6 +58,8 @@ export async function removalRefusalFor(tee: { id: string; courseId: string }): 
     prisma.stage.findMany({ where: { eventId: { in: ids } }, select: { id: true, eventId: true, type: true, position: true, courseId: true, teeId: true } }),
     prisma.eventCourse.findMany({ where: { eventId: { in: ids } }, select: { eventId: true, courseId: true } }),
     prisma.player.findMany({ where: { eventId: { in: ids }, status: "confirmed" }, select: { id: true, eventId: true, teeId: true, groupId: true, gender: true } }),
+    // A `groupId -> teeId` lookup read through `player.groupId`, every row as the board reads it (`handicaps.ts`): allowed by
+    // `flights-are-not-carriers.test.ts`, since leaving a carrier out would price a player it holds differently from the board.
     prisma.group.findMany({ where: { eventId: { in: ids } }, select: { id: true, teeId: true } }),
     prisma.match.findMany({
       where: { eventId: { in: ids } },
@@ -107,7 +112,7 @@ export async function removalRefusalFor(tee: { id: string; courseId: string }): 
       ...byGroup.filter((g) => g.eventId === e.id).map((g): Holder => ({ kind: "flight", event: e.name, flight: g.name })),
       ...byPlayer.filter((x) => x.eventId === e.id).map((x): Holder => ({ kind: "player", event: e.name, player: x.name })),
     ];
-    const itself = e.defaultTeeId === tee.id || (priced && e.status !== "draft" && lower.length === 0);
+    const itself = e.defaultTeeId === tee.id || (priced && isLaunched(e.status) && lower.length === 0);
     holders.push(...(itself ? [{ kind: "tournament", event: e.name } as const] : []), ...lower);
   }
   return removalRefusal(played, holders);

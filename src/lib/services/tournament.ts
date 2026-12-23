@@ -1676,14 +1676,15 @@ export async function loadEventStateUncached(
     const stage = stages.find((s) => s.id === m.stageId);
     const at: PlayedAt = { match: m, stage: stage ?? null, event };
     const here = teesForRound(tees, at);
-    const matchChain: TeeChain = { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId };
-    const matchTee = teeForPlay(here, matchChain, courseIdPlayed(at));
+    // The match's chain is written out in the `teeForPlay` call, as every pricer of a match writes it: that is how the sweep of
+    // them (`a-match-elsewhere-is-priced-one-way.test.ts`) finds this one and holds it to `playersInMatch`.
+    const matchTee = teeForPlay(here, { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId }, courseIdPlayed(at));
     courseHcpByMatch.set(
       m.id,
       courseHandicapMap(
         playersInMatch(withFlightTee, (id) => roundHandicapBy.get(roundHandicapKey(m.stageId, id)), m, roundCourseOf(m.stageId)).players,
         teeRatingsOf(here), matchTee, holesPlayed(stage?.holes), teePolicy, fieldForPar,
-        chosenTeeFor(here, matchChain, courseIdPlayed(at)),
+        chosenTeeFor(here, { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId }, courseIdPlayed(at)),
       ),
     );
   }
