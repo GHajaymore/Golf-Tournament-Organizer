@@ -486,7 +486,10 @@ async function writeScoringCard(
   const { rounds, completed } = await roundsToWork(courseId, organizationId, scoringChanged);
   for (const round of rounds) await keepOnRecord(courseId, round);
 
-  const { count } = await prisma.course.updateMany({ where: { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex }, data });
+  const asRead = { id: courseId, pars: old.pars, strokeIndex: old.strokeIndex };
+  // A press that writes nothing (rule 4) still finishes what an earlier save left, on the card as read. Asked by a count: Prisma
+  // answers an updateMany with nothing in `data` with a count of 0, which would read as a card somebody else changed.
+  const count = Object.keys(data).length === 0 ? await prisma.course.count({ where: asRead }) : (await prisma.course.updateMany({ where: asRead, data })).count;
   if (count === 0) {
     // Nothing is owed for a card that was not saved. What an earlier save left is still owed.
     for (const round of rounds) if (!round.resumed) await takeOffRecord(round);
@@ -728,10 +731,13 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
     // Only what this press changed is written: a set it did not send is the club's, whoever saved it (D19-UNTOUCHED-BOX).
     const written = writes;
     const edit: Partial<typeof data> = written ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k))) : data;
-    // Sent as the club holds it (a resend, a double tap): Saved, and nothing is written (rule 4).
+    // Sent as the club holds it (a resend, a double tap): Saved, and nothing is written (rule 4). What an earlier save of this card
+    // left unfinished is still finished by this one (H13-2: "the next save of this course finishes it, whether or not the card changes").
     if (written && Object.keys(edit).length === 0) {
+      const finished = await writeScoringCard(existing, organizationId, edit, false);
       await refresh();
-      return { ok: true, courseId: input.id, ...(keptSaid ? { said: keptSaid } : {}) };
+      // The card moved after this read: the save that moved it worked what was owed, and this press, which wrote nothing, is Saved.
+      return { ...(finished.ok ? finished : { ok: true }), courseId: input.id, ...(keptSaid ? { said: keptSaid } : {}) };
     }
 
     /**
