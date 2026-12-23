@@ -65,10 +65,11 @@ vi.mock("@/lib/services/best-ball-at-change", async (original) => {
 });
 
 const { deleteClubCourse, saveClubCourse } = await import("@/app/actions/courses");
-const { cloneEvent } = await import("@/app/actions/tournament");
+const { cloneEvent, saveEvent } = await import("@/app/actions/tournament");
 const { loadEventState } = await import("../services/tournament");
 const { tournamentStatusNow } = await import("../services/tournament-status");
 const { eventNextFor } = await import("../services/event-next");
+const { courseGoneForMany } = await import("../services/course-gone");
 const { todayForEvent } = await import("../services/club-clock");
 const { addDays } = await import("../domain/round-dates");
 
@@ -328,6 +329,28 @@ describe("the course taken out of the library, then the copy", () => {
     const stands = await copyStands(copy);
     expect(stands.courseId, "the copy was attached by name to the course added again").toBeNull();
     expect(stands, "the copy is not left with no course and no card").toEqual(NO_COURSE(links.name));
+  });
+
+  it("C7f: C7's copy is given another name on Event details, whose course line is drawn empty: it still asks by the course's name, and a course chosen there answers it", async () => {
+    const [links, next] = [await course(`Greenshank Lea ${RUN}`, PARS_A, SI_A, "no tees"), await course(`Turnstone Bay ${RUN}`, PARS_C, SI_C, "no tees")];
+    const source = await medal({ courseId: links.id, course: links.name });
+    await correct(links, PARS_B, SI_B, "keep-history");
+    await removeCourse(links);
+    const copy = await copyOf(source.event);
+    const row = () => prisma.event.findUniqueOrThrow({ where: { id: copy.event }, select: { id: true, courseId: true, course: true, customPars: true, fromCourseId: true } });
+    const asks = async () => (await courseGoneForMany([await row()])).get(copy.event) ?? null;
+    expect(await asks(), "CONTROL: the copy does not ask for its course").toBe(links.name);
+
+    session.current = { ...session.current!, eventId: copy.event };
+    const rest = { format: "stroke", city: "", address: "", playerCountMode: "registration", courseMode: "fixed" };
+    const name = `${MARK} renamed ${made} ${RUN}`;
+    expect(await saveEvent({ ...rest, name, course: "", courseId: "" }), "CONTROL: the new name was refused").toMatchObject({ ok: true });
+    expect(await asks(), "after a save of its name, the copy no longer says which course it was last played at").toBe(links.name);
+    expect(await copyStands(copy)).toEqual(NO_COURSE(links.name));
+
+    expect(await saveEvent({ ...rest, name, course: next.name, courseId: next.id }), "the course chosen was refused").toMatchObject({ ok: true });
+    expect(await asks(), "a course was chosen and it still asks").toBeNull();
+    expect(await row()).toMatchObject({ courseId: next.id, course: next.name, customPars: "", fromCourseId: "" });
   });
 
   it("C7e RED: C7's copy says one thing everywhere: the Now stop, What's next, the status card and the one button all name the course", async () => {

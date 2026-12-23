@@ -13,7 +13,7 @@ import {
   CLONED_SKINS_POT_FIELDS,
 } from "@/lib/services/clone";
 import { copiedCalendar } from "@/lib/domain/copy-dates";
-import { copiedCourse, copiedCourseFields } from "@/lib/domain/copied-course";
+import { asksAfterItsCourse, copiedCourse, copiedCourseFields } from "@/lib/domain/copied-course";
 import { organizationAccessFor } from "@/lib/services/org-access";
 import { clubToday } from "@/lib/domain/club-clock";
 import { newEventDefaults } from "@/lib/domain/event-defaults";
@@ -1767,7 +1767,7 @@ export async function saveEvent(data: {
    */
   const event = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { organizationId: true, course: true, courseId: true, status: true, shape: true },
+    select: { organizationId: true, course: true, courseId: true, customPars: true, fromCourseId: true, status: true, shape: true },
   });
   /**
    * A RENAME IS CHECKED like a new name (Ajay, 2026-11-01): while this one is in play, no other
@@ -1784,7 +1784,10 @@ export async function saveEvent(data: {
   // THE PLAYERS ARRANGE THEIR OWN: the event holds no course, whatever the screen sent. The old screen read the one venue left on
   // it as its course and sent that back with any other change, and then no match asked where it was played (`needsVenue`).
   const open = data.courseMode === "open";
-  const course = open ? "" : data.course;
+  // The course it was last played at has left the club's list (P-COPY-CARD): the form draws the line empty and asks for one, so the empty
+  // line sent back with another change is no answer. The name it asks by stays, and so does what it remembers.
+  const unanswered = event !== null && data.course.trim() === "" && !data.courseId?.trim() && asksAfterItsCourse(event);
+  const course = open ? "" : unanswered ? event.course : data.course;
   const owned = !open && data.courseId?.trim()
     ? await prisma.course.findFirst({
         // Narrowed where the id arrives, not through a variable: the club

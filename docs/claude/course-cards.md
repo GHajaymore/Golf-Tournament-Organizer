@@ -185,7 +185,8 @@ The Golf Product Lead's ruling of 22 Dec 2026.
 - **The course no longer in the club's courses** (it can only go once nothing scored is worked out from it, `mayBeDeleted`):
   the copy has NO course and NO card, keeps the name as text, and its
   Event details, its home's Now and its one job ask for the course (`courseGoneFrom`); launch stops on the missing card as
-  before. It never re-attaches to a course added again under the same name. The Copy last event card says which before
+  before. It never re-attaches to a course added again under the same name. Event details draws the course line empty, and that empty
+  line sent back with another change is no answer: the name and the memory stay until a course is chosen or typed (`saveEvent`). The Copy last event card says which before
   the press (`copyCourseNote`): an older card, or a course no longer there.
 - Copies made before this carry the old card and are left alone (follow-up: count them read-only).
 - **The directory take** (`applySourceCard`, `domain/take-as-checked.ts`) is told what the check compared (`judged`, REQUIRED):
