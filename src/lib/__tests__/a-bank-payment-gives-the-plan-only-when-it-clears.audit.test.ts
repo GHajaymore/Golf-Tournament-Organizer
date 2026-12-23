@@ -116,6 +116,17 @@ const FIRST_FAILED_REFUSAL =
   "Your first payment for Birdie didn't go through. Pay that bill in Manage billing rather than starting a new one, so you are never charged twice.";
 /** Today's words for a RENEWAL that bounced, which the ruling keeps (decision A4). */
 const RENEWAL_FAILED = "The last payment didn't go through. Update the card in Manage billing — Stripe will try again.";
+/*
+ * Decided on the second read of the ruling (Golf Product Lead, independent, 22 Dec): the common case with cards
+ * only is a payment that HAS cleared and whose news has not reached us yet, which (1) would misdescribe; and the
+ * return line when the plan is already on, which (2) would contradict.
+ */
+/** A second Pay after the card was paid at Stripe, before Stripe's news reached us. */
+const GONE_THROUGH = "Your payment has gone through, so there is nothing more to pay. Your Birdie plan appears here within a minute.";
+/** The return line when the plan has already been given (the news won the race back from Stripe). */
+const PLAN_IS_ON = "Thanks. Your Birdie plan is on.";
+/** The part of (2) that says the plan is still to come. */
+const STILL_TO_COME = "Your plan starts here as soon as it clears";
 
 const saved = { key: process.env.STRIPE_SECRET_KEY, secret: process.env.STRIPE_WEBHOOK_SECRET };
 
@@ -505,6 +516,19 @@ describe("a club paying for its plan by bank debit", () => {
     expect(fresh.id, "the old, completed page was handed out again").not.toBe(first.page.id);
     expect(openPages(first.customer).map((p) => p.id), "exactly the fresh page is open at Stripe").toEqual([fresh.id]);
   });
+
+  it("HC5e (RED ON MAIN): while Stripe leaves that first payment unpaid, its bill still open, a new Pay is refused in the ruled words and no page is left open", async () => {
+    // Second read, 22 Dec (DECIDED): `unpaid` is not ended at Stripe; paying its open bill brings it back, so a
+    // fresh page beside it is two subscriptions and two charges. A fresh page only on `canceled` (HC5c) or
+    // `incomplete_expired`.
+    const c = await club("hc5e");
+    const first = await firstDebitGivenUp(c, "unpaid");
+    expect(rows("subscription", (s) => s.id === first.subscription)[0].status, "the fixture: Stripe holds the first subscription as unpaid").toBe("unpaid");
+    const again = await pressPay(c.ownerId);
+    expect(again.ok, "a new payment page was handed out beside an unpaid first subscription whose bill is still open: the club could be charged twice").toBe(false);
+    expect(openPages(first.customer), "a payment page is left open at Stripe after the refused press").toEqual([]);
+    expect(refusalOf(again), "the secretary is not told, in the ruled words, to pay the first bill in Manage billing rather than start a new one").toBe(FIRST_FAILED_REFUSAL);
+  });
 });
 
 describe("paying by card, what the page is asked for and what the panel says, and a club that already pays", () => {
@@ -526,6 +550,24 @@ describe("paying by card, what the page is asked for and what the panel says, an
     askedForCardsOnly(page, "HC6");
   });
 
+  it("HC3e (RED ON MAIN): the card is paid at Stripe and its news has not reached us; a second Pay is refused, saying the payment has gone through, never the bank's words", async () => {
+    // With cards only, the common case (second read, 22 Dec): the subscription stands `active` and PAID at Stripe,
+    // our webhook has not arrived, and the secretary presses Pay again.
+    const c = await club("hc3e");
+    const page = pageHandedOut(await pressPay(c.ownerId));
+    const paid = payOnPage(page.id, "card");
+    expect(
+      [snapshot(paid.subscription).status, snapshot(paid.invoice).status, snapshot(page.id).payment_status],
+      "the fixture: Stripe holds the subscription active and its first invoice paid",
+    ).toEqual(["active", "paid", "paid"]);
+    expect(await planOf(c), "the fixture: Stripe's news has not reached us, so no plan is given yet").toBe("free");
+    const again = await pressPay(c.ownerId);
+    expect(again.ok, "a second payment page was handed out after the card was paid: the club can pay twice").toBe(false);
+    expect(openPages(page.customer), "a payment page is left open at Stripe after the refused press").toEqual([]);
+    expect(refusalOf(again), "a paid card is told it is waiting to clear at the bank: untrue for a card").not.toBe(STILL_CLEARING);
+    expect(refusalOf(again), "the secretary is not told, in the ruled words, that the payment has gone through and the plan appears within a minute").toBe(GONE_THROUGH);
+  });
+
   it("HC9 (RED ON MAIN): every payment page is asked of Stripe for cards only, monthly and yearly alike", async () => {
     for (const interval of ["month", "year"] as const) {
       const c = await club(`hc9-${interval}`);
@@ -544,6 +586,20 @@ describe("paying by card, what the page is asked for and what the panel says, an
       expect(back.text, `back from paying by ${how}, the panel does not say the ruled return words`).toContain(BACK_FROM_STRIPE);
       expect(back.text, `back from paying by ${how}, the panel says the payment was received before the money has cleared`).not.toMatch(/received/i);
     }
+  });
+
+  it("HC10c (RED ON MAIN): back from Stripe when the plan is already on, the panel says so and not that the plan is still to come", async () => {
+    // The webhook won the race back from Stripe, the usual case for a card (second read, 22 Dec).
+    const c = await club("hc10c");
+    const page = pageHandedOut(await pressPay(c.ownerId));
+    const paid = payOnPage(page.id, "card");
+    await stripeSends("checkout.session.completed", page.id);
+    await stripeSends("customer.subscription.created", paid.subscription);
+    await stripeSends("invoice.paid", paid.invoice);
+    expect(await planOf(c), "the fixture: the plan was given before the secretary was back from Stripe").toBe("society");
+    const back = await planPanelSeenBy(c.ownerId, "billing=success");
+    expect(back.text, "back from Stripe with the plan already on, the panel does not say, in the ruled words, that the plan is on").toContain(PLAN_IS_ON);
+    expect(back.text, "the panel says the plan starts when the payment clears, under a plan that is already on").not.toContain(STILL_TO_COME);
   });
 
   /** A club on Society for months, paid by bank debit, its row written as the webhook wrote it. */
@@ -585,5 +641,41 @@ describe("paying by card, what the page is asked for and what the panel says, an
     const panel = await planPanelSeenBy(c.ownerId);
     expect(panel.alerts.join(" | "), "a renewal that bounced no longer gets today's 'update the card' alert").toContain(RENEWAL_FAILED);
     expect(panel.text, "a renewal that bounced is told the FIRST payment's words: this club has paid before").not.toContain("Your first payment for Birdie");
+  });
+
+  it("HC5d (RED ON MAIN): a club whose paid plan lapsed stays archived and lapsed while its new first payment clears, and after that payment fails", async () => {
+    // Second read, 22 Dec: "no archive and no lapse" for a first payment that never cleared must not be built as
+    // "clear the archive and the lapse". Nothing is opened before the money clears, and a failure hands nothing back.
+    const { c, subscription: before } = await payingByDebit("hc5d");
+    // The paid plan ends: Stripe cancels it and says so; the club lapses as a paid club does.
+    stripeCancels(before);
+    await stripeSends("customer.subscription.deleted", before);
+    /** The lapsed club's state, to the millisecond: its tournament's archive, its lapse, its terms and its plan. */
+    const now = async () => {
+      const sub = await subscriptionRow(c);
+      return {
+        archivedAt: (await archivedAt(c))?.getTime() ?? null,
+        lapsedAt: sub?.lapsedAt?.getTime() ?? null,
+        planTermsApply: sub?.planTermsApply ?? null,
+        plan: await planOf(c),
+      };
+    };
+    const lapsed = await now();
+    expect(lapsed.archivedAt, "the fixture: the lapsed club's tournament is archived").not.toBeNull();
+    expect(lapsed.lapsedAt, "the fixture: the club is recorded as lapsed").not.toBeNull();
+    expect(lapsed.plan, "the fixture: a lapsed club is on Par").toBe("free");
+    // It subscribes again, by bank debit; the first payment is on its way.
+    const debit = await bankDebitOnItsWay(c, "active", true);
+    expect(await now(), "while the new first payment clears, the lapsed club's archive was lifted or its lapse cleared: paid-plan work handed back before any money cleared").toEqual(lapsed);
+    // The debit bounces.
+    debitFails(debit.subscription);
+    await stripeSends("invoice.payment_failed", debit.invoice);
+    await stripeSends("customer.subscription.updated", debit.subscription);
+    await stripeSends("checkout.session.async_payment_failed", debit.page.id);
+    expect(await now(), "after the new first payment bounced, the lapsed club is not exactly as it was before checkout").toEqual(lapsed);
+    // Stripe gives up and cancels it.
+    stripeCancels(debit.subscription);
+    await stripeSends("customer.subscription.deleted", debit.subscription);
+    expect(await now(), "after Stripe cancelled the payment that never cleared, the lapsed club is not exactly as it was before checkout").toEqual(lapsed);
   });
 });
