@@ -59,7 +59,8 @@ import { seenIn } from "./a-press-says-what-it-saw";
  *
  * The club here answers as the ruling says it must: a press that says what its person saw (`seenIn`) is refused when the club holds
  * another policy, unless it holds the very one sent (rule 4); a press that says nothing of it is merged, as `saveTournamentSettings`
- * merges a `Partial` today. Where the builder has the screen write the refusal from a figure the club sends back, `refused` changes.
+ * merges a `Partial` today. Where the builder has the screen write the refusal from a figure the club sends back, `refused` changes:
+ * it has (#1895), so `refused` sends the policy held back as `changed`, as the door does.
  */
 const OWN: TeePolicy = "own";
 const FLIGHT: TeePolicy = "flight";
@@ -69,7 +70,9 @@ let held: TournamentSettings = { ...DEFAULT_SETTINGS };
 const refused = (now: TeePolicy) => ({
   ok: false,
   error: `Who may play other tees was changed to “${TEE_POLICY_LABEL[now]}” on another screen. Look again before saving.`,
-  now: { teePolicy: now },
+  // The figure held, under the name the door gives it (`saveTournamentSettings`: `changed: judged.changed`). The screen takes the
+  // policy it names as the one now seen (the hook, R3 and N6); rule 2 words naming no figure move nothing (design for #1895, 3).
+  changed: { teePolicy: now },
 });
 club.decide = (args) => {
   const sent = args[0] as Partial<TournamentSettings>;

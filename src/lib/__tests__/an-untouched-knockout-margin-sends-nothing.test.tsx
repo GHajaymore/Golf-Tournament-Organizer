@@ -36,7 +36,7 @@ import { buildBracket } from "@/lib/domain/bracket";
 import type { Player } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { seenIn } from "./a-press-says-what-it-saw";
+import { seenAll, seenIn } from "./a-press-says-what-it-saw";
 
 /**
  * A KNOCKOUT'S RESULT BOX NOBODY TYPED IN SENDS NOTHING, AND ONE TYPED OVER A RESULT NOBODY SAW IS REFUSED ONCE (D19-UNTOUCHED-BOX;
@@ -109,8 +109,9 @@ const answerAsTheClub = async () => {
   }
   const [key, result] = args.map(String);
   const now = club.held.get(key) ?? "";
-  const seen = seenIn(args, "result");
-  if (seen === undefined || String(seen) === now || result === now) {
+  // Every result the press says the club may hold (R1); judged as seen if the club holds any of them (R2, Golf, 23 Dec 2026).
+  const seen = seenAll(args, "result").filter((s) => s !== undefined);
+  if (seen.length === 0 || seen.some((s) => String(s) === now) || result === now) {
     club.held.set(key, result);
     say({ ok: true });
   } else say({ ok: false, error: refusedOver(now, result) });
@@ -213,6 +214,12 @@ const seenByTheNextMargin = () => {
   const seen = seenIn((next as Waiting).args, "result");
   return seen === undefined ? undefined : String(seen);
 };
+/** Every result the oldest margin press waiting says the club may hold, the newest first (R1): one, unless an answer was lost. */
+const allSeenByTheNextMargin = () => {
+  const next = club.waiting.find((w) => w.what === "margin");
+  expect(next, "no margin was sent, so what it saw cannot be read").toBeDefined();
+  return seenAll((next as Waiting).args, "result").map(String);
+};
 /** The oldest margin press's answer never came back. `reached`: the club had run it first; otherwise it never got there. */
 const theMarginsAnswerLost = async (reached: boolean) => {
   const at = club.waiting.findIndex((w) => w.what === "margin");
@@ -229,6 +236,8 @@ const firstTieSent = () => margins().filter(([key]) => key === first.key).map(([
  * A REFUSAL IS NEVER A FORCE (N6), AND A LOST ANSWER MEETS ANOTHER PHONE'S NEWER RESULT (N1c). Fable's second read of the ruling,
  * 22 Dec 2026, section 4; the design, sections 0 (6) and 4.1. RED on main, at the first refusal it never makes. As for the prizes:
  * the press after a refusal travels with the result the refusal named, and a resend after a lost answer with the result first seen.
+ * Since the Golf Product Lead's ruling of 23 Dec 2026 (R1), the resend says the club may hold its own lost 5&4 OR the 3&2 last
+ * known, newest first; the 2&1 is neither, so the refusal stands (R2; its case 6).
  * 4&2 is a margin a match can end on (three up with three to play, the 16th won).
  */
 describe("a refused margin is judged again against the result the refusal named, and a lost answer is not sent over a newer one (N6, N1c)", () => {
@@ -278,7 +287,8 @@ describe("a refused margin is judged again against the result the refusal named,
       await enter(box(first));
       await leave(box(first)); // nothing typed
       expect(firstTieSent().slice(once), "a save whose answer was lost was dropped without a word").toEqual(["5&4"]);
-      expect(seenByTheNextMargin(), "the resend says it saw the 2&1 on the screen, which nobody typed over: the club cannot refuse it").toBe("3&2");
+      expect(allSeenByTheNextMargin(), "the resend says it saw the 2&1 on the screen, which nobody typed over: the club cannot refuse it").not.toContain("2&1");
+      expect(allSeenByTheNextMargin(), "the resend does not say the club may hold its own lost 5&4 or the 3&2 last known (R1)").toEqual(["5&4", "3&2"]);
       await answerEveryOne();
       expect(club.held.get(first.key), "the lost 5&4, sent again, was stored over the 2&1 another phone saved after it").toBe("2&1");
       expect(box(first).value, "once refused, the box shows a result the club does not hold").toBe("2&1");

@@ -53,7 +53,8 @@ let held: TournamentSettings = { ...DEFAULT_SETTINGS };
 const refused = (now: TeePolicy) => ({
   ok: false,
   error: `Who may play other tees was changed to “${TEE_POLICY_LABEL[now]}” on another screen. Look again before saving.`,
-  now: { teePolicy: now },
+  // The figure held, under the name the door gives it (`saveTournamentSettings`: `changed: judged.changed`).
+  changed: { teePolicy: now },
 });
 club.decide = (args) => {
   const sent = args[0] as Partial<TournamentSettings>;

@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 type Loss = "stored, answer lost" | "never reached the club";
 /** Either of those; or the club stores it and the door answers with nothing at all, as Next does when a redirect brought no screen. */
 type How = Loss | "answered with nothing";
-type Answer = { ok: boolean; error?: string; changed?: Record<string, unknown>; kept?: { startOn: string; endOn: string } };
+/** The days a door says it kept, in the door's own shape (`KeptDays`, `services/event-days.ts`): the two days and their sentence. */
+type Kept = { startOn: string; endOn: string; dates: string };
+type Answer = { ok: boolean; error?: string; changed?: Record<string, unknown>; kept?: Kept };
+/**
+ * The days as a door answers with them. The form takes all three as stored (`onlyDays`), and draws the sentence under the boxes
+ * (`EventWhen`), so an answer without it is one no door gives, and takes the form off the screen. The words are this test's own.
+ */
+const keptAs = (d: { startOn: string; endOn: string }): Kept => ({ startOn: d.startOn, endOn: d.endOn, dates: `kept: ${d.startOn}, ${d.endOn}` });
 
 /**
  * The club behind both forms: every press of an action it judges, how the next ones are answered, how it judges each, and what was
@@ -220,14 +227,15 @@ describe("Event setup: a lost save, then the form changed again", () => {
         startOn: writes.includes("startOn") ? String(press.startOn) : held.startOn,
         endOn: writes.includes("endOn") ? String(press.endOn) : held.endOn,
       };
-      return { ok: true, kept: heldDays() };
+      // As `saveEvent` answers: the days it kept only when it wrote them.
+      return writes.includes("startOn") || writes.includes("endOn") ? { ok: true, kept: keptAs(heldDays()) } : { ok: true };
     };
     club.decide.setTournamentDates = (args) => {
       const [startOn, endOn, , rest] = args as [string, string, boolean, { saw?: unknown } | undefined];
       const judged = pressAsSeen(DAYS_FACT, held, { startOn, endOn, saw: rest?.saw });
       if (!judged.ok) return refusalOf("days");
       held = { ...held, startOn, endOn };
-      return { ok: true, kept: { startOn, endOn } };
+      return { ok: true, kept: keptAs({ startOn, endOn }) };
     };
   });
 
@@ -405,7 +413,7 @@ describe("Event setup: a lost save, then the form changed again", () => {
       club.decide[action] = (args) => {
         const answer = judge(args);
         held = { ...held, endOn: held.endOn || held.startOn };
-        return answer.ok ? { ...answer, kept: heldDays() } : answer;
+        return answer.ok ? { ...answer, kept: keptAs(heldDays()) } : answer;
       };
     }
   };

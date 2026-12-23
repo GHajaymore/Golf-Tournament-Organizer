@@ -34,7 +34,7 @@ vi.mock("@/app/actions/tournament", () => {
 import { CasualRoundPanel } from "@/components/CasualRoundPanel";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { seenIn } from "./a-press-says-what-it-saw";
+import { seenAll, seenIn } from "./a-press-says-what-it-saw";
 
 /**
  * A HANDICAP BOX NOBODY TYPED IN SENDS NOTHING, AND ONE TYPED OVER A FIGURE NOBODY SAW IS REFUSED ONCE (D19-UNTOUCHED-BOX; hard
@@ -101,8 +101,9 @@ const answerAsTheClub = async () => {
   const { args, answer: say } = club.waiting.shift() as Waiting;
   const [id, patch] = args as [string, { handicap: number }];
   const now = club.held.get(id) ?? 0;
-  const seen = seenIn(args, "handicap");
-  if (seen === undefined || Number(seen) === now || patch.handicap === now) {
+  // Every figure the press says the club may hold (R1); judged as seen if the club holds any of them (R2, Golf, 23 Dec 2026).
+  const seen = seenAll(args, "handicap").filter((s) => s !== undefined);
+  if (seen.length === 0 || seen.some((s) => Number(s) === now) || patch.handicap === now) {
     club.held.set(id, patch.handicap);
     say({ ok: true });
   } else say({ ok: false, error: refusedOver(now, patch.handicap) });
@@ -204,6 +205,11 @@ const seenByTheNext = () => {
   expect(club.waiting.length, "nothing was sent, so what it saw cannot be read").toBeGreaterThan(0);
   return Number(seenIn((club.waiting[0] as Waiting).args, "handicap"));
 };
+/** Every figure the oldest save waiting says the club may hold, the newest first (R1): one, unless an answer was lost before it. */
+const allSeenByTheNext = () => {
+  expect(club.waiting.length, "nothing was sent, so what it saw cannot be read").toBeGreaterThan(0);
+  return seenAll((club.waiting[0] as Waiting).args, "handicap").map(Number);
+};
 /** The answer never came back. `reached`: the club had run it first (it holds the figure); otherwise it never got there. */
 const theAnswerLost = async (reached: boolean) => {
   const { args, fail } = club.waiting.shift() as Waiting;
@@ -217,6 +223,8 @@ const theAnswerLost = async (reached: boolean) => {
  * A REFUSAL IS NEVER A FORCE (N6), AND A LOST ANSWER MEETS ANOTHER PHONE'S NEWER FIGURE (N1c). Fable's second read of the ruling,
  * 22 Dec 2026, section 4; the design, sections 0 (6) and 4.1. RED on main, at the first refusal it never makes. As for the prizes:
  * the press after a refusal travels with the figure the refusal named, and a resend after a lost answer with the figure first seen.
+ * Since the Golf Product Lead's ruling of 23 Dec 2026 (R1), the resend says the club may hold its own lost 16 OR the 20 last known,
+ * newest first; the 18 is neither, so the refusal stands (R2; its case 6).
  */
 describe("a refused handicap is judged again against the figure the refusal named, and a lost answer is not sent over a newer one (N6, N1c)", () => {
   it("N6 refused naming 18; a third screen stores 19 while they are in the box; 16 typed again is refused naming 19; typed over the 19 then showing, it is saved", async () => {
@@ -265,7 +273,8 @@ describe("a refused handicap is judged again against the figure the refusal name
       await enter(box(BEA));
       await leave(box(BEA)); // nothing typed
       expect(beaWasSent().slice(once), "a save whose answer was lost was dropped without a word").toEqual([16]);
-      expect(seenByTheNext(), "the resend says it saw the 18 on the screen, which nobody typed over: the club cannot refuse it").toBe(20);
+      expect(allSeenByTheNext(), "the resend says it saw the 18 on the screen, which nobody typed over: the club cannot refuse it").not.toContain(18);
+      expect(allSeenByTheNext(), "the resend does not say the club may hold its own lost 16 or the 20 last known (R1)").toEqual([16, 20]);
       await answerEveryOne();
       expect(club.held.get(BEA.id), "the lost 16, sent again, was stored over the 18 another phone saved after it").toBe(18);
       expect(box(BEA).value, "once refused, the box shows an index the club does not hold").toBe("18");

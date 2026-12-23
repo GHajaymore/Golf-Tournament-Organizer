@@ -35,7 +35,7 @@ vi.mock("@/app/actions/tournament", () => {
 import { PrizesClient } from "@/components/PrizesClient";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { seenIn } from "./a-press-says-what-it-saw";
+import { seenAll, seenIn } from "./a-press-says-what-it-saw";
 
 /**
  * A BOX NOBODY TYPED IN SENDS NOTHING, AND A FIGURE TYPED OVER ONE NOBODY SAW IS REFUSED ONCE (D19-UNTOUCHED-BOX; hard cases
@@ -112,8 +112,10 @@ const answerAsTheClub = async () => {
   const { args, answer: say } = club.waiting.shift() as Waiting;
   const [id, data] = args as [string, { amount: number }];
   const now = club.held.get(id) ?? 0;
-  const seen = seenIn(args, "amount");
-  if (seen === undefined || String(seen) === String(now) || data.amount === now) {
+  // Every figure the press says the club may hold (R1: one, or after a lost answer more); it is judged as seen if the club holds
+  // any of them (R2, the Golf Product Lead's ruling of 23 Dec 2026).
+  const seen = seenAll(args, "amount").filter((s) => s !== undefined);
+  if (seen.length === 0 || seen.some((s) => String(s) === String(now)) || data.amount === now) {
     club.held.set(id, data.amount);
     say({ ok: true });
   } else say({ ok: false, error: refusedOver(now, data.amount) });
@@ -273,6 +275,11 @@ const seenByTheNext = () => {
   expect(club.waiting.length, "nothing was sent, so what it saw cannot be read").toBeGreaterThan(0);
   return Number(seenIn((club.waiting[0] as Waiting).args, "amount"));
 };
+/** Every figure the oldest save waiting says the club may hold, the newest first (R1): one, unless an answer was lost before it. */
+const allSeenByTheNext = () => {
+  expect(club.waiting.length, "nothing was sent, so what it saw cannot be read").toBeGreaterThan(0);
+  return seenAll((club.waiting[0] as Waiting).args, "amount").map(Number);
+};
 /** The answer never came back. `reached`: the club had run it first (it holds the figure); otherwise it never got there. */
 const theAnswerLost = async (reached: boolean) => {
   const { args, fail } = club.waiting.shift() as Waiting;
@@ -292,6 +299,9 @@ const theAnswerLost = async (reached: boolean) => {
  * N1c: 30 typed having seen 20, the answer lost; another phone then stores 40; the box left untouched. The resend goes with the 20
  * the person saw, not the 40 now on the screen (which they never typed over), so it is refused naming 40. Never 30 over 40, and
  * never dropped without a word. The same whether the 30 had reached the club before the 40 or not.
+ * Since the Golf Product Lead's ruling of 23 Dec 2026 (R1: "plus every figure this person sent since then whose answer never
+ * came"), the resend says the club may hold the 30 it sent OR the 20 last known, newest first; the 40 is neither, so the refusal
+ * stands (R2: "The club holds anything else: refused, naming the figure held"; its case 6).
  */
 describe("a refused amount is judged again against the figure the refusal named, and a lost answer is not sent over a newer one (N6, N1c)", () => {
   it("N6 refused naming 40; a third screen stores 45 while they are in the box; 25 typed again is refused naming 45; typed over the 45 then showing, it is saved", async () => {
@@ -340,7 +350,8 @@ describe("a refused amount is judged again against the figure the refusal named,
       await enter(box(SECOND));
       await leave(box(SECOND)); // nothing typed
       expect(runnerUpSent().slice(once), "a save whose answer was lost was dropped without a word").toEqual([30]);
-      expect(seenByTheNext(), "the resend says it saw the 40 on the screen, which the secretary never typed over: the club cannot refuse it").toBe(20);
+      expect(allSeenByTheNext(), "the resend says it saw the 40 on the screen, which the secretary never typed over: the club cannot refuse it").not.toContain(40);
+      expect(allSeenByTheNext(), "the resend does not say the club may hold its own lost 30 or the 20 last known (R1)").toEqual([30, 20]);
       await answerEveryOne();
       expect(club.held.get("p2"), "the lost 30, sent again, was stored over the 40 another phone saved after it").toBe(40);
       expect(runnerUpShows(), "once refused, the box shows a figure the club does not hold").toEqual(["40", "40"]);
