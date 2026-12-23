@@ -5,7 +5,7 @@ import { prisma } from "@/lib/db";
 import { organizationAccess } from "@/lib/services/org-access";
 import { STRIPE_DOWN, checkoutUrl, paymentAtStripeFor, firstPaymentOnRow, portalUrl } from "@/lib/services/billing";
 import { storedPricingOverrides } from "@/lib/services/platform-pricing";
-import { secondPayRefusal, isBillingInterval, isPurchasablePlan } from "@/lib/domain/billing";
+import { ALREADY_SUBSCRIBED, secondPayRefusal, isBillingInterval, isPurchasablePlan } from "@/lib/domain/billing";
 import { siteOrigin } from "@/lib/site";
 import { normalizeDiscountCode, quoteCountryFor } from "@/lib/plans";
 import { discountRefusal, discountSaid, type DiscountRow } from "@/lib/domain/discount";
@@ -68,7 +68,7 @@ export async function checkDiscountCode(input: string): Promise<{ ok: true; code
  */
 async function whyNotAgain(organizationId: string, status: string): Promise<string> {
   const open = await firstPaymentOnRow(organizationId, status);
-  return open ? secondPayRefusal(open) : "This club already has a subscription — use Manage billing to change it.";
+  return open ? secondPayRefusal(open) : ALREADY_SUBSCRIBED;
 }
 
 export async function startCheckout(planInput: string, intervalInput: string, discountInput: string = ""): Promise<BillingResult> {

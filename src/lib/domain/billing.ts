@@ -110,7 +110,11 @@ export interface PaymentAtStripe {
  * holds it, and our row may not have it before the webhook arrives).
  */
 const planWords = (plan: PlanKey | null) => (plan ? PLANS[plan].name : "your new plan");
-const PAR = PLANS.free.name;
+/**
+ * Said to a club whose own row holds a subscription that is not a first payment still to clear: its
+ * plan is changed in Manage billing, never bought twice. (The same constant #1827 names.)
+ */
+export const ALREADY_SUBSCRIBED = "This club already has a subscription — use Manage billing to change it.";
 export const PAYMENT_WORDS = {
   /** A second Pay refused while the first payment clears, to the owner and the treasurer alike. */
   stillClearing: (plan: PlanKey | null) =>
@@ -118,12 +122,21 @@ export const PAYMENT_WORDS = {
   /** The plan panel on return from Stripe, for every payment: nothing has cleared yet. */
   backFromStripe:
     "Thanks. Stripe has your payment. Your plan starts here as soon as it clears: usually within a minute for a card, or a few working days for a bank payment.",
-  /** The plan panel on every later visit while the first payment clears: a status line, not an alert. */
-  onItsWay: (plan: PlanKey | null) =>
-    `Payment on its way: your first payment for ${planWords(plan)} is clearing at the bank. Until it clears, the club stays on ${PAR} and ${PAR}'s limits apply. There is nothing more to pay.`,
-  /** The plan panel after a FIRST payment bounced, in place of the renewal's "update the card". */
-  firstFailed: (plan: PlanKey | null) =>
-    `Your first payment for ${planWords(plan)} didn't go through, so the club is still on ${PAR}. Pay the open bill in Manage billing (a card is quickest) and ${planWords(plan)} starts when it clears.`,
+  /**
+   * The plan panel on every later visit while the first payment clears: a status line, not an alert.
+   * `current` is the plan the club is on now, which a payment that has bought nothing leaves as it was
+   * (Par, or a plan TourneyHQ's owner gave it: M4, 23 Dec). `enforced` is `limitStatus(org).enforced`,
+   * the one question an 11th entry's refusal asks, so the limits clause is said exactly when the club is
+   * held to them, never by `planTermsApply` alone (Golf Product Lead, "Grandfathered limits", 23 Dec).
+   * Both REQUIRED: a caller that does not know them cannot say the sentence.
+   */
+  onItsWay: (plan: PlanKey | null, current: PlanKey, enforced: boolean) => {
+    const on = PLANS[current].name;
+    return `Payment on its way: your first payment for ${planWords(plan)} is clearing at the bank. Until it clears, the club stays on ${on}${enforced ? ` and ${on}'s limits apply` : ""}. There is nothing more to pay.`;
+  },
+  /** The plan panel after a FIRST payment bounced, in place of the renewal's "update the card"; `current` as above. */
+  firstFailed: (plan: PlanKey | null, current: PlanKey) =>
+    `Your first payment for ${planWords(plan)} didn't go through, so the club is still on ${PLANS[current].name}. Pay the open bill in Manage billing (a card is quickest) and ${planWords(plan)} starts when it clears.`,
   /** A new Pay refused after a first payment bounced: one subscription, one bill, never charged twice. */
   firstFailedRefusal: (plan: PlanKey | null) =>
     `Your first payment for ${planWords(plan)} didn't go through. Pay that bill in Manage billing rather than starting a new one, so you are never charged twice.`,
@@ -144,7 +157,8 @@ export function secondPayRefusal(open: PaymentAtStripe): string {
 export const PAYING_STATUSES: readonly string[] = ["active", "trialing", "past_due"];
 
 /**
- * Stripe's subscription statuses, mapped to the five this app stores.
+ * Stripe's subscription statuses, mapped to the ones this app stores (seven in all, with the two
+ * first-payment states `subscriptionWrite` adds from the invoices).
  *
  * `past_due` keeps the plan: a card that failed is a reminder, not a lockout,
  * while Stripe retries it — the owners are shown a notice to update the card.
@@ -195,21 +209,46 @@ export interface StripeSubscriptionLike {
    * The latest invoice, EXPANDED (`subscriptionAsItIs` asks for it). It is how a first payment that
    * has not cleared is told from one that has: Stripe makes a subscription paid by bank debit
    * `active` while that payment is still `processing`, and `past_due` when it bounces, exactly as it
-   * does for a club that has paid before. Left as an id or out, nothing can be told, and the status
-   * is read alone, as it was before F-DELAYED-PAY.
+   * does for a club that has paid before. Left as an id or out, nothing can be told, and the write
+   * FAILS CLOSED: the row is left alone (`subscriptionWrite` answers null), never given a plan by the
+   * status alone and never written to Par (HC11, main's decision of 23 Dec).
    */
   latest_invoice?: string | { billing_reason?: string | null; status?: string | null } | null;
+  /**
+   * Whether ANY bill of this subscription has ever been paid, asked of Stripe (`subscriptionAsItIs`)
+   * only when the latest invoice is unpaid and is not the one that started it. Stripe goes on raising
+   * bills on a subscription that is past due, so a first debit that bounced and was never paid is
+   * followed by a renewal bill, and the latest invoice alone would then say "has paid before" (code
+   * review of #1891, S1; HC4c, HC5f). Left out where it is needed, nothing can be told: fails closed.
+   */
+  everPaid?: boolean;
 }
 
 /**
- * The subscription's first payment has not cleared: its latest invoice is still the one that
- * started it (`subscription_create`) and is not paid. A renewal is a `subscription_cycle` invoice,
- * so a club that has paid before is never read as never having paid (decision A4).
+ * Whether this subscription has NEVER had a bill paid: true, false, or null when that cannot be told
+ * from what was read (fail closed). The latest invoice paid is "has paid"; unpaid and the one that
+ * started it (`subscription_create`) is "never"; unpaid and a later one (a renewal, a change of plan)
+ * is asked of `everPaid`, so a club that paid its first bill and whose renewal bounced has paid
+ * before (decision A4), and a club whose first bill never cleared stays never paid a bill later.
  */
-function firstInvoiceUnpaid(sub: StripeSubscriptionLike): boolean {
+function neverPaid(sub: StripeSubscriptionLike): boolean | null {
   const invoice = sub.latest_invoice;
-  if (!invoice || typeof invoice !== "object") return false;
-  return invoice.billing_reason === "subscription_create" && invoice.status !== "paid";
+  if (!invoice || typeof invoice !== "object") return null;
+  if (invoice.status === "paid") return false;
+  if (invoice.billing_reason === "subscription_create") return true;
+  return typeof sub.everPaid === "boolean" ? !sub.everPaid : null;
+}
+
+/**
+ * A subscription that names a club and a plan, in a status that would be written, whose bills were
+ * not read well enough to say whether it was ever paid: `subscriptionWrite` leaves the row alone for
+ * it, and the caller LOGS it (a club that has paid and is given no plan is the worst outcome for a
+ * secretary, so it must be seen), or refuses whatever it was about to hand out.
+ */
+export function cannotTellIfPaid(sub: StripeSubscriptionLike): boolean {
+  if (!sub.metadata?.organizationId?.trim() || !isPurchasablePlan(sub.metadata?.plan?.trim() ?? "")) return false;
+  if (clubStatusFor(sub.status) === "pending" || sub.status === "incomplete_expired") return false;
+  return neverPaid(sub) === null;
 }
 
 /** What to write on the club's Subscription row, or null to leave it alone. */
@@ -271,11 +310,16 @@ export function subscriptionWrite(sub: StripeSubscriptionLike, now: Date = new D
    * under a paid plan's limits, so nothing is kept read-only, nothing lapses,
    * and `planTermsApply` is not written: a grandfathered club stays
    * grandfathered for having tried to pay.
+   *
+   * "Never cleared" is asked of EVERY bill of the subscription, not the latest
+   * (`neverPaid`): a first debit that bounced stays never paid when Stripe
+   * raises the next month's bill on it (HC4c, HC5f).
    */
-  const neverPaid = firstInvoiceUnpaid(sub);
-  if (sub.status === "incomplete_expired" || (neverPaid && status === "canceled")) {
-    return { ...base, plan: "free", status: "canceled" };
-  }
+  if (sub.status === "incomplete_expired") return { ...base, plan: "free", status: "canceled" };
+  const never = neverPaid(sub);
+  // FAIL CLOSED (HC11): bills not read, nothing is written, neither a plan by the status alone nor Par.
+  if (never === null) return null;
+  if (never && status === "canceled") return { ...base, plan: "free", status: "canceled" };
 
   /**
    * A FIRST PAYMENT THAT HAS NOT CLEARED HAS BOUGHT NOTHING YET (F-DELAYED-PAY).
@@ -285,9 +329,11 @@ export function subscriptionWrite(sub: StripeSubscriptionLike, now: Date = new D
    * the bounce. So the club stays on Par, with Par's limits, until the first
    * invoice is paid (`invoice.paid` or `checkout.session.async_payment_succeeded`
    * brings the paid subscription here). `unpaid` after a first bounce is the same
-   * open bill, paid in Manage billing.
+   * open bill, paid in Manage billing. `plan: "free"` is for a row made now;
+   * a row already there keeps the plan it has (`boughtSomething`: an owner-given
+   * plan survives a payment that bought nothing, M4).
    */
-  if (neverPaid) {
+  if (never) {
     return { ...base, plan: "free", status: status === "active" || status === "trialing" ? "clearing" : "first_failed" };
   }
 
@@ -321,6 +367,10 @@ export function subscriptionWrite(sub: StripeSubscriptionLike, now: Date = new D
  * cleared, or a checkout that expired unpaid) leaves the mark as it was: a grandfathered club must
  * not lose its standing for having tried to pay (F-DELAYED-PAY, ruling 3). A club on the published
  * terms is held to Par's limits by those terms either way.
+ *
+ * Nor does such a write change the PLAN of a row that is already there, or its period end: a club on a
+ * plan TourneyHQ's owner gave it keeps exactly that plan while a payment clears and if it never does
+ * (Golf Product Lead, M4, 23 Dec). When the payment clears, the paid write replaces it.
  */
 export function boughtSomething(w: SubscriptionWrite): boolean {
   return w.plan !== "free" || w.lapsedAt !== undefined;

@@ -28,14 +28,15 @@ export function PlanBilling({
   discountNote,
 }: {
   /**
-   * A FIRST payment that has not cleared (`firstPaymentOnRow`): on its way, or bounced. The club is on
-   * Par until it clears, and is never told the renewal's "update the card".
+   * A FIRST payment that has not cleared (`firstPaymentOnRow`): on its way, or bounced. The club stays
+   * on `current` until it clears (Par, or a plan TourneyHQ's owner gave it), held to that plan's limits
+   * only when `enforced` (`limitStatus(org).enforced`), and is never told the renewal's "update the card".
    */
-  firstPayment?: PaymentAtStripe | null;
+  firstPayment?: (PaymentAtStripe & { current: PlanKey; enforced: boolean }) | null;
   /**
-   * The paid plan the club's Stripe subscription has already given it, or null. Back from Stripe
-   * with it on (the webhook was first, the usual case for a card), the panel says so rather than
-   * that it starts when the payment clears (HC10c).
+   * The paid plan a payment that CLEARED has put the club on, or null: never a plan that is merely on
+   * the row (one TourneyHQ's owner gave, M4). Back from Stripe with it on (the webhook was first, the
+   * usual case for a card), the panel says so rather than that it starts when the payment clears (HC10c).
    */
   planOn?: PlanKey | null;
   /** The code the club gave at sign-up, if any — offered here without retyping. */
@@ -101,17 +102,18 @@ export function PlanBilling({
           <Icon name="check-circle" /> {planOn ? PAYMENT_WORDS.planIsOn(planOn) : PAYMENT_WORDS.backFromStripe}
         </p>
       )}
-      {/* Every later visit while the first payment clears: Par's limits still apply, which is why
-          the 11th entry is refused. A status, not an alert: nothing has gone wrong. */}
+      {/* Every later visit while the first payment clears: the club's own plan's limits still apply
+          where it is held to them, which is why the 11th entry is refused. A status, not an alert:
+          nothing has gone wrong. */}
       {firstPayment?.state === "clearing" && outcome !== "success" && (
         <p role="status" style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
-          <Icon name="clock-countdown" /> {PAYMENT_WORDS.onItsWay(firstPayment.plan)}
+          <Icon name="clock-countdown" /> {PAYMENT_WORDS.onItsWay(firstPayment.plan, firstPayment.current, firstPayment.enforced)}
         </p>
       )}
       {/* A FIRST payment that bounced: the club never had the plan, so not the renewal's words. */}
       {firstPayment?.state === "first_failed" && (
         <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: "var(--color-danger)" }}>
-          <Icon name="warning-circle" /> {PAYMENT_WORDS.firstFailed(firstPayment.plan)}
+          <Icon name="warning-circle" /> {PAYMENT_WORDS.firstFailed(firstPayment.plan, firstPayment.current)}
         </p>
       )}
       {outcome === "cancelled" && (

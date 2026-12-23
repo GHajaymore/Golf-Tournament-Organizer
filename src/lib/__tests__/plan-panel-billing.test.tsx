@@ -84,9 +84,11 @@ describe("buying a plan from the plan panel", () => {
           />,
         ),
       );
-    expect(seen("clearing")).toContain(PAYMENT_WORDS.onItsWay("society"));
-    expect(seen("clearing")).not.toContain(PAYMENT_WORDS.firstFailed("society"));
-    expect(seen("first_failed")).toContain(PAYMENT_WORDS.firstFailed("society"));
+    // Drawn without `standing`, the panel makes the stricter claim (the page always hands it: the audit
+    // test `a-bank-payment-gives-the-plan-only-when-it-clears` reads the real page, held and not).
+    expect(seen("clearing")).toContain(PAYMENT_WORDS.onItsWay("society", "free", true));
+    expect(seen("clearing")).not.toContain(PAYMENT_WORDS.firstFailed("society", "free"));
+    expect(seen("first_failed")).toContain(PAYMENT_WORDS.firstFailed("society", "free"));
     expect(seen("first_failed")).not.toMatch(/last payment didn.t go through|Payment on its way/);
     // CONTROL: no first payment open, neither line.
     expect(panel("free", { enabled: true, hasSubscription: false, pastDue: false, canEdit: true })).not.toMatch(/Payment on its way|Your first payment/);

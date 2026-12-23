@@ -121,18 +121,27 @@ tournament money code entirely.
    - **A FIRST payment that has not cleared buys nothing** (F-DELAYED-PAY, Golf
      Product Lead's ruling of 22 Dec). With a bank debit Stripe makes the
      subscription `active` while the money is still `processing`, and `past_due`
-     when it bounces. `subscriptionWrite` reads the latest invoice (the webhook
-     asks for it expanded, `subscriptionAsItIs`): while the first one
-     (`subscription_create`) is unpaid the row is `plan: "free"` with status
+     when it bounces. `subscriptionWrite` asks whether ANY bill of the
+     subscription was ever paid (the webhook reads it with its latest invoice
+     expanded and, when that is an unpaid later bill, asks Stripe for a paid one:
+     `subscriptionAsItIs`), so a first debit that bounced stays never paid when
+     Stripe raises the next month's bill on it. Never paid, the row is status
      `clearing` (on its way) or `first_failed` (bounced, or `unpaid` after a
      first bounce); cancelled before it ever cleared is `canceled` with NO lapse,
-     no archive and `planTermsApply` untouched. The plan arrives with
-     `invoice.paid` or `checkout.session.async_payment_succeeded`. A second Pay is
-     refused in the ruled words while a first payment is open, asked of Stripe
-     too (`firstPaymentAtStripe`), so the seconds before the webhook are covered.
-     The club cannot be deleted while one is open (`paidPlanRunning`). A renewal
-     is unchanged (A4). Checkout asks for **cards only** (`payment_method_types:
-     ["card"]`) until launch; bank debits come back after it as their own item.
+     no archive and `planTermsApply` untouched. Such a write leaves the row's plan
+     as it was (Par, or a plan the owner gave on /owner, which survives) and marks
+     no provider (a grandfathered club keeps its standing). The plan arrives with
+     `invoice.paid` or `checkout.session.async_payment_succeeded`. **Read without
+     its invoices the webhook fails closed**: it leaves the row alone and logs
+     "stripe subscription read without its invoices"; every subscription read in
+     `src/` asks for `latest_invoice` (`every-stripe-subscription-read-asks-for-its-invoice.test.ts`).
+     A second Pay is refused in the ruled words while a first payment is open,
+     asked of Stripe too (`paymentAtStripeFor`), so the seconds before the webhook
+     are covered. The club cannot be deleted while one is open, asked of the row
+     (`paidPlanRunning`) and of Stripe (`deleteClub`). A renewal is unchanged (A4).
+     Checkout asks for **cards only** (`payment_method_types: ["card"]`) until
+     launch; bank debits come back after it as their own item. Every Stripe call
+     gives up after 8 seconds (`STRIPE_TIMEOUT_MS`).
    - **The live webhook endpoint must be sent** `checkout.session.completed`,
      `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`,
      `customer.subscription.created`/`updated`/`deleted`, `invoice.paid` and

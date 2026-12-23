@@ -4,6 +4,7 @@ import {
   PAYING_STATUSES,
   PLAN_EVENTS,
   boughtSomething,
+  cannotTellIfPaid,
   checkoutLineItem,
   paymentAtStripe,
   isFirstPaymentState,
@@ -32,11 +33,19 @@ import { golfTermsFor } from "@/lib/domain/golf-terms";
 
 let client: Stripe | null = null;
 
+/**
+ * How long one call to Stripe may take before it is given up (the SDK's own default is 80 seconds).
+ * Club settings and Pay ask Stripe while a first payment clears; with Stripe slow they would hang
+ * that long. Given up, each caller says what it means: the panel keeps the row's word, Pay and
+ * Delete club refuse, and a webhook answers 500 so Stripe sends it again.
+ */
+const STRIPE_TIMEOUT_MS = 8_000;
+
 /** The Stripe client, or null when billing is not configured. */
 export function stripeClient(): Stripe | null {
   const key = process.env.STRIPE_SECRET_KEY?.trim();
   if (!key) return null;
-  client ??= new Stripe(key);
+  client ??= new Stripe(key, { timeout: STRIPE_TIMEOUT_MS });
   return client;
 }
 
@@ -172,11 +181,26 @@ export async function checkoutUrl(req: CheckoutRequest): Promise<{ url: string }
 }
 
 /**
- * The subscription AS STRIPE HAS IT NOW, with its latest invoice: what `subscriptionWrite` needs to
- * tell a first payment that has not cleared from a plan that is paid (F-DELAYED-PAY).
+ * HAS ANY BILL OF THIS SUBSCRIPTION EVER BEEN PAID (code review of #1891, S1), asked of Stripe only
+ * when the latest invoice cannot answer it: unpaid, and not the bill that started the subscription.
+ * Stripe goes on raising bills on a subscription that is past due, so the latest is then a renewal
+ * whether or not the first was ever paid. One call, for that case only: a card club costs nothing more.
+ */
+async function withEverPaid(stripe: Stripe, sub: StripeSubscriptionLike): Promise<StripeSubscriptionLike> {
+  const invoice = sub.latest_invoice;
+  if (!invoice || typeof invoice !== "object" || invoice.status === "paid" || invoice.billing_reason === "subscription_create") return sub;
+  const paid = await stripe.invoices.list({ subscription: sub.id, status: "paid", limit: 1 });
+  return { ...sub, everPaid: paid.data.length > 0 };
+}
+
+/**
+ * The subscription AS STRIPE HAS IT NOW, with its latest invoice and, where that is not enough,
+ * whether any bill of it was ever paid: what `subscriptionWrite` needs to tell a first payment that
+ * has not cleared from a plan that is paid (F-DELAYED-PAY).
  */
 export async function subscriptionAsItIs(stripe: Stripe, id: string): Promise<StripeSubscriptionLike> {
-  return (await stripe.subscriptions.retrieve(id, { expand: ["latest_invoice"] })) as unknown as StripeSubscriptionLike;
+  const sub = (await stripe.subscriptions.retrieve(id, { expand: ["latest_invoice"] })) as unknown as StripeSubscriptionLike;
+  return withEverPaid(stripe, sub);
 }
 
 /** The status of an `incomplete` subscription's first payment, or null for any other (`paymentAtStripe`). */
@@ -199,17 +223,29 @@ async function firstIntentStatus(stripe: Stripe, sub: Stripe.Subscription): Prom
  * Stripe still holds for the club's customer is read (its default list leaves out cancelled ones,
  * which have nothing left to clear) through `paymentAtStripe`, the same reading the row gets.
  *
- * Throws when Stripe cannot be asked: each caller says what that means for it.
+ * Throws when Stripe cannot be asked, or answers too little to tell (fail closed): each caller says
+ * what that means for it. Pay and Delete club refuse; the plan panel keeps the row's word.
  */
 export async function paymentAtStripeFor(organizationId: string): Promise<PaymentAtStripe | null> {
   const stripe = stripeClient();
   if (!stripe) return null;
   const row = await prisma.subscription.findUnique({ where: { organizationId }, select: { providerCustomerId: true } });
   if (!row?.providerCustomerId) return null;
-  const subs = await stripe.subscriptions.list({ customer: row.providerCustomerId, limit: 20, expand: ["data.latest_invoice.payments"] });
+  return paymentAtStripeOf(stripe, row.providerCustomerId, organizationId);
+}
+
+/**
+ * The same question for a customer already in hand: THE ONE ANSWER to "does a subscription already
+ * stand at Stripe for this club" (one rule, one place). #1827's page closing (`whyNotThisPage`) asks
+ * it, rather than a second reading of the status alone, once it is rebased on this.
+ */
+async function paymentAtStripeOf(stripe: Stripe, customer: string, organizationId: string): Promise<PaymentAtStripe | null> {
+  const subs = await stripe.subscriptions.list({ customer, limit: 20, expand: ["data.latest_invoice.payments"] });
   for (const sub of subs.data) {
     if (sub.metadata?.organizationId !== organizationId) continue;
-    const open = paymentAtStripe(sub as unknown as StripeSubscriptionLike, await firstIntentStatus(stripe, sub));
+    const asItIs = await withEverPaid(stripe, sub as unknown as StripeSubscriptionLike);
+    if (cannotTellIfPaid(asItIs)) throw new Error(`stripe subscription ${sub.id} was read without its invoices`);
+    const open = paymentAtStripe(asItIs, await firstIntentStatus(stripe, sub));
     if (open) return open;
   }
   return null;
@@ -281,11 +317,14 @@ export async function applySubscriptionWrite(w: SubscriptionWrite): Promise<void
       where: { organizationId: w.organizationId },
       select: { providerSubscriptionId: true, status: true, plan: true, lapsedAt: true },
     });
+    // The club's current subscription is another one that is paying, or whose FIRST payment is clearing
+    // or bounced (Stripe still holds it): a late lapse of an older one (Stripe retries for days) must
+    // not replace it (code review of #1891, M2; HC5g). The plan is not asked of a first payment's row:
+    // it is Par, or a plan TourneyHQ's owner gave the club (M4).
     const anotherIsLive =
       !!row?.providerSubscriptionId &&
       row.providerSubscriptionId !== w.providerSubscriptionId &&
-      row.plan !== "free" &&
-      PAYING_STATUSES.includes(row.status);
+      ((row.plan !== "free" && PAYING_STATUSES.includes(row.status)) || isFirstPaymentState(row.status));
     if (anotherIsLive && !PAYING_STATUSES.includes(w.status)) return;
 
     const archive: { lapsedAt?: Date } = {};
@@ -304,20 +343,22 @@ export async function applySubscriptionWrite(w: SubscriptionWrite): Promise<void
       await liftArchive(tx, w.organizationId);
     }
 
+    // A write that bought nothing (`boughtSomething`) leaves the club as it was before it pressed Pay:
+    // no provider mark (a grandfathered club keeps its standing), and the plan and the period end of a
+    // row already there untouched (an owner-given plan survives, M4). Only a row made now takes them.
+    const bought = boughtSomething(w);
+    const paidFor = { plan: w.plan, currentPeriodEnd: w.currentPeriodEnd };
     const data = {
-      plan: w.plan,
       status: w.status,
-      // A write that bought nothing does not mark the club as paying through a provider (`boughtSomething`).
-      ...(boughtSomething(w) ? { provider: "stripe" } : {}),
+      ...(bought ? { provider: "stripe", ...paidFor } : {}),
       providerCustomerId: w.providerCustomerId,
       providerSubscriptionId: w.providerSubscriptionId,
-      currentPeriodEnd: w.currentPeriodEnd,
       ...(w.planTermsApply ? { planTermsApply: true } : {}),
       ...archive,
     };
     await tx.subscription.upsert({
       where: { organizationId: w.organizationId },
-      create: { organizationId: w.organizationId, ...data },
+      create: { organizationId: w.organizationId, ...paidFor, ...data },
       update: data,
     });
   });
@@ -343,11 +384,20 @@ export interface EventDeps {
 export async function handleStripeEvent(
   event: { type: string; data: { object: Record<string, unknown> } },
   deps: EventDeps,
-): Promise<"ignored" | "no-subscription" | "unrecognised" | "applied"> {
+): Promise<"ignored" | "no-subscription" | "unrecognised" | "unread" | "applied"> {
   if (!PLAN_EVENTS.has(event.type)) return "ignored";
   const id = subscriptionIdOf(event);
   if (!id) return "no-subscription";
-  const write = subscriptionWrite(await deps.retrieveSubscription(id));
+  const sub = await deps.retrieveSubscription(id);
+  const write = subscriptionWrite(sub);
+  if (!write && cannotTellIfPaid(sub)) {
+    // FAIL CLOSED, AND SAID (HC11, main's decision of 23 Dec): read without its invoices, nothing can
+    // tell a first payment still clearing from a paid plan, so the row is left exactly as it is: no
+    // plan by the status alone, and never Par over a club that pays. Logged, because a club that has
+    // paid and is given no plan is the worst outcome for a secretary: it must be seen, not silent.
+    console.error("stripe subscription read without its invoices: the club's plan was left as it is", event.type, sub.id);
+    return "unread";
+  }
   if (!write) return "unrecognised";
   await deps.apply(write);
   return "applied";

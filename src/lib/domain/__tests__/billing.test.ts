@@ -3,6 +3,7 @@ import {
   PAYMENT_WORDS,
   PLAN_EVENTS,
   boughtSomething,
+  cannotTellIfPaid,
   checkoutLineItem,
   clubStatusFor,
   paymentAtStripe,
@@ -64,12 +65,17 @@ describe("what Checkout charges", () => {
   });
 });
 
+/**
+ * A subscription as `subscriptionAsItIs` reads it: with its latest invoice. Unless a case says otherwise
+ * that is the paid first bill, a club that HAS paid; read without its invoices nothing is written (HC11).
+ */
 const sub = (over: Partial<StripeSubscriptionLike> = {}): StripeSubscriptionLike => ({
   id: "sub_zz",
   status: "active",
   customer: "cus_zz",
   metadata: { organizationId: "org_zz", plan: "club" },
   items: { data: [{ current_period_end: 1_900_000_000 }] },
+  latest_invoice: { billing_reason: "subscription_create", status: "paid" },
   ...over,
 });
 
@@ -216,11 +222,40 @@ describe("a first payment that has not cleared", () => {
     expect(w.planTermsApply).toBeUndefined();
   });
 
-  it("CONTROL: cleared, the plan is there; a renewal on its way or bounced keeps the plan (A4); with no invoice read, the status alone", () => {
+  it("CONTROL: cleared, the plan is there; a renewal on its way or bounced, after a paid bill, keeps the plan (A4)", () => {
     expect(subscriptionWrite(sub({ status: "active", latest_invoice: first("paid") }))).toMatchObject({ plan: "club", status: "active" });
-    expect(subscriptionWrite(sub({ status: "active", latest_invoice: renewal("open") }))).toMatchObject({ plan: "club", status: "active" });
-    expect(subscriptionWrite(sub({ status: "past_due", latest_invoice: renewal("open") }))).toMatchObject({ plan: "club", status: "past_due" });
-    expect(subscriptionWrite(sub({ status: "active", latest_invoice: "in_zz" }))).toMatchObject({ plan: "club", status: "active" });
+    expect(subscriptionWrite(sub({ status: "active", latest_invoice: renewal("open"), everPaid: true }))).toMatchObject({ plan: "club", status: "active" });
+    expect(subscriptionWrite(sub({ status: "past_due", latest_invoice: renewal("open"), everPaid: true }))).toMatchObject({ plan: "club", status: "past_due" });
+    // And Stripe giving up on that renewal lapses a club that paid (A8).
+    expect(subscriptionWrite(sub({ status: "unpaid", latest_invoice: renewal("open"), everPaid: true }))).toMatchObject({ plan: "free", status: "unpaid", planTermsApply: true });
+  });
+
+  it("never paid a bill, a bill later: the first payment's state however many bills Stripe raised since (S1, HC4c, HC5f)", () => {
+    for (const [status, stored] of [["past_due", "first_failed"], ["unpaid", "first_failed"], ["active", "clearing"]] as const) {
+      const w = subscriptionWrite(sub({ status, latest_invoice: renewal("open"), everPaid: false }), new Date("2027-02-01T00:00:00Z"))!;
+      expect(w, status).toMatchObject({ plan: "free", status: stored });
+      expect(w.lapsedAt, status).toBeUndefined();
+      expect(w.planTermsApply, status).toBeUndefined();
+    }
+    const ended = subscriptionWrite(sub({ status: "canceled", ended_at: 1_800_000_000, latest_invoice: renewal("void"), everPaid: false }))!;
+    expect(ended).toMatchObject({ plan: "free", status: "canceled" });
+    expect(ended.lapsedAt).toBeUndefined();
+  });
+
+  it("FAILS CLOSED: read without what tells a paid bill from an unpaid one, nothing is written, a plan nor Par (HC11, HC11b)", () => {
+    for (const status of ["active", "past_due", "unpaid", "canceled"]) {
+      // The invoice an id, or not there at all; or a later bill unpaid with nobody asked whether any bill was paid.
+      for (const latest_invoice of ["in_zz", null, undefined, renewal("open")] as const) {
+        const read = sub({ status, latest_invoice });
+        expect(subscriptionWrite(read), `${status} ${JSON.stringify(latest_invoice)}`).toBeNull();
+        expect(cannotTellIfPaid(read), `${status} ${JSON.stringify(latest_invoice)}`).toBe(true);
+      }
+    }
+    // CONTROL: what needs no invoice is still told, and is not "cannot tell".
+    expect(subscriptionWrite(sub({ status: "incomplete_expired", latest_invoice: "in_zz" }))).toMatchObject({ plan: "free", status: "canceled" });
+    expect(cannotTellIfPaid(sub({ status: "incomplete", latest_invoice: "in_zz" }))).toBe(false);
+    expect(cannotTellIfPaid(sub({ metadata: {}, latest_invoice: "in_zz" }))).toBe(false);
+    expect(cannotTellIfPaid(sub())).toBe(false);
   });
 
   it("what a second Pay is told: the same reading, and an incomplete subscription only while its debit is processing", () => {
@@ -243,11 +278,40 @@ describe("a first payment that has not cleared", () => {
   });
 
   it("the words name the plan, or say 'your new plan' when Stripe could not be asked, and never 'received'", () => {
-    expect(PAYMENT_WORDS.onItsWay("club")).toContain(`your first payment for ${PLANS.club.name} is clearing`);
+    expect(PAYMENT_WORDS.onItsWay("club", "free", true)).toContain(`your first payment for ${PLANS.club.name} is clearing`);
     expect(PAYMENT_WORDS.stillClearing(null)).toContain("Your new plan starts here the day it clears.");
-    expect(PAYMENT_WORDS.firstFailed(null)).toContain("Your first payment for your new plan didn't go through");
-    const all = [PAYMENT_WORDS.backFromStripe, ...(["club", null] as const).flatMap((p) => [PAYMENT_WORDS.stillClearing(p), PAYMENT_WORDS.onItsWay(p), PAYMENT_WORDS.firstFailed(p), PAYMENT_WORDS.firstFailedRefusal(p), PAYMENT_WORDS.goneThrough(p)]), PAYMENT_WORDS.planIsOn("club")];
+    expect(PAYMENT_WORDS.firstFailed(null, "free")).toContain("Your first payment for your new plan didn't go through");
+    const all = [
+      PAYMENT_WORDS.backFromStripe,
+      ...(["club", null] as const).flatMap((p) => [
+        PAYMENT_WORDS.stillClearing(p),
+        PAYMENT_WORDS.onItsWay(p, "free", true),
+        PAYMENT_WORDS.onItsWay(p, "free", false),
+        PAYMENT_WORDS.firstFailed(p, "free"),
+        PAYMENT_WORDS.firstFailedRefusal(p),
+        PAYMENT_WORDS.goneThrough(p),
+      ]),
+      PAYMENT_WORDS.planIsOn("club"),
+    ];
     for (const words of all) expect(words).not.toMatch(/received|someone|error/i);
+  });
+
+  it("the club stays on the plan it is on, named, and is told of its limits exactly when it is held to them (M4, Grandfathered limits)", () => {
+    // Worked from the ruling's sentences, not from the function.
+    const par = PLANS.free.name;
+    const eagle = PLANS.club.name;
+    const birdie = PLANS.society.name;
+    expect(PAYMENT_WORDS.onItsWay("society", "free", true)).toBe(
+      `Payment on its way: your first payment for ${birdie} is clearing at the bank. Until it clears, the club stays on ${par} and ${par}'s limits apply. There is nothing more to pay.`,
+    );
+    expect(PAYMENT_WORDS.onItsWay("society", "free", false)).toBe(
+      `Payment on its way: your first payment for ${birdie} is clearing at the bank. Until it clears, the club stays on ${par}. There is nothing more to pay.`,
+    );
+    expect(PAYMENT_WORDS.onItsWay("society", "club", true)).toContain(`the club stays on ${eagle} and ${eagle}'s limits apply.`);
+    expect(PAYMENT_WORDS.onItsWay("society", "club", false)).not.toMatch(/limits apply|\bPar\b/);
+    expect(PAYMENT_WORDS.firstFailed("society", "club")).toBe(
+      `Your first payment for ${birdie} didn't go through, so the club is still on ${eagle}. Pay the open bill in Manage billing (a card is quickest) and ${birdie} starts when it clears.`,
+    );
   });
 
   it("a write that bought nothing does not mark the club as paying through Stripe, so a grandfathered club keeps its standing", () => {

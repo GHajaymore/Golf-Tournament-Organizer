@@ -131,10 +131,16 @@ async function signInAs(club: Club) {
   await setActiveEvent(club.league);
 }
 
+/**
+ * The latest invoice as the webhook reads it (`subscriptionAsItIs`): these clubs PAID, so their bill is paid. Read
+ * without it, the webhook leaves the row alone (F-DELAYED-PAY, HC11).
+ */
+const PAID_BILL = { billing_reason: "subscription_create", status: "paid" };
+
 /** What the webhook writes when Stripe says this club's subscription ended at ENDED. */
 const cancelled = (club: Club, who: string) =>
   subscriptionWrite(
-    { id: `sub_zz_${who}`, status: "canceled", customer: `cus_zz_${who}`, metadata: { organizationId: club.orgId, plan: "club" }, ended_at: ENDED.getTime() / 1000 },
+    { id: `sub_zz_${who}`, status: "canceled", customer: `cus_zz_${who}`, metadata: { organizationId: club.orgId, plan: "club" }, ended_at: ENDED.getTime() / 1000, latest_invoice: PAID_BILL },
     NOW,
   )!;
 
@@ -269,7 +275,7 @@ describe("a lapsed club that resubscribes", () => {
     // A new checkout: a NEW subscription, paid.
     await applySubscriptionWrite(
       subscriptionWrite(
-        { id: "sub_zz_back_again", status: "active", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" }, current_period_end: Math.floor(NOW.getTime() / 1000) + 30 * 86_400 },
+        { id: "sub_zz_back_again", status: "active", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" }, current_period_end: Math.floor(NOW.getTime() / 1000) + 30 * 86_400, latest_invoice: PAID_BILL },
         NOW,
       )!,
     );
@@ -294,7 +300,11 @@ describe("a lapsed club that resubscribes", () => {
 
   it("CONTROL: Stripe giving up (unpaid) on the live subscription does archive it", async () => {
     await applySubscriptionWrite(
-      subscriptionWrite({ id: "sub_zz_back_again", status: "unpaid", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" } }, NOW)!,
+      // Stripe gave up on a renewal of a subscription that paid its first bill (decision A8).
+      subscriptionWrite(
+        { id: "sub_zz_back_again", status: "unpaid", customer: "cus_zz_back", metadata: { organizationId: back.orgId, plan: "club" }, latest_invoice: { billing_reason: "subscription_cycle", status: "open" }, everPaid: true },
+        NOW,
+      )!,
     );
     const sub = await prisma.subscription.findUnique({ where: { organizationId: back.orgId } });
     expect(sub).toMatchObject({ plan: "free", status: "unpaid" });
