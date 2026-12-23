@@ -93,10 +93,10 @@ export interface LaunchFacts {
   /**
    * The rounds owed their course (`courseOwedFact`, the Golf Product Lead, 23 Dec 2026): a tournament that keeps no set, a round
    * naming no course, every course on it rated. Asked after the card refusal and before the tees. Built only by `launchFactsFrom`,
-   * whose `LaunchSource` holds it REQUIRED; optional here only because hand-made gate facts in the tests predate it, and absent
-   * reads as nothing owed.
+   * whose `LaunchSource` holds it REQUIRED. Required here too, so a caller that forgets it fails to compile instead of publishing
+   * over a guess.
    */
-  courseOwed?: CourseOwed | null;
+  courseOwed: CourseOwed | null;
 }
 
 /**
@@ -220,7 +220,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * Then a round owed its course (23 Dec 2026), BEFORE the tees: the course decides which tees can be asked for. A round the
    * card refusal names is never named by the course one (`courseOwedFact` is handed them).
    */
-  return missingCardsRefusal(facts.missingCards) ?? courseRefusal(facts.courseOwed ?? null) ?? teesRefusal(facts.teesOwed);
+  return missingCardsRefusal(facts.missingCards) ?? courseRefusal(facts.courseOwed) ?? teesRefusal(facts.teesOwed);
 }
 
 export interface PlayFacts {
