@@ -303,6 +303,39 @@ describe("a set of tees: the rating and the slope are one fact; the name is plai
     expect(said.error ?? "", "the refusal does not name the slope now held").toMatch(/\b135\b/);
     expect(said.error ?? "").toMatch(LOOK_AGAIN);
   });
+
+  /*
+   * THE TWO TEE SENTENCES, word for word (the Golf Product Lead, "Two tee sentences, 23 Dec", 1). A secretary refused must be told
+   * WHICH figure moved, or she hunts two boxes: the slope is "slope"; the rating is "Course Rating", the box's own words. The two
+   * stay ONE fact (rule 5): a box typed over its partner that moved is refused whole, nothing written, and the answer hands back the
+   * pair the club holds (`changed`) for the box nobody typed in. The screen sends only the box it typed (B), so each press below does.
+   */
+  it("T-R3 the slope alone moved: a rating of 71.0 typed over the 71.2 / 131 they saw, the club holding 71.2 / 135: refused whole, in the slope's words", async () => {
+    await prisma.tee.update({ where: { id: ids.tee }, data: { slopeRating: 135 } });
+    const said = await saveTee(ids.course, saw({ name: "White", gender: "any", courseRating: 71.0 }, { courseRating: 71.2, slopeRating: 131 }), ids.tee);
+    expect(await tee(), "a rating typed over a slope that moved was written: the pair is one fact and is refused whole").toEqual({ name: "White", courseRating: 71.2, slopeRating: 135 });
+    expect(said.ok).toBe(false);
+    expect(said.error, "the refusal does not say it was the slope that moved, word for word").toBe("The slope of White was changed to 135 on another screen. Look again before saving.");
+    expect(said.changed, "the answer does not hand back the pair the club holds, so the slope box nobody typed in cannot show 135").toEqual({ courseRating: 71.2, slopeRating: 135 });
+  });
+
+  it("T-R4 the rating alone moved: a slope of 133 typed over the 71.2 / 131 they saw, the club holding 71.4 / 131: refused whole, in the Course Rating's words", async () => {
+    await prisma.tee.update({ where: { id: ids.tee }, data: { courseRating: 71.4 } });
+    const said = await saveTee(ids.course, saw({ name: "White", gender: "any", slopeRating: 133 }, { courseRating: 71.2, slopeRating: 131 }), ids.tee);
+    expect(await tee(), "a slope typed over a rating that moved was written: the pair is one fact and is refused whole").toEqual({ name: "White", courseRating: 71.4, slopeRating: 131 });
+    expect(said.ok).toBe(false);
+    expect(said.error, "the refusal does not say it was the Course Rating that moved, word for word").toBe("The Course Rating of White was changed to 71.4 on another screen. Look again before saving.");
+    expect(said.changed, "the answer does not hand back the pair the club holds, so the rating box nobody typed in cannot show 71.4").toEqual({ courseRating: 71.4, slopeRating: 131 });
+  });
+
+  it("T-R5 both moved: a rating of 71.0 typed over the 71.2 / 131 they saw, the club holding 71.6 / 135: refused whole, naming the pair", async () => {
+    await prisma.tee.update({ where: { id: ids.tee }, data: { courseRating: 71.6, slopeRating: 135 } });
+    const said = await saveTee(ids.course, saw({ name: "White", gender: "any", courseRating: 71.0 }, { courseRating: 71.2, slopeRating: 131 }), ids.tee);
+    expect(await tee(), "a rating typed over a pair that moved was written").toEqual({ name: "White", courseRating: 71.6, slopeRating: 135 });
+    expect(said.ok).toBe(false);
+    expect(said.error, "both moved: the refusal does not name the pair, word for word").toBe("The rating and slope of White were changed to 71.6 / 135 on another screen. Look again before saving.");
+    expect(said.changed).toEqual({ courseRating: 71.6, slopeRating: 135 });
+  });
 });
 
 describe("the tee policy: it decides every Course Handicap", () => {

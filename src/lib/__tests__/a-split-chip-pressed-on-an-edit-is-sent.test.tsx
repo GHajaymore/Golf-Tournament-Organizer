@@ -86,8 +86,8 @@ afterEach(() => {
 
 const settled = () => act(async () => void (await new Promise<void>((r) => setTimeout(r, 0))));
 /** The line open in the form that made it, as the secretary's Edit opens it. */
-async function editTheLine() {
-  const drawn = await pressable(<MoneyClient view={VIEW} />);
+async function editTheLine(view: MoneyView = VIEW) {
+  const drawn = await pressable(<MoneyClient view={view} />);
   screen = drawn;
   drawn.press(drawn.button(/^\s*Edit\s*$/));
   await settled();
@@ -129,5 +129,78 @@ describe("Money: a person taken off a split with their chip is sent with Save ch
     const press = await saveChanges(s);
     expect(press.description, "STAGING: the description typed was not the one sent").toBe("zz-split buggy hire, both days");
     expect(splitSent(press), "a press of the description alone sent the split nobody touched").toBeUndefined();
+  });
+});
+
+/*
+ * WHO PAID WHAT, AND THE ROUND (the Golf Product Lead, "Two tee sentences, 23 Dec", 2). The amount, who paid and the split are one
+ * fact, and who paid what is part of it: sent without it, the club reads an amount or a payer as "the named payer covered it all" and
+ * drops the payments, a money record changed by nobody's choice. So the payments travel with ANY money part of an edit (a), with what
+ * was seen (`saw`), and with none of a description alone. A round chosen decides who shares the line and redraws the split in front
+ * of the person, so it marks the split as typed (b): what they save is the split they can see.
+ */
+const TWO_PAID: ExpenseRow = {
+  ...LINE,
+  id: "x2",
+  description: "zz-split clubhouse dinner",
+  amountCents: 6000,
+  category: "food",
+  payers: [
+    { playerId: "p0", name: FIELD[0].name, amountCents: 3000 },
+    { playerId: "p1", name: FIELD[1].name, amountCents: 3000 },
+  ],
+};
+const ROUND_ONE = { stageId: "s1", label: "Round 1", groupName: "Group 2", groupPlayerIds: ["p0", "p1"] };
+/** Types into a box of the form, as a person's typing reaches React: the box's own change. */
+async function typeInto(s: NonNullable<typeof screen>, id: string, value: string) {
+  const box = s.find(`the box ${id}`, (n) => n.getAttribute("id") === id);
+  box.value = value;
+  s.fire(box, "onChange", { target: box });
+  await settled();
+}
+const paymentsSent = (press: Record<string, unknown>) =>
+  (press.payers as { playerId: string; amountCents: number }[] | undefined)
+    ?.map((p): [string, number] => [p.playerId, p.amountCents])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+
+describe("Money: who paid what travels with the money, and a round chosen sends the split it drew", () => {
+  it("M-P1 an amount typed on a line two people paid for: the press keeps both payments", async () => {
+    const s = await editTheLine({ ...VIEW, expenses: [TWO_PAID] });
+    await typeInto(s, "exp-amount", "60");
+    const press = await saveChanges(s);
+    expect(press.amountCents, "STAGING: the amount typed was not the one sent").toBe(6000);
+    expect(
+      paymentsSent(press),
+      "the amount went without who paid what: the club reads it as the named payer covering all $60, and the $30 the other paid is dropped",
+    ).toEqual([
+      ["p0", 3000],
+      ["p1", 3000],
+    ]);
+    expect((press.saw as Record<string, unknown> | undefined)?.payers, "the payments went without what was seen of them, so another screen's newer payments would be gone over").toEqual([
+      { playerId: "p0", amountCents: 3000 },
+      { playerId: "p1", amountCents: 3000 },
+    ]);
+  });
+
+  it("M-P2 a description alone on that line: the press carries none of the money and no payments", async () => {
+    const s = await editTheLine({ ...VIEW, expenses: [TWO_PAID] });
+    await typeInto(s, "exp-what", "zz-split clubhouse dinner, Saturday");
+    const press = await saveChanges(s);
+    expect(press.description, "STAGING: the description typed was not the one sent").toBe("zz-split clubhouse dinner, Saturday");
+    expect(
+      { amountCents: press.amountCents, paidBy: press.paidBy, payers: press.payers, shares: press.shares },
+      "a press of the description alone sent money nobody touched",
+    ).toEqual({ amountCents: undefined, paidBy: undefined, payers: undefined, shares: undefined });
+  });
+
+  it("M-R1 a round chosen on an edit redraws the split to that round's group: the press carries the round and that split", async () => {
+    const s = await editTheLine({ ...VIEW, rounds: [ROUND_ONE] });
+    await typeInto(s, "exp-round", "s1");
+    const press = await saveChanges(s);
+    expect(press.stageId, "STAGING: the round chosen was not the one sent").toBe("s1");
+    expect(
+      splitSent(press),
+      "Round 1 was chosen and the split on the screen became its group of two, but Save changes sent no split: the line stays split three ways",
+    ).toEqual(["p0", "p1"]);
   });
 });
