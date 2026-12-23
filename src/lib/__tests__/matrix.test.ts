@@ -8315,3 +8315,54 @@ describe("matrix: a league week is drawn again one meeting at a time", () => {
     });
   }
 });
+
+/**
+ * Round E, the tees (H13-10, H13-13, 22 Dec 2026). Every order the club's card lists its sets in, every choice the committee
+ * makes (none, the men's set, either women's set), a man, a woman and somebody with no gender recorded, at two indexes. The
+ * invariants, from the Rules of Handicapping 6.1a and the committee's tees (Rule 6.2 says the committee sets them):
+ *   - nobody chose: a man, and anybody with no gender recorded, plays the men's White, whatever its place in the list (H13-13);
+ *     a woman plays the course's ladies' set, the lowest-rated women's set (Gold);
+ *   - a women's set chosen for the tournament: everybody plays it, the women too, never the other women's set (H13-10);
+ *   - the men's set chosen: the men play it, a woman plays the ladies' set.
+ * Worked in tenths, by another route: CH x 1130 = Index10 x Slope + (CR10 - Par x 10) x 113, rounded once, a half up.
+ */
+describe("matrix: the tees a field plays when nobody chose, or a women's set was chosen", () => {
+  const SETS = {
+    white: { courseRating: 70.1, slopeRating: 125, gender: "men" },
+    red: { courseRating: 75.6, slopeRating: 134, gender: "women" },
+    gold: { courseRating: 73.0, slopeRating: 128, gender: "women" },
+  } as const;
+  type SetName = keyof typeof SETS;
+  const byHand = (index10: number, set: SetName) =>
+    Math.floor((2 * (index10 * SETS[set].slopeRating + (Math.round(SETS[set].courseRating * 10) - 710) * 113) + 1130) / 2260);
+  const orders: SetName[][] = [
+    ["white", "red", "gold"], ["white", "gold", "red"], ["red", "white", "gold"],
+    ["red", "gold", "white"], ["gold", "white", "red"], ["gold", "red", "white"],
+  ];
+  for (const order of orders) {
+    it(`listed ${order.join(", ")}`, () => {
+      const wrong: string[] = [];
+      const tees = order.map((name, position) => ({ id: name, courseId: "c", name, par: 71, position, ...SETS[name] }));
+      const byId = new Map(tees.map((t) => [t.id, t]));
+      for (const chosen of [null, "white", "red", "gold"] as (SetName | null)[]) {
+        const dflt = chosen ?? defaultTeeFor("c", tees)?.id ?? null;
+        for (const index10 of [124, 206]) {
+          const field = [
+            { id: "man", handicap: index10 / 10, gender: "M" },
+            { id: "woman", handicap: index10 / 10, gender: "F" },
+            { id: "unknown", handicap: index10 / 10, gender: "" },
+          ];
+          const map = courseHandicapMap(field, byId, dflt, 18, "own", field, chosen);
+          const forWomen = chosen === "red" || chosen === "gold" ? chosen : "gold";
+          const want: Record<string, SetName> = { man: chosen ?? "white", woman: forWomen, unknown: chosen ?? "white" };
+          for (const p of field) {
+            const got = map.get(p.id);
+            const expected = byHand(index10, want[p.id]);
+            if (got !== expected) wrong.push(`${chosen ?? "none chosen"}, ${p.id} ${index10 / 10}: ${got}, by hand ${expected} off ${want[p.id]}`);
+          }
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
+});

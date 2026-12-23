@@ -353,6 +353,8 @@ describe("the doors", () => {
       "src/lib/domain/launch-check.ts",
       "src/lib/services/handicap-record.ts",
       "src/lib/services/handicaps.ts",
+      // H13-12: a set may not be removed while anybody in a tournament's field is priced off it, worked as the board works it.
+      "src/lib/services/tees-in-use.ts",
     ]);
     // B152-a: `placementChangesTee` asks the resolver twice (with the flight's set, without) and is HANDED the ladies' rung as a
     // REQUIRED argument by its one caller (`cardOnOtherTees`, which computes it with `ladiesTeeFor`): the guarantee is the same.

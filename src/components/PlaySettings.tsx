@@ -115,6 +115,8 @@ export function PlaySettings({
   const [form, setForm] = useState<TournamentSettings>(settings);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  // What the tees press said where a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, …".
+  const [teesSaid, setTeesSaid] = useState("");
   const [teeId, setTeeId] = useState<string | null>(defaultTeeId);
   const [pending, startTransition] = useTransition();
 
@@ -133,6 +135,7 @@ export function PlaySettings({
 
   const save = () => {
     setError("");
+    setTeesSaid("");
     startTransition(async () => {
       const result = isTournament
         ? await saveTournamentSettings(playSettingsToSave(form, { teesHere, howInHere, shareHere }))
@@ -150,6 +153,7 @@ export function PlaySettings({
           setError(teeResult.error ?? "Couldn't save the tees.");
           return;
         }
+        setTeesSaid(teeResult.said ?? "");
       }
       setSaved(true);
     });
@@ -314,6 +318,11 @@ export function PlaySettings({
       {error && (
         <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
+        </p>
+      )}
+      {saved && teesSaid && (
+        <p role="status" style={{ fontSize: 13, margin: 0 }}>
+          {teesSaid}
         </p>
       )}
 

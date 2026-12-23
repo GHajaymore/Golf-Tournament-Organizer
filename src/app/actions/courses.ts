@@ -8,6 +8,8 @@ import { canKeepHistory, keepsItsCourse, playedOnCourse } from "@/lib/services/c
 import { enteredCardCount, EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { acrossRoundsRefusal, roundRefusal } from "@/lib/services/round-change";
 import { addVenue, keepTheSetInUse, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
+import { removalRefusalFor, roundsThatKeepTheirTees } from "@/lib/services/tees-in-use";
+import { sameFigures, typedTeesRefusal } from "@/lib/domain/tees-held";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
@@ -91,6 +93,8 @@ export interface CourseResult extends CardCorrected {
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
+  /** The tournament's tees chosen while a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, because it has started." */
+  said?: string;
 }
 
 const NINES = ["full", "front", "back"] as const;
@@ -397,7 +401,11 @@ async function settlePlayedCards(
             // The card we read is the one these results were worked on. Corrected by somebody else since: copy nothing.
             const still = await tx.course.count({ where: { id: course.id, pars: course.pars, strokeIndex: course.strokeIndex } });
             if (still === 0) return { ok: false as const, error: CARD_CHANGED };
-            for (const id of ids) await keepTheSetInUse(tx, id, course.id);
+            // With another course on the tournament, a course with no set keeps none (D19-29-FOR-21), so no round reads the other's.
+            for (const id of ids) {
+              const others = await tx.eventCourse.count({ where: { eventId: id, courseId: { not: course.id } } });
+              await keepTheSetInUse(tx, id, course.id, others > 0);
+            }
             await tx.event.updateMany({
               where: { id: { in: ids } },
               data: {
@@ -1111,8 +1119,10 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
     where: { id: teeId, course: { organizationId } },
   });
   if (!tee) return { ok: false, error: "Tees not found." };
-  // Players keep their entry; the foreign key nulls their teeId rather than
-  // deleting anyone who played off these tees.
+  // A set a tournament plays from, or was played from, is never removed from under it (H13-12): every link to it empties
+  // itself when it goes, and the round moved, with nothing said, to whatever set came next. Rename it instead.
+  const held = await removalRefusalFor(tee);
+  if (held) return { ok: false, error: held };
   await prisma.tee.delete({ where: { id: teeId } });
   await refresh();
   return { ok: true };
@@ -1146,9 +1156,14 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
   if (!teeId && was?.defaultTeeKept) return { ok: true };
   const refused = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusal(eventId, { kind: "field-tees" }) : null;
   if (refused) return { ok: false, error: refused };
-  await prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
+  // A round that has started, or one at another course, keeps the tees it had (n6): written on the round, and said.
+  const { keeps, said } = await roundsThatKeepTheirTees(eventId, teeId);
+  await prisma.$transaction([
+    ...keeps.map((k) => prisma.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } })),
+    prisma.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } }),
+  ]);
   await refresh();
-  return { ok: true };
+  return said ? { ok: true, said } : { ok: true };
 }
 
 /**
@@ -1937,6 +1952,19 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
     where: { id: courseId },
     select: { name: true, pars: true, strokeIndex: true },
   });
+  /**
+   * TEES TYPED UNDER A NAME THE CLUB ALREADY HOLDS, WITH OTHER FIGURES (H13-9). The set by that name was reused and the
+   * figures typed were dropped, with nothing said: the match was priced off the club's 70.1 and 125 where 75.6 and 134 were
+   * typed. Refused before anything is written, in the club's figures and the typed ones, so the scorer can put either right.
+   */
+  if (!input.teeId && input.tee) {
+    const typed = input.tee;
+    const same = await prisma.tee.findFirst({
+      where: { courseId, name: { equals: typed.name.trim(), mode: "insensitive" } },
+      select: { name: true, courseRating: true, slopeRating: true },
+    });
+    if (same && !sameFigures(same, typed)) return { ok: false, error: typedTeesRefusal(resolved?.name ?? "This course", same, typed) };
+  }
   if (resolved && (parseHoleArray(resolved.pars) === null || parseHoleArray(resolved.strokeIndex) === null)) {
     const c = input.newCourse;
     if (!c || !c.pars?.length || !c.strokeIndex?.length) {

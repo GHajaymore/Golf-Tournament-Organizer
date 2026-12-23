@@ -237,17 +237,27 @@ export interface MatchPlace {
  * NOR WHERE THE COURSE WAS ONLY KEPT (`courseKept`, 19 Dec 2026): that match was played where the round froze, so the frozen
  * figure is the one it was played with. Worked again it followed the tees of today: 22 strokes off White became 29 when the
  * tournament's tees were changed to Blue afterwards, which a round with cards allows because the freeze protects it.
+ *
+ * NOR WHERE THE MATCH NAMES THE ROUND'S OWN COURSE AND NO TEES OF ITS OWN (n7, 22 Dec 2026). A pair says where it played, and
+ * that is where the round froze: the figure frozen is the one it played off. Worked again, it read the tees of TODAY: Dan 8.1
+ * froze at 5 off his flight's Red, his flight's tees were then taken off, and the match he was still to play gave him 8 off the
+ * tournament's White. `roundCourseId` is the round's course (`courseIdPlayed` of the round), REQUIRED so no pricer forgets it.
  */
-function workedAgainForMatch(row: RoundHandicapFacts | null | undefined, match: MatchPlace | null): row is RoundHandicapFacts & { frozenIndex: number } {
+function workedAgainForMatch(
+  row: RoundHandicapFacts | null | undefined,
+  match: MatchPlace | null,
+  roundCourseId: string | null,
+): row is RoundHandicapFacts & { frozenIndex: number } {
   if (!match || (!match.courseId && !match.teeId)) return false;
   if (match.courseKept && !match.teeId) return false;
+  if (!match.teeId && !!roundCourseId && match.courseId === roundCourseId) return false;
   if (!row || typeof row.frozen !== "number" || typeof row.override === "number") return false;
   return typeof row.frozenIndex === "number" && Number.isFinite(row.frozenIndex);
 }
 
 /** One player's row as ONE MATCH reads it: without the round's own course figures where the match is worked again. */
-export function rowForMatch<R extends RoundHandicapFacts>(row: R | undefined, match: MatchPlace | null): R | undefined {
-  return row && workedAgainForMatch(row, match) ? { ...row, frozen: null, frozenExact: null, frozenParStrokes: null } : row;
+export function rowForMatch<R extends RoundHandicapFacts>(row: R | undefined, match: MatchPlace | null, roundCourseId: string | null): R | undefined {
+  return row && workedAgainForMatch(row, match, roundCourseId) ? { ...row, frozen: null, frozenExact: null, frozenParStrokes: null } : row;
 }
 
 /**
@@ -263,13 +273,15 @@ export function playersInMatch<P extends { id: string; handicap: number; handica
   players: readonly P[],
   rowOf: (playerId: string) => R | undefined,
   match: MatchPlace | null,
+  /** The course the match's ROUND is played on (`courseIdPlayed` of the round), null where it names none. */
+  roundCourseId: string | null,
 ): { players: P[]; rowOf: (playerId: string) => R | undefined } {
   return {
     players: players.map((p) => {
       const row = rowOf(p.id);
-      return workedAgainForMatch(row, match) ? { ...p, handicap: row.frozenIndex, handicapType: "18" } : p;
+      return workedAgainForMatch(row, match, roundCourseId) ? { ...p, handicap: row.frozenIndex, handicapType: "18" } : p;
     }),
-    rowOf: (playerId) => rowForMatch(rowOf(playerId), match),
+    rowOf: (playerId) => rowForMatch(rowOf(playerId), match, roundCourseId),
   };
 }
 
