@@ -348,3 +348,28 @@ describe("a refused amount is judged again against the figure the refusal named,
     });
   }
 });
+
+/*
+ * A REFUSAL FOR ANOTHER REASON IS NOT "CHANGED ON ANOTHER SCREEN" (the Principal Engineer's review of the fix, 23 Dec 2026, item 6).
+ * `useTypedBoxes` takes ANY refusal whose answer names no figure as the club's newer figure whenever the press saw another than the
+ * screen now shows: a lock or a validation refusal then throws away what the secretary typed, puts the club's figure in the box and
+ * says the lock's words as if they were the line about another screen. The one test for "is this that refusal" is
+ * `saysChangedElsewhere` (`domain/seen-figure.ts`). RED on c4ad069bb: the 25 typed is replaced by the 40.
+ */
+describe("a refusal that is not about another screen keeps what was typed (review item 6)", () => {
+  const LOCKED = "Prizes are locked while the tournament is under way. Ask the organizer to unlock them first.";
+
+  it("U6 at 20, another phone's 40 arrives, 25 typed over the 20 still showing, and the club refuses it for a lock: the box keeps 25 and says the lock", async () => {
+    const runnerUp = box(SECOND);
+    await enter(runnerUp);
+    await show(50, 40);
+    await typeInto(runnerUp, "25");
+    await leave(runnerUp);
+    expect(runnerUpSent(), "the 25 was never sent, so this proves nothing").toEqual([25]);
+    expect(seenByTheNext(), "STAGING: the press does not say it saw the 20, so the screen's 40 is no other figure").toBe(20);
+    await answer({ ok: false, error: LOCKED }); // no figure named: the club refused it for its lock, and holds 40 all the same
+    expect(boxes(SECOND)[0].value, "a lock refusal threw away the 25 the secretary typed and put the club's figure in its place").toBe("25");
+    expect(screen.text(), "the lock's own words are not said").toContain(LOCKED);
+    expect(screen.text(), "a lock refusal is spoken of as a figure changed on another screen").not.toMatch(/Changed to \$40(\.00)? on another screen/);
+  });
+});

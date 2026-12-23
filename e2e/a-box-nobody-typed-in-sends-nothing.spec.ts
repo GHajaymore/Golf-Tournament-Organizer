@@ -968,3 +968,211 @@ termsWalk("entry terms ETC2 CONTROL: the screen opened on another organizer's 30
   expect(await termsHeld(w.eventId), "the places typed over the figure the secretary saw were not kept").toEqual({ places: 36, closes: w.closes });
   await expect(refusedWords(w.page), "a plain edit was refused").toHaveCount(0);
 });
+
+/* ------------------------------------------------------------------ the second Save, and an address that arrives in the box */
+
+/*
+ * THE PRINCIPAL ENGINEER'S REVIEW OF THE FIX, 23 Dec 2026, items 2 and 3. Hard cases written by the Test Engineer, not the builder.
+ *
+ * Item 2, the SECOND Save. Money's expense editor, the tee editor and the course card editor send every box, with what each was
+ * opened on as seen. Another organizer saves a newer figure; this one changes only a word and presses Save: refused (never silent),
+ * and the refusal's figure becomes "seen" while the untouched box still holds the old one. So Save pressed again stores the old
+ * amount / slope / stroke index over the newer one, though nobody typed in that box: rule 1 broken on the second press, on money
+ * and on the figures every Course Handicap and every stroke is worked from. Each row presses Save until the editor closes (twice at
+ * most) and asks the club what it holds: the newer figure, and the word they changed.
+ *
+ * Item 3, the address that arrives while the secretary is in the box. Entries sends an entry's email with "saw" = the address the
+ * row was drawn with when the box is LEFT. The row is drawn again whenever the page is (here, by the answer of Save entry terms on
+ * the same page, held until the secretary has begun typing), so an address another organizer corrected meanwhile is sent as the one
+ * seen, and the typed one is stored over it. The address is the entry's sign-in (the ruling's "An entry's email", rule 2).
+ *
+ * RED on c4ad069bb, every row: the club holds the figure nobody typed, or the address typed over one never seen. Desktop only.
+ */
+type ReviewWorld = {
+  page: Page;
+  mark: string;
+  eventId: string;
+  entry: { id: string; name: string; email: string };
+  payer: string;
+  course: { id: string; name: string };
+  teeId: string;
+  expenseId: string;
+};
+const SI_DRAWN = [7, 3, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
+/** Another organizer's correction: the 1st and the 2nd swapped. Still each of 1-18 once, so the card still passes `cardRefusal`. */
+const SI_THEIRS = [3, 7, 11, 1, 15, 5, 17, 9, 13, 8, 4, 12, 2, 16, 6, 18, 10, 14];
+
+function reviewWalk(title: string, n: string, body: (w: ReviewWorld) => Promise<void>) {
+  test(title, async ({ page, context, baseURL }, info) => {
+    desktopOnly(info);
+    test.setTimeout(150_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors, "secretary");
+    const mark = markFor(n, info);
+    const club = await rf.makeClub(mark);
+    try {
+      const { timeZone } = await rf.prisma.organization.findUniqueOrThrow({ where: { id: club.orgId }, select: { timeZone: true } });
+      const today = clubToday(timeZone);
+      const { event, players } = await rf.makeEvent(club, "Autumn Open", {
+        status: "draft",
+        stages: [{}],
+        players: 3,
+        event: { capacity: 40, regDeadline: rf.addDays(today, 30), course: homeCourse(mark), moneyMode: "split" },
+      });
+      const course = await rf.prisma.course.create({
+        data: {
+          organizationId: club.orgId,
+          name: `${mark} Larchmere`,
+          city: "Zedbury",
+          pars: JSON.stringify(rf.CARD_PARS),
+          strokeIndex: JSON.stringify(SI_DRAWN),
+          yards: JSON.stringify(new Array(18).fill(380)),
+        },
+        select: { id: true, name: true },
+      });
+      const tee = await rf.prisma.tee.create({ data: { courseId: course.id, name: "White", gender: "any", courseRating: 71.2, slopeRating: 131, par: 72 } });
+      const expense = await rf.prisma.expense.create({
+        data: {
+          eventId: event.id,
+          description: `${mark} buggy hire`,
+          amountCents: 6000,
+          paidBy: players[0].id,
+          category: "cart",
+          shares: { create: players.map((p) => ({ playerId: p.id, weight: 1 })) },
+        },
+      });
+      await rf.signIn(context, baseURL!, club, event.id);
+      const entry = { id: players[0].id, name: players[0].name, email: players[0].email };
+      await body({ page, mark, eventId: event.id, entry, payer: players[0].id, course, teeId: tee.id, expenseId: expense.id });
+    } finally {
+      await rf.prisma.course.deleteMany({ where: { name: { startsWith: mark } } });
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+}
+
+/**
+ * Save pressed as a person presses it after a refusal: once, and again while the editor is still open after the club's answer
+ * (twice at most). Each press waits for the club's whole answer.
+ */
+async function saveUntilClosed(page: Page, save: Locator, id: string) {
+  for (let press = 0; press < 2; press++) {
+    const answered = answerTo(page, id);
+    await save.click();
+    await answered;
+    // The editor closes on a yes; on a refusal it stays open with the button pressable again.
+    await expect.poll(async () => (await save.count()) === 0 || (await save.isEnabled()), { timeout: 20_000, message: "the editor neither closed nor let Save be pressed again" }).toBe(true);
+    if ((await save.count()) === 0) return;
+  }
+}
+/** A box in the card or tee editor, by the words above it (as `club-course.spec.ts` finds them). */
+const fieldBox = (within: Locator, label: string | RegExp) =>
+  within.locator(".field", { has: within.page().locator("label", { hasText: label }) }).locator("input, textarea, select").first();
+async function openCourses(page: Page): Promise<Locator> {
+  await page.goto(`/event?bust=${Date.now()}`);
+  const card = page.locator(".card", { has: page.locator(".card-title", { hasText: /^Courses$/ }) }).first();
+  await expect(card, "Tournament details has no list of courses").toBeVisible({ timeout: 20_000 });
+  return card;
+}
+const courseRow = (courses: Locator, name: string) => courses.locator("tbody tr").filter({ hasText: name }).first();
+const expenseHeld = (id: string) => rf.prisma.expense.findUniqueOrThrow({ where: { id }, select: { description: true, amountCents: true, paidBy: true } });
+
+reviewWalk("money RV1: a description put right, refused over another organizer's $80, and Save changes pressed again, does not put the $60 nobody typed back", "ra", async (w) => {
+  await w.page.goto(`/me/money?bust=${Date.now()}`);
+  const more = w.page.locator("summary", { hasText: /^More:/ });
+  if (await more.count()) await more.first().click();
+  const edit = w.page.locator("details", { hasText: `${w.mark} buggy hire` }).last().getByRole("button", { name: "Edit" });
+  await live(edit, "the expense's Edit");
+  await edit.click();
+  const amountBox = w.page.getByLabel("Amount", { exact: true });
+  await expect(amountBox, "the editor did not open on the $60 the club held").toHaveValue(/^60(\.00)?$/, { timeout: 20_000 });
+  // Another organizer's phone: the bill was $80.
+  await rf.prisma.expense.update({ where: { id: w.expenseId }, data: { amountCents: 8000 } });
+  await w.page.getByLabel("What was it for?").fill(`${w.mark} buggy hire, both days`);
+  await saveUntilClosed(w.page, w.page.getByRole("button", { name: "Save changes", exact: true }), w.expenseId);
+  const held = await expenseHeld(w.expenseId);
+  expect(held.amountCents, "Save changes, pressed again after the refusal, put the $60 nobody typed over the $80 another organizer saved").toBe(8000);
+  expect(held.paidBy, "who paid changed, though nobody touched it").toBe(w.payer);
+});
+
+reviewWalk("tees RV2: a set renamed, refused over another organizer's slope of 135, and Save tees pressed again, does not put the 131 nobody typed back", "rb", async (w) => {
+  const courses = await openCourses(w.page);
+  const tees = courseRow(courses, w.course.name).locator("xpath=following-sibling::tr[1]").locator("details").first();
+  await expect(tees, "the course's tees are not listed under it").toBeVisible({ timeout: 20_000 });
+  if (!(await tees.evaluate((d) => (d as HTMLDetailsElement).open))) await tees.locator(":scope > summary").click();
+  const teeRow = tees.locator("tbody tr", { hasText: "White" });
+  await live(teeRow.getByTitle("Edit these tees"), "the tees' Edit");
+  await teeRow.getByTitle("Edit these tees").click();
+  await expect(fieldBox(tees, /^Slope$/), "the editor did not open on the slope the club held").toHaveValue("131", { timeout: 20_000 });
+  // Another organizer's screen: the slope was 135.
+  await rf.prisma.tee.update({ where: { id: w.teeId }, data: { slopeRating: 135 } });
+  await fieldBox(tees, /^Name$/).fill("White (medal)");
+  await saveUntilClosed(w.page, tees.getByRole("button", { name: "Save tees", exact: true }), w.teeId);
+  const held = await rf.prisma.tee.findUniqueOrThrow({ where: { id: w.teeId }, select: { name: true, courseRating: true, slopeRating: true } });
+  expect(
+    { courseRating: held.courseRating, slopeRating: held.slopeRating },
+    "Save tees, pressed again after the refusal, put the 131 nobody typed over the 135 another organizer saved: every Course Handicap off these tees moves",
+  ).toEqual({ courseRating: 71.2, slopeRating: 135 });
+});
+
+reviewWalk("course card RV3: a course renamed, refused over another organizer's stroke indexes, and Save course pressed again, does not put the indexes nobody typed back", "rc", async (w) => {
+  const courses = await openCourses(w.page);
+  const edit = courseRow(courses, w.course.name).getByRole("button", { name: "Edit" });
+  await live(edit, "the course's Edit");
+  await edit.click();
+  await expect(fieldBox(courses, "Course name"), "the editor did not open on the course").toHaveValue(w.course.name, { timeout: 20_000 });
+  // Another organizer's screen: the 1st and the 2nd holes' indexes swapped.
+  await rf.prisma.course.update({ where: { id: w.course.id }, data: { strokeIndex: JSON.stringify(SI_THEIRS) } });
+  await fieldBox(courses, "Course name").fill(`${w.course.name} Old Course`);
+  await saveUntilClosed(w.page, courses.getByRole("button", { name: "Save course", exact: true }), w.course.id);
+  const held = await rf.prisma.course.findUniqueOrThrow({ where: { id: w.course.id }, select: { strokeIndex: true } });
+  expect(JSON.parse(held.strokeIndex), "Save course, pressed again after the refusal, put the stroke indexes nobody typed over the ones another organizer saved: every stroke on the card moves").toEqual(SI_THEIRS);
+});
+
+reviewWalk("entries RV4: an address typed in the entry's box, while the page brings another organizer's corrected address into that row, is refused naming theirs", "rd", async (w) => {
+  const corrected = `${w.mark}-p0-corrected@example.invalid`;
+  const typed = `${w.mark}-p0-typed@example.invalid`;
+  await openTerms(w.page, "40");
+  const box = w.page.locator("main").getByLabel(`Email for ${w.entry.name}`, { exact: true });
+  await expect(box, "the entry's email box is not drawn with the address the club held").toHaveValue(w.entry.email, { timeout: 20_000 });
+  await live(box, "the entry's email box");
+  // Another organizer corrects the address.
+  await rf.prisma.player.update({ where: { id: w.entry.id }, data: { email: corrected } });
+
+  // Save entry terms is pressed; its answer, which brings the page drawn again, is held until the secretary has begun typing.
+  let held = false;
+  let release: () => void = () => {};
+  const released = new Promise<void>((done) => (release = done));
+  await w.page.route((url) => url.pathname === "/registration", async (route) => {
+    const r = route.request();
+    if (held || r.method() !== "POST" || !/"capacity"/.test(r.postData() ?? "")) return route.fallback();
+    held = true;
+    const response = await route.fetch();
+    await released;
+    await route.fulfill({ response });
+  });
+  await places(w.page).fill("36");
+  const termsAnswered = w.page.waitForResponse((r) => r.request().method() === "POST" && /"capacity"/.test(r.request().postData() ?? ""), { timeout: 30_000 });
+  await terms(w.page).getByRole("button", { name: "Save entry terms", exact: true }).click();
+  await expect.poll(() => held, { timeout: 20_000, message: "STAGING: Save entry terms never reached the club" }).toBe(true);
+
+  await expect(box, "STAGING: the box no longer showed the address the secretary began typing over").toHaveValue(w.entry.email);
+  await box.fill(typed);
+  release();
+  await termsAnswered;
+  // The page drawn again: the row now carries the corrected address, and the box still holds what was typed.
+  await expect(box, "STAGING: the page was not drawn again with the corrected address while the secretary was in the box").toHaveAttribute("value", corrected, { timeout: 20_000 });
+  await expect(box, "STAGING: the redraw took what the secretary typed out of the box").toHaveValue(typed);
+
+  const answered = answerTo(w.page, w.entry.id);
+  await box.press("Tab");
+  await answered;
+  const stored = (await rf.prisma.player.findUniqueOrThrow({ where: { id: w.entry.id }, select: { email: true } })).email;
+  expect(stored, "the address typed over the one the box showed was stored over the address another organizer corrected, which the secretary never saw").toBe(corrected);
+  await saidPolitely(
+    w.page,
+    new RegExp(`${escaped(w.entry.name)}'s email was changed to ${escaped(corrected)} on another screen\\. Look again before saving\\.`),
+    "the refusal is not the ruling's sentence for an entry's email",
+  );
+});
