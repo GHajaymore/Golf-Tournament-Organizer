@@ -1,0 +1,11 @@
+[
+  {
+    "what": "P1 cure: the day a result was first seen is read in London, not at the club (caught by close-terms.test.ts 'dates a result first seen by the 03:00Z sweep on the CLUB's day': New York's 29 Sep becomes the 30th, its close 04:00Z 13 Oct becomes 14 Oct)",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "    ...(resultSeenAt ? [clubToday(timeZone, resultSeenAt)] : []),",
+    "to": "    ...(resultSeenAt ? [clubToday(\"UTC\", resultSeenAt)] : []),",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ]
+  }
+]
