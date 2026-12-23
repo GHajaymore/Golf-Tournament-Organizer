@@ -413,9 +413,9 @@ describe("a club that has just paid is not asked to pay again, and is told so in
   ])("the old page is paid by card after the open pages were read, with %s: refused as a payment that has gone through, and the new page is closed", async (_, status) => {
     await press();
     stripe.clock += 60;
+    // At Stripe a completed page names the subscription it made, when it has made one.
     stripe.asPagesAreListed = () => {
-      paidOn(stripe.pages[0], "card");
-      if (status) subscription({ status, bill: "open", intent: "succeeded" });
+      paidOn(stripe.pages[0], "card", status ? subscription({ status, bill: "open", intent: "succeeded" }) : undefined);
     };
     expect(await press()).toEqual({ error: PAYMENT_WORDS.goneThrough("society") });
     expect(stripe.pages.map((p) => p.status)).toEqual(["complete", "expired"]);
@@ -557,6 +557,26 @@ describe("a page already paid before the press, its subscription not in Stripe's
     paidOn(stripe.pages[0], "card", subscription({ status: "active", bill: "paid", listed: false }));
     stripe.clock += 60;
     expect(await press(), "a second page was handed out after the card went through: the club pays twice").toEqual({ error: PAYMENT_WORDS.goneThrough("society") });
+    expect(open(), "a payment page is left open after the refused press").toEqual([]);
+  });
+
+  it("A4b: the paid page names a subscription Stripe's list does not hold yet, and read by its id it is still incomplete: paid by card, refused as gone through", async () => {
+    await press();
+    paidOn(stripe.pages[0], "card", subscription({ status: "incomplete", bill: "open", intent: "succeeded", listed: false }));
+    stripe.clock += 60;
+    expect(await press(), "a second page was handed out after the card went through, its subscription still incomplete: the club pays twice").toEqual({
+      error: PAYMENT_WORDS.goneThrough("society"),
+    });
+    expect(open(), "a payment page is left open after the refused press").toEqual([]);
+  });
+
+  it("A4b: the same, paid by bank debit with the payment processing: refused as still clearing, never as gone through", async () => {
+    await press();
+    paidOn(stripe.pages[0], "bank-debit", subscription({ status: "incomplete", bill: "open", intent: "processing", listed: false }));
+    stripe.clock += 60;
+    const res = await press();
+    expect(res, "a bank payment still on its way is told it has gone through").not.toEqual({ error: PAYMENT_WORDS.goneThrough("society") });
+    expect(res, "a second page was handed out beside a bank payment still clearing: the club can pay twice").toEqual({ error: PAYMENT_WORDS.stillClearing("society") });
     expect(open(), "a payment page is left open after the refused press").toEqual([]);
   });
 
