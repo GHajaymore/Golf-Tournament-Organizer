@@ -8,6 +8,7 @@ import type { EndCheckView, GroupKeepingView } from "./PlayGroupKeeping";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 import type { DrawnSides } from "@/lib/domain/match-card-base";
 import type { KeptHole } from "@/lib/domain/phone-card";
+import type { KeptReader } from "@/lib/domain/pending-card";
 
 /** A match as its holder keeps it — built by `matchCardFor`, one type for both pages. */
 type PlayMatch = KeptMatch;
@@ -68,6 +69,11 @@ export interface PlayProps {
   matchWord?: string;
   /** The code's own tournament, from the play session. */
   eventId?: string;
+  /**
+   * WHOSE CARDS THIS PHONE MAY LIST, the ones the club did not take (`KeptCards`), and the club's clock and language to say
+   * when. On every screen with a session behind it, the ones with no match too; none on the code page, where nobody is named.
+   */
+  keptCards?: { reader: KeptReader; zone: string; locale: string };
   /**
    * How many holes THIS ROUND is played over.
    *

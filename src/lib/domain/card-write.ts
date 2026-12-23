@@ -304,6 +304,69 @@ export function heldForTheClubWords(input: { kind: "holes" | "scores"; was: Pair
   return `This phone holds ${input.kind} entered${whose} before the ${input.word} was drawn again. They are being sent to the club. This card opens as soon as the club answers.`;
 }
 
+/** A match that is not on the club's list any more, said to the player whose card was for it. */
+export function noLongerListedWords(): string {
+  return "This match is no longer on the club's list, so nothing was saved. Your card is still on this phone: show it to the club.";
+}
+
+/** A refusal no other try can change, and nothing of it is on the club's record: the phone keeps the card and stops sending it. */
+export type StoppedKept = { ok: false; error: string; stopped: "kept"; /** The club's own instant, for "Not taken by the club at ...". */ at: string };
+
+/** THE ONE MAKER of that answer. `now` is the club's server's: a phone's clock says when it heard, not when it was refused. */
+export function stoppedKept(words: string, now: Date): StoppedKept {
+  return { ok: false, error: words, stopped: "kept", at: now.toISOString() };
+}
+
+/** THE ONE MAKER of its opposite: refused, and every figure of it is on the club's record, so the phone may forget its copy. */
+export function clubHasEveryFigure<R extends { ok: false; error: string }>(refusal: R): R & { forGood: true } {
+  return { ...refusal, forGood: true };
+}
+
+/** A card the club did not take, as the phone wrote it down: what is said of it once its match cannot be looked up. */
+export type KeptOnThePhone = {
+  kind: "holes" | "scores" | "result";
+  /** The pair it was made for. Null: the copy did not say. */
+  names: readonly [string, string] | null;
+  matchWord: string | null;
+  /** A stroke card: whose scores. */
+  holder: string | null;
+  /** What was in the queue, or pressed: read back from the device, so nothing in it is trusted. */
+  copy: unknown;
+  /** The number of the card's first hole: 10 on a back nine. */
+  firstHole?: number;
+};
+
+/** That card in words, never as cells (cells invite a tap): whose match, and every hole, score or result it holds. */
+export function keptCardWords(kept: KeptOnThePhone): { match: string; held: string } {
+  const pair: PairNames | null = kept.names ? { a: kept.names[0], b: kept.names[1] } : null;
+  const match = pair ? `${paired(pair)}${kept.matchWord ? `, ${kept.matchWord}` : ""}` : "A match on this phone";
+  return { match, held: heldInWords(kept, pair) };
+}
+
+/** Who won, read off the device: a side, a half, or nothing it can say. */
+const wonOf = (v: unknown): HoleWon | null => (v === "A" || v === "B" || v === "H" ? v : null);
+
+function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
+  const of = (kept.copy && typeof kept.copy === "object" ? kept.copy : {}) as Record<string, unknown>;
+  const sentence = (said: string): string => (said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}.` : "");
+  if (kept.kind === "result") {
+    const winner = wonOf(of.winner);
+    return winner ? sentence(`result: ${resultSaid(winner, typeof of.margin === "string" ? of.margin : "", pair ?? ON_ITS_CARD)}`) : "";
+  }
+  // A copy from before a card travelled with its read is the bare list of its holes.
+  const cells: unknown[] = Array.isArray(kept.copy) ? (kept.copy as unknown[]) : Array.isArray(of.strokes) ? (of.strokes as unknown[]) : [];
+  const read: unknown[] = Array.isArray(of.read) ? (of.read as unknown[]) : [];
+  // Every hole it holds, not only the ones it changed: this is said where the club has no such match to hold the rest.
+  const holes = Array.from({ length: Math.max(cells.length, read.length) }, (_, i) => i).filter((i) => (cells[i] ?? null) !== null || (read[i] ?? null) !== null);
+  const at = (i: number): number => holeNumber(i, kept.firstHole ?? 1);
+  if (kept.kind === "holes") {
+    return sentence(holes.map((i) => holeSaid({ hole: at(i), won: wonOf(cells[i]) }, pair ?? ON_ITS_CARD)).join(", "));
+  }
+  const strokes = (v: unknown): CardCell => (typeof v === "number" || v === "P" ? v : null);
+  const said = holes.map((i) => strokesSaid({ hole: at(i), strokes: strokes(cells[i]) }));
+  return said.length ? `${pair && kept.holder ? `${kept.holder}'s scores` : "Scores"}, ${said.join(", ")}.` : "";
+}
+
 /** The match as it is now, for the one press beside the words ("Open zz-Cat v zz-Ann"): said here, joined nowhere else. */
 export function matchAsItIs(now: PairNames): string {
   return paired(now);

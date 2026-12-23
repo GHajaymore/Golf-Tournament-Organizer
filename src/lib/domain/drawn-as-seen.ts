@@ -38,6 +38,27 @@ export function cleanSeen(raw: unknown): Sides | null | "bad" {
   return [a, b];
 }
 
+/** The place a copy was made at: the event on a player's own match page; the event and the round at the round code. */
+type MadeAt = { eventId: string; stageId?: string };
+
+/** What a copy kept on a phone says of where it was made. It goes with `seen`, after it, and means nothing to anything but `madeHere`. */
+export function madeInOf(at: MadeAt): string {
+  return at.stageId ? `${at.eventId}|${at.stageId}` : at.eventId;
+}
+
+/** Two ids and the bar between them. */
+const LONGEST_MADE_IN = LONGEST_ID * 2 + 1;
+
+/** What a door was sent, made safe. Anything it cannot read is a copy that does not say: never "bad", never thrown on. */
+export function cleanMadeIn(raw: unknown): string | null {
+  return typeof raw === "string" && raw.length > 0 && raw.length <= LONGEST_MADE_IN ? raw : null;
+}
+
+/** THE ONE COMPARISON, of the whole. A copy that does not say was made nowhere this can answer for. */
+export function madeHere(madeIn: string | null, here: MadeAt): boolean {
+  return madeIn !== null && madeIn === madeInOf(here);
+}
+
 /** Whether a write sent with `seen` is for the draw as it is `now`. See the table at the top. */
 export function drawnAsSeen(input: { now: Sides; seen: Sides | null; slotted: boolean; drawnAgain: boolean }): boolean {
   const { now, seen } = input;

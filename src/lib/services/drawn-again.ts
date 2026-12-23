@@ -2,19 +2,22 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
+  clubHasEveryFigure,
   drawnAgainWords,
   fileCardsNotTakenWords,
   fileRowNotTakenWords,
   matchAsItIs,
+  noLongerListedWords,
   outOfDateWords,
   sentForAnOldPairWords,
+  stoppedKept,
   type CardCell,
   type DrawnAgainReader,
   type HoleWon,
   type PairNames,
   type SentPress,
 } from "@/lib/domain/card-write";
-import { cleanSeen, drawnAsSeen, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
+import { cleanMadeIn, cleanSeen, drawnAsSeen, madeHere, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { isStroke } from "@/lib/domain/score-payload";
 import { matchCalledOf } from "@/lib/domain/title-match";
@@ -73,6 +76,10 @@ export interface DrawnAgainRefusal {
   error: string;
   /** The club holds every figure of it: the phone may forget its copy, and must not send it again. */
   forGood?: true;
+  /** No other try can change it and the club holds nothing of it: the phone keeps the card, says so, and stops sending it (`stoppedKept`). */
+  stopped?: "kept";
+  /** The club's instant, beside that mark. */
+  at?: string;
   /** The match as it is now, by name ("zz-Cat v zz-Ann"), for a person who has it to go to: the press beside the words opens it. */
   open?: string;
 }
@@ -139,11 +146,20 @@ export async function refuseIfDrawnAgain(input: {
     if (actor.staff) return answer("desk");
     // One scorer keeping a group's cards is in neither pair, and holds the card all the same.
     const scorer = mine.length > 0 && (await mayWriteMatch({ eventId, match: row, actorIds: mine, epoch: actor.epoch })).ok;
-    if (!scorer) return unknown && mine.length > 0 ? answer("not-in-it") : null;
+    // No line was written, so nothing is forgotten: the card stays on the phone, and is not sent again.
+    if (!scorer) return unknown && mine.length > 0 ? stoppedKept(answer("not-in-it").error, new Date()) : null;
     who = mine[0];
   }
   await tellTheClub(eventId, row.id, names.get(who) ?? "A player", (name) => sentForAnOldPairWords({ who: name, sent, was, now: nowNamed, match }));
-  return { ...answer(inItBefore && !inItNow ? "out-of-it" : "in-it"), forGood: true };
+  return clubHasEveryFigure(answer(inItBefore && !inItNow ? "out-of-it" : "in-it"));
+}
+
+/**
+ * A MATCH THE DOOR CANNOT FIND, for a player's own card (n13): the one answer of the six doors that take one. Worked from what
+ * the door already holds, and it asks for nothing more. `plain` is the door's own sentence.
+ */
+export function noSuchMatchAnswer(input: { madeIn: unknown; here: { eventId: string; stageId?: string }; plain: string; now: Date }): DrawnAgainRefusal {
+  return madeHere(cleanMadeIn(input.madeIn), input.here) ? stoppedKept(noLongerListedWords(), input.now) : { ok: false, error: input.plain };
 }
 
 /**

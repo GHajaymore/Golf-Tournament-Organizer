@@ -31,7 +31,7 @@ import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
-import { ClubNotTold, DRAWN_ROW, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
+import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
 import { scoreOverConcession, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { CardCell } from "@/lib/domain/card-write";
@@ -101,6 +101,12 @@ export interface ClaimResult {
    * (`refuseIfDrawnAgain`). The phone may forget its copy, and must not send it again.
    */
   forGood?: true;
+  /**
+   * Refused, no other try can change that, and the club holds nothing of it (`stoppedKept`): the phone keeps the card, says
+   * so, and does not send it again. `at` is the club's instant.
+   */
+  stopped?: "kept";
+  at?: string;
   /** The press beside those words, for a player still in the match: "Open zz-Cat v zz-Ann". */
   open?: string;
 }
@@ -147,6 +153,8 @@ export interface PlaySaveOptions {
    * posted, read by `cleanSeen`.
    */
   seen?: unknown;
+  /** Where that card was made (`madeInOf`), as its copy on the phone says. Whatever was posted, read by `cleanMadeIn`. */
+  madeIn?: unknown;
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -155,9 +163,13 @@ function sentEpoch(opts: PlaySaveOptions | undefined): number | undefined {
   return typeof e === "number" && Number.isInteger(e) && e > 0 ? e : undefined;
 }
 
+/** A match this round does not hold, answered to the phone that sent a card for one: the three match saves' one answer. */
+const notInThisRound = (session: { eventId: string; stageId: string }, opts: PlaySaveOptions | undefined): DrawnAgainRefusal =>
+  noSuchMatchAnswer({ madeIn: opts?.madeIn, here: { eventId: session.eventId, stageId: session.stageId }, plain: "That match isn't in your round.", now: new Date() });
+
 /**
  * WAS THIS CARD ENTERED FOR A PAIR NO LONGER IN THE MATCH (`refuseIfDrawnAgain`), asked of a holder of this round's code:
- * of the row the door read, and again, by its id, once a write has found the match moved. Null: it was not.
+ * of the row the door read, and again, by its id, once a write has found the match moved, or gone. Null: it was not.
  */
 async function drawnAgainAtTheCode(
   session: { eventId: string; stageId: string; playerId: string },
@@ -165,7 +177,7 @@ async function drawnAgainAtTheCode(
   asked: { opts: PlaySaveOptions | undefined; seen: Sides | null; sent: HeldPress },
 ): Promise<DrawnAgainRefusal | null> {
   const row = typeof match !== "string" ? match : await prisma.match.findFirst({ where: { id: match, eventId: session.eventId, stageId: session.stageId }, select: DRAWN_ROW });
-  if (!row) return null;
+  if (!row) return notInThisRound(session, asked.opts);
   return refuseIfDrawnAgain({
     eventId: session.eventId,
     row,
@@ -338,7 +350,8 @@ export async function savePlayMatchHoles(
     // A match of this tournament and of the round this code opened, and no other.
     prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId } }),
   ]);
-  if (!event || !match) return { ok: false, error: "That match isn't in your round." };
+  if (!event) return { ok: false, error: "That match isn't in your round." };
+  if (!match) return notInThisRound(session, opts);
 
   const settings = settingsOf(event);
   // The tournament decides who reports scores, and this surface has to ask the
@@ -417,7 +430,7 @@ export async function savePlayMatchHoles(
       also: concession,
     });
     if (!wrote.ok) {
-      const told = wrote.redrawn ? await drawnAgainAtTheCode(session, matchId, entered) : null;
+      const told = wrote.redrawn || wrote.gone ? await drawnAgainAtTheCode(session, matchId, entered) : null;
       return told ?? { ok: false, error: wrote.error, ...(wrote.holes ? { holes: wrote.holes } : {}) };
     }
     await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
@@ -521,7 +534,8 @@ export async function savePlayMatchResult(
     // A match of this tournament and of the round this code opened, and no other.
     prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId } }),
   ]);
-  if (!event || !match) return { ok: false, error: "That match isn't in your round." };
+  if (!event) return { ok: false, error: "That match isn't in your round." };
+  if (!match) return notInThisRound(session, opts);
 
   // Same entry gate as savePlayMatchHoles. Both write a result, so a guard on
   // only one of them protects nothing: phoning in "3&2" overwrites the card
@@ -877,7 +891,8 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
     // A match of this tournament and of the round this code opened, and no other.
     prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId } }),
   ]);
-  if (!event || !match) return { ok: false, error: "That match isn't in your round." };
+  if (!event) return { ok: false, error: "That match isn't in your round." };
+  if (!match) return notInThisRound(session, opts);
   const settings = settingsOf(event);
   const refused = await entryRefusal(session, settings);
   if (refused) return { ok: false, error: refused };

@@ -8,8 +8,11 @@ import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
 import { adoptStored, heldForTheClubWords, matchWord, type CardCell, type PairNames } from "@/lib/domain/card-write";
+import { refusalThrown } from "@/lib/domain/pending-card";
 import {
   fitCard,
+  keptAs,
+  laidOver,
   matchCardOver,
   matchCardQuestion,
   matchCardSender,
@@ -20,8 +23,9 @@ import {
   type KeptAt,
   type MatchCardSave,
   type QueuedMatchCard,
+  type RefusalMarks,
 } from "@/lib/domain/match-card-base";
-import { DrawnAgainNote, DrawThisPageAgain, OpenMatch } from "./DrawnAgainNote";
+import { DrawnAgainNote, DrawThisPageAgain, OpenMatch, ToldOfACopy, type Told } from "./DrawnAgainNote";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import type { KeptMatch, MatchStrokeCard } from "@/lib/services/match-card";
 
@@ -93,6 +97,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   const [openNow, setOpenNow] = useStateHere<string | null>(null);
   /** A copy made for another pair is on its way: this card takes no score until the club answers. */
   const [forAnotherPair, setForAnotherPair] = useStateHere<{ names: PairNames | null } | null>(null);
+  /** What the club said of a copy that was not this card's. It stays, above a card that is open again. */
+  const [told, setTold] = useStateHere<Told | null>(null);
   /** The club took that copy: the match holds that pair again, and this page is the old one. */
   const [pageIsOld, setPageIsOld] = useStateHere(false);
   // One sender for the life of the card: it remembers what the server last answered and which holes are its own.
@@ -105,14 +111,15 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   // Onto the phone first, to the server a moment later — the queue every card uses. Each queued card carries the
   // read it was BUILT FROM (`QueuedMatchCard`), never the newest one.
   const page = { sides: props.sides, drawnAgain: props.drawnAgain };
-  /** Every score leaves this card saying whose match it is. */
-  const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides);
+  /** Every score leaves this card saying whose match it is, and where it was made. */
+  const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, props.kept);
   const queue = usePendingCard<QueuedMatchCard<CardCell>>({
     stageId: props.stageId,
     playerId: `${props.holderId}:${props.match.id}`,
     // A copy for another pair is not this match's to hold back.
     holding: !forAnotherPair && !!props.submitWhole && filled < holeCount,
     drawnFrom: { strokes: drawn, read: drawn },
+    kept: keptAs(props.kept, { matchId: props.match.id, kind: "scores", holder: props.holderName, firstHole: props.firstHole }),
     cells: (v) => v.strokes,
     send: async (value) => {
       // Sent with the read it was built on, lifted past this phone's own landed saves (`readAfterOwnSaves`), so a
@@ -120,10 +127,10 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       const elsewhere = !queuedForThisDraw(value, page);
       const res = await sender({ save: props.save, matchId: props.match.id, value });
       if (elsewhere) {
-        // Nothing of it goes on this card, whatever the answer.
-        if (!res.ok) throw new Error(res.error);
+        // Nothing of it goes on this card, whatever the answer. A refusal that was the last word lets this card open.
+        if (!res.ok && !heardTheLastOf(value, res)) throw new Error(res.error);
         setForAnotherPair(null);
-        setPageIsOld(true);
+        if (res.ok) setPageIsOld(true);
         const { base } = now.current;
         return { serverHolds: { strokes: base, read: base }, theirsWins: true };
       }
@@ -137,7 +144,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
         else goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
         return "held";
       }
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) throw refusalThrown(res);
       setTheirs(null);
       // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
       setScreen((s) => ({ cells: res.adopt(s.cells), base: res.serverHolds ?? s.base }));
@@ -169,6 +176,29 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // Whose page this is cannot change under a mounted card (`key`), so `page` and `queued` are not named.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recovered, clearRecovered, push, setScreen, holeCount, drawn]);
+
+  // A card the club refused for good, still kept on this phone: shown and never sent, as `MatchKeeper`'s is.
+  const { notTaken, showNotTaken } = queue;
+  useEffect(() => {
+    if (!notTaken) return;
+    if (!queuedForThisDraw(notTaken.copy, page)) {
+      setTold({ words: notTaken.words });
+      return;
+    }
+    const laid = laidOver<CardCell>(notTaken.copy, drawn, holeCount);
+    if (!laid) return;
+    setScreen(laid);
+    showNotTaken(queued({ strokes: laid.cells, read: laid.base }));
+    // Read once, as the card opens. Whose page this is cannot change under a mounted card (`key`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notTaken]);
+
+  /** The club's last word on a copy for another pair: said, and off the queue. False: it is still to be sent. */
+  function heardTheLastOf(copy: QueuedMatchCard<CardCell>, res: { error: string } & RefusalMarks): boolean {
+    if (!queue.letGo(res, copy)) return false;
+    setTold({ words: res.error, open: res.open });
+    return true;
+  }
 
   /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
@@ -215,6 +245,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       {forAnotherPair && (
         <DrawnAgainNote spoken lines={[heldForTheClubWords({ kind: "scores", was: forAnotherPair.names, word: props.kept?.matchWord ?? matchWord("other") })]} />
       )}
+      {told && <ToldOfACopy told={told} page={props.sides} />}
       {pageIsOld && <DrawThisPageAgain />}
 
       {question && (
@@ -267,7 +298,8 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
           showVoice={props.voiceEntry ?? true}
           // Where each hole is — on this phone, sent, or not sent — from the queue itself.
           // While a copy for another pair is on its way the queue holds THAT card, and none of it is this one's.
-          sync={forAnotherPair ? undefined : queue.holes}
+          sync={queue.holes}
+          {...(forAnotherPair ? { sync: undefined } : {})}
           refusal={queue.refusal}
           readOnly={!!forAnotherPair}
         />

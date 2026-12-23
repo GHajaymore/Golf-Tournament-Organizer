@@ -1,5 +1,5 @@
 "use client";
-import { useActionState, useEffect, useState, useTransition } from "react";
+import { Suspense, useActionState, useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { usePageIsLive } from "./usePageIsLive";
 import { takeHeldPress, dropHeldPress } from "./HeldBeforeLoad";
@@ -38,6 +38,8 @@ import type { ClaimFormState } from "@/app/actions/play";
  */
 const CardStep = dynamic(() => untilItComes(() => import("./PlayCardStep").then(({ PlayCardStep }) => PlayCardStep)));
 const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").then(({ PlayMatchStep }) => PlayMatchStep)));
+/** What this phone kept that the club did not take. Its own file, and its own wait (the `Suspense` round it): no card is held up for it. */
+const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ KeptCards }) => KeptCards)));
 
 /** The same files, as the code page asks for them ahead of the tap. */
 const FILES: Record<PlayFile, () => Promise<unknown>> = {
@@ -138,6 +140,14 @@ export function PlayClient(props: PlayProps) {
           it is signed), so a different screen must be a fresh one. */}
       {/* The page's one main landmark, drawn here so the page's own source can be seen to have it (`every-page-has-a-main`). */}
       <main>
+        {props.stage !== "code" && props.keptCards ? (
+          <Suspense fallback={null}>
+            {/* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */}
+            <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
+              <KeptList {...props.keptCards} />
+            </div>
+          </Suspense>
+        ) : null}
         <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}:${props.match?.id ?? ""}`} {...props} />
       </main>
     </>

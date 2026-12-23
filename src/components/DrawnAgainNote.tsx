@@ -2,6 +2,8 @@
 import { useEffect, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
+import { matchAsItIs } from "@/lib/domain/card-write";
+import type { DrawnSides } from "@/lib/domain/match-card-base";
 
 /**
  * WHAT A MATCH DRAWN AGAIN HAS TO SAY (n13, 23 Dec 2026): on a phone's card, on Score entry and on Rounds, in one look. The
@@ -43,6 +45,19 @@ export function OpenMatch({ name }: { name: string }) {
     <button type="button" className="btn btn-name btn-primary" style={{ alignSelf: "flex-start" }} disabled={pending} onClick={() => startTransition(() => router.refresh())}>
       {`Open ${name}`}
     </button>
+  );
+}
+
+/** What the club said of a copy this phone kept for another pair, and the match it named as it is now. */
+export type Told = { words: string; open?: string };
+
+/** That sentence, above a card that takes scores again. The press is there only where this page draws some other match than the one named. */
+export function ToldOfACopy({ told, page }: { told: Told; page: DrawnSides }) {
+  const elsewhere = told.open && told.open !== matchAsItIs({ a: page.names[0], b: page.names[1] }) ? told.open : null;
+  return (
+    <DrawnAgainNote spoken lines={[told.words]}>
+      {elsewhere && <OpenMatch name={elsewhere} />}
+    </DrawnAgainNote>
   );
 }
 

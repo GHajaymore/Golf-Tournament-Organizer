@@ -4,12 +4,14 @@ import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
-import { noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
+import { noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, refusalThrown, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
 import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { adoptStored, heldForTheClubWords, matchWord, twoAnswers, type PairNames } from "@/lib/domain/card-write";
 import {
-  differsOnlyWhereUntouched,
   fitCard,
+  keptAs,
+  laidOver,
+  madeInAt,
   matchCardSender,
   namesOnTheCopy,
   pairDrawn,
@@ -22,7 +24,7 @@ import {
   type RefusalMarks,
 } from "@/lib/domain/match-card-base";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
-import { DrawnAgainNote, DrawThisPageAgain, OpenMatch } from "./DrawnAgainNote";
+import { DrawnAgainNote, DrawThisPageAgain, OpenMatch, ToldOfACopy, type Told } from "./DrawnAgainNote";
 import { CardConflict } from "./CardConflict";
 import type { HoleResult } from "@/lib/domain/types";
 import { countedHoles, marginRefusal, marginToHoles, matchIsOverAfter, matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
@@ -69,12 +71,12 @@ export interface MatchKeeperProps {
   /** The holder's other matches in this round, as links. */
   otherMatches?: { href: string; label: string }[];
   /** Saves the holes this phone changed against `read`, A-relative. Returns its refusal in words rather than throwing. */
-  saveHoles: (matchId: string, holes: HoleResult[], read: HoleResult[], seen?: Sides) => Promise<Saved>;
+  saveHoles: (matchId: string, holes: HoleResult[], read: HoleResult[], seen?: Sides, madeIn?: string) => Promise<Saved>;
   /**
    * Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2), and the match
    * as this phone had it: where the club holds anything else, nothing is written and `changed` says what is there.
    */
-  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides) => Promise<ResultSaved>;
+  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string) => Promise<ResultSaved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
   next?: ReactNode;
   /** Under the card: who is keeping it, and how to leave. */
@@ -167,6 +169,8 @@ function TapCard(props: MatchKeeperProps) {
   const [openNow, setOpenNow] = useStateHere<string | null>(null);
   /** A copy made for another pair is on its way to the club. This card takes no tap until the club answers: it would write over that copy. */
   const [forAnotherPair, setForAnotherPair] = useStateHere<{ names: PairNames | null } | null>(null);
+  /** What the club said of a copy that was not this card's. It stays, above a card that is open again. */
+  const [told, setTold] = useStateHere<Told | null>(null);
   /** The club TOOK that copy: the match holds that pair again, and this page is the old one. */
   const [pageIsOld, setPageIsOld] = useStateHere(false);
   const [pending, startTransition] = useTransition();
@@ -193,8 +197,8 @@ function TapCard(props: MatchKeeperProps) {
    * matches never mixes their copies.
    */
   const page = { sides: props.sides, drawnAgain: props.drawnAgain };
-  /** Every tap leaves this card saying whose it is. */
-  const queued = (cells: HoleResult[], read: HoleResult[]): QueuedTaps => queuedFor<HoleResult>({ strokes: cells, read }, props.sides);
+  /** Every tap leaves this card saying whose it is, and where it was made. */
+  const queued = (cells: HoleResult[], read: HoleResult[]): QueuedTaps => queuedFor<HoleResult>({ strokes: cells, read }, props.sides, props.kept);
   const matchQueue = usePendingCard<QueuedTaps>({
     stageId: props.stageId ?? "play",
     // "match-a:", not the "match:" the card used while it turned round for a
@@ -205,6 +209,7 @@ function TapCard(props: MatchKeeperProps) {
     drawnFrom: { strokes: screen.cells, read: drawn },
     cells: (v) => fitCard<HoleResult>(v.strokes, holeCount),
     enabled: true,
+    kept: keptAs(props.kept, { matchId: m.id, kind: "holes", holder: null, firstHole: props.firstHole ?? 1 }),
     // Held until the MATCH is decided, not until every cell is filled: a match
     // won 5&4 is over with four holes nobody plays (Rule 3.2a(3)). Asked of the
     // round's length, since a short list would read as fewer holes left.
@@ -216,17 +221,17 @@ function TapCard(props: MatchKeeperProps) {
       const res = await sender({
         matchId: m.id,
         value,
-        // The pair is the COPY's own (`QueuedMatchCard`), never this page's.
-        save: async (id, cells, read, seen) => {
-          const answer = await (seen ? props.saveHoles(id, cells, read, seen) : props.saveHoles(id, cells, read));
+        // The pair, and where it was made, are the COPY's own (`QueuedMatchCard`), never this page's.
+        save: async (id, cells, read, seen, madeIn) => {
+          const answer = await (madeIn ? props.saveHoles(id, cells, read, seen, madeIn) : seen ? props.saveHoles(id, cells, read, seen) : props.saveHoles(id, cells, read));
           return answer.ok ? { ok: true, card: answer.holes } : { ...refusalOf(answer, "Couldn't save."), theirs: answer.holes };
         },
       });
       if (elsewhere) {
-        // Nothing of it goes on this card, whatever the answer.
-        if (!res.ok) throw new Error(res.error);
+        // Nothing of it goes on this card, whatever the answer. A refusal that was the last word lets this card open.
+        if (!res.ok && !heardTheLastOf(value, res)) throw new Error(res.error);
         setForAnotherPair(null);
-        setPageIsOld(true);
+        if (res.ok) setPageIsOld(true);
         const { base } = now.current;
         return { serverHolds: { strokes: base, read: base }, theirsWins: true };
       }
@@ -238,7 +243,7 @@ function TapCard(props: MatchKeeperProps) {
         else goOn(adoptStored<HoleResult>(cells, base, res.theirs), res.theirs);
         return "held";
       }
-      if (!res.ok) throw new Error(res.error);
+      if (!res.ok) throw refusalThrown(res);
       setTheirs(null);
       // READ BACK: the match as the row now holds it, another phone's holes with it.
       take({ cells: res.adopt(now.current.cells), base: res.serverHolds ?? now.current.base });
@@ -283,19 +288,45 @@ function TapCard(props: MatchKeeperProps) {
       else if (fate === "conflict") setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
-    const cells = fitCard<HoleResult>(recovered.strokes, holeCount);
     const base = fitCard<HoleResult>(recovered.read, holeCount);
     // Holes tapped before the match came in as a final result: they are not added to one (`writeTappedHoles`).
     if (phoned && drawn.some((h, i) => h !== base[i])) {
       setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
-    if (differsOnlyWhereUntouched(cells, base, drawn)) return;
-    if (twoAnswers<HoleResult>({ shown: cells, base, stored: drawn })) goOn(cells, base);
-    else goOn(adoptStored<HoleResult>(cells, base, drawn), drawn);
+    const laid = laidOver<HoleResult>(recovered, drawn, holeCount);
+    if (laid) goOn(laid.cells, laid.base);
     // `goOn` reads nothing of this render but `push`, which is named.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recovered, clearRecovered, push, drawn, holeCount]);
+
+  /**
+   * A CARD THE CLUB REFUSED FOR GOOD, STILL KEPT ON THIS PHONE. Shown, never sent: laid on the card where it was made for
+   * this draw, its holes marked "Not saved" under the club's sentence, so the next tap goes on from it; and only the
+   * sentence where it was for another.
+   */
+  const { notTaken, showNotTaken } = matchQueue;
+  useEffect(() => {
+    if (!notTaken) return;
+    if (!queuedForThisDraw(notTaken.copy, page)) {
+      setTold({ words: notTaken.words });
+      return;
+    }
+    // A final result is in: no hole is added to one.
+    const laid = phoned ? null : laidOver<HoleResult>(notTaken.copy, drawn, holeCount);
+    if (!laid) return;
+    take(laid);
+    showNotTaken(queued(laid.cells, laid.base));
+    // Read once, as the card opens. Whose page this is cannot change under a mounted card (`key`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notTaken]);
+
+  /** The club's last word on a copy for another pair: said, and off the queue. False: it is still to be sent. */
+  function heardTheLastOf(copy: QueuedTaps, res: { error: string } & RefusalMarks): boolean {
+    if (!matchQueue.letGo(res, copy)) return false;
+    setTold({ words: res.error, open: res.open });
+    return true;
+  }
 
   /** The holes to go on with, and what they have read: on the screen and in the queue in one breath. */
   function goOn(cells: HoleResult[], read: HoleResult[]) {
@@ -364,9 +395,12 @@ function TapCard(props: MatchKeeperProps) {
         let seen = seenAtThePress(pressed, now.current.base);
         for (;;) {
           // A-relative like everything stored, and the answers are A, Halved, B as drawn.
-          const res = await props.saveResult(m.id, resultWinner, resultMargin, asksNines ? nines : null, [seen], pairDrawn(props.sides));
+          const res = await props.saveResult(m.id, resultWinner, resultMargin, asksNines ? nines : null, [seen], pairDrawn(props.sides), madeInAt(props.kept));
           if (res.ok) break;
           if (!res.changed) {
+            // Pressed beside the queue, so what the queue would have kept is kept here.
+            const pressedCopy = { winner: resultWinner, margin: resultWinner === "H" ? "" : resultMargin, nines: asksNines ? nines : null };
+            matchQueue.letGo(res, { ...pressedCopy, seen: pairDrawn(props.sides), names: props.sides.names, madeIn: madeInAt(props.kept) }, "result");
             setOpenNow(res.open ?? null);
             setError(res.error ?? "Couldn't save.");
             return;
@@ -461,6 +495,7 @@ function TapCard(props: MatchKeeperProps) {
       {forAnotherPair && (
         <DrawnAgainNote spoken lines={[heldForTheClubWords({ kind: "holes", was: forAnotherPair.names, word: props.kept?.matchWord ?? matchWord("other") })]} />
       )}
+      {told && <ToldOfACopy told={told} page={props.sides} />}
       {pageIsOld && <DrawThisPageAgain />}
 
       <div className="seg" style={{ marginBottom: 10 }}>
@@ -629,7 +664,8 @@ function TapCard(props: MatchKeeperProps) {
           marks={marks}
           // Where each hole's result is — on this phone, sent, or not sent — from the queue itself.
           // While a copy for another pair is on its way the queue holds THAT card, and none of it is this one's.
-          sync={forAnotherPair ? undefined : matchQueue.holes}
+          sync={matchQueue.holes}
+          {...(forAnotherPair ? { sync: undefined } : {})}
           refusal={matchQueue.refusal}
           readOnly={!!forAnotherPair}
           noteFor={
@@ -668,7 +704,7 @@ function TapCard(props: MatchKeeperProps) {
             Fill in each hole until the match is decided, up to all {holeCount}. The card goes in when it is.
           </p>
         )}
-        {matchQueue.status.tone === "warn" && !forAnotherPair && !openNow && (
+        {matchQueue.status.tone === "warn" && !forAnotherPair && !openNow && !matchQueue.noMoreTries && (
           <button type="button" className="btn btn-secondary btn-block" disabled={pending} onClick={save}>
             Try saving again
           </button>

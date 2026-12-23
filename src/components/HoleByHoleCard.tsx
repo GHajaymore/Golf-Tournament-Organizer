@@ -338,7 +338,7 @@ export function HoleByHoleCard({
    * arrives, or when the hole it is about is opened, the least that shows it. No key moves on the page.
    */
   const sayHere = useRef<HTMLDivElement | null>(null);
-  const refusedHere = sync?.[hole] === "refused";
+  const refusedHere = sync?.[hole] === "refused" || sync?.[hole] === "notSaved";
   useEffect(() => {
     if (refusedHere) sayHere.current?.scrollIntoView?.({ block: "nearest" });
   }, [refusedHere, hole]);

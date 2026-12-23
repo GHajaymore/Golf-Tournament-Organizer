@@ -14,6 +14,7 @@ import {
   type NineResult,
   type ResultOnly,
 } from "@/lib/domain/result-only";
+import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -70,7 +71,8 @@ export async function finalResultWrite(input: {
 
 /**
  * A result whose write found the row changed since it was read: what another phone put there meanwhile, to be asked about,
- * or the same result already stored. Null where the holes are as they were, so it was the sign-off that stopped it.
+ * or the same result already stored. Null where the holes are as they were, so it was the sign-off that stopped it. `gone`:
+ * the event holds the match no more, whatever the page said it started from.
  */
 export async function landedMeanwhile(
   matchId: string,
@@ -80,10 +82,11 @@ export async function landedMeanwhile(
   startedFrom: unknown,
   /** This door's save takes a concession off (`clearsConcession`). */
   clears = false,
-): Promise<ResultSaved | null> {
-  if (startedFrom === undefined) return null;
+): Promise<(ResultSaved & { gone?: true }) | null> {
   const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
-  const over = row ? resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" }) : "write";
+  if (!row) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, gone: true };
+  if (startedFrom === undefined) return null;
+  const over = resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
   return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
 }
 

@@ -142,6 +142,8 @@ export function useClubCard({
     holding,
     drawnFrom: drawn,
     cells: answersOf,
+    // A player's own card belongs to no pair: a refusal of it is one to put right, and it is never kept apart.
+    kept: null,
     send: (card) => send.current(card),
   });
 

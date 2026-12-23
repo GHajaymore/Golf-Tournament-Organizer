@@ -10,14 +10,14 @@ import { HOLE_SYNC_WORDS, type HoleSync } from "@/lib/domain/pending-card";
  *
  *   `HoleSyncMark`   a quiet mark in the corner of a hole on the strip — a ring
  *                    for "On your phone", a tick for "Sent", a solid dot for
- *                    "Not sent". Inside the chip, so a 320px strip is no wider.
+ *                    "Not sent" and "Not saved". Inside the chip, so a 320px strip is no wider.
  *   `HoleSyncWords`  the same thing in words, beside the hole being played.
  *
  * Drawn in the text colour, not a status colour: the mark is read in sunlight
  * at arm's length, and `--color-text` is the one token every theme holds well
  * past 7:1 on its own ground. Ring and tick differ by SHAPE, so nobody has to
- * tell two tints apart outdoors. Only "Not sent" takes a colour, the warning
- * token, measured at 7.35:1 on the dark surface.
+ * tell two tints apart outdoors. Only "Not sent" and "Not saved" take a colour,
+ * the warning token, measured at 7.35:1 on the dark surface.
  *
  * Nothing here decides anything. The state comes from the queue
  * (`usePendingCard().holes`), which works it out from the card it holds to send
@@ -59,11 +59,11 @@ export function HoleSyncMark({ sync }: { sync: HoleSync }) {
       />
     );
   }
-  // A solid dot in the warning colour: the one mark that asks to be looked at.
+  // A solid dot in the warning colour: the one mark that asks to be looked at. "Not sent" and "Not saved" share it; the words tell them apart.
   return (
     <span
       aria-hidden="true"
-      data-hole-sync-mark="refused"
+      data-hole-sync-mark={sync}
       style={{ ...common, top: 3, right: 3, width: 8, height: 8, borderRadius: "50%", background: "var(--color-warning)" }}
     />
   );
@@ -81,6 +81,9 @@ export function holeSyncSaid(sync: HoleSync | undefined): string {
 export function HoleSyncWords({ sync, refusal = "" }: { sync: HoleSync | undefined; refusal?: string }) {
   if (!sync || sync === "none") return null;
   const refused = sync === "refused";
+  // The last word on it: nothing more is tried, so nothing is promised, and the club's sentence says what became of it.
+  const stopped = sync === "notSaved";
+  const warns = refused || stopped;
   return (
     <p
       data-hole-sync={sync}
@@ -91,13 +94,14 @@ export function HoleSyncWords({ sync, refusal = "" }: { sync: HoleSync | undefin
         display: "flex",
         alignItems: "baseline",
         gap: 6,
-        color: refused ? "var(--color-warning)" : "var(--color-text)",
-        fontWeight: refused ? 600 : 500,
+        color: warns ? "var(--color-warning)" : "var(--color-text)",
+        fontWeight: warns ? 600 : 500,
       }}
     >
-      <Icon name={sync === "sent" ? "check" : refused ? "warning-circle" : "cloud-arrow-up"} style={{ flex: "none" }} />
-      <span style={{ minWidth: 0 }}>
+      <Icon name={sync === "sent" ? "check" : warns ? "warning-circle" : "cloud-arrow-up"} style={{ flex: "none" }} />
+      <span style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         {HOLE_SYNC_WORDS[sync]}
+        {stopped && refusal && <span style={{ fontWeight: 400 }}>{`. ${refusal}`}</span>}
         {sync === "phone" && <span style={{ fontWeight: 400 }}> — it sends by itself</span>}
         {refused && (
           <span style={{ fontWeight: 400 }}>

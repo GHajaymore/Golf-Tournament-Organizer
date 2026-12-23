@@ -38,7 +38,7 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 export type SideCardWrite =
   | { ok: true; stored: (number | null)[] }
   /** `redrawn`: the match is no longer the one the page drew. No card goes back: it is another pair's (`drawn-again.ts` has the words). */
-  | { ok: false; theirs: (number | null)[]; words: string; redrawn?: true };
+  | { ok: false; theirs: (number | null)[]; words: string; redrawn?: true; /** With `redrawn`: the event holds the match no more. */ gone?: boolean };
 
 /** One side's card, and the pair whose match it is for. */
 type SideCard = {
@@ -85,7 +85,10 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
       async (tx: Prisma.TransactionClient): Promise<SideCardWrite> => {
         await tx.$executeRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR SHARE`;
         const match = await tx.match.findFirst({ where: { id: matchId, eventId, ...asDrawn(card.seen, card.teams) }, select: { id: true } });
-        if (!match) return { ok: false, theirs: [], words: MATCH_CHANGED_ELSEWHERE, redrawn: true };
+        if (!match) {
+          const there = await tx.match.findFirst({ where: { id: matchId, eventId }, select: { id: true } });
+          return { ok: false, theirs: [], words: MATCH_CHANGED_ELSEWHERE, redrawn: true, gone: !there };
+        }
         if (read === null) {
           const row = await tx.matchScorecard.upsert({
             where: key,
