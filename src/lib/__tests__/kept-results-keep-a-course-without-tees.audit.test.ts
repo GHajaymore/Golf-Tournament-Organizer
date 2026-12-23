@@ -64,7 +64,9 @@ import { signedInNow } from "../../../scripts/session-cookie.mjs";
  * started round on tees an earlier press wrote is said to keep them "because it has started" (section 6: started wins).
  *
  * F-A1, F-A2: A DRAFT THAT KEEPS NO SET, ON A TYPED CARD, IS PUBLISHED (the Principal Engineer's F-A, SERIOUS, 23 Dec; written before
- * the cure, which lands in #1892's join onto #1881). Their own block at the end of the file says what each proves.
+ * the cure, which lands in #1892's join onto #1881). Their own block at the end of the file says what each proves. F-A3, the same
+ * cure's other half: where such a draft DOES owe tees (a round naming a rated course), they are asked of that round on Rounds &
+ * formats, never of the tournament on Event details.
  *
  * Rows are this file's, under `zz-kept-no-tees`, deleted by the mark in a `finally`.
  *
@@ -793,5 +795,74 @@ describe("F-A1, F-A2: a draft that keeps no set, on a typed card, is published o
     expect(await prisma.stage.count({ where: { eventId: t.event, courseId: { not: null } } }), "the fixture: no round names a course").toBe(0);
     await datedOnEventDetails(t);
     await publishesOnTheIndex(t);
+  });
+});
+
+/**
+ * F-A3, WHERE THE TEES ARE ASKED FOR (the F-A cure's `on:` line, `teesOwedFact`: "a tournament that keeps no set has no tournament's
+ * tees to answer it with: the round's own are asked for"; the Golf Product Lead, 23 Dec, "Keeps no set": tees belong to each round,
+ * at that round's own course, chosen on Rounds & formats, never on Event details). Written before the cure by somebody other than its
+ * builder.
+ *
+ * The draft keeps no set (F-A1's fixture), and Round 2 is named at zz Second Links, whose two rated sets nobody chose. Round 2 IS owed
+ * tees: with none chosen it would be priced off the first set by position (White, 25 on its par 72), a set nobody named (RD-39,
+ * Rules of Handicapping 6.1: the tees PLAYED). So Publish is refused, rightly. What the secretary is then shown depends on the `on:`
+ * line alone: the refusal names Round 2, the button's way out opens Round 2 on Rounds & formats, that step holds with "Round 2 has no
+ * tees chosen.", and Event details does not hold her (its Played from box is not marked as needed). Without the cure the tournament
+ * is asked for "the tees", on Event details, as if it had a set of its own to choose. The step after: Round 2's tees chosen on
+ * Rounds & formats, Publish is taken, Round 2 is 28 off zz Blue on its own par 72 (the figures row: 27.875) and Round 1 21.
+ *
+ * By design: red on #1892 alone (f5b7456aa has no `keepsNoSet` in `on:`, so the ask is the event's) and on the join until the cure;
+ * green once the cure is in. "Publish asks course" leaves it as it is: its course ask is null here (zz first links has no rated set).
+ */
+describe("F-A3: a draft that keeps no set owes a round's tees: asked of the round on Rounds & formats, never on Event details", () => {
+  it("F-A3: Round 2 named at zz Second Links, no tees chosen: refused for Round 2, its way out opens Round 2, Event details not held; chosen there, published, 28 and 21", async () => {
+    const t = await weekend({ typedCard: true });
+    expect(await setEventCourses([t.first, t.second]), "the fixture: zz Second Links ticked").toEqual({ ok: true });
+    // Rounds & formats: Round 2 is played at zz Second Links. No tees are named for it.
+    expect(await setStageCourse(t.two, t.second), "the fixture: Round 2 named at zz Second Links").toMatchObject({ ok: true });
+    expect(await markOf(t), "the fixture: the tournament keeps no set").toEqual(KEEPS_NO_SET);
+    expect([await roundTees(t.one), await roundTees(t.two)], "the fixture: no round names tees").toEqual([null, null]);
+    expect(await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { courseId: true } }), "the fixture: the tournament names no course").toEqual({ courseId: null });
+    await datedOnEventDetails(t);
+
+    const ROUNDS_ASK = "Choose the tees for Round 2 first. Handicaps are worked from the tees played.";
+    const { status, facts } = (await tournamentStatusNow(t.event))!;
+    expect(facts.teesOwed, "Round 2 alone is owed tees, and they are the ROUND's: 'event' asks a tournament that keeps no set for a set of its own").toEqual({
+      rounds: [{ id: t.two, label: "Round 2" }],
+      on: "round",
+    });
+    expect(status.refusals.launch, "the refusal names the round ('Choose the tees first.' is the tournament's ask)").toBe(ROUNDS_ASK);
+    expect(status.nextAction, "the button's way out opens Round 2 on Rounds & formats, never Event details' Played from (/event#default-tee)").toMatchObject({
+      kind: "launch",
+      enabled: false,
+      disabledBecause: ROUNDS_ASK,
+      wayOut: { says: expect.stringMatching(/^Choose Round 2’s tees on /), href: `/stages?round=${encodeURIComponent(t.two)}` },
+    });
+    const step = (key: string) => status.setup.steps.find((s) => s.key === key);
+    expect({ holds: step("event")?.holds, holdsOn: step("event")?.holdsOn ?? null }, "Event details holds her for the tournament's tees, which it does not have").toEqual({
+      holds: false,
+      holdsOn: null,
+    });
+    expect(fieldMarkOf("tees", status, "", null), "Played from on Event details is marked as needed before publishing").not.toBe("required-before-launch");
+    expect({ holds: step("stages")?.holds, missing: step("stages")?.missing }, "Rounds & formats holds, and says which round").toEqual({
+      holds: true,
+      missing: "Round 2 has no tees chosen.",
+    });
+    expect(fieldMarkOf("rounds", status, "", null), "the rounds are what Publish waits on").toBe("required-before-launch");
+    expect((await setupRailFor(t.event))!.launch.refusal, "the launch box says the round's ask").toBe(ROUNDS_ASK);
+    expect(await publishToPlayers(t.event), "the press is refused in the same words").toEqual({ ok: false, error: ROUNDS_ASK });
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { status: true } })).status).toBe("draft");
+
+    // The way out, pressed: Round 2's tees chosen on Rounds & formats (its course restated, the set named).
+    expect(await setStageCourse(t.two, t.second, undefined, false, t.blue), "Round 2's tees chosen on its own row").toMatchObject({ ok: true });
+    expect(await markOf(t), "choosing a round's tees writes nothing on the tournament").toEqual(KEEPS_NO_SET);
+    const after = (await tournamentStatusNow(t.event))!;
+    expect(after.facts.teesOwed ?? null, "nothing is owed once Round 2 has its tees").toBeNull();
+    expect(after.status.refusals.launch).toBeNull();
+    const res = await publishToPlayers(t.event);
+    expect(res, res.error).toMatchObject({ ok: true });
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: t.event }, select: { status: true } })).status).toBe("live");
+    expect([await strokes(t, t.one), await strokes(t, t.two)], "Round 1 on the index as it is; Round 2 off zz Blue on zz Second Links' par 72").toEqual([BARE_INDEX, BLUE_THERE]);
   });
 });
