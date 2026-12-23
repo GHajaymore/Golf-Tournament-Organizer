@@ -98,10 +98,14 @@ describe("a staff door: who this entrant is on the members list", () => {
   });
 
   it("somebody new on a family's address is made without it; the same first name on it is left unsure", () => {
-    const club = [held("ann", { name: "Zz Ann Hale", email: "zz-hales@example.invalid" })];
-    expect(whoIsEntering(says({ name: "Zz Ben Hale", email: "zz-hales@example.invalid" }), club, "staff")).toEqual({ is: "new", email: "" });
-    expect(whoIsEntering(says({ name: "Zz Ann Smith", email: "zz-hales@example.invalid" }), club, "staff")).toEqual({ is: "unsure" });
-    expect(whoIsEntering(says({ name: "Zz Ben Hale", email: "zz-ben@example.invalid" }), club, "staff")).toEqual({ is: "new", email: "zz-ben@example.invalid" });
+    // The first name is the name's first word (`firstName`, format.ts), so these names do not lead with the "Zz" mark:
+    // led by it, every name here would share the first name "zz" and the first row could never be "new". Nothing here is
+    // written to a database, so nothing needs the mark to be found and cleared.
+    const club = [held("ann", { name: "Ann Hale", email: "zz-hales@example.invalid" })];
+    expect(whoIsEntering(says({ name: "Ben Hale", email: "zz-hales@example.invalid" }), club, "staff")).toEqual({ is: "new", email: "" });
+    expect(whoIsEntering(says({ name: "Ann Smith", email: "zz-hales@example.invalid" }), club, "staff")).toEqual({ is: "unsure" });
+    expect(whoIsEntering(says({ name: "ANN  Smith", email: "ZZ-HALES@example.invalid" }), club, "staff")).toEqual({ is: "unsure" });
+    expect(whoIsEntering(says({ name: "Ben Hale", email: "zz-ben@example.invalid" }), club, "staff")).toEqual({ is: "new", email: "zz-ben@example.invalid" });
   });
 });
 

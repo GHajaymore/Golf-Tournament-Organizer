@@ -394,7 +394,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "list",
         items: [
-          "Remove someone with × (or select several and [[Delete N selected]]). A player who has already played, or who has money on the tournament (a bill, a share of one, a payment or a stake), is withdrawn instead: their results, their name and what they owe or are owed are kept. Somebody who withdrew and entered again has one figure, not two. When the places you free let people in from the waiting list, the question says how many move in before you confirm; they move in once, after every removal, are emailed, and Entries names them.",
+          "Remove someone with × (or select several and [[Delete N selected]]). A player who has already played, or who has money on the tournament (a bill, a share of one, a payment or a stake), is withdrawn instead: their results, their name and what they owe or are owed are kept. Somebody who withdrew and entered again has one figure, not two. When the places you free let people in from the waitlist, the question says how many move in before you confirm; they move in once, after every removal, are emailed, and Entries names them.",
         ],
       },
       { kind: "h", text: "On the day: withdrawals and late entries" },

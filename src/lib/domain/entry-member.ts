@@ -1,3 +1,4 @@
+import { firstName } from "../format";
 import { handicapIdKey } from "./entry-standing";
 
 /**
@@ -51,7 +52,16 @@ export function numberKey(raw: string): string {
 }
 
 const addressKey = (email: string) => (email ?? "").trim().toLowerCase();
-const firstName = (name: string) => personKey(name).split(" ")[0] ?? "";
+/** A first name as a key: the one `firstName` (format.ts), of the name as a key, so "ANN Hale" and "Ann Smith" share it. */
+const firstNameKey = (name: string) => firstName(personKey(name));
+
+/**
+ * How far a typed index is from one held: how near this line is to that member (4b's "moves by more than 5.0", design
+ * 1.4's "nearer the other member"). A distance, never an order: two players are put in handicap order only by
+ * `lower-index.ts`. Infinite where either has no figure, so a missing index never reads as near.
+ */
+const indexGap = (typed: number | null, heldFigure: number | null): number =>
+  typed === null || heldFigure === null || !Number.isFinite(typed) || !Number.isFinite(heldFigure) ? Number.POSITIVE_INFINITY : Math.abs(typed - heldFigure);
 
 /** What the person at the door gave. */
 export interface EntrantSays {
@@ -148,7 +158,7 @@ export function whoIsEntering(says: EntrantSays, held: readonly MemberHeld[], do
   const somebodyNew = (): EntrantIs => {
     // The address is another first name's (a family's): a person of their own, without it (4a). The same first name with
     // another surname on that address might be the one member married: not settled here, so nothing is written.
-    if (holder && personKey(holder.name) !== name && firstName(holder.name) === firstName(says.name)) return { is: "unsure" };
+    if (holder && personKey(holder.name) !== name && firstNameKey(holder.name) === firstNameKey(says.name)) return { is: "unsure" };
     return { is: "new", email: holder ? "" : email };
   };
 
@@ -158,8 +168,9 @@ export function whoIsEntering(says: EntrantSays, held: readonly MemberHeld[], do
   const weighed: Weighed[] = namesakes.map((m) => {
     const signs = { email: compare(email, addressKey(m.email)), number: compare(number, numberKey(m.memberNumber)), id: compare(id, idKey(m.ghin)) };
     const row = TABLE[`${signs.email} ${signs.number} ${signs.id}`];
-    const jumped =
-      says.handicap !== null && Number.isFinite(says.handicap) && m.handicap !== null && Number.isFinite(m.handicap) && Math.abs(says.handicap - m.handicap) > JUMP;
+    // Moved only where both figures are there: no index on either side is no jump.
+    const moved = indexGap(says.handicap, m.handicap);
+    const jumped = Number.isFinite(moved) && moved > JUMP;
     const verdict = row === "same-or-ask" ? (jumped ? "ask" : "same") : row;
     return { m, ...signs, verdict, loose: row === "same-or-ask" };
   });
@@ -176,7 +187,7 @@ export function whoIsEntering(says: EntrantSays, held: readonly MemberHeld[], do
   // member of the name. Families share numbers, and a club renumbers.
   const onlyTheNumber = best.number === "same" && best.id !== "same" && best.email !== "same";
   if (onlyTheNumber && namesakes.length > 1 && says.handicap !== null && Number.isFinite(says.handicap)) {
-    const gap = (m: MemberHeld) => (m.handicap === null || !Number.isFinite(m.handicap) ? Number.POSITIVE_INFINITY : Math.abs((says.handicap as number) - m.handicap));
+    const gap = (m: MemberHeld): number => indexGap(says.handicap, m.handicap);
     if (namesakes.some((m) => m.id !== best.m.id && gap(m) < gap(best.m))) return { is: "unsure" };
   }
   if (taken.has(best.m.id)) return { is: "unsure" };
