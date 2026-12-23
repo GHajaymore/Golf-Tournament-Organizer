@@ -320,6 +320,8 @@ export function StrokePlayEntry({
 
   // Still true? `visibleSaveNote` carries the whole reason.
   const saveNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);
+  // "Saved." is not said while a card on this screen is not: the rest of the note is (what the save did to a knockout's draw).
+  const saidNote = notSaved.length > 0 && saveNote.startsWith("Saved.") ? saveNote.slice("Saved.".length).trim() : saveNote;
 
   const player = players.find((p) => p.id === playerId);
   const kept = useMemo<KeptHole[]>(() => cards[playerId] ?? new Array(holes).fill(null), [cards, playerId, holes]);
@@ -437,6 +439,8 @@ export function StrokePlayEntry({
        * failure, which has no useful message of its own.
        */
       const failed: Array<{ id: string; why: string }> = [];
+      // What the last of them did to a knockout's draw, where one was corrected in a closed round.
+      let draw = "";
       // The cards as they stand once the server's answers are in: the note is true of THESE.
       const after: Record<string, KeptHole[]> = { ...cards };
       for (const id of targets.filter((id) => !locked.includes(id))) {
@@ -447,6 +451,7 @@ export function StrokePlayEntry({
           const res = await saveScorecard(stageId, id, figuresOf(sent), undefined, figuresOf(read), { pickUps: marksOf(sent), readPickUps: marksOf(read) });
           if (res.ok) {
             setConflict((asked) => (asked?.id === id ? null : asked));
+            if (res.said) draw = res.said;
             const stored = keptCard(res.stored, res.storedPickUps, holes);
             after[id] = heardStored(id, sent, stored);
             // What the record holds now: where a later Locked refusal puts this card back to.
@@ -473,16 +478,17 @@ export function StrokePlayEntry({
         }
       }
       const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
+      const note = failed.length
+        ? `${failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ")}${
+            targets.length - locked.length - failed.length > 0
+              ? ` The other ${targets.length - locked.length - failed.length === 1 ? "card" : "cards"} saved.`
+              : ""
+          }`
+        : locked.length
+        ? lockedSaveNote(locked.map(named), targets.length - locked.length, !!readOnlyBecause)
+        : "Saved.";
       setSaved({
-        text: failed.length
-          ? `${failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ")}${
-              targets.length - locked.length - failed.length > 0
-                ? ` The other ${targets.length - locked.length - failed.length === 1 ? "card" : "cards"} saved.`
-                : ""
-            }`
-          : locked.length
-          ? lockedSaveNote(locked.map(named), targets.length - locked.length, !!readOnlyBecause)
-          : "Saved.",
+        text: draw ? `${note} ${draw}` : note,
         // What was actually sent, and who was on screen when it was.
         cards: JSON.stringify(after),
         playerId,
@@ -985,11 +991,10 @@ export function StrokePlayEntry({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--color-divider)", flexWrap: "wrap", gap: 8 }}>
         <span className="text-muted" style={{ fontSize: 13 }}>
           {progressLine(card, holes)}
-          {/* "Saved." is not said while anything on this screen is not. */}
-          {saveNote && !(saveNote === "Saved." && notSaved.length > 0) && (
+          {saidNote && (
             <>
               {" · "}
-              <span role="status" aria-live="polite">{saveNote}</span>
+              <span role="status" aria-live="polite">{saidNote}</span>
             </>
           )}
         </span>

@@ -69,6 +69,12 @@ export function QualControl({
   const caughtUp = useCaughtUp();
   /** Why the last answer was not kept. The draw is made from these, so a refusal is never left under a choice nobody stored. */
   const [refused, setRefused] = useState("");
+  /** What the last answer did to a draw the players already hold. It is news and no refusal, and stays until the next press answers. */
+  const [said, setSaid] = useState("");
+  const answered = (res: { ok: boolean; error?: string; failed?: PressFailure; said?: string }, again: "Choose it" | "Leave the box") => {
+    setRefused(res.ok ? "" : notKept(res, again));
+    setSaid(res.ok ? (res.said ?? "") : "");
+  };
   // Every one of these saves itself, the number when its box is left — said
   // beside them, as other self-saving controls do (`SaveState`).
   const saveStatus = useSaveStatus(saving, refused);
@@ -81,7 +87,7 @@ export function QualControl({
     startTransition(async () => {
       const res = await inWords(async () => caughtUp(await setQualifyMode(next, ov)), A_CHOICE);
       if (!res.ok) setM(before);
-      setRefused(res.ok ? "" : notKept(res, "Choose it"));
+      answered(res, "Choose it");
     });
   };
 
@@ -91,7 +97,7 @@ export function QualControl({
     startTransition(async () => {
       const res = await inWords(async () => caughtUp(await setQualifyPerGroup(n)), A_CHOICE);
       if (!res.ok) setPf(before);
-      setRefused(res.ok ? "" : notKept(res, "Choose it"));
+      answered(res, "Choose it");
     });
   };
 
@@ -99,7 +105,7 @@ export function QualControl({
   const leaveOverall = () =>
     startTransition(async () => {
       const res = await inWords(async () => caughtUp(await setQualifyMode("overall", ov)));
-      setRefused(res.ok ? "" : notKept(res, "Leave the box"));
+      answered(res, "Leave the box");
       if (res.ok) return;
       // Refused by the club: the stored number is back. A press that failed leaves the one typed, to be left again.
       if (!("failed" in res)) setOv(overall);
@@ -157,6 +163,11 @@ export function QualControl({
       {refused && (
         <p className="form-error" role="alert" ref={bringIntoView} style={{ margin: 0, flexBasis: "100%" }}>
           <Icon name="warning-circle" /> {refused}
+        </p>
+      )}
+      {said && (
+        <p role="status" style={{ margin: 0, flexBasis: "100%", minWidth: 0, lineHeight: 1.5 }}>
+          {said}
         </p>
       )}
       <GoThrough mode={m} perFlight={pf} overall={ov} flightCount={flightCount} fieldSize={fieldSize} />

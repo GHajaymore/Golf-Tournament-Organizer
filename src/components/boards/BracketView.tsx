@@ -77,7 +77,7 @@ export async function BracketView({
         results={view.results}
         readOnly={readOnly}
         straight={straight}
-        notYetPlayed={!straight && !view.qualifyingPlayed}
+        madeOn={view.madeOn}
         seeds={mode === "flights" ? undefined : view.seeds}
         playBy={view.playBy}
         toPlay={toPlay}

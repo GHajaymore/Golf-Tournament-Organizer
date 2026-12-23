@@ -392,7 +392,7 @@ describe("a qualifier disqualified after the draw is published: his going moves 
     await published();
     (fake.db.Scorecard[5] as Row).strokes = gross(75);
     expect((await ruledOut())?.said).toBe(ADVICE("the next qualifier comes in and the draw is made again"));
-    expect(await closeAgain()).toEqual({ ok: true, said: "Two players are level for the last qualifying place, so the draw waits until that is settled." });
+    expect(await closeAgain()).toEqual({ ok: true, said: "Players are level for the last qualifying place, so the draw waits until that is settled." });
     expect(event().bracketDraw).toBe("");
   });
 

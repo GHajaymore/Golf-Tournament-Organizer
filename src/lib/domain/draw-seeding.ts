@@ -1,10 +1,12 @@
-import { isKnockoutRound, isStraightKnockout } from "../stage-types";
+import { isManualFormat } from "../formats";
+import { isKnockoutRound, isStraightKnockout, isStructuralStage } from "../stage-types";
 import { isBracketMode, type BracketMode, type BracketView } from "./bracket";
+import { lowerIndexFirst } from "./lower-index";
 
 /**
  * WHETHER ANYBODY HAS PLAYED THE ROUNDS THAT FEED THE DRAW (2026-10-16).
- * Before then a qualified draw is the entry order, and the Bracket screen says
- * so ("in entry order for now"). A straight knockout has nothing before it and
+ * Before then a qualified draw is by handicap (`byHandicapThenEntry`), and the Bracket screen says
+ * so ("by handicap for now"). A straight knockout has nothing before it and
  * is seeded from the start — on handicap, which is what a player's seed is.
  */
 export function qualifyingPlayed(stages: ReadonlyArray<{ id: string; type: string }>, roundsWithResults: ReadonlySet<string>): boolean {
@@ -13,11 +15,56 @@ export function qualifyingPlayed(stages: ReadonlyArray<{ id: string; type: strin
 }
 
 /**
+ * WHETHER A ROUND SCORED BY HAND IS AMONG THOSE THAT FEED THE DRAW (Golf Product Lead, 20 Dec 2026). The app never holds a
+ * score for it, so `qualifyingPlayed` is false of it for good, and that is not a round nobody played: once it is closed, the
+ * places taken off it are held. A single match is two players and qualifies nobody (`qualifyingRoundOf`).
+ */
+export function qualifiedByHand(stages: ReadonlyArray<{ type: string; format: string }>): boolean {
+  const firstKnockout = stages.findIndex((s) => isKnockoutRound(s.type));
+  return stages.slice(0, firstKnockout < 0 ? 0 : firstKnockout).some((s) => !isStructuralStage(s.type) && isManualFormat(s.format));
+}
+
+/**
+ * THE ORDER BEFORE THERE IS A SCORE TO GO BY (ruling, 20 Dec 2026): a round scored by hand, whose scores the app never holds, or
+ * one nobody has played. Lowest handicap first, to one decimal, a plus below nought; nobody's figure last; level handicaps
+ * in the order they were entered. NEVER the club's tie-breakers: they part players level on a round, and there is no round here.
+ * `figureOf` is `lowerIndexAfter`'s, the one figure. The ranks are dealt again, so no two share a place.
+ */
+export function byHandicapThenEntry<R extends { player: { id: string; seed: number }; rank: number }>(rows: readonly R[], figureOf: (playerId: string) => number): R[] {
+  return [...rows]
+    .sort((a, b) => lowerIndexFirst(figureOf(a.player.id), figureOf(b.player.id)) || a.player.seed - b.player.seed)
+    .map((r, i) => ({ ...r, rank: i + 1 }));
+}
+
+/**
+ * WHAT A QUALIFIED DRAW IS MADE ON, the one sentence over it on the Bracket and on the board (ruling, 20 Dec 2026). Not asked of a
+ * straight knockout or of flights, which have their own.
+ */
+export function qualifiedDrawWords(f: {
+  /** The name of the round that decides the draw where that round is scored by hand, or "". */
+  byHand: string;
+  /** Anybody has a result in a round before the draw. */
+  played: boolean;
+  /** Anybody is in the draw. */
+  anybody: boolean;
+  /** A round before the draw was scored by hand, and others in the app decide it. */
+  notCounted: boolean;
+}): string {
+  if (f.byHand) return `${f.byHand} is scored by hand, so the draw is by handicap, lowest first.`;
+  if (!f.played) {
+    return f.anybody
+      ? "No scores are in yet for the rounds before the draw, so it is by handicap for now, lowest first."
+      : "No scores are in yet for the rounds before the draw, so nobody is in it yet.";
+  }
+  return f.notCounted ? "Seeded from qualification. A round scored by hand does not count towards the draw." : "Seeded from qualification.";
+}
+
+/**
  * WHICH OF A TOURNAMENT'S DRAWS WERE SEEDED (the panel, 2026-10-23: "seed
  * numbers shown only when the draw was actually seeded"), one answer per draw
  * in the order handed in.
  *
- *   a qualified draw, nothing qualifying yet played   no — it is the entry order for now
+ *   a qualified draw, nothing qualifying yet played   no — it is by handicap for now
  *   a plate                                           no — it is filled by who lost, in the order they lost
  *   flights divided "Evenly, at random"               no — drawn by lot; the order is the lot's, and
  *                                                      printing it as 1, 2, 3 made the first dealt read
