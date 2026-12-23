@@ -117,7 +117,7 @@ const playSeen = savePlayMatchHoles as unknown as (matchId: string, holes: Won[]
 /** The rest of section 3's table (23 Dec rows): the stamp is always the LAST argument, or a field of `PlaySaveOptions`. */
 type Cell = number | "P" | null;
 const playResultSeen = savePlayMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, opts: { readHoles: Won[]; seen: string[] }) => Promise<Answer>;
-const playCardSeen = savePlayMatchCard as unknown as (matchId: string, strokes: Cell[], opts: { read?: Cell[]; seen: string[] }) => Promise<Answer>;
+const playCardSeen = savePlayMatchCard as unknown as (matchId: string, strokes: Cell[], opts: { read?: Cell[]; seen: string[]; playerId?: string }) => Promise<Answer>;
 const cardSeen = keepMyMatchCard as unknown as (matchId: string, strokes: Cell[], read: Cell[] | undefined, seen: string[]) => Promise<Answer>;
 const deskCardSeen = saveMatchScorecard as unknown as (matchId: string, slot: "A" | "B", strokes: Cell[], read: undefined, seen: string[]) => Promise<Answer>;
 const deskResultSeen = applyMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, nines: null, from: Won[][], seen: string[]) => Promise<Answer>;
@@ -728,11 +728,46 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes))).toEqual([]);
   });
 
+  /** The round code's own session: Ann holds the phone. */
+  const annAtTheCode = (w: Final) => void (play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" });
+
+  it("43. the round code, Ann's phone keeping BEA's card, sent with its pair: 1-e names Bea on the phone, and 1-d names her in the club's ONE line", async () => {
+    const w = await redrawn("cards");
+    annAtTheCode(w);
+    const res = await answered(() => playCardSeen(w.oldId, strokes(5, 4), { seen: [w.ids.ann, w.ids.bea], playerId: w.ids.bea }));
+    toldDrawnAgain(res, "Bea's card on Ann's phone", drawnAgain("This final was drawn again", `${called("bea")}['’]s scores for holes 1 and 2 were not saved, and the club has been told\\.`));
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Bea's strokes are on Cat v Ann").toEqual([]);
+    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    expect(lines, "ONE line for the refused card").toHaveLength(1);
+    expect(lines[0], "the club's line does not say whose scores they were").toMatch(sentFor("ann", `${called("bea")}['’]s scores, hole 1: 5, hole 2: 4,`, "They were"));
+  });
+
+  /** The words for this one are not ruled, so only what any ruling would hold is asked: refused, nothing written, Dan not named. */
+  it("43. the same phone naming a player who is NOT in the pair it sends (Dan, for Ann v Bea): refused, no card, and Dan is named nowhere", async () => {
+    const w = await redrawn("cards");
+    annAtTheCode(w);
+    const res = await answered(() => playCardSeen(w.oldId, strokes(5, 4), { seen: [w.ids.ann, w.ids.bea], playerId: w.ids.dan }));
+    refusedInWords(res, "a card named for a player outside its own pair");
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the strokes are on Cat v Ann").toEqual([]);
+    const said = [res.error ?? "", ...(await recentLines(w)).filter((l) => /phone sent/i.test(l))];
+    expect(said.filter((t) => new RegExp(called("dan"), "i").test(t)), "the name was not checked against the pair sent").toEqual([]);
+  });
+
   it("3/43. Score entry, slot A (Ann on the page drawn before), hole 1: 5: refused in the desk's 1-e words, no card on Cat v Ann", async () => {
     const w = await redrawn("cards");
     const res = await answered(() => deskCardSeen(w.oldId, "A", strokes(5), undefined, [w.ids.ann, w.ids.bea]));
     toldDrawnAgain(res, "Score entry's card", SAID23.deskScore);
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's 5 is on Cat's card (slot A of Cat v Ann)").toEqual([]);
+  });
+
+  it("1-k, Score entry's card with NO pair (an old page), slot A, hole 1: 5: refused by hole number, nobody named as its player, no line, no card on Cat v Ann", async () => {
+    const w = await redrawn("cards");
+    const res = await answered(() => saveMatchScorecard(w.oldId, "A", strokes(5) as (number | null)[]));
+    // Slot A is Cat today and was Ann on that page: the desk sent no pair, so neither may be named as the player.
+    toldDrawnAgain(res, "Score entry's pair-less card", drawnAgain("^This final was drawn again since this page was opened", "Hole 1 was not saved\\.$"));
+    expect(res.error, "a slot was read as a player").not.toMatch(/['’]s score/i);
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the 5 is on Cat's card (slot A of Cat v Ann)").toEqual([]);
+    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "the desk is the club: no 'phone sent' line").toEqual([]);
   });
 
   it("4. stroke card RACE: Draw again lands between Ann's card read and its write: one truth (her card on Ann v Bea, or Cat v Ann with no card and Ann told)", async () => {
@@ -1087,12 +1122,126 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     const w = await redrawn("cards");
     asPlayer("ann");
     const res = await answered(() => keepMyMatchCard(w.oldId, strokes(5, 4), undefined));
-    // The ruling gives the phone "the hole number only"; whether a stroke card also says "Your scores for" is not written, so both pass.
-    toldDrawnAgain(res, "Ann's pair-less card", drawnAgain("This final was drawn again", "(Your scores for )?holes 1 and 2 were not saved, and the club has been told\\."));
+    // One answer for every pair-less refusal (Principal Engineer, 23 Dec, the ruling on PR 2's questions, section 3).
+    toldDrawnAgain(res, "Ann's pair-less card", drawnAgain("This final was drawn again", "Holes 1 and 2 were not saved, and the club has been told\\."));
+    expect(res.error, "no pair came, yet the phone's sentence says whose scores they were").not.toMatch(/Your scores/i);
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's strokes are on Cat v Ann").toEqual([]);
     const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
     expect(lines).toHaveLength(1);
     expect(lines[0], "the session says whose card it is even when no pair came").toMatch(annsPairlessLine(`${called("ann")}['’]s scores, hole 1: 5, hole 2: 4`, "they were"));
+  });
+
+  /**
+   * THE ROUND CODE'S STROKE CARD WITH NO PAIR (Principal Engineer, 23 Dec, the ruling on PR 2's questions, sections 2 and 3).
+   * The door is never told a slot, and today's slots are not the card's, so the only name a club line takes is the
+   * session's own player: Ann's own ball is hers; another ball is "another player's card", whoever the request names.
+   */
+  const pairlessCard = savePlayMatchCard as unknown as (matchId: string, strokes: Cell[], opts: { playerId?: string }) => Promise<Answer>;
+  const OWN_BALL: { row: string; cells: Cell[]; opts: (w: Final) => { playerId?: string }; told: string; what: string; it: "it was" | "they were" }[] = [
+    { row: "no player named, two holes", cells: [5, 4], opts: () => ({}), told: "Holes 1 and 2 were not saved", what: "hole 1: 5, hole 2: 4", it: "they were" },
+    { row: "Ann named, one hole", cells: [5], opts: (w) => ({ playerId: w.ids.ann }), told: "Hole 1 was not saved", what: "hole 1: 5", it: "it was" },
+  ];
+  it.each(OWN_BALL)("1-k, the round code, Ann's OWN card with no pair ($row): refused by hole number; the club's line names her own card, each stroke", async ({ cells, opts, told, what, it: ends }) => {
+    const w = await redrawn("cards");
+    annAtTheCode(w);
+    const res = await answered(() => pairlessCard(w.oldId, strokes(...cells), opts(w)));
+    toldDrawnAgain(res, "the round code's pair-less card", drawnAgain("This final was drawn again", `${told}, and the club has been told\\.`));
+    expect(res.error, "no pair came, yet the phone's sentence says whose scores they were").not.toMatch(/['’]s score|Your score/i);
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's strokes are on Cat v Ann").toEqual([]);
+    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the session says whose card it is even when no pair came").toMatch(annsPairlessLine(`${called("ann")}['’]s scores, ${what}`, ends));
+  });
+
+  it("1-k, the round code, ANOTHER ball with no pair (Ann's phone, Bea's card): the club's line says 'another player's card' and names Bea nowhere", async () => {
+    const w = await redrawn("cards");
+    annAtTheCode(w);
+    const res = await answered(() => pairlessCard(w.oldId, strokes(5, 4), { playerId: w.ids.bea }));
+    toldDrawnAgain(res, "another ball, no pair", drawnAgain("This final was drawn again", "Holes 1 and 2 were not saved, and the club has been told\\."));
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the strokes are on Cat v Ann").toEqual([]);
+    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the line does not name the session's player only, and the match as it is now").toMatch(annsPairlessLine("scores for another player['’]s card, hole 1: 5, hole 2: 4", "they were"));
+    expect([res.error ?? "", ...lines].join(" "), "no pair came to check the name against, and Bea is named").not.toMatch(new RegExp(called("bea"), "i"));
+  });
+
+  /**
+   * P5. By hand: this match has been Ann v Bea, and is Cat v Ann. Those two pairs are the only ones a page of it can have
+   * shown. Any other pair is one no page showed, so it is a pair the door cannot read (1-m), and 1-m writes no line.
+   */
+  describe("P5. a refused save records the pair the club can place (RED on main)", () => {
+    /** A player of another club's event. */
+    async function playerElsewhere(): Promise<string> {
+      n += 1;
+      const org = await watch.organization.create({ data: { name: `${TAG} ${n} other club`, kind: "club" } });
+      const event = await watch.event.create({
+        data: {
+          organizationId: org.id, name: `${TAG} ${n} other`, status: "live", launchedAt: new Date(), dates: "", course: `${TAG} course`, city: "",
+          address: "", regDeadline: "", shareToken: `${TAG}-${process.pid}-${n}-${Date.now()}`,
+        },
+      });
+      return (await watch.player.create({ data: { eventId: event.id, name: `${TAG} eve`, email: at("eve"), handicap: 10, status: "confirmed" } })).id;
+    }
+    /** Every player door, with this pair: refused in 1-m's words, nothing on the match, and no line. */
+    async function notPlaced(w: Final, keptBy: "holes" | "cards", pair: string[]): Promise<void> {
+      const presses: { door: string; via: "me" | "code"; press: () => Promise<Answer> }[] =
+        keptBy === "cards"
+          ? [
+              { door: "/me/match card", via: "me", press: () => cardSeen(w.oldId, strokes(5), undefined, pair) },
+              { door: "the round code's card", via: "code", press: () => playCardSeen(w.oldId, strokes(5), { seen: pair }) },
+            ]
+          : [
+              { door: "/me/match tap", via: "me", press: () => tapsSeen(w.oldId, won("A"), NONE, pair) },
+              { door: "/me/match result", via: "me", press: () => resultSeen(w.oldId, "A", "3&2", null, [NONE], pair) },
+              { door: "the round code's tap", via: "code", press: () => playSeen(w.oldId, won("A"), { readHoles: NONE, seen: pair }) },
+              { door: "the round code's result", via: "code", press: () => playResultSeen(w.oldId, "A", "3&2", { readHoles: NONE, seen: pair }) },
+            ];
+      for (const { door, via, press } of presses) {
+        play = null;
+        if (via === "me") asPlayer("ann");
+        else annAtTheCode(w);
+        const res = await answered(press);
+        expect(res.ok, `${door}: TAKEN with a pair this match never had`).toBe(false);
+        expect(res.error, `${door}: a pair the club cannot place is not answered in 1-m's words`).toMatch(OUT_OF_DATE);
+        expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), `${door}: a line was written for a pair the club cannot place`).toEqual([]);
+      }
+      play = null;
+      const m = await w.now();
+      expect([m.tapped, m.scoreStatus === "confirmed"], "the press was written on Cat v Ann").toEqual([NONE, false]);
+      expect((await cardsOf(m.id)).filter((c) => !blankCard(c.strokes))).toEqual([]);
+    }
+    const NEVER_DRAWN: { row: string; pair: (w: Final) => string[] }[] = [
+      { row: "a player of this event who was never a side of this match (Ann v Dan)", pair: (w) => [w.ids.ann, w.ids.dan] },
+      { row: "two who were each a side of it, never against each other (Cat v Bea)", pair: (w) => [w.ids.cat, w.ids.bea] },
+    ];
+    describe.each(["holes", "cards"] as const)("a final kept by %s", (keptBy) => {
+      it("a pair holding a player of another event: 1-m's sentence, no line", async () => {
+        const eve = await playerElsewhere();
+        const w = await redrawn(keptBy);
+        await notPlaced(w, keptBy, [w.ids.ann, eve]);
+      });
+      it.each(NEVER_DRAWN)("$row, every earlier pair known: 1-m's sentence, no line", async ({ pair }) => {
+        const w = await redrawn(keptBy);
+        await notPlaced(w, keptBy, pair(w));
+      });
+    });
+
+    it("drawn again before this shipped (its earlier pair not known): a player of another event is still 1-m, and Ann v Bea is still told and recorded", async () => {
+      const eve = await playerElsewhere();
+      const w = await redrawn();
+      await backfill((await w.now()).id);
+      await notPlaced(w, "holes", [w.ids.ann, eve]);
+      asPlayer("ann");
+      toldDrawnAgain(await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea])), "Ann's tap, the earlier pair not known", SAID.annHole);
+      expect((await recentLines(w)).filter((l) => NOTICE.test(l)), "CONTROL: a true pair's line is written").toHaveLength(1);
+    });
+
+    it("the earlier pair itself is placed: Ann v Bea is told in Q1's words, with its ONE line (so the rows above are not a door that refuses every pair)", async () => {
+      const w = await redrawn();
+      asPlayer("ann");
+      toldDrawnAgain(await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea])), "Ann's tap for Ann v Bea", SAID.annHole);
+      expect((await recentLines(w)).filter((l) => NOTICE.test(l))).toHaveLength(1);
+    });
   });
 
   it("1-b (Golf, item 5), a MIXED notice: a send with the pair, then one with none: two lines, the tail ONCE, under the last, naming the pair the first line names", async () => {
