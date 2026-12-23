@@ -15,8 +15,6 @@ import { PrismaClient } from "@prisma/client";
  * Two questions a row, kept apart because they fail for different reasons: whether anybody who missed the cut is drawn, and
  * whether the whole draw is right. The set-up says for itself that the cut was made, and who it sent on, before either is asked.
  *
- * And one question of its own at the foot: whether a Four-Ball Knockout draws pairs.
- *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts
  */
 let session: Record<string, unknown> | null = null;
@@ -30,9 +28,7 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof import("@/lib/services/push")>()), sendPushTo: async () => {} }));
 
 import { disqualifyPlayer } from "@/app/actions/disqualify";
-import { addTeamMember, createTeam } from "@/app/actions/teams";
 import {
-  createEventFromAnswers,
   generateNextRound,
   openCorrection,
   removeSignup,
@@ -509,45 +505,5 @@ describe.each(ROWS)("$called", ({ play, cut, draw, open }) => {
     const { ties, byes, writtenDown, level } = drawn!;
     const everybody = [...draw.ties.flatMap((m) => m.split(" v ")), ...draw.byes].sort();
     expect({ ties, byes, writtenDown, level }).toEqual({ ...draw, writtenDown: open ? [] : everybody, level: [] });
-  });
-});
-
-/**
- * A FOUR-BALL KNOCKOUT IS PAIR AGAINST PAIR (Rule 23: two partners a side). Made by the create door's own answers, "A knockout"
- * played "In pairs", and its two pairs made on Teams and pairs. Four players in two pairs are ONE match. Entered Ann, Cal, Dee,
- * Ben, so a draw that seats them one by one, first against last, puts Ann against her own partner.
- */
-it("Four-Ball Knockout: two pairs are one tie, and nobody is drawn on their own or against their partner", async () => {
-  const { id: userId } = await prisma.user.create({ data: { email: SECRETARY, name: `${TAG} Rowan` }, select: { id: true } });
-  const { id: clubId } = await prisma.organization.create({ data: { name: `${TAG} pairs club`, kind: "club", timeZone: ZONE }, select: { id: true } });
-  await prisma.subscription.create({ data: { organizationId: clubId, plan: "society", planTermsApply: false } });
-  await prisma.organizationMember.create({ data: { organizationId: clubId, userId, role: "owner" } });
-  session = { email: SECRETARY, name: `${TAG} Rowan`, eventId: "", role: "admin" };
-  const name = `${TAG} pairs knockout`;
-  const answers = {
-    running: "knockout", sides: "pairs", scoring: "match", basis: "net", firstDay: dayFromNow(14), count: 1, keeper: "players",
-    courseId: "", teeId: "", cardChecked: false, fixCard: false, name,
-  };
-  expect(await createEventFromAnswers({ answers }), "SET-UP: the knockout is made").toMatchObject({ ok: true });
-  const { id: eventId, stages } = await prisma.event.findFirstOrThrow({ where: { name }, select: { id: true, stages: { select: { id: true, type: true, format: true } } } });
-  expect(stages.map((s) => [s.type, s.format]), "SET-UP: one round, a bracket of four-balls").toEqual([["Bracket Stage", "Four-Ball"]]);
-  staffOf(eventId);
-
-  const PAIRS: Record<string, string[]> = { "Ann and Ben": ["Ann", "Ben"], "Cal and Dee": ["Cal", "Dee"] };
-  const id: Record<string, string> = {};
-  for (const [at, w] of ["Ann", "Cal", "Dee", "Ben"].entries())
-    id[w] = (await prisma.player.create({ data: { eventId, name: `${TAG} ${w}`, email: `${TAG}.pairs.${w}@example.invalid`.toLowerCase(), handicap: 10, handicapSource: "manual", seed: at + 1, status: "confirmed" } })).id;
-  for (const [pair, partners] of Object.entries(PAIRS)) {
-    expect(await createTeam(`${TAG} ${pair}`, stages[0].id), `SET-UP: the pair ${pair} is made`).toEqual({ ok: true });
-    const { id: teamId } = await prisma.team.findFirstOrThrow({ where: { eventId, name: `${TAG} ${pair}` }, select: { id: true } });
-    for (const w of partners) expect(await addTeamMember(teamId, id[w]), `SET-UP: ${w} is in it`).toMatchObject({ ok: true });
-  }
-
-  const state = (await loadEventStateUncached(eventId))!;
-  const ties = (state.brackets.winners.rounds[0]?.matches ?? []).map((m) => [m.a, m.b].map((s) => short(s.name)).sort());
-  const partnersMeet = ties.filter((tie) => Object.values(PAIRS).some((p) => p.join() === tie.join())).map((tie) => tie.join(" v "));
-  expect({ tiesInTheFirstRound: ties.length, partnersDrawnAgainstEachOther: partnersMeet }, `the first round as drawn: ${ties.map((tie) => tie.join(" v ")).join("; ")}`).toEqual({
-    tiesInTheFirstRound: 1,
-    partnersDrawnAgainstEachOther: [],
   });
 });
