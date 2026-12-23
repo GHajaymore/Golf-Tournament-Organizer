@@ -166,7 +166,8 @@ async function cards(r: Round, from: Record<Who, number[]>, who: readonly Who[] 
     } else if (r.shape === "singles matches") {
       await prisma.matchScorecard.create({ data: { ...at, matchId: r.matches[side], slot: NAMES.indexOf(w) % 2 ? "B" : "A", strokes } });
     } else {
-      await prisma.scorecard.create({ data: { ...at, stageId: r.stageId, playerId: r.id[w], strokes, status: "entered" } });
+      // Signed (D19-MONEY-RETURNED): only the dispute is asked here, and a card only entered would hold the pot anyway.
+      await prisma.scorecard.create({ data: { ...at, stageId: r.stageId, playerId: r.id[w], strokes, status: "certified" } });
     }
   }
 }
@@ -174,7 +175,7 @@ async function cards(r: Round, from: Record<Who, number[]>, who: readonly Who[] 
 const scoreStatus = (r: Round, disputed: boolean) =>
   r.matches.length
     ? prisma.match.update({ where: { id: r.matches[r.matches.length - 1] }, data: { scoreStatus: disputed ? "disputed" : "confirmed" } })
-    : prisma.scorecard.updateMany({ where: { stageId: r.stageId, playerId: r.id.Bea }, data: { status: disputed ? "disputed" : "entered" } });
+    : prisma.scorecard.updateMany({ where: { stageId: r.stageId, playerId: r.id.Bea }, data: { status: disputed ? "disputed" : "certified" } });
 const close = (r: Round, closed = true) => prisma.stage.update({ where: { id: r.stageId }, data: { closedAt: closed ? new Date() : null } });
 
 async function skins(r: Round, who: readonly Who[] = NAMES) {

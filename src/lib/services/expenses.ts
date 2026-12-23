@@ -18,16 +18,16 @@ import { potCents as potCentsOf, settle, type Transfer } from "../domain/money";
 import { parseTeeSheet, groupForPlayer } from "../domain/tee-sheet";
 import { isPlayingRound } from "../stage-types";
 import { resolveMoneyMode, sharedCostsApply, moneyScreenApplies } from "../domain/money-mode";
-import { contestIsSettled, contestState, paysWhen, roundMoneyIsFinal, type ContestState } from "../domain/money-layout";
+import { cardHoldsTheMoney, contestIsSettled, contestState, paysWhen, roundMoneyIsFinal, type ContestState } from "../domain/money-layout";
 import { sharedBallRound } from "../domain/shared-ball";
 import { roundLabel } from "../domain/round-label";
 import { potMembership, isPotEntryMode } from "../domain/pot-entry";
 import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
-import { potAudience, seesPot } from "../domain/pot-audience";
+import { groupOfGame, potAudience, seesPot } from "../domain/pot-audience";
 import { contestLedger, contestNets, isContestKind, isDecided, potOf } from "../domain/contests";
 import { contestTitle } from "../domain/contest-board";
 import { contestsToConfirmAgain } from "./confirm-again";
-import { isMatch } from "../tournament-shape";
+import { isMatch, signsCards } from "../tournament-shape";
 import { pointsTableOf, saidPickedUp } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import {
@@ -343,6 +343,12 @@ export interface RoundFinality {
    * any does — the round closing does not end the wait. Zero on any other round.
    */
   ninesWaiting: number;
+  /**
+   * Cards in the playing field that are not RETURNED yet (`cardHoldsTheMoney`): only written down, so they can still
+   * change. While any is, a round settled by its cards is not final before the close (WA-2b; Q2, 22 Dec 2026). Zero on a
+   * casual round, where nobody signs. The screen names the round for what it waits on when every hole is in.
+   */
+  cardsToReturn: number;
 }
 
 /**
@@ -360,7 +366,13 @@ export function nassauStagesIn(
 export function roundMoneyFinality(input: {
   stageId: string;
   holeCount: number;
-  cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean }>;
+  /** `returned` REQUIRED (`PlayerStrokes.returned`): a card only written down holds the money (`cardHoldsTheMoney`). */
+  cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean; returned: boolean }>;
+  /**
+   * The round's cards are signed at all (`signsCards(event.shape)`): false on a casual round, where every hole in is final.
+   * REQUIRED, so no caller can leave the returned-card rule out, or put it on a round nobody signs.
+   */
+  cardsSigned: boolean;
   /** `scoreStatus` REQUIRED: a match in dispute is not over for money, and a caller that forgot to say so would pay it. */
   matches: ReadonlyArray<{ stageId: string; holes: string; startHole: number; scoreStatus: string; forfeitedBy?: string | null; resultOnly?: string | null; absentSide?: string | null }>;
   eventCompleted: boolean;
@@ -549,16 +561,24 @@ export function roundMoneyFinality(input: {
   }).length;
   const fieldIn = input.expectedCards == null || completeCards >= input.expectedCards;
 
+  /**
+   * AND EVERY CARD IS RETURNED (WA-2b, 6 Dec 2026; Golf Product Lead, 22 Dec 2026, Q2 and Q3). A card only written down
+   * can still change, so "every hole is in" does not settle the round until it is signed or approved: the one rule
+   * (`cardHoldsTheMoney`), which a casual round is exempt from. The close and completion release it, below, as before.
+   */
+  const cardsToReturn = forStage.filter((c) => cardHoldsTheMoney({ returned: c.returned, cardsSigned: input.cardsSigned })).length;
+
   return {
     holesReturned,
     matchesDone,
     matchesTotal: stageMatches.length,
     matchesOver,
     ninesWaiting,
+    cardsToReturn,
     final:
       (ninesWaiting === 0 || input.eventCompleted) &&
       roundMoneyIsFinal({
-        holesReturned: cardsCanSettle && fieldIn ? holesReturned : 0,
+        holesReturned: cardsCanSettle && fieldIn && cardsToReturn === 0 ? holesReturned : 0,
         holeCount,
         roundComplete: (matchesDone && !input.stillToStart) || input.eventCompleted || !!input.roundClosed,
       }),
@@ -662,6 +682,7 @@ async function casualRoundsOver(eventId: string): Promise<Map<string, boolean>> 
         stageId: stage.id,
         holeCount: holesPlayed(stage.holes),
         cards,
+        cardsSigned: signsCards(state.event.shape),
         matches: state.matches,
         eventCompleted: state.event.status === "completed",
         playingIds: new Set(state.confirmed.map((p) => p.id)),
@@ -692,7 +713,7 @@ export interface PlayerLens {
 interface GameLens {
   held: boolean;
   /** Left out, every pot is read: a settle-up is worked out over all of them. */
-  shown?: (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[] }) => boolean;
+  shown?: (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[]; agreedWith?: readonly string[] }) => boolean;
 }
 
 interface GameNets {
@@ -987,6 +1008,7 @@ async function gameNets(
           stageId,
           holeCount,
           cards,
+          cardsSigned: signsCards(state.event.shape),
           matches: finalityMatches,
           eventCompleted: state.event.status === "completed",
           playingIds,
@@ -1000,7 +1022,7 @@ async function gameNets(
       for (const game of sideGames) {
         const stage = stageById.get(game.stageId);
         if (!stage) continue;
-        if (lens?.shown && !lens.shown({ stageId: game.stageId, groupKey: game.groupKey, entryMode: game.entryMode, entrantIds: game.entrants.map((e) => e.playerId) })) continue;
+        if (lens?.shown && !lens.shown({ stageId: game.stageId, groupKey: game.groupKey, entryMode: game.entryMode, entrantIds: game.entrants.map((e) => e.playerId), agreedWith: game.agreedWith })) continue;
         // A pot the board settles is the standings, and waits for them whatever the cards say.
         if (lens?.held && ranksTheBoard(game)) {
           if (game.buyInCents > 0) heldPots.add(game.id);
@@ -1048,10 +1070,9 @@ async function gameNets(
          * holding back.
          */
         const sideBets = async () => {
-          const betGroup = game.groupKey
-            ? parseTeeSheet(stage.teeSheet ?? "")?.groups.find((g) => g.name === game.groupKey)
-            : null;
-          const inBet = betGroup ? new Set(betGroup.playerIds) : null;
+          // The people the group's bet was agreed between, kept through a redraw (`groupOfGame`).
+          const betGroup = groupOfGame(game, stage.teeSheet ?? "");
+          const inBet = betGroup ? new Set(betGroup) : null;
           const sideOf = await sidesOfEvent(eventId);
           const ending = (m: Parameters<typeof sideThatConceded>[0]) => ({ concededBy: corrected ? sideThatConceded(m) : null, roundClosed: !open && corrected });
           const bets = state.matches
@@ -1182,7 +1203,7 @@ async function gameNets(
         // fourball for a group's. One reader, in domain/pot-audience.ts, and
         // tested there — the rule matters most in opt-out mode, where the
         // audience IS the membership.
-        const audience = potAudience(game.groupKey, stage.teeSheet ?? "", fieldIds);
+        const audience = potAudience(game, stage.teeSheet ?? "", fieldIds);
 
         const mode = isPotEntryMode(game.entryMode) ? game.entryMode : "opt-in";
         // Who the pot is waiting on — everyone it counts in, played or not.
@@ -1513,7 +1534,7 @@ export async function moneyFor(
   const overEighteen = skinsRows.length > 0 ? await potsNowOverEighteen(eventId) : new Set<string>();
   const mine = me ? entries.filter((p) => one(p.id) === me.id).map((p) => p.id) : [];
   const sheetOf = new Map(stages.map((s) => [s.id, s.teeSheet ?? ""]));
-  const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[] }) =>
+  const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[]; agreedWith?: readonly string[] }) =>
     !lens || seesPot({ ...pot, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: moneyFieldIds, mine });
 
   /**
@@ -1764,7 +1785,7 @@ export async function moneyFor(
     // cannot do anything.
     sideGames: sideGameRows
       .filter((g) => g.kind !== "nassau" && g.buyInCents > 0 && isDerivedKind(g.kind))
-      .filter((g) => shows({ stageId: g.stageId, groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId) }))
+      .filter((g) => shows({ stageId: g.stageId, groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId), agreedWith: g.agreedWith }))
       .map((g) => {
         /**
          * Through `potMembership`, for the same reason the contests above are.
@@ -1958,6 +1979,12 @@ export interface RoundMoneyRow {
    */
   provisional?: boolean;
   /** Holes returned against holes to play, for the "still playing" line. */
+  /**
+   * Cards in the field only written down, not yet returned (`RoundFinality.cardsToReturn`). With every hole in, the round
+   * is named for what it waits on: "(every hole in, cards not returned yet)". Optional so hand-built rows stay valid;
+   * absent reads as none.
+   */
+  cardsToReturn?: number;
   holesReturned: number;
   holeCount: number;
   /**
@@ -2164,7 +2191,7 @@ function stakeFor(
     }
     // A pot already paid, its own members all in while others are still out.
     if (ledger.settledPots.has(g.id)) continue;
-    const audience = potAudience(g.groupKey, teeSheetJson, fieldIds);
+    const audience = potAudience(g, teeSheetJson, fieldIds);
     const who = potMembership(isPotEntryMode(g.entryMode) ? g.entryMode : "opt-in", audience, g.entrants, stakeholderIds, counted);
     add(who.entrants.includes(playerId) || who.pending.includes(playerId), g.buyInCents);
   }
@@ -2259,7 +2286,7 @@ export async function roundMoneyFor(
   const mine = me ? (state?.players ?? []).filter((p) => one(p.id) === one(me.id)).map((p) => p.id) : [];
   const sheetOf = new Map((state?.stages ?? []).map((s) => [s.id, s.teeSheet ?? ""]));
   const confirmedIds = (state?.confirmed ?? []).map((p) => p.id);
-  const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[] }) =>
+  const shows = (pot: { stageId: string; groupKey: string; entryMode: string; entrantIds: string[]; agreedWith?: readonly string[] }) =>
     seesPot({ ...pot, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: confirmedIds, mine });
   const gameLens: GameLens | undefined = lens && { held: lens.held, shown: shows };
   const heldPots = new Set<string>();
@@ -2304,6 +2331,7 @@ export async function roundMoneyFor(
       stageId: stage.id,
       holeCount,
       cards,
+      cardsSigned: signsCards(state?.event.shape),
       matches,
       eventCompleted: state?.event.status === "completed",
       playingIds: new Set(fieldIds),
@@ -2323,7 +2351,7 @@ export async function roundMoneyFor(
     // total.
     const gn = await gameNets(eventId, stage.id, gameLens);
     for (const id of gn.heldPots) heldPots.add(id);
-    const { holesReturned, matchesTotal, matchesOver, ninesWaiting } = finality;
+    const { holesReturned, matchesTotal, matchesOver, ninesWaiting, cardsToReturn } = finality;
     // Nor is the round's card final over a pot held for a dispute.
     const final = finality.final && !gn.heldForDispute;
     const nets = final ? asOne(gn.nets) : [];
@@ -2360,6 +2388,7 @@ export async function roundMoneyFor(
       matchesTotal,
       matchesOver,
       ninesWaiting,
+      cardsToReturn,
       sharedBall: sharedBallRound(stage.format),
       settledSoFarCents,
       settledSoFarFrom: settled.map((s) => s.game),
@@ -2399,7 +2428,7 @@ export async function roundMoneyFor(
     // For a player, whether there is one he is shown: another group's game is not his to be told of.
     anyGame: lens
       ? contests.length > 0 ||
-        sideGames.some((g) => shows({ stageId: g.stageId, groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId) })) ||
+        sideGames.some((g) => shows({ stageId: g.stageId, groupKey: g.groupKey, entryMode: g.entryMode, entrantIds: g.entrants.map((e) => e.playerId), agreedWith: g.agreedWith })) ||
         skinsPots.some((p) => shows({ stageId: p.stageId, groupKey: p.groupKey, entryMode: "opt-in", entrantIds: p.entrants.map((e) => e.playerId) }))
       : skinsPots.length + sideGames.length + contests.length > 0,
     stake: { games: stakeGames, cents: stakeCents },
