@@ -4,6 +4,7 @@ import { live } from "./live";
 import { clubZoneFor } from "./club-zone";
 import { HomeScreen } from "./console/home";
 import { statusCard } from "./end-early";
+import { pageSidewaysPx } from "./overflow";
 import { OTHER_EVENT_WORDS } from "../src/lib/domain/shown-event";
 import { publishTimesAct } from "../src/lib/domain/launch-words";
 import { addDays, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma, signIn, signInWith, type Club } from "./rounds-fixture";
@@ -16,6 +17,8 @@ import { addDays, dayIn, dropClub, makeClub, makeEvent, memberSession, prisma, s
  *                         leaves with no time; the press takes the tournament live and publishes the sheet; the screen says so
  *   the player after      their group and tee time on Today, and the same score is stored
  *   the sheet taken back  the player's time goes, the tournament stays live, and Home offers the round's times again
+ *   not once it is played the first group has started while the desk's page was open: Unpublish and Save sheet are both refused under
+ *                         the buttons, whole and on the screen at 320 wide, and the sheet stays out; the day put back, it is taken
  *   a stale second tab    the box open on one tournament, the session moved to another: refused in the box, NEITHER published
  *
  * Fixtures: `zz-publish-<screen size>`, invented names, `@example.invalid`, dropped in a `finally`. Memory: at most three light
@@ -173,6 +176,64 @@ test("one press takes the tournament live and gives players their tee times; tak
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     for (const c of contexts) await c.close().catch(() => {});
+    await dropClub(mark);
+  }
+});
+
+test("a sheet whose first group has started is not taken back: both presses say so under the buttons, at 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(150_000);
+  const mark = `zz-sheetstays-${testInfo.project.name.replace(/[^a-z]/gi, "").toLowerCase()}`;
+  const errors: string[] = [];
+  const desk = await browser.newContext({ ...testInfo.project.use, viewport: { width: 320, height: 568 }, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const club = await makeClub(mark);
+    const f = await readyMedal(club, "Summer Medal");
+    await prisma.event.update({ where: { id: f.eventId }, data: { status: "live", launchedAt: new Date() } });
+    await prisma.stage.update({ where: { id: f.stageId }, data: { teeSheetPublished: true } });
+    const onSheet = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: f.stageId }, select: { teeSheet: true } })).teeSheet;
+    const before = await onSheet();
+    await signIn(desk, baseURL!, club, f.eventId);
+    const page = await desk.newPage();
+    watchPageErrors(page, errors, "secretary");
+
+    // The page is opened the day before, with the draw controls open: once a group has started they are not offered at all.
+    await page.goto(`/foursomes?round=${f.stageId}&bust=${Date.now()}`);
+    const redraw = page.getByRole("button", { name: /^Re-draw this sheet/ });
+    await expect(redraw).toBeVisible({ timeout: 30_000 });
+    const back = page.getByRole("button", { name: "Unpublish", exact: true });
+    await expect(async () => {
+      if ((await back.count()) === 0) await redraw.click({ timeout: 2_000 });
+      await expect(back).toBeVisible({ timeout: 2_000 });
+    }, "a published sheet cannot be taken back").toPass({ timeout: 20_000 });
+
+    // The round's day has gone by at the club, whatever hour this runs: Group 1's time has come.
+    const day = (n: number) => prisma.stage.update({ where: { id: f.stageId }, data: { playedOn: addDays(dayIn(ZONE), n) } });
+    await day(-1);
+    const wide = await pageSidewaysPx(page);
+    const said = page.getByRole("alert").filter({ hasText: `${GROUP} teed off at ${TIME}. The tee sheet stays shown once a group has started.` });
+    for (const press of [back, page.getByRole("button", { name: "Save sheet" })]) {
+      const what = press === back ? "Unpublish" : "Save sheet";
+      const answered = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"], { timeout: 20_000 });
+      await press.click();
+      await (await answered).finished();
+      await expect(said, `${what} was refused and nothing was said`).toBeVisible({ timeout: 20_000 });
+      await expect(said, `${what}: the refusal is not whole on the screen`).toBeInViewport({ ratio: 1 });
+      const box = (await said.boundingBox())!;
+      expect(box.x, `${what}: the refusal starts off the screen`).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width, `${what}: the refusal runs past the edge`).toBeLessThanOrEqual(320);
+      expect(await pageSidewaysPx(page), `${what}: the refusal made the page scroll sideways`).toBeLessThanOrEqual(wide);
+      expect(await stored(f), `${what} hid a sheet a group is playing from`).toEqual({ status: "live", sheetOut: true });
+      expect(await onSheet(), `${what} wrote over a sheet a group is playing from`).toBe(before);
+    }
+
+    // The way out: the round is not being played that day after all. Its day is moved on, and the same press takes the sheet back.
+    await day(1);
+    await back.click();
+    await expect.poll(async () => (await stored(f)).sheetOut, { timeout: 20_000, message: "with nobody out the sheet is not taken back" }).toBe(false);
+    await expect(said, "the refusal is still said after the press was taken").toHaveCount(0);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await desk.close().catch(() => {});
     await dropClub(mark);
   }
 });
