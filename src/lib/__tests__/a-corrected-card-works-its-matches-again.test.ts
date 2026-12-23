@@ -65,6 +65,8 @@ const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { directorySourceUrl } = await import("@/lib/domain/course-directory");
 const { afterKeepWords, cannotKeepWords, leftAsTheyWereWords, notFinishedWords, staysWords } = await import("@/lib/domain/card-corrected-words");
 const { recentChanges } = await import("@/lib/services/recent-changes");
+const { saw } = await import("./a-press-says-what-it-saw");
+const { noticeSaveShows } = await import("./the-notice-take-shows");
 
 const strokes = (other: Record<number, number> = {}) => Array.from({ length: 18 }, (_, i) => other[i + 1] ?? 4);
 const halvedBut = (won: Record<number, "A" | "B">) => JSON.stringify(strokes().map((_, i) => won[i + 1] ?? "H"));
@@ -212,7 +214,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
     // The card is the one already saved, so nothing about it changes and nothing is asked.
     broken.match = "";
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q", null]);
     expect(owed()).toEqual([]);
@@ -248,7 +250,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(prizes()).toEqual(["Q", "Q"]);
 
     fake.hooks.failing = "";
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
     expect(prizes()).toEqual([null, "Q"]);
     expect(owed()).toEqual([]);
   });
@@ -259,7 +261,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     fake.hooks.failing = "";
     // As a request cut off just after the card: the new index is stored and no match has been worked.
     Object.assign(fake.db.Course[0], { strokeIndex: JSON.stringify(NEW) });
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
     expect(match("m")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q"]);
   });
@@ -342,7 +344,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     fake.db.Match = [];
     fake.db.MatchScorecard = [];
     fake.db.Stage = [];
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
     expect(prizes()).toEqual(["Q", "Q"]);
     expect(owed()).toEqual([]);
   });
@@ -358,7 +360,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(held("e")).toMatchObject({ courseId: "home", customPars: "" });
     expect(held("e2")).toMatchObject({ courseId: null, customPars: JSON.stringify(PAR71), customStrokeIndex: JSON.stringify(SI) });
     // A save that changes nothing a result stands on names nobody.
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
   });
 
   it("completed and in a lapsed club's archive, both: it is said to be archived, for nobody can reopen it there", async () => {
@@ -375,7 +377,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(await correct(PAR71, NEW, "rescore")).toMatchObject({ ok: true, notFinished: [expect.stringContaining("zz P v zz Q")] });
     broken.match = "";
     Object.assign(fake.db.Event[0], { status: "completed" });
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz medal", why: "completed", moves: "no-card" }] });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true, leftAsTheyWere: [{ name: "zz medal", why: "completed", moves: "no-card" }] });
     expect(match("m")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual(["Q", "Q"]);
     expect(owed()).toEqual([]);
@@ -391,7 +393,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(owed()).toEqual([]);
 
     Object.assign(fake.db.Event.find((e) => e.id === "e2")!, { archivedAt: null });
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
   });
@@ -410,16 +412,42 @@ describe("a stroke index corrected under matches scored from cards, and re-score
 
     const autumn = fake.db.Event.find((e) => e.id === "e2")!;
     Object.assign(autumn, { archivedAt: new Date("2026-12-01T10:00:00Z") });
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", leftAsTheyWere: [{ name: "zz autumn", why: "archived", moves: "no-card" }] });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true, leftAsTheyWere: [{ name: "zz autumn", why: "archived", moves: "no-card" }] });
     expect(match("m2")).toEqual({ holes: FOURTH, scoreStatus: "confirmed" });
     expect(prizes()).toEqual([null, "Q", "Q2"]);
     expect(owed(), "still owed: nobody has worked it").toHaveLength(1);
 
     Object.assign(autumn, { archivedAt: null });
-    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW)).toEqual({ ok: true, courseId: "home", already: true });
     expect(match("m2")).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
     expect(prizes()).toEqual([null, "Q", null]);
     expect(owed()).toEqual([]);
+  });
+
+  /**
+   * LB-K3, the twin of Take the directory's card's LB-S3b (the review of the join, 23 Dec, finding 1). Two desks correct the same
+   * hole. A is asked about the scored rounds; B saves the same correction and answers Re-score; A answers Keep. The club holds
+   * exactly what A sends, so the press is Saved and writes nothing (rule 4): it kept nothing, and B's re-scored rounds stand.
+   */
+  it("LB-K3 desk A answers Keep after desk B saved the same correction with Re-score: nothing written, and A is not told the scored rounds kept their card", async () => {
+    // As the screen sends an edit of the stroke indexes alone, and the card both desks opened.
+    const press = (played?: "keep-history" | "rescore") =>
+      saveClubCourse(saw({ id: "home", name: "zz home", strokeIndex: NEW, ...(played ? { played } : {}) }, { pars: PAR71, strokeIndex: SI }));
+    expect(await press(), "fixture: desk A is asked").toMatchObject({ ok: false, needsConfirm: true });
+    const theirs = await press("rescore");
+    expect(theirs, "a press that wrote the card answered as if the club already held it").toEqual({ ok: true, courseId: "home" });
+    expect(match("m"), "fixture: desk B's Re-score moved the match").toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+
+    // Kept, then the same press sent once more.
+    for (const time of ["answered", "sent again"]) {
+      const said = await press("keep-history");
+      expect(said, time).toEqual({ ok: true, courseId: "home", already: true });
+      expect(match("m"), time).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
+      expect(fake.db.Event[0], time).toMatchObject({ courseId: "home", customPars: "", customStrokeIndex: "" });
+      const notice = noticeSaveShows(said, "keep-history", "zz home");
+      expect(notice, "the screen says the scored rounds keep their card, and desk B re-scored them").not.toContain(afterKeepWords({}));
+      expect(notice).toBe("zz home saved to the club library.");
+    }
   });
 
   it("the old card kept: no match is listed, worked or left on record, and the tournament holds the card it was signed on", async () => {

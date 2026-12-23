@@ -23,3 +23,13 @@ export function noticeTakeShows(res: TakeAnswer, played: "keep-history" | "resco
   }
   return String(runInNewContext(`(${found[1]})`, { res, played, courseName, afterKeepWords }));
 }
+
+/** Save course's own first sentence, the same way (`const saved = …`): the twin of the above, for a press answered "already held". */
+export function noticeSaveShows(res: { already?: boolean; stillToPlay?: boolean }, played: "keep-history" | "rescore" | undefined, name: string): string {
+  const src = readSource("src/components/CourseLibrary.tsx");
+  const found = /const saved =([\s\S]*?);\s*const left\b/.exec(src);
+  if (!found) {
+    throw new Error("CourseLibrary.tsx no longer builds Save course's notice as `const saved = …; const left …`: read the screen again and re-aim this helper");
+  }
+  return String(runInNewContext(`(${found[1]})`, { res, played, name, org: { noun: "club" }, afterKeepWords }));
+}

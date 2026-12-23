@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { afterKeepWords } from "@/lib/domain/card-corrected-words";
 import { readSource } from "./source";
-import { noticeTakeShows } from "./the-notice-take-shows";
+import { noticeSaveShows, noticeTakeShows } from "./the-notice-take-shows";
 
 /**
  * TAKE THE DIRECTORY'S CARD SAYS WHAT CHECK SOURCE COMPARED, AND NEVER READS IT OFF THE LIBRARY ROW AT THE PRESS (D19-UNTOUCHED-BOX;
@@ -118,5 +118,23 @@ describe("Take the directory's card, answered 'already held': the screen claims 
     expect(straight(noticeTakeShows({ keptOwnIndex: true }, "keep-history", "Brackenholm"))).toBe(
       `${NO_INDEX} Every round with a score in it keeps the card it was scored on.`,
     );
+  });
+});
+
+/*
+ * SAVE COURSE'S HALF OF THE SAME (the review of the join, 23 Dec, finding 1): "keep history" answered for a card another desk had
+ * already saved as sent. This press wrote nothing, so it kept no round on its old card, and the other desk may have re-scored them.
+ */
+describe("Save course, answered 'already held': the screen does not say the scored rounds kept their card", () => {
+  for (const played of [undefined, "keep-history", "rescore"] as const) {
+    it(`LB-K3s already held, pressed ${played ?? "first (ask)"}: saved to the library, and nothing said of a kept card`, () => {
+      expect(noticeSaveShows({ already: true }, played, "Brackenholm"), "a press that wrote nothing claims the scored rounds kept their card").toBe(
+        "Brackenholm saved to the club library.",
+      );
+    });
+  }
+
+  it("LB-K3s CONTROL a press that wrote the card with keep history chosen still says the rounds played keep their card", () => {
+    expect(noticeSaveShows({}, "keep-history", "Brackenholm")).toBe(`Brackenholm updated. ${afterKeepWords({})}`);
   });
 });

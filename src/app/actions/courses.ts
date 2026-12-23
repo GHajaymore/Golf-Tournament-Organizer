@@ -457,8 +457,9 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
       const finished = await writeScoringCard(existing, organizationId, {}, { pars: existing.pars, strokeIndex: existing.strokeIndex }, null);
       await refresh();
       // The card moved after this read: nothing is taken off record (rule 4 writes nothing), the save that moved it worked what was
-      // owed, and if that save stopped part way, the record stays and its own answer names it. This press, which wrote nothing, is Saved.
-      return { ...(finished.ok ? finished : { ok: true }), courseId: input.id, ...(keptSaid ? { said: keptSaid } : {}) };
+      // owed, and if that save stopped part way, the record stays and its own answer names it. This press, which wrote nothing, is Saved,
+      // and says so (`already`): it kept no round on its old card, whatever was answered, and another desk may have re-scored them.
+      return { ...(finished.ok ? finished : { ok: true }), courseId: input.id, already: true, ...(keptSaid ? { said: keptSaid } : {}) };
     }
 
     /**

@@ -5637,7 +5637,6 @@ async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void
   await ask(eventId, stageId);
 }
 
-/**
 /** A tie's margin, as a press judges it: it decides the result (D19-UNTOUCHED-BOX, rule 2), compared as the club keeps it. */
 const MARGIN_FACTS: readonly SeenFact[] = [{ name: "result", parts: ["result"], decides: true, clean: (_p, v) => cleanMargin(String(v ?? "")) }];
 

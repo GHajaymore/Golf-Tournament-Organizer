@@ -400,8 +400,9 @@ export function CourseLibrary({
         setError(res.error ?? "Couldn't save the course.");
         return;
       }
+      // Already held as sent (rule 4): this press wrote nothing, so it says nothing of the scored rounds, which another desk may have re-scored.
       const saved =
-        played === "keep-history"
+        !res.already && played === "keep-history"
           ? `${name.trim()} updated. ${afterKeepWords(res)}`
           : `${name.trim()} saved to the ${org.noun} library.`;
       const left = leftAsTheyWereWords(res);

@@ -54,8 +54,9 @@ export interface CourseResult extends CardCorrected {
    */
   said?: string;
   /**
-   * Taking the directory's card, which the club already held exactly (rule 4): nothing was written and nothing stamped. The door
-   * cannot tell a resend from another organizer who took it first, so the screen claims neither (Golf, "Check source wording, 23 Dec").
+   * The club already held exactly the card this press sent (rule 4), by Save course or by Take the directory's card: nothing was
+   * written, stamped, or kept for a scored round. The door cannot tell a resend from another organizer who saved it first, so the
+   * screen claims neither (Golf, "Check source wording, 23 Dec").
    */
   already?: boolean;
 }
