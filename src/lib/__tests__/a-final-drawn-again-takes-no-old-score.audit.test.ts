@@ -1,6 +1,9 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { readVerbatim } from "./source";
 
 /**
  * n13, HARD CASES WRITTEN BEFORE THE BUILD (Test Engineer, 22 Dec 2026): A FINAL DRAWN AGAIN TAKES NO SCORE SENT FOR
@@ -62,8 +65,9 @@ vi.mock("@/lib/db", async () => {
             const at = raced.arms.findIndex((a) => a.when(String(model), String(operation), args));
             if (at >= 0) {
               const [arm] = raced.arms.splice(at, 1);
-              await arm.run();
+              // Counted first: an arm may THROW in place of the query (row 19, "the line cannot be written").
               raced.ran += 1;
+              await arm.run();
             }
             return query(args);
           },
@@ -81,8 +85,10 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { createSingleMatch, setRoundClosed, keepMyMatchHoles, keepMyMatchResult, saveMatchHoles } = await import("@/app/actions/tournament");
-const { savePlayMatchHoles } = await import("@/app/actions/play");
+const tournamentDoors = await import("@/app/actions/tournament");
+const { createSingleMatch, setRoundClosed, keepMyMatchHoles, keepMyMatchResult, saveMatchHoles } = tournamentDoors;
+const { applyMatchResult, clearMatch, forfeitMatch, keepMyMatchCard, saveMatchScorecard } = tournamentDoors;
+const { savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } = await import("@/app/actions/play");
 const { singleMatchFor } = await import("@/lib/services/single-match");
 
 /** Fixtures, reads and the lock watch: a plain client, so nothing here ever fires an arm. */
@@ -107,6 +113,21 @@ const deskSeen = saveMatchHoles as unknown as (matchId: string, holes: Won[], fr
 const resultSeen = keepMyMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, nines: null, from: Won[][], seen: string[]) => Promise<Answer>;
 /** The round code's stamped save: the pair rides in `PlaySaveOptions.seen` (design section 3's table). */
 const playSeen = savePlayMatchHoles as unknown as (matchId: string, holes: Won[], opts: { readHoles: Won[]; seen: string[] }) => Promise<Answer>;
+/** The rest of section 3's table (23 Dec rows): the stamp is always the LAST argument, or a field of `PlaySaveOptions`. */
+type Cell = number | "P" | null;
+const playResultSeen = savePlayMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, opts: { readHoles: Won[]; seen: string[] }) => Promise<Answer>;
+const playCardSeen = savePlayMatchCard as unknown as (matchId: string, strokes: Cell[], opts: { read?: Cell[]; seen: string[] }) => Promise<Answer>;
+const cardSeen = keepMyMatchCard as unknown as (matchId: string, strokes: Cell[], read: Cell[] | undefined, seen: string[]) => Promise<Answer>;
+const deskCardSeen = saveMatchScorecard as unknown as (matchId: string, slot: "A" | "B", strokes: Cell[], read: undefined, seen: string[]) => Promise<Answer>;
+const deskResultSeen = applyMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, nines: null, from: Won[][], seen: string[]) => Promise<Answer>;
+const forfeitSeen = forfeitMatch as unknown as (matchId: string, forfeitedBy: string, seen: string[]) => Promise<Answer>;
+const clearSeen = clearMatch as unknown as (matchId: string, seen: string[]) => Promise<Answer>;
+/** Staff's press **Got it** on the notice (design section 3, 3-d). Not on main: the row says so, it does not crash. */
+async function dismissOldPairNotice(stageId: string): Promise<Answer> {
+  const door = (tournamentDoors as unknown as Record<string, unknown>).dismissOldPairNotice;
+  expect(typeof door, "actions/tournament.ts has no dismissOldPairNotice (design section 3: the staff press Got it)").toBe("function");
+  return answered(() => (door as (stageId: string) => Promise<Answer>)(stageId));
+}
 
 /** Some doors throw their refusal (Score entry), the others return it: one shape to read. */
 async function answered(press: () => Promise<Answer>): Promise<Answer> {
@@ -257,7 +278,7 @@ let n = 0;
  * The final drawn Ann v Bea off a closed Round 1. `corrected`: Cat's 71 is in and Round 1 closed again, so the rule now
  * gives Cat v Ann and the press Draw again is waiting (`drawn.state === "redraw"`); the match itself is not touched yet.
  */
-async function final(corrected: boolean) {
+async function final(corrected: boolean, keptBy: "holes" | "cards" = "holes") {
   n += 1;
   const org = await watch.organization.create({ data: { name: `${TAG} ${n} club`, kind: "club" } });
   const event = await watch.event.create({
@@ -273,7 +294,7 @@ async function final(corrected: boolean) {
   const r1 = (await watch.stage.create({ data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" } })).id;
   const finalId = (
     await watch.stage.create({
-      data: { eventId, position: 1, type: "Single Match Stage", format: "Match Play", holes: 18, scoringBasis: "gross", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) },
+      data: { eventId, position: 1, type: "Single Match Stage", format: "Match Play", holes: 18, scoringBasis: "gross", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }), ...(keptBy === "cards" ? { scoreInput: "gross-cards" } : {}) },
     })
   ).id;
   const groupId = (await watch.group.create({ data: { eventId, name: "Flight 1", position: 0 } })).id;
@@ -311,7 +332,7 @@ async function final(corrected: boolean) {
     return { ...rows[0], tapped: JSON.parse(rows[0].holes) as Won[] };
   };
   const drawAgain = () => answered(() => createSingleMatch(finalId, true));
-  return { eventId, r1, finalId, ids, oldId: made.id, now, drawAgain };
+  return { eventId, r1, finalId, ids, oldId: made.id, now, drawAgain, put };
 }
 type Final = Awaited<ReturnType<typeof final>>;
 
@@ -323,13 +344,13 @@ async function newDrawStandsBlank(w: Final, what: string) {
 }
 
 /** Whichever press won the race, one truth: never Ann's tap on Cat v Ann. */
-async function oneTruth(w: Final, tap: Answer, press: Answer) {
+async function oneTruth(w: Final, tap: Answer, press: Answer, said: RegExp = SAID.annHole) {
   expect(timedOut, timedOut.join(" ")).toEqual([]);
   const m = await w.now();
   if (m.playerAId === w.ids.cat) {
     expect(m.playerBId).toBe(w.ids.ann);
     expect(m.tapped.every((h) => h === null), `Ann's hole 1, tapped as hers against Bea, is on Cat v Ann as CAT's hole (side A): ${m.holes}`).toBe(true);
-    toldDrawnAgain(tap, "Ann's tap, sent for Ann v Bea", SAID.annHole);
+    toldDrawnAgain(tap, "Ann's tap, sent for Ann v Bea", said);
   } else {
     expect([m.playerAId, m.playerBId], "neither the old pair nor the new").toEqual([w.ids.ann, w.ids.bea]);
     expect(m.tapped[0], "the tap was refused and the redraw too: nothing happened and both were told").toBe("A");
@@ -563,5 +584,535 @@ describe("n13: Draw again and Ann's tap at the same moment (RED on main)", () =>
     expect(other.tap, "Ann's tap was never sent").toBeDefined();
     const tapped = await other.tap!.done;
     await oneTruth(w, tapped, press);
+  });
+});
+
+/**
+ * DESIGN SECTION 10 (final design, amended 23 Dec), THE DATABASE ROWS THIS FILE'S FIXTURE REACHES. Numbered as the
+ * design numbers them. Each is RED on main for the reason its first failing check prints, unless it says CONTROL.
+ * Sentences are 1A's (the ONE list of words); where the design ASSUMED past the ruling, the row says "ASSUMPTION — Golf
+ * to confirm" beside it.
+ */
+/** The final's place on the draw (as 1b reads it), for the rows below. */
+const finalsPlaceSays23 = async (w: Final) => textsIn(await singleMatchFor(w.eventId, w.finalId));
+const recentLines = async (w: Final) => (await watch.auditLog.findMany({ where: { eventId: w.eventId }, orderBy: { createdAt: "asc" }, select: { detail: true } })).map((l) => l.detail);
+/** A club line for a send WITH the pair (1-a, 1-c, 1-d, 1-h, 1-i): `what` carries its own comma where 1A writes one. */
+const sentFor = (who: keyof typeof CARDS, what: string, ends: "It was" | "They were") =>
+  new RegExp(
+    `^${called(who)}['’]s phone sent ${what} for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. ${ends} not saved\\.$`,
+    "i",
+  );
+/** 1-k's club line, one hole, sent by `who` (ASSUMPTION — Golf to confirm: 1A assumptions 1 and 2). */
+const sentNoPair = (who: keyof typeof CARDS) =>
+  new RegExp(
+    `^${called(who)}['’]s phone sent hole 1 won by the first-named player on its card, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair it was for\\. It was not saved\\. Ask ${called(who)} which match that phone was scoring\\.$`,
+    "i",
+  );
+const SAID23 = {
+  holes2and3: drawnAgain("This final was drawn again", "Holes 2 and 3 were not saved, and the club has been told\\."),
+  cleared2: drawnAgain("This final was drawn again", "Your change to hole 2 was not saved, and the club has been told\\."),
+  scores: drawnAgain("This final was drawn again", "Your scores for holes 1 to 3 were not saved, and the club has been told\\."),
+  deskScore: drawnAgain("This final was drawn again since this page was opened", `${called("ann")}['’]s score for hole 1 was not saved\\.`),
+  halved: drawnAgain("This final was drawn again", "Your result, match halved, was not saved, and the club has been told\\."),
+  deskConcession: drawnAgain("This final was drawn again since this page was opened", `The concession by ${called("bea")} was not recorded\\.`),
+  deskConcessionAnn: drawnAgain("This final was drawn again since this page was opened", `The concession by ${called("ann")} was not recorded\\.`),
+  deskClear: drawnAgain("This final was drawn again since this page was opened", "Nothing was cleared\\."),
+  deskResult: drawnAgain("This final was drawn again since this page was opened", `The result, ${called("ann")} won 3&2, was not saved\\.`),
+  /** 1-l: a match drawn again before this shipped (sides unknown), pressed by a player not in it now. */
+  notInIt: drawnAgain("This final was drawn again and you are not in it", "Nothing was saved\\."),
+};
+/** 1-m / 7-b: a pair the door cannot read. */
+const OUT_OF_DATE = /^This page is out of date, so nothing was saved\. Reload it to see the match as it is\.$/;
+const OWN_MATCH = /^You can only enter scores for your own match\.$/;
+const BEA_71 = JSON.stringify(PARS.map((p, i) => (i === 0 ? 3 : p)));
+/** Strokes on the first three holes, the rest blank. */
+const strokes = (...first: Cell[]): Cell[] => new Array(18).fill(null).map((_, i) => first[i] ?? null);
+/** A match's stored cards, by the plain client. */
+const cardsOf = (matchId: string) => watch.matchScorecard.findMany({ where: { matchId }, select: { slot: true, strokes: true } });
+const blankCard = (s: string) => (JSON.parse(s) as Cell[]).every((x) => x === null);
+/** A column the migrations add: asked first, so a red on main says which migration is missing, not a raw SQL error. */
+async function columnIs(table: string, column: string, migration: string): Promise<void> {
+  const [row] = await watch.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = ${table} AND column_name = ${column}`;
+  expect(row?.n ?? 0, `"${table}"."${column}" does not exist: ${migration} is not applied (design section 2)`).toBe(1);
+}
+async function drawnFromOf(matchId: string): Promise<string> {
+  await columnIs("Match", "drawnFrom", "A075");
+  const [row] = await watch.$queryRawUnsafe<{ drawnFrom: string }[]>(`SELECT "drawnFrom" FROM "Match" WHERE id = $1`, matchId);
+  return row?.drawnFrom ?? "";
+}
+/** The backfilled entry A075 writes on a match drawn again before it shipped: sides unknown (design section 2). */
+const BACKFILLED = '[{"a":"","b":"","at":""}]';
+async function backfill(matchId: string): Promise<void> {
+  await columnIs("Match", "drawnFrom", "A075");
+  await watch.$executeRawUnsafe(`UPDATE "Match" SET "drawnFrom" = $1 WHERE id = $2`, BACKFILLED, matchId);
+}
+
+describe("section 10, n13 rows, a press refused for the old pair (RED on main unless CONTROL)", () => {
+  const redrawn = async (keptBy: "holes" | "cards" = "holes") => {
+    const w = await final(true, keptBy);
+    expect(await w.drawAgain()).toEqual({ ok: true });
+    expect((await w.now()).tapped, "CONTROL: drawn again on a blank card").toEqual(NONE);
+    return w;
+  };
+
+  it("2. 1b-read: the phone's read already held hole 1, it sends holes 1 to 3: the line lists holes 2 and 3 only (1-f: 'Holes 2 and 3')", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const tap = await answered(() => tapsSeen(w.oldId, won("A", "H", "B"), won("A"), [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(tap, "Ann's phone, hole 1 already read", SAID23.holes2and3);
+    await newDrawStandsBlank(w, "holes 2 and 3");
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines, "ONE line for the send, holding the holes the phone CHANGED, worked against its read (design 1, 'changed')").toHaveLength(1);
+    expect(lines[0]).toMatch(sentFor("ann", `hole 2 halved, hole 3 won by ${called("bea")}`, "They were"));
+  });
+
+  it("2. 1b-read, a send with NO read (a copy from before 12 Dec): the line lists every hole it holds", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    await answered(() => tapsSeen(w.oldId, won("A", "H", "B"), undefined as unknown as Won[], [w.ids.ann, w.ids.bea]));
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines, "ONE line, every hole the send holds").toHaveLength(1);
+    expect(lines[0]).toMatch(HOLES_NOTICE);
+  });
+
+  it("42. 1-c: the read held hole 2 halved, the send clears it: club 'hole 2 cleared', phone 'Your change to hole 2 was not saved'", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const tap = await answered(() => tapsSeen(w.oldId, NONE, won(null, "H"), [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(tap, "Ann's clear of hole 2", SAID23.cleared2);
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(sentFor("ann", "hole 2 cleared", "It was"));
+  });
+
+  it("CONTROL (3, 43): the cards fixture IS a final kept by cards: Ann's card on a final never drawn again is kept", async () => {
+    const w = await final(false, "cards");
+    asPlayer("ann");
+    expect(await answered(() => keepMyMatchCard(w.oldId, strokes(5, 4, 5), undefined))).toMatchObject({ ok: true });
+    const cards = await cardsOf(w.oldId);
+    expect(cards.some((c) => !blankCard(c.strokes)), "CONTROL: Ann's strokes were not kept: this is not a final kept by cards").toBe(true);
+  });
+
+  /**
+   * 3 / 43. 1-d, 1-e: the stroke card on a final kept by cards, drawn again. A pick-up is NOT asked here: on a singles
+   * card `keepMyMatchCard` refuses a "P" as no scorecard (its own comment), so a pick-up reaches 1-d only on a side's card.
+   */
+  it("3/43. /me/match, Ann's own card 5, 4, 5 for Ann v Bea: refused (1-e), no card on Cat v Ann, ONE line holding each stroke (1-d)", async () => {
+    const w = await redrawn("cards");
+    asPlayer("ann");
+    const res = await answered(() => cardSeen(w.oldId, strokes(5, 4, 5), undefined, [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "Ann's card", SAID23.scores);
+    const m = await w.now();
+    expect((await cardsOf(m.id)).filter((c) => !blankCard(c.strokes)), "Ann's strokes for Ann v Bea are on Cat v Ann").toEqual([]);
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the club's line is the only place those strokes are (1-d)").toMatch(sentFor("ann", `${called("ann")}['’]s scores, hole 1: 5, hole 2: 4, hole 3: 5,`, "They were"));
+  });
+
+  it("3/43. the round code, Ann's own card: refused in 1-e's words, no card on Cat v Ann", async () => {
+    const w = await redrawn("cards");
+    play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
+    const res = await answered(() => playCardSeen(w.oldId, strokes(5, 4, 5), { seen: [w.ids.ann, w.ids.bea] }));
+    toldDrawnAgain(res, "the round code's card", SAID23.scores);
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes))).toEqual([]);
+  });
+
+  it("3/43. Score entry, slot A (Ann on the page drawn before), hole 1: 5: refused in the desk's 1-e words, no card on Cat v Ann", async () => {
+    const w = await redrawn("cards");
+    const res = await answered(() => deskCardSeen(w.oldId, "A", strokes(5), undefined, [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "Score entry's card", SAID23.deskScore);
+    expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's 5 is on Cat's card (slot A of Cat v Ann)").toEqual([]);
+  });
+
+  it("4. stroke card RACE: Draw again lands between Ann's card read and its write: one truth (her card on Ann v Bea, or Cat v Ann with no card and Ann told)", async () => {
+    const w = await final(true, "cards");
+    const other: { press?: Racer<Answer> } = {};
+    raced.arms.push({
+      when: (model, op) => model === "MatchScorecard" && ["create", "upsert", "update", "updateMany"].includes(op),
+      run: async () => {
+        asStaff();
+        const press = start(w.drawAgain);
+        other.press = press;
+        await letItRun(press, "Draw again");
+        asPlayer("ann");
+      },
+    });
+    asPlayer("ann");
+    const res = await answered(() => cardSeen(w.oldId, strokes(5, 4, 5), undefined, [w.ids.ann, w.ids.bea]));
+    expect(raced.ran, "Ann's card never reached its write: this step did not run").toBe(1);
+    const pressed = await other.press!.done;
+    expect(timedOut, timedOut.join(" ")).toEqual([]);
+    const m = await w.now();
+    const kept = (await cardsOf(m.id)).filter((c) => !blankCard(c.strokes));
+    if (m.playerAId === w.ids.cat) {
+      expect(kept, "Ann's strokes for Ann v Bea are on Cat v Ann").toEqual([]);
+      toldDrawnAgain(res, "Ann's card", SAID23.scores);
+    } else {
+      expect([m.playerAId, m.playerBId]).toEqual([w.ids.ann, w.ids.bea]);
+      expect(kept.length, "neither the card nor the redraw: nothing happened").toBeGreaterThan(0);
+      expect(pressed.ok, "Ann's card stands on Ann v Bea, so the redraw must have been refused").toBe(false);
+    }
+  });
+
+  it("5. CONTROL: two phones saving slots A and B of one match at once: both land, no deadlock", async () => {
+    const w = await final(false, "cards");
+    const [a, b] = await Promise.all([
+      answered(() => saveMatchScorecard(w.oldId, "A", strokes(5, 4, 5) as (number | null)[])),
+      answered(() => saveMatchScorecard(w.oldId, "B", strokes(4, 4, 4) as (number | null)[])),
+    ]);
+    expect([a.ok, b.ok], `${a.error ?? ""} ${b.error ?? ""}`).toEqual([true, true]);
+    const cards = await cardsOf(w.oldId);
+    expect(cards.filter((c) => !blankCard(c.strokes)).map((c) => c.slot).sort(), "one of the two cards was lost").toEqual(["A", "B"]);
+  });
+
+  it("12/45. desk forfeitMatch from a page drawn before: Bea's concession refused (1-i), nobody stored as conceding", async () => {
+    const w = await redrawn();
+    const res = await answered(() => forfeitSeen(w.oldId, w.ids.bea, [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "the desk's concession", SAID23.deskConcession);
+    expect((await w.now()).forfeitedBy, "an old-pair player is stored as conceding the new final").toBe("");
+  });
+
+  it("12/45. desk forfeitMatch by Ann (in both pairs) from a page drawn before: refused, Ann is NOT stored as conceding Cat v Ann", async () => {
+    const w = await redrawn();
+    const res = await answered(() => forfeitSeen(w.oldId, w.ids.ann, [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "the desk's concession", SAID23.deskConcessionAnn);
+    expect((await w.now()).forfeitedBy, "Ann's concession of Ann v Bea is stored on Cat v Ann").toBe("");
+  });
+
+  it("12/45. desk clearMatch from a page drawn before: refused in 1-j's words, the new pair untouched", async () => {
+    const w = await redrawn();
+    const res = await answered(() => clearSeen(w.oldId, [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "the desk's Clear", SAID23.deskClear);
+    await newDrawStandsBlank(w, "the desk's Clear");
+  });
+
+  it("45. desk result from a page drawn before, Ann won 3&2: refused (1-j), no result on Cat v Ann, and the desk writes no phone line", async () => {
+    const w = await redrawn();
+    const res = await answered(() => deskResultSeen(w.oldId, "A", "3&2", null, [NONE], [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "the desk's result", SAID23.deskResult);
+    expect((await w.now()).scoreStatus).not.toBe("confirmed");
+    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "the desk is the club: no 'phone sent' line").toEqual([]);
+  });
+
+  it("13/45. the round code's stamped result, Ann won 3&2: refused (Q1 result line); the club's line keeps the margin (1-h)", async () => {
+    const w = await redrawn();
+    play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
+    const res = await answered(() => playResultSeen(w.oldId, "A", "3&2", { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }));
+    toldDrawnAgain(res, "the round code's result", SAID.annResult);
+    expect((await w.now()).scoreStatus).not.toBe("confirmed");
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(sentFor("ann", `a result, ${called("ann")} won 3&2,`, "It was"));
+  });
+
+  it("45. /me/match, a HALVED result: phone 'Your result, match halved, was not saved'; club 'sent a result, match halved, for ...' (1-h)", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    const res = await answered(() => resultSeen(w.oldId, "H", "", null, [NONE], [w.ids.ann, w.ids.bea]));
+    toldDrawnAgain(res, "Ann's halved result", SAID23.halved);
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(sentFor("ann", "a result, match halved,", "It was"));
+  });
+
+  it.each([
+    { bad: "one id", seen: (w: Final) => [w.ids.ann] },
+    { bad: "the same id twice", seen: (w: Final) => [w.ids.ann, w.ids.ann] },
+    { bad: "three ids", seen: (w: Final) => [w.ids.ann, w.ids.bea, w.ids.cat] },
+    { bad: "a number", seen: () => 7 },
+    { bad: "65 characters", seen: (w: Final) => ["z".repeat(65), w.ids.bea] },
+  ])("14/46. cleanSeen 'bad' ($bad) at each match door, on a final NEVER drawn again: refused in 7-b's match words, nothing written, never read as none", async ({ seen }) => {
+    const w = await final(false);
+    const bad = seen(w) as unknown as string[];
+    asPlayer("ann");
+    const presses: [string, () => Promise<Answer>][] = [
+      ["/me/match tap", () => tapsSeen(w.oldId, won("A"), NONE, bad)],
+      ["/me/match result", () => resultSeen(w.oldId, "A", "3&2", null, [NONE], bad)],
+      ["/me/match card", () => cardSeen(w.oldId, strokes(5), undefined, bad)],
+    ];
+    for (const [door, press] of presses) {
+      const res = await answered(press);
+      refusedInWords(res, door);
+      expect(res.error, `${door}: a pair the door cannot read is the out-of-date sentence (1-m), never "Couldn't save: reload this page."`).toMatch(OUT_OF_DATE);
+    }
+    play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
+    const viaCode = await answered(() => playSeen(w.oldId, won("A"), { readHoles: NONE, seen: bad }));
+    expect(viaCode.error, "the round code: the out-of-date sentence (1-m)").toMatch(OUT_OF_DATE);
+    play = null;
+    asStaff();
+    const desk = await answered(() => deskSeen(w.oldId, won("A"), [NONE], undefined, bad));
+    expect(desk.error, "Score entry: the out-of-date sentence (1-m)").toMatch(OUT_OF_DATE);
+    const m = await w.now();
+    expect(m.tapped, "a 'bad' pair was read as none, and the save was taken").toEqual(NONE);
+    expect(m.scoreStatus).not.toBe("confirmed");
+    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "a 'bad' pair writes no line (46)").toEqual([]);
+  });
+
+  it("15. slots swapped only (Ann v Bea drawn again as Bea v Ann): a save stamped [Ann, Bea] is refused; drawn back to Ann v Bea, the stamped copy is TAKEN and one with no pair refused", async () => {
+    const w = await final(false);
+    expect(await setRoundClosed(w.r1, false)).toMatchObject({ ok: true });
+    await w.put("bea", BEA_71);
+    expect(await setRoundClosed(w.r1, true, true)).toMatchObject({ ok: true });
+    expect(await w.drawAgain(), "CONTROL: Bea 71, Ann 72: the rule gives Bea v Ann").toEqual({ ok: true });
+    const swapped = await w.now();
+    expect([swapped.playerAId, swapped.playerBId], "CONTROL: only the slots changed").toEqual([w.ids.bea, w.ids.ann]);
+    asPlayer("ann");
+    const res = await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+    refusedInWords(res, "Ann's tap stamped Ann v Bea, on Bea v Ann");
+    expect((await w.now()).tapped, "Ann's 'A' is on Bea v Ann as BEA's hole").toEqual(NONE);
+    asStaff();
+    expect(await setRoundClosed(w.r1, false)).toMatchObject({ ok: true });
+    await w.put("bea", CARDS.bea);
+    expect(await setRoundClosed(w.r1, true, true)).toMatchObject({ ok: true });
+    expect(await w.drawAgain(), "CONTROL: drawn back to Ann v Bea").toEqual({ ok: true });
+    const back = await w.now();
+    expect([back.playerAId, back.playerBId]).toEqual([w.ids.ann, w.ids.bea]);
+    asPlayer("ann");
+    const none = await answered(() => keepMyMatchHoles(back.id, won("A"), NONE));
+    expect(none.ok, "a save with no pair on a match drawn again (twice) was taken: drawnFrom is not empty").toBe(false);
+    expect((await w.now()).tapped).toEqual(NONE);
+    expect(await answered(() => tapsSeen(back.id, won("A"), NONE, [w.ids.ann, w.ids.bea])), "a copy WITH the pair the match holds now is taken").toMatchObject({ ok: true });
+    expect((await w.now()).tapped).toEqual(won("A"));
+  });
+
+  const PAIRLESS_RACES: { row: string; arm: Fires; tapFirst: boolean }[] = [
+    { row: "16 (R1, no pair): Draw again lands between Ann's read and her write", arm: (model, op, args) => model === "Match" && (op === "update" || op === "updateMany") && writes(dataOf(args), "holes"), tapFirst: true },
+    { row: "16 (R2, no pair): Ann's tap arrives while the redraw holds the match", arm: (model, op, args) => model === "Match" && (op === "update" || op === "updateMany") && writes(dataOf(args), "playerAId"), tapFirst: false },
+  ];
+  it.each(PAIRLESS_RACES)("$row, on a final never drawn again before: one truth", async ({ arm, tapFirst }) => {
+    const w = await final(true);
+    const pairless = () => answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    const other: { r?: Racer<Answer> } = {};
+    raced.arms.push({
+      when: arm,
+      run: async () => {
+        if (tapFirst) asStaff();
+        else asPlayer("ann");
+        other.r = start(tapFirst ? w.drawAgain : pairless);
+        await letItRun(other.r, tapFirst ? "Draw again" : "Ann's tap");
+        if (tapFirst) asPlayer("ann");
+        else asStaff();
+      },
+    });
+    if (tapFirst) asPlayer("ann");
+    else asStaff();
+    const mine = await (tapFirst ? pairless() : w.drawAgain());
+    expect(raced.ran, "the race never reached its write: this step did not run").toBe(1);
+    const theirs = await other.r!.done;
+    const [tap, press] = tapFirst ? [mine, theirs] : [theirs, mine];
+    await oneTruth(w, tap, press, SAID.noPair);
+  });
+
+  it("17. a BACKFILLED match (drawn again before this shipped): Ann (in it now) sending no pair is told 1-k; the line names no old side", async () => {
+    const w = await redrawn();
+    await backfill((await w.now()).id);
+    asPlayer("ann");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    toldDrawnAgain(res, "Ann, sides unknown", SAID.noPair);
+    expect(res.error).not.toMatch(NAMES_NO_RESULT);
+    await newDrawStandsBlank(w, "Ann's pair-less hole 1");
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(sentNoPair("ann"));
+    expect(lines[0], "a name nobody sent (side A, the pair drawn before, Bea)").not.toMatch(new RegExp(`side [AB]\\b|pair drawn before|${called("bea")}`, "i"));
+  });
+
+  it("17. the same backfilled match, Bea (not in it now) sending no pair: 1-l, no 'club has been told', NO line, never the 'own match' sentence", async () => {
+    const w = await redrawn();
+    await backfill((await w.now()).id);
+    asPlayer("bea");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    refusedInWords(res, "Bea, sides unknown");
+    expect(res.error, "1-l: she may have been in it, so not 'You can only enter scores for your own match'").toMatch(SAID23.notInIt);
+    expect(res.error, "no line is written, so the club has NOT been told (1-l)").not.toMatch(/club has been told/i);
+    expect((res as Record<string, unknown>).forGood, "no line, no forGood (S2; 1A assumption 6)").toBeFalsy();
+    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l))).toEqual([]);
+  });
+
+  it("17. CONTROL: a match never drawn again, a player not in it (Cat on Ann v Bea): today's 'own match' sentence", async () => {
+    const w = await final(false);
+    asPlayer("cat");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    expect(res.ok).toBe(false);
+    expect(res.error).toMatch(OWN_MATCH);
+  });
+
+  it("18. the same refused press five times: ONE line. A different press: a second line", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    for (let i = 0; i < 5; i += 1) await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+    expect((await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l)), "a phone retrying one refused press writes one line, not five").toHaveLength(1);
+    await answered(() => tapsSeen(w.oldId, won(null, "H"), NONE, [w.ids.ann, w.ids.bea]));
+    expect((await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l)), "a DIFFERENT refused press is its own line").toHaveLength(2);
+  });
+
+  it("19. the club's line cannot be written: the action THROWS (the phone retries), nothing says 'the club has been told', no forGood", async () => {
+    const w = await redrawn();
+    raced.arms.push({
+      when: (model, op, args) => model === "AuditLog" && ["create", "createMany"].includes(op) && /phone sent/i.test(JSON.stringify(dataOf(args) ?? "")),
+      run: async () => {
+        throw new Error(`${TAG}: the line could not be written`);
+      },
+    });
+    asPlayer("ann");
+    let answer: unknown = null;
+    let thrown = false;
+    try {
+      answer = await tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]);
+    } catch {
+      thrown = true;
+    }
+    expect(raced.ran, "no line was ever attempted for the refused press").toBe(1);
+    expect(thrown, `the action answered (${JSON.stringify(answer)}) though its line was never written: "the club has been told" would be false`).toBe(true);
+    await newDrawStandsBlank(w, "Ann's hole 1");
+  });
+
+  it("20/49. dismissOldPairNotice (Got it): staff only; the notice goes from the final's place, its lines STAY in Recent changes; a later refused press shows again", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+    const byAnn = await dismissOldPairNotice(w.finalId);
+    expect(byAnn.ok, "a player dismissed the club's notice").toBe(false);
+    asStaff();
+    expect((await finalsPlaceSays23(w)).some((t) => NOTICE.test(t)), "CONTROL: the notice is on the final's place").toBe(true);
+    expect(await dismissOldPairNotice(w.finalId)).toMatchObject({ ok: true });
+    expect((await finalsPlaceSays23(w)).some((t) => ANNS_PHONE_SENT.test(t)), "Got it was pressed, and the notice is still on the final's place").toBe(false);
+    expect((await recentLines(w)).filter((l) => NOTICE.test(l)), "Got it took the line out of Recent changes (3-d: the lines stay)").toHaveLength(1);
+    asPlayer("ann");
+    await answered(() => tapsSeen(w.oldId, won(null, "H"), NONE, [w.ids.ann, w.ids.bea]));
+    asStaff();
+    const place = await finalsPlaceSays23(w);
+    expect(place.some((t) => ANNS_PHONE_SENT.test(t) && /hole 2 halved/i.test(t)), "a refused press after Got it is not shown").toBe(true);
+    expect(place.some((t) => NOTICE.test(t)), "the dismissed line came back").toBe(false);
+  });
+
+  it("38. 1-k, the CURRENT pair on an old page (7-e): Cat sends hole 1 with no pair: refused, the hole number only, ONE line asking which match that phone was scoring", async () => {
+    const w = await redrawn();
+    asPlayer("cat");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    toldDrawnAgain(res, "Cat's old page", SAID.noPair);
+    expect(res.error, "Cat is in the final now: nobody may tell him his hole was for another pair").not.toMatch(NAMES_NO_RESULT);
+    await newDrawStandsBlank(w, "Cat's pair-less hole 1");
+    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    expect(lines, "ONE line for Cat's refused send").toHaveLength(1);
+    expect(lines[0]).toMatch(sentNoPair("cat"));
+  });
+
+  it("39. 1-k with a pair KNOWN to the club (drawnFrom holds Ann v Bea): a pair-less save's line still does not say it was for Ann v Bea", async () => {
+    const w = await redrawn();
+    expect(await drawnFromOf((await w.now()).id), "CONTROL: the redraw recorded the sides it was drawn with before").toContain(w.ids.bea);
+    asPlayer("ann");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect([res.error ?? "", ...lines].join(" "), "the pair was read from drawnFrom: the phone never said it").not.toMatch(new RegExp(called("bea"), "i"));
+  });
+
+  it("41. 1-b: two refused sends: two lines; the tail ONCE on the draw's place, under the last; no Recent changes line holds it", async () => {
+    const w = await redrawn();
+    asPlayer("ann");
+    await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+    await answered(() => tapsSeen(w.oldId, won(null, "H"), NONE, [w.ids.ann, w.ids.bea]));
+    asStaff();
+    const lines = await recentLines(w);
+    expect(lines.filter((l) => ANNS_PHONE_SENT.test(l))).toHaveLength(2);
+    expect(lines.filter((l) => ANY_DECIDE.test(l))).toEqual([]);
+    const place = await finalsPlaceSays23(w);
+    const said = place.map((t, i) => ({ t, i }));
+    const sent = said.filter(({ t }) => ANNS_PHONE_SENT.test(t));
+    const tails = said.filter(({ t }) => DECIDE.test(t));
+    expect(sent.length, "the place does not hold both lines").toBeGreaterThanOrEqual(2);
+    expect(tails, "the tail is said ONCE, not once per line").toHaveLength(1);
+    expect(tails[0].i, "the tail is said under the LAST line").toBeGreaterThan(Math.max(...sent.map((s) => s.i)));
+  });
+
+  it("38/57. sweep: every refusal and line a pair-less send can leave in this file's cases: never 'side A', never 'pair drawn before'", async () => {
+    const w = await redrawn();
+    const said: string[] = [];
+    for (const who of ["ann", "bea", "cat"] as const) {
+      asPlayer(who);
+      said.push((await answered(() => keepMyMatchHoles(w.oldId, won("A", "H", "B"), NONE))).error ?? "");
+    }
+    asStaff();
+    said.push(...(await recentLines(w)), ...(await finalsPlaceSays23(w)));
+    expect(said.filter((s) => /side [AB]\b|pair drawn before/i.test(s)), "a sentence claims whose holes they were").toEqual([]);
+  });
+});
+
+describe("section 10, n13 rows 21 and 22: A075 and its triggers (RED on main: neither exists)", () => {
+  it("21. A075 on a populated database: only matches with the redraw line are marked; run twice, the same", async () => {
+    const dir = join(process.cwd(), "prisma", "migrations");
+    const folder = readdirSync(dir).find((f) => /^A075_/.test(f));
+    expect(folder, "no prisma/migrations/A075_* folder (design section 2: A075_a_redrawn_match_remembers_its_sides)").toBeDefined();
+    // Verbatim: this SQL is RUN, not searched, so its comments are part of what the database is handed.
+    const sql = readVerbatim("prisma", "migrations", folder!, "migration.sql");
+    const update = sql.match(/UPDATE "Match" m SET "drawnFrom"[\s\S]*?;/)?.[0];
+    expect(update, "A075 has no backfill UPDATE of the form the design wrote").toBeDefined();
+    const redrew = await final(true);
+    expect(await redrew.drawAgain()).toEqual({ ok: true });
+    const never = await final(false);
+    const marked = (await redrew.now()).id;
+    await columnIs("Match", "drawnFrom", "A075");
+    // As the database held it the moment before A075: nothing recorded on either match.
+    await watch.$executeRawUnsafe(`UPDATE "Match" SET "drawnFrom" = '' WHERE id IN ($1, $2)`, marked, never.oldId);
+    // Scoped to this file's two events: the test database is shared.
+    const scoped = update!.replace(/WHERE m\."drawnFrom" = ''/, `WHERE m."eventId" IN ('${redrew.eventId}', '${never.eventId}') AND m."drawnFrom" = ''`);
+    expect(scoped, "the backfill's WHERE is not the design's: this row cannot scope it").not.toBe(update);
+    for (let i = 0; i < 2; i += 1) {
+      await watch.$executeRawUnsafe(scoped);
+      expect(await drawnFromOf(marked), `run ${i + 1}: the match drawn again was not marked "sides unknown"`).toBe(BACKFILLED);
+      expect(await drawnFromOf(never.oldId), `run ${i + 1}: a match never drawn again was marked`).toBe("");
+    }
+  });
+
+  it("22. the triggers exist (pg_trigger): on Match and MatchScorecard (A075), on Event and BracketWinner (A074)", async () => {
+    const rows = await watch.$queryRaw<{ relname: string }[]>`
+      SELECT DISTINCT c.relname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
+      WHERE NOT t.tgisinternal AND c.relname IN ('Match', 'MatchScorecard', 'Event', 'BracketWinner')`;
+    expect(rows.map((r) => r.relname).sort(), "a trigger the design relies on is missing: Prisma does not model them, so a hand fix of the drift can drop one unseen").toEqual(["BracketWinner", "Event", "Match", "MatchScorecard"]);
+  });
+
+  it("22. a plain-client hole write (no writeNo) on a match drawn again is REFUSED (TQ013); on a match never drawn again it is taken (CONTROL half)", async () => {
+    const never = await final(false);
+    await watch.match.update({ where: { id: never.oldId }, data: { holes: JSON.stringify(won("A")) } });
+    expect((await never.now()).tapped, "CONTROL: a plain write on a match never drawn again is taken").toEqual(won("A"));
+    const w = await final(true);
+    expect(await w.drawAgain()).toEqual({ ok: true });
+    const m = await w.now();
+    let refused = "";
+    try {
+      await watch.match.update({ where: { id: m.id }, data: { holes: JSON.stringify(won("A")) } });
+    } catch (err) {
+      refused = String(err);
+    }
+    expect(refused, "the database took a result written with no writeNo on a match drawn again (an OLD build's write)").toMatch(/TQ013/);
+    expect((await w.now()).tapped).toEqual(NONE);
+  });
+
+  it("22. a plain-client change of sides leaves the same drawnFrom entry redrawMatchSides writes", async () => {
+    const w = await final(true);
+    expect(await w.drawAgain()).toEqual({ ok: true });
+    const byTheDoor = JSON.parse(await drawnFromOf((await w.now()).id)) as { a: string; b: string; at: string }[];
+    const plain = await final(false);
+    await watch.match.update({ where: { id: plain.oldId }, data: { playerAId: plain.ids.cat, playerBId: plain.ids.ann } });
+    const byTrigger = JSON.parse((await drawnFromOf(plain.oldId)) || "[]") as { a: string; b: string; at: string }[];
+    expect(byTrigger.map((e) => [e.a, e.b]), "the trigger did not keep the sides the match was drawn with before").toEqual([[plain.ids.ann, plain.ids.bea]]);
+    expect(Object.keys(byTrigger[0] ?? {}).sort(), "the trigger's entry is not the shape the door writes").toEqual(Object.keys(byTheDoor[0] ?? {}).sort());
+    expect(byTrigger[0]?.at ?? "", "the trigger's entry has no time").not.toBe("");
+  });
+
+  it("22. a plain-client card insert on a match drawn again is REFUSED (TQ013); on a match never drawn again it is taken (CONTROL half)", async () => {
+    const never = await final(false, "cards");
+    await watch.matchScorecard.create({ data: { eventId: never.eventId, matchId: never.oldId, slot: "A", strokes: JSON.stringify(strokes(5)) } });
+    expect((await cardsOf(never.oldId)).length, "CONTROL: a plain card on a match never drawn again is taken").toBeGreaterThan(0);
+    const w = await final(true, "cards");
+    expect(await w.drawAgain()).toEqual({ ok: true });
+    let refused = "";
+    try {
+      await watch.matchScorecard.create({ data: { eventId: w.eventId, matchId: (await w.now()).id, slot: "A", strokes: JSON.stringify(strokes(5)) } });
+    } catch (err) {
+      refused = String(err);
+    }
+    expect(refused, "the database took a card written with no writeNo on a match drawn again").toMatch(/TQ013/);
   });
 });
