@@ -677,9 +677,10 @@ async function refresh(eventId?: string) {
 }
 
 /*
- * ── Event setup's facts, read by saveEvent and setTournamentDates ──
+ * ── Event setup's facts, read by saveEvent and setTournamentDates: helpers that only read or guard ──
  * They sit above the first action, not under setInviteMessage: the card sweep (card-refusal.test.ts) reads each action to the
- * next export, and a helper that names the card's columns would make the action above it look like a card writer.
+ * next export, and a helper that names the card's columns would make the action above it look like a card writer. None of
+ * them writes: a write built in a helper is unseen by that sweep wherever the helper sits, so a write stays in its action.
  */
 /** What a details press is judged against: the event as read in the same door. */
 const EVENT_HELD = {
@@ -749,14 +750,11 @@ const eventKeptWords = (kept: readonly string[], e: EventHeld): string =>
     const w = eventWords(f, e);
     return keptSentence(w.subject, w.now, w.plural);
   })) ?? "";
-/**
- * The course and its own card as read (rule 5: one decision), for a WHERE. Picked whole from the row, never copied field by field:
- * a round's card is still built from the tournament's row (a-rounds-card-is-built-one-way.test.ts); this is only the guard on a write.
- */
-const courseAsRead = ({ course, courseId, courseMode, customPars, customStrokeIndex }: EventHeld) => ({ course, courseId, courseMode, customPars, customStrokeIndex });
 /** The decisions a write changes, as they were read: the WHERE that refuses one landed in between. */
 const eventGuard = (e: EventHeld, writes: ReadonlySet<string>): Prisma.EventWhereInput => ({
-  ...(["course", "courseId", "courseMode"].some((p) => writes.has(p)) ? courseAsRead(e) : {}),
+  ...(["course", "courseId", "courseMode"].some((p) => writes.has(p))
+    ? { course: e.course, courseId: e.courseId, courseMode: e.courseMode, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex }
+    : {}),
   ...(writes.has("startOn") || writes.has("endOn") ? { startOn: e.startOn, endOn: e.endOn } : {}),
   ...(writes.has("format") ? { format: e.format } : {}),
   ...(writes.has("playerCountMode") ? { playerCountMode: e.playerCountMode } : {}),
