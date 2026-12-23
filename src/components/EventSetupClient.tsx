@@ -721,14 +721,15 @@ export function EventSetupClient({
                   setSaveError(result.error ?? "That didn't save. Try again.");
                   return;
                 }
+                // What was SENT, as it was before the press: the hook's yes has already forgotten what was typed, so `mine` is false now.
                 setKnown((was) => ({
                   ...was,
-                  ...(mine("course")
+                  ...(sentFacts.includes("course")
                     ? { course: sent.course, courseId: sent.courseId, courseMode: sent.courseMode, ...(heldNow.card && (sent.courseId !== heldNow.courseId || sent.course !== heldNow.course) ? { card: { pars: "", strokeIndex: "" } } : {}) }
                     : {}),
-                  ...(mine("days") && result.kept ? { startOn: result.kept.startOn, endOn: result.kept.endOn } : {}),
-                  ...(mine("format") ? { format: sent.format } : {}),
-                  ...(mine("playerCountMode") ? { playerCountMode: sent.playerCountMode } : {}),
+                  ...(sentFacts.includes("days") && result.kept ? { startOn: result.kept.startOn, endOn: result.kept.endOn } : {}),
+                  ...(sentFacts.includes("format") ? { format: sent.format } : {}),
+                  ...(sentFacts.includes("playerCountMode") ? { playerCountMode: sent.playerCountMode } : {}),
                 }));
                 const kept = onlyDays(result.kept ?? sent);
                 days.keep(sent, kept);
