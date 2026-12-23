@@ -1,4 +1,4 @@
-import { createElement, type ComponentType } from "react";
+import { createElement, type ComponentType, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, pressable } from "./pressable";
 
@@ -24,8 +24,10 @@ vi.mock("next/navigation", () => ({
 }));
 /** The club, as every action of the two modules answers it; `asked` is what was called, by name. */
 const club = vi.hoisted(() => ({ asked: [] as string[], answer: { ok: true } as Record<string, unknown> }));
+/** `has` as well as `get`: vitest asks whether a name is there before it hands it over. */
 function actionModule() {
   return new Proxy({}, {
+    has: (_t, key) => typeof key === "string" && key !== "then",
     get: (_t, key) =>
       typeof key === "string" && key !== "then"
         ? async () => {
@@ -37,6 +39,8 @@ function actionModule() {
 }
 vi.mock("@/app/actions/tournament", actionModule);
 vi.mock("@/app/actions/courses", actionModule);
+/** A plain link: Next's own asks the browser for things this stand-in page has not got. */
+vi.mock("@/components/RoomLink", () => ({ default: (p: { children?: ReactNode }) => createElement("a", null, p.children) }));
 const drawn = vi.hoisted(() => ({ onPick: null as null | ((hole: number, v: "A" | "B" | "H") => void) }));
 vi.mock("@/components/HoleResultCard", () => ({
   HoleResultCard: (p: { onPick?: (hole: number, v: "A" | "B" | "H") => void }) => {
@@ -70,6 +74,8 @@ const flush = async () => {
 };
 async function openDesk(scoreInput: string) {
   screen = await pressable(createElement("i"));
+  // Score entry asks how wide the page is as it opens: the desk's width.
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   screen.show(
     createElement(ScoreEntryClient as unknown as ComponentType<Record<string, unknown>>, {
       matches: [deskMatch], format: "Match Play", isStaff: true, isAdmin: true, pars: new Array(18).fill(4),
@@ -89,6 +95,7 @@ beforeEach(() => {
 afterEach(() => {
   screen?.close();
   screen = null;
+  vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
