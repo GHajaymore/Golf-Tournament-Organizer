@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { signedInNow } from "../../../scripts/session-cookie.mjs";
 
 /**
  * HARD CASES, WRITTEN BEFORE THE BUILD (round E, the tees group): D19-29-FOR-21 "29 strokes given instead of 21 after a
@@ -67,11 +68,26 @@ import { randomBytes } from "node:crypto";
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/kept-results-keep-a-course-without-tees.audit.test.ts
  */
 type Session = { email: string; name: string; eventId: string; role: string; viewRole?: string };
-const session: { current: Session | null } = { current: null };
-vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiveEvent: async () => {} }));
+/**
+ * The desk's session, set by `weekend`. Where `current` is null, `read` answers instead: K15d's player, signed in by a cookie
+ * (`signedInNow`) and read by the app's own `getSession`.
+ */
+const session: { current: Session | null; read: (() => Promise<Session | null>) | null } = { current: null, read: null };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session.current ?? (session.read ? await session.read() : null), setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+}));
 
-const { saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
+const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
 const { addStage, clearRoundScores, regenGroups } = await import("@/app/actions/tournament");
 const { setStageAllowance } = await import("@/app/actions/teams");
 const { loadEventState } = await import("@/lib/services/tournament");
@@ -552,7 +568,8 @@ describe("K15-K17: the second read of the cure (C1, C2, C3)", () => {
    * K15 (C1, SERIOUS): the mark kept, the course with no tees unticked, then ANY other course arriving. The tournament has one venue
    * and a card of its own, so `roundsKeepTheOnlyCourse` keeps "the set in use" at the only venue before the second is added: there
    * the second course's first set, White, was written over the mark. The event must still keep no set, a round naming no course
-   * must stay on 21 (never 26), and the member's record must not rate the round (never 14.75 off White). Three ways in, each its own row.
+   * must stay on 21 (never 26), and the member's record must not rate the round (never 14.75 off White). Four ways in, each its own row:
+   * ticked, a round named there, a match named there at the desk, and a match named there by the player himself.
    */
   it("K15a: a third course TICKED: the mark kept, Round 2 21 (it was given White's 26), Round 1 out of the record", async () => {
     const t = await weekend();
@@ -598,6 +615,46 @@ describe("K15-K17: the second read of the cure (C1, C2, C3)", () => {
     const third = await thirdCourse();
     // Where the golfer and Dan's match is played, corrected at the desk: the course is added to the tournament first.
     expect(await setMatchCourse(t.pair!.match, third)).toMatchObject({ ok: true });
+    expect(await markOf(t), "the mark is never cleared: White was written over it as the set in use").toEqual(KEEPS_NO_SET);
+    // Round 2, a medal naming no course, played and approved after the press.
+    await cardIn(t, t.two, true);
+    expect(await strokes(t, t.two), "26 is the second course's White, kept on the tournament, against the card's par 71").toBe(BARE_INDEX);
+    expect(await recordOf(member), "rated off the kept White: (90 - 72.9) x 113 / 131 = 14.75, a permanent record").toEqual(OUT_OF_RECORD);
+  });
+
+  /**
+   * K15d: the player's own door. The golfer, a confirmed player signed in on his phone (a session cookie, `signedInNow`, read by the
+   * app's own `getSession`), names where his match with Dan is played (`nameMatchVenue`), and the third course arrives that way. It
+   * reaches the same `addVenue` as the desk's correction, so the same three answers hold.
+   */
+  it("K15d: the golfer names his match's course (nameMatchVenue, signed in as a player): the mark kept, Round 2 21, never 26, out of the record", async () => {
+    const t = await weekend({ roundOne: "matches" });
+    const golferEmail = `${TAG}-golfer-${made}-${RUN}@example.invalid`;
+    const member = await memberFor(t);
+    expect(await setEventCourses([t.first, t.second])).toEqual({ ok: true });
+    expect(await keepThose(t)).toMatchObject({ ok: true });
+    await untickTheCourseWithNoTees(t);
+    expect(await pairStrokes(t), "the fixture: the pair still to play on the index").toEqual([BARE_INDEX, 10]);
+    const third = await thirdCourse();
+    const user = await prisma.user.create({ data: { email: golferEmail, name: `${TAG} golfer`, password: "x", emailVerifiedAt: new Date() } });
+    await prisma.account.create({ data: { eventId: t.event, email: golferEmail, name: `${TAG} golfer`, role: "player" } });
+    const auth = await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth");
+    const desk = session.current;
+    try {
+      session.current = null;
+      session.read = auth.getSession;
+      jar.set("ng_session", auth.sign(signedInNow(user.id)));
+      jar.set("ng_active_event", auth.sign(t.event));
+      const signedIn = await auth.getSession();
+      expect([signedIn?.role, signedIn?.eventId], "the fixture: the golfer is signed in as a player of this tournament").toEqual(["player", t.event]);
+      const named = await nameMatchVenue(t.pair!.match, { courseId: third });
+      expect(named, named.error).toMatchObject({ ok: true });
+    } finally {
+      session.current = desk;
+      session.read = null;
+      jar.clear();
+    }
+    expect(await prisma.match.findUniqueOrThrow({ where: { id: t.pair!.match }, select: { courseId: true } }), "the fixture: the match is at the third course").toEqual({ courseId: third });
     expect(await markOf(t), "the mark is never cleared: White was written over it as the set in use").toEqual(KEEPS_NO_SET);
     // Round 2, a medal naming no course, played and approved after the press.
     await cardIn(t, t.two, true);
