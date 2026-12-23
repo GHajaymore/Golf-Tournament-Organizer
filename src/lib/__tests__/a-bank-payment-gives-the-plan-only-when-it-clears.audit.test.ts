@@ -291,15 +291,16 @@ function partsOf(node: unknown, out: Part[] = []): Part[] {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", rsquo: "'", lsquo: "'" };
 /**
- * Markup with every comment and tag taken out, the strip repeated until nothing changes, so no tag can survive by being
- * split across another (CodeQL js/incomplete-multi-character-sanitization). React's static markup escapes `<` in text
- * and attributes, so for what this file renders the first pass already takes everything and the repeat finds nothing.
+ * Markup with every tag taken out, the strip repeated until nothing changes, so no tag can survive by being split
+ * across another (CodeQL js/incomplete-multi-character-sanitization; the same form #1883 used). React's comments
+ * (`<!-- -->`, `<!--$-->`) hold no `>`, so the one tag pattern takes them too. React's static markup escapes `<` in
+ * text and attributes, so for what this file renders the first pass already takes everything and the repeat finds nothing.
  */
 function withoutTags(html: string): string {
   let text = html;
   for (let before = ""; before !== text; ) {
     before = text;
-    text = text.replace(/<!--[\s\S]*?-->/g, "").replace(/<[^>]+>/g, "");
+    text = text.replace(/<[^>]+>/g, "");
   }
   return text;
 }
