@@ -185,7 +185,7 @@ const NOTICE = new RegExp(
   "i",
 );
 /**
- * 1-k's club line, ONE hole, no pair sent. ASSUMPTION — Golf to confirm (design 1A, assumptions 1 and 2): one hole reads
+ * 1-k's club line, ONE hole, no pair sent. CONFIRMED by Golf, 23 Dec (Five assumptions, items 1 and 2): one hole reads
  * "The phone did not say which pair it was for. It was not saved."; and the last sentence carries no pronoun ("which
  * match that phone was scoring"), because no rule says which pronoun the club's record may use for a player.
  */
@@ -203,8 +203,8 @@ const HOLES_NOTICE = new RegExp(
   "i",
 );
 /**
- * 1-k's club line, three holes, no pair sent (ruled form). Side B's hole: ASSUMPTION — Golf to confirm (1A, assumption 2,
- * "won by the second-named player on its card"); the last sentence: ASSUMPTION — Golf to confirm (1A, assumption 1).
+ * 1-k's club line, three holes, no pair sent (ruled form). Side B's hole: CONFIRMED by Golf, 23 Dec (item 2,
+ * "won by the second-named player on its card"); the last sentence: CONFIRMED (item 1: no he or she on any screen or record, for every form).
  */
 const HOLES_NOTICE_NO_PAIR = new RegExp(
   `${called("ann")}['’]s phone sent hole 1 won by the first-named player on its card, hole 2 halved, hole 3 won by the second-named player on its card, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair they were for\\. They were not saved\\. Ask ${called("ann")} which match that phone was scoring\\.`,
@@ -493,8 +493,8 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
   const finalsPlaceSays = async (w: Final) => textsIn(await singleMatchFor(w.eventId, w.finalId));
   /**
    * 23 Dec: a send WITH the pair is named from its own ids (1-a, no quotation marks) and the place ends on 1-b's tail; a
-   * send with NO pair is 1-k's line (the phone did not say which pair; no "for Ann v Bea") and, by ASSUMPTION — Golf to
-   * confirm (1A, assumption 5: the tail names a pair, so a notice of 1-k lines only has none), the place holds no tail.
+   * send with NO pair is 1-k's line (the phone did not say which pair; no "for Ann v Bea") and, by Golf's CONFIRMED item 5
+   * (23 Dec, "Five assumptions": the tail names a pair, so a notice of 1-k lines only has none), the place holds no tail.
    * Neither Recent changes line ever holds the tail (1-b).
    */
   const SENT_FOR_THE_OLD_PAIR: { row: string; line: RegExp; tail: boolean; send: (w: Final) => Promise<Answer> }[] = [
@@ -513,7 +513,7 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     if (!tail) expect(lines.filter((l) => ANNS_PHONE_SENT.test(l) && new RegExp(`for ${called("ann")} v ${called("bea")}`, "i").test(l)), "no pair came, yet the line says the hole was for Ann v Bea (1-k)").toEqual([]);
     const place = await finalsPlaceSays(w);
     expect(place.some((t) => line.test(t)), `the final's place on the draw does not tell the secretary what Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
-    expect(place.filter((t) => DECIDE.test(t)).length, tail ? "the notice does not ask, ONCE, to decide which match is the final (1-b)" : "a notice of 1-k lines only names no pair, so it has no tail (ASSUMPTION — Golf to confirm, 1A 5)").toBe(tail ? 1 : 0);
+    expect(place.filter((t) => DECIDE.test(t)).length, tail ? "the notice does not ask, ONCE, to decide which match is the final (1-b)" : "a notice of 1-k lines only names no pair, so it has no tail (Golf, 23 Dec, item 5)").toBe(tail ? 1 : 0);
   });
 
   /**
@@ -539,7 +539,7 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     expect(lines.filter((l) => ANY_DECIDE.test(l)), "Recent changes is a record, not an instruction: the tail is said on the draw's place only (1-b)").toEqual([]);
     const place = await finalsPlaceSays(w);
     expect(place.some((t) => line.test(t)), `the final's place on the draw does not tell the secretary each hole Ann's phone sent: ${JSON.stringify(place)}`).toBe(true);
-    expect(place.filter((t) => DECIDE.test(t)).length, tail ? "the notice does not ask, ONCE, to decide which match is the final (1-b)" : "a notice of 1-k lines only names no pair, so it has no tail (ASSUMPTION — Golf to confirm, 1A 5)").toBe(tail ? 1 : 0);
+    expect(place.filter((t) => DECIDE.test(t)).length, tail ? "the notice does not ask, ONCE, to decide which match is the final (1-b)" : "a notice of 1-k lines only names no pair, so it has no tail (Golf, 23 Dec, item 5)").toBe(tail ? 1 : 0);
   });
 });
 
@@ -602,7 +602,7 @@ const sentFor = (who: keyof typeof CARDS, what: string, ends: "It was" | "They w
     `^${called(who)}['’]s phone sent ${what} for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. ${ends} not saved\\.$`,
     "i",
   );
-/** 1-k's club line, one hole, sent by `who` (ASSUMPTION — Golf to confirm: 1A assumptions 1 and 2). */
+/** 1-k's club line, one hole, sent by `who` (CONFIRMED by Golf 23 Dec, items 1 and 2). */
 const sentNoPair = (who: keyof typeof CARDS) =>
   new RegExp(
     `^${called(who)}['’]s phone sent hole 1 won by the first-named player on its card, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair it was for\\. It was not saved\\. Ask ${called(who)} which match that phone was scoring\\.$`,
@@ -923,10 +923,21 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     asPlayer("bea");
     const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
     refusedInWords(res, "Bea, sides unknown");
-    expect(res.error, "1-l: she may have been in it, so not 'You can only enter scores for your own match'").toMatch(SAID23.notInIt);
+    expect(res.error, "1-l: Bea may have been in it, so not 'You can only enter scores for your own match'").toMatch(SAID23.notInIt);
     expect(res.error, "no line is written, so the club has NOT been told (1-l)").not.toMatch(/club has been told/i);
-    expect((res as Record<string, unknown>).forGood, "no line, no forGood (S2; 1A assumption 6)").toBeFalsy();
+    // Golf, 23 Dec, item 6: the build stops the retry, KEEPS the copy and shows "Not saved"; HOW it marks that answer is
+    // the Principal Engineer's, so this database row asks no flag. The phone's side is the component file's 1-l row.
+    expect((res as Record<string, unknown>).forGood, "1-l's copy stays on the phone (item 6): an answer that makes the phone forget it is wrong").not.toBe(true);
     expect((await recentLines(w)).filter((l) => /phone sent/i.test(l))).toEqual([]);
+  });
+
+  it("17 (Golf, 23 Dec, item 4). Bea, in a KNOWN previous side, sending no pair: 'and you are no longer in it', the hole number only, the club told", async () => {
+    const w = await redrawn();
+    asPlayer("bea");
+    const res = await answered(() => keepMyMatchHoles(w.oldId, won("A"), NONE));
+    toldDrawnAgain(res, "Bea's pair-less tap", drawnAgain("This final was drawn again and you are no longer in it", "Hole 1 was not saved, and the club has been told\\."));
+    expect(res.error, "no pair came: no winner named").not.toMatch(NAMES_NO_RESULT);
+    expect((await recentLines(w)).filter((l) => sentNoPair("bea").test(l)), "the club's line for Bea's pair-less send (1-k)").toHaveLength(1);
   });
 
   it("17. CONTROL: a match never drawn again, a player not in it (Cat on Ann v Bea): today's 'own match' sentence", async () => {

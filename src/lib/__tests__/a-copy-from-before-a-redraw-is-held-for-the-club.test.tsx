@@ -42,7 +42,15 @@ const HELD = "This phone holds holes entered for zz-Ann v zz-Bea, before the fin
 /** Q1, several holes, a pair WAS sent: the club's answer, shown as it comes. */
 const TOLD = "This final was drawn again: it is now zz-Cat v zz-Ann. Holes 1 to 3 were not saved, and the club has been told.";
 
-type Answer = "offline" | "forGood" | "refused" | "fault" | "ok";
+/** 1-l (a match drawn again before this shipped, Bea not in it now): no line is written, so the club was NOT told. */
+const NOT_IN_IT = "This final was drawn again and you are not in it: it is now zz-Cat v zz-Ann. Nothing was saved.";
+/**
+ * THE ONE ADAPTER for Golf's item 6 (23 Dec): an answer that is FINAL without `forGood`'s forgetting (1-l, 3-c): the retry
+ * stops, the copy stays on the phone, the chip reads "Not saved". HOW it is marked is the Principal Engineer's: a builder
+ * whose mark is another field changes this line and nothing else.
+ */
+const FINAL_KEPT_ANSWER = { ok: false, error: NOT_IN_IT, final: true };
+type Answer = "offline" | "forGood" | "refused" | "fault" | "ok" | "finalKept";
 let club: { calls: unknown[][]; answer: Answer };
 let phone: Awaited<ReturnType<typeof pressable>>;
 const wait = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -53,6 +61,7 @@ const save = async (...args: unknown[]) => {
   if (club.answer === "offline") throw new TypeError("Failed to fetch");
   if (club.answer === "fault") throw new Error("zz-the club could not write its line");
   if (club.answer === "forGood") return { ok: false, error: TOLD, forGood: true };
+  if (club.answer === "finalKept") return FINAL_KEPT_ANSWER;
   if (club.answer === "refused") return { ok: false, error: "zz-a refusal the club may yet take" };
   return { ok: true };
 };
@@ -71,16 +80,16 @@ const OLD_ARRAY_COPY = JSON.stringify(["A", "H", "B"]);
 
 /** THE ONE ADAPTER: the keeper with the page's sides and whether the match was drawn again (design 4.1, REQUIRED props). */
 const Keeper = MatchKeeper as unknown as ComponentType<Record<string, unknown>>;
-const keeper = () =>
+const keeper = (shown: typeof match = match) =>
   createElement(Keeper, {
-    match, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", saveHoles: save, saveResult: vi.fn(),
+    match: shown, holes: 6, pars: [4, 4, 4, 4, 4, 4], stageId: "s1", saveHoles: save, saveResult: vi.fn(),
     sides: { ids: ["cat", "ann"], names: ["zz-Cat", "zz-Ann"] }, drawnAgain: true,
   });
-async function open(copy: string | null, answer: Answer) {
+async function open(copy: string | null, answer: Answer, shown: typeof match = match) {
   club = { calls: [], answer };
   phone = await pressable(createElement("i"));
   if (copy !== null) phone.kept.set(KEY, copy);
-  phone.show(keeper());
+  phone.show(keeper(shown));
   await wait(1_000);
 }
 const blank = () => (drawn.now as Drawn).holes.every((h) => h === null);
@@ -181,5 +190,23 @@ describe("rows 34 and 36: every push carries the pair; a refusal WITHOUT forGood
     expect(club.calls.length, "CONTROL: the tap was sent").toBe(1);
     await wait(RETRY_EVERY_MS * 4 + 5_000);
     expect(club.calls.length, "a refusal the club may yet take was dropped: only forGood leaves the queue").toBeGreaterThan(1);
+  });
+});
+
+describe("1-l on the phone (Golf, 23 Dec, item 6; RED on main): the retry stops, the copy stays, the chip reads Not saved", () => {
+  /** Bea's old page: the final as she drew it, Ann v Bea. */
+  const oldPage = { ...match, aId: "ann", bId: "bea", aName: "zz-Ann", bName: "zz-Bea" };
+  it("Bea taps hole 1 on a backfilled final she is not in now: answered once, never sent again, kept on the phone, 'Not saved' (never 'Not sent')", async () => {
+    await open(null, "finalKept", oldPage);
+    tap(1, "A");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: the tap went to the club once").toBe(1);
+    await wait(RETRY_EVERY_MS * 4 + 5_000);
+    expect(club.calls.length, "a final answer is still in the send queue: a retry that never ends (item 6)").toBe(1);
+    expect(phone.kept.has(KEY), "the copy left the phone: nothing was saved and no line was written, so it is the only record").toBe(true);
+    const mark = phone.find("hole 1's mark", (x) => x.getAttribute("data-hole-sync") !== null);
+    expect(mark.textContent, "hole 1 does not read Not saved").toMatch(/Not saved/);
+    expect(mark.textContent, "'Not sent' promises another try (item 6)").not.toMatch(/Not sent/);
+    expect(phone.text(), "1-l's words are not on the screen").toContain(NOT_IN_IT);
   });
 });
