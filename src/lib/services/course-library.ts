@@ -1,6 +1,7 @@
 import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
+import type { LockDb } from "./tournament-facts";
 
 /**
  * ONE DOOR INTO A CLUB'S COURSE LIBRARY.
@@ -24,7 +25,7 @@ import { prisma } from "../db";
  * correct by construction rather than by everyone remembering.
  *
  * `one-door-for-a-course.test.ts` holds the door shut — it fails if a
- * `prisma.course.create` appears anywhere else.
+ * `course.create` appears anywhere else, on a transaction or off one.
  *
  * WHERE THE PLAN LIMIT WILL GO. A course-library cap is one of the gates the
  * tiers may want, and this is the line it goes on — a single `refusalFor` call
@@ -64,8 +65,8 @@ export type AddCourseResult =
  * would stop a club adding "Blackwolf Run — Meadow Valleys" because it already
  * has "Blackwolf Run — River", which are two different golf courses.
  */
-async function existingNamed(organizationId: string, name: string) {
-  return prisma.course.findFirst({
+async function existingNamed(organizationId: string, name: string, db: LockDb) {
+  return db.course.findFirst({
     where: { organizationId, name: { equals: name.trim(), mode: "insensitive" } },
     select: { id: true, name: true },
   });
@@ -76,18 +77,22 @@ async function existingNamed(organizationId: string, name: string) {
  *
  * Callers still own their own pre-checks — `nameMatchVenue` asks
  * `matchCourse` first because it has a better question to ask — and pass
- * through whatever comes back.
+ * through whatever comes back. `db` is the caller's transaction where it has one: a match's new course is added only
+ * with the match's own questions answered, and neither is left without the other.
  */
-export async function addCourseToLibrary(opts: {
-  organizationId: string;
-  origin: CourseOrigin;
-  data: Omit<Prisma.CourseUncheckedCreateInput, "organizationId">;
-}): Promise<AddCourseResult> {
+export async function addCourseToLibrary(
+  opts: {
+    organizationId: string;
+    origin: CourseOrigin;
+    data: Omit<Prisma.CourseUncheckedCreateInput, "organizationId">;
+  },
+  db: LockDb = prisma,
+): Promise<AddCourseResult> {
   const { organizationId, data } = opts;
   const name = String(data.name ?? "").trim();
   if (!name) return { ok: false, error: "Enter a course name." };
 
-  const already = await existingNamed(organizationId, name);
+  const already = await existingNamed(organizationId, name, db);
   if (already) {
     return {
       ok: false,
@@ -96,7 +101,7 @@ export async function addCourseToLibrary(opts: {
     };
   }
 
-  const created = await prisma.course.create({
+  const created = await db.course.create({
     data: { ...data, name, organizationId },
     select: { id: true },
   });

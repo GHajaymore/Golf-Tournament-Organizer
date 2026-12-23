@@ -52,11 +52,14 @@ function actionFiles(dir: string): string[] {
   });
 }
 
+/** Services that decide what the person pressing may do, handed the action's own session: the same rule, in the same words. */
+const DECIDE_IT_FOR_AN_ACTION = ["match-played-at.ts", "course-after-scores.ts"].map((f) => join(process.cwd(), "src", "lib", "services", f));
+
 describe("a server action authorizes on who you are", () => {
   it("no action decides what a person MAY DO from the preview toggle", () => {
     const offenders: string[] = [];
 
-    for (const file of actionFiles(ACTIONS_DIR)) {
+    for (const file of [...actionFiles(ACTIONS_DIR), ...DECIDE_IT_FOR_AN_ACTION]) {
       const src = readFileSync(file, "utf8");
       // Only the authorization shape: comparing viewRole against a staff role.
       // Reading it to decide what to SHOW is legitimate and untouched.
@@ -85,5 +88,6 @@ describe("a server action authorizes on who you are", () => {
     expect(joined, "the sweep cannot see the staff checks it is about").toMatch(
       /session\.role\s*!==\s*"admin"/,
     );
+    for (const file of DECIDE_IT_FOR_AN_ACTION) expect(readFileSync(file, "utf8"), file).toMatch(/session\??\.role\s*[!=]==\s*"/);
   });
 });

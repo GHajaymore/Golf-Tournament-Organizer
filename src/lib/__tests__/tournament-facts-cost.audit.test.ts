@@ -396,7 +396,7 @@ describe("the secretary's home on the seeded club", () => {
     report.push(`home: one read per tournament takes ${Math.round((withFacts.ms / home.ms) * 100)}% of today's time; the grouped read ${Math.round((grouped.ms / home.ms) * 100)}% (the panel's line is 120%)`);
     expect(withFacts.queries).toBeGreaterThan(home.queries);
     // The grouped read's own batch does not grow with the club: a fixed set of
-    // queries plus the card check per tournament (`roundsMissingCards`, four
+    // queries plus the card check per tournament (`roundsMissingCards`, five
     // reads), not the batch per tournament.
     expect(grouped.queries - home.queries).toBeLessThan(withFacts.queries - home.queries);
 

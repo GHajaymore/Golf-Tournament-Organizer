@@ -34,7 +34,7 @@ type Input = Parameters<typeof teesOwedFact>[0];
 const r1 = { id: "r1", label: "Round 1", format: "Stroke Play", scoringBasis: "net", netGame: false, courseId: null, teeId: null, settled: false };
 const r2 = { ...r1, id: "r2", label: "Round 2" };
 const owed = (over: Partial<Input> = {}) =>
-  teesOwedFact({ teePolicy: "own", eventTeeId: null, eventCourseId: "home", open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
+  teesOwedFact({ teePolicy: "own", eventTeeId: null, eventCourseId: "home", typedCard: false, open: false, eventShut: false, rounds: [r1], field: [man(), man()], sets: HOME, ...over });
 const onEvent = (...rounds: { id: string; label: string }[]) => ({ rounds: rounds.map(({ id, label }) => ({ id, label })), on: "event" });
 const onRound = (...rounds: { id: string; label: string }[]) => ({ rounds: rounds.map(({ id, label }) => ({ id, label })), on: "round" });
 
@@ -72,6 +72,20 @@ describe("who owes tees", () => {
     expect(owed({ sets: HOME.map((t) => ({ ...t, courseRating: 0, slopeRating: 0 })) })).toBeNull();
     // A Slope with no Course Rating gives no Course Handicap either.
     expect(owed({ sets: HOME.map((t) => ({ ...t, courseRating: 0 })) })).toBeNull();
+  });
+
+  it("a card typed onto a tournament of two courses: nobody said whose tees, so they are owed (19 Dec 2026)", () => {
+    const typed = { eventCourseId: null, typedCard: true, sets: [...HOME, ...AWAY] };
+    expect(owed(typed)).toEqual(onEvent(r1));
+    // Any set chosen is the answer, and says which course's sets are the round's.
+    expect(owed({ ...typed, eventTeeId: "white" })).toBeNull();
+    expect(owed({ ...typed, eventTeeId: "yellow" })).toBeNull();
+    // A round that names its course is asked of that course alone.
+    expect(owed({ ...typed, rounds: [{ ...r1, courseId: "away" }], eventTeeId: "white" })).not.toBeNull();
+    // One course's sets are still that course's question, and no rated set anywhere stays nobody's (H16.6).
+    expect(owed({ ...typed, sets: [WHITE] })).toBeNull();
+    expect(owed({ ...typed, sets: [...HOME, ...AWAY].map((t) => ({ ...t, courseRating: 0 })) })).toBeNull();
+    expect(owed({ ...typed, rounds: [{ ...r1, scoringBasis: "gross" }] })).toBeNull();
   });
 
   it("one set on the card is the answer, beside a women's set and unrated ones too", () => {

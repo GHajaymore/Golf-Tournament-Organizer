@@ -2979,6 +2979,11 @@ model RoundHandicap {
    * changes afterwards. An organizer who changes their mind after cards are in
    * has changed their mind; a played round is not a thing anyone gets to change
    * their mind about.
+   *
+   * ONE EXCEPTION, for this and every `frozen…` column below (19 Dec 2026): a
+   * round scored with NO course was never worked at one, so when whoever runs
+   * it chooses the course it was played on, the figures are worked there, once,
+   * from `frozenIndex` (`services/round-course-put-right.ts`). `frozenAt` stays.
    */
   frozen   Int?
   frozenAt DateTime?

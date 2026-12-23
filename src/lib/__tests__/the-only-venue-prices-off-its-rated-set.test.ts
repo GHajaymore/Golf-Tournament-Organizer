@@ -63,8 +63,9 @@ describe("one venue, no course named on the tournament", () => {
 });
 
 describe("what it must leave alone", () => {
-  it("two venues and no course named: no venue is guessed, so the first row stands", () => {
-    expect(teeForPlay([...HOME, ...AWAY], {}, null)).toBe("gold");
+  it("two venues and no course named: no venue is guessed for a round, and a roster keeps the first row", () => {
+    expect(teeForPlay([...HOME, ...AWAY], {}, null)).toBeNull();
+    expect(roundTeeId([...HOME, ...AWAY], null)).toBe("gold");
   });
 
   it("no tees is no tees, and rows that carry only ids are still the first of them", () => {

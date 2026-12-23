@@ -1630,7 +1630,7 @@ export async function loadEventStateUncached(
   for (const s of stages) {
     // Only the sets at the round's course, on the card it is scored on: `teesForRound`, as every other reader of it.
     const at: PlayedAt = { stage: s, event };
-    const here = teesForRound(tees, at);
+    const here = teesForRound(tees, at, [s.teeId, event?.defaultTeeId]);
     const stageTee = teeForPlay(here, { stageTeeId: s.teeId, eventDefaultTeeId: event?.defaultTeeId }, courseIdPlayed(at));
     courseHcpByStage.set(
       s.id,
@@ -1669,7 +1669,7 @@ export async function loadEventStateUncached(
     if (!m.teeId && !m.courseId) continue;
     const stage = stages.find((s) => s.id === m.stageId);
     const at: PlayedAt = { match: m, stage: stage ?? null, event };
-    const here = teesForRound(tees, at);
+    const here = teesForRound(tees, at, [m.teeId, stage?.teeId, event?.defaultTeeId]);
     const matchTee = teeForPlay(
       here,
       { matchTeeId: m.teeId, stageTeeId: stage?.teeId, eventDefaultTeeId: event?.defaultTeeId },

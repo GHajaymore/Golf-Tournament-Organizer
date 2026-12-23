@@ -1,4 +1,5 @@
 import type { ReviewQueue } from "./review-queue";
+import { putRightHref } from "./course-put-right";
 import type { EventNext, EventPhase, NextJobKey } from "./event-next";
 import { GUEST_WORDS } from "./guest-entry";
 import { LAUNCH_WORDS, publishTimesAct } from "./launch-words";
@@ -20,7 +21,7 @@ import { CORRECT_STROKES, GIVE_STROKES, NEEDS_STROKES_ANCHOR, scratchJobSaid, st
  * (`finishRefusal`), and approving is never the answer to one.
  */
 export interface NeedsYouItem {
-  key: "disputed" | "review" | "knockouts" | "lineup";
+  key: "disputed" | "review" | "knockouts" | "lineup" | "course";
   text: string;
   href: string;
   action: string;
@@ -41,6 +42,11 @@ export function needsYouNow(input: {
    * next: Sunday's singles are not Saturday morning's problem.
    */
   cup?: { sessions: { id?: string; name: string; published: boolean; matches: number }[] };
+  /**
+   * Rounds with no course, in playing order: scored (`roundsToPutRight`), put right above the rounds, or a published one still to be
+   * scored (`roundsStillToGetACourse`), where the course is chosen on the round itself.
+   */
+  noCourse?: readonly { stageId: string; said: string; unscored?: boolean }[];
 }): NeedsYouItem[] {
   const q = input.reviewing;
   const items: NeedsYouItem[] = [];
@@ -48,6 +54,9 @@ export function needsYouNow(input: {
   if (q.disputed > 0) {
     items.push({ key: "disputed", text: `${n(q.disputed, "disputed result", "disputed results")} to settle`, href: "/entry", action: "Settle it" });
   }
+
+  // Before the approvals: choosing the course works the results again, and one that changes is approved again.
+  for (const r of input.noCourse ?? []) items.push({ key: "course", text: r.said, href: r.unscored ? `/stages?round=${encodeURIComponent(r.stageId)}` : putRightHref(r.stageId), action: "Choose the course", roundId: r.stageId });
 
   const toApprove = [
     q.cards > 0 ? n(q.cards, "card", "cards") : "",

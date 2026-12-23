@@ -2,10 +2,13 @@ import { test, expect, type Locator, type Page } from "./coverage";
 import { createHmac } from "node:crypto";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
-import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf, saidBeside, centre, gotoStages, openRound, openCustomize, NAMES, type Club } from "./rounds-fixture";
+import { prisma, makeClub, dropClub, makeEvent, memberSession, signIn, signInWith, sessionOf, saidBeside, centre, gotoStages, openRound, openCustomize, NAMES, type Club } from "./rounds-fixture";
 import { live } from "./live";
+import { pageSidewaysPx } from "./overflow";
 import { openCourses, backLink } from "./console/courses";
 import { COURSE_KEEPER_WORDS } from "../src/lib/domain/course-words";
+import { justScored, playersMatchClosedRound } from "../src/lib/domain/course-after-scores-words";
+import { pressedWhileHeld } from "../src/lib/__tests__/pressed-while-held";
 
 /**
  * A COURSE'S CARD, GIVEN FOUR WAYS, AND A MATCH PLAYED AWAY (2026-10-21).
@@ -41,6 +44,14 @@ import { COURSE_KEEPER_WORDS } from "../src/lib/domain/course-words";
  *                         tournament names none → Round 2 still says the first
  *                         course, and its player still has the strokes of its
  *                         rated tees (19 Dec)
+ *   scores meanwhile      the secretary chooses a round's course while another
+ *                         desk's first scores for it are being saved → refused
+ *                         beside the picker, by name; the round and the scores
+ *                         stay (20 Dec)
+ *   a closed round        a player says where he played, and that course would
+ *                         change Round 1, closed and scored with no card →
+ *                         refused beside "Use this course", with who to ask,
+ *                         and it can be read at phone width; nothing is stored
  *
  * `importClubCourseCard` makes no outbound request (it parses the pasted rows
  * and writes a row; the directory and its allowance are other actions), so it
@@ -247,6 +258,60 @@ test("a published round is not moved to a course with no card: refused beside th
   expect(errors, errors.join("\n")).toEqual([]);
 });
 
+test("scores come in while the secretary is choosing the round's course: refused beside the picker, and the round and the scores stay", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("meanwhile", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const home = await course(club, `${mark} Rowan Hill`, HOME_PARS);
+    const away = await course(club, `${mark} Craigmore Links`, AWAY_PARS);
+    const { event, stages, players } = await makeEvent(club, "Winter Medal", {
+      status: "live",
+      stages: [{ scoringBasis: "net" }],
+      event: { course: home.name, courseId: home.id, customPars: "", customStrokeIndex: "" },
+    });
+    await prisma.eventCourse.createMany({ data: [home, away].map((c) => ({ eventId: event.id, courseId: c.id })) });
+    const stageId = stages[0].id;
+    await signIn(context, baseURL!, club, event.id);
+    await gotoStages(page);
+    const card = await openRound(page, stageId);
+    const picker = card.locator('input[role="combobox"][aria-label="Course"]');
+    await expect(picker, "the round does not ask which course").toHaveCount(1);
+    await centre(picker);
+    await expect(picker, "fixture: the round is shut before anything is scored").toBeEnabled();
+    await live(picker, "the round's Course");
+    await picker.click();
+    await picker.fill(away.name);
+    const option = card.getByRole("option", { name: new RegExp(away.name) }).first();
+    await expect(option, "the away course is not offered").toBeVisible();
+
+    // The other desk has the tournament and has written the first card. Her press waits for it, so it is answered from what is there then.
+    const strokes = JSON.stringify(HOME_PARS.map((par) => par + 1));
+    const { waited } = await pressedWhileHeld(
+      prisma,
+      event.id,
+      (tx) => tx.scorecard.create({ data: { eventId: event.id, stageId, playerId: players[0].id, strokes, status: "entered" } }),
+      () => option.click(),
+      400,
+    );
+    expect(waited, "fixture: her press never waited for the other desk").toBe(true);
+
+    const says = justScored({ round: "Round 1", course: home.name, knockout: false, published: true }, false, false);
+    const refused = card.getByText(says);
+    await expect(refused, "a round was moved from under its scores, or nobody said why it was not").toBeVisible({ timeout: 20_000 });
+    await saidBeside(refused, picker, "a course chosen as scores came in");
+    const round = await prisma.stage.findUniqueOrThrow({ where: { id: stageId }, select: { courseId: true } });
+    expect(round.courseId, "the refused course was stored").toBeNull();
+    const cards = await prisma.scorecard.findMany({ where: { stageId }, select: { strokes: true } });
+    expect(cards.map((c) => c.strokes), "the scores that came in were changed").toEqual([strokes]);
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
 test("Round 1 is moved to a second course: Round 2 stays at the first, and its players keep their strokes", async ({ page, context, baseURL }, testInfo) => {
   test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
   const errors: string[] = [];
@@ -441,6 +506,67 @@ test("the secretary moves a match to the away course and its card reads the away
       await openEntry(page, page.locator("tr.sc-par").first().locator("td").first());
       expect(await parRow(page), "the match card moved off the away course").toEqual(AWAY_PARS);
     });
+  } finally {
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a player says where he played, and that course would change closed Round 1: refused beside the button, and it can be read on his phone", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "player");
+  const mark = markFor("closed", testInfo.project.name);
+  const club = await makeClub(mark);
+  try {
+    const away = await course(club, `${mark} Craigmore Links`, AWAY_PARS);
+    // Round 1 is a net medal, scored with no course anywhere and closed. Round 2 is matches, and players say where they played.
+    const { event, stages, players, flights } = await makeEvent(club, "Open League", {
+      status: "live",
+      stages: [{ scoringBasis: "net" }, { type: "Round Robin", format: "Match Play", scoringBasis: "gross" }],
+      players: 2,
+      flights: 1,
+      event: { courseMode: "open", course: "", customPars: "", customStrokeIndex: "" },
+    });
+    const [one, two] = stages;
+    const strokes = JSON.stringify(HOME_PARS.map((par) => par + 1));
+    for (const p of players) {
+      await prisma.scorecard.create({ data: { eventId: event.id, stageId: one.id, playerId: p.id, strokes, status: "entered" } });
+      await prisma.roundHandicap.create({
+        data: {
+          eventId: event.id, stageId: one.id, playerId: p.id, frozen: Math.round(p.handicap), frozenExact: p.handicap, frozenParStrokes: 0, frozenPar: 0,
+          frozenIndex: p.handicap, frozenAt: new Date(),
+        },
+      });
+    }
+    await prisma.stage.update({ where: { id: one.id }, data: { closedAt: new Date() } });
+    const match = await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: two.id, groupId: flights[0].id, round: 1, playerAId: players[0].id, playerBId: players[1].id, teamAId: "", teamBId: "",
+        holes: JSON.stringify(new Array(18).fill(null)),
+      },
+    });
+    const { session } = await memberSession(event.id, players[0].email, players[0].name);
+    await signInWith(context, baseURL!, session, event.id);
+
+    await page.goto(`/entry?round=${two.id}&bust=${Date.now()}`);
+    const prompt = page.locator(".card", { has: page.getByText("Where was this played?") });
+    await expect(prompt, "the player was not asked where the match was played").toBeVisible({ timeout: 20_000 });
+    const choice = prompt.getByRole("button", { name: new RegExp(away.name) });
+    await live(choice, "the away course");
+    await choice.click();
+    const use = prompt.getByRole("button", { name: /Use this course/ });
+    await expect(use).toBeEnabled();
+    await centre(use);
+    await use.click();
+
+    const refused = prompt.getByText(playersMatchClosedRound("Round 1"));
+    await expect(refused, "the course was stored over closed Round 1, or he is not told why it was not").toBeVisible({ timeout: 20_000 });
+    await saidBeside(refused, use, "a course that would change a closed round");
+    await expect(refused, "the sentence runs off his screen").toBeInViewport({ ratio: 1 });
+    expect(await pageSidewaysPx(page), "the refusal made his screen slide sideways").toBeLessThanOrEqual(0);
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: match.id }, select: { courseId: true } })).courseId, "the refused course was stored").toBeNull();
+    expect(await prisma.eventCourse.count({ where: { eventId: event.id } }), "the refused course was put on the tournament").toBe(0);
   } finally {
     await dropClub(mark);
   }

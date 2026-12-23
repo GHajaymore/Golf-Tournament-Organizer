@@ -437,6 +437,21 @@ export function teeIdFor(
 }
 
 /**
+ * DOES THIS PLAYER'S FLIGHT DECIDE HIS TEES in a round? Asked of `teeIdFor` with the flight's set and without it: not where his own
+ * set counts, though it be the same one, nor where the flight's is at another course or the policy leaves flights out.
+ */
+export function flightDecidesTheTee(
+  policy: string,
+  playerTeeId: string | null,
+  flightTeeId: string | null,
+  onThisCourse: (teeId: string) => boolean,
+): boolean {
+  if (!flightTeeId) return false;
+  const given = (flight: string | null) => teeIdFor(policy, playerTeeId, flight, null, onThisCourse, null);
+  return given(flightTeeId) === flightTeeId && given(null) !== flightTeeId;
+}
+
+/**
  * Whether a recorded gender is a woman's. The roster takes what a club's file
  * says — "F", "female", "Ladies" — so this reads the spellings a file has.
  * Anything else, a blank included, is not known to be: nobody is moved to
@@ -558,6 +573,19 @@ export class CourseHandicaps extends Map<string, number> {
     return this.cardPars.get(playerId) ?? null;
   }
 
+  private readonly sets = new Map<string, string>();
+
+  /** The set of tees this player's Course Handicap was worked from. */
+  setTee(playerId: string, teeId: string): this {
+    this.sets.set(playerId, teeId);
+    return this;
+  }
+
+  /** `setTee`'s answer, or null for a player priced off no tees. */
+  tee(playerId: string): string | null {
+    return this.sets.get(playerId) ?? null;
+  }
+
   /** The par of the tees this player's handicap was worked out from. */
   setPar(playerId: string, par: number): this {
     if (Number.isFinite(par) && par > 0) {
@@ -661,7 +689,7 @@ export function courseHandicapMap(
     const tee = raw && holes === 9 ? nineHoleTee(raw) : raw;
     out.setExact(p.id, courseHandicapExact(index, tee));
     // The card's par as given, before a nine halves it: what the freeze records (`RoundHandicap.frozenPar`).
-    if (raw) out.setCardPar(p.id, raw.par);
+    if (raw) out.setCardPar(p.id, raw.par).setTee(p.id, teeOf(p));
     /**
      * The tees' par, for Rule 6.2b — for an EIGHTEEN only. A tee stores the par
      * of its eighteen and not of each nine: half of 72 is 36 whether the nines

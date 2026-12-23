@@ -11,6 +11,7 @@ import { readSource } from "./source";
  */
 const fake = await vi.hoisted(async () => (await import("./a-cup-in-memory")).cupDb());
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));

@@ -8137,6 +8137,7 @@ describe("RD-39: nobody is published on tees nobody chose, and the tees chosen a
       teePolicy,
       eventTeeId,
       eventCourseId: "c",
+      typedCard: false,
       open: false,
       eventShut: false,
       rounds: [{ id: "r1", label: "Round 1", format: "Stroke Play", ...basis, teeId: null, courseId: null, settled: false }],

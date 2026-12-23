@@ -6,7 +6,7 @@ import { READS_LOG } from "../scripts/ci/slow-request-env.mjs";
 import { casualRoundInTheDatabase, seedCasual, teardownCasual } from "./casual-fixture.mjs";
 import { live } from "./live";
 import { ANN, BEA, play, startCasual, startNassau } from "./nassau-on-a-phone";
-import { dropClub, makeClub, makeEvent, memberSession, prisma, signInWith } from "./rounds-fixture";
+import { dropClub, makeClub, makeEvent, memberSession, prisma, returnCard, signInWith } from "./rounds-fixture";
 import { READ_BUDGETS, readBreaches, readsIn, readsLine, tablesOf, type CountedScreen, type TableReads } from "./read-budgets";
 
 /**
@@ -131,6 +131,28 @@ test("the organizer's dashboard, counted", async ({ browser, baseURL }) => {
     const dashboard = await held(organizer.request, "organizer-dashboard", "/dashboard");
     expect(dashboard.status).toBe(200);
     expect(dashboard.body, "the dashboard drawn is not this tournament's").toContain(`${mark} Medal`);
+  } finally {
+    await organizer.close();
+    await dropClub(mark);
+  }
+});
+
+/** The tournament above has nothing scored. What a screen asks about a course only once there are scores on its card is counted here. */
+test("the organizer's dashboard and Score entry of a round scored on a typed card, counted", async ({ browser, baseURL }) => {
+  const mark = "zz-reads-scored";
+  const organizer = await browser.newContext();
+  try {
+    const club = await makeClub(mark);
+    const { event, stages, players } = await makeEvent(club, "Medal", { status: "live", stages: [{}, {}], players: 8 });
+    expect([event.courseId, event.customPars], "fixture: the tournament is not on a typed card").toEqual([null, expect.stringMatching(/^\[\d/)]);
+    for (const p of players) await returnCard(event.id, stages[0].id, p.id);
+    await signInWith(organizer, baseURL!, club.session, event.id);
+    const dashboard = await held(organizer.request, "scored-dashboard", "/dashboard");
+    expect(dashboard.status).toBe(200);
+    expect(dashboard.body, "the dashboard drawn is not this tournament's").toContain(`${mark} Medal`);
+    const entry = await held(organizer.request, "scored-entry", `/entry?round=${stages[0].id}`);
+    expect(entry.status).toBe(200);
+    expect(entry.body, "the round drawn is not this tournament's").toContain(players[0].name);
   } finally {
     await organizer.close();
     await dropClub(mark);

@@ -49,7 +49,7 @@ const PAR71 = [4, 4, 3, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 4, 3, 4, 4];
 const SI = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 18, 4, 2, 12, 6, 16, 10, 14];
 
 const stage = (id: string, position: number, over: Row = {}) =>
-  fake.add("Stage", { id, eventId: "e", position, type: "Stroke Play", format: "Stroke Play", description: id, holes: 18, scoringBasis: "net", handicapAllowance: 100, ...over });
+  fake.add("Stage", { id, eventId: "e", position, type: "Stroke Play Round", format: "Stroke Play", description: id, holes: 18, scoringBasis: "net", handicapAllowance: 100, ...over });
 const course = (id: string, pars: number[]) => {
   fake.add("Course", { id, organizationId: "o", name: `zz ${id}`, city: "", address: "", pars: JSON.stringify(pars), yards: "", strokeIndex: JSON.stringify(SI) });
   fake.add("EventCourse", { eventId: "e", courseId: id });
@@ -321,7 +321,7 @@ describe("the club handicap worked out from a member's cards is accepted", () =>
       expect(r.ok, r.error).toBe(true);
       // The next event, with no rated tees: 12.0 is 12.
       fake.add("Event", { id: "next", organizationId: "o", name: "zz next", dates: "", format: "stroke", course: "", city: "", address: "", regDeadline: "", shareToken: "zz2", status: "draft", shape: "tournament", createdAt: new Date("2026-12-13T10:00:00Z") });
-      fake.add("Stage", { id: "next1", eventId: "next", position: 0, type: "Stroke Play", format: "Stroke Play", description: "", holes: 18, scoringBasis: "net", handicapAllowance: 100 });
+      fake.add("Stage", { id: "next1", eventId: "next", position: 0, type: "Stroke Play Round", format: "Stroke Play", description: "", holes: 18, scoringBasis: "net", handicapAllowance: 100 });
       session.eventId = "next";
       try {
         expect((await roster.addMembersToEvent(["mP"])).ok).toBe(true);

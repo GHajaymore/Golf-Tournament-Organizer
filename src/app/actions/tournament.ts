@@ -188,6 +188,10 @@ import { roundLabel, roundKicker } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
+import { courseNotChosenRefusal, noteRoundsScoredWithNoCourse } from "@/lib/services/course-not-chosen";
+import { cardCorrectorIn, cardsBefore, CourseNotSaved, detailsAnswer, leftWithNoCard, typedCardAnswer } from "@/lib/services/course-after-scores";
+import { tournamentRead } from "@/lib/services/tournament-read";
+import { DETAILS_COMPLETED, courseJustRemovedFor } from "@/lib/domain/course-after-scores-words";
 import { playRefusedBecause, tournamentStatusNow, refuseIfLocked, refuseIfCompleted, refuseScoreWriteIfCompleted, refuseIfAddingARoundIsLocked } from "@/lib/services/tournament-status";
 import { prizeAwardRefusal, prizeAwardWhenOf } from "@/lib/domain/prize-award";
 import { lockFactsFor } from "@/lib/services/tournament-facts";
@@ -1713,7 +1717,14 @@ export async function saveEvent(data: {
   // The entry terms (opens, closes, how many) are saved on Entries: `saveEntryTerms`.
   playerCountMode: string;
   courseMode: string;
-}): Promise<{ ok: boolean; error?: string; kept?: KeptDays; said?: string }> {
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  kept?: KeptDays;
+  said?: string;
+  /** Scored rounds stayed at their course. `said` names them, and the press is finished: nothing more is to be asked or sent. */
+  roundsKept?: true;
+}> {
   const gate = await adminEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -1767,7 +1778,7 @@ export async function saveEvent(data: {
         // Narrowed where the id arrives, not through a variable: the club
         // boundary has to be visible in the same clause as the id.
         where: { id: data.courseId.trim(), organizationId: event?.organizationId ?? "" },
-        select: { id: true },
+        select: { id: true, name: true, pars: true, strokeIndex: true },
       })
     : null;
   const courseId = owned?.id ?? null;
@@ -1783,24 +1794,66 @@ export async function saveEvent(data: {
    * Course" still carrying Pebble Beach's card.
    *
    * Only on a CHANGE, so re-saving the form for any other reason leaves a
-   * hand-entered card alone.
+   * hand-entered card alone. And not where a typed course is only given
+   * another name: that is the same card with its name put right.
+   *
+   * A ROUND WITH SCORES STAYS ON THE COURSE AND CARD IT WAS SCORED ON
+   * (golf ruling, 2026-12-20). `detailsAnswer` says which rounds move, which
+   * are given the course they were played at, and when nothing may be saved.
+   * It is asked after the Event is locked, so a score entered during this
+   * press is seen; a refusal is thrown, so the days and the rounds that move
+   * with them are put back too.
    */
-  const movedVenue =
-    !!event && (event.course !== course || (event.courseId ?? null) !== courseId);
-  const clearedCard = movedVenue
-    ? { customPars: "", customYards: "", customStrokeIndex: "" }
-    : {};
-  const write = (db: Prisma.TransactionClient) =>
-      db.event.update({
+  const actor = (await getSession())?.name || "system";
+  const format = data.format === "stroke" ? "stroke" : "match";
+  // Only ever the two known values.
+  const playerCountMode = data.playerCountMode === "manual" ? "manual" : "registration";
+  // Only a word this app offers, because a `"use server"` export is a
+  // public endpoint and this one prints into a member's sentence.
+  const playKind = data.playKind && isPlayKind(data.playKind) ? data.playKind : undefined;
+  const write = async (db: Prisma.TransactionClient): Promise<{ said: string; roundsKept: boolean }> => {
+    await lockEventFirst(db, eventId);
+    const now = await tournamentRead(db, eventId);
+    // Completed, or reopened, by somebody else during this press: its details were asked about above as they were then.
+    const wasCompleted = isFinished(event?.status ?? "");
+    if (now?.completed && !wasCompleted) throw new CourseNotSaved(DETAILS_COMPLETED);
+    if (!now || now.completed !== wasCompleted) throw new CourseNotSaved(EVENT_BUSY_REFUSAL);
+    if (owned) {
+      // Held until this is saved, so it cannot be removed from the club's list in between.
+      await db.$queryRaw`SELECT id FROM "Course" WHERE id = ${owned.id} FOR KEY SHARE`;
+      const there = await db.course.findUnique({ where: { id: owned.id }, select: { id: true } });
+      if (!there) throw new CourseNotSaved(courseJustRemovedFor("the tournament", owned.name));
+    }
+    const stored = await db.event.findUniqueOrThrow({
+      where: { id: eventId },
+      select: { name: true, format: true, playKind: true, datesTentative: true, playerCountMode: true, startOn: true, endOn: true },
+    });
+    const otherChanges =
+      stored.name !== name ||
+      (stored.format === "stroke" ? "stroke" : "match") !== format ||
+      (playKind !== undefined && stored.playKind !== playKind) ||
+      (data.datesTentative !== undefined && stored.datesTentative !== data.datesTentative) ||
+      (stored.playerCountMode === "manual" ? "manual" : "registration") !== playerCountMode ||
+      (days !== null && (stored.startOn !== days.kept.startOn || (stored.endOn || stored.startOn) !== days.kept.endOn));
+    const answer = await detailsAnswer(db, now, { courseId, course, open, otherChanges }, owned);
+    if ("refused" in answer) throw new CourseNotSaved(answer.refused);
+    // A published round still to play is not left at a course with no card: asked of the rows as they are, and again once written.
+    const cards = owned && courseId !== now.said.courseId ? await cardsBefore(db, now) : null;
+    const clearedCard = answer.dropTheTypedCard
+      ? { customPars: "", customYards: "", customStrokeIndex: "" }
+      : {};
+    if (courseId) await noteRoundsScoredWithNoCourse(db, eventId, null);
+    if (answer.keep) {
+      await db.stage.updateMany({ where: { id: { in: answer.keep.stageIds }, eventId }, data: { courseId: answer.keep.courseId } });
+    }
+    await db.event.update({
     where: { id: eventId },
     data: {
       name,
       ...(days ? days.kept : {}),
-      // Only a word this app offers, because a `"use server"` export is a
-      // public endpoint and this one prints into a member's sentence.
-      ...(data.playKind && isPlayKind(data.playKind) ? { playKind: data.playKind } : {}),
+      ...(playKind ? { playKind } : {}),
       ...(data.datesTentative === undefined ? {} : { datesTentative: data.datesTentative }),
-      format: data.format === "stroke" ? "stroke" : "match",
+      format,
       course,
       // The id and the name together, from the one choice the organizer
       // made. Null where they typed a name by hand or the id was not this
@@ -1814,19 +1867,67 @@ export async function saveEvent(data: {
       courseMode: open ? "open" : "fixed",
       // The entry terms (opens, closes, how many) are not this form's:
       // `saveEntryTerms` writes them from Entries.
-      playerCountMode: data.playerCountMode === "manual" ? "manual" : "registration",
+      playerCountMode,
       // `sideStyle` is no longer written. Tournament details stopped asking
       // "how do people play?" — see the note where that field stood — and the
       // two things it decided are now read from the rounds themselves. The
       // column stays as it is; nothing reads it.
     },
+    });
+    /**
+     * THE TOURNAMENT'S OWN COURSE IS ONE OF ITS VENUES.
+     *
+     * Every other writer of a venue links it — `setStageCourse`,
+     * `setMatchCourse` and `nameMatchVenue` all upsert this row, each with a
+     * comment saying why: "so the existing per-match course picker and every
+     * downstream resolver accept it". This one, the screen where a club picks
+     * the course in the first place, wrote `Event.courseId` and stopped.
+     *
+     * So a tournament could hold two answers to "where is this played" that
+     * disagreed, and the demo data does: `Event.courseId` names Blue Ash while
+     * the only `EventCourse` row names Green Crest.
+     *
+     * That is not cosmetic, because `teesForEvent` reads tees through the
+     * VENUE join. On that tournament the "Played from" picker offered Green
+     * Crest's three sets — 69.5/122, 68.3/119, 68.1/110 — under a header
+     * reading Blue Ash, and `teeForPlay`, asked to scope its fallback to
+     * `event.courseId`, found no tees at that course at all and fell through to
+     * the first across every venue. A round at Blue Ash priced off Green
+     * Crest's slope.
+     *
+     * UPSERT, NEVER DELETE. A tournament may legitimately have several venues,
+     * and a round or a match may already point at the old one — removing it
+     * would orphan them. Changing the event's course adds a venue; it does not
+     * retire the others, which is what the Courses list is for. The course a
+     * scored round stays at is linked too: a round is read at its own course
+     * only where the tournament has it.
+     */
+    for (const id of [answer.keep?.courseId, courseId]) {
+      if (!id) continue;
+      await db.eventCourse.upsert({
+        where: { eventId_courseId: { eventId, courseId: id } },
+        update: {},
+        create: { eventId, courseId: id },
       });
+    }
+    const bare = await leftWithNoCard(db, now, cards, otherChanges);
+    if (bare) throw new CourseNotSaved(bare);
+    if (answer.line) await db.auditLog.create({ data: { eventId, matchId: null, actor, ...answer.line } });
+    return { said: answer.said, roundsKept: answer.keep !== null };
+  };
   // The database's backstop for two renames in the same instant, turned into the same words. The event's rounds move in the same
   // transaction as its days (`keep`).
-  const saved = await withNameBackstop(
-    () => (days ? days.keep(write) : write(prisma)),
-    nameDoor ?? { organizationId: event?.organizationId ?? "", name, selfId: eventId, door: "rename" },
-  );
+  const saved = await refusedIfBusy(
+    () =>
+      withNameBackstop(
+        () => (days ? days.keep(write) : prisma.$transaction(write, { maxWait: 5_000, timeout: 15_000 })),
+        nameDoor ?? { organizationId: event?.organizationId ?? "", name, selfId: eventId, door: "rename" },
+      ),
+    EVENT_BUSY_REFUSAL,
+  ).catch((e: unknown) => {
+    if (e instanceof CourseNotSaved) return { ok: false as const, error: e.message };
+    throw e;
+  });
   if (!saved.ok) return { ok: false, error: saved.error };
 
   /**
@@ -1853,43 +1954,14 @@ export async function saveEvent(data: {
    */
   await drainWaitlist(eventId);
 
-  /**
-   * THE TOURNAMENT'S OWN COURSE IS ONE OF ITS VENUES.
-   *
-   * Every other writer of a venue links it — `setStageCourse`,
-   * `setMatchCourse` and `nameMatchVenue` all upsert this row, each with a
-   * comment saying why: "so the existing per-match course picker and every
-   * downstream resolver accept it". This one, the screen where a club picks
-   * the course in the first place, wrote `Event.courseId` and stopped.
-   *
-   * So a tournament could hold two answers to "where is this played" that
-   * disagreed, and the demo data does: `Event.courseId` names Blue Ash while
-   * the only `EventCourse` row names Green Crest.
-   *
-   * That is not cosmetic, because `teesForEvent` reads tees through the
-   * VENUE join. On that tournament the "Played from" picker offered Green
-   * Crest's three sets — 69.5/122, 68.3/119, 68.1/110 — under a header
-   * reading Blue Ash, and `teeForPlay`, asked to scope its fallback to
-   * `event.courseId`, found no tees at that course at all and fell through to
-   * the first across every venue. A round at Blue Ash priced off Green
-   * Crest's slope.
-   *
-   * UPSERT, NEVER DELETE. A tournament may legitimately have several venues,
-   * and a round or a match may already point at the old one — removing it
-   * would orphan them. Changing the event's course adds a venue; it does not
-   * retire the others, which is what the Courses list is for.
-   */
-  if (courseId) {
-    await prisma.eventCourse.upsert({
-      where: { eventId_courseId: { eventId, courseId } },
-      update: {},
-      create: { eventId, courseId },
-    });
-  }
-
-  const said = days ? await days.tellRounds() : "";
+  const said = [saved.value.said, days ? await days.tellRounds() : ""].filter(Boolean).join(" ");
   await refresh();
-  return days ? { ok: true, kept: days.kept, ...(said ? { said } : {}) } : { ok: true };
+  return {
+    ok: true,
+    ...(days ? { kept: days.kept } : {}),
+    ...(said ? { said } : {}),
+    ...(saved.value.roundsKept ? { roundsKept: true as const } : {}),
+  };
 }
 
 /** What making the flights again did to the prize lines, from its answer. */
@@ -3742,6 +3814,8 @@ export async function saveMatchHoles(
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw new Error("Match not found.");
+  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
+  if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
   if (keptOnCards) throw new Error(keptOnCards);
@@ -3910,6 +3984,8 @@ export async function applyMatchResult(
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
   if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  if (noCourse) return { ok: false, error: noCourse };
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
   if (session.role !== "admin" && session.role !== "assistant") {
@@ -4049,6 +4125,9 @@ export async function keepMyMatchCard(
   }
   const match = await prisma.match.findFirst({ where: { id: String(matchId), eventId } });
   if (!match) return { ok: false, error: "Match not found." };
+  // Asked here too, and answered with no card: a refusal carrying the club's card is taken in and sent again.
+  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player");
+  if (noCourse) return { ok: false, error: noCourse };
   const mine = await myPlayerIds(eventId, session.email);
   const stage = await prisma.stage.findUnique({
     where: { id: match.stageId },
@@ -4320,16 +4399,45 @@ export async function saveCustomCourse(
   if (!stored.ok) return { ok: false as const, error: stored.error };
   const refusal = cardRefusal(pars, yards, strokeIndex, 18);
   if (refusal) return { ok: false as const, error: refusal };
-  await prisma.event.update({
-    where: { id: eventId },
-    data: {
-      course: courseName,
-      city,
-      customPars: stored.pars,
-      customYards: stored.yards,
-      customStrokeIndex: stored.strokeIndex,
-    },
-  });
+
+  // A ROUND WITH SCORES STAYS ON THE CARD IT WAS SCORED ON. Asked once the Event is locked, of the rows as they are then
+  // (`typedCardAnswer`): a score entered while this card was being typed is seen.
+  const session = await sessionOnScreen();
+  const who = await cardCorrectorIn(eventId, session);
+  const actor = session?.name || "system";
+  const card = { name: courseName, pars: stored.pars, strokeIndex: stored.strokeIndex };
+  const saved = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx: Prisma.TransactionClient): Promise<{ ok: boolean; error?: string }> => {
+          await lockEventFirst(tx, eventId);
+          const t = await tournamentRead(tx, eventId);
+          if (!t) return { ok: false, error: EVENT_BUSY_REFUSAL };
+          const answer = await typedCardAnswer(tx, t, card, who);
+          if ("refused" in answer) return { ok: false, error: answer.refused };
+          if ("nothing" in answer) return { ok: true };
+          // Before the card: afterwards every round has one, and nothing says which were scored without.
+          if ("save" in answer) await noteRoundsScoredWithNoCourse(tx, eventId, null);
+          else if (answer.line) {
+            await tx.auditLog.create({ data: { eventId, matchId: null, actor, action: "course.renamed", detail: answer.line } });
+          }
+          await tx.event.update({
+            where: { id: eventId },
+            data: {
+              course: courseName,
+              city,
+              customPars: stored.pars,
+              customYards: stored.yards,
+              customStrokeIndex: stored.strokeIndex,
+            },
+          });
+          return { ok: true };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!saved.ok) return saved;
   await refresh();
   return { ok: true };
 }
@@ -4541,10 +4649,9 @@ export async function saveScorecards(
           : {
               playerId,
               ok: false,
-              error: r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
-              // The newer card, so the screen can put both in front of the person.
-              theirs: r.conflict.strokes,
-              pickUps: r.conflict.pickUps,
+              error: r.refused ?? r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
+              // The newer card, so the screen can put both in front of the person. A refusal in words has nothing to choose between.
+              ...(r.refused ? {} : { theirs: r.conflict.strokes, pickUps: r.conflict.pickUps }),
             },
       );
     } catch (e) {
@@ -4574,6 +4681,15 @@ export async function saveMatchScorecard(
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
   if (!match || match.eventId !== eventId) throw new Error("Match not found.");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  if (noCourse) {
+    // With the side's card as it stands, which is nearly always empty: what was typed stays typed on the screen.
+    const [row, round] = await Promise.all([
+      prisma.matchScorecard.findFirst({ where: { matchId, slot: slot === "B" ? "B" : "A" }, select: { strokes: true } }),
+      prisma.stage.findFirst({ where: { id: match.stageId, eventId }, select: { holes: true } }),
+    ]);
+    return { ok: false, error: noCourse, theirs: storedCard(row?.strokes ?? "[]", holesPlayed(round?.holes)) };
+  }
   // Not on a round kept by tapping: this card would rebuild over the taps.
   const keptByHoles = await keptByRefusal(match.stageId, "cards");
   if (keptByHoles) throw new Error(keptByHoles);
@@ -4696,6 +4812,8 @@ export async function saveTeamScorecard(
     if (keptByHoles) return { ok: false, error: keptByHoles };
   }
   if (!stageId) return { ok: false, error: "This card has no round to belong to." };
+  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, session.role === "player" ? "player" : "staff");
+  if (noCourse) return { ok: false, error: noCourse };
 
   const stage = await prisma.stage.findUnique({
     where: { id: stageId },
@@ -8162,6 +8280,8 @@ export async function importScores(
 
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
+  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  if (noCourse) return { ok: false, written: 0, error: noCourse };
 
   if (!Array.isArray(rows) || rows.length === 0) {
     return { ok: false, written: 0, error: "Nothing to import." };
@@ -8610,6 +8730,8 @@ export async function importTeamScores(
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
+  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  if (noCourse) return { ok: false, written: 0, error: noCourse };
   if (!needsTeams(stage.format)) {
     return { ok: false, written: 0, error: "This round isn't played in sides." };
   }

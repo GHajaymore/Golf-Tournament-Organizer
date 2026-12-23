@@ -27,11 +27,14 @@ import { readSource } from "./source";
  * A COURSE'S CARD is one too (H13-2, 18 Dec 2026): `writeScoringCard` works every match decided on the old card again, in every
  * tournament of the club's on that course. It asks for each tournament, inside, because one save reaches several and the
  * completed ones are left out and named rather than refusing the card. Its own order is held below.
+ *
+ * THE COURSE A SCORED ROUND WAS PLAYED ON is the third (19 Dec 2026): `chooseTheCourseItWasPlayedOn` works every player's strokes
+ * and every match of the round again. It asks inside, in words of its own, once for the question and again under the lock.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|writeBracketWinner|recordTieUnderLock|fileTieReportUnderLock|approveTieReportUnderLock|setTieReportAsideUnderLock|reworkSide|drawSideMatches|putMatchAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|writeBracketWinner|recordTieUnderLock|fileTieReportUnderLock|approveTieReportUnderLock|setTieReportAsideUnderLock|reworkSide|drawSideMatches|putMatchAt|matchPlayedAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard|chooseTheCourseItWasPlayedOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
-const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(|\bwriteScoringCard\(/;
+const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(|\bwriteScoringCard\(|\bchooseTheCourseItWasPlayedOn\(/;
 
 /** Every exported action in a source text that writes a result table, with its body. */
 export function scoreWriters(files: Record<string, string>): Array<{ file: string; name: string; body: string }> {
@@ -120,6 +123,8 @@ describe("every result writer asks the one completed-tournament check", () => {
       // A course's own card corrected: the matches played on the old one are worked again (H13-2, 18 Dec 2026).
       "courses.ts saveClubCourse",
       "courses.ts applySourceCard",
+      // A round scored with no course is given the one it was played on, and its strokes and matches with it (19 Dec 2026).
+      "courses.ts chooseCoursePlayed",
       // A side's frozen figure, re-worked by the committee through its one sink (F-1515-2).
       "teams.ts reworkSideAllowance",
       // Who won a play-off for first decides the title (ruling 1, 14 Dec 2026).
@@ -160,16 +165,39 @@ describe("every result writer asks the one completed-tournament check", () => {
     // One save for a round: each part it holds is asked of the rounds rule, and a refusal is returned before the transaction opens.
     const whole = body("saveRound");
     for (const kind of ["format", "holes", "round-tees", "day"]) expect(whole, kind).toMatch(new RegExp(`no\\(\\{ kind: "${kind}"[\\s\\S]*if \\(refused\\) return \\{ ok: false, error: refused \\};[\\s\\S]*\\$transaction\\(`));
-    expect(readSource("src/app/actions/courses.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
+    expect(readSource("src/lib/services/match-played-at.ts").split("async function matchVenueRefusal(")[1].split(/\n\}\r?\n/)[0]).toMatch(/return refuseScoreWriteIfCompleted\(/);
     expect(body("correctRoundStrokes")).toMatch(/isFinished\(event\.status\)[\s\S]*Reopen the tournament/);
     for (const entry of ["updateSignup", "approveSignup", "reinstateWithdrawn"]) expect(body(entry), entry).toMatch(/fieldRefusal\(eventId/);
   });
 
   it("a corrected course card asks for EACH tournament before it works a match of it, and lists none that is completed", () => {
     const inside = (file: string, name: string) => readSource(file).split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];
-    const card = inside("src/app/actions/courses.ts", "writeScoringCard");
+    const card = inside("src/lib/services/corrected-card.ts", "writeScoringCard");
     expect(card).toMatch(/for \(const round of rounds\) \{[\s\S]*if \(await refuseScoreWriteIfCompleted\(eventId, [^)]*\)\) \{[^}]*continue;\s*\}[\s\S]*workAgainOnTheNewCard\(/);
     expect(inside("src/lib/services/match-from-cards.ts", "scoredFromCardsOn")).toMatch(/refuseScoreWriteIfCompleted\(eventId\)[\s\S]*continue;[\s\S]*found\.push\(/);
+  });
+
+  it("a match moved to another course, or worked again on a corrected card, asks under the lock before it writes (M5, 20 Dec 2026)", () => {
+    const src = readSource("src/lib/services/match-from-cards.ts").replace(/\r\n/g, "\n");
+    for (const name of ["moveMatchTo", "workAgainOnTheNewCard"]) {
+      const body = src.split(`async function ${name}(`)[1].split(/\n\}\n/)[0];
+      const held = body.slice(body.indexOf("prisma.$transaction("));
+      expect(held, name).toMatch(/await lockEventFirst\(tx, eventId\);\s*if \(await refuseScoreWriteIfCompleted\(eventId, "[^"]+", tx\)\) return [\s\S]*\btx\.match\.updateMany\(/);
+      expect(body.slice(0, body.indexOf("prisma.$transaction(")), `${name} writes a match before it has asked`).not.toMatch(WRITES);
+    }
+    expect(src, "CONTROL: a match is written from its cards elsewhere too, so the sweep above reads the right file").toMatch(/prisma\.match\.updateMany\(/);
+  });
+
+  it("the course a scored round was played on asks for the question, and again under the lock before it writes", () => {
+    const src = readSource("src/lib/services/round-course-put-right.ts");
+    const inside = (name: string) => src.split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];
+    expect(inside("inTheWay")).toMatch(/const completed = db \? await refuseIfCompleted\(eventId, "rounds", [^)]*, db\) : await completionLockFor\(eventId, "rounds"\);\s*if \(completed\) return completedRefusal\(round\);/);
+    expect(inside("planFor")).toMatch(/const shut = await inTheWay\(eventId, stageId, round\.round\);\s*if \(shut\) return no\(shut\);/);
+    const press = inside("chooseTheCourseItWasPlayedOn");
+    const asked = press.search(/const shut = await inTheWay\(eventId, stageId, label, tx\);\s*if \(shut\) return no\(shut\);/);
+    expect(asked).toBeGreaterThan(press.indexOf("async (tx) => {"));
+    expect(asked).toBeLessThan(press.search(WRITES));
+    expect(press.slice(0, asked)).not.toMatch(WRITES);
   });
 
   it("the money LEDGER is not a result writer and never asks (Ajay, 19 Nov: settling up happens after the result is final)", () => {
