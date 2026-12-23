@@ -96,7 +96,7 @@ function OneRound({ of, onDone }: { of: CourseToChoose; onDone: (said: string) =
             </p>
           ))}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => press(asked.seen)}>
+            <button type="button" className="btn btn-primary btn-block" style={{ minHeight: 48 }} disabled={pending} onClick={() => press(asked.seen)}>
               {pending ? "Saving…" : asked.question.yes}
             </button>
             <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsked(null)}>
