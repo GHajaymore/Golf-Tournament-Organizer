@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { roundKicker } from "../round-label";
+import { STAGE_DESCRIPTIONS, STAGE_TYPES } from "@/lib/stage-types";
 
 /**
  * A kicker is the small, upper-cased, letter-spaced line above a heading —
@@ -50,5 +51,18 @@ describe("what may go in a kicker", () => {
     // and this must not second-guess it.
     expect(roundKicker("A sentence about the round.", "Round Robin")).toBe("Round Robin");
     expect(roundKicker("A sentence about the round.", "")).toBe("");
+  });
+
+  /**
+   * "Add round" writes its type's own sentence as the round's description, so this rule is only a cure while every one of
+   * them reads as a sentence. A kind of round described in 24 characters or fewer with no full stop ("Knockout to a champion")
+   * would be printed as the name of every round of that kind.
+   */
+  it("refuses every sentence a kind of round is added with, and the one an old cut still carries", () => {
+    expect(Object.keys(STAGE_DESCRIPTIONS).sort(), "CONTROL: every kind of round has one").toEqual([...STAGE_TYPES].sort());
+    const kept = Object.values(STAGE_DESCRIPTIONS).filter((sentence) => roundKicker(sentence, "Round 1") !== "Round 1");
+    expect(kept, "printed as the round's name").toEqual([]);
+    // "Qualification Stage", taken out on 11 Sep 2026: rows made before then keep it.
+    expect(roundKicker("Cut the field — top players per flight advance.", "a round")).toBe("a round");
   });
 });
