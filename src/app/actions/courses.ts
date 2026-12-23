@@ -844,6 +844,8 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
   return refused ?? { ok: true };
 }
 
+const NOT_ON_THIS_COURSE = "Those tees aren't on this tournament's course.";
+
 /**
  * The tees this tournament is played from.
  *
@@ -895,6 +897,8 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
           await lockEventFirst(tx, eventId);
           const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }, excused) : null;
           if (frozen) return { ok: false, error: frozen };
+          // The set asked again behind the lock (F3): one removed since the read above is refused in words, never a raw P2003.
+          if (teeId && !(await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) } }))) return { ok: false, error: NOT_ON_THIS_COURSE };
           for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
           if (noSet && teeId) await putTheSetOnItsRounds(tx, eventId, noSet.courseId, teeId, noSet.leave);
           else await tx.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
@@ -909,7 +913,6 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
   return said ? { ok: true, said } : { ok: true };
 }
 
-const NOT_ON_THIS_COURSE = "Those tees aren't on this tournament's course.";
 const SET_AT_ITS_COURSE = { name: true, courseId: true, course: { select: { name: true } } } as const;
 const setOf = (tee: { name: string; courseId: string; course: { name: string } }) => ({ name: tee.name, courseId: tee.courseId, course: tee.course.name });
 
