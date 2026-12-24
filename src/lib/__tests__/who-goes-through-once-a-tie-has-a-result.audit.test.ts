@@ -129,10 +129,12 @@ const published = async (how: How, more: Partial<SetUp> = {}, scores: Record<str
   await close(t);
   return t;
 };
-/** The first tie with two players in it is won by whoever is first in it. The same press again takes that back. */
-const aResult = async (t: Club) => {
+/** The first tie with two players in it is won by whoever is first in it, pressed on a page that shows nobody as its winner. */
+const aResult = async (t: Club, takenBack = false) => {
   const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
-  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], ""), "the press on the tie is taken").toEqual({ ok: true });
+  // The same press on a page that shows him as the winner takes it back; on one that shows nobody it is the result that is in already.
+  const showed = takenBack ? tie.a.playerId! : "";
+  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], showed), "the press on the tie is taken").toEqual({ ok: true });
 };
 const number = async (t: Club) => {
   const { qualifyMode, qualifyOverall, qualifyPerGroup } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true } });
@@ -170,7 +172,7 @@ describe.each(HOW)("r: the qualifying round is %s, and a tie has a result", (how
     await aResult(t);
     await correction();
     const refused = told(await setQualifyMode("overall", 2));
-    await aResult(t); // the same winner pressed again takes it back
+    await aResult(t, true); // the same winner pressed again, on the page that shows him, takes it back
     expect(await rows.bracketWinner.count({ where: { eventId: t.eventId } }), "no tie has a result").toBe(0);
     expect({ refused, taken: told(await setQualifyMode("overall", 2)), ...(await club.draw(t)) }).toEqual({
       refused: { ok: false, error: REFUSAL, said: "", lock: undefined },

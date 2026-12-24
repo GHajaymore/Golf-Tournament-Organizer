@@ -101,8 +101,11 @@ const FIRST = "winners-0-0";
 const OLD = ["Ann v Dee", "Bob v Cal"];
 const NEW = ["Ann v Cal", "Eve v Bob"];
 
-/** THE ONE ADAPTER: the draw's press, as a page that drew `seen` sends it. Main takes (key, winner) and ignores the rest. */
-const pressOnTheDraw = setBracketWinner as unknown as (key: string, winnerId: string, seen: string[]) => Promise<Answer>;
+/**
+ * THE ONE ADAPTER: the draw's press, as a page that drew `seen` sends it. Such a page also says who it showed as the winner of the tie
+ * (24 Dec 2026), and every page that presses here was drawn before anybody had won it: nobody.
+ */
+const pressOnTheDraw = (key: string, winnerId: string, seen: string[]): Promise<Answer> => setBracketWinner(key, winnerId, seen, "");
 /** The same for a player's report, filed from a page that drew `seen` (main takes key, winner, margin). */
 const reportSeen = reportBracketResult as unknown as (key: string, winnerId: string, margin: string, seen: string[]) => Promise<Answer>;
 
