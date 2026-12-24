@@ -957,7 +957,7 @@ function EntryScreen({
       failures.current.clear();
       setOfTheDraw([]);
       // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.
-      setClearedOff((prev) => prev.filter((id) => id === active?.id));
+      setClearedOff((prev) => prev.filter((id) => id === selectedId));
     }
     outstanding.current += 1;
     setNoteAt(at);

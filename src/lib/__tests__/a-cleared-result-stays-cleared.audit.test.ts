@@ -223,10 +223,10 @@ const DOORS: Door[] = [
   },
 ];
 
-const row = async () => {
+async function row() {
   const m = await prisma.match.findUniqueOrThrow({ where: { id: arena.matchId } });
   return { holes: JSON.parse(m.holes) as Won[], result: readResultOnly(m) !== null, absentSide: m.absentSide, forfeitedBy: m.forfeitedBy };
-};
+}
 const NOTHING = { holes: BLANK, result: false, absentSide: "", forfeitedBy: "" };
 const ANN_WON = { ...NOTHING, holes: R, result: true };
 const changes = () => recentChanges(arena.eventId, { take: 200 });
