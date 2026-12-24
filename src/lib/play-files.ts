@@ -19,17 +19,20 @@ import { matchGroupKey, type PlayGroup } from "@/lib/domain/play-groups";
  *     for again until it comes, and what is on the screen stays there meanwhile. `React.lazy`
  *     remembers one failure for the life of the page and turns it into the error screen.
  */
-export type PlayFile = "card" | "group" | "match";
+export type PlayFile = "card" | "group" | "match" | "kept";
 
 /**
  * The files a tap will open. A group's key says what it is: a match, or a group off the tee sheet.
  * A bare name says nothing — a round robin lists names and opens a match, a medal lists names and
  * opens a card — so there the phone holds both before it claims.
+ *
+ * And always "kept": every screen a claim opens draws what this phone kept that the club did not take
+ * (`KeptCards`), so its file is waited for like the card's own.
  */
 export function filesToOpen(group: Pick<PlayGroup, "key"> | null, keepsGroups: boolean): PlayFile[] {
-  if (group?.key.startsWith(matchGroupKey(""))) return ["match"];
+  if (group?.key.startsWith(matchGroupKey(""))) return ["match", "kept"];
   const card: PlayFile[] = keepsGroups ? ["card", "group"] : ["card"];
-  return group ? card : [...card, "match"];
+  return group ? [...card, "kept"] : [...card, "match", "kept"];
 }
 
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
