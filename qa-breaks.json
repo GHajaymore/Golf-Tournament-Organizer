@@ -1,0 +1,637 @@
+[
+ {
+  "what": "G1: the round opened again for a disqualified player leaves the words about the report up",
+  "file": "src/components/DisqualifiedInDrawAdvice.tsx",
+  "from": "      last.answered(\"\");",
+  "to": "      last.answered(last.words);",
+  "unit": [
+   "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+  ]
+ },
+ {
+  "what": "24q 1: a margin that does not say what its box showed is stored (rows 1 and M12: 2&1 is written)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (typeof newest?.result !== \"string\") return null;",
+  "to": "  if (typeof newest?.result !== \"string\") return [\"\"];",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 2: the same margin sent again is written and logged again (M3 and CONTROL M10: a second line)",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "does: judged.write.length === 0 ? \"in already\" : \"change\" };",
+  "to": "does: \"change\" };",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3a: the refusal does not hand back the margin that is in (M2, M4, M5, M7)",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": ", changed: { result: tie.margin } };",
+  "to": " };",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3b: a margin that was taken off is called no result, which on a draw says her win is gone (M4, and 3b untouched on the screen)",
+  "file": "src/lib/domain/score-payload.ts",
+  "from": "margin || \"no margin\";",
+  "to": "margin || \"no result\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts",
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3d's twin: only the newest margin seen is read, so 3&1 over the 1 up she saw is refused after a 3&2 that never landed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "[cleanMargin(newest.result), ...before.flatMap(",
+  "to": "[cleanMargin(newest.result), ...before.slice(0, 0).flatMap(",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3e: the margin is asked before the winner (M9 and 3e: told of a margin, and not that the winner changed)",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  if (does !== \"record\" && does !== \"change\" && does !== \"take back\" && does !== \"in already\") return { ok: false, error: refusedWords(does, tie.stands) };\n  return pressed.press === \"margin\" ? marginAsShown({ margin: tie.margin ?? \"\" }, pressed) : { ok: true, does };",
+  "to": "  if (pressed.press === \"margin\") return marginAsShown({ margin: tie.margin ?? \"\" }, pressed);\n  if (does !== \"record\" && does !== \"change\" && does !== \"take back\" && does !== \"in already\") return { ok: false, error: refusedWords(does, tie.stands) };\n  return { ok: true, does };",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 4: Completed is asked before the lock only (Complete is pressed while a margin waits)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (closedNow) return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "to": "          if (closedNow && now === \"zz\") return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 5a: the winner is asked before whether anybody played (alone in her flight and not recorded: told that a winner was changed)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (m && tieHadNoMatch(m)) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "to": "          if (m && tieHadNoMatch(m) && tieStands(m).now === winner) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 5b: a margin typed over W/O is refused as of a tie nobody played",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (m && tieHadNoMatch(m)) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "to": "          if (m && (tieHadNoMatch(m) || sawList[0] === \"W/O\")) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "beyond the nine, A2: Approve calls the reporter by the name kept with the report, and not the one he has now",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "          const reporter = reporterNow(state, report);\n          const said = { reporter,",
+  "to": "          const reporter = report.reportedBy;\n          const said = { reporter,",
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two-desks-2026-12-24 13, re-aimed on the join: stray mark: a division just made keeps the check owed from when the knockout was one bracket",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (divided) await aNewDivisionOwesNothing(tx, eventId);",
+  "to": "      if (divided && what === \"\") await aNewDivisionOwesNothing(tx, eventId);",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two-desks-corrections-2026-12-24 7, re-aimed on the join: before the lock, M10: the margin and its winner are read before the event is held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          await lockEventFirst(tx, eventId);\n          const closedNow = await refuseScoreWriteIfCompleted(eventId, \"change a tie's result\", tx);\n          if (closedNow) return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "to": "          const state = await loadEventStateUncached(eventId, undefined, tx);\n          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;\n          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner ?? \"\" }, select: { result: true } });\n          await lockEventFirst(tx, eventId);\n          const closedNow = await refuseScoreWriteIfCompleted(eventId, \"change a tie's result\", tx);\n          if (closedNow) return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "also": [
+   {
+    "from": "          const state = await loadEventStateUncached(eventId, undefined, tx);\n          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;\n          if (m && tieHadNoMatch(m))",
+    "to": "          if (m && tieHadNoMatch(m))"
+   },
+   {
+    "from": "          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });\n          // As its box draws it",
+    "to": "          // As its box draws it"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two-desks-corrections-2026-12-24 17, re-aimed on the join: M6, turned round by the join: what a box showed is worked out as it is left, and not as the typing begins, so a colleague's margin that came up under her typing is said to be seen (KC2b)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      const seen = typedOver.current.has(row) ? typedOver.current.get(row) : given[0];",
+  "to": "      const seen = typedOver.current.has(row) ? boxShows(now(row), shownFor(row)) : given[0];",
+  "unit": [
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 17, re-aimed on the join: margin: kept over whatever margin is in",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "seen.map((result) => ({ result })));",
+  "to": "[...seen, tie.margin].map((result) => ({ result })));",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 18, re-aimed on the join: margin: the very margin that is in is refused where the box showed another",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  if (judged.ok) return { ok: true, does: judged.write",
+  "to": "  if (judged.ok && (typed !== tie.margin || seen.includes(typed))) return { ok: true, does: judged.write",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 19, re-aimed on the join: margin: a yes that writes nothing leaves a line on the record",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (kept.ok && kept.wrote) {",
+  "to": "  if (kept.ok) {",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 21, re-aimed on the join: margin: one that was taken off is refused with nothing named, 'Changed to  on another screen.'",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  const held = marginSaid(tie.margin);",
+  "to": "  const held = tie.margin ? marginSaid(tie.margin) : \"\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 22, re-aimed on the join: margin: the draw says the margin on its screen and not the one it was typed over",
+  "file": "src/components/BracketClient.tsx",
+  "from": "{ saw: saw((result) => ({ result })) }",
+  "to": "{ saw: saw(() => ({ result: cleanMargin(results[m.key]) })) }",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 23, re-aimed on the join: margin: one that does not say what its box showed is read as an empty box",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (typeof newest?.result !== \"string\") return null;",
+  "to": "  if (typeof newest?.result !== \"string\") return newest ? [\"\"] : null;",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report-set-aside-reaimed-2026-12-24 13, re-aimed on the join: who reported is called by the name on the report, not the one the club has corrected it to",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  const reporter = reporterNow(state, report);\n  if (!ofThisTie && !otherId)",
+  "to": "  const reporter = report.reportedBy;\n  if (!ofThisTie && !otherId)",
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two-desks-corrections-2-2026-12-24 5, re-aimed on the join: K1: Approve does not name its own report, so one whose two players were never kept is approved and set aside by one press",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "actor: input.actor, own: report.id });",
+  "to": "actor: input.actor, own: null });",
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ]
+ },
+ {
+  "what": "cut-player-on-draw-owed-2026-12-24 28, re-aimed on the join: join: D4 the field divided writes down a player cut while the press waited. 'the field divided as the cut is made again' must go red",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      await divisionFollowsTheCut(tx, eventId);\n    }\n    return prizes;",
+  "to": "    }\n    return prizes;",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QT1: the figures a press was typed over are dropped as its save starts, not when it is answered: a second margin, or amount, left meanwhile is refused as another screen's when nobody changed it",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "    const list = sawOnWay.current.get(row)?.[0] ?? [];",
+  "to": "    const list = (sawOnWay.current.get(row) ?? []).shift() ?? [];",
+  "also": [
+   {
+    "from": "      sawOnWay.current.get(row)?.shift();",
+    "to": "/* taken out */"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx",
+   "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx",
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "QT2: the figures seen are never dropped once answered: a later press says what an older one was typed over",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      sawOnWay.current.get(row)?.shift();",
+  "to": "/* taken out */",
+  "unit": [
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx",
+   "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx",
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "QT3: typing never left is remembered after its box has gone: the box that comes back sends what nobody typed in it",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "        if (typedOver.current.has(row)) queueMicrotask(() => void (there.size === 0 && typedOver.current.delete(row)));",
+  "to": "/* taken out */",
+  "unit": [
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx",
+   "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "QT4: typing is forgotten at every drawing of the screen, though the box is still on it: a margin typed while the draw is drawn again is never sent",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "void (there.size === 0 && typedOver.current.delete(row))",
+  "to": "void typedOver.current.delete(row)",
+  "unit": [
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx",
+   "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+  ]
+ },
+ {
+  "what": "F1: a blank match takes a result nobody pressed, as before",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "return pressed ? \"write\" : { holes: stored, result: false };",
+  "to": "return pressed || stored.length >= 0 ? \"write\" : { holes: stored, result: false };",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx",
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F2: the signed-in doors and Score entry take every result as pressed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const pressed = unpressed !== true;",
+  "to": "  const pressed = unpressed !== \"never\";",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the round code takes every result as pressed",
+  "file": "src/app/actions/play.ts",
+  "from": "  const pressed = opts?.unpressed !== true;",
+  "to": "  const pressed = opts?.unpressed !== \"never\";",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F4: a Clear that lands between the read and the write is judged as if somebody had pressed",
+  "file": "src/lib/services/final-result.ts",
+  "from": "undoesConcession: clears && row.forfeitedBy !== \"\", pressed });",
+  "to": "undoesConcession: clears && row.forfeitedBy !== \"\", pressed: pressed || true });",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F5: the phone does not say it sent the result by itself",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "value.seen, value.madeIn, true);",
+  "to": "value.seen, value.madeIn);",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ]
+ },
+ {
+  "what": "F6: too wide: a result is not put back over this phone's own hole either",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "  if (from?.some((card)",
+  "to": "  if (pressed && from?.some((card)",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F7: a cleared match is refused in the words of a changed one",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "error: changed.holes.every((h) => h === null) ?",
+  "to": "error: changed.holes.length < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F8: the phone says holes are missing where the match was cleared",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(held.every((h) => h === null) && back.error) || RECOVERED",
+  "to": "(held.length < 0 && back.error) || RECOVERED",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F9: the player app's door does not hand the mark on",
+  "file": "src/app/actions/tournament.ts",
+  "from": "nines, startedFrom, seen, unpressed);",
+  "to": "nines, startedFrom, seen, unpressed && undefined);",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F10: the round code's page does not hand the mark on",
+  "file": "src/components/PlayMatchStep.tsx",
+  "from": "startedFrom, seen, madeIn, unpressed }, nines);",
+  "to": "startedFrom, seen, madeIn, unpressed: unpressed && undefined }, nines);",
+  "unit": [
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ]
+ },
+ {
+  "what": "F11: the button still says Result saved after the result was taken off",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const resultIsOff = (madeThen: number, words: string) => {",
+  "to": "const resultIsOff = (madeThen: number, words: string) => {\n    if (madeThen < 0)",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F12: \"Not saved.\" is not said where the club refused the send",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "`Not saved. ${RESULT_TAKEN_OFF}`",
+  "to": "RESULT_TAKEN_OFF",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F13: \"Not saved.\" is said where nothing was refused",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "resultIsOff(pressesThen.made, RESULT_TAKEN_OFF);",
+  "to": "resultIsOff(pressesThen.made, `Not saved. ${RESULT_TAKEN_OFF}`);",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F14: the desk's put-back with a hole taken off goes as a press",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{ is: \"tap\", hole: index, value }), true);",
+  "to": "{ is: \"tap\", hole: index, value }), false);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F15: the desk's put-back with a stroke taken off goes as a press",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (!matchToo) sendAgain(m, true);",
+  "to": "if (!matchToo) sendAgain(m, false);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F16, the trap: everything the desk sends again is marked, a new result with no signal among it",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const putBack = byItself && sameMatch(next.held, match);",
+  "to": "const putBack = byItself || (press === \"again\" && !sameMatch(next.held, match));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F17: a new result, never answered for, is marked when a hole over it is taken off",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const putBack = byItself && sameMatch(next.held, match);",
+  "to": "const putBack = byItself && (byItself || sameMatch(next.held, match));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F18: Save them now is not a press",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        sendAgain(m);",
+  "to": "        sendAgain(m, true);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "nth": 1
+ },
+ {
+  "what": "F19: the rule goes on offering the cleared result to be sent again",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const inDoubt = takenOff ? {",
+  "to": "const inDoubt = takenOff && seq < 0 ? {",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F20: the desk does not tell the rule that the result was taken off",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "seq, answer, takenOff });",
+  "to": "seq, answer, takenOff: takenOff && seq < 0 });",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F22: the sentence goes with the tap that takes the mistake off, before it is read",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const scoresOn = next.some((h) => h !== null);",
+  "to": "const scoresOn = next.length > 0;",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F23: the sentence stays over the card when she scores on",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(scoresOn && said.endsWith(RESULT_TAKEN_OFF))",
+  "to": "(scoresOn && said === \"\")",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F24: the card says Sent beside the sentence",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!(matchQueue.status.tone === \"idle\" && error.endsWith(RESULT_TAKEN_OFF)) &&",
+  "to": "{!(matchQueue.status.tone === \"idle\" && error === \"never\") &&",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F25: her result is saved, and the old answer that follows is taken as news",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (presses.current.saved !== pressesThen.saved) {",
+  "to": "if (presses.current.saved < pressesThen.saved) {",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F26: she has pressed Save result, and the old answer tells her it was taken off",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (presses.current.made === madeThen) setError(words);",
+  "to": "if (presses.current.made >= madeThen) setError(words);",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F27: the Final result tab still says the match is over",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "phonedOver && !(openedOn && under.current === null) && (",
+  "to": "phonedOver && !(openedOn && under.current === null && holeCount < 0) && (",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F28: anything at all in the new argument is taken for nobody pressed, signed in and at the desk",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const pressed = unpressed !== true;",
+  "to": "  const pressed = !unpressed;",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F29: the same by round code",
+  "file": "src/app/actions/play.ts",
+  "from": "  const pressed = opts?.unpressed !== true;",
+  "to": "  const pressed = !opts?.unpressed;",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F30: the phone does not name the hole it had sent over the result",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "[stands.card, ...sentOver.current], value.seen",
+  "to": "[stands.card], value.seen",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ]
+ },
+ {
+  "what": "F32: Apply result goes as if nobody had pressed it",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "persist(active, happened(active, { is: \"result\", match }));",
+  "to": "persist(active, happened(active, { is: \"result\", match }), true);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F33: her result is saved, and the refusal of the put-back before it stays on the screen",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "          failures.current.delete(card);",
+  "to": "          if (of.part !== \"result\") failures.current.delete(card);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F34: the late answer to the put-back takes the result she has entered since off the screen",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const since = now.entered === seq ? null : now.shown;",
+  "to": "const since = now.entered === seq || takenOff ? null : now.shown;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F35: the mark and the pair on the screen change places",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "from, seenOf(m), putBack);",
+  "to": "from, putBack, seenOf(m));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F36: a result does not say the pair it is for",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "from, seenOf(m), putBack);",
+  "to": "from, undefined, putBack);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "F37: the second time this desk puts the result back, it goes as a press",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const putBack = byItself && sameMatch(next.held, match);",
+  "to": "const putBack = byItself && sameMatch(next.held, match) && seq < 3;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "the same RESULT typed again answered before the draw is asked. Red: W1-r",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (over === \"already\") return { ok: true, ...(await savedAgain(session, eventId, match.stageId)) };",
+  "to": "  if (over === \"already\") return { ok: true };",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ }
+]
