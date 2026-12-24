@@ -97,6 +97,7 @@ import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
+import { drawWasEverPublished } from "./flights-fixed";
 import { cleanIsoDate } from "../domain/round-dates";
 import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
@@ -3732,10 +3733,15 @@ export async function loadEventStateUncached(
    * and the screen offers the ways to divide the field.
    *
    * Until the draw stands, players who have left may leave a flight with one, or
-   * with nobody (`planWithoutLeavers`); from then on every place is kept.
+   * with nobody (`planWithoutLeavers`); from then on every place is kept, and a
+   * round opened again takes nothing back. The record is asked whether the draw was
+   * ever published only where it decides anything: somebody in a flight has left, and
+   * the draw is not out now.
    */
-  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages);
   const storedPlan = mode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
+  const inTheField = new Set(confirmed.map((p) => p.id));
+  const somebodyHasLeft = !!storedPlan?.brackets.some((b) => b.playerIds.some((id) => !inTheField.has(id)));
+  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages) || (somebodyHasLeft && (await drawWasEverPublished(db, event.id, event, stages)));
   const flightPlan = storedPlan && !drawStands ? planWithoutLeavers(storedPlan, confirmed.map((p) => p.id)) : storedPlan;
   const firstDraw = drawBrackets(mode === "flights" ? [] : qualifiers, mode);
   /**

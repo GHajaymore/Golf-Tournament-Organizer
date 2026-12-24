@@ -41,6 +41,7 @@ import { flightEntrants } from "./bracket-flights-props";
 import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
+import { drawWasEverPublished } from "./flights-fixed";
 import { loneFlightsOf } from "./lone-flights";
 import { refuseScoreWriteIfCompleted } from "./tournament-status";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
@@ -223,8 +224,7 @@ export async function flightsNotFixedYet(tx: Prisma.TransactionClient, eventId: 
   if (!event || event.bracketMode !== "flights" || !parseFlightPlan(event.bracketDraw)) return false;
   if ((await knockoutHasBeenPlayed(tx, eventId)).results > 0) return false;
   const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
-  const closedBefore = await roundsOnceClosed(eventId, tx);
-  return !drawIsPublished(event, stages.map((s) => ({ type: s.type, closedAt: s.closedAt ?? closedBefore.get(s.id) ?? null })));
+  return !(await drawWasEverPublished(tx, eventId, event, stages));
 }
 
 /**
@@ -972,19 +972,11 @@ export async function clearTieResult(eventId: string, key: string, db: Prisma.Tr
     // it exactly as they arranged it.
     const kept = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
     const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
-    const closedBefore = await roundsOnceClosed(eventId, db);
-    const told = stages.map((s) => ({ type: s.type, closedAt: s.closedAt ?? closedBefore.get(s.id) ?? null }));
-    if (kept && !parseFlightPlan(kept.bracketDraw) && !drawIsPublished(kept, told)) {
+    if (kept && !parseFlightPlan(kept.bracketDraw) && !(await drawWasEverPublished(db, eventId, kept, stages))) {
       await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
     }
   }
   return true;
-}
-
-/** The rounds the record says were closed at some time, and when last marked, by id: a re-opened one had published its draw. */
-async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): Promise<Map<string, Date>> {
-  const lines = await db.auditLog.findMany({ where: { eventId, action: "round-closed", matchId: { not: null } }, select: { matchId: true, createdAt: true } });
-  return new Map(lines.map((l) => [l.matchId ?? "", l.createdAt]));
 }
 
 /** On the record when the event stayed busy: nothing else would say the play-off may still show the old pair. */
