@@ -4,7 +4,7 @@ import { PrismaClient } from "@prisma/client";
 
 /**
  * A SIDE'S STROKE-PLAY ROUND PAYS AT THE CLOSE, NEVER BEFORE (Golf Product Lead, 24 Dec 2026; hard cases R1 to R13 and C1
- * to C12, Test Engineer, the same day).
+ * to C12, Test Engineer, the same day; C14, both kinds of round in one tournament, from the review).
  *
  * THE RULING. A four-ball, best ball or shamble card in stroke play is returned when the round is closed or the tournament
  * completed. One partner certifies it (Rules 3.3b and 23.2b) and the app stores no signature for that, so before the close
@@ -266,7 +266,7 @@ describe("a group's own pot, the other rounds, and the round opened again", () =
     expect(await figures(e)).toEqual(ANN_ALONE);
   });
 
-  it("R9 closed and paid in part, then opened again: the games go back to $0.00 and Bea's recorded $10 stays", async () => {
+  it("R9 closed and paid in part, then opened again: the games go back to $0.00, Bea's recorded $10 stays, and the settle-up turns it round", async () => {
     const { e, as } = await anOpenEvent();
     const { stageId } = await aRound(e, "birdies");
     await as("desk");
@@ -278,6 +278,17 @@ describe("a group's own pot, the other rounds, and the round opened again", () =
     expect(moneyCard(await roundMoneyFor(e.eventId, e.email("Ann")))).toContain(AT_THE_CLOSE);
     const kept = await prisma.settlement.findMany({ where: { eventId: e.eventId }, select: { fromPlayerId: true, toPlayerId: true, cents: true } });
     expect(kept, "a payment that was made is a fact").toEqual([{ fromPlayerId: e.id.Bea, toPlayerId: e.id.Ann, cents: 1000 }]);
+    /**
+     * WHAT THE SETTLE-UP LISTS THEN, pinned as it is today and not as it was ruled: the games are nothing and the payment
+     * stands, so the one line left is Bea's own $10 turned round, Ann to Bea, with Mark settled beside it, under the
+     * sentence that a game is not final yet. Going live does the same to an open side's round whose payment is recorded.
+     * GOLF HAS STILL TO RULE whether a line that only undoes a recorded payment is held while a game waits. If it is to
+     * be held, this is the row that changes.
+     */
+    const ann = await moneyFor(e.eventId, e.email("Ann"));
+    expect(ann.gamesWait, "the list says a game with money in it is not final").toBe(true);
+    expect(ann, "Ann reads You owe $10.00").toMatchObject({ netCents: -1000, gamesCents: 0 });
+    expect(ann.transfers).toMatchObject([{ fromPlayerId: e.id.Ann, toPlayerId: e.id.Bea, cents: 1000 }]);
   });
 
   it("R10 Round 1 closed and Round 2 a full four-ball still open: Round 1's money only, and Round 2 named for the close", async () => {
@@ -372,6 +383,26 @@ describe("the controls: what paid before still pays, and what paid nobody still 
       await prisma.matchScorecard.create({ data: { eventId: e.eventId, matchId, slot, strokes: JSON.stringify(cardOf(w)) } });
     }
     expect(await figures(e)).toEqual(ANN_ALONE);
+  });
+
+  it.each(["birdies", "skins"] as const)("C14 Round 1 four-ball matches and Round 2 a four-ball medal in ONE tournament, both open, %s: Round 1 pays and Round 2 waits", async (game) => {
+    // Whether a side's card is a match's is asked of its own ROUND: a fixture elsewhere in the tournament says nothing of it.
+    const e = await club.event();
+    const matchRound = await e.stage({ type: "Round Robin", format: "Four-Ball" });
+    await play(e, matchRound, game);
+    const teams = await e.sides(matchRound);
+    const matchId = await e.sideMatch(matchRound, teams[0], teams[1], "A" + "H".repeat(17));
+    for (const w of WHO) await e.ball(matchRound, teams[w === "Ann" || w === "Bea" ? 0 : 1], e.id[w], cardOf(w), { matchId });
+    const { stageId: medal } = await aRound(e, game);
+
+    expect(await figures(e), "Round 1's money only: the medal's cards can still be corrected").toEqual(ANN_ALONE);
+    const view = await roundMoneyFor(e.eventId, e.email("Ann"));
+    expect(view.rounds.find((r) => r.stageId === matchRound)).toMatchObject({ final: true, waitsForTheClose: false, yourCents: 3000 });
+    expect(view.rounds.find((r) => r.stageId === medal)).toMatchObject({ final: false, waitsForTheClose: true, yourCents: 0, standing: [] });
+    expect(moneyCard(view)).toContain("Still being played: Round 2 (every hole in, final when the round is closed).");
+
+    await closeRow(medal);
+    expect(await figures(e), "the same $30.00 again, once the medal is closed").toEqual({ Ann: 6000, Bea: -2000, Cat: -2000, Dot: -2000 });
   });
 
   it("C8 Bea picked up on the 5th: it waits for that hole, in the words it has always had", async () => {

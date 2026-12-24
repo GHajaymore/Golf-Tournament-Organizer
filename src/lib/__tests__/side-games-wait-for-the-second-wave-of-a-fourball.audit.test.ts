@@ -243,14 +243,14 @@ describe.each(FORMATS)("$label in two waves", ({ shape }) => {
   });
 });
 
-describe("(c) one card for the side is unchanged: the partners never hold a card, so none is waited for", () => {
+describe("(c) one card for the side: the partners never hold a card, so only the close is waited for", () => {
   // Filed under the side's first name, which is not how the app stores it (the
   // control after this one is). It is the shape that reaches the hold: four
   // complete cards, and four partners who will never have one.
   it.each([
     { label: "Foursomes", shape: { format: "Foursomes" } },
     { label: "a gross Four-Ball the committee set to one card for the side", shape: { format: "Four-Ball", scoringBasis: "gross", scoreInput: "side-only" } },
-  ])("$label: four sides' cards in, the pot pays", async ({ shape }) => {
+  ])("$label, four cards filed under a player (a shape the app never stores): the pot pays once the round is closed", async ({ shape }) => {
     const r = await aRound({ ...shape, kind: "birdies" });
     await cardsFor(r, ["Ann", "Cat", "Eve", "Gus"]);
     await onlyTheCloseIsWaitedFor(r);

@@ -170,8 +170,8 @@ describe.each(["Four-Ball", "Best Ball", "Shamble"])("a %s field pot in two wave
   });
 });
 
-describe("(c) a single-ball control: foursomes files one card per side and settles as it does today", () => {
-  it("every side's one card in, filed under its lead: the partner with no card of their own is not waited for", async () => {
+describe("(c) a single-ball control: foursomes files one card per side, and its pot settles at the close", () => {
+  it("every side's one card in, filed under its lead (a shape the app never stores): only the close is waited for, never the partner with no card", async () => {
     const r = await aRound("Foursomes");
     // Ann, Cat, Eve and Gus hold their side's one card; Bea, Dot, Fay and Hal
     // never will, because there is no second ball. Waiting for them would hold
