@@ -1258,6 +1258,26 @@ describe("FL: a player leaves a flight, the tournament is completed with the med
     expect(await asItWas(t)).toEqual(STANDS);
   });
 
+  // The low point of the second review: Complete's mark was of the division before this one, and the next result would have asked it.
+  it("reopened, and the field is divided again: nothing is owed on the new flights, so Ida, who leaves after that, keeps her place", async () => {
+    const t = await reopened([]);
+    expect(await notChecked(t), "SET-UP: the old flights are owed a check").toBe(true);
+    taken(await divideIntoFlights("handicap", [4, 2]), "the field is divided again");
+    expect(await asItWas(t), "the same six in the same two flights, and no check owed").toEqual(STANDS);
+    await statusOf(t, "Ida", "withdrawn");
+    const answer: Answer = await beatsGus(t);
+    taken(answer, "a winner is pressed in the first flight");
+    expect(answer.draw, "and nothing is said of the draw").toBeUndefined();
+    expect(await asItWas(t)).toEqual(STANDS);
+  });
+
+  it("CONTROL reopened, and one player is moved: it is the same division, so it is still owed the check Complete left", async () => {
+    const t = await reopened([]);
+    taken(await moveFlightPlayer(t.id.Gus, 1), "Gus is moved to Flight B");
+    expect(await division(t)).toEqual([["Ann", "Ben", "Cal"], ["Dee", "Gus", "Ida"]]);
+    expect({ owed: (await knockoutRound(t)).drawOwedAt, line: await notChecked(t) }).toEqual({ owed: expect.any(Date), line: true });
+  });
+
   it("FL-5: completed and reopened twice: one check, and the same flights; completed and reopened once more, there is nothing to check", async () => {
     const t = await reopened(["Ida"]);
     await completes(t);

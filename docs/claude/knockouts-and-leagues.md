@@ -161,6 +161,8 @@ this mark; `drawMayBeChecked` is the page's question. Rows FL-1 to FL-6 in `a-fl
 Complete has closed, so `markTheDrawOwed` leaves a division's own round alone, by the one constant `keepPublishedDraw` leaves it by
 (`A_DIVISIONS_OWN_ROUND`). And a mark found there once a result has fixed the flights comes off with nobody moved
 (`flightsAskedAsACloseAsks`). With no result in it cannot be told from Complete's: never write one from anywhere else.
+Dividing the field again takes it off too, in the same transaction (`aNewDivisionOwesNothing`, asked only by `keepDivision`): a new
+division holds the field as it stands. A player moved, a reseed and a division taken away leave it on.
 **THE FIRST RESULT WAITS FOR THE ROUNDS BEFORE THE KNOCKOUT** (Golf Product Lead, 24 Dec 2026, KO-1 to KO-10). A first result holds the
 draw for good, so while a playing round before the knockout is open it is refused, at the winner's press, at Approve and at a player's
 report (`openRoundThisWaitsFor`, asked behind the event's lock in `tieWriteUnderLock` and `fileTieReportUnderLock`). Once a result or a

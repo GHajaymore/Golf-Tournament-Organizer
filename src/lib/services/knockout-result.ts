@@ -284,6 +284,16 @@ export async function leaversOutOfTheFlights(tx: Prisma.TransactionClient, event
 }
 
 /**
+ * A DIVISION JUST MADE IS OWED NO CHECK (24 Dec 2026): it holds the field as it stands, so whoever had left is out of it already. The
+ * knockout round's mark is of the division before it, or of the draw before there was one, and left on it would take out, at the next
+ * result, a player who leaves after this division is made: his opponent is due a walkover. Only where the FIELD is divided (`keepDivision`).
+ * A player moved or a flight reseeded is the same division still, so what Complete left owed on it stands.
+ */
+export async function aNewDivisionOwesNothing(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
+  await tx.stage.updateMany({ where: { eventId, ...A_DIVISIONS_OWN_ROUND, drawOwedAt: { not: null } }, data: { drawOwedAt: null } });
+}
+
+/**
  * The result's own row. Every write of one names the tie it was recorded on (`players`, A074): the database refuses a
  * row with none on a tournament whose draw has changed (TQ014).
  */

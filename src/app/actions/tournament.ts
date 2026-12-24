@@ -8223,14 +8223,17 @@ async function keepFlights(eventId: string, result: FlightPlanResult, recorded: 
  * only while nothing has been played: asked again there (`drawHeldUnderLock`, 5.3), in the words of the door (`held`).
  */
 async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string, held: "draw" | "flights") {
-  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const { aNewDivisionOwesNothing, drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const divided = parseFlightPlan(data.bracketDraw);
   return prisma.$transaction(async (tx) => {
     await lockEventForPrizes(tx, eventId);
     const stopped = await drawHeldUnderLock(tx, eventId, held, KNOCKOUT_HAS_RESULTS);
     if (stopped) return { ok: false as const, error: stopped };
-    const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);
+    const prizes = await carryPrizeLines(tx, eventId, { draw: divided }, what);
     if (!("ok" in prizes)) {
       await tx.event.update({ where: { id: eventId }, data });
+      // The field as it stands, so nothing is owed. Where the division is taken away the mark stays: the draw in its place may need asking.
+      if (divided) await aNewDivisionOwesNothing(tx, eventId);
       // As in `keepFlights`: the division was worked out before this lock, and a cut made again meanwhile decides.
       await divisionFollowsTheCut(tx, eventId);
     }

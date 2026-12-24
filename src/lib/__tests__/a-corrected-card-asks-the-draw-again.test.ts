@@ -249,8 +249,12 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(keep.indexOf("drawOwedAt: null")).toBeLessThan(keep.indexOf("db.event.findUnique("));
     const takesOff = [...services, ...Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src))].filter((f) => /drawOwedAt: null\b/.test(f.body)).map((f) => f.name);
     // And a division's own mark, on the knockout's round (24 Dec 2026), by the one that answers it: whoever has left is taken out. Or, once
-    // a result has fixed the flights, by the one that would have asked it: nobody is moved.
-    expect(takesOff).toEqual(["leaversOutOfTheFlights", "flightsAskedAsACloseAsks", "keepPublishedDraw"]);
+    // a result has fixed the flights, by the one that would have asked it: nobody is moved. Or by the field being divided again: the new
+    // division holds nobody who has left, so there is nothing to ask of it, and no other write of the flights may say so.
+    expect(takesOff).toEqual(["leaversOutOfTheFlights", "aNewDivisionOwesNothing", "flightsAskedAsACloseAsks", "keepPublishedDraw"]);
+    const clears = Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src)).filter((f) => /\baNewDivisionOwesNothing\(/.test(f.body));
+    expect(clears.map((f) => f.name), "only where the field is divided").toEqual(["keepDivision"]);
+    expect(clears[0].body, "and never where the division is taken away").toContain("if (divided) await aNewDivisionOwesNothing(tx, eventId);");
     // One constant says which round is a division's own: the ask leaves its mark there, and a score or a cut writes none (above).
     expect(service.split(/const A_DIVISIONS_OWN_ROUND = \{ type: \{ in: \[\.\.\.KNOCKOUT_STAGE_TYPES\] \}, event: \{ bracketMode: "flights" \} \};/).length - 1, "said in one place").toBe(1);
     expect(keep, "the ask leaves a division's mark for that one").toMatch(/if \(opts\.again\) await db\.stage\.updateMany\(\{ where: \{ eventId, drawOwedAt: \{ not: null \}, NOT: A_DIVISIONS_OWN_ROUND \}/);
