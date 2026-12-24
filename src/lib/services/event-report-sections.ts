@@ -21,6 +21,7 @@ import { skinsRoundClosed } from "../domain/skins";
 import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
+import { firstHoleForRound } from "../domain/hole-number";
 import { pointsTableOf, saidPickedUp } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { sharedBallRound } from "../domain/shared-ball";
@@ -141,7 +142,7 @@ export async function highlightRoundsFor(state: EventState): Promise<HighlightRo
       stageId: stage.id,
       label: roundLabel(state.stages, stage.id) || stage.description || "Round",
       holes,
-      firstHole: holes === 9 && stage.nine === "back" ? 10 : 1,
+      firstHole: firstHoleForRound(stage),
       // Already the nine played, re-ranked — `strokeCourseFor` narrows it.
       pars: card.pars,
       strokePlay: roundIsStroke(stage.type, stage.format) && !needsTeams(stage.format),

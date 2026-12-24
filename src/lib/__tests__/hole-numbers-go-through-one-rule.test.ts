@@ -51,6 +51,9 @@ function sources(dir = "src", out: string[] = []): string[] {
 /** A first hole taken off a hole's number: how two readers of the club's answers found the place on the card (24 Dec 2026). */
 const TAKEN_OFF = /-\s*\(?(?:\w+\.)*firstHole\b/;
 
+/** The first hole worked out on the spot from which nine a round is on, either way round and whatever holds the nine. */
+const FIRST_HOLE_INLINE = /["']back["']\s*\)?\s*\?\s*(?:(?:9|10)\s*:\s*[01]|[01]\s*:\s*(?:9|10))\b/;
+
 /** Draws a card: prints a par against a hole index. */
 const drawsACard = (src: string) => /pars\[(i|hole|c\.i)\]/.test(src);
 
@@ -89,5 +92,19 @@ describe("hole numbers on a card go through one rule", () => {
     }
     for (const copy of ["hole - firstHole", "n - props.firstHole", "h - (firstHole"]) expect(copy, "CONTROL").toMatch(TAKEN_OFF);
     for (const other of ["firstHole - 1", "startHole - 1 + firstHole", "index + firstHole"]) expect(other, "CONTROL").not.toMatch(TAKEN_OFF);
+  });
+
+  /**
+   * AND WHERE IT STARTS IS ASKED OF THE ROUND, ITS LENGTH AND ITS NINE TOGETHER (24 Dec 2026). A back-nine round made eighteen
+   * keeps `nine: "back"`, so twelve places that asked the nine alone named its 3rd the 12th, and the phone marked and asked
+   * about a hole nobody touched. `an-eighteen-made-from-a-back-nine.audit.test.ts` presses the doors on real rows.
+   */
+  it("a round's first hole is asked of `firstHoleForRound`, never worked out where it is needed", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const [rule, stamp] = ["src/lib/domain/hole-number.ts", "src/lib/services/course-resolution.ts"];
+    // The rule itself, which is the control on a real file, and `applyNine`, which stamps the card it has just cut to nine holes.
+    expect(sources().filter((f) => FIRST_HOLE_INLINE.test(readSource(f))).sort(), "ask `firstHoleForRound` (domain/hole-number.ts)").toEqual([rule, stamp]);
+    expect(readSource(stamp).split(FIRST_HOLE_INLINE).length - 1, "course-resolution.ts has a second one").toBe(1);
+    for (const copy of ['stage?.nine === "back" ? 10 : 1', 'const first = (nine == "back") ? 10 : 1', "nine !== 'back' ? 0 : 9", 'r.nine === "back"\n ? 9\n : 0']) expect(copy, "CONTROL").toMatch(FIRST_HOLE_INLINE);
+    for (const other of ['nine === "back" ? "back nine" : "front nine"', 'scope === "back" ? " back 9" : ""', 'nine === "back" ? [9, 18] : [0, 9]']) expect(other, "CONTROL").not.toMatch(FIRST_HOLE_INLINE);
   });
 });

@@ -23,7 +23,7 @@ import {
 } from "@/lib/domain/card-write";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { cleanMadeIn, cleanSeen, drawnAsSeen, madeHere, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
-import { holeNumber } from "@/lib/domain/hole-number";
+import { firstHoleForRound, holeNumber } from "@/lib/domain/hole-number";
 import { marginRefusal } from "@/lib/domain/match";
 import { roundScoring } from "@/lib/domain/round-scoring";
 import { cleanMargin, isStroke } from "@/lib/domain/score-payload";
@@ -143,7 +143,7 @@ export async function refuseIfDrawnAgain(input: {
   const now = sidesOf(row);
   if (drawnAsSeen({ now, seen, slotted: true, drawnAgain: !!row.drawnFrom })) return null;
 
-  const stage = await prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true, scoreKeeping: true, endCheck: true, lineupPublished: true } });
+  const stage = await prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, holes: true, nine: true, scoreKeeping: true, endCheck: true, lineupPublished: true } });
   // A cup lineup not announced yet is not shown: the door says so in its own sentence (`LINEUP_HIDDEN`), to everybody but staff.
   if (actor.at === "phone" && !actor.staff && stage && lineupHidden(stage)) return null;
   const shut = await input.shut?.();
@@ -169,7 +169,7 @@ export async function refuseIfDrawnAgain(input: {
   const inItBefore = mine.find((id) => before.some((p) => p.a === id || p.b === id));
   let who = inItNow ?? inItBefore;
   const sender = names.get(who ?? mine[0] ?? "") ?? null;
-  const said = asSaid(input.sent, { seen, names, mine, sender, firstHole: stage?.nine === "back" ? 10 : 1 });
+  const said = asSaid(input.sent, { seen, names, mine, sender, firstHole: firstHoleForRound(stage) });
   if (!said) return null;
   const { sent, own } = said;
   const answer = (reader: DrawnAgainReader): DrawnAgainRefusal => ({

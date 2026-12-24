@@ -26,7 +26,7 @@ import {
 } from "../domain/pick-up-mark";
 import { offersPickUp } from "../domain/card-points";
 import { ScoreRefused } from "../domain/score-refusal";
-import { holeNumber } from "../domain/hole-number";
+import { firstHoleForRound, holeNumber } from "../domain/hole-number";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";
 import { CARD_CHANGED_BEFORE_SIGNING } from "../domain/match-started-from";
 
@@ -216,7 +216,7 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
   // What the caller read is a payload like any other: validated at the boundary.
   const read = readCard === undefined ? null : cleanStrokes(readCard, roundHoles);
   if (readCard !== undefined && !read) throw new ScoreRefused(strokeFault(readCard, roundHoles));
-  const firstHole = stage?.nine === "back" ? 10 : 1;
+  const firstHole = firstHoleForRound(stage);
   // What it says of each hole is a payload too, and it moves money and a handicap: refused, never repaired.
   const marks = pickUps === undefined ? null : cleanPickUpMarks(pickUps, roundHoles);
   const readMarks = readPickUps === undefined ? null : cleanPickUpMarks(readPickUps, roundHoles);

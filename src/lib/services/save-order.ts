@@ -1,7 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
-import { holeNumber } from "@/lib/domain/hole-number";
+import { firstHoleForRound, holeNumber } from "@/lib/domain/hole-number";
 import { asDrawn, type Sides } from "@/lib/domain/drawn-as-seen";
 import { asRead, type MatchStands } from "@/lib/domain/match-started-from";
 import {
@@ -145,8 +145,8 @@ export function pressInOrder(input: {
 
 /** The number of a round's first hole, for an answer that names one. */
 export async function firstHoleOf(stageId: string): Promise<number> {
-  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { nine: true } });
-  return stage?.nine === "back" ? 10 : 1;
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true, nine: true } });
+  return firstHoleForRound(stage);
 }
 
 /**

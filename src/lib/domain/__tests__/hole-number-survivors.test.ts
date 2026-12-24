@@ -29,6 +29,7 @@ describe("firstHoleForRound: a round with no stage, or no nine, starts at the 1s
     expect(firstHoleForRound({ holes: 9, nine: "back" })).toBe(10);
     expect(firstHoleForRound({ holes: 9, nine: "front" })).toBe(1);
     expect(firstHoleForRound({ holes: 18, nine: "back" })).toBe(1);
+    // @ts-expect-error the round's length is a required key: a round read without it named a true back nine from 1 (24 Dec 2026)
     expect(firstHoleForRound({ nine: "back" })).toBe(1);
   });
 });

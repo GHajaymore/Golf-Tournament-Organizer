@@ -187,7 +187,7 @@ export function roundCodeName(
 ): string {
   const name = roundNameFor(stages, stage);
   if (stage.holes !== 9) return name;
-  const first = firstHoleForRound(stage);
+  const first = firstHoleForRound({ holes: stage.holes, nine: stage.nine });
   return `${name} · holes ${first}–${first + 8}`;
 }
 

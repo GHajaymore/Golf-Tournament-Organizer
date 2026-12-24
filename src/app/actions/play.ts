@@ -46,6 +46,7 @@ import type { CardCell } from "@/lib/domain/card-write";
 import { asDrawn, cleanSeen, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
 import { markScoreDay } from "@/lib/services/score-day";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
 import { changedSince, refusedOver, resultOver, stoodInstead, type ResultOver } from "@/lib/domain/result-over-holes";
 import { logAudit } from "@/lib/services/action-shared";
@@ -456,7 +457,7 @@ export async function savePlayMatchHoles(
       eventId: session.eventId,
       matchId,
       holes: roundHoles,
-      firstHole: stage?.nine === "back" ? 10 : 1,
+      firstHole: firstHoleForRound(stage),
       read: opts.readHoles,
       sent: clean,
       seen,
@@ -1071,7 +1072,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         strokes: clean,
         readCard: opts?.read,
         holes: holeCount,
-        firstHole: stage.nine === "back" ? 10 : 1,
+        firstHole: firstHoleForRound(stage),
         over,
         order,
       });
@@ -1100,7 +1101,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         ...picksSent,
         readCard: opts?.read,
         holes: holeCount,
-        firstHole: stage.nine === "back" ? 10 : 1,
+        firstHole: firstHoleForRound(stage),
         over,
         order,
       });

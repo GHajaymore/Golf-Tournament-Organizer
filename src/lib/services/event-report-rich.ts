@@ -8,6 +8,7 @@ import { teamStandingsWithCards } from "./teams";
 import { playedStageIds } from "./event-report-sections";
 import { findFormat, needsTeams } from "../formats";
 import { holesPlayed } from "../domain/handicap";
+import { firstHoleForRound } from "../domain/hole-number";
 import { roundLabel } from "../domain/round-label";
 import { marginWords } from "../domain/my-tie";
 import { holdsPosition, placeText, sharedRanks } from "../domain/shared-position";
@@ -473,7 +474,7 @@ async function sideHero(input: Parameters<typeof picturesFor>[0]): Promise<HeroG
     round: teamRounds.length > 1 ? roundLabel(state.stages, stage.id) || "" : "",
     basis: input.teamBasis,
     shared: findFormat(stage.format).ball === "single",
-    firstHole: holes === 9 && stage.nine === "back" ? 10 : 1,
+    firstHole: firstHoleForRound(stage),
     pars: card.pars,
     holes: side.holes.slice(0, holes),
     names,

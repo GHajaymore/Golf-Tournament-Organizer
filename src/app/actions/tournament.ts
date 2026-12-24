@@ -290,6 +290,7 @@ import { isLeaguePointsSystem, LEAGUE_CUT_REFUSAL } from "@/lib/domain/league-me
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { firstHoleForRound } from "@/lib/domain/hole-number";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
 import { changedSince, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
@@ -3925,7 +3926,7 @@ export async function saveMatchHoles(
       eventId,
       matchId,
       holes: roundHoles,
-      firstHole: owner.stage?.nine === "back" ? 10 : 1,
+      firstHole: firstHoleForRound(owner.stage),
       read,
       sent: clean,
       seen: drawn.seen,
@@ -3987,7 +3988,7 @@ export async function saveMatchHoles(
     // Validated at the boundary: one to MAX_STARTING_CARDS cards, each of the round's length.
     const cards = cleanStartingCards(startedFrom, roundHoles, MAX_STARTING_CARDS);
     if (page && cards) {
-      const firstHole = owner.stage?.nine === "back" ? 10 : 1;
+      const firstHole = firstHoleForRound(owner.stage);
       const readThis = cards.some((card) => cardRevision(card) === stored);
       const judged = tapsInOrder({ page, writeNo: owner.writeNo, sends: kept, read: readThis ? was : null, sent: clean, stored: was, result: readResultOnly(owner) !== null, firstHole });
       if (!judged.ok) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, ...ordered(judged), match: heldAs(owner) };
@@ -4631,7 +4632,7 @@ export async function clearMatch(
    * match's. A card left behind rebuilt the whole old match at the next stroke. One transaction, the Event locked
    * first, so the match is judged again on what stands now and no half of it is left.
    */
-  const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, nine: true } });
+  const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, holes: true, nine: true } });
   const actor = await actorName();
   const page = pageOf({ from, writer: writerOf(session) }, matchHoleCount(match.holes), matchId);
   /**
@@ -4703,7 +4704,7 @@ export async function clearMatch(
     return again.ok ? { ok: false, error: gone.error, ...(await stands()) } : again;
   }
   // An older press than one that is in: nothing was cleared, so nothing follows from it.
-  if (gone.older) return { ok: true, ...(await stands()), ...namedNotIn(matchId, gone.older, round?.nine === "back" ? 10 : 1) };
+  if (gone.older) return { ok: true, ...(await stands()), ...namedNotIn(matchId, gone.older, firstHoleForRound(round)) };
   await handicapsFollowAgain(eventId, match.stageId);
   // Erasing a card is not a smaller act than entering one, and every other
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
@@ -4891,7 +4892,7 @@ export async function saveScorecard(
             where: { eventId, stageId, playerId },
             select: { strokes: true, pickUpMarks: true, approvedAt: true },
           }),
-          prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, nine: true } }),
+          prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true, holes: true, nine: true } }),
         ])
       : null;
   const stood = await resultsUnderAwards(eventId, stageId);
@@ -4922,7 +4923,7 @@ export async function saveScorecard(
       const changed = holesChanged(
         cardCells(was, storedPickUpMarks(before.pickUpMarks, was.length)),
         cardCells(result.stored, result.storedPickUps),
-        stage?.nine === "back" ? 10 : 1,
+        firstHoleForRound(stage),
       );
       if (changed) {
         await logAudit(
@@ -5106,7 +5107,7 @@ export async function saveMatchScorecard(
     strokes: clean,
     readCard,
     holes: holesPlayed(cardStage?.holes),
-    firstHole: cardStage?.nine === "back" ? 10 : 1,
+    firstHole: firstHoleForRound(cardStage),
     over: { match, startedFrom, stands: stands === true },
     order: { from, writer: writerOf(session) },
   });
@@ -5319,7 +5320,7 @@ export async function saveTeamScorecard(
     ...picksSent,
     readCard,
     holes: cardHoles,
-    firstHole: stage.nine === "back" ? 10 : 1,
+    firstHole: firstHoleForRound(stage),
     // These cards cannot say which match they had seen, so a new score never goes over a result somebody entered.
     over: match && { match, startedFrom: undefined },
     order: { from, writer: writerOf(session) },
