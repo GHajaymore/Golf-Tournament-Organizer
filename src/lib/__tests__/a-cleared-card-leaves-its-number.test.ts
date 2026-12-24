@@ -166,10 +166,10 @@ describe("a hole the club cleared with the round, said on the phone", () => {
     );
   });
 
-  // RED. The ruling's own three holes are written out, where the app's list of holes would say "5 to 7": the ruling's words are held.
+  // RED. A list of holes is said by the app's one function (`holesListed`): three in a row are "5 to 7", as on every other screen (ruled 24 Dec 2026).
   it.each([
     { holes: [4, 6, 8], said: "5, 7 and 9" },
-    { holes: [4, 5, 6], said: "5, 6 and 7" },
+    { holes: [4, 5, 6], said: "5 to 7" },
     { holes: [4, 5], said: "5 and 6" },
   ])("RED several: holes $said", ({ holes, said }) => {
     expect(clearedWords(holes.map((index) => mine(index, 4)))).toBe(
