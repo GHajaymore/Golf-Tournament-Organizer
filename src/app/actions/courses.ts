@@ -73,6 +73,7 @@ import {
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
 import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * The club's course library, and which venue a round or match was played on.
@@ -889,6 +890,8 @@ function teeRefusal(name: string, seen: Record<string, unknown> | undefined, now
 }
 
 export async function saveTee(courseId: string, input: TeeEdit, teeId?: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Tees not found." };
   /**
    * AN EDIT SENDS WHAT WAS CHANGED (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still to cover"). The
    * Course Rating and the Slope Rating are ONE fact (rule 5): they make every Course Handicap off these tees, so changed over figures
@@ -928,7 +931,7 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
 
   // ONE READ (review of 23 Dec, item 1): an edit is judged on `held`, so the guard of its write is `held` too. A second read here
   // would match a pair saved between the two, and the press judged on the first would be written over it unseen.
-  const existing = held ?? (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId } }) : null);
+  const existing = held ?? (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId } } }) : null);
   if (teeId && !existing) return { ok: false, error: "Tees not found." };
 
   /**
@@ -970,11 +973,11 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
     if (Object.keys(edit).length > 0) {
       const figures = "courseRating" in edit || "slopeRating" in edit;
       const wrote = await prisma.tee.updateMany({
-        where: { id: teeId, courseId, ...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {}) },
+        where: { id: existing.id, courseId, course: { organizationId }, ...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {}) },
         data: edit,
       });
       if (wrote.count === 0) {
-        const now = await prisma.tee.findFirst({ where: { id: teeId, courseId } });
+        const now = await prisma.tee.findFirst({ where: { id: existing.id, courseId, course: { organizationId } } });
         await refresh();
         if (!now) return { ok: false, error: "Tees not found." };
         // What moved is told against the figures this press was judged on: it saw them, or it would have been refused above.
