@@ -437,6 +437,22 @@ describe.each(DOORS)("$door: a result sent again by the phone's own queue", (doo
     expect(club.drew).toEqual(["ann"]);
   });
 
+  it.each(["", "ann"])("a Final result pressed by hand says whose concession its page draws: %j", async (drew) => {
+    vi.useFakeTimers();
+    Object.assign(club, { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES), conceded: "", answers: true, sends: 0, drew: [], waits: null, forgets: 0 });
+    phone = await pressable(<i />);
+    phone.show(door.page(drew));
+    await wait(10);
+    tab(1);
+    await wait(10);
+    // Halved: the one result that needs no margin typed.
+    phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.name === "playwinner")[1], "onChange");
+    await wait(10);
+    phone.press(phone.button("Save result"));
+    await wait(1_000);
+    expect(club.drew).toEqual([drew]);
+  });
+
   it("refused because the pair did not turn up: nothing more is sent, and the phone keeps it as the result it was", async () => {
     club.refuses = await refusedBy(door, ABSENT);
     await theResultIsInTheQueue(door);

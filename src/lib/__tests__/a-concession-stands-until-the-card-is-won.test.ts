@@ -265,6 +265,11 @@ describe("the one rule", () => {
     }
   });
 
+  it("Score entry's page is told who was not there, or its press would call an absence a concession and be refused for ever", () => {
+    const page = readSource("src/app/(app)/entry/page.tsx");
+    expect(page).toMatch(/forfeitedBy: m\.forfeitedBy \?\? "",\s*absentSide: m\.absentSide,/);
+  });
+
   it("CONTROL: the finder sees a write planted in a new function, and a read is not one", () => {
     const seen = (source: string) => functionsIn(source).filter(([, body]) => carriedBy(body).length > 0).map(([name]) => name);
     expect(seen(`function sneaky() { prisma.match.updateMany({ data: { forfeitedBy: "" } }) }`)).toEqual(["sneaky"]);
