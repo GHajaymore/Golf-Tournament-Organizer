@@ -206,6 +206,9 @@ beforeEach(async () => {
     where: { id: ids.played },
     data: { courseId: null, customPars: "", customYards: "", customStrokeIndex: "", defaultTeeId: null, defaultTeeKept: false },
   });
+  // A keep-history press leaves the course among the medal's courses (#1881). Left there, with the card kept on the medal blanked above,
+  // Brackenholm is the medal's ONLY course, so its card is played on and every later "ask" press is rightly asked about it.
+  await plain.eventCourse.deleteMany({ where: { eventId: ids.played } });
 });
 
 /** The medal played on Brackenholm: the course's card is the one its results were worked on. */
@@ -394,6 +397,7 @@ describe("Take the directory's card says what Check source compared, and is refu
 
   it("LB-S2 CONTROL Check source compared the card the club still holds: the directory's card is taken, and marked checked", async () => {
     const said = await takeTheDirectorysCard(ids.course, "ask", compared);
+    expect(said.events ?? [], "STAGING: the press was asked about results scored on the card, and nothing here is at the course").toEqual([]);
     expect(said.ok, `taken over the very card Check source compared, it was refused: ${said.error ?? ""}`).toBe(true);
     expect(await card()).toEqual({ pars: directory.pars, strokeIndex: directory.strokeIndex });
     expect((await stamped()).verifiedAt, "taking the directory's card after reading its differences is checking the card").not.toBeNull();
