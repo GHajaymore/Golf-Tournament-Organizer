@@ -304,6 +304,7 @@ import { matchStartsFor } from "@/lib/services/match-start";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { oneId } from "@/lib/domain/one-id";
 import { eventDaysToSave, type KeptDays } from "@/lib/services/event-days";
 
 /**
@@ -5466,6 +5467,7 @@ export async function confirmMatches(
  * to reopen it — `reopenMatch`, which is theirs alone.
  */
 export async function disputeMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
+  matchId = oneId(matchId) ?? "";
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   const eventId = session.eventId;

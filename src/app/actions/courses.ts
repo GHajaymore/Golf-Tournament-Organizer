@@ -992,6 +992,7 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
 }
 
 export async function deleteTee(teeId: string): Promise<CourseResult> {
+  teeId = oneId(teeId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1018,7 +1019,7 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
           if (why) return { ok: false, error: why };
           const inUse = await removalRefusalFor(tx, tee, organizationId);
           if (inUse) return { ok: false, error: inUse };
-          await tx.tee.deleteMany({ where: { id: teeId } });
+          await tx.tee.deleteMany({ where: { id: tee.id, course: { organizationId } } });
           return null;
         },
         { maxWait: 5_000, timeout: 15_000 },
