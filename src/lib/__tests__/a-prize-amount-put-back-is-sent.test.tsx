@@ -42,7 +42,7 @@ import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 import { prizeAmountRefusal } from "@/lib/domain/prize-amount";
 import { OTHER_EVENT_DIGEST, OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
-import { pressFailureWords } from "@/lib/press-in-words";
+import { pressFailureWords, type PressFailure } from "@/lib/press-in-words";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, phoneHasNoSignal, theClubAnswers } from "./the-press-check";
 
@@ -121,7 +121,12 @@ const fail = async (e: unknown) => {
 };
 /** The phone had signal and no answer came back, so the club may hold what was sent. `theClubAnswers` says whether it can be reached. */
 const answerIsLost = () => fail(new TypeError("Failed to fetch"));
-const LOST = pressFailureWords("lost");
+/**
+ * What a box says when its answer may have gone through (`lost`, `no-answer`, `unknown`), word for word: its own sentence (the Golf
+ * Product Lead's ruling (a), 23 Dec 2026). `inWords`' sentences ask for a check in another tab before a second press; a box has
+ * nothing to press, and a figure sent again over the same figure writes nothing.
+ */
+const LOST = "That may not have saved. Leave the box again to send it.";
 /** How often a fault was written down, for us to find: `inWords` does it, and once is enough. */
 const timesWritten = (error: unknown) => written.mock.calls.filter(([what]) => what === error).length;
 const show = async (winner: number, second: number | null = 20) => {
@@ -283,7 +288,7 @@ describe("an answer that was lost: the club may hold the amount or not", () => {
     await leaveWith("60");
     await answerIsLost();
     expect(asked, "the club was not asked, so this proves nothing").toHaveBeenCalledTimes(1);
-    expect(said()).toContain(pressFailureWords("no-answer"));
+    expect(said()).toContain(LOST);
     expect(said(), "the club may hold the 60, and the line says it does not").not.toContain("Not saved");
     expect(saysSaved()).toBe(false);
     expect(box().value).toBe("60");
@@ -305,7 +310,7 @@ describe("an answer that was lost: the club may hold the amount or not", () => {
     const error = new Error("An unexpected response was received from the server.");
     await leaveWith("60");
     await fail(error);
-    expect(said()).toContain(pressFailureWords("unknown"));
+    expect(said()).toContain(LOST);
     expect(saysSaved()).toBe(false);
     expect(box().value).toBe("60");
     expect(timesWritten(error), "the error was swallowed, so nobody is told of it, or it was told twice").toBe(1);
@@ -322,6 +327,41 @@ describe("an answer that was lost: the club may hold the amount or not", () => {
     expect(club.reported, "it was read as an answer, and threw").toEqual([]);
     await leaveWith("50");
     expect(club.sent).toEqual([60, 50]);
+  });
+
+  /**
+   * The Golf Product Lead's ruling (a), 23 Dec 2026, each way: the treasurer on one bar cannot tell a dropped connection from no
+   * answer from a fault nobody can read, and what to do is the same, so the box says one sentence for all three, exactly.
+   */
+  const MAY_HAVE_GONE: [string, PressFailure, () => void, () => Error][] = [
+    ["the connection dropped and the club can be reached", "lost", () => {}, () => new TypeError("Failed to fetch")],
+    ["the signal went and the club cannot be reached", "no-answer", () => void (asked = theClubAnswers("nothing")), () => new TypeError("Failed to fetch")],
+    ["a fault nobody can read", "unknown", () => {}, () => new Error("An unexpected response was received from the server.")],
+  ];
+  it.each(MAY_HAVE_GONE)("%s (%s): the box says exactly its own sentence, never inWords' one, and never Saved", async (_, why, given, error) => {
+    given();
+    await leaveWith("60");
+    await fail(error());
+    expect(asked, "the club was not asked why, so this is not the failure it names").toHaveBeenCalledTimes(1);
+    expect(said(), "an answer that may have gone through is not said in the box's own words").toContain(LOST);
+    expect(said(), "a box says 'check in another tab before you press it again', and it has nothing to press").not.toContain(pressFailureWords(why));
+    expect(said(), "the club may hold the 60, and the line says it does not").not.toContain("Not saved");
+    expect(saysSaved()).toBe(false);
+    expect(box().value).toBe("60");
+  });
+
+  /** CONTROL: a failure after which nothing can have been stored keeps `inWords`' sentence (the same ruling's table). */
+  const NOT_GONE: [string, () => void, () => Error, string][] = [
+    ["no signal when the box was left", phoneHasNoSignal, () => new TypeError("Failed to fetch"), NO_SIGNAL_PRESS_AGAIN],
+    ["signed out in another tab", () => void (asked = theClubAnswers({ signedIn: false, reaches: true })), () => new Error("blanked"), pressFailureWords("signed-out")],
+  ];
+  it.each(NOT_GONE)("CONTROL %s: its own words stay, and the box's sentence for a lost answer is not said", async (_, given, error, words) => {
+    given();
+    await leaveWith("60");
+    await fail(error());
+    expect(said()).toContain(words);
+    expect(said(), "a press that cannot have been stored is said to be one that may have been").not.toContain(LOST);
+    expect(saysSaved()).toBe(false);
   });
 
   it("a sign-in redirect is thrown on, as it came, so the router gets it", async () => {

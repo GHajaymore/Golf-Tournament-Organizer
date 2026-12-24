@@ -590,6 +590,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Tap [[Play a casual round]].",
       "Pick the game, the players and the course.",
       "Type a handicap as 12.4, or +2.4 for a plus. Leave a box empty and that player plays off scratch (0). Changing it later? An empty box changes nothing: type 0.",
+      "Somebody in the group changed a handicap on another screen? What you typed over it is not saved. The line beside the box says the figure held now. Type yours again to replace it.",
       "It needs no tournament and no {organizer}. It is deleted once nobody has scored for a day. Scored after that? It stays on your phone until you press Done.",
     ],
   },

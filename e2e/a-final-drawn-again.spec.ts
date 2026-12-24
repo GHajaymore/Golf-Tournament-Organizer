@@ -2,13 +2,14 @@ import type { BrowserContextOptions } from "@playwright/test";
 import { test, expect, closeAll, type Browser, type BrowserContext, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
-import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, gotoStages, openRound, dayIn } from "./rounds-fixture";
+import { prisma, makeClub, makeEvent, dropClub, signIn, signInWith, memberSession, gotoStages, openRound, dayIn, CARD_PARS } from "./rounds-fixture";
 
 /**
  * THE FINAL IS DRAWN AGAIN WHILE PHONES AND THE DESK STILL SHOW THE OLD ONE (n13, 23 Dec 2026).
  *
- * The final is made as Ann v Bea. The secretary draws it again, on Rounds & formats, as Cat v Ann. What each person then
- * sees, walked as them (the words are the Golf Product Lead's):
+ * A medal, then first against second: a FINAL, as the app calls one (two players named by hand are "a match"). It is made as
+ * Ann v Bea; Cat's medal card is put right, so the rule gives Cat v Ann, and the secretary draws it again on Rounds & formats.
+ * What each person then sees, walked as them (the words are the Golf Product Lead's):
  *
  *   Ann's phone      her hole is refused, told what the final is now, marked "not saved", ONE press to open the new final,
  *                    and the next tap goes to the new final
@@ -44,7 +45,8 @@ const TOLD_DESK = `This final was drawn again since this page was opened: it is 
 const clubsLine = (who: string) => new RegExp(`${who}['’]s phone sent hole 1 won by ${who} for ${OLD_PAIR}, after the final was drawn again as ${NOW}\\. It was not saved\\.`);
 const TAIL = `If ${OLD_PAIR} had already begun, decide which match is the final.`;
 /** 4.2-a, whole. */
-const NOT_PUT_BACK = `Typing kept on this computer for ${OLD_PAIR} was not put back: the final was drawn again and is now ${NOW}. It held hole 1 won by ${ANN}, hole 2 halved. Nothing was saved.`;
+const notPutBack = (held: string) => `Typing kept on this computer for ${OLD_PAIR} was not put back: the final was drawn again and is now ${NOW}. It held ${held}. Nothing was saved.`;
+const NOT_PUT_BACK = notPutBack(`hole 1 won by ${ANN}, hole 2 halved`);
 /** 4.3-a, three sentences. */
 const BEING_SENT = `This phone holds holes entered for ${OLD_PAIR}, before the final was drawn again. They are being sent to the club. This card opens as soon as the club answers.`;
 
@@ -63,30 +65,41 @@ const pressAll = (page: Page, name: RegExp) =>
 const keptOnDevice = (page: Page, matchId: string) =>
   page.evaluate((id) => Object.keys(window.localStorage).filter((k) => k.includes(id)).sort().map((k) => `${k} = ${window.localStorage.getItem(k)}`), matchId);
 
-/** A live tournament of one round, the final, made as Ann v Bea and kept by tapping who won each hole. */
+/** A card level with par but for one hole, which is `by` over it. */
+const parBut = (hole: number, by: number) => JSON.stringify(CARD_PARS.map((p, i) => (i === hole - 1 ? p + by : p)));
+
+/** A live tournament: a medal finished with Ann first, Bea second and Cat third, then the final, made as Ann v Bea and kept by tapping who won each hole. */
 async function finalOfTwo(mark: string) {
   const club = await makeClub(mark, { timeZone: "UTC" });
   const { event, stages, players, flights } = await makeEvent(club, "Winter Final", {
     status: "live",
-    stages: [{ type: "Single Match Stage", format: "Match Play", scoringBasis: "gross", playedOn: dayIn("UTC") }],
+    stages: [
+      { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" },
+      { type: "Single Match Stage", format: "Match Play", scoringBasis: "gross", playedOn: dayIn("UTC") },
+    ],
     players: 3,
     flights: 1,
-    event: { launchedAt: new Date(), format: "match", scoreEntryBy: "players", scoreEntryWindow: "during" },
+    event: { launchedAt: new Date(), scoreEntryBy: "players", scoreEntryWindow: "during" },
   });
   const [ann, bea, cat] = players;
   for (const [i, name] of [ANN, BEA, CAT].entries()) await prisma.player.update({ where: { id: players[i].id }, data: { name } });
-  const stageId = stages[0].id;
-  await prisma.stage.update({
-    where: { id: stageId },
-    data: { scoreInput: "hole-results", singleMatchRule: JSON.stringify({ kind: "named", a: ann.id, b: bea.id }) },
-  });
+  const [medal, final] = stages;
+  const stageId = final.id;
+  // One handicap for all three, so the medal's order is the cards' and nothing else's.
+  await prisma.player.updateMany({ where: { eventId: event.id }, data: { handicap: 10 } });
+  for (const [playerId, strokes] of [[ann.id, parBut(18, 0)], [bea.id, parBut(18, 1)], [cat.id, parBut(18, 2)]]) {
+    await prisma.scorecard.create({ data: { eventId: event.id, stageId: medal.id, playerId, strokes, status: "approved" } });
+  }
+  await prisma.stage.update({ where: { id: medal.id }, data: { closedAt: new Date() } });
+  await prisma.stage.update({ where: { id: stageId }, data: { scoreInput: "hole-results", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) } });
   const match = await prisma.match.create({
     data: { eventId: event.id, stageId, groupId: flights[0].id, round: 1, playerAId: ann.id, playerBId: bea.id, holes: JSON.stringify(new Array(18).fill(null)) },
   });
   /** The first holes of the club's row, a dot for none. */
   const holes = async () =>
     (JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: match.id } })).holes) as (string | null)[]).slice(0, 3).map((h) => h ?? ".").join("");
-  const ruleNow = () => prisma.stage.update({ where: { id: stageId }, data: { singleMatchRule: JSON.stringify({ kind: "named", a: cat.id, b: ann.id }) } });
+  /** Cat's medal card put right, to one under par: Cat is first and Ann second, so the rule gives Cat v Ann. */
+  const ruleNow = () => prisma.scorecard.updateMany({ where: { eventId: event.id, stageId: medal.id, playerId: cat.id }, data: { strokes: parBut(1, -1) } });
   const pair = async () => {
     const m = await prisma.match.findUniqueOrThrow({ where: { id: match.id } });
     return [m.playerAId, m.playerBId];
@@ -187,6 +200,11 @@ test("Score entry left open on the old final: the hole is refused with one press
     await expect(page.getByText(TOLD_DESK).first(), "Score entry does not say the final was drawn again").toBeVisible({ timeout: 30_000 });
     expect(await w.holes(), "the desk's hole for the old pair is on the new final").toBe("...");
     await page.getByRole("button", { name: `Open ${NOW}` }).click();
+    // The refused hole is on this computer still, and is the only copy: it is said, and the card opens on Got it (4.2-a).
+    const heldHere = page.getByText(notPutBack(`hole 1 won by ${ANN}`));
+    await expect(heldHere.first(), "the refused hole is not said on the opened card").toBeVisible({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Got it" }).click();
+    await expect(heldHere, "Got it did not put the words away").toHaveCount(0);
     await page.getByRole("button", { name: `Hole 1 to ${CAT}`, exact: true }).click({ timeout: 30_000 });
     await expect.poll(w.holes, { message: "a hole on the opened card did not reach the new final", timeout: 30_000 }).toBe("A..");
   } finally {

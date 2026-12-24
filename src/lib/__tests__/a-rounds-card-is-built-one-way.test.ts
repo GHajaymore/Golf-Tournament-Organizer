@@ -48,9 +48,42 @@ describe("a round's card", () => {
    * left the list of venues behind, so net singles alone could not find the one course a tournament is played on.
    */
   const COPIED_OUT = /customStrokeIndex:\s*\w+\??\.customStrokeIndex/;
+  /**
+   * Lines that copy the fields and hand them to NO resolver: [file, the line's own words, why]. Each must still be found, on one
+   * line of its file, or the entry is stale and fails; anything else the sweep finds is a stray.
+   */
+  const NOT_A_RESOLVER_INPUT: [file: string, line: string, reason: string][] = [
+    [
+      "src/app/actions/tournament.ts",
+      "? { course: e.course, courseId: e.courseId, courseMode: e.courseMode, customPars: e.customPars, customStrokeIndex: e.customStrokeIndex }",
+      "eventGuard: the WHERE of a write, the decisions as read, so a save landed in between is refused; no card is built from it",
+    ],
+  ];
+  const linesOf = (f: string) => readSource(f).split(/\r?\n/);
   it("hands the tournament's row to the resolver, never its fields copied out", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     expect(COPIED_OUT.test('    customStrokeIndex: event?.customStrokeIndex ?? "",'), "CONTROL: the copy it replaced").toBe(true);
     expect(COPIED_OUT.test("select: { customStrokeIndex: true }"), "CONTROL: a select is not a copy").toBe(false);
-    expect(sources("src").filter((f) => COPIED_OUT.test(readSource(f)))).toEqual([]);
+    for (const [file, line, reason] of NOT_A_RESOLVER_INPUT) {
+      expect(reason.length, `${file}: an entry says why it is not a resolver input`).toBeGreaterThan(20);
+      expect(COPIED_OUT.test(line), `CONTROL: ${file}'s entry is a line the sweep would find`).toBe(true);
+      expect(linesOf(file).filter((l) => l.includes(line)), `CONTROL: ${file}'s entry is on exactly one line, or it is stale`).toHaveLength(1);
+    }
+    // Read across the whole file, as before, so a copy split over two lines is still found; a find is let off only when it lies
+    // INSIDE a listed line's own words, so a second copy put on that same line is a stray too.
+    const everyCopy = new RegExp(COPIED_OUT.source, "g");
+    const strays = sources("src").flatMap((f) => {
+      const text = readSource(f);
+      const spans = NOT_A_RESOLVER_INPUT.filter(([file]) => file === f).flatMap(([, line]) => {
+        const at = text.indexOf(line);
+        return at === -1 ? [] : [[at, at + line.length]];
+      });
+      return [...text.matchAll(everyCopy)].flatMap((m) => {
+        const at = m.index ?? 0;
+        if (spans.some(([from, to]) => at >= from && at < to)) return [];
+        const n = text.slice(0, at).split("\n").length;
+        return [`${f}:${n}: ${text.split("\n")[n - 1].trim()}`];
+      });
+    });
+    expect(strays, "build a round's card from the tournament's row; a line that is not a resolver input goes on NOT_A_RESOLVER_INPUT, with why").toEqual([]);
   });
 });
