@@ -1,0 +1,180 @@
+import { createHmac } from "node:crypto";
+import { PrismaClient } from "@prisma/client";
+import type { BrowserContext } from "@playwright/test";
+import { test, expect, type Page } from "./coverage";
+import { watchPageErrors } from "./page-errors";
+import { live } from "./live";
+import { pressRadio } from "./press-radio";
+import { signedInNow } from "../scripts/session-cookie.mjs";
+import { marginToHoles } from "../src/lib/domain/match";
+import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
+
+/**
+ * A RESULT THE DESK CLEARED STAYS CLEARED (24 Dec 2026), with two real pages open on one match.
+ *
+ * "Zz Ailsa won 3&2" is on the match and drawn on her phone. The organizer clears it on Score entry. She has not reloaded: she taps
+ * a hole by mistake and taps it off again, and presses nothing else. By the Golf Product Lead's ruling of 24 Dec 2026 the match has
+ * no result on either page when both are opened again, her phone told her so once, and Save result pressed by her puts one on.
+ *
+ * What is written at each door is `a-cleared-result-stays-cleared.audit.test.ts`; the timers are `a-cleared-result-on-the-phone.test.tsx`.
+ * Here the taps, the queue, the actions and the reload are the app's own. Its own club and two invented players, deleted afterwards.
+ */
+test.use({ serviceWorkers: "block" });
+
+const prisma = new PrismaClient();
+const MARK = "zz-cleared-stays-on-phones";
+const HOLES = 18;
+const ids = { org: "", event: "", match: "", users: [] as string[] };
+const secret = process.env.AUTH_SECRET ?? "dev-secret";
+const sign = (v: string) => `${v}.${createHmac("sha256", secret).update(v).digest("base64url")}`;
+let ailsa = "";
+let organizer = "";
+
+const TAKEN_OFF =
+  "Not saved. The result this phone was showing has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+
+test.beforeAll(async ({}, info) => {
+  test.skip(info.project.name !== "phone", "a player's phone, with the organizer's page beside it");
+  const org = await prisma.organization.create({ data: { name: `${MARK} society`, kind: "society" } });
+  ids.org = org.id;
+  const event = await prisma.event.create({
+    data: {
+      organizationId: org.id,
+      name: `${MARK} Singles`,
+      status: "live",
+      shape: "single",
+      format: "match",
+      dates: "",
+      course: "Home",
+      city: "",
+      address: "",
+      regDeadline: "",
+      shareToken: `${MARK}-${Date.now()}`,
+      customPars: JSON.stringify(new Array(HOLES).fill(4)),
+      customYards: JSON.stringify(new Array(HOLES).fill(380)),
+      customStrokeIndex: JSON.stringify(Array.from({ length: HOLES }, (_, i) => i + 1)),
+      scoreEntryBy: "players",
+      scoreEntryWindow: "during",
+    },
+  });
+  ids.event = event.id;
+  const stage = await prisma.stage.create({
+    data: { eventId: event.id, position: 0, type: "Round Robin", format: "Match Play", description: "Group stage", scoringBasis: "gross", holes: HOLES, lineupPublished: true },
+  });
+  const flight = await prisma.group.create({ data: { eventId: event.id, name: "Group A", position: 0 } });
+  const person = (name: string, i: number) =>
+    prisma.player.create({ data: { eventId: event.id, groupId: flight.id, name, email: `${MARK}-${i}@example.invalid`, status: "confirmed", seed: i + 1, handicap: 0 } });
+  const [a, b] = [await person("Zz Ailsa", 0), await person("Zz Bram", 1)];
+  const won = marginToHoles("A", "3&2", HOLES);
+  ids.match = (
+    await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: stage.id, groupId: flight.id, round: 1, playerAId: a.id, playerBId: b.id, teamAId: "", teamBId: "",
+        holes: JSON.stringify(won), resultOnly: resultOnlyColumn(won, NO_NINES), scoreStatus: "pending", scoredAt: new Date(), enteredBy: "Zz Ailsa", enteredById: a.id,
+      },
+    })
+  ).id;
+  const account = async (name: string, email: string, role: string) => {
+    const user = await prisma.user.create({ data: { email, name, password: "x:unusable", emailVerifiedAt: new Date() } });
+    ids.users.push(user.id);
+    await prisma.account.create({ data: { eventId: event.id, email, name, role } });
+    return sign(signedInNow(user.id));
+  };
+  ailsa = await account("Zz Ailsa", a.email, "player");
+  organizer = await account("Zz Organizer", `${MARK}-organizer@example.invalid`, "admin");
+});
+
+test.afterAll(async () => {
+  try {
+    if (ids.event) await prisma.event.deleteMany({ where: { id: ids.event } });
+    if (ids.users.length) await prisma.user.deleteMany({ where: { id: { in: ids.users } } });
+    if (ids.org) await prisma.organization.deleteMany({ where: { id: ids.org } });
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+/** The match as the club holds it, a letter a hole and "-" for a blank. */
+const club = async () => {
+  const row = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true } });
+  return (JSON.parse(row.holes) as (string | null)[]).map((h) => h ?? "-").join("");
+};
+const NOTHING = "-".repeat(HOLES);
+
+const signIn = (context: BrowserContext, cookie: string, url: string) =>
+  context.addCookies([
+    { name: "ng_session", value: cookie, url },
+    { name: "ng_active_event", value: sign(ids.event), url },
+  ]);
+const strip = (page: Page, hole: number) => page.getByRole("button", { name: new RegExp(`^Hole ${hole},`) });
+const answer = (page: Page, hole: number) =>
+  page.getByRole("group", { name: `Who won hole ${hole}`, exact: true }).getByRole("button", { name: new RegExp(`^Hole ${hole} to .*Zz Ailsa`) });
+
+/** The phone has nothing waiting: its own copy of this match is gone, so nothing of its own is still to come. */
+const nothingWaiting = (page: Page) =>
+  expect
+    .poll(() => page.evaluate((id) => Object.keys(window.localStorage).some((k) => k.startsWith("tourneyhq:pending-card:") && k.endsWith(`:match-a:${id}`)), ids.match), {
+      timeout: 60_000,
+      message: "the phone still has the old result waiting to go",
+    })
+    .toBe(false);
+
+test("the desk clears a result, a phone still showing it taps a hole on and off: opened again, neither page has a result", async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  let office: BrowserContext | null = null;
+  try {
+    await page.context().clearCookies();
+    await signIn(page.context(), ailsa, baseURL!);
+    watchPageErrors(page, errors, "Ailsa");
+    const phone = page.getByRole("main");
+    await page.goto(`/me/match?m=${encodeURIComponent(ids.match)}`);
+    await expect(phone.getByText(/Match over: .*3&2\. Nothing more to enter\./), "CONTROL: her phone does not show the result").toBeVisible({ timeout: 30_000 });
+
+    office = await browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    await signIn(office, organizer, baseURL!);
+    const desk = await office.newPage();
+    watchPageErrors(desk, errors, "the organizer");
+    await desk.goto("/entry");
+    const clear = desk.getByRole("main").getByRole("button", { name: "Clear", exact: true });
+    await expect(clear).toBeEnabled({ timeout: 30_000 });
+    await live(clear, "Clear on Score entry");
+    await clear.click();
+    await expect.poll(club, { timeout: 30_000, message: "CONTROL: Clear did not empty the match" }).toBe(NOTHING);
+
+    // Hole by hole, the 3rd by mistake, and off again. Pressed twice within 400 ms the card takes it for one tap, so she waits.
+    await live(phone.getByRole("radio", { name: "Hole by hole" }), "her match card");
+    await pressRadio(phone.getByRole("radio", { name: "Hole by hole" }));
+    await strip(page, 3).click();
+    await answer(page, 3).click();
+    const tapped = Date.now();
+    await expect(strip(page, 3), "CONTROL: the tap on the 3rd was not taken").toHaveAccessibleName(/won by .*Zz Ailsa/);
+    await expect.poll(() => Date.now() - tapped, { timeout: 5_000 }).toBeGreaterThan(600);
+    await strip(page, 3).click();
+    await answer(page, 3).click();
+    await expect(strip(page, 3), "CONTROL: the 3rd did not come off again").toHaveAccessibleName(/not played/);
+    await nothingWaiting(page);
+
+    expect(await club(), "the result the desk cleared is on the match again, and nobody pressed Save result").toBe(NOTHING);
+    await expect(phone.getByText(TAKEN_OFF), "she must be told, once, that the result was taken off the match").toHaveCount(1);
+
+    await page.goto(`/me/match?m=${encodeURIComponent(ids.match)}&again=1`);
+    await expect(page.getByRole("button", { name: /^Hole 3, not played/ }), "opened again, her phone does not draw a blank match").toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("main").getByText(/Match over/), "opened again, her phone still shows a result").toHaveCount(0);
+    await desk.goto("/entry?again=1");
+    await expect(desk.getByRole("main").getByText(/Holes won — .* 0 · .* 0/), "opened again, the desk does not draw a blank match").toBeVisible({ timeout: 30_000 });
+    await expect(desk.getByRole("main").getByText("Final result only. No hole-by-hole card."), "opened again, the desk still shows a result").toHaveCount(0);
+    expect(await club(), "opening the pages again put the result back").toBe(NOTHING);
+
+    // The match was played after all, and a person says so.
+    await live(phone.getByRole("radio", { name: "Final result" }), "her match card, opened again");
+    await pressRadio(phone.getByRole("radio", { name: "Final result" }));
+    await phone.getByLabel("By how much").fill("3&2");
+    await phone.getByRole("button", { name: "Save result", exact: true }).click();
+    await expect(phone.getByRole("button", { name: "Result saved", exact: true }), "she entered the result again after the Clear and it was not saved").toBeVisible({ timeout: 30_000 });
+    expect(await club(), "she entered the result again and it is not on the match").toBe(marginToHoles("A", "3&2", HOLES).map((h) => h ?? "-").join(""));
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await office?.close().catch(() => {});
+  }
+});
