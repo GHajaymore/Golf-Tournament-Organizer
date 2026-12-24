@@ -1,0 +1,36 @@
+[
+  {
+    "what": "ruling 4, re-aimed at K1: Approve does not name its own report, and passes on what is said of it (CONTROL Q8, at the door and on Score entry)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "actor: input.actor, own: report.id });",
+    "to": "actor: input.actor, own: null });",
+    "also": [
+      {
+        "from": "reportedBy: report.reportedBy, draw };",
+        "to": "reportedBy: report.reportedBy, draw: written.report ?? draw };"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: deleting a round asks it by that way",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+    "to": "      if (into) said = (await drawAgainIfClosed(eventId, into.id)) ?? \"\";",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QT4: typing is forgotten at every drawing of the screen, though the box is still on it: a margin typed while the draw is drawn again is never sent",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "void (there.size === 0 && typedOver.current.delete(row))",
+    "to": "void typedOver.current.delete(row)",
+    "unit": [
+      "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx",
+      "src/lib/__tests__/a-typed-box-that-goes-says-so.test.tsx"
+    ]
+  }
+]
