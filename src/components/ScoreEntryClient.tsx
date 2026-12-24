@@ -535,11 +535,17 @@ function EntryScreen({
   /** What was entered here and has been taken off the screen without the club having it, by match: said until that match is entered again. */
   const [takenOff, setTakenOff] = useState<Record<string, string>>({});
   /**
-   * The matches whose Final result this screen was showing, and the last answers say the club holds none (`Gone`, "cleared"). Said where
-   * the press was, in the words every screen has for it (`RESULT_TAKEN_OFF`), and in place of "Saved": the next press unsays it.
+   * The matches whose Final result this screen was showing, and an answer said the club holds none (`Gone`, "cleared"). Said where the
+   * press was, in the words every screen has for it (`RESULT_TAKEN_OFF`), and in place of "Saved".
+   *
+   * IT STANDS WHILE THAT MATCH IS THE ONE OPEN AND THE CLUB'S COPY OF IT IS BLANK (Golf Product Lead, 24 Dec 2026): scores typed do not
+   * put it away, for the match has no result still. Four things do: the club's match has a hole or a result again, whoever entered
+   * it; a hole tapped, a result or this desk's own Clear on it (`happened`); a press on another match (`pressStarts`); a reload.
    */
   const [clearedOff, setClearedOff] = useState<string[]>([]);
-  const takenOffWords = (m: EntryMatch, { match, why }: Gone, club: HoleResult[]): string => {
+  const offNoMore = (id: string) => setClearedOff((prev) => prev.filter((one) => one !== id));
+  /** `overCleared`: the same answer said the result under it was cleared, so the hole is no missing one (Golf's words, 24 Dec 2026). */
+  const takenOffWords = (m: EntryMatch, { match, why }: Gone, club: HoleResult[], overCleared: boolean): string => {
     const because =
       why === "moved"
         ? "The course for this match was changed, so its result was worked out again from the two cards."
@@ -548,6 +554,13 @@ function EntryScreen({
     if (match.result) return `${versusOf(m)}: the final result that was on this screen (${resultSaid(m, match.result)}) has been taken off it. ${because} Enter the result again if it still stands.`;
     const { won, holes } = holesWon(m, match.card, club);
     const had = holes.map((i) => `hole ${holeNumber(i, firstHoleOf(m))}: ${won[i]}`).join(", ");
+    if (overCleared) {
+      const notEntered =
+        holes.length === 1
+          ? "It was not entered, because the result it was tapped over has been taken off the match. Tap it again"
+          : "They were not entered, because the result they were tapped over has been taken off the match. Tap them again";
+      return `${versusOf(m)}: this screen had ${had}. ${notEntered} only if this match is being scored hole by hole.`;
+    }
     return `${versusOf(m)}: ${had ? `this screen had ${had}. ` : ""}${because} Tap again anything that is missing.`;
   };
   /** What a press that was taken says, where it is more than "Saved". One that was not is in `failures`, in the server's
@@ -560,7 +573,12 @@ function EntryScreen({
     latest.current = { ...latest.current, [m.id]: step.next };
     setDrawn(latest.current);
     const { theirs, refused } = step;
-    if (step.gone.some(({ why }) => why === "cleared")) setClearedOff((prev) => [...prev.filter((id) => id !== m.id), m.id]);
+    const cleared = step.gone.some(({ why }) => why === "cleared");
+    const enteredAnew = !refused && (event.is === "tap" || event.is === "result" || (event.is === "cleared" && event.answer === "saved"));
+    // A concession is a result, and its holes do not say so.
+    const conceded = "match" in event && event.match !== undefined && "forfeitedBy" in event.match && event.match.forfeitedBy !== "";
+    if (enteredAnew || conceded || step.next.held.card.some((h) => h !== null)) offNoMore(m.id);
+    else if (cleared) setClearedOff((prev) => [...prev.filter((id) => id !== m.id), m.id]);
     const gone = step.gone.filter(({ why }) => why !== "cleared");
     if (theirs) setSaveNote(`${versusOf(m)}: somebody else entered this match first, and what they entered is shown now. If it is wrong, correct it here.`);
     const entered = event.is === "tap" || event.is === "result" || event.is === "strokes";
@@ -571,8 +589,8 @@ function EntryScreen({
       setTakenOff((prev) => {
         const next = { ...prev };
         if (entered) delete next[late];
-        if (event.is === "tap" || event.is === "result" || (event.is === "cleared" && event.answer === "saved")) delete next[m.id];
-        if (gone.length > 0) next[m.id] = gone.map((one) => takenOffWords(m, one, step.next.held.card)).join(" ");
+        if (enteredAnew) delete next[m.id];
+        if (gone.length > 0) next[m.id] = gone.map((one) => takenOffWords(m, one, step.next.held.card, cleared)).join(" ");
         return next;
       });
     }
@@ -937,7 +955,8 @@ function EntryScreen({
     if (outstanding.current === 0) {
       failures.current.clear();
       setOfTheDraw([]);
-      setClearedOff([]);
+      // She has left any other match, and was told. One found while a save is still out has not been said yet, so it is not dropped then.
+      setClearedOff((prev) => prev.filter((id) => id === selectedId));
     }
     outstanding.current += 1;
     setNoteAt(at);
@@ -1365,6 +1384,7 @@ function EntryScreen({
         // Recording one settles the match; undoing restores whatever the card
         // already said, and a card still being played has nothing signed off.
         if (playerId || !resolution.complete) setStatus(id, "pending");
+        if (playerId) offNoMore(id);
       } catch (err) {
         failedBecause(id, err);
       } finally {
@@ -1438,8 +1458,7 @@ function EntryScreen({
     );
   };
 
-  /** Only while the club's match, as last answered, is blank: a result entered since, by the next press or by anybody, stands and is not said to be off. */
-  const resultsOff = matches.filter((m) => clearedOff.includes(m.id) && drawn[m.id]?.held.card.every((h) => h === null));
+  const resultsOff = matches.filter((m) => clearedOff.includes(m.id));
   const resultsOffWords = resultsOff.map((m) => (m.id === active.id ? RESULT_TAKEN_OFF : `${versusOf(m)}: ${RESULT_TAKEN_OFF}`)).join(" ");
   /**
    * WHAT A FAILED SAVE SAYS, WORKED OUT AS IT IS DRAWN (19 Dec 2026). Written when the save failed, it went on saying "press
