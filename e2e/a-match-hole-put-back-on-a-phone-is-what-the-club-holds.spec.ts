@@ -193,6 +193,7 @@ test("My match: a concession kept beneath a won card is said, whole on the scree
       await expect(said, "the line is said over a card that is not won").toHaveCount(0);
       await expect.poll(atTheClub, { timeout: 20_000, message: "the concession does not stand again" }).toEqual({ seventeen: "B", conceded: true });
       await open();
+      await expect(chip(page, 17), "the card is not drawn").toBeVisible();
       await expect(chip(page, 17), "the page opened again does not show 17 as it was put right").toHaveAccessibleName(new RegExp(`won by ${literal(ben)}`));
       await expect(said, "the page opened again still says it").toHaveCount(0);
     });
