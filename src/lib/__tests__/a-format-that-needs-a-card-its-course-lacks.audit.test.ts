@@ -2,6 +2,8 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { boardWords } from "./no-index-fixture";
+import { pressedWhileHeld } from "./pressed-while-held";
 
 /**
  * A PUBLISHED ROUND WITH NO SCORES IS MADE A FORMAT ITS COURSE HAS NO CARD FOR, then scores go in, then the card is saved, on real
@@ -47,7 +49,10 @@ const { saveRound } = await import("@/app/actions/rounds");
 const { saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setStageFormat, setStageScoringBasis } = await import("@/app/actions/tournament");
 const { roundsMissingCards } = await import("@/lib/services/round-card-lines");
 const { weekViewFor } = await import("@/lib/services/week-view");
-const { boardWaitsFor, loadEventState } = await import("@/lib/services/tournament");
+const { eventPairTotals } = await import("@/lib/services/pair-totals");
+const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
+const { strokeCutJudged } = await import("@/lib/services/stroke-cut");
+const { boardWaitsFor, loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { cardRevision } = await import("@/lib/domain/pending-card");
 
 const prisma = new PrismaClient();
@@ -85,6 +90,8 @@ interface Round {
   scoringBasis: string;
   handicapAllowance?: number;
   matchKeptBy?: string;
+  holes?: number;
+  nine?: string;
 }
 const MEDAL: Round = { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" };
 const MATCHES: Round = { type: "Round Robin", format: "Match Play", scoringBasis: "gross" };
@@ -470,5 +477,217 @@ describe("B. a published Four-Ball at a course with no card is played, and then 
     expect(await holesOf(matchId)).toEqual(tapped);
     expect(await saveCard(t, "rescore")).toMatchObject({ ok: true });
     expect(await holesOf(matchId)).toEqual(tapped);
+  });
+});
+
+/**
+ * ONCE PUBLISHED, A FORMAT IS TAKEN ONLY IF THE ROUND CAN BE SCORED IN IT AFTERWARDS (golf ruling, 24 Dec 2026, fifteenth sheet, item 4),
+ * and the question is asked where the change is written. Rows for what the review of this change found untested.
+ */
+describe("a round already short of its card, and the scoring press", () => {
+  const NET_MEDAL: Round = { ...MEDAL, scoringBasis: "net", handicapAllowance: 100 };
+  const stays = (t: Made, format: string) => `Round 1 stays ${format}: ${t.courseName} ${NO_CARD}.`;
+
+  /** GREEN today: refused, as built. */
+  it.each(EACH_DOOR)("L1. sideways, Stableford to Modified Stableford, by %s: refused, for an organizer and for an assistant", async (door) => {
+    const t = await tournament("pars", STABLEFORD);
+    expect(await press(() => DOORS[door](t.stageId, "Modified Stableford"))).toEqual({
+      ok: false,
+      error: `${stays(t, "Stableford")} Add the card in the course library on Event details, then change the format again.`,
+    });
+    await prisma.account.updateMany({ where: { eventId: t.eventId }, data: { role: "assistant" } });
+    asAnAssistant();
+    expect(await press(() => DOORS[door](t.stageId, "Modified Stableford"))).toEqual({
+      ok: false,
+      error: `${stays(t, "Stableford")} Ask an Organizer to add its card in Event details → Courses, then change the format again.`,
+    });
+    expect((await settings(t.stageId)).format).toBe("Stableford");
+  });
+
+  /** GREEN today. */
+  it.each(EACH_DOOR)("CONTROL L1. the same change by %s where the course has its whole card: taken", async (door) => {
+    const t = await tournament("whole", STABLEFORD);
+    expect(await press(() => DOORS[door](t.stageId, "Modified Stableford"))).toMatchObject({ ok: true });
+  });
+
+  /**
+   * RED today, and a question for the Golf Product Lead. The ruling takes "Stableford to gross Stroke Play on pars", the change that
+   * cures the round. A Stableford is stored net, a new format keeps that, and so the press lands on NET Stroke Play and is refused;
+   * Gross cannot be chosen first, because points are always net. No press a secretary has reaches the cure.
+   */
+  it("L2. the change that cures it: a Stableford on pars alone can be made a gross medal", async () => {
+    const t = await tournament("pars", STABLEFORD);
+    await press(() => setStageFormat(t.stageId, "Stroke Play"));
+    await press(() => setStageScoringBasis(t.stageId, "gross"));
+    expect(await settings(t.stageId)).toMatchObject({ format: "Stroke Play", scoringBasis: "gross" });
+    expect(await roundsMissingCards(t.eventId)).toEqual([]);
+  });
+
+  /** GREEN today. */
+  it("L3. a gross medal scored both ways has a net side too: refused, and an assistant is told who has the card", async () => {
+    const t = await tournament("pars", MEDAL);
+    expect(await press(() => setStageScoringBasis(t.stageId, "both"))).toEqual({
+      ok: false,
+      error: `${stays(t, "gross")} Add the card in the course library on Event details, then change the scoring again.`,
+    });
+    await prisma.account.updateMany({ where: { eventId: t.eventId }, data: { role: "assistant" } });
+    asAnAssistant();
+    expect(await press(() => setStageScoringBasis(t.stageId, "net"))).toEqual({
+      ok: false,
+      error: `${stays(t, "gross")} Ask an Organizer to add its card in Event details → Courses, then change the scoring again.`,
+    });
+    expect((await settings(t.stageId)).scoringBasis).toBe("gross");
+  });
+
+  /** GREEN today. */
+  it("CONTROL L3. net where the course is whole, net in a draft, and net made gross on pars alone: taken", async () => {
+    const whole = await tournament("whole", MEDAL);
+    expect(await press(() => setStageScoringBasis(whole.stageId, "net"))).toMatchObject({ ok: true });
+    const draft = await tournament("pars", MEDAL, "draft");
+    expect(await press(() => setStageScoringBasis(draft.stageId, "net"))).toMatchObject({ ok: true });
+    const back = await tournament("pars", NET_MEDAL);
+    expect(await press(() => setStageScoringBasis(back.stageId, "gross"))).toMatchObject({ ok: true });
+    expect((await settings(back.stageId)).scoringBasis).toBe("gross");
+  });
+
+  /** The two presses that ask outside the event's lock (the review, M4). `pressedWhileHeld` holds the event as another desk would. */
+  const HELD: { what: string; act: (stageId: string) => Promise<{ ok: boolean; error?: string }>; was: string; again: string }[] = [
+    { what: "the format's own press", act: (id) => setStageFormat(id, "Stableford"), was: "Stroke Play", again: "format" },
+    { what: "Net or Gross", act: (id) => setStageScoringBasis(id, "net"), was: "gross", again: "scoring" },
+  ];
+
+  /** RED today, both: the card was asked for before the other desk had finished, so the change goes through on a card that is gone. */
+  it.each(HELD)("L4. $what, while another desk moves the round to a course with no index: it waits, asks again, and is refused", async ({ act, was, again }) => {
+    const t = await tournament("whole", MEDAL);
+    const name = `${TAG} moved to ${made} ${RUN}`;
+    const { id: courseId } = await prisma.course.create({ data: { organizationId: org, name, city: "", ...CARDS.pars } });
+    await prisma.eventCourse.create({ data: { eventId: t.eventId, courseId } });
+    const before = await settings(t.stageId);
+    const moveIt = { where: { id: t.stageId }, data: { courseId } };
+    const { answer, waited } = await pressedWhileHeld(prisma, t.eventId, (tx) => tx.stage.update(moveIt), () => press(() => act(t.stageId)));
+    expect(waited, "the press never waited for the other desk").toBe(true);
+    expect(answer).toEqual({ ok: false, error: `Round 1 stays ${was}: ${name} ${NO_CARD}. Add the card in the course library on Event details, then change the ${again} again.` });
+    expect(await settings(t.stageId)).toEqual(before);
+  });
+
+  /** GREEN today. */
+  it.each(HELD)("CONTROL L4. $what, while another desk changes only the round's day: taken", async ({ act }) => {
+    const t = await tournament("whole", MEDAL);
+    const newDay = { where: { id: t.stageId }, data: { playedOn: "2031-05-04" } };
+    const { answer } = await pressedWhileHeld(prisma, t.eventId, (tx) => tx.stage.update(newDay), () => press(() => act(t.stageId)));
+    expect(answer).toMatchObject({ ok: true });
+  });
+});
+
+/**
+ * THE WORDS ARE NOT ENOUGH: NOBODY MAY BE RANKED BENEATH THEM. A cure that shows the words and leaves the rows as they were passes every
+ * row that asks for the words, so these ask what is worked off the table: a cut, a prize, a pairs' total, a nine-hole round.
+ */
+describe("while the words are shown, nothing is worked off the table under them", () => {
+  const OVER = PARS.map((p) => p + 1);
+  const says = (t: Made, what: "points" | "net scores", over = false) => boardWords("Round 1", t.courseName, what, over);
+  const completeNow = (t: Made) => prisma.event.update({ where: { id: t.eventId }, data: { status: "completed", completedAt: new Date() } });
+  const secondRound = (t: Made, round: Round, over: { cutEnabled?: boolean; cutCount?: number } = {}) =>
+    prisma.stage.create({
+      data: { eventId: t.eventId, position: 1, holes: 18, playedOn: "2031-05-04", nine: "full", lineupPublished: true, ...round, ...over },
+      select: { id: true },
+    });
+
+  /** Three players and their approved cards, every hole one over, the round closed. */
+  async function field(holds: Holds, round: Round = STABLEFORD) {
+    const t = await tournament(holds, round);
+    const strokes = J(OVER.slice(0, round.holes ?? 18));
+    const three = [
+      { name: "Ann", handicap: 0 },
+      { name: "Ben", handicap: 9 },
+      { name: "Cal", handicap: 18 },
+    ];
+    for (const [i, p] of three.entries()) {
+      const playerId = await golfer(t.eventId, p.name, i + 1, p.handicap);
+      await prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.stageId, playerId, strokes, status: "approved" } });
+    }
+    await prisma.stage.update({ where: { id: t.stageId }, data: { closedAt: new Date() } });
+    return t;
+  }
+
+  /** GREEN today. */
+  it("W1. a cut out of it is refused in the same words, and with a whole card the same cut can be made", async () => {
+    const t = await field("pars");
+    await secondRound(t, STABLEFORD, { cutEnabled: true, cutCount: 2 });
+    expect(await strokeCutJudged(t.eventId, t.stageId)).toMatchObject({ refusal: says(t, "points") });
+    const whole = await field("whole");
+    await secondRound(whole, STABLEFORD, { cutEnabled: true, cutCount: 2 });
+    const judged = await strokeCutJudged(whole.eventId, whole.stageId);
+    expect(judged.refusal, "CONTROL").toBeNull();
+    expect(judged.made, "CONTROL").not.toBeNull();
+  });
+
+  /** RED, on the sentence. The places are green today, and are asked first. */
+  it("W2. play is over and it is not completed: the prizes list everybody with no place, and say why", async () => {
+    const t = await field("pars");
+    const list = prizeFieldFor((await loadEventState(t.eventId))!, await prizeAwardWhenNow(t.eventId));
+    expect(list.awardRefusal, "FIXTURE: play is over").toBeNull();
+    expect(list.players.map((p) => p.place)).toEqual([null, null, null]);
+    expect(JSON.stringify(list)).toContain(
+      `Nobody has a place: ${t.courseName} has no stroke index on its card. Choose a winner only if the committee has worked the result out by hand.`,
+    );
+  });
+
+  /** RED once completed. Live is green today, and is asked first. */
+  it("W3. a round of nine holes: the words and no rows, live and completed", async () => {
+    const t = await field("pars", { ...STABLEFORD, holes: 9, nine: "front" });
+    const read = async () => {
+      const state = (await loadEventState(t.eventId))!;
+      return { says: boardWaitsFor(state), rows: standingRows(state).length };
+    };
+    expect(await read()).toEqual({ says: says(t, "points"), rows: 0 });
+    await completeNow(t);
+    expect(await read()).toEqual({ says: says(t, "points", true), rows: 0 });
+  });
+
+  /** GREEN today. */
+  it("CONTROL W3. the same nine holes with the index in: three rows, and no words", async () => {
+    const t = await field("whole", { ...STABLEFORD, holes: 9, nine: "front" });
+    const state = (await loadEventState(t.eventId))!;
+    expect([boardWaitsFor(state), standingRows(state).length]).toEqual([null, 3]);
+  });
+
+  /** Two rounds of a net four-ball, the same two pairs in each, every ball in and both rounds closed. */
+  async function pairs(holds: Holds) {
+    const NET_FOUR_BALL: Round = { type: "Stroke Play Round", format: "Four-Ball", scoringBasis: "net", handicapAllowance: 100 };
+    const t = await tournament(holds, NET_FOUR_BALL);
+    const second = await secondRound(t, NET_FOUR_BALL);
+    const sides = [
+      { name: "blues", who: [await golfer(t.eventId, "Ann", 1), await golfer(t.eventId, "Amy", 2)], strokes: PARS },
+      { name: "whites", who: [await golfer(t.eventId, "Ben", 3), await golfer(t.eventId, "Bob", 4)], strokes: OVER },
+    ];
+    for (const stageId of [t.stageId, second.id]) {
+      for (const [seed, side] of sides.entries()) {
+        const members = { create: side.who.map((playerId, position) => ({ playerId, position })) };
+        const { id: teamId } = await prisma.team.create({ data: { eventId: t.eventId, stageId, name: `${TAG} ${side.name}`, seed, members }, select: { id: true } });
+        for (const playerId of side.who) await prisma.teamScorecard.create({ data: { eventId: t.eventId, stageId, teamId, playerId, strokes: J(side.strokes) } });
+      }
+      await prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+    }
+    return t;
+  }
+  const totals = async (t: Made) => {
+    const read = await eventPairTotals((await loadEventState(t.eventId))!);
+    return { none: read?.none, places: read?.rows.map((r) => r.place), first: read?.firstPlace ?? null };
+  };
+
+  /** RED once completed. Live is green today, and is asked first. */
+  it("W4. the pairs' total over two rounds: the words and no place for a pair, live and completed", async () => {
+    const t = await pairs("pars");
+    expect(await totals(t)).toEqual({ none: says(t, "net scores"), places: [null, null], first: null });
+    await completeNow(t);
+    expect(await totals(t)).toEqual({ none: says(t, "net scores", true), places: [null, null], first: null });
+  });
+
+  /** GREEN today. */
+  it("CONTROL W4. with the index in, the pairs are first and second", async () => {
+    const read = await totals(await pairs("whole"));
+    expect(read.none).toBeNull();
+    expect(read.places).toEqual([1, 2]);
   });
 });
