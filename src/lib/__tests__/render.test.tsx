@@ -10526,7 +10526,7 @@ describe("a settled side bet on the Prizes screen", () => {
 
   it("says what a held pot is waiting for, and only where that is true", async () => {
     const { ContestsClient } = await import("@/components/ContestsClient");
-    const WAITS = "Worked out once every card is in, or you close the round.";
+    const WAITS = "Worked out when you close the round, or sooner once every card is in and returned.";
     // A stroke round of the club's, as the Prizes screen draws it.
     const draw = (game: Record<string, unknown> = {}, screen: Record<string, unknown> = {}) =>
       render(
@@ -10553,7 +10553,7 @@ describe("a settled side bet on the Prizes screen", () => {
             sideGames={[{ ...twos(undefined), ...game }]} />,
         );
       expect(draw({ inDispute: true })).toContain(DISPUTE);
-      expect(draw({ inDispute: true })).not.toContain("Worked out once every card is in");
+      expect(draw({ inDispute: true })).not.toContain("Worked out when you close the round");
       expect(draw({ inDispute: false })).not.toContain(DISPUTE);
       expect(draw({ inDispute: true, result: [] }), "it has paid").not.toContain(DISPUTE);
     }

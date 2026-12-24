@@ -730,7 +730,7 @@ export function ContestsClient({
                       for nobody in. */}
                   {contestsApply && !headToHead && !noCardPots && game && !game.result && !game.inDispute && game.buyInCents > 0 && entered.size > 0 && !betweenSides(row.kind) && (
                     <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5 }}>
-                      Worked out once every card is in, or you close the round.
+                      Worked out when you close the round, or sooner once every card is in and returned.
                     </p>
                   )}
                   {/* Every card can be in and the pot still wait: for a dispute, on a round of matches too. */}
