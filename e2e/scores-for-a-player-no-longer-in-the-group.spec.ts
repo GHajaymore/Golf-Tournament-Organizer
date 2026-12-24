@@ -297,8 +297,10 @@ test.describe("scores kept for a player no longer in the group", () => {
 
       await phone.setOffline(false);
       await openMyCard(page);
-      const waiting = block(page, NOT_SENT);
-      await expect(waiting, "nothing on My card says Bea's scores are waiting").toBeVisible({ timeout: 60_000 });
+      // One block for each player whose scores wait: with no sheet shown, that is all three partners.
+      await expect(block(page, NOT_SENT), "a partner's scores wait and My card does not say so").toHaveCount(3, { timeout: 60_000 });
+      const waiting = block(page, NOT_SENT).filter({ hasText: /Bea Lindqvist, Round 1/ });
+      await expect(waiting, "nothing on My card says Bea's scores are waiting").toBeVisible();
       await expect(waiting).toContainText(new RegExp(`The club has hidden the tee sheet for this round, so ${BEA}'s scores cannot be sent yet\\. They are kept on this phone and will be sent when the tee sheet is shown again\\.`));
       await expect(waiting).toContainText("Scores, hole 1: 6, hole 2: 7.");
       await expect(waiting.getByRole("button"), "there is nothing to press while they wait").toHaveCount(0);

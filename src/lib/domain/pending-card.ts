@@ -28,6 +28,7 @@ import { holeNumber } from "@/lib/domain/hole-number";
 import { saidOnTheCopy, type QueuedMatchCard, type RefusalMarks } from "@/lib/domain/match-card-base";
 import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
+import { orderOnACopy, type SaveFrom } from "@/lib/domain/save-order";
 
 /**
  * The score pad's words for a round the sweep deleted before this phone's score arrived (`round-gone.ts`): the card
@@ -356,6 +357,8 @@ export interface PendingState {
   unsent?: number;
   /** The server's own words for a refusal (`refusalWords`), or "". */
   refusal?: string;
+  /** Refused only for now, and those words say all of it, where the scores are kept included (`RefusalMarks`). */
+  waits?: boolean;
   /**
    * The phone would not keep the card — private browsing, or a full store — so
    * the holes waiting are in this tab's memory and nowhere else.
@@ -415,6 +418,7 @@ export function syncStatus(s: PendingState): SyncStatus {
     // Its own sentence when it gave one: "the committee has closed this
     // round" is something a player can act on; "wouldn't save" is not.
     const why = s.refusal?.trim() ?? "";
+    if (s.waits && why) return { tone: "warn", label: `Not sent: ${why}`, safeToLeave: false };
     return {
       tone: "warn",
       // Short sentences: this is read on a tee (`e2e/player-words.spec.ts`).
@@ -935,10 +939,30 @@ export function notTakenKey(stageId: string, id: string): string {
   return `${NOT_TAKEN}${stageId}:${id}`;
 }
 
+/**
+ * Whose copy of a stroke card it is, beside the copy (24 Dec 2026): the copy is a list of holes and says neither who pressed them nor
+ * whose card they are for, and once a player is out of the group no page can say. Not under `PENDING`: it is no card, and is never sent.
+ */
+export function madeByKey(stageId: string, playerId: string): string {
+  return `tourneyhq:card-made-by:${stageId}:${playerId}`;
+}
+
+/** What was sent of a card and how it was pressed, once the club has answered for it. Left behind, that player's next card would be read by it. */
+export function forgetSentAndOrder(stageId: string, playerId: string, store: Pick<Storage, "removeItem">): void {
+  for (const key of [unansweredKey, pressOrderKey]) store.removeItem(key(stageId, playerId));
+}
+
+/** THE ONE LIST of what goes with a stroke copy: the copy, and all that stands beside it. */
+export function forgetStrokeCopy(stageId: string, playerId: string, store: Pick<Storage, "removeItem">): void {
+  for (const key of [pendingKey, clubHeldKey, madeByKey]) store.removeItem(key(stageId, playerId));
+  forgetSentAndOrder(stageId, playerId, store);
+}
+
 export type KeptCopy = KeptOnThePhone & {
   v: 1;
   /** Whose session was on the phone, and by which door: the person who pressed, never the ball's holder. */
   by: { door: "me" | "code"; playerId: string; eventId: string; stageId: string };
+  /** The match, and for a card of a round (`card`) its player. */
   matchId: string;
   /** The club's sentence, as it answered. */
   words: string;
@@ -949,11 +973,21 @@ export type KeptCopy = KeptOnThePhone & {
 };
 
 /** What a card on screen knows of itself, for the record of a copy the club did not take: once the match is gone nothing can be looked up. */
-export type KeptAs = Pick<KeptCopy, "by" | "matchId" | "kind" | "matchWord" | "holder" | "firstHole">;
+export type KeptAs = Pick<KeptCopy, "by" | "matchId" | "kind" | "matchWord" | "holder" | "firstHole" | "round">;
+
+/** Who keeps stroke cards on this screen, by which door, and the round by its label: what the page says of itself (`strokeCardKeptAs`). */
+export type CardsKeptBy = { door: "me" | "code"; eventId: string; playerId: string; round: string };
+
+/** A stroke card on the screen, as its record says it: whose card, which round, and who keeps it. Null where the page does not say. */
+export function strokeCardKeptAs(by: CardsKeptBy | null | undefined, card: { stageId: string; playerId: string; name: string; firstHole: number }): KeptAs | null {
+  if (!by) return null;
+  const { door, eventId, playerId, round } = by;
+  return { by: { door, eventId, playerId, stageId: card.stageId }, matchId: card.playerId, kind: "card", matchWord: null, holder: card.name || null, firstHole: card.firstHole, round };
+}
 
 /** That record, for one copy refused. The names are the copy's own: the page may draw another pair by now. */
 export function keptCopy(as: KeptAs, refused: { copy: unknown; words: string; at: string; kind?: KeptCopy["kind"] }): KeptCopy {
-  const { by, matchId, matchWord, holder, firstHole } = as;
+  const { by, matchId, matchWord, holder, firstHole, round } = as;
   return {
     v: 1,
     by,
@@ -963,6 +997,7 @@ export function keptCopy(as: KeptAs, refused: { copy: unknown; words: string; at
     matchWord,
     holder,
     firstHole,
+    ...(round ? { round } : {}),
     copy: refused.copy,
     words: refused.words,
     at: refused.at,
@@ -995,8 +1030,9 @@ function readKept(entry: unknown): KeptCopy | null {
   const kept = entry as Partial<KeptCopy>;
   const { by } = kept;
   if (kept.v !== 1 || !by || typeof by !== "object" || typeof kept.matchId !== "string") return null;
-  if (kept.kind !== "holes" && kept.kind !== "scores" && kept.kind !== "result") return null;
+  if (kept.kind !== "holes" && kept.kind !== "scores" && kept.kind !== "result" && kept.kind !== "card") return null;
   const words = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+  const round = words(kept.round);
   return {
     v: 1,
     by,
@@ -1009,6 +1045,7 @@ function readKept(entry: unknown): KeptCopy | null {
     firstHole: kept.firstHole === 10 ? 10 : 1,
     words: words(kept.words) ?? "",
     at: words(kept.at) ?? "",
+    ...(round ? { round } : {}),
     ...(kept.told === true ? { told: true as const } : {}),
   };
 }
@@ -1055,7 +1092,7 @@ export function keepNotTaken(store: Pick<Storage, "getItem" | "setItem">, key: s
  * MAY THIS PERSON SEE IT, the one rule for the list and for a card on screen. Not the same both ways, on purpose: the round
  * code opens only what its own round and name kept by code; somebody signed in opens whatever this phone kept as theirs.
  */
-function keptFor(reader: KeptReader, { by }: KeptCopy): boolean {
+function keptFor(reader: KeptReader, { by }: Pick<KeptCopy, "by">): boolean {
   if (by.playerId !== reader.playerId || by.eventId !== reader.eventId) return false;
   return reader.door === "me" || (by.door === "code" && by.stageId === reader.stageId);
 }
@@ -1241,6 +1278,68 @@ function stillOffered(offered: OfferedMatches, matchId: string, seen: unknown): 
   const pair = cleanSeen(seen);
   if (pair === "bad") return false;
   return offered.matches.some((m) => m.id === matchId && (pair ? m.seen[0] === pair[0] && m.seen[1] === pair[1] : !m.seen[0] || !m.seen[1]));
+}
+
+/* ── A STROKE COPY STILL TO BE SENT, FOR A PLAYER THE PAGE DRAWS NO CARD FOR (24 Dec 2026) ──────────────────────────────
+ *
+ * The scorer of a group keeps a card for each of them, and only a card on the screen sends its copy. A partner moved to another
+ * group, withdrawn, or with the card approved since is on that screen no more: the holes sat on the phone, or went to the next
+ * page's refusal, and nobody was told. This finds those copies, by the record made beside each (`madeByKey`). One made before
+ * there was a record says nothing of whose it is: it is left alone, on the phone.
+ */
+
+/** What a page knows of the stroke cards it draws. */
+export type RoundCardsOnThePage = {
+  /** The round on the screen. Null where there is no card to draw at all: then every round of the event is asked about. */
+  stageId: string | null;
+  /** Every player whose card on this phone is that screen's to send, or not to be sent from this phone at all. */
+  drawn: readonly string[];
+};
+
+export type StrandedStrokeCopy = {
+  key: string;
+  stageId: string;
+  /** Whose card it is for. */
+  playerId: string;
+  /** Who made it, by which door, and whose card, in words. */
+  kept: KeptAs;
+  card: KeptHole[];
+  /** What the club held when it was made; null where the phone does not say. */
+  read: KeptHole[] | null;
+  /** The order of its presses, where it was kept with the copy. */
+  from: SaveFrom | undefined;
+};
+
+const parsed = (raw: string | null): unknown => {
+  try {
+    return JSON.parse(raw ?? "null") as unknown;
+  } catch {
+    return null;
+  }
+};
+
+/** The order kept beside a stroke copy, if it was made for this very card. */
+function orderBeside(raw: string | null, card: readonly KeptHole[]): SaveFrom | undefined {
+  const { card: of, from } = (parsed(raw) ?? {}) as { card?: unknown; from?: unknown };
+  const same = Array.isArray(of) && of.length === card.length && card.every((v, i) => sameAnswer(v, of[i] as KeptHole));
+  return same ? (orderOnACopy(from, card.length) ?? undefined) : undefined;
+}
+
+export function strandedCardsFor(reader: KeptReader, page: RoundCardsOnThePage, store: KeptStore): StrandedStrokeCopy[] {
+  return keysOf(PENDING, store)
+    .sort()
+    .flatMap((key) => {
+      const [stageId, playerId, ...more] = key.slice(PENDING.length).split(":");
+      if (!stageId || !playerId || more.length > 0) return [];
+      if (page.stageId !== null && page.stageId !== stageId) return [];
+      if (page.drawn.includes(playerId)) return [];
+      const kept = readKept(parsed(store.getItem(madeByKey(stageId, playerId))));
+      if (!kept || kept.kind !== "card" || kept.by.stageId !== stageId || !keptFor(reader, kept)) return [];
+      const card = parsed(store.getItem(key));
+      if (!Array.isArray(card)) return [];
+      const held = parsed(store.getItem(clubHeldKey(stageId, playerId)));
+      return [{ key, stageId, playerId, kept, card: card as KeptHole[], read: Array.isArray(held) ? (held as KeptHole[]) : null, from: orderBeside(store.getItem(pressOrderKey(stageId, playerId)), card as KeptHole[]) }];
+    });
 }
 
 /**

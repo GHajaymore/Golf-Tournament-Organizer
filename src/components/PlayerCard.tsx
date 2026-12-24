@@ -14,7 +14,8 @@ import { toParText } from "@/lib/domain/stroke";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { ordered } from "@/lib/domain/save-order";
-import { cardRevision, clearedSince, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, setAsideWords, stillAsked } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, GROUP_KEPT_ON_PHONE, noSignal, NOT_FLAGGED_NO_SIGNAL, NOT_SIGNED_NO_SIGNAL, partnersHoldUnsent, refusalThrown, setAsideWords, stillAsked, strokeCardKeptAs, type CardsKeptBy } from "@/lib/domain/pending-card";
+import { refusalOf } from "@/lib/domain/match-card-base";
 import { cardPickUps, pickUpFigure, type PointsTable } from "@/lib/domain/card-points";
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, saysMore, type KeptHole } from "@/lib/domain/phone-card";
 import { cardWorking, strokesOnHole, type HandicapParts, type Working } from "@/lib/domain/figure-working";
@@ -70,6 +71,7 @@ export function PlayerCard(props: PlayerCardProps) {
 type PlayerCardProps = Parameters<typeof OneCard>[0];
 
 function OneCard({
+  eventId,
   stageId,
   playerId,
   playerName,
@@ -139,6 +141,8 @@ function OneCard({
   partners?: GroupPartner[];
   /** Where this player’s group teed off, so the card opens on the hole they are playing. */
   startHole?: number;
+  /** The tournament. With it each card kept here says beside its copy whose it is and who keeps it (`strokeCardKeptAs`). */
+  eventId?: string;
   stageId: string;
   playerId: string;
   playerName: string;
@@ -353,10 +357,13 @@ function OneCard({
    * lost the holes they had entered — and the screen went on showing them
    * until it reloaded. See domain/pending-card.ts.
    */
+  /** Who keeps cards on this phone: the person signed in, for their own and for each partner's. */
+  const keptBy: CardsKeptBy | null = eventId ? { door: "me", eventId, playerId, round: roundLabel } : null;
   // What each answer does to the card on the screen, the retry's and Certify's included: `useClubCard`.
   const card = useClubCard({
     stageId,
     playerId,
+    kept: strokeCardKeptAs(keptBy, { stageId, playerId, name: playerName, firstHole }),
     // What the server held when this screen was drawn: every hole on it is "Sent".
     drawn: drawnCard,
     revision: initialRevision,
@@ -371,7 +378,7 @@ function OneCard({
     write: async (value, read, revision, from) => {
       const inOrder = from ? { from, readPickUps: marksOf(read) } : {};
       const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder });
-      if (!res.ok && res.refused) throw new Error(res.refused);
+      if (!res.ok && res.refused) throw refusalThrown(refusalOf(res, res.refused));
       if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) }, ...ordered(res) };
       setError("");
       setApprovedSince(false);
@@ -928,6 +935,7 @@ function OneCard({
               mySync={card.holes}
               myRefusal={card.refusal}
               partners={partners}
+              keptBy={keptBy}
               startHole={startHole}
               holding={(s) => !savePartial && s.filter((v) => v != null).length < holes}
               showVoice={voiceEntry}

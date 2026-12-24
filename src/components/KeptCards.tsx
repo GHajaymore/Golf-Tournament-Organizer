@@ -4,22 +4,30 @@ import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 import { onKeptChange, usePendingCard } from "./usePendingCard";
 import { changedElsewhereWords, keptCardWords, notSentYetWords, sameHole, savedAfterAllWords, type AnyHole, type CardCell, type NotSentYet, type SaidOver } from "@/lib/domain/card-write";
+import { holesNamed } from "@/lib/domain/card-saves";
+import { answerOf, answersOf, figuresOf, keptCard, marksOf, type KeptHole } from "@/lib/domain/phone-card";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
-import { refusalOf, saidOnTheCopy, sendAsMade, type MatchCardSave, type MatchDoors, type QueuedMatchCard } from "@/lib/domain/match-card-base";
+import { refusalOf, saidOnTheCopy, sendAsMade, type MatchCardSave, type MatchDoors, type QueuedMatchCard, type RefusalMarks } from "@/lib/domain/match-card-base";
 import {
+  forgetSentAndOrder,
   keptCopiesFor,
   keptCopy,
   refusalThrown,
   removeKept,
+  sendFate,
+  strandedCardsFor,
   strandedCopiesFor,
   type KeptAs,
   type KeptCopy,
   type KeptReader,
   type MatchesOnThePage,
+  type RoundCardsOnThePage,
   type StrandedMatchCopy,
+  type StrandedStrokeCopy,
 } from "@/lib/domain/pending-card";
-import { ordered } from "@/lib/domain/save-order";
+import type { PickUpMark } from "@/lib/domain/pick-up-mark";
+import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 
 /** When the club did not take it, on the club's clock: "14:05 on Sat 19 Dec". Null where the record's moment cannot be read. */
@@ -212,6 +220,101 @@ function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
   return <NotSent found={found} reader={reader} now={now} />;
 }
 
+/** One stroke card for the club, exactly as it was made: whose, what was read, and which press on each hole was the last. */
+export type RoundCardSent = {
+  stageId: string;
+  playerId: string;
+  /** Whose phone made it. */
+  by: string;
+  card: (number | null)[];
+  read: (number | null)[];
+  pickUps: PickUpMark[];
+  readPickUps: PickUpMark[];
+  from: SaveFrom | undefined;
+};
+/** The club's door for one, and its answer: the card as it stands, where it says it. Not ok with a card: somebody else scored one of these holes. */
+export type RoundCardDoor = (sent: RoundCardSent) => Promise<{ ok: boolean; error?: string; card?: (number | null)[]; pickUps?: PickUpMark[]; notIn?: number[] } & RefusalMarks>;
+
+/**
+ * STROKES STILL TO BE SENT FOR A PLAYER THIS PAGE DRAWS NO CARD FOR (24 Dec 2026): one moved out of the scorer's group, withdrawn, or
+ * with the card approved since. A match's copy above, for a card of a round: the same queue, sent once as it was made, and answered.
+ * The club puts them on the card or says why not, and then it has the figures on its record (`services/scores-not-taken.ts`).
+ */
+function StrandedStrokes({ found, send, onSettled, onDone }: { found: StrandedStrokeCopy; send: RoundCardDoor } & Pick<FromCopy, "onSettled" | "onDone">) {
+  const { key, stageId, playerId, kept, from } = found;
+  const [changed, setChanged] = useState("");
+  const inFull = (card: KeptHole[]) => ({ strokes: card, read: found.read ?? [], from });
+  const { recovered, takeUp, push, answered, clearRecovered } = usePendingCard<KeptHole[]>({
+    stageId,
+    playerId,
+    drawnFrom: found.read,
+    cells: answersOf,
+    kept,
+    copyKept: inFull,
+    refusedIs: "kept",
+    keepsTheAnswer: true,
+    send: async (card) => {
+      const read = card.map((_, i) => found.read?.[i] ?? null);
+      const res = await send({ stageId, playerId, by: kept.by.playerId, card: figuresOf(card), read: figuresOf(read), pickUps: marksOf(card), readPickUps: marksOf(read), from });
+      const stored = res.card ? keptCard(res.card, res.pickUps, card.length) : null;
+      // The copy itself is the queue's, and goes once the answer is on the phone.
+      const forget = () => {
+        try {
+          forgetSentAndOrder(stageId, playerId, localStorage);
+        } catch {
+          /* a blocked store holds none */
+        }
+      };
+      if (!res.ok) {
+        if (stored) throw refusalThrown({ error: "Somebody else has scored one of these holes since.", wait: "later" });
+        const no = refusalOf(res, "Couldn't save that card.");
+        if (sendFate(no, "kept") !== "again") forget();
+        throw refusalThrown(no);
+      }
+      forget();
+      const now = stored ?? card;
+      const over = holesNamed(res.notIn, card.length).flatMap((index): SaidOver[] => {
+        const [mine, stands] = [answerOf(card[index]), answerOf(now[index])];
+        return mine === stands ? [] : [{ index, mine, now: stands }];
+      });
+      setChanged(changedElsewhereWords(over, kept.firstHole ?? 1));
+      return { serverHolds: now, theirsWins: true };
+    },
+  });
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!recovered || pushed.current) return;
+    pushed.current = true;
+    takeUp();
+    push(recovered);
+  }, [recovered, takeUp, push]);
+
+  const fate = answered?.fate;
+  const settled = fate === "taken" || fate === "forgotten";
+  useEffect(() => {
+    if (settled) onSettled(key);
+  }, [settled, onSettled, key]);
+
+  const copy = keptCopy(kept, { copy: inFull(found.card), words: "", at: "" });
+  const { match, held } = keptCardWords(copy);
+  const words = answered?.words ?? "";
+  if (fate === "taken") return <Saved match={match} words={savedAfterAllWords(copy, `${kept.holder ?? "that player"}'s`)} changed={changed} onDone={() => onDone(key)} />;
+  if (fate === "forgotten") {
+    return (
+      <Block heading={TOLD} lines={[match, words]}>
+        <GotIt
+          onClick={() => {
+            clearRecovered();
+            onDone(key);
+          }}
+        />
+      </Block>
+    );
+  }
+  const now: NotSentYet = answered?.waits ? { is: "waits", why: words } : answered?.wait === "code" ? { is: "code" } : answered?.wait === "later" || fate === "kept" ? { is: "later", why: words } : { is: "sending" };
+  return <Block heading={NOT_SENT} lines={[match, notSentYetWords({ kind: "card", names: null, holder: kept.holder }, now), held]} />;
+}
+
 /**
  * WHAT THIS PHONE HOLDS THAT THE CLUB DOES NOT, above whatever the page draws: the match may be gone, and then no card is drawn
  * for it again. In words and never as cells, which invite a tap. Two kinds, and what is not sent yet stands above the rest:
@@ -220,6 +323,9 @@ function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
  *   answered             the club did not take it (n13, 23 Dec 2026): never sent again. Either the club HAS every figure, and one
  *                        press puts its answer away; or this phone holds the only copy, which goes when the player removes it
  *                        and at no other time
+ *
+ * A stroke card of a round is listed the same, for a player this page draws no card for (`strandedCardsFor`). My match lists its
+ * matches and My card its cards; the round code's page, which is both, lists both.
  *
  * Drawn after the page is live: the server has no phone to read, so its page and the first one here agree on nothing at all.
  * `reader` is null where nobody is named (a round code not opened yet, a viewer who is not in the field): nothing is listed.
@@ -231,6 +337,7 @@ export function KeptCards({
   mine = NONE,
   offered = null,
   doors,
+  cards,
 }: {
   reader: KeptReader | null;
   /** The club's time zone, "" where it has not said. */
@@ -238,10 +345,13 @@ export function KeptCards({
   locale: string;
   /** The club's doors for a match card. None: nothing can be sent from here, so no copy still to be sent is listed. */
   doors?: MatchDoors;
+  /** The stroke cards this page draws, and the club's door for one it does not. None: this page is not about them, and lists none. */
+  cards?: RoundCardsOnThePage & { send: RoundCardDoor };
 } & Partial<MatchesOnThePage>) {
   const [kept, setKept] = useState<KeptCopy[]>([]);
   const [asking, setAsking] = useState<string | null>(null);
   const [stranded, setStranded] = useState<StrandedMatchCopy[]>([]);
+  const [strokes, setStrokes] = useState<StrandedStrokeCopy[]>([]);
   /** Answered, and said here until Got it: by its key. Read as the phone is read, and drawn from: the two at once. */
   const [settled, setSettled] = useState<readonly string[]>(NONE);
   const settledNow = useRef<readonly string[]>(NONE);
@@ -264,13 +374,20 @@ export function KeptCards({
     }
     // One that is answered is off the phone, or its match is on the page now. It is still to be read.
     setStranded((was) => [...found, ...was.filter((one) => settledNow.current.includes(one.key) && !found.some(({ key }) => key === one.key))]);
+    let cardsFound: StrandedStrokeCopy[] = [];
+    try {
+      if (reader && cards) cardsFound = strandedCardsFor(reader, cards, localStorage);
+    } catch {
+      // And again.
+    }
+    setStrokes((was) => [...cardsFound, ...was.filter((one) => settledNow.current.includes(one.key) && !cardsFound.some(({ key }) => key === one.key))]);
   };
   const latestRead = useRef(readAgain);
   latestRead.current = readAgain;
 
   // Read again when the person or the round is another one, or the page draws other matches: by what they say, not by the object.
   const who = JSON.stringify(reader);
-  const knows = JSON.stringify([mine, offered]);
+  const knows = JSON.stringify([mine, offered, cards?.stageId, cards?.drawn]);
   const readFor = useRef(who);
   useEffect(() => {
     if (readFor.current !== who) {
@@ -296,12 +413,16 @@ export function KeptCards({
   const onDone = (key: string): void => {
     settle(settledNow.current.filter((one) => one !== key));
     setStranded((was) => was.filter((one) => one.key !== key));
+    setStrokes((was) => was.filter((one) => one.key !== key));
   };
 
-  const answeredHere = (one: StrandedMatchCopy) => settled.includes(one.key);
+  const answeredHere = (one: { key: string }) => settled.includes(one.key);
   const unsentFirst = [...stranded.filter((one) => !answeredHere(one)), ...stranded.filter(answeredHere)];
+  const strokesFirst = [...strokes.filter((one) => !answeredHere(one)), ...strokes.filter(answeredHere)];
+  const listed = kept.filter(({ kind }) => (kind === "card" ? !!cards : !!doors || !cards));
   return (
     <>
+      {reader && cards && strokesFirst.map((found) => <StrandedStrokes key={found.key} found={found} send={cards.send} onSettled={onSettled} onDone={onDone} />)}
       {reader &&
         doors &&
         unsentFirst.map((found) =>
@@ -311,7 +432,7 @@ export function KeptCards({
             <NotSent key={found.key} found={found} reader={reader} now={{ is: "shown" }} />
           ),
         )}
-      {kept.map((record) => {
+      {listed.map((record) => {
         const id = recordId(record);
         const { match, held } = keptCardWords(record);
         if (record.told) {

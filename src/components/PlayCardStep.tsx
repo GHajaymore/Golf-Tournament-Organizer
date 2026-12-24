@@ -20,7 +20,8 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
-import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, setAsideWords } from "@/lib/domain/pending-card";
+import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, refusalThrown, setAsideWords, strokeCardKeptAs, type CardsKeptBy } from "@/lib/domain/pending-card";
+import { refusalOf } from "@/lib/domain/match-card-base";
 import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { cardOpen, untilItComes } from "@/lib/play-files";
@@ -122,17 +123,21 @@ export function PlayCardStep(props: PlayProps) {
     heardKeeper(res);
     const held = res.card ? keptCard(res.card, res.pickUps, holeCount0) : null;
     if (!res.ok) {
-      if (!held) throw new Error(res.error ?? "Couldn't save that card.");
+      if (!held) throw refusalThrown(refusalOf(res, "Couldn't save that card."));
       return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held }, ...ordered(res) };
     }
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
     const stored = held ?? keptCard([], [], holeCount0);
     return { ok: true, revision: cardRevision(answersOf(stored)), stored, ...ordered(res) };
   };
+  /** Who keeps cards on this phone, as the list above them reads it (`KeptCards`): the code's own round and name. */
+  const reader = props.keptCards?.reader;
+  const keptBy: CardsKeptBy | null = reader ? { door: "code", eventId: reader.eventId, playerId: reader.playerId, round: props.roundLabel ?? "" } : null;
   // What each answer does to the card on the screen, the retry's and Certify's included: `useClubCard`.
   const cardQueue = useClubCard({
     stageId: props.stageId ?? "play",
     playerId: props.playerId ?? "code",
+    kept: strokeCardKeptAs(keptBy, { stageId: props.stageId ?? "play", playerId: props.playerId ?? "code", name: props.playerName ?? "", firstHole: props.firstHole ?? 1 }),
     // Not on a phone following the group: it keeps no card to send.
     enabled: !following,
     drawn: drawnCard,
@@ -397,6 +402,7 @@ export function PlayCardStep(props: PlayProps) {
             showVoice={props.voiceEntry ?? true}
             pointsTable={table}
             savePartner={savePartnerByCode}
+            keptBy={keptBy}
           />
         ) : (
         <HoleByHoleCard

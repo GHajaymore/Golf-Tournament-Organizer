@@ -270,6 +270,8 @@ const STILL_BARE: Record<string, number> = {
   "src/components/GuestLinkControls.tsx": 2,
   "src/components/HonoursBoard.tsx": 2,
   "src/components/InterestForm.tsx": 1,
+  // The same list on My card, caught the same way.
+  "src/components/KeptRoundCards.tsx": 1,
   "src/components/KnockoutPlayByForm.tsx": 1,
   "src/components/LeagueDraw.tsx": 1,
   "src/components/LeagueSettings.tsx": 1,
@@ -300,8 +302,8 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlaceInGroup.tsx": 1,
   "src/components/PlanBilling.tsx": 2,
   "src/components/PlayCardStep.tsx": 2,
-  // Two of the seven are match cards sent for the list above the match: the queue catches what they throw (`usePendingCard`).
-  "src/components/PlayClient.tsx": 7,
+  // Three of the eight are cards sent for the list above the page's own: the queue catches what they throw (`usePendingCard`).
+  "src/components/PlayClient.tsx": 8,
   "src/components/PlayMatchStep.tsx": 5,
   "src/components/PlaySettings.tsx": 3,
   "src/components/PlayerCard.tsx": 1,
@@ -366,7 +368,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 301;
+const STILL_BARE_IN_ALL = 303;
 
 /** Holding a screen a set-up press must never take away: none, ever. */
 const DONE = ["src/components/EventSwitcher.tsx", "src/components/EventSetupClient.tsx", "src/components/launch/LaunchConfirm.tsx"];

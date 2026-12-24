@@ -29,8 +29,10 @@ const DOORS: Record<string, string> = {
   "src/app/(app)/entry/page.tsx": "MatchKeeper",
   "src/app/(player)/me/match/page.tsx": "MatchKeeper",
   "src/components/GroupScoring.tsx": "useClubCard",
+  // The signed-in door for a stroke card with no card on the page to send it: the list sends it as it was made.
+  "src/components/KeptRoundCards.tsx": "KeptCards",
   "src/components/PlayCardStep.tsx": "useClubCard",
-  // The round code's two match doors, for a copy whose match is not on the page: `KeptCards` sends it as it was made.
+  // The round code's two match doors and its stroke card's, for a copy with no card on the page: `KeptCards` sends it as it was made.
   "src/components/PlayClient.tsx": "KeptCards",
   "src/components/PlayMatchStep.tsx": "MatchKeeper",
   "src/components/PlayerCard.tsx": "useClubCard",
