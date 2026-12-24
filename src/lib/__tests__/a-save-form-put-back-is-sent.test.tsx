@@ -754,9 +754,14 @@ describe("rounds and formats", () => {
     const pressed = (line: Line) => sentOf(line.action).map((args) => args.slice(0, 3));
     /**
      * And what travels after them: the allowance's press says what was seen (Golf, 22 Dec, piece D 7a and 8; its figures are pinned in
-     * `rounds-card.test.tsx`), the scoring's carries nothing more.
+     * `rounds-card.test.tsx`), the scoring's carries nothing more. One record, or after a lost answer a list of them (R1): every one of
+     * them names an allowance.
      */
-    const seenFigure = (arg: unknown) => typeof (arg as { saw?: { allowance?: unknown } } | undefined)?.saw?.allowance === "number";
+    const seenFigure = (arg: unknown) => {
+      const saw = (arg as { saw?: unknown } | undefined)?.saw;
+      const records: unknown[] = Array.isArray(saw) ? saw : [saw];
+      return records.length > 0 && records.every((r) => typeof (r as { allowance?: unknown } | undefined)?.allowance === "number");
+    };
     const restOf = (line: Line) =>
       sentOf(line.action).map((args) => (line.action === "setStageAllowance" ? args.length === 4 && seenFigure(args[3]) : args.length === 3));
     const correct = async () => {

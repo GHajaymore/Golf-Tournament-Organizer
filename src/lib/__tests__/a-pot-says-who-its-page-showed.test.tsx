@@ -245,7 +245,9 @@ describe("the skins card", () => {
   /** The buy-in and the holes, as they stand in the card's boxes. */
   const setUp = (which: "buyin" | "holes") => card.find(`the ${which} box`, (n) => String(n.getAttribute("id") ?? "").endsWith(`-${which}`));
   const typed = () => [setUp("buyin").props.value, setUp("holes").props.value];
+  /** As a browser says it: a figure is an input and then a change, and a choice from the list is a change alone. */
   const typeBuyInAndHoles = (buyIn: string, holes: string) => {
+    card.fire(setUp("buyin"), "onInput", { target: { value: buyIn } });
     card.fire(setUp("buyin"), "onChange", { target: { value: buyIn } });
     card.fire(setUp("holes"), "onChange", { target: { value: holes } });
   };
@@ -611,9 +613,18 @@ describe("Winners & money: a name pressed in or out", () => {
 
   // ── The round changed on the screen: a side game's `Stake` box ──
   const stakeBox = () => card.find("the birdie pot's stake", (n) => n.getAttribute("aria-label") === "Stake for Birdie pot");
-  const typeStake = (figure: string) => void (stakeBox().value = figure); // the box keeps its own text, as the browser does
+  /** As a browser does it: the keyboard is in the box, the box keeps its own text, and it is told of the typing. */
+  const typeStake = (figure: string) => {
+    const el = stakeBox();
+    el.focus();
+    el.value = figure;
+    card.fire(el, "onInput", { target: el });
+  };
+  /** The keyboard has gone from the box by the time the box is told it was left. */
   const leaveStake = async () => {
-    card.fire(stakeBox(), "onBlur", { target: stakeBox() });
+    const el = stakeBox();
+    el.ownerDocument.activeElement = null;
+    card.fire(el, "onBlur", { target: el });
     await answered();
   };
   const round = (stageId: string, sideGames: SideGameView[]) => (
@@ -625,7 +636,9 @@ describe("Winners & money: a name pressed in or out", () => {
     expect(stakeBox().value, "CONTROL: the box opens on Round 1's stake").toBe("10.00");
     typeStake("20");
     await leaveStake();
-    expect(sentTo("saveSideGame"), "CONTROL: a figure typed is saved as the box is left").toEqual([["s1", "birdies", 2000, ""]]);
+    expect(sentTo("saveSideGame"), "CONTROL: a figure typed is saved as the box is left, with what the box showed").toEqual([
+      ["s1", "birdies", 2000, "", undefined, { saw: { buyInCents: 1000, stakeNote: "" } }],
+    ]);
   };
 
   it("WS-9 the round is changed: the Stake box shows Round 2's, and passing through it stores nothing", async () => {

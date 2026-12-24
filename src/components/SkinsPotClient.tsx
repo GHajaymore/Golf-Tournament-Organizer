@@ -173,7 +173,7 @@ function RoundSkins({
    * symbol now, and the pot and settle-up lines read in full.
    */
   const { plain: money, money: withSymbol, symbol, parse: parseBuyIn } = useMoney();
-  const { pending, error, run } = useAction();
+  const { pending, error, setError, run } = useAction();
   // One per game on the screen, so each game's captions name its own boxes.
   const fid = useId();
   /**
@@ -239,8 +239,10 @@ function RoundSkins({
     // ANOTHER NINE IS ANOTHER POT (Golf, 23 Dec, piece D 2): started at the buy-in on screen, having seen nothing there. The door
     // refuses it where that pot already stands, and never starts one at nothing.
     const another = scope !== view.scope;
-    // The same pot, nothing typed: nothing to send (rule 1), so a figure another screen saved since is never written over.
+    // The same pot, nothing typed: nothing to send (rule 1), so a figure another screen saved since is never written over. The last
+    // press's line goes, as `run` takes it away where something is sent: kept, it would be said at the foot of the card, beside no press.
     if (!another && !seen.isTyped("stake")) {
+      setError("");
       settled();
       return;
     }
