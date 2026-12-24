@@ -406,7 +406,7 @@ test("the play-off for third: Clear the result takes back only the result its ow
     const refusedAsUnseen = async (standing: string) => {
       await expect(card(page), "CONTROL: the first screen no longer shows the 3&2's winner").toContainText(`${a.name} won: third place.`);
       await clearIt(page);
-      await expect(card(page).locator(".form-error"), "a result that had changed was cleared with nothing said").toContainText(
+      await expect(card(page).locator(".form-error"), "a result that had changed was cleared with nothing said, or said in other words").toHaveText(
         `This match has a result you have not seen: ${standing}. Nothing was cleared. Reload to see it, then clear it if that is right.`,
         { timeout: 20_000 },
       );
@@ -436,8 +436,8 @@ test("the play-off for third: Clear the result takes back only the result its ow
       await expect(card(page), "CONTROL: the first screen already shows the new result").toContainText(`${a.name} won: third place.`);
       await clearIt(page);
       const refused = card(page).locator(".form-error");
-      await expect(refused, "a result that had changed was cleared with nothing said").toContainText(
-        // The draw's own words for a result that has moved (24 Dec 2026): who beat whom.
+      await expect(refused, "a result that had changed was cleared with nothing said, or said in other words").toHaveText(
+        // The draw's own words for a result that has moved (24 Dec 2026), and the whole of them: who beat whom, and no margin.
         `That result has changed since this page was loaded: ${b.name} beat ${a.name}, so nothing was taken back. Reload to see the draw as it is.`,
         { timeout: 20_000 },
       );

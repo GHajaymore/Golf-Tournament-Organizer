@@ -314,6 +314,26 @@ describe("a second desk sends “zz-Bea won 2&1” as the organizer records that
     isTwoAndOneToBea(now);
   });
 
+  it("before that yes the organizer puts the name right, to zz-Ann: asked again, naming zz-Ann, and the first yes writes nothing", async () => {
+    const yesFor = (who: Who) => (atTheDesk(), answered(() => applyMatchResult(matchId, "B", "2&1", null, [UNDER_WAY], undefined, p[who])));
+    const replaced = async () => (await recentChanges(eventId)).map((c) => c.what).filter((what) => what.includes("was replaced by"));
+    meanwhileTheOrganizerRecords("bea");
+    expect((await DESK.twoAndOne([UNDER_WAY])).match, "STAGING: the first question is about zz-Bea").toMatchObject({ forfeitedBy: p.bea });
+    landed();
+    await theOrganizerRecords("ann");
+    const left = await row();
+    const answer = await yesFor("bea");
+    expect.soft(await row(), "a yes about zz-Bea wrote over zz-Ann's concession").toEqual(left);
+    expect(answer).toMatchObject({ ok: false, changed: { holes: UNDER_WAY, result: true, conceded: true }, match: { forfeitedBy: p.ann } });
+    expect(await replaced()).toEqual([]);
+
+    expect(await yesFor("ann"), "and yes to that").toMatchObject({ ok: true });
+    const now = await row();
+    expect(now.forfeitedBy).toBe("");
+    isTwoAndOneToBea(now);
+    expect(await replaced()).toEqual(["zz-Ann v zz-Bea: zz-Ann's concession was replaced by zz-Bea won 2&1, entered by zz-Dee."]);
+  });
+
   it("CONTROL: with nothing in between, 2&1 is saved", async () => {
     expect(await DESK.twoAndOne([UNDER_WAY])).toMatchObject({ ok: true });
     isTwoAndOneToBea(await row());

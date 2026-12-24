@@ -5,7 +5,7 @@ import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
  * WHAT THE COMMITTEE READS WHERE A CONCESSION LANDS AS IT TYPES A RESULT (24 Dec 2026), at the desk and on a phone.
  *
  * What is written, and what a player reads, is `a-concession-and-a-typed-result-meet.audit.test.ts`, on real rows. Here is what
- * those rows leave out: the sentence at the desk, whose screen asks nothing and so has only these words to say who conceded; an
+ * those rows leave out: the sentence the desk is answered with (its screen asks first: `score-entry-says-what-is-waiting.test.tsx`); an
  * organizer keeping a match on a phone, whose card words its question from the holes and would ask without saying it; and a
  * league's pair that did not turn up, stored in the same column, which conceded nothing. The database is a stand-in of one match.
  */
@@ -46,6 +46,8 @@ const standing = (): Row => ({
 beforeEach(() => Object.assign(held, { match: standing(), lands: null, writes: 0, lines: [] }));
 
 const atTheDesk = () => applyMatchResult("m", "B", "2&1", null, [TWO_HOLES]);
+/** The desk's yes to "Replace that?", asked of this side's concession. */
+const aYesFor = (side: string) => applyMatchResult("m", "B", "2&1", null, [TWO_HOLES], undefined, side);
 const onAPhone = () => keepMyMatchResult("m", "B", "2&1", null, [TWO_HOLES]);
 const TOLD =
   "Not saved. This match has been entered somewhere else since you opened it: zz-Bea conceded. Reload to see it. If that is wrong, enter the result again.";
@@ -82,6 +84,31 @@ describe("zz-Bea's concession lands as somebody of the Committee types zz-Bea wo
     const answer = await onAPhone();
     expect(answer).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed: { result: false } });
     expect(held.writes).toBe(0);
+  });
+
+  it("a yes at the desk carries who the question said conceded: that one comes off, with one line in Recent changes", async () => {
+    held.lands = { forfeitedBy: "bea" };
+    expect((await atTheDesk()).match?.forfeitedBy).toBe("bea");
+    expect(await aYesFor("bea")).toMatchObject({ ok: true });
+    expect([held.writes, held.match.forfeitedBy]).toEqual([1, ""]);
+    expect(held.lines).toMatchObject([{ action: "match.forfeit.undo", detail: "zz-Ann v zz-Bea: zz-Bea's concession was replaced by zz-Bea won 2&1, entered by zz-Dee." }]);
+  });
+
+  it.each([
+    ["before the club reads the yes", { now: { forfeitedBy: "ann" } }],
+    ["between that read and the write", { now: { forfeitedBy: "bea" }, lands: { forfeitedBy: "ann" } }],
+  ])("the concession is changed to zz-Ann's while the question is open, %s: asked again by her name, and the first yes writes nothing", async (_when, { now, lands }: { now: Row; lands?: Row }) => {
+    Object.assign(held.match, now);
+    held.lands = lands ?? null;
+    expect(await aYesFor("bea")).toMatchObject({ ok: false, error: TOLD.replace("zz-Bea conceded", "zz-Ann conceded"), changed: { result: true, conceded: true }, match: { forfeitedBy: "ann" } });
+    expect([held.writes, held.match.forfeitedBy, held.lines]).toEqual([0, "ann", []]);
+    expect(await aYesFor("ann"), "CONTROL: a yes for hers").toMatchObject({ ok: true });
+    expect([held.writes, held.match.forfeitedBy]).toEqual([1, ""]);
+  });
+
+  it("the concession is taken back while the question is open: the match has changed, and the yes writes nothing", async () => {
+    expect(await aYesFor("bea")).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: { forfeitedBy: "" } });
+    expect([held.writes, held.lines]).toEqual([0, []]);
   });
 
   it("CONTROL: with nothing in between, 2&1 is saved", async () => {

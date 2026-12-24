@@ -87,8 +87,8 @@ vi.mock("@/app/actions/tournament", async () => {
   return {
     saveMatchHoles: (id: string, sent: HoleResult[], from: HoleResult[][]) =>
       at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
-    applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][]) =>
-      at("result", [id, winner, margin, nines, from], () => {
+    applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, replaces?: string) =>
+      at("result", [id, winner, margin, nines, from, replaces], () => {
         const by = club.concedes.shift();
         const held = club.held[id];
         if (by === undefined) return clubTakesResult(held, marginToHoles(winner, margin, 4), nines, from);
@@ -747,7 +747,7 @@ describe("a Final result on the desk", () => {
    * `a-concession-and-a-typed-result-meet.audit.test.ts`.
    */
   describe("and somebody concedes as it is on its way", () => {
-    const TOLD = "Not saved. This match has been entered somewhere else since you opened it: Ann Zz conceded. Reload to see it. If that is wrong, enter the result again.";
+    const TOLD = "Not saved. The club has Ann Zz conceded, entered somewhere else. Reload to see it.";
     const ASKED = "This match has been entered somewhere else since you opened it: Ann Zz conceded. Replace that with Ann Zz won 2&1?";
     let asked: string[];
     let answers: boolean[];
@@ -766,12 +766,13 @@ describe("a Final result on the desk", () => {
       await apply();
       expect(asked).toEqual([ASKED]);
       expect(sent("result"), "it was sent again with nobody saying yes").toHaveLength(1);
+      expect(sent("result")[0][5], "a first press names no concession").toBeUndefined();
       expect(club.held.m1.holes).toEqual([n, n, n, n]);
       expect(phone.text()).toContain(TOLD);
       expect([thereIs(SAVE), namesIt()], "a result nobody said yes to is waiting to go").toEqual([false, false]);
     });
 
-    it("yes: it goes again, over the holes the club said it holds, and is saved", async () => {
+    it("yes: it goes again, over the holes the club said it holds, naming who conceded, and is saved", async () => {
       await open("match-result", theMatch("m1"));
       club.held.m1.holes = ["B", n, n, n];
       club.concedes = ["m1a"];
@@ -779,7 +780,7 @@ describe("a Final result on the desk", () => {
       await apply();
       expect(asked).toEqual([ASKED]);
       expect(sent("result").map((a) => a[4]).at(-1), "it does not say which match it was told of").toEqual([["B", n, n, n]]);
-      expect(sent("result")).toHaveLength(2);
+      expect(sent("result").map((a) => a[5]), "the yes does not say which concession it is for").toEqual([undefined, "m1a"]);
       heldAsResult("m1", TWO_AND_ONE);
       expect(phone.text()).toMatch(/\bSaved\b/);
       expect(phone.text()).not.toContain("Not saved");

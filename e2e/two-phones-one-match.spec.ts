@@ -693,7 +693,7 @@ test("a result typed at the desk as a concession is recorded: the desk is asked,
   try {
     await test.step("asked who conceded, the desk says no: the concession stands, and the screen says so", async () => {
       await bramWinsAsHeConcedes();
-      await says(a, "Not saved. This match has been entered somewhere else since you opened it: Zz Bram conceded. Reload to see it. If that is wrong, enter the result again.");
+      await says(a, "Not saved. The club has Zz Bram conceded, entered somewhere else. Reload to see it.");
       expect(asked, "the desk was not asked, or was asked something else").toEqual([ASKED]);
       expect(await row(), "the answer was no, and the concession did not stand").toEqual({ ...IS_BLANK, forfeitedBy: bram });
     });
