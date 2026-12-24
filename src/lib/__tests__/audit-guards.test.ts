@@ -730,8 +730,10 @@ describe("a player writes their own scores and nobody else's", () => {
     // card in the event. The round-code path had this check from day one; the
     // console path did not.
     for (const fn of ["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"]) {
-      const body = src.slice(src.indexOf(`export async function ${fn}`));
-      expect(body.slice(0, 400), fn).toMatch(/assertOwnMatch\(session, eventId, matchId\)/);
+      const s = src.indexOf(`export async function ${fn}`);
+      const e = src.indexOf("\nexport ", s + 1);
+      expect(s, fn).toBeGreaterThan(-1);
+      expect(stripComments(src.slice(s, e === -1 ? undefined : e)), fn).toMatch(/assertOwnMatch\(session, eventId, matchId\)/);
     }
     /**
      * Bounded by the function, not by a character count.

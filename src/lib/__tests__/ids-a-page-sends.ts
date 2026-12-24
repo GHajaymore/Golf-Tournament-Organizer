@@ -327,7 +327,7 @@ export function reader(files: Files) {
     };
 
     /** Which arguments this expression may still BE, as they were sent. Empty: it is one value, or not the page's. */
-    const originsOf = (raw: ts.Expression): Origin[] => {
+    function originsOf(raw: ts.Expression): Origin[] {
       const e = bare(raw);
       if (ts.isIdentifier(e)) return settled(e.text, e) ? [] : declared(e.text, e);
       if (ts.isPropertyAccessExpression(e)) {
@@ -351,7 +351,7 @@ export function reader(files: Files) {
         if (STILL_THE_LIST.has(method) && !(method === "filter" && /typeof\w+==="string"/.test(textOf(e)))) return originsOf(on);
       }
       return [];
-    };
+    }
 
     const add = (origins: Origin[], reaches: string) => {
       for (const o of origins) {
@@ -393,7 +393,7 @@ export function reader(files: Files) {
     };
 
     /** What a `const` in reach was given, when it is not an argument. */
-    const valueOf = (id: ts.Identifier): ts.Expression | null => {
+    function valueOf(id: ts.Identifier): ts.Expression | null {
       for (let n: ts.Node | undefined = id.parent; n; n = n.parent) {
         if (!ts.isBlock(n)) continue;
         for (const s of n.statements) {
@@ -402,7 +402,7 @@ export function reader(files: Files) {
         }
       }
       return null;
-    };
+    }
 
     /** Filters further down a query: a relation's own `where`, in an include, a select or a nested write. */
     const nested = (raw: ts.Expression, reaches: string): void => {
