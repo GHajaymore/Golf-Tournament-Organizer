@@ -132,10 +132,14 @@ const shown = {
   id: "m", aId: "ann", bId: "bea", aName: "zz ann", bName: "zz bea", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0,
   holes: TWO_AND_ONE, resultOnly: NO_NINES,
 };
+/** The same card with nobody conceding (""), zz ann's concession ("ann"), or her pair not there ("absent:ann"), as `matchCardFor` fills it. */
+const drawnOver = (drew: string) => ({
+  ...shown, concession: drew, concededBy: drew === "" ? null : { side: drew.endsWith("ann") ? ("A" as const) : ("B" as const), absent: drew.startsWith("absent:") },
+});
 const SIDES = { ids: ["ann", "bea"] as const, names: ["zz ann", "zz bea"] as const };
 const myMatch = (drew = "") => (
   <MatchKeeper
-    match={{ ...shown, concession: drew }} sides={SIDES} drawnAgain={false} kept={{ door: "me", playerId: "bea", eventId: "e", stageId: "s", matchWord: "match" }}
+    match={drawnOver(drew)} sides={SIDES} drawnAgain={false} kept={{ door: "me", playerId: "bea", eventId: "e", stageId: "s", matchWord: "match" }}
     holes={HOLES} pars={FOURS} stageId="s" roundLabel="Round 1" eventName="zz event"
     saveHoles={async (_id, sent, read) => (await takesHoles.now(sent, read)) as { ok: boolean; error?: string; holes?: HoleResult[] }}
     saveResult={async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, drew) => (await takesResult.now(winner, margin, startedFrom, drew)) as ResultSaved}
@@ -151,7 +155,7 @@ const DOORS: Door[] = [
     send: (from, drew) => P.savePlayMatchResult("m", "A", "2&1", { startedFrom: from, concession: drew }),
     page: (drew = "") => (
       <PlayMatchStep
-        stage="score" stageId="s" eventId="e" playerId="bea" playerName="zz Bea" holes={HOLES} pars={FOURS} roundLabel="Round 1" eventName="zz event" sides={SIDES} match={{ ...shown, concession: drew }}
+        stage="score" stageId="s" eventId="e" playerId="bea" playerName="zz Bea" holes={HOLES} pars={FOURS} roundLabel="Round 1" eventName="zz event" sides={SIDES} match={drawnOver(drew)}
       />
     ),
   },
@@ -435,6 +439,28 @@ describe.each(DOORS)("$door: a result sent again by the phone's own queue", (doo
     act(() => card().onPick(1, "B"));
     await wait(3_000);
     expect(club.drew).toEqual(["ann"]);
+  });
+
+  /** What a refused result was told is "Reload to see it": so the page drawn again has to say it, whichever way the card is open. */
+  it.each([
+    { drew: "", says: null },
+    { drew: "ann", says: "zz ann conceded this match, so zz bea is the winner." },
+    { drew: "bea", says: "zz bea conceded this match, so zz ann is the winner." },
+    { drew: "absent:ann", says: "zz ann did not turn up for this match." },
+  ])("the match opened again says who conceded, and nothing else about how it stands: $drew", async ({ drew, says }) => {
+    vi.useFakeTimers();
+    Object.assign(club, { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES), conceded: "", answers: true, sends: 0, drew: [], waits: null, forgets: 0 });
+    phone = await pressable(<i />);
+    phone.show(door.page(drew));
+    for (const way of [0, 1]) {
+      tab(way);
+      await wait(10);
+      const text = phone.text();
+      if (says === null) expect(text, "CONTROL: nobody conceded").not.toMatch(/conceded|did not turn up/);
+      else expect(text).toContain(says);
+      // The typed 2&1 is still in the row under a concession. It is not how the match ended.
+      if (way === 1) expect(text.includes("Match over:"), "how the match stands").toBe(says === null);
+    }
   });
 
   it.each(["", "ann"])("a Final result pressed by hand says whose concession its page draws: %j", async (drew) => {

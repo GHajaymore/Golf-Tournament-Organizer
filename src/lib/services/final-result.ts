@@ -231,11 +231,11 @@ export async function concessionReplaced(match: Omit<RowMet, "scoredAt">, writin
   }
 }
 
-/** What a file of results says of a row it left alone, over a match somebody conceded: in the import's own list. */
-export async function leftAsConceded(match: { eventId: string; forfeitedBy: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<string> {
+/** What a file of results says of a row it left alone, over a match somebody conceded or did not turn up for: in the import's own list. */
+export async function leftAsConceded(match: { eventId: string; forfeitedBy: string; absentSide: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<string> {
   const names = await matchSideNames(match);
   const gave = sideThatConceded(match) === "B" ? names.b : names.a;
-  return `${names.a} v ${names.b}: left as it was, because ${gave} conceded this match. If the file is right, undo the concession and import again.`;
+  return `${names.a} v ${names.b}: left as it was, because ${gave} ${lostByAbsence(match) ? "did not turn up for this match. If the file is right, clear the match" : "conceded this match. If the file is right, undo the concession"} and import again.`;
 }
 
 /**

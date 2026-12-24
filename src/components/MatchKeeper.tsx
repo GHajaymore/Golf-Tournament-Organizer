@@ -147,6 +147,12 @@ function TapCard(props: MatchKeeperProps) {
    */
   const storedCard = Array.from({ length: m.holes?.length || holeCount }, (_, i) => m.holes?.[i] ?? null);
   const phonedOver = phoned !== null && matchIsOverAfter(storedCard, storedCard.length, 1);
+  /**
+   * CONCEDED, OR A PAIR THAT DID NOT TURN UP (24 Dec 2026). The match is over, whatever the holes say, so that is what the card says
+   * and nothing else about how it stands. It showed the holes and no word of it, after a refusal that told the player to reload and see it.
+   */
+  const conceded = m.concededBy ?? null;
+  const [gave, won] = conceded?.side === "B" ? [m.bName, m.aName] : [m.aName, m.bName];
 
   // The match as the server held it when this card was drawn: every hole on it is "Sent".
   const [drawn] = useState<HoleResult[]>(() => fitCard<HoleResult>(m.holes, holeCount));
@@ -667,6 +673,12 @@ function TapCard(props: MatchKeeperProps) {
       {told && <ToldOfACopy told={told} page={props.sides} />}
       {pageIsOld && <DrawThisPageAgain />}
 
+      {conceded && (
+        <p role="status" style={{ margin: "0 0 10px", fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
+          {conceded.absent ? `${gave} did not turn up for this match.` : `${gave} conceded this match, so ${won} is the winner.`}
+        </p>
+      )}
+
       <div className="seg" style={{ marginBottom: 10 }}>
         <label className="seg-opt">
           <input type="radio" name="playmode" checked={entryMode === "holes"} onChange={() => setEntryMode("holes")} />
@@ -678,7 +690,7 @@ function TapCard(props: MatchKeeperProps) {
         </label>
       </div>
 
-      {entryMode === "result" && phonedOver && (
+      {entryMode === "result" && phonedOver && (!conceded || matchQueue.noMoreTries) && (
         <div className="card elev-sm" style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
           <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
             {/* Refused for good, the club holds something else by now, and its own sentence says what. */}
@@ -778,6 +790,7 @@ function TapCard(props: MatchKeeperProps) {
             after the closeout do not count — `resolveMatch` stops at it — so
             the card stays open for correcting an earlier hole. */}
         {(() => {
+          if (conceded) return null;
           const padded = Array.from({ length: holeCount }, (_, i) => holes[i] ?? null);
           const r = resolveMatch(padded, readFrom);
           // A Final result is not a card: said, rather than drawn as holes (QS2).

@@ -124,10 +124,10 @@ export interface PendingCard<T> {
   done: () => void;
 }
 
-/** Two cards say the same on every hole either of them has. */
 /** A refusal is said after "Not saved" (`syncStatus`, `HoleSyncWords`), so a sentence that opens with those words does not say them twice. */
 const reasonOnly = (words: string): string => words.replace(/^Not saved\. /, "");
 
+/** Two cards say the same on every hole either of them has. */
 function sameCells(a: readonly unknown[], b: readonly unknown[]): boolean {
   const n = Math.max(a.length, b.length);
   for (let i = 0; i < n; i += 1) if ((a[i] ?? null) !== (b[i] ?? null)) return false;

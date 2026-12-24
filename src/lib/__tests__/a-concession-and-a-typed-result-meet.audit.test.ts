@@ -482,12 +482,16 @@ describe.each([
 });
 
 it("the card every phone is drawn from says whose concession it shows, for a press on it to say", async () => {
-  const drew = async () => (await matchCardFor({ match: await row() })).match.concession;
+  const kept = async () => (await matchCardFor({ match: await row() })).match;
+  const drew = async () => (await kept()).concession;
   expect(await drew()).toBe("");
+  expect((await kept()).concededBy, "CONTROL: nobody conceded").toBeNull();
   await theOrganizerRecords("bea");
   expect(await drew()).toBe(p.bea);
+  expect((await kept()).concededBy).toEqual({ side: "B", absent: false });
   const absent = await prisma.match.update({ where: { id: matchId }, data: absenceWritten(p.bea, "loses", 18) });
   expect([await drew(), concessionMark(absent) === p.bea]).toEqual([concessionMark(absent), false]);
+  expect((await kept()).concededBy).toEqual({ side: "B", absent: true });
 });
 
 describe("the desk, and a concession recorded before the press", () => {

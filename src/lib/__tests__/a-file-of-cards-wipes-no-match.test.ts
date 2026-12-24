@@ -143,6 +143,13 @@ describe("a concession, and a file", () => {
     });
     expect([db.match, db.writes]).toEqual([conceded, 0]);
   });
+  it("and the same of a pair that did not turn up, in words that say so: nobody conceded", async () => {
+    start("Round Robin", "Match Play", { ...conceded, absentSide: "ben" });
+    expect(await importScores("s", "match-results", [RESULT])).toEqual({
+      ok: false, written: 0, problems: ["Ann Zz v Ben Zz: left as it was, because Ben Zz did not turn up for this match. If the file is right, clear the match and import again."],
+    });
+    expect([db.match, db.writes]).toEqual([{ ...conceded, absentSide: "ben" }, 0]);
+  });
   it("a file of holes that are a match won takes it off", async () => {
     start("Round Robin", "Match Play", conceded);
     expect((await importScores("s", "hole-results", [HOLES])).ok).toBe(true);
