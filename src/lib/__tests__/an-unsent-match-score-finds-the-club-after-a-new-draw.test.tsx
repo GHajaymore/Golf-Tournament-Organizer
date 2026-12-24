@@ -1253,3 +1253,66 @@ describe("one place decides what an answer does to a copy (the redraw review, po
     expect(readSource("src", "components", "usePendingCard.ts"), "CONTROL: the queue does write it").toMatch(/\bkeepNotTaken\(/);
   });
 });
+
+/* ── Written by the BUILDER, after Golf's two confirmations of 24 Dec 2026 (section 5) ─────────────────────────────── */
+
+/** By hand: the final stood as Ann won 3&2, written out as holes 1 to 4 to Ann; the phone tapped hole 2 to Bea over it, and nothing else. */
+describe("5.1: a copy says a hole is cleared only where the person cleared it", () => {
+  const RESULT = ["A", "A", "A", "A", n, n];
+  const keptAsIs = (copy: Record<string, unknown>) => [
+    { v: 1, by: by("bea"), matchId: "m1", kind: "holes", names: ["zz-Ann", "zz-Bea"], matchWord: "final", holder: null, firstHole: 1, copy, words: NOT_IN_IT, at: "2026-12-28T14:05:00.000Z" },
+  ];
+
+  it("over a Final result, waiting and kept: the one hole on it, and none that nobody touched", async () => {
+    const over = beas({ strokes: [n, "B", n, n, n, n], read: RESULT, over: true });
+    put(keyOf("match-a:m1"), over);
+    club.answer = "hold";
+    await open(page("me", "bea"));
+    expect(blockUnder(NOT_SENT).textContent).toContain("Hole 2 won by zz-Bea.");
+    expect(phone.text(), "Bea is told she cleared a hole she never touched").not.toMatch(/cleared/i);
+    phone.kept.clear();
+    put("tourneyhq:not-taken:s1:match-a:m1", keptAsIs(over));
+    await open(page("me", "bea"));
+    expect(blockUnder(KEPT_HERE).textContent).toContain("Hole 2 won by zz-Bea.");
+    expect(phone.text(), "the kept card says a hole was cleared that nobody touched").not.toMatch(/cleared/i);
+  });
+
+  it("CONTROL. A hole the person did clear is still said: hole 1 was Ann's when it was read, and was taken off", async () => {
+    put("tourneyhq:not-taken:s1:match-a:m1", keptAsIs(beas({ strokes: [n, "H", n, n, n, n], read: ["A", n, n, n, n, n] })));
+    await open(page("me", "bea"));
+    expect(blockUnder(KEPT_HERE).textContent, "a real Clear is not said").toMatch(/Hole 1 cleared, hole 2 halved\./);
+  });
+});
+
+/** By hand: Bea left the field, and the club said so once. Dee then opens the round on that phone; the list holds Cat v Ann and Dee v Cat, so nobody can open Ann v Bea again. */
+describe.each<[Kind]>([["holes"], ["scores"]])("5.2: an answered copy is never sent again under any name, code, %s", (kind) => {
+  it("answered 'not in this round any more', then the phone opened as Dee: no request at all, and the kept card still shows, with Remove", async () => {
+    const key = await enteredWithNoSignal(kind, { door: "code", on: "bea" });
+    club.answer = "left";
+    await open(page("code", "bea"));
+    expect(club.heard, "CONTROL: it was sent once, as Bea").toHaveLength(1);
+    club.answer = "told";
+    for (const load of ["first", "second"]) {
+      await open(page("code", "dee", ["m2"], { matches: [...LIST.matches, { id: "m2", seen: ["dee", "cat"] }] }));
+      await signal(false);
+      await signal(true);
+      await wait(60_000);
+      expect(club.heard, `the ${load} load as Dee sent it again: the holes would stand against a name that did not enter them`).toHaveLength(1);
+      const said = blockUnder(KEPT_HERE).textContent;
+      expect(said, "the only copy is on no screen").toContain(ENTERED[kind]);
+      expect(said).toContain(LEFT_THE_FIELD);
+      expect(buttons("Remove from this phone")).toHaveLength(1);
+    }
+    expect(phone.kept.has(key), "back in the send queue").toBe(false);
+  });
+
+  it("CONTROL. While the list still offers that match with that pair, the kept card is its maker's: Dee is not shown it", async () => {
+    await enteredWithNoSignal(kind, { door: "code", on: "bea" });
+    club.answer = "left";
+    await open(page("code", "bea"));
+    await open(page("code", "dee", ["m2"], AS_IT_WAS));
+    expect(phone.text()).not.toMatch(/Not saved|Not sent yet/);
+    await open(page("code", "bea"));
+    expect(phone.text(), "and it is still on the phone, for Bea").toContain(KEPT_HERE);
+  });
+});
