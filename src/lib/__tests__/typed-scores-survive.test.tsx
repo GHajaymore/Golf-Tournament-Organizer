@@ -420,6 +420,13 @@ describe("the desk's match card", () => {
     expect(phone.text()).toContain("Not saved yet: Ben Zz (1 hole)");
     expect(phone.text()).not.toContain("Saved. ");
 
+    await open(screen()); // the page opened again: Ben's score is still on this phone alone, and Ann's card is put right once more
+    put("A", 1, 4);
+    await wait(10);
+    expect(club.held["m1:A"], "CONTROL: hers is at the club").toEqual([4, n, n, n]);
+    expect(phone.text()).toContain("Something on this screen is still not saved. The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).not.toContain("Saved. ");
+
     club.save = takes;
     club.said = "";
     await press("Save them now");
