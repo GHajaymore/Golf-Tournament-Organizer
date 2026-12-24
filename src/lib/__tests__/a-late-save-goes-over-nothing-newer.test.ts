@@ -40,6 +40,7 @@ vi.mock("@/lib/db", () => ({ prisma: fake }));
 vi.mock("@/lib/services/tournament-status", () => ({ refuseScoreWriteIfCompleted: async () => null }));
 vi.mock("@/lib/services/round-handicap", () => ({ freezeRoundHandicaps: async () => {}, handicapsFollowAgain: async () => false }));
 vi.mock("@/lib/services/match-start", () => ({ matchStartsFor: async () => () => ({ startHole: 1 }) }));
+vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/services/score-day", () => ({ scoreDayMarked: () => true, markScoreDay: async () => {} }));
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { writeTappedHoles } = await import("@/lib/services/tapped-holes-write");
@@ -56,7 +57,7 @@ const putCard = (v: Value) =>
   (fake.scorecard.t.row = { id: "zz-card", eventId: "e", stageId: "s", playerId: "p", status: "entered", pickUpMarks: null, certifiedBy: "", strokes: JSON.stringify(strokes(v)) });
 const putMatch = (v: Value) =>
   (fake.match.t.row = {
-    id: "m", eventId: "e", stageId: "s", holes: JSON.stringify(taps(v)), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", playerAId: "a", playerBId: "b", teamAId: "", teamBId: "",
+    id: "m", eventId: "e", stageId: "s", holes: JSON.stringify(taps(v)), resultOnly: "", forfeitedBy: "", scoreStatus: "pending", playerAId: "a", playerBId: "b", teamAId: "", teamBId: "", drawnFrom: "",
   });
 const holdsCard = () => JSON.parse(String(fake.scorecard.t.row!.strokes))[0] as Value;
 const holdsMatch = () => JSON.parse(String(fake.match.t.row!.holes))[0] as Value;
@@ -69,7 +70,7 @@ const TAPPED: Door = {
   put: putMatch,
   holds: holdsMatch,
   save: async ({ sent, read }) =>
-    (await writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps(read), sent: taps(sent), mayBePartial: true, enteredBy: { name: "Ann Zz", playerId: "a" } })).ok,
+    (await writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps(read), sent: taps(sent), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" } })).ok,
 };
 const READ: Door = {
   name: "a stroke card that says what it read (writeScorecard, readCard: round code and Score entry)",
@@ -189,7 +190,7 @@ describe.each([TAPPED, READ, REVISION, DESK_MATCH])("the same save sent again: $
 });
 describe("the row is busy, and the save fails every time it is tried", () => {
   const busy = [
-    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, enteredBy: { name: "Ann Zz", playerId: "a" } }) },
+    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" } }) },
     { name: "a stroke card", door: READ, rows: fake.scorecard, write: () => writeScorecard({ ...card, strokes: strokes(5), readCard: strokes(4) }) },
   ];
   it.each(busy)("case 18 (Part 2) NEW: $name: the answer is \"Not saved\", and never that somebody changed it elsewhere", async ({ door, rows, write }) => {
