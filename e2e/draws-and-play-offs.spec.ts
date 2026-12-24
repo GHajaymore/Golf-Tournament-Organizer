@@ -41,8 +41,9 @@ import { pressRadio } from "./press-radio";
  *                            a second secretary's press is refused beside it
  *   its result taken back    "Clear the result" on Score entry, from a screen
  *                            still showing the old result: refused in words
- *                            naming who has won since, which stays; reloaded, it
- *                            clears the one it shows. One kept on both
+ *                            naming who has won since, or, where the same player
+ *                            is still third, the new margin or the concession,
+ *                            which stays; reloaded, it clears the one it shows. One kept on both
  *                            players' strokes goes with both its cards
  *   a named final            the two players the rule names, once; a second
  *                            press is refused beside it
@@ -391,14 +392,44 @@ test("the play-off for third: Clear the result takes back only the result its ow
       }
     });
 
-    await test.step("the second takes it back and records the other player's 2&1", async () => {
-      await clearIt(other);
-      await expect.poll(held, { timeout: 20_000, message: "Clear the result did not take back the result on its own screen" }).toEqual({ up: 0, played: 0 });
-      const margin = card(other).getByRole("textbox", { name: /^Margin, / });
-      await expect(margin).toBeVisible({ timeout: 20_000 });
+    /** The result on this secretary's screen taken back, and this player's 2&1 recorded in its place. */
+    const recordsInstead = async (on: Page, who: { name: string }, stored: { up: number; played: number }) => {
+      await clearIt(on);
+      const margin = card(on).getByRole("textbox", { name: /^Margin, / });
+      await expect(margin, "Clear the result did not take back the result on its own screen").toBeVisible({ timeout: 20_000 });
+      expect(await held()).toEqual({ up: 0, played: 0 });
       await margin.fill("2&1");
-      await card(other).getByRole("button", { name: `${b.name} won`, exact: true }).click();
-      await expect.poll(held, { timeout: 20_000, message: "the 2&1 was not stored" }).toEqual({ up: -2, played: 17 });
+      await card(on).getByRole("button", { name: `${who.name} won`, exact: true }).click();
+      await expect.poll(held, { timeout: 20_000, message: "the 2&1 was not stored" }).toEqual(stored);
+    };
+    /** The same player is third, so the draw has not moved: it is the result that this screen has not seen, and it is named. */
+    const refusedAsUnseen = async (standing: string) => {
+      await expect(card(page), "CONTROL: the first screen no longer shows the 3&2's winner").toContainText(`${a.name} won: third place.`);
+      await clearIt(page);
+      await expect(card(page).locator(".form-error"), "a result that had changed was cleared with nothing said").toContainText(
+        `This match has a result you have not seen: ${standing}. Nothing was cleared. Reload to see it, then clear it if that is right.`,
+        { timeout: 20_000 },
+      );
+    };
+
+    await test.step("the second corrects it to 2&1, the same player's: the first's Clear is refused, naming the 2&1, which stays", async () => {
+      await recordsInstead(other, a, { up: 2, played: 17 });
+      await refusedAsUnseen(`${a.name} won 2&1`);
+      expect(await held(), "a margin the first secretary never saw was taken off").toEqual({ up: 2, played: 17 });
+    });
+
+    await test.step("won by a concession instead, still the same player's: refused, naming the concession, which stays", async () => {
+      // Set-up: how a concession comes to be on the row is not the thing under test.
+      await prisma.match.update({ where: { id: playOff }, data: { holes: JSON.stringify(Array(18).fill(null)), resultOnly: "", forfeitedBy: b.id } });
+      await refusedAsUnseen(`${a.name} won by concession`);
+      const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: playOff }, select: { forfeitedBy: true } });
+      expect(forfeitedBy, "a concession the first secretary never saw was taken off").toBe(b.id);
+    });
+
+    await test.step("the second takes it back and records the other player's 2&1", async () => {
+      await openScreen(other, ScoreEntryPage.path(ko.id));
+      await expect(card(other)).toContainText(`${a.name} won: third place.`, { timeout: 30_000 });
+      await recordsInstead(other, b, { up: -2, played: 17 });
     });
 
     await test.step("the first, still on the 3&2, presses Clear the result: refused, naming who has won since, and the 2&1 stays", async () => {

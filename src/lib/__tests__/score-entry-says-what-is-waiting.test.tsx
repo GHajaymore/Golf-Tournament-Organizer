@@ -41,6 +41,8 @@ const club = vi.hoisted(() => {
     stands: [] as boolean[],
     /** A result somebody enters between the next stroke going in and its match being worked. */
     meanwhile: null as null | { holes: ("A" | "B" | "H" | null)[]; mark: string },
+    /** Who concedes as each next Final result is on its way, by player id: the club answers as `landedMeanwhile` does. */
+    concedes: [] as string[],
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -86,7 +88,13 @@ vi.mock("@/app/actions/tournament", async () => {
     saveMatchHoles: (id: string, sent: HoleResult[], from: HoleResult[][]) =>
       at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
     applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][]) =>
-      at("result", [id, winner, margin, nines, from], () => clubTakesResult(club.held[id], marginToHoles(winner, margin, 4), nines, from)),
+      at("result", [id, winner, margin, nines, from], () => {
+        const by = club.concedes.shift();
+        const held = club.held[id];
+        if (by === undefined) return clubTakesResult(held, marginToHoles(winner, margin, 4), nines, from);
+        const error = `Not saved. This match has been entered somewhere else since you opened it: ${by === `${id}a` ? names.a : names.b} conceded. Reload to see it. If that is wrong, enter the result again.`;
+        return { ok: false, error, changed: { holes: held.holes, result: true, conceded: true }, match: { ...heldAs(clubRow(held)), forfeitedBy: by } };
+      }),
     saveMatchScorecard: (id: string, slot: "A" | "B", sent: (number | null)[], read: (number | null)[], _seen?: unknown, from?: HoleResult[][], stands = false) =>
       at("strokes", [id, slot, sent], () => {
         club.named.push(from);
@@ -194,7 +202,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [], meanwhile: null });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [], meanwhile: null, concedes: [] });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -731,6 +739,72 @@ describe("a Final result on the desk", () => {
     await press(/Apply result/);
     heldAsResult("m1", TWO_AND_ONE);
     expect(phone.text()).toMatch(/\bSaved\b/);
+  });
+
+  /**
+   * A CONCESSION RECORDED AS THE RESULT IS ON ITS WAY (the Golf Product Lead, 24 Dec 2026): nothing is written, and the desk is
+   * asked before it is, in the words the match card already asks in. Only a yes sends it again. What the club does with either is
+   * `a-concession-and-a-typed-result-meet.audit.test.ts`.
+   */
+  describe("and somebody concedes as it is on its way", () => {
+    const TOLD = "Not saved. This match has been entered somewhere else since you opened it: Ann Zz conceded. Reload to see it. If that is wrong, enter the result again.";
+    const ASKED = "This match has been entered somewhere else since you opened it: Ann Zz conceded. Replace that with Ann Zz won 2&1?";
+    let asked: string[];
+    let answers: boolean[];
+    beforeEach(() => {
+      asked = [];
+      answers = [];
+      vi.stubGlobal("confirm", (words: string) => {
+        asked.push(words);
+        return answers.shift() ?? false;
+      });
+    });
+
+    it("no: it is sent once, the concession stands, and the screen says who conceded", async () => {
+      await open("match-result", theMatch("m1"));
+      club.concedes = ["m1a"];
+      await apply();
+      expect(asked).toEqual([ASKED]);
+      expect(sent("result"), "it was sent again with nobody saying yes").toHaveLength(1);
+      expect(club.held.m1.holes).toEqual([n, n, n, n]);
+      expect(phone.text()).toContain(TOLD);
+      expect([thereIs(SAVE), namesIt()], "a result nobody said yes to is waiting to go").toEqual([false, false]);
+    });
+
+    it("yes: it goes again, over the holes the club said it holds, and is saved", async () => {
+      await open("match-result", theMatch("m1"));
+      club.held.m1.holes = ["B", n, n, n];
+      club.concedes = ["m1a"];
+      answers = [true];
+      await apply();
+      expect(asked).toEqual([ASKED]);
+      expect(sent("result").map((a) => a[4]).at(-1), "it does not say which match it was told of").toEqual([["B", n, n, n]]);
+      expect(sent("result")).toHaveLength(2);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text()).toMatch(/\bSaved\b/);
+      expect(phone.text()).not.toContain("Not saved");
+    });
+
+    it("a yes is for the concession it named: another recorded since is asked about by its own name, and a no there leaves it", async () => {
+      await open("match-result", theMatch("m1"));
+      club.concedes = ["m1a", "m1b"];
+      answers = [true, false];
+      await apply();
+      expect(asked).toEqual([ASKED, ASKED.replace("Ann Zz conceded", "Ben Yy conceded")]);
+      expect(sent("result")).toHaveLength(2);
+      expect(club.held.m1.holes).toEqual([n, n, n, n]);
+      expect(phone.text()).toContain(TOLD.replace("Ann Zz", "Ben Yy"));
+    });
+
+    it("CONTROL: a hole entered on a phone meanwhile is not a concession: the club's card is drawn and said, with no question", async () => {
+      await open("match-result", theMatch("m1"));
+      club.held.m1.holes = ["B", n, n, n];
+      await apply();
+      expect(asked).toEqual([]);
+      expect(club.held.m1.holes).toEqual(["B", n, n, n]);
+      expect(phone.text()).toContain("This match was changed elsewhere");
+      expect(phone.text(), "the club's card is not on the screen").toContain("1 up with 3 to play");
+    });
   });
 
   it("waiting beside a hole of another match: one press sends the one as a result and the other as a hole", async () => {

@@ -2,6 +2,7 @@ import { test, expect, type Page, type Browser } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
+import { concedesAsItIsSaved } from "./concedes-as-it-is-saved";
 
 /**
  * A ROUND-CODE PLAYER SIGNS THEIR CARD, AND PHONES IN A MATCH RESULT (2026-10-21).
@@ -29,6 +30,10 @@ import { keepCardOf } from "./keep-on-play";
  *   while the screen is open, a result is
  *   saved                                 → refused, said beside Save result, and
  *                                           nothing stored changes
+ *   the organizer records that the holder
+ *   conceded as her result is being saved → not taken, and never asked "Replace?": her
+ *                                           phone says who conceded and who won, beside
+ *                                           Save result, and the concession stands
  *
  * Its own club, tournament, two rounds and two invented players, deleted
  * afterwards. WHAT IT CANNOT SEE: a net match (gross here), a match kept on
@@ -290,6 +295,45 @@ test("a match result phoned in by code is stored as the holes it means, and read
     await expect(page.getByText(/Match over: Wren 3&2\. Nothing more to enter\./), "after a reload the card does not read the result back").toBeVisible({ timeout: 20_000 });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
+    await ctx.close();
+  }
+});
+
+test("a result typed on a phone as the organizer records a concession is not taken: the phone says who conceded and who won, and the concession stands", async ({ browser, baseURL }) => {
+  test.setTimeout(150_000);
+  const NOT_PLAYED = { holes: JSON.stringify(new Array(18).fill(null)), resultOnly: "", under: "", forfeitedBy: "", scoreStatus: "pending", scoredAt: null };
+  await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
+  const ctx = await signedOut(browser, baseURL);
+  const errors: string[] = [];
+  const asked: string[] = [];
+  try {
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "Wren, by the code");
+    // A phone that asks "Replace?" is answered yes, so a question put to a player also takes the concession off, and is seen twice.
+    page.on("dialog", (d) => {
+      asked.push(d.message());
+      void d.accept();
+    });
+    await enter(page, MATCH, WREN);
+    await page.getByText("Final result", { exact: true }).click();
+    await page.getByText("Wren won", { exact: true }).click();
+    await page.getByPlaceholder(/3&2/).fill("2&1");
+    const save = page.getByRole("button", { name: "Save result" });
+    await expect(save).toBeEnabled();
+    await concedesAsItIsSaved(prisma, { matchId: ids.match, by: ids.wren }, () => save.click());
+
+    const refused = page.getByText(
+      `Not saved. The organizer recorded that ${WREN} conceded this match while you were saving, so ${THEA} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
+    );
+    await expect(refused, "the phone does not say who conceded and who won").toBeVisible({ timeout: 20_000 });
+    await expect(refused, "the refusal is not on screen where Save result was pressed").toBeInViewport();
+    await expect(page.getByRole("button", { name: "Result saved" }), "a result that was not taken reads as saved").toHaveCount(0);
+    expect(asked, "a player was asked whether to replace what the organizer recorded").toEqual([]);
+    const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { forfeitedBy: true } });
+    expect({ forfeitedBy, ...(await matchRow()) }, "the concession did not stand, or a hole was written under it").toEqual({ forfeitedBy: ids.wren, status: "pending", played: 0, bUp: 0, scored: false });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
     await ctx.close();
   }
 });
