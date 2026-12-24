@@ -553,6 +553,8 @@ export const FULL_ONLY = [
   // club will never take, found after its match is gone, never sent again (the round code and My match).
   "e2e/a-final-drawn-again.spec.ts",
   "e2e/a-card-kept-on-the-phone.spec.ts",
+  // A hole entered with no signal, the final drawn again without its player: shown over "no match", sent once, the club told, Got it (both doors).
+  "e2e/an-unsent-score-finds-the-club-after-a-new-draw.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
   // N4: the organizer clears a scramble round on its own Score entry (side cards, the freeze), and a finished round is refused in words (scoring and handicaps: shared ground).

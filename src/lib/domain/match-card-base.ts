@@ -2,6 +2,7 @@ import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyH
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { namesRead, type KeptAs } from "@/lib/domain/pending-card";
+import type { HoleResult } from "@/lib/domain/types";
 
 /**
  * THE SCREEN AND THE `read` ARE ONE THING (F1 part 2, 7 Dec 2026).
@@ -37,6 +38,16 @@ export type MatchCardSave<C extends AnyHole = CardCell> = (
   { ok: boolean; error?: string; card?: (number | null)[] | (C | null)[]; /** The same with where a ball was picked up; a side's card is read from here. */ cells?: (C | null)[]; theirs?: (C | null)[] } & RefusalMarks
 >;
 
+/**
+ * THE CLUB'S TWO DOORS FOR A MATCH CARD, as a page hands them to whatever sends a copy its own card does not hold (`KeptCards`):
+ * the holes of a tapped card, or one ball's scores. Each is told what the card had read, its pair and where it was made, the
+ * COPY's own. `ball`: whose scores, at the round code, where one phone may keep another player's.
+ */
+export type MatchDoors = {
+  holes: (matchId: string, cells: HoleResult[], read: HoleResult[], seen?: Sides, madeIn?: string) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] } & RefusalMarks>;
+  scores: (matchId: string, cells: CardCell[], read: CardCell[], seen?: Sides, madeIn?: string, ball?: string) => ReturnType<MatchCardSave<CardCell>>;
+};
+
 /** What a refusal can carry beside its words (n13): each is the door's to say, and none is worked out from the sentence. */
 export type RefusalMarks = {
   /** The club has every figure on its record (a pair no longer in the match; a result sent as the match was conceded): the phone may forget it. */
@@ -49,10 +60,16 @@ export type RefusalMarks = {
   open?: string;
   /** It failed once the card was in, or nobody can say (`notTaken`): the club may hold it, so the phone goes on remembering it (`notOkAnswer`). */
   mayHold?: boolean;
+  /**
+   * Refused only FOR NOW: the same card is taken once something else has happened. `code`: the round code on this phone has
+   * ended, and entering it again is what helps. `later`: play has not begun, something is not decided yet, the tournament
+   * is busy, or another save landed first (said by the writer of the card; two different scores on one hole are never this).
+   */
+  wait?: "code" | "later";
 };
 
-/** Every mark there is. Carried by name, and read only where each means something (`sendFate`, and `notOkAnswer` for the last). */
-const MARKS = ["forGood", "stopped", "at", "open", "mayHold"] as const satisfies readonly (keyof RefusalMarks)[];
+/** Every mark there is. Carried by name, and read only where each means something (`sendFate`, and `notOkAnswer` for `mayHold`). */
+const MARKS = ["forGood", "stopped", "at", "open", "mayHold", "wait"] as const satisfies readonly (keyof RefusalMarks)[];
 
 /** The marks an answer came with, and nothing else of it. */
 export function marksOf(res: RefusalMarks): RefusalMarks {

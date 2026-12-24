@@ -146,6 +146,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Not saved means it will not be sent again. The card says why.",
       "A cleared result stays cleared until somebody enters it again.",
       "Was your match drawn again, or taken off the club's list?",
+      "Scores still on this phone show above your match. They send by themselves.",
+      "Then the card says what the club did with them.",
       "Your card may then be kept on this phone only.",
       "It is shown above your match. It is never sent.",
       "Used a round code? Open that code and your name again.",

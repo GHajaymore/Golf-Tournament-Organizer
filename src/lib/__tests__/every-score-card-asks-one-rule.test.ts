@@ -30,6 +30,8 @@ const DOORS: Record<string, string> = {
   "src/app/(player)/me/match/page.tsx": "MatchKeeper",
   "src/components/GroupScoring.tsx": "useClubCard",
   "src/components/PlayCardStep.tsx": "useClubCard",
+  // The round code's two match doors, for a copy whose match is not on the page: `KeptCards` sends it as it was made.
+  "src/components/PlayClient.tsx": "KeptCards",
   "src/components/PlayMatchStep.tsx": "MatchKeeper",
   "src/components/PlayerCard.tsx": "useClubCard",
   "src/components/ScoreEntryClient.tsx": "sideToSend",
@@ -105,6 +107,8 @@ describe("every screen that sends a score asks one rule what the club has", () =
     expect(named(sends)).toEqual(Object.keys(DOORS).sort());
     for (const [path, door] of Object.entries(DOORS)) expect(asks(readSource(path), door), `${path}: ${door}`).toBe(true);
     for (const path of KEEPERS) expect(asks(readSource(path), "matchCardSender"), path).toBe(true);
+    expect(asks(readSource("src/components/KeptCards.tsx"), "sendAsMade"), "KeptCards").toBe(true);
+    expect(asks(readSource("src/lib/domain/match-card-base.ts").split("export function sendAsMade")[1] ?? "", "cardToSend"), "sendAsMade").toBe(true);
   });
 
   it("none keeps a comparison of its own", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {

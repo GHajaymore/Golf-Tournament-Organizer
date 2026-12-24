@@ -1438,8 +1438,8 @@
 {"k":"guide:special:steps:changing how many qualify draws the knockout again","t":"changing how many qualify draws the knockout again until a tie has a result. after that, clear the results on ","w":44},
 {"k":"guide:special:steps:if the qualifying round was scored by hand,","t":"if the qualifying round was scored by hand, the app takes the players by handicap, lowest first, and level han","w":65},
 {"k":"guide:day:list:staff on the round in play → score","t":"staff on the round in play → score entry, below.","w":45},
-{"k":"guide:rounds:steps:scores sent for the pair before. a phone","t":"scores sent for the pair before. a phone or a page opened before a match was drawn again may still send scores","w":60},
-{"k":"guide:day:list:a player shows you a card headed “not","t":"a player shows you a card headed “not saved: kept on this phone only”. the match was drawn again, or is no lon","w":75},
+{"k":"guide:rounds:steps:scores sent for the pair before. a phone","t":"scores sent for the pair before. a phone or a page opened before a match was drawn again may still send scores","w":78},
+{"k":"guide:day:list:a player shows you a card headed “not","t":"a player shows you a card headed “not saved: kept on this phone only”. the match was drawn again, or is no lon","w":84},
 {"k":"help:sent:not saved means it will not","t":"not saved means it will not be sent again. the card says why.","w":13},
 {"k":"help:sent:was your match drawn again, or","t":"was your match drawn again, or taken off the club's list?","w":11},
 {"k":"help:sent:your card may then be kept","t":"your card may then be kept on this phone only.","w":10},
@@ -1474,5 +1474,7 @@
 {"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15},
 {"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":20},
 {"k":"help:sent:a cleared result stays cleared until","t":"a cleared result stays cleared until somebody enters it again.","w":10},
-{"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82}
+{"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82},
+{"k":"help:sent:scores still on this phone show","t":"scores still on this phone show above your match. they send by themselves.","w":13},
+{"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10}
 ]

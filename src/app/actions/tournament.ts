@@ -4137,7 +4137,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
  * What a match's taps are answered (`saveMatchHoles`): `match` is the match as the club holds it (`heldAs`). `said`: what they did to a
  * knockout's draw, for staff alone (`drawForStaff`).
  */
-type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; match?: HeldMatch; said?: string } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch } | DrawnAgainRefusal;
+type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; match?: HeldMatch; said?: string } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
   matchId: string,
@@ -4322,7 +4322,7 @@ export async function saveMatchHoles(
 }
 
 /** What a match's stroke card is answered: `match` and `said` as above; `theirs` the newer card, only where a card changed; `mayHold` where the card is in and a result stands over it. */
-type StrokesSaveAnswer = { ok: true; match?: HeldMatch; said?: string } | { ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch };
+type StrokesSaveAnswer = { ok: true; match?: HeldMatch; said?: string } | { ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch; wait?: RefusalMarks["wait"] };
 
 /** A stored JSON list, or an empty one where it cannot be read. */
 function parsedList(json: string): unknown[] {
@@ -4612,7 +4612,7 @@ export async function keepMyMatchCard(
     const res = await saveTeamScorecard(member.teamId, ballId, match.id, sent.strokes as (number | null)[], sent.pickedUp, read);
     if (!res.ok) {
       const there = await prisma.match.findFirst({ where: { id: match.id, eventId }, select: { id: true } });
-      return there ? { ok: false, error: res.error, theirs: res.theirs, ...(res.mayHold ? { mayHold: true as const } : {}) } : noMatchHere({ session, eventId, madeIn });
+      return there ? { ok: false, error: res.error, theirs: res.theirs, ...(res.mayHold ? { mayHold: true as const } : {}), ...(res.wait ? { wait: res.wait } : {}) } : noMatchHere({ session, eventId, madeIn });
     }
     const row = await prisma.teamScorecard.findFirst({
       where: { stageId: match.stageId, matchId: match.id, teamId: member.teamId, playerId: ballId },
@@ -5284,7 +5284,7 @@ export async function saveMatchScorecard(
     if (wrote.gone) throw await notInOpenEvent(eventId, "match");
     const again = wrote.redrawn ? await forThisDraw({ eventId, session, matchId, seen, sent, from: "desk" }) : null;
     if (again && !again.ok) return again;
-    return { ok: false, error: wrote.words, ...(wrote.theirs ? { theirs: wrote.theirs } : {}), match: await heldMatch(matchId) };
+    return { ok: false, error: wrote.words, ...(wrote.theirs ? { theirs: wrote.theirs } : {}), ...(wrote.wait ? { wait: wrote.wait } : {}), match: await heldMatch(matchId) };
   }
   // The round is frozen by the writer, as for a stroke card. An entry the save left, or put back, is not worked over.
   const worked = wrote.then !== "work" || (await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) }, { over: wrote.over }));
@@ -5493,7 +5493,7 @@ export async function saveTeamScorecard(
   // The match goes back, as the card does, to a screen that says what it read.
   const held = async (): Promise<Pick<TeamSaveAnswer, "match">> => (match && readCard !== undefined ? { match: await heldMatch(matchId) } : {});
   // Said where the press was, with the newer card, and nothing was written.
-  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs, ...(await held()) };
+  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs, ...(wrote.wait ? { wait: wrote.wait } : {}), ...(await held()) };
 
   // Team match play: recompute the match from both sides' cards, so the same
   // resolveMatch that decides singles decides this too.
@@ -5510,7 +5510,7 @@ export async function saveTeamScorecard(
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). `match`: the match as the club holds it (`heldAs`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; /** What it did to a knockout's draw, for staff alone (`drawForStaff`). */ said?: string };
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; wait?: RefusalMarks["wait"]; /** What it did to a knockout's draw, for staff alone (`drawForStaff`). */ said?: string };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,

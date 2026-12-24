@@ -41,6 +41,7 @@ import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { cutFeederName, toldCutField } from "@/lib/services/stroke-cut";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
+import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { isMatch } from "@/lib/tournament-shape";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
@@ -108,6 +109,12 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
       {await playRound({ session, searchParams })}
     </>
   );
+}
+
+/** Every match of the round with its pair, by id and nothing else of it (`MatchesOnThePage`). */
+async function pairsOf(stageId: string) {
+  const matches = await prisma.match.findMany({ where: { stageId }, select: { id: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true }, orderBy: { id: "asc" } });
+  return matches.map((m) => ({ id: m.id, seen: sidesOf(m) }));
 }
 
 async function playRound({ session, searchParams }: { session: PlaySession; searchParams: Promise<{ m?: string }> }) {
@@ -201,10 +208,14 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
         : undefined;
   const brand = await brandForEvent(event.id);
   // Every screen below lists what this phone kept that the club did not take, one with no match too: the match may be gone.
+  // With it, which copies still on the phone have no card to send them: the matches this phone keeps, one not to be shown yet
+  // too, and the round's matches as they are drawn now. No list of a lineup not announced: whoever holds the page could read it.
   const keptCards = {
     reader: { door: "code" as const, eventId: session.eventId, stageId: session.stageId, playerId: session.playerId },
     zone: await zoneOfEvent(event.id),
     locale: (await formattingForEvent(event.id)).locale,
+    mine: [...drawn, ...groupDrawn].map((m) => m.id),
+    offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },
   };
   /**
    * This round's course was chosen after it was scored, and his own strokes or his own match moved with it: said over his card.

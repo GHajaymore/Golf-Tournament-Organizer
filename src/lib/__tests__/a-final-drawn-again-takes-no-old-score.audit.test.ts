@@ -185,12 +185,19 @@ const called = (who: keyof typeof CARDS) => `${TAG} ${who}`.replace(/[.*+?^${}()
 /** "<lead>: it is now Cat v Ann. <what>", the shape of every sentence in ruling Q1. Straight or curly quotes. */
 const drawnAgain = (lead: string, what: string) => new RegExp(`${lead}: it is now ${called("cat")} v ${called("ann")}\\. ${what}`, "i");
 const quoted = (tap: string) => `Your ["“]${tap}["”] was not saved, and the club has been told\\.`;
+/**
+ * WHO A CARD AT THE ROUND CODE IS SAID TO BE FROM (Golf, 23 Dec evening, sections 3a and 4). A tapped match opens there as its first
+ * player whoever holds the phone, so the phone says "This phone's", never "Your", and the club's line names nobody. Where the
+ * phone was asked its name (its own stroke card, or the one phone that keeps the group), and at My match, the names stay.
+ */
+const quotedAtTheCode = (tap: string) => `This phone['’]s ["“]${tap}["”] was not saved, and the club has been told\\.`;
 /** What each phone is told (ruling Q1): the match as it is now, what was not saved, and that the club has it. */
 const SAID = {
   annHole: drawnAgain("This final was drawn again", quoted(`hole 1 won by ${called("ann")}`)),
-  annHalved: drawnAgain("This final was drawn again", quoted("hole 1 halved")),
+  halvedAtTheCode: drawnAgain("^This final was drawn again", quotedAtTheCode("hole 1 halved")),
   annHoles: drawnAgain("This final was drawn again", "Holes 1 to 3 were not saved, and the club has been told\\."),
   annResult: drawnAgain("This final was drawn again", `Your result, ${called("ann")} won 3&2, was not saved, and the club has been told\\.`),
+  resultAtTheCode: drawnAgain("^This final was drawn again", `This phone['’]s result, ${called("ann")} won 3&2, was not saved, and the club has been told\\.`),
   bea: drawnAgain("This final was drawn again and you are no longer in it", quoted(`hole 1 won by ${called("ann")}`)),
   desk: drawnAgain("This final was drawn again since this page was opened", "Hole 1 was not saved\\."),
   /**
@@ -239,6 +246,8 @@ const QUOTES = /["“”]/;
 const ANY_DECIDE = /decide which match/i;
 /** Any line of the club's record for a press Ann's phone sent: one per refused SEND, never one per hole. */
 const ANNS_PHONE_SENT = new RegExp(`${called("ann")}['’]s phone sent`, "i");
+/** ANY club line for a refused press, in both its first words: "<name>'s phone sent …" and "A phone at the round code sent …". */
+const PHONE_SENT = /phone (?:at the round code )?sent/i;
 const DECIDE = new RegExp(`If ${called("ann")} v ${called("bea")} had already begun, decide which match is the final\\.`, "i");
 /** Every sentence a reader hands its screen, wherever in the answer it sits: the field is the builder's to name. */
 function textsIn(v: unknown): string[] {
@@ -475,11 +484,11 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     await newDrawStandsBlank(w, "the round code's hole 1");
   });
 
-  it("3s. the round code's STAMPED save, hole 1 halved, sent with Ann v Bea: refused, told that \"hole 1 halved\" was not saved (Q1), nothing written", async () => {
+  it("3s. the round code's STAMPED save, hole 1 halved, sent with Ann v Bea: refused, told that this phone's \"hole 1 halved\" was not saved (Golf 3a: never \"Your\"), nothing written", async () => {
     const w = await redrawn();
     play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
     const tap = await answered(() => playSeen(w.oldId, won("H"), { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }));
-    toldDrawnAgain(tap, "the round code, stamped", SAID.annHalved);
+    toldDrawnAgain(tap, "the round code, stamped", SAID.halvedAtTheCode);
     await newDrawStandsBlank(w, "the round code's stamped hole 1");
   });
 
@@ -629,6 +638,9 @@ const sentFor = (who: keyof typeof CARDS, what: string, ends: "It was" | "They w
     `^${called(who)}['’]s phone sent ${what} for ${called("ann")} v ${called("bea")}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. ${ends} not saved\\.$`,
     "i",
   );
+/** The same line for a phone nobody gave a name to: "A phone at the round code sent …" (Golf 3a). */
+const sentAtTheCode = (what: string, ends: "It was" | "They were", was = `${called("ann")} v ${called("bea")}`) =>
+  new RegExp(`^A phone at the round code sent ${what} for ${was}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. ${ends} not saved\\.$`, "i");
 /** 1-k's club line, one hole, sent by `who` (CONFIRMED by Golf 23 Dec, items 1 and 2). */
 const sentNoPair = (who: keyof typeof CARDS) =>
   new RegExp(
@@ -747,15 +759,15 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
   /** The round code's own session: Ann holds the phone. */
   const annAtTheCode = (w: Final) => void (play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" });
 
-  it("43. the round code, Ann's phone keeping BEA's card, sent with its pair: 1-e names Bea on the phone, and 1-d names her in the club's ONE line", async () => {
+  it("43. the round code, Ann's phone keeping BEA's card, sent with its pair: 1-e names Bea on the phone, and the club's ONE line names her scores and not whose phone it was (Golf 4, item 2)", async () => {
     const w = await redrawn("cards");
     annAtTheCode(w);
     const res = await answered(() => playCardSeen(w.oldId, strokes(5, 4), { seen: [w.ids.ann, w.ids.bea], playerId: w.ids.bea }));
     toldDrawnAgain(res, "Bea's card on Ann's phone", drawnAgain("This final was drawn again", `${called("bea")}['’]s scores for holes 1 and 2 were not saved, and the club has been told\\.`));
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Bea's strokes are on Cat v Ann").toEqual([]);
-    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
     expect(lines, "ONE line for the refused card").toHaveLength(1);
-    expect(lines[0], "the club's line does not say whose scores they were").toMatch(sentFor("ann", `${called("bea")}['’]s scores, hole 1: 5, hole 2: 4,`, "They were"));
+    expect(lines[0], "the club's line does not say whose scores they were").toMatch(sentAtTheCode(`${called("bea")}['’]s scores, hole 1: 5, hole 2: 4,`, "They were"));
   });
 
   /**
@@ -777,8 +789,8 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect(sendFate(res), "a plain refusal carries no mark").toBe("again");
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the strokes are on a card of the match").toEqual([]);
     const lines = await recentLines(w);
-    expect(lines.filter((l) => /phone sent/i.test(l)), "the club was given a line for a card no page can draw").toEqual([]);
-    expect([res.error ?? "", ...lines].filter((t) => /phone sent|out of date/i.test(t) && new RegExp(called("dan"), "i").test(t)), "the name was not checked against the pair sent").toEqual([]);
+    expect(lines.filter((l) => PHONE_SENT.test(l)), "the club was given a line for a card no page can draw").toEqual([]);
+    expect([res.error ?? "", ...lines].filter((t) => (PHONE_SENT.test(t) || /out of date/i.test(t)) && new RegExp(called("dan"), "i").test(t)), "the name was not checked against the pair sent").toEqual([]);
   });
 
   it("3/43. Score entry, slot A (Ann on the page drawn before), hole 1: 5: refused in the desk's 1-e words, no card on Cat v Ann", async () => {
@@ -795,7 +807,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     toldDrawnAgain(res, "Score entry's pair-less card", drawnAgain("^This final was drawn again since this page was opened", "Hole 1 was not saved\\.$"));
     expect(res.error, "a slot was read as a player").not.toMatch(/['’]s score/i);
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the 5 is on Cat's card (slot A of Cat v Ann)").toEqual([]);
-    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "the desk is the club: no 'phone sent' line").toEqual([]);
+    expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l)), "the desk is the club: no 'phone sent' line").toEqual([]);
   });
 
   it("4. stroke card RACE: Draw again lands between Ann's card read and its write: one truth (her card on Ann v Bea, or Cat v Ann with no card and Ann told)", async () => {
@@ -892,18 +904,18 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     const res = await answered(() => deskResultSeen(w.oldId, "A", "3&2", null, [NONE], [w.ids.ann, w.ids.bea]));
     toldDrawnAgain(res, "the desk's result", SAID23.deskResult);
     expect((await w.now()).scoreStatus).not.toBe("confirmed");
-    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "the desk is the club: no 'phone sent' line").toEqual([]);
+    expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l)), "the desk is the club: no 'phone sent' line").toEqual([]);
   });
 
-  it("13/45. the round code's stamped result, Ann won 3&2: refused (Q1 result line); the club's line keeps the margin (1-h)", async () => {
+  it("13/45. the round code's stamped result, Ann won 3&2: refused as this phone's result (Golf 3a); the club's line keeps the margin (1-h) and names no phone", async () => {
     const w = await redrawn();
     play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids.ann, playerName: `${TAG} ann`, roundLabel: "Final" };
     const res = await answered(() => playResultSeen(w.oldId, "A", "3&2", { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }));
-    toldDrawnAgain(res, "the round code's result", SAID.annResult);
+    toldDrawnAgain(res, "the round code's result", SAID.resultAtTheCode);
     expect((await w.now()).scoreStatus).not.toBe("confirmed");
-    const lines = (await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l));
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toMatch(sentFor("ann", `a result, ${called("ann")} won 3&2,`, "It was"));
+    expect(lines[0]).toMatch(sentAtTheCode(`a result, ${called("ann")} won 3&2,`, "It was"));
   });
 
   it("45. a margin the result form takes with more spaces, 3  &  2, is on the club's line: the phone is told to forget it", async () => {
@@ -926,7 +938,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect(sendFate(res), "told to forget a result whose margin the club has not got").toBe("again");
     await newDrawStandsBlank(w, "a result with no margin");
     const lines = await recentLines(w);
-    expect(lines.filter((l) => /phone sent|zz ring the club/i.test(l)), "what somebody typed is on the club's record").toEqual([]);
+    expect(lines.filter((l) => PHONE_SENT.test(l) || /zz ring the club/i.test(l)), "what somebody typed is on the club's record").toEqual([]);
   });
 
   /**
@@ -952,7 +964,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     toldDrawnAgain(await answered(() => resultSeen(w.oldId, "A", "3&2", null, [NONE], pair)), "the result from /entry", result);
     await newDrawStandsBlank(w, "a press from /entry");
     expect((await w.now()).scoreStatus, "the 3&2 was stored on Cat v Ann").not.toBe("confirmed");
-    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
     if (by === null) return void expect(lines, "the desk is the club: no 'phone sent' line").toEqual([]);
     expect(lines, "one line for each refused press").toHaveLength(2);
     expect(lines[0], "the tap's line is not the ruled one").toMatch(sentFor(by, `hole 1 won by ${called("ann")}`, "It was"));
@@ -999,7 +1011,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     const m = await w.now();
     expect(m.tapped, "a 'bad' pair was read as none, and the save was taken").toEqual(NONE);
     expect(m.scoreStatus).not.toBe("confirmed");
-    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "a 'bad' pair writes no line (46)").toEqual([]);
+    expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l)), "a 'bad' pair writes no line (46)").toEqual([]);
   });
 
   /**
@@ -1091,7 +1103,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     // component file's 1-l row; this row holds the door to the mark, so a door that never sets it fails here too.
     expect((res as Record<string, unknown>).forGood, "1-l's copy stays on the phone (item 6): an answer that makes the phone forget it is wrong").not.toBe(true);
     expect(sendFate(res), "1-l answered without the mark (`stoppedKept`): the phone sends it again every 15 s for ever").toBe("kept");
-    expect((await recentLines(w)).filter((l) => /phone sent/i.test(l))).toEqual([]);
+    expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l))).toEqual([]);
   });
 
   it("17 (Golf, 23 Dec, item 4). Bea, in a KNOWN previous side, sending no pair: 'and you are no longer in it', the hole number only, the club told", async () => {
@@ -1123,7 +1135,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
   it("19. the club's line cannot be written: the action THROWS (the phone retries), nothing says 'the club has been told', no forGood", async () => {
     const w = await redrawn();
     raced.arms.push({
-      when: (model, op, args) => model === "AuditLog" && ["create", "createMany"].includes(op) && /phone sent/i.test(JSON.stringify(dataOf(args) ?? "")),
+      when: (model, op, args) => model === "AuditLog" && ["create", "createMany"].includes(op) && PHONE_SENT.test(JSON.stringify(dataOf(args) ?? "")),
       run: async () => {
         throw new Error(`${TAG}: the line could not be written`);
       },
@@ -1167,7 +1179,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     toldDrawnAgain(res, "Cat's old page", SAID.noPair);
     expect(res.error, "Cat is in the final now: nobody may tell him his hole was for another pair").not.toMatch(NAMES_NO_RESULT);
     await newDrawStandsBlank(w, "Cat's pair-less hole 1");
-    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
     expect(lines, "ONE line for Cat's refused send").toHaveLength(1);
     expect(lines[0]).toMatch(sentNoPair("cat"));
   });
@@ -1263,7 +1275,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     toldDrawnAgain(res, "the round code's pair-less card", drawnAgain("This final was drawn again", `${told}, and the club has been told\\.`));
     expect(res.error, "no pair came, yet the phone's sentence says whose scores they were").not.toMatch(/['’]s score|Your score/i);
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "Ann's strokes are on Cat v Ann").toEqual([]);
-    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
     expect(lines).toHaveLength(1);
     expect(lines[0], "the session says whose card it is even when no pair came").toMatch(annsPairlessLine(`${called("ann")}['’]s scores, ${what}`, ends));
   });
@@ -1274,10 +1286,41 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     const res = await answered(() => pairlessCard(w.oldId, strokes(5, 4), { playerId: w.ids.bea }));
     toldDrawnAgain(res, "another ball, no pair", drawnAgain("This final was drawn again", "Holes 1 and 2 were not saved, and the club has been told\\."));
     expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "the strokes are on Cat v Ann").toEqual([]);
-    const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
     expect(lines).toHaveLength(1);
     expect(lines[0], "the line does not name the session's player only, and the match as it is now").toMatch(annsPairlessLine("scores for another player['’]s card, hole 1: 5, hole 2: 4", "they were"));
     expect([res.error ?? "", ...lines].join(" "), "no pair came to check the name against, and Bea is named").not.toMatch(new RegExp(called("bea"), "i"));
+  });
+
+  /**
+   * A TAPPED CARD WITH NO PAIR, FROM A PHONE NOBODY NAMED (Golf, 23 Dec night, 5.3a). It opened as Ann because she is the first
+   * player of the match, so nobody can be sent to ask her: the club's line says so, and asks the players of the final.
+   */
+  const nobodysPairless = (what: string) =>
+    new RegExp(
+      `^A phone at the round code sent ${what}, from a page opened before the final was drawn again as ${called("cat")} v ${called("ann")}\\. The phone did not say which pair it was for\\. It was not saved\\. Nobody is named on that phone, so ask the players in this final\\.$`,
+      "i",
+    );
+  const NO_PAIR_AT_THE_CODE: { row: string; press: (w: Final) => Promise<Answer>; told: string; what: string }[] = [
+    {
+      row: "a tapped hole", told: "Hole 1 was not saved, and the club has been told\\.$", what: "hole 1 won by the first-named player on its card",
+      press: (w) => savePlayMatchHoles(w.oldId, won("A"), { readHoles: NONE, madeIn: `${w.eventId}|${w.finalId}` }) as Promise<Answer>,
+    },
+    {
+      row: "a result", told: "This phone['’]s result was not saved, and the club has been told\\.$", what: "a result, the first-named player on its card won 3&2",
+      press: (w) => savePlayMatchResult(w.oldId, "A", "3&2", { readHoles: NONE, madeIn: `${w.eventId}|${w.finalId}` }) as Promise<Answer>,
+    },
+  ];
+  it.each(NO_PAIR_AT_THE_CODE)("5.3a. the round code, $row with no pair: said of the phone and never 'your'; the club's ONE line names nobody and asks the players in the final (RED before the unsent-score change)", async ({ press, told, what }) => {
+    const w = await redrawn();
+    annAtTheCode(w);
+    const res = await answered(() => press(w));
+    toldDrawnAgain(res, "a phone nobody named", drawnAgain("^This final was drawn again", told));
+    expect(sendFate(res), "the club holds it, and the phone was not told so").toBe("forgotten");
+    await newDrawStandsBlank(w, "the pair-less press");
+    const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
+    expect(lines).toHaveLength(1);
+    expect(lines[0], "the committee is sent to ask a player who may never have held that phone").toMatch(nobodysPairless(what));
   });
 
   /**
@@ -1318,7 +1361,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
         const res = await answered(press);
         expect(res.ok, `${door}: TAKEN with a pair this match never had`).toBe(false);
         expect(res.error, `${door}: a pair the club cannot place is not answered in 1-m's words`).toMatch(OUT_OF_DATE);
-        expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), `${door}: a line was written for a pair the club cannot place`).toEqual([]);
+        expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l)), `${door}: a line was written for a pair the club cannot place`).toEqual([]);
       }
       play = null;
       const m = await w.now();
@@ -1375,13 +1418,13 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(await drawnFromOf(m.id), "CONTROL: the match's own record still holds the earlier pair").toContain(w.ids.bea);
       return w;
     };
-    const HELD: { door: string; keptBy: "holes" | "cards"; press: (w: Final) => Promise<Answer>; told: string; what: string; ends: "It was" | "They were" }[] = [
+    const HELD: { door: string; keptBy: "holes" | "cards"; press: (w: Final) => Promise<Answer>; told: string; what: string; ends: "It was" | "They were"; unnamed?: true }[] = [
       {
         door: "/me/match, hole 1 won by Ann", keptBy: "holes", told: quoted(`hole 1 won by ${called("ann")}`), what: `hole 1 won by ${called("ann")}`, ends: "It was",
         press: (w) => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]),
       },
       {
-        door: "the round code, hole 1 won by Bea", keptBy: "holes", told: quoted("hole 1 won by a player"), what: "hole 1 won by a player", ends: "It was",
+        door: "the round code, hole 1 won by Bea", keptBy: "holes", told: quotedAtTheCode("hole 1 won by a player"), what: "hole 1 won by a player", ends: "It was", unnamed: true,
         press: (w) => playSeen(w.oldId, won("B"), { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }),
       },
       {
@@ -1389,7 +1432,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
         what: `${called("ann")}['’]s scores, hole 1: 5, hole 2: 4,`, ends: "They were", press: (w) => cardSeen(w.oldId, strokes(5, 4), undefined, [w.ids.ann, w.ids.bea]),
       },
     ];
-    it.each(HELD)("$door: told once and for good, the club's ONE line says 'a player' for her, nothing on Cat v Ann", async ({ door, keptBy, press, told, what, ends }) => {
+    it.each(HELD)("$door: told once and for good, the club's ONE line says 'a player' for her, nothing on Cat v Ann", async ({ door, keptBy, press, told, what, ends, unnamed }) => {
       const w = await withoutBea(keptBy);
       // Ann's phone, whichever door she came in by: each press reads its own session.
       asPlayer("ann");
@@ -1399,10 +1442,13 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(sendFate(res), `${door}: answered without the mark: the phone sends the copy again every 15 s for ever, and the card stays shut`).toBe("forgotten");
       await newDrawStandsBlank(w, door);
       expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), `${door}: strokes for Ann v Bea are on Cat v Ann`).toEqual([]);
-      const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+      const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
       expect(lines, `${door}: the phone forgets its copy, so the club has ONE line for it`).toHaveLength(1);
+      const was = `${called("ann")} v a player`;
       expect(lines[0], `${door}: not the club's line, with "a player" for the one who has gone`).toMatch(
-        new RegExp(`^${called("ann")}['’]s phone sent ${what} for ${called("ann")} v a player, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. ${ends} not saved\\.$`, "i"),
+        unnamed
+          ? sentAtTheCode(what, ends, was)
+          : new RegExp(`^${called("ann")}['’]s phone sent ${what} for ${was}, after the final was drawn again as ${called("cat")} v ${called("ann")}\\. ${ends} not saved\\.$`, "i"),
       );
     });
 
@@ -1416,7 +1462,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(res.ok, "TAKEN with a pair this match never had").toBe(false);
       expect(res.error, "a pair the match never had is answered as if it had been drawn").toMatch(OUT_OF_DATE);
       expect(sendFate(res), "the phone was told to forget a copy the club holds nothing of").toBe("again");
-      expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "a line was written for a pair the match never had").toEqual([]);
+      expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l)), "a line was written for a pair the match never had").toEqual([]);
       await newDrawStandsBlank(w, "a press for a pair the match never had");
     });
   });
@@ -1425,7 +1471,8 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
    * THE GROUP'S SCORER, WHO IS IN NEITHER PAIR (the ruling, section 6; the code review, the builder's question 2). On a round kept
    * by one scorer per group, Dan walks with the final and keeps its card on his phone, and he was never a side of it. His copy
    * for Ann v Bea is as good as Ann's: told in Q1's words (it says nothing of who is in the match), and the club has his line.
-   * CONTROL, the same phone where nobody keeps for a group: it is not his match to write, so the door's own sentence, and no line.
+   * Where nobody keeps for a group, whose phone it is was never proved (Golf, 23 Dec night, 5.1): a copy made at THIS round's code,
+   * for a pair the match really had, is told to the club, with nobody named. Anything else from Dan's phone writes no line.
    */
   describe("the scorer who keeps the group's card and is in neither pair", () => {
     const dansPhone = async (keptBy: "holes" | "cards", keeping: "group" | "each") => {
@@ -1449,7 +1496,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(sendFate(res), "the club holds every figure of it, and the phone was not told so").toBe("forgotten");
       await newDrawStandsBlank(w, "the scorer's copy");
       expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "strokes for Ann v Bea are on Cat v Ann").toEqual([]);
-      const lines = (await recentLines(w)).filter((l) => /phone sent/i.test(l));
+      const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
       expect(lines, "the scorer's refused card is on no record").toHaveLength(1);
       expect(lines[0]).toMatch(sentFor("dan", what, ends));
       const today = [w.ids.cat, w.ids.ann];
@@ -1457,13 +1504,269 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(await answered(now), "CONTROL: Dan does keep this group's card: the same press for Cat v Ann is taken").toMatchObject({ ok: true });
     });
 
-    it("CONTROL: Dan's phone where each player keeps his own: the door's own sentence, no mark, no line", async () => {
-      const w = await dansPhone("holes", "each");
-      const res = await answered(() => HIS[0].press(w));
+    /** The same phone where each player keeps his own, sending what it holds for this pair, made at this round's code. */
+    const hisCopy = (w: Final, kept: "holes" | "cards", seen?: [string, string]) => {
+      const says = { ...(seen ? { seen } : {}), madeIn: `${w.eventId}|${w.finalId}` };
+      return answered(() => (kept === "holes" ? savePlayMatchHoles(w.oldId, won("A"), { readHoles: NONE, ...says }) : savePlayMatchCard(w.oldId, strokes(5, 4), { ...says, playerId: w.ids.bea })) as Promise<Answer>);
+    };
+    const noLine = async (w: Final, why: string) => expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l)), why).toEqual([]);
+    const NOBODY_SAVED = drawnAgain("^This final was drawn again", "Nothing was saved\\.$");
+
+    it.each([
+      { kept: "holes" as const, told: quotedAtTheCode(`hole 1 won by ${called("ann")}`), what: `hole 1 won by ${called("ann")}`, ends: "It was" as const },
+      { kept: "cards" as const, told: HIS[1].told, what: HIS[1].what, ends: HIS[1].ends },
+    ])("5.1. each keeps his own, a copy by $kept for the pair the final HAD: told, marked, and ONE club line that names no phone (RED before the unsent-score change)", async ({ kept, told, what, ends }) => {
+      const w = await dansPhone(kept, "each");
+      for (const time of ["first", "second"]) {
+        const res = await hisCopy(w, kept, [w.ids.ann, w.ids.bea]);
+        toldDrawnAgain(res, `the ${time} send`, drawnAgain("^This final was drawn again", `${told}$`));
+        expect(sendFate(res), "the club holds every figure of it, and the phone was not told so").toBe("forgotten");
+      }
+      await newDrawStandsBlank(w, "a copy from Dan's phone");
+      expect((await cardsOf((await w.now()).id)).filter((c) => !blankCard(c.strokes)), "strokes for Ann v Bea are on Cat v Ann").toEqual([]);
+      const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
+      expect(lines, "two may have played a match the draw no longer holds, and the committee was not told ONCE").toHaveLength(1);
+      expect(lines[0]).toMatch(sentAtTheCode(what, ends));
+      expect(lines[0], "a name nobody proved is on the club's record").not.toMatch(new RegExp(called("dan"), "i"));
+    });
+
+    it.each(["holes", "cards"] as const)("5.1 CONTROL. the same phone, a copy by %s for a pair the final NEVER had (Bea v Cat): the page is out of date, and no line", async (kept) => {
+      const w = await dansPhone(kept, "each");
+      const res = await hisCopy(w, kept, [w.ids.bea, w.ids.cat]);
       expect(res.ok).toBe(false);
-      expect(res.error, "a match that is not his to write was answered as his").toMatch(OWN_MATCH);
+      expect(res.error).toMatch(OUT_OF_DATE);
       expect(sendFate(res)).toBe("again");
-      expect((await recentLines(w)).filter((l) => /phone sent/i.test(l)), "anybody with the round's code can put a line on the club's record").toEqual([]);
+      await noLine(w, "anybody with the round's code can put a match that never was on the club's record");
+    });
+
+    it("5.1. the same phone, a copy with no pair: Nothing was saved, kept on the phone, and no line (RED before the unsent-score change)", async () => {
+      const w = await dansPhone("holes", "each");
+      const res = await hisCopy(w, "holes");
+      expect(res.error, "said as Dan's, or as told to a club that was not").toMatch(NOBODY_SAVED);
+      expect(sendFate(res)).toBe("kept");
+      await noLine(w, "a line for a phone that was never in it and says no pair");
+    });
+
+    it("5.1. the same phone, a final drawn again before its pairs were kept: Nothing was saved, in the plain form, kept on the phone, and no line (RED before the unsent-score change)", async () => {
+      const w = await dansPhone("holes", "each");
+      await backfill((await w.now()).id);
+      const res = await hisCopy(w, "holes", [w.ids.ann, w.ids.bea]);
+      expect(res.error, "'you are not in it' says who holds a phone nobody named").toMatch(NOBODY_SAVED);
+      expect(sendFate(res)).toBe("kept");
+      await noLine(w, "a line for a pair nobody can place");
+    });
+
+    it("CONTROL. the same phone, a copy that does not say it was made at this round's code, or says another round's: no line, and never forgotten", async () => {
+      const w = await dansPhone("holes", "each");
+      for (const madeIn of [undefined, `${w.eventId}|${TAG}-another-round`, w.eventId]) {
+        const res = await answered(() => savePlayMatchHoles(w.oldId, won("A"), { readHoles: NONE, seen: [w.ids.ann, w.ids.bea], ...(madeIn === undefined ? {} : { madeIn }) }) as Promise<Answer>);
+        expect(res.ok, String(madeIn)).toBe(false);
+        expect(sendFate(res), `${String(madeIn)}: the phone forgot the only copy`).not.toBe("forgotten");
+      }
+      await noLine(w, "a card this round's code never made is on the club's record");
+    });
+
+    it("CONTROL. Dan SIGNED IN, on My match: his name is proved, and it is not his match: no line, and never forgotten", async () => {
+      const w = await dansPhone("holes", "each");
+      play = null;
+      asPlayer("dan");
+      const res = await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
+      expect(res.ok).toBe(false);
+      expect(sendFate(res), "the phone forgot the only copy, and nobody was told").not.toBe("forgotten");
+      await noLine(w, "a player who was never in the final wrote a line about it");
+    });
+  });
+
+  /* ── Written by the BUILDER, after the Principal Engineer's review of 24 Dec 2026 (C1, C3 and C4) ── */
+
+  /** What a page that draws no card reads out of the answer (`refusedIs: "kept"`). */
+  const withNoCard = (res: Answer) => ({ wait: (res as Answer & { wait?: string }).wait, fate: pendingCard.sendFate(res, "kept") });
+
+  describe("C1: refused only because another save landed first: sent again, never put away", () => {
+    /** The final is Ann v Bea, as the copy says: the door goes as far as its write. */
+    const DOORS: { door: string; as: (w: Final) => void; taps: (w: Final, holes: Won[]) => Promise<Answer>; card: (w: Final, cells: Cell[]) => Promise<Answer> }[] = [
+      {
+        door: "the round code", as: (w: Final) => annAtTheCode(w),
+        taps: (w: Final, holes: Won[]) => playSeen(w.oldId, holes, { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }),
+        card: (w: Final, cells: Cell[]) => playCardSeen(w.oldId, cells, { read: strokes(), seen: [w.ids.ann, w.ids.bea] }),
+      },
+      {
+        door: "My match", as: () => asPlayer("ann"),
+        taps: (w: Final, holes: Won[]) => tapsSeen(w.oldId, holes, NONE, [w.ids.ann, w.ids.bea]),
+        card: (w: Final, cells: Cell[]) => cardSeen(w.oldId, cells, strokes(), [w.ids.ann, w.ids.bea]),
+      },
+    ];
+
+    it.each(DOORS)("$door, a tapped hole: another phone's hole lands before every one of its tries: for now, and it goes again (RED before)", async ({ as, taps }) => {
+      const w = await final(false);
+      // By hand: eight tries. Holes 2 to 9 are halved one at a time, each between a try's read and its write; hole 1 is nobody else's.
+      for (let i = 1; i <= 8; i += 1) {
+        const since = NONE.map((_, h): Won => (h >= 1 && h <= i ? "H" : null));
+        raced.arms.push({
+          when: (model, op, args) => model === "Match" && op === "updateMany" && writes(dataOf(args), "holes"),
+          run: async () => void (await watch.match.update({ where: { id: w.oldId }, data: { holes: JSON.stringify(since) } })),
+        });
+      }
+      as(w);
+      const res = await answered(() => taps(w, won("A")));
+      expect(raced.ran, "its tries were not all beaten: this step did not run").toBe(8);
+      expect(res.ok).toBe(false);
+      expect((await w.now()).tapped[0], "CONTROL: hole 1 did not land").toBeNull();
+      expect(withNoCard(res), "a hole the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(await answered(() => taps(w, won("A"))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
+    });
+
+    /**
+     * A STROKE CARD IS NEVER BEATEN TO ITS WRITE NOW: it holds the match for itself first (`putSideCard`), and the other phone waits.
+     * So the two rows below: both are in, and what is refused only for now is the wait that ran out.
+     */
+    const CARDS = DOORS.flatMap((d) => [{ ...d, first: false, which: "a card already in" }, { ...d, first: true, which: "the side's first card" }]);
+    const hers = async (w: Final) => JSON.parse((await cardsOf(w.oldId)).find((c) => c.slot === "A")?.strokes ?? "null") as Cell[] | null;
+    const givenHole2 = async (w: Final) => void (await watch.matchScorecard.create({ data: { eventId: w.eventId, matchId: w.oldId, slot: "A", strokes: JSON.stringify(strokes(null, 4)) } }));
+    const atItsWrite = (first: boolean): Fires => (model, op) => model === "MatchScorecard" && op === (first ? "createMany" : "updateMany");
+
+    it.each(CARDS)("$door, strokes, $which: the wait for the match runs out as it writes: nothing is in, for now, and it goes again", async ({ as, card: sends, first }) => {
+      const w = await final(false, "cards");
+      if (!first) await givenHole2(w);
+      const before = await hers(w);
+      raced.arms.push({
+        when: atItsWrite(first),
+        run: async () => {
+          throw new Error("canceling statement due to lock timeout");
+        },
+      });
+      as(w);
+      const res = await answered(() => sends(w, strokes(5)));
+      expect(raced.ran, "the card never reached its write: this step did not run").toBe(1);
+      expect(res).toMatchObject({ ok: false, error: expect.stringMatching(/being saved right now/) });
+      expect(await hers(w), "half a save is in").toEqual(before);
+      expect(withNoCard(res), "a card the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(await answered(() => sends(w, strokes(5))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
+    });
+
+    it.each(CARDS)("$door, strokes, $which: the desk's hole for the same card starts between this one's read and its write: it waits, and both are in", async ({ as, card: sends, first }) => {
+      const w = await final(false, "cards");
+      if (!first) await givenHole2(w);
+      const other: { press?: Racer<Answer> } = {};
+      raced.arms.push({
+        when: atItsWrite(first),
+        run: async () => {
+          asStaff();
+          const press = start(() => answered(() => saveMatchScorecard(w.oldId, "A", strokes(null, null, 3) as (number | null)[], strokes() as (number | null)[])));
+          other.press = press;
+          await letItRun(press, "the desk's hole");
+          as(w);
+        },
+      });
+      as(w);
+      const res = await answered(() => sends(w, strokes(5)));
+      expect(raced.ran, "the card never reached its write: this step did not run").toBe(1);
+      expect(res.ok, res.error).toBe(true);
+      const desk = await other.press!.done;
+      expect(desk.ok, desk.error).toBe(true);
+      expect(timedOut, timedOut.join(" ")).toEqual([]);
+      expect(await hers(w), "one of the two went over the other").toEqual(first ? strokes(5, null, 3) : strokes(5, 4, 3));
+    });
+
+    it.each(DOORS)("CONTROL. $door, two different scores on one hole: not for now. With no card to put it right on, it is kept", async ({ as, taps, card: sends }) => {
+      const byHoles = await final(false);
+      await watch.match.update({ where: { id: byHoles.oldId }, data: { holes: JSON.stringify(won("B")) } });
+      as(byHoles);
+      expect(withNoCard(await answered(() => taps(byHoles, won("A")))), "a tapped hole").toEqual({ wait: undefined, fate: "kept" });
+      const byCards = await final(false, "cards");
+      await watch.matchScorecard.create({ data: { eventId: byCards.eventId, matchId: byCards.oldId, slot: "A", strokes: JSON.stringify(strokes(6)) } });
+      as(byCards);
+      expect(withNoCard(await answered(() => sends(byCards, strokes(5)))), "strokes").toEqual({ wait: undefined, fate: "kept" });
+    });
+  });
+
+  describe("C3: a match takes a fixed number of lines from phones at the round code", () => {
+    const HOW_MANY = 5;
+    const wonHole = (hole: number) => NONE.map((_, i): Won => (i === hole - 1 ? "A" : null));
+    const sendsHole = (w: Final, hole: number) => answered(() => playSeen(w.oldId, wonHole(hole), { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }));
+    const phoneLines = async (w: Final) => (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
+    const NOTHING_SAVED = drawnAgain("^This final was drawn again", "Nothing was saved\\.$");
+    const underWay = async (lines: number) => {
+      const w = await redrawn();
+      annAtTheCode(w);
+      for (let hole = 1; hole <= lines; hole += 1) expect(sendFate(await sendsHole(w, hole)), "CONTROL: hole " + hole + " is on the club's record").toBe("forgotten");
+      expect(await phoneLines(w), "CONTROL: a line each").toHaveLength(lines);
+      return w;
+    };
+
+    it("past it nothing is written, the club is not said to have been told, and the phone keeps its card; one already on the record is still told (RED before)", async () => {
+      const w = await underWay(HOW_MANY);
+      const over = await sendsHole(w, 6);
+      expect(over.error, "says the club was told, and it was not").toMatch(NOTHING_SAVED);
+      expect(pendingCard.sendFate(over, "kept"), "the phone forgot the only copy").toBe("kept");
+      expect((over as Answer & { at?: string }).at, "the kept card has no time").toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(await phoneLines(w)).toHaveLength(HOW_MANY);
+      expect(sendFate(await sendsHole(w, 1)), "its line is there, and the phone was told it is not").toBe("forgotten");
+      expect(await phoneLines(w)).toHaveLength(HOW_MANY);
+      await newDrawStandsBlank(w, "a refused hole");
+    });
+
+    it("two phones at the last place at the same moment: one line more, never two (RED before)", async () => {
+      const w = await underWay(HOW_MANY - 1);
+      const other: { answer?: Answer } = {};
+      raced.arms.push({
+        when: (model, op) => model === "AuditLog" && op === "create",
+        run: async () => void (other.answer = await sendsHole(w, 6)),
+      });
+      const res = await sendsHole(w, 7);
+      expect(raced.ran, "no line was tried for: this step did not run").toBe(1);
+      expect(sendFate(other.answer), "CONTROL: the other phone had the last place").toBe("forgotten");
+      expect(res.error).toMatch(NOTHING_SAVED);
+      expect(pendingCard.sendFate(res, "kept")).toBe("kept");
+      expect(await phoneLines(w)).toHaveLength(HOW_MANY);
+    });
+
+    it("the same copy from two tabs at the same moment: ONE line, and both are told (RED before)", async () => {
+      const w = await underWay(0);
+      const other: { answer?: Answer } = {};
+      raced.arms.push({
+        when: (model, op) => model === "AuditLog" && op === "create",
+        run: async () => void (other.answer = await sendsHole(w, 1)),
+      });
+      const res = await sendsHole(w, 1);
+      expect(raced.ran, "no line was tried for: this step did not run").toBe(1);
+      expect([sendFate(other.answer), sendFate(res)]).toEqual(["forgotten", "forgotten"]);
+      expect(await phoneLines(w)).toHaveLength(1);
+    });
+
+    it("CONTROL. A player signed in is still heard: her name is proved", async () => {
+      const w = await underWay(HOW_MANY);
+      play = null;
+      asPlayer("ann");
+      const res = await answered(() => tapsSeen(w.oldId, wonHole(6), NONE, [w.ids.ann, w.ids.bea]));
+      expect(sendFate(res)).toBe("forgotten");
+      expect((await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l)), "her own line").toHaveLength(1);
+    });
+  });
+
+  describe("C4: one copy sent under two names at the round code is ONE line", () => {
+    /** Ann's own strokes, sent with the phone open as `who`. */
+    const annsCardAs = (w: Final, who: "ann" | "cat", cells: Cell[]) => {
+      play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids[who], playerName: TAG + " " + who, roundLabel: "Final" };
+      const opts = { seen: [w.ids.ann, w.ids.bea], playerId: w.ids.ann, madeIn: w.eventId + "|" + w.finalId } as Parameters<typeof savePlayMatchCard>[2];
+      return answered(() => savePlayMatchCard(w.oldId, cells, opts) as Promise<Answer>);
+    };
+    it.each([
+      { first: "ann" as const, then: "cat" as const, line: (what: string) => sentFor("ann", what, "They were") },
+      { first: "cat" as const, then: "ann" as const, line: (what: string) => sentAtTheCode(what, "They were") },
+    ])("sent as $first, its answer lost, then as $then: told both times, and the first line stands alone (RED before)", async ({ first, then, line }) => {
+      const w = await redrawn("cards");
+      for (const who of [first, then]) expect(sendFate(await annsCardAs(w, who, strokes(5, 4, 5))), who).toBe("forgotten");
+      const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
+      expect(lines, "the club reads one card twice, as if two phones had sent it").toHaveLength(1);
+      expect(lines[0]).toMatch(line(called("ann") + "['’]s scores, hole 1: 5, hole 2: 4, hole 3: 5,"));
+    });
+
+    it("CONTROL. Other figures are a line of their own", async () => {
+      const w = await redrawn("cards");
+      expect(sendFate(await annsCardAs(w, "ann", strokes(5, 4, 5)))).toBe("forgotten");
+      expect(sendFate(await annsCardAs(w, "cat", strokes(5, 4, 6)))).toBe("forgotten");
+      expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l))).toHaveLength(2);
     });
   });
 

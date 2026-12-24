@@ -30,7 +30,7 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
 export type TeamCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. "leave" where there is none. */
   | { ok: true; stored: CardCell[]; then: MatchThen; over: string }
-  | { ok: false; words: string; theirs?: CardCell[] };
+  | { ok: false; words: string; theirs?: CardCell[]; /** Refused only for now: another save landed first, or the tournament was busy (`SideCardWrite`). */ wait?: "later" };
 
 /** The strokes of a row's cells, as `strokes` stores them: a picked-up hole has none. */
 export function strokesOfCells(cells: readonly CardCell[]): (number | null)[] {
@@ -116,7 +116,7 @@ export async function writeTeamCard(input: {
     });
     const now = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
     // Somebody is changing the draw or the sides: nothing was stored, and he is told to send it again.
-    if ("error" in now) return { ok: false, words: now.error };
+    if ("error" in now) return { ok: false, words: now.error, wait: "later" };
     wrote = now;
   } else {
     const read = cleanRead(readCard, holes);
@@ -150,10 +150,10 @@ export async function writeTeamCard(input: {
       return { landed: made.count > 0, result: made.count > 0 ? saved : null };
     });
     const swapped = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
-    if (swapped !== null && "error" in swapped) return { ok: false, words: swapped.error };
+    if (swapped !== null && "error" in swapped) return { ok: false, words: swapped.error, wait: "later" };
     if (swapped === null) {
       const now = await prisma.teamScorecard.findUnique({ where: key, select: held });
-      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes) };
+      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes), wait: "later" };
     }
     wrote = swapped;
   }

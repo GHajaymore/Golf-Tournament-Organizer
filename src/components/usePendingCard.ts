@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef } from "react";
 import { useStateHere } from "./useStateHere";
 import { useSaveBeforeLeaving } from "./useSaveBeforeLeaving";
 import {
+  clearKeptOnceTaken,
   clubHeldKey,
   holeSyncs,
   keepNotTaken,
@@ -13,19 +14,23 @@ import {
   notTakenKey,
   pendingKey,
   RETRY_EVERY_MS,
+  ReturnedRefusal,
   sendFate,
   serverHoldsAfter,
   shouldPoll,
   shouldRetry,
   syncStatus,
+  toldCopy,
   unansweredKey,
   unsentHoles,
   type HoleSync,
   type KeptAs,
   type KeptCopy,
   type SyncStatus,
+  type SendFate,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
+import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { cardAnswered, cardSent, cardToSend, clubHolds, clubNow as clubHoldsNow, heardLate, memoryFound, TakenLate, thrownAnswer, type ClubCard, type Unheard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import { goneRoundKey, isRoundGoneAnswer, ROUND_GONE_EVENT } from "@/lib/domain/round-gone";
@@ -49,6 +54,26 @@ import { scoreRefusalWords } from "@/lib/domain/score-refusal";
  * synchronous write is what lets it happen before the request rather than
  * after an await.
  */
+
+/**
+ * WHOEVER DRAWS WHAT THIS PHONE KEEPS IS TOLD WHEN IT CHANGES (24 Dec 2026). `KeptCards` stands above a card on one screen and
+ * read the phone once: a card refused there was on the phone and on no screen until the page was opened again, and one the
+ * club had taken since still said "The club does not have this".
+ */
+const keptListeners = new Set<() => void>();
+export function onKeptChange(hear: () => void): () => void {
+  keptListeners.add(hear);
+  return () => void keptListeners.delete(hear);
+}
+const keptChanged = (): void => [...keptListeners].forEach((hear) => hear());
+
+/** The last word on a card, out of what its send threw; null where another try may yet change it. A send that got no answer at all is never one. */
+function lastWordIn(thrown: unknown, refusedIs: "again" | "kept"): { fate: "forgotten" | "kept"; at: string } | null {
+  if (thrown instanceof NeverTaken) return { fate: thrown.fate, at: thrown.at };
+  if (!(thrown instanceof ReturnedRefusal)) return null;
+  // A plain refusal carries no time of the club's, so it is this phone's.
+  return sendFate({ ok: false, ...thrown.said }, refusedIs) === "kept" ? { fate: "kept", at: thrown.said.at || new Date().toISOString() } : null;
+}
 
 export interface PendingCard<T> {
   /** What to show, from domain/pending-card. */
@@ -76,6 +101,11 @@ export interface PendingCard<T> {
    * person, so what the club held then is still kept beside the card until the question is answered.
    */
   clearRecovered: (open?: boolean) => void;
+  /**
+   * The caller has the recovered copy and PUSHES IT IN THE SAME BREATH. It stays on the phone until that push writes over it:
+   * taken off first (`clearRecovered`), a store with no room left could not take it back, and it was the only one.
+   */
+  takeUp: () => void;
   /**
    * Nothing is outstanding: the server's copy is the one being edited.
    *
@@ -106,7 +136,14 @@ export interface PendingCard<T> {
    * another pair? Where the club has none of it, it is kept on the phone first, as the queue's own is. False: it was not,
    * or this phone keeps none (the desk), or its store will not have it, and then the caller still has it to send.
    */
-  letGo: (refused: { error?: string; at?: string }, copy: unknown, kind?: KeptCopy["kind"]) => boolean;
+  letGo: (refused: { error?: string } & RefusalMarks, copy: unknown, kind?: KeptCopy["kind"]) => boolean;
+  /** The same, asked from inside `send` of a copy that is not this card's: not the last word is a failed send, and the copy stays in the queue. */
+  letGoOrThrow: (refused: { error: string } & RefusalMarks, copy: T) => void;
+  /**
+   * How the last send was answered, for a caller that draws the copy and not a card (`refusedIs: "kept"`); null while nothing
+   * has answered, and for every other caller. `wait`: refused only for now, and why (`RefusalMarks`). `words`: the club's own.
+   */
+  answered: { fate: SendFate; wait?: RefusalMarks["wait"]; words: string } | null;
   /**
    * Resolves when no card is on its way — at once, when none is.
    *
@@ -141,6 +178,8 @@ export function usePendingCard<T>({
   drawnFrom,
   cells,
   kept,
+  refusedIs,
+  keepsTheAnswer,
   unheard,
   debounceMs = 600,
   enabled = true,
@@ -169,6 +208,16 @@ export function usePendingCard<T>({
    * no caller can forget to say.
    */
   kept: KeptAs | null;
+  /**
+   * What a refusal with NO mark on it is (`sendFate`). `again`: the card is on the screen, where the person can put it right,
+   * so it stays in the queue. `kept`: the copy's card is on no screen, so it is the last word. REQUIRED: neither is a safe guess.
+   */
+  refusedIs: "again" | "kept";
+  /**
+   * The club's answer to a copy it has on its record is kept on the phone until the person has read it (`toldCopy`). False
+   * where a card on the screen says it there and then. REQUIRED, for the same reason.
+   */
+  keepsTheAnswer: boolean;
   /**
    * What the caller remembers of the scores sent and not answered for, where it keeps that itself (`useClubCard`): which holes
    * wait, and which are "Sent", is then worked out from it. Two answers to that marked a hole set aside as "On your phone".
@@ -214,6 +263,9 @@ export function usePendingCard<T>({
   /** The last refusal was the last word on this card: nothing is queued, and `refusal` says why. The next hole clears it. */
   const [stopped, setStopped] = useStateHere(false);
   const [notTaken, setNotTaken] = useStateHere<{ copy: T; words: string } | null>(null);
+  const [answered, setAnswered] = useStateHere<PendingCard<T>["answered"]>(null);
+  /** Refused only for now: what has to happen first is nothing a timer brings about, so the signal, the page brought back to the front and the next opening try it. */
+  const forNow = answered?.wait !== undefined;
   /** The device would not take the last write — private browsing, or a full store. */
   const [unkept, setUnkept] = useStateHere(false);
   /** The club said the round was deleted: final (`round-gone.ts`). */
@@ -260,6 +312,10 @@ export function usePendingCard<T>({
   const sends = useRef({ out: 0, answered: 0 });
   /** The last word on this card has been said (`stopped`), as the sends read it: no answer still to come has anything to send again. */
   const lastWord = useRef(false);
+  /** The kept copy of this card (`keepNotTaken`) is on the screen: whatever goes from here on goes with it. */
+  const laid = useRef(false);
+  /** The copy the caller last let go of (`letGo`). Its send answers as one that is done with, and the club did not take it. */
+  const letGoOf = useRef<unknown>(null);
   // Through a ref, as `cells` is.
   const callers = useRef(unheard);
   callers.current = unheard;
@@ -413,6 +469,14 @@ export function usePendingCard<T>({
         return;
       }
       setRefusal("");
+      // Kept as not taken on an earlier try, and taken now: "The club does not have this" would be false from here on.
+      if (keptNow.current && letGoOf.current !== sent) {
+        try {
+          if (clearKeptOnceTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words: "", at: "" }), laid.current)) keptChanged();
+        } catch {
+          /* a store that cannot be written goes on listing it, and it is the player's to remove */
+        }
+      }
       // The club has answered for what was sent: anything still on the phone is now made over this.
       madeOver.current = null;
       // A newer card was entered while this one was out. The device copy and
@@ -447,9 +511,15 @@ export function usePendingCard<T>({
       // Nothing is waiting: what the phone shows is what the server holds.
       setOnPhone(null);
       queuedAt.current = 0;
+      if (refusedIs === "kept") {
+        // There is no card here to go on with, so an earlier send answered after this one has nothing to send again.
+        lastWord.current = true;
+        setAnswered({ fate: "taken", words: "" });
+      }
     } catch (e) {
+      const last = lastWordIn(e, refusedIs);
       // The last word on a card is a refusal, whatever became of the words: the club holds nothing of it.
-      const was = e instanceof NeverTaken ? ({ is: "refused" } as const) : thrownAnswer(e);
+      const was = last ? ({ is: "refused" } as const) : thrownAnswer(e);
       if (e instanceof TakenLate || n < sends.current.answered) {
         late(was);
         return;
@@ -458,7 +528,8 @@ export function usePendingCard<T>({
        * THE LAST WORD ON THIS CARD (n13). No other try can change it, so it leaves the queue: the timer, the signal and the
        * next visit all find nothing to send. The holes stay on the screen, marked "Not saved", under the club's sentence.
        */
-      if (e instanceof NeverTaken && (e.fate === "forgotten" || keptNow.current)) {
+      if (last && (last.fate === "forgotten" || keptNow.current)) {
+        const words = e instanceof Error ? e.message : "";
         sends.current.answered = n;
         known.current = cardAnswered(known.current, n, was);
         // Settled by the person while it was out.
@@ -471,11 +542,16 @@ export function usePendingCard<T>({
         try {
           // THE KEPT COPY FIRST, then the queue's goes. A store that will not have it leaves the queue's where it is: never
           // a moment on neither. And only the copy this screen put there.
-          if (e.fate === "kept" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words: e.message, at: e.at }));
+          if (last.fate === "kept" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words, at: last.at }));
+          // The club's answer the same way, where no card is here to say it: written first, or a reload finds neither.
+          if (last.fate === "forgotten" && keepsTheAnswer && keptNow.current) keepNotTaken(window.localStorage, keptKey, toldCopy(keptNow.current, { copy: sent, words, at: last.at || new Date().toISOString() }));
           if (window.localStorage.getItem(key) === onDevice.current) forget();
         } catch {
           /* still under the queue's key, and sent again when the card is next opened */
         }
+        if (last.fate === "kept") laid.current = true;
+        // After both writes: whoever reads the phone now finds the copy in one place.
+        if (last.fate === "kept" || keepsTheAnswer) keptChanged();
         value.current = null;
         waits.current = false;
         lastWord.current = true;
@@ -485,9 +561,12 @@ export function usePendingCard<T>({
         setRefused(false);
         setHeld(false);
         setStopped(true);
-        setRefusal(reasonOnly(e.message));
+        setRefusal(reasonOnly(words));
+        if (refusedIs === "kept") setAnswered({ fate: last.fate, words });
         return;
       }
+      // Asked again each time, so a try that got no answer goes back to being tried on the clock.
+      if (refusedIs === "kept") setAnswered(e instanceof ReturnedRefusal && e.said.wait ? { fate: "again", wait: e.said.wait, words: e.message } : null);
       /**
        * A refusal is not an outage.
        *
@@ -537,7 +616,7 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, forget, against, holdsNow, holesOf, send, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
+  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, refusedIs, keepsTheAnswer, forget, against, holdsNow, holesOf, send, setAnswered, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
@@ -617,6 +696,16 @@ export function usePendingCard<T>({
     const sleep = () => setOnline(false);
     window.addEventListener("online", wake);
     window.addEventListener("offline", sleep);
+    /** An installed app opened again from the lock screen is the same page: nothing is drawn anew, and with the signal steady nothing else tries. */
+    const shown = () => {
+      if (document.visibilityState === "visible") wake();
+    };
+    if (forNow) document.addEventListener("visibilitychange", shown);
+    const deafen = () => {
+      window.removeEventListener("online", wake);
+      window.removeEventListener("offline", sleep);
+      if (forNow) document.removeEventListener("visibilitychange", shown);
+    };
 
     /**
      * NOTHING BELOW CAN CHANGE ANYTHING UNLESS A SEND IS OUTSTANDING.
@@ -639,11 +728,8 @@ export function usePendingCard<T>({
      * Every flag it reads is in the dependency array, so the timer starts
      * again the moment a send is outstanding.
      */
-    if (!shouldPoll({ queued, held, holding, gone })) {
-      return () => {
-        window.removeEventListener("online", wake);
-        window.removeEventListener("offline", sleep);
-      };
+    if (!shouldPoll({ queued, held, holding, gone, forNow })) {
+      return deafen;
     }
 
     const t = setInterval(() => {
@@ -659,6 +745,7 @@ export function usePendingCard<T>({
           held,
           holding,
           gone,
+          forNow,
         })
       ) {
         void attempt();
@@ -666,11 +753,10 @@ export function usePendingCard<T>({
     }, Math.min(RETRY_EVERY_MS, 5000));
 
     return () => {
-      window.removeEventListener("online", wake);
-      window.removeEventListener("offline", sleep);
+      deafen();
       clearInterval(t);
     };
-  }, [attempt, queued, sending, held, holding, gone, setOnline, tick]);
+  }, [attempt, queued, sending, held, holding, gone, forNow, setOnline, tick]);
 
   /**
    * THE LAST TAP GOES WHEN THE SCREEN IS LEFT, OR THE PHONE LOCKED (13 Dec 2026). It used to wait out its 0.6 seconds on a
@@ -700,6 +786,19 @@ export function usePendingCard<T>({
     holes: Math.max(phoneCells.length, serverCells?.length ?? 0),
   });
 
+  const letGo: PendingCard<T>["letGo"] = (refusedFor, copy, kind) => {
+    const fate = sendFate(refusedFor);
+    if (fate !== "forgotten" && (fate !== "kept" || !kept)) return false;
+    try {
+      if (fate === "kept" && kept) keepNotTaken(window.localStorage, keptKey, keptCopy(kept, { copy, words: refusedFor.error ?? "", at: refusedFor.at ?? "", kind }));
+    } catch {
+      return false;
+    }
+    letGoOf.current = copy;
+    if (fate === "kept") keptChanged();
+    return true;
+  };
+
   return {
     status: syncStatus({
       queued,
@@ -726,22 +825,17 @@ export function usePendingCard<T>({
     notTaken,
     showNotTaken: (shown: T) => {
       // On the screen and nowhere else: `value` is what is sent, and it stays empty.
+      laid.current = true;
       setOnPhone(shown);
       setStopped(true);
       setRefusal(reasonOnly(notTaken?.words ?? ""));
       setNotTaken(null);
     },
-    letGo: (refusedFor, copy, kind) => {
-      const fate = sendFate(refusedFor);
-      if (fate === "forgotten") return true;
-      if (fate !== "kept" || !kept) return false;
-      try {
-        keepNotTaken(window.localStorage, keptKey, keptCopy(kept, { copy, words: refusedFor.error ?? "", at: refusedFor.at ?? "", kind }));
-        return true;
-      } catch {
-        return false;
-      }
+    letGo,
+    letGoOrThrow: (refusedFor, copy) => {
+      if (!letGo(refusedFor, copy)) throw new Error(refusedFor.error);
     },
+    answered,
     landed: () => inFlight.current ?? Promise.resolve(),
     gone,
     done: () => {
@@ -762,6 +856,10 @@ export function usePendingCard<T>({
         /* nothing to take off a store that cannot be reached */
       }
     },
+    takeUp: () => {
+      setRecovered(null);
+      madeOver.current = null;
+    },
     clearRecovered: (open = false) => {
       setRecovered(null);
       if (!open) madeOver.current = null;
@@ -770,6 +868,8 @@ export function usePendingCard<T>({
     settle: (serverHolds: T) => {
       value.current = null;
       lastWord.current = false;
+      // The card on the screen is the club's from here: a kept copy that was on it is not.
+      laid.current = false;
       known.current = clubHolds<KeptCell>([]);
       // Any save still out but the last is old news; the last may be the one whose answer is being taken in here.
       sends.current.answered = sends.current.out;

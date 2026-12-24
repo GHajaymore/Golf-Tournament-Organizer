@@ -272,6 +272,8 @@ function TapCard(props: MatchKeeperProps) {
     cells: (v) => fitCard<HoleResult>(v.strokes, holeCount),
     enabled: true,
     kept: whose,
+    refusedIs: "again",
+    keepsTheAnswer: false,
     resultOut,
     // Held until the MATCH is decided, not until every cell is filled: a match
     // won 5&4 is over with four holes nobody plays (Rule 3.2a(3)). Asked of the
@@ -292,7 +294,10 @@ function TapCard(props: MatchKeeperProps) {
             return answer.ok ? { ok: true, card: answer.holes } : { ...refusalOf(answer, "Couldn't save."), theirs: answer.holes };
           },
         });
-        if (!res.ok && !heardTheLastOf(value, res)) throw new Error(res.error);
+        if (!res.ok) {
+          matchQueue.letGoOrThrow(res, value);
+          setTold({ words: res.error, open: res.open });
+        }
         setForAnotherPair(null);
         if (res.ok) setPageIsOld(true);
         const { base } = now.current;
@@ -402,10 +407,10 @@ function TapCard(props: MatchKeeperProps) {
    * the club's match hole by hole: forgotten when every hole tapped here is already there, and sent with its own read when
    * not, so a hole both phones gave a result is asked about and no tap is dropped for another hole's sake.
    */
-  const { recovered, clearRecovered, push } = matchQueue;
+  const { recovered, clearRecovered, takeUp, push } = matchQueue;
   useEffect(() => {
     if (!recovered) return;
-    clearRecovered();
+    // Forgotten only on a road that sends nothing of it. On the others it stays on the phone until the push has written over it.
     /**
      * FIRST, WHOSE IT IS (n13). A copy for a pair the match no longer holds is sent to the club as it was made, with its own
      * pair or none, and is never laid on this card: Ann's hole against Bea is Cat's hole on Cat v Ann.
@@ -415,7 +420,8 @@ function TapCard(props: MatchKeeperProps) {
         ? { strokes: fitCard<HoleResult>(recovered as unknown as HoleResult[], holeCount), read: fitCard<HoleResult>([], holeCount) }
         : recovered;
       // Tapped over a Final result and every hole taken off again: there is no hole on it, and sent as one it would blank that result.
-      if (copy.over && fitCard<HoleResult>(copy.strokes, holeCount).every((h) => h === null)) return;
+      if (copy.over && fitCard<HoleResult>(copy.strokes, holeCount).every((h) => h === null)) return clearRecovered();
+      takeUp();
       setForAnotherPair({ names: namesOnTheCopy(copy) });
       push(copy);
       return;
@@ -423,8 +429,13 @@ function TapCard(props: MatchKeeperProps) {
     if (Array.isArray(recovered)) {
       const old = recovered as unknown as HoleResult[];
       const fate = recoveredMatchCard(old, drawn, holeCount, []);
-      if (fate === "send") goOn(fitCard<HoleResult>(old, holeCount), drawn);
-      else if (fate === "conflict") setError(RECOVERED_MATCH_SUPERSEDED);
+      if (fate === "send") {
+        takeUp();
+        goOn(fitCard<HoleResult>(old, holeCount), drawn);
+        return;
+      }
+      clearRecovered();
+      if (fate === "conflict") setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
     const cells = fitCard<HoleResult>(recovered.strokes, holeCount);
@@ -432,6 +443,7 @@ function TapCard(props: MatchKeeperProps) {
     const moved = drawn.some((h, i) => h !== read[i]);
     // Holes tapped before the match came in as a final result: they are not added to one (`writeTappedHoles`).
     if (phoned && moved) {
+      clearRecovered();
       setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
@@ -440,6 +452,7 @@ function TapCard(props: MatchKeeperProps) {
     const over = !phoned && (recovered.over ?? (moved && isResultWrittenOut(read)));
     const blank = fitCard<HoleResult>([], holeCount);
     if (over && cells.every((h) => h === null)) {
+      clearRecovered();
       if (drawn.some((h) => h !== null)) setError(RECOVERED_MATCH_SUPERSEDED);
       return;
     }
@@ -447,14 +460,17 @@ function TapCard(props: MatchKeeperProps) {
     const found = sender.remembers({ ...recovered, strokes: cells, read: over ? blank : read });
     const base = over ? blank : found;
     if (differsOnlyWhereUntouched(cells, base, drawn)) {
-      if (inDoubt(drawn)) goOn(drawn, drawn);
+      if (!inDoubt(drawn)) return clearRecovered();
+      takeUp();
+      goOn(drawn, drawn);
       return;
     }
+    takeUp();
     if (twoAnswers<HoleResult>({ shown: cells, base, stored: drawn })) goOn(cells, base);
     else goOn(adoptStored<HoleResult>(cells, base, drawn), drawn);
     // `goOn` reads nothing of this render but `push`, which is named, and a ref.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recovered, clearRecovered, push, drawn, holeCount]);
+  }, [recovered, clearRecovered, takeUp, push, drawn, holeCount]);
 
   /**
    * A CARD THE CLUB REFUSED FOR GOOD, STILL KEPT ON THIS PHONE. Shown, never sent: laid on the card where it was made for
@@ -476,13 +492,6 @@ function TapCard(props: MatchKeeperProps) {
     // Read once, as the card opens. Whose page this is cannot change under a mounted card (`key`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notTaken]);
-
-  /** The club's last word on a copy for another pair: said, and off the queue. False: it is still to be sent. */
-  function heardTheLastOf(copy: QueuedTaps, res: { error: string } & RefusalMarks): boolean {
-    if (!matchQueue.letGo(res, copy)) return false;
-    setTold({ words: res.error, open: res.open });
-    return true;
-  }
 
   /** The holes to go on with, and what they have read: on the screen and in the queue in one breath. */
   function goOn(cells: HoleResult[], read: HoleResult[]) {

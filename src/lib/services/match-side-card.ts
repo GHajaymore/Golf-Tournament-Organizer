@@ -56,7 +56,7 @@ export type SideCardWrite =
    * `theirs` where both changed a hole; none where the match is what refused it, or the tournament was busy.
    * `redrawn`: the match is no longer the one the page drew. No card goes back: it is another pair's (`drawn-again.ts` has the words).
    */
-  | { ok: false; theirs?: (number | null)[]; words: string; redrawn?: boolean; /** With `redrawn`: the event holds the match no more. */ gone?: boolean };
+  | { ok: false; theirs?: (number | null)[]; words: string; redrawn?: boolean; /** With `redrawn`: the event holds the match no more. */ gone?: boolean; /** Refused only for now: another save landed between this one's read and its write, or the tournament was busy. Sent again, it is worked from the card as it is then. */ wait?: "later" };
 
 /** One side's card, and the pair whose match it is for. */
 type SideCard = {
@@ -94,7 +94,7 @@ export async function writeMatchSideCard(
   const held: Card | null = unmarked ? cardOfRow(await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } })) : null;
   // Somebody is changing the draw or the sides: nothing was stored, and the person is told to send it again.
   const wrote = await refusedIfBusy(() => putSideCard(input, { read, holes, firstHole, over }), EVENT_BUSY_REFUSAL);
-  if ("error" in wrote) return { ok: false, words: wrote.error };
+  if ("error" in wrote) return { ok: false, words: wrote.error, wait: "later" };
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
   await goOnIfBusy(async () => {
@@ -158,7 +158,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
     if (!landed) {
       // The row moved between the read above and this write: never overwritten.
       const now = await tx.matchScorecard.findUnique({ where: key, select: { strokes: true } });
-      return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING };
+      return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, wait: "later" };
     }
     await ruled.finish();
     return { ok: true, stored: next, then: ruled.then, over: ruled.over };

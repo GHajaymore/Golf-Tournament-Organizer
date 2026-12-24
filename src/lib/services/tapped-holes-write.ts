@@ -43,7 +43,7 @@ import type { HoleResult } from "@/lib/domain/types";
  */
 export type TappedWrite =
   | { ok: true; holes: HoleResult[] }
-  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true };
+  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "later" };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -135,7 +135,7 @@ export async function writeTappedHoles(input: {
       return { ok: true, holes: verdict.card };
     }
   }
-  return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
+  return { ok: false, error: "This match is being changed on another phone. Try again in a moment.", wait: "later" };
 }
 
 /**

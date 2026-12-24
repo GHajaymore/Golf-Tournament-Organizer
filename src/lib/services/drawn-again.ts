@@ -2,10 +2,13 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import {
+  A_PHONE_AT_THE_CODE,
   clubHasEveryFigure,
   drawnAgainWords,
   fileCardsNotTakenWords,
   fileRowNotTakenWords,
+  lineHolds,
+  LINES_FROM_PHONES_AT_THE_CODE,
   matchAsItIs,
   noLongerListedWords,
   outOfDateWords,
@@ -15,11 +18,14 @@ import {
   type DrawnAgainReader,
   type HoleWon,
   type PairNames,
+  type SentForAnOldPair,
   type SentPress,
 } from "@/lib/domain/card-write";
+import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { cleanMadeIn, cleanSeen, drawnAsSeen, madeHere, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { marginRefusal } from "@/lib/domain/match";
+import { roundScoring } from "@/lib/domain/round-scoring";
 import { cleanMargin, isStroke } from "@/lib/domain/score-payload";
 import { matchCalledOf } from "@/lib/domain/title-match";
 import { logAudit } from "@/lib/services/action-shared";
@@ -39,6 +45,13 @@ import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
  *   on a phone, in the match now, or in a pair it had before   told, and one line on the club's record holding every figure;
  *   at the desk                                                told, and no line: the desk is the club;
  *   a pair this match never had, or one the door cannot read   the page is out of date: no line, and no name repeated.
+ *
+ * AT THE ROUND CODE A NAME IS CHOSEN, NEVER PROVED (Golf, 23 Dec, sections 3a, 4 and 5). A tapped match opens there as its first
+ * player whoever holds the phone, so nobody is "you" and the line names nobody, unless the phone was asked: its own stroke
+ * card, or the one phone that keeps the group. And a phone opened as somebody in neither pair may hold the only word that two
+ * players played a match the draw no longer has: the club is told, where the copy says it was made at this round's code for a
+ * pair this match really had. No line of it changes a score. A match takes a fixed number of lines from phones at the round code:
+ * past them nothing is written, the club is not said to have been told, and the phone keeps its card.
  *
  * THE LINE IS WRITTEN BEFORE THE ANSWER. `forGood` lets the phone forget its copy, so it is said only once the club holds
  * the figures. A line that cannot be written is `ClubNotTold`, thrown past every door's own catch: the phone tries again.
@@ -60,8 +73,11 @@ export type DrawnRow = Prisma.MatchGetPayload<{ select: typeof DRAWN_ROW }>;
 /** Who is pressing. `playerIds` is asked only once a save is being refused. */
 export type DrawnAgainActor =
   | { at: "desk" }
-  /** `staff`: an organizer keeping a match on their own phone. In neither pair, they are the desk. */
-  | { at: "phone"; staff: boolean; playerIds: () => Promise<Iterable<string>>; epoch?: number };
+  /**
+   * `staff`: an organizer keeping a match on their own phone. In neither pair, they are the desk. `code`: a holder of the round's
+   * code, with where the copy says it was made, as it came.
+   */
+  | { at: "phone"; staff: boolean; playerIds: () => Promise<Iterable<string>>; epoch?: number; code?: { madeIn: unknown } };
 
 /** What the save held, as it came: nothing here is trusted, and only what reads as a hole or a stroke is repeated. */
 export type HeldPress =
@@ -120,10 +136,18 @@ export async function refuseIfDrawnAgain(input: {
   actor: DrawnAgainActor;
   seen: Sides | null;
   sent: HeldPress;
+  /** Why this door takes no score at all, or null: for a door that has not asked yet. A lineup not announced is answered before it. */
+  shut?: () => Promise<string | null>;
 }): Promise<DrawnAgainRefusal | null> {
   const { eventId, row, actor, seen } = input;
   const now = sidesOf(row);
   if (drawnAsSeen({ now, seen, slotted: true, drawnAgain: !!row.drawnFrom })) return null;
+
+  const stage = await prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true, scoreKeeping: true, endCheck: true, lineupPublished: true } });
+  // A cup lineup not announced yet is not shown: the door says so in its own sentence (`LINEUP_HIDDEN`), to everybody but staff.
+  if (actor.at === "phone" && !actor.staff && stage && lineupHidden(stage)) return null;
+  const shut = await input.shut?.();
+  if (shut) return { ok: false, error: shut };
 
   const before = readDrawnFrom(row.drawnFrom);
   // Drawn again before the pairs were kept, so who was in it then is not known.
@@ -132,10 +156,7 @@ export async function refuseIfDrawnAgain(input: {
   if (seen && !unknown && !before.some((p) => p.a === seen[0] && p.b === seen[1])) return outOfDate();
 
   const mine = actor.at === "phone" ? [...(await actor.playerIds())].filter(Boolean) : [];
-  const [players, stage] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, id: { in: [...now, ...(seen ?? []), ...mine] } }, select: { id: true, name: true } }),
-    prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true } }),
-  ]);
+  const players = await prisma.player.findMany({ where: { eventId, id: { in: [...now, ...(seen ?? []), ...mine] } }, select: { id: true, name: true } });
   const names = new Map(players.map((p) => [p.id, p.name]));
   // Where the match's own record holds the pair, that is the proof, and somebody whose entry was deleted since is still in it:
   // the copy is answered, not told "out of date" for ever. Asked only where the record cannot say.
@@ -154,19 +175,33 @@ export async function refuseIfDrawnAgain(input: {
   const answer = (reader: DrawnAgainReader): DrawnAgainRefusal => ({
     ok: false,
     error: drawnAgainWords({ reader, sent, was, now: nowNamed, match, own }),
-    ...(reader === "desk" || reader === "in-it" ? { open: matchAsItIs(nowNamed) } : {}),
+    ...(reader === "desk" || reader === "in-it" || (reader === "a-phone" && inItNow) ? { open: matchAsItIs(nowNamed) } : {}),
   });
   if (actor.at === "desk") return answer("desk");
+  const { code } = actor;
+  /** No line was written, so nothing is forgotten: the card stays on the phone, and is not sent again. */
+  const untold = () => stoppedKept(answer("a-phone-untold").error, new Date());
+  /** The phone was asked its name, or its player signed in. */
+  let asked = !code || (sent.kind === "strokes" && (own || !seen)) || (stage !== null && roundScoring(stage).scoreKeeping === "group");
 
   if (!who) {
     if (actor.staff) return answer("desk");
     // One scorer keeping a group's cards is in neither pair, and holds the card all the same.
     const scorer = mine.length > 0 && (await mayWriteMatch({ eventId, match: row, actorIds: mine, epoch: actor.epoch })).ok;
-    // No line was written, so nothing is forgotten: the card stays on the phone, and is not sent again.
-    if (!scorer) return unknown && mine.length > 0 ? stoppedKept(answer("not-in-it").error, new Date()) : null;
-    who = mine[0];
+    if (scorer) {
+      who = mine[0];
+    } else if (code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {
+      asked = false;
+    } else {
+      if (code && (!seen || unknown)) return untold();
+      return unknown && mine.length > 0 ? stoppedKept(answer("not-in-it").error, new Date()) : null;
+    }
   }
-  await tellTheClub(eventId, row.id, names.get(who) ?? "A player", (name) => sentForAnOldPairWords({ who: name, sent, was, now: nowNamed, match }));
+  const whose = asked ? (names.get(who ?? "") ?? "A player") : null;
+  const send: SentForAnOldPair = { sent, was, now: nowNamed, match };
+  const told = await tellTheClub({ eventId, matchId: row.id, who: whose ?? A_PHONE_AT_THE_CODE, detail: sentForAnOldPairWords({ who: whose, ...send }), atTheCode: code ? send : null });
+  if (!told) return untold();
+  if (!asked) return clubHasEveryFigure(answer("a-phone"));
   return clubHasEveryFigure(answer(inItBefore && !inItNow ? "out-of-it" : "in-it"));
 }
 
@@ -199,11 +234,10 @@ export async function forThisDraw(input: {
   const row = await prisma.match.findFirst({ where: { id: String(input.matchId), eventId }, select: DRAWN_ROW });
   if (!row || drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: !!row.drawnFrom })) return { ok: true, seen };
   const player = session.role === "player";
-  const shut = (player ? await playerRoundRefusal(eventId, row.stageId) : null) ?? (await refuseScoreWriteIfCompleted(eventId));
-  if (shut) return { ok: false, error: shut };
+  const shut = async () => (player ? await playerRoundRefusal(eventId, row.stageId) : null) ?? (await refuseScoreWriteIfCompleted(eventId));
   const actor: DrawnAgainActor =
     !player && input.from === "desk" ? { at: "desk" } : { at: "phone", staff: !player, playerIds: () => myPlayerIds(eventId, session.email) };
-  return (await refuseIfDrawnAgain({ eventId, row, actor, seen, sent: input.sent })) ?? { ok: true, seen };
+  return (await refuseIfDrawnAgain({ eventId, row, actor, seen, sent: input.sent, shut })) ?? { ok: true, seen };
 }
 
 /**
@@ -248,12 +282,38 @@ export async function fileCardsForAnOldPair(input: {
   return new Map(old.map((m) => [m.id, { line: fileCardsNotTakenWords({ was: named(m.was, names), now: named(m.now, names), match: m.match }), was: m.was }]));
 }
 
-/** ONE line for one refused save, however many times the phone sends it: the same match, the same figures. */
-async function tellTheClub(eventId: string, matchId: string, who: string, line: (who: string) => string): Promise<void> {
-  const detail = line(who);
+/**
+ * ONE line for one refused save, however many times the phone sends it: the same match, the same figures. Answers whether the
+ * club has it.
+ *
+ * AT THE ROUND CODE (`atTheCode`: the send itself) one copy can go under the name asked for and then under nobody's, so its line is
+ * found by what it holds, whoever it names. Signed in, two names are two people, and each has a line. And a match takes a fixed
+ * number of lines from there (`LINES_FROM_PHONES_AT_THE_CODE`): a line's id is its place, so two phones at the same moment never
+ * have the same one. No place left: nothing is written.
+ */
+async function tellTheClub(line: { eventId: string; matchId: string; who: string; detail: string; atTheCode: SentForAnOldPair | null }): Promise<boolean> {
+  const { eventId, matchId, who, detail, atTheCode } = line;
   try {
-    const already = await prisma.auditLog.findFirst({ where: { eventId, matchId, action: OLD_PAIR_SENT, detail }, select: { id: true } });
-    if (!already) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });
+    if (!atTheCode) {
+      const already = await prisma.auditLog.findFirst({ where: { eventId, matchId, action: OLD_PAIR_SENT, detail }, select: { id: true } });
+      if (!already) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });
+      return true;
+    }
+    const places = Array.from({ length: LINES_FROM_PHONES_AT_THE_CODE }, (_, i) => `${OLD_PAIR_SENT}:${matchId}:${i + 1}`);
+    // Read again each time another phone took the place first, which can happen no more often than there are places.
+    for (let tries = 0; tries <= places.length; tries += 1) {
+      const lines = await prisma.auditLog.findMany({ where: { eventId, matchId, action: OLD_PAIR_SENT }, select: { id: true, detail: true } });
+      if (lines.some((l) => lineHolds(l.detail, atTheCode))) return true;
+      const place = places.find((id) => !lines.some((l) => l.id === id));
+      if (!place) return false;
+      try {
+        await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who, id: place });
+        return true;
+      } catch (e) {
+        if ((e as { code?: string } | null)?.code !== "P2002") throw e;
+      }
+    }
+    return false;
   } catch (cause) {
     throw new ClubNotTold("The club could not be told just now. Nothing was saved. Try again in a moment.", { cause });
   }
