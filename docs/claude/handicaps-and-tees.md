@@ -204,7 +204,8 @@ cards stayed, to be re-priced off today's indexes), team and singles matches bla
 handicaps (the committee's override stays), every side's start and a league play-off settled on the round, in ONE
 transaction with the Event locked first. A selection keeps the freeze and the starts; a side keeping one card, or a
 team match, is cleared as a unit. Money is never touched. Refused: an approved card, a signed-off match, a round
-marked finished, a round a cut was made from (`cutsMadeAfter`). `a-clear-reaches-every-result-table.test.ts` holds
+marked finished, a round a cut was made from (`cutsMadeAfter`), and a score its page did not show
+(`docs/claude/lock-scopes.md`). `a-clear-reaches-every-result-table.test.ts` holds
 the clear to every result table the completed-lock sweep lists; the invariant "no round holds a released freeze and
 a returned side card" is asserted after every clear in `clearing-a-round-clears-its-side-cards.audit.test.ts`.
 

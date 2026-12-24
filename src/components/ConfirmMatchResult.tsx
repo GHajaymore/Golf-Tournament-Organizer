@@ -24,8 +24,10 @@ import { Icon } from "./Icon";
  * the press was.
  *
  * `seen` is the result it says, as the page read it: one changed since is not signed off, and why is said here.
+ *
+ * `sides` names the match ("Oaks v Elms") where several stand on one screen: a round in sides kept on cards (19 Dec 2026).
  */
-export function ConfirmMatchResult({ matchId, result, seen }: { matchId: string; result: string; seen: SeenResult }) {
+export function ConfirmMatchResult({ matchId, result, seen, sides }: { matchId: string; result: string; seen: SeenResult; sides?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
@@ -50,10 +52,10 @@ export function ConfirmMatchResult({ matchId, result, seen }: { matchId: string;
     });
 
   return (
-    <div className="card elev-sm" role="group" aria-label="Sign off this result" style={{ marginTop: 12 }}>
-      <p style={{ margin: 0, fontWeight: 600 }}>Awaiting approval: {result}</p>
+    <div className="card elev-sm" role="group" aria-label={sides ? `Sign off ${sides}` : "Sign off this result"} style={{ marginTop: 12 }}>
+      <p style={{ margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>Awaiting approval: {sides ? `${sides}, ${result}` : result}</p>
       <p className="text-muted" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
-        The match is finished. Confirm the result to make it official, or correct the holes below first.
+        The match is finished. Confirm the result to make it official, or correct the {sides ? "cards" : "holes"} below first.
       </p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" className="btn btn-primary" disabled={pending} onClick={confirm} style={{ minHeight: 44 }}>
@@ -79,8 +81,11 @@ export function ConfirmMatchResult({ matchId, result, seen }: { matchId: string;
  * result here by tapping over it; now the result is reopened first, as the
  * stroke panel's Reopen and `clearMatch` already ask. Organizer only, as
  * `reopenMatch` is (an assistant would hold a button that only ever errors).
+ *
+ * `disputed`: the same press answers a result a player called wrong, which waits for nobody's signature until it is reopened.
+ * `sides` as above. Both on 19 Dec 2026, when the list of rounds stopped drawing a side's match as if two players played it.
  */
-export function ReopenMatchResult({ matchId, result }: { matchId: string; result: string }) {
+export function ReopenMatchResult({ matchId, result, sides, disputed = false }: { matchId: string; result: string; sides?: string; disputed?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [failed, setFailed] = useState<string | false>(false);
@@ -101,10 +106,14 @@ export function ReopenMatchResult({ matchId, result }: { matchId: string; result
     });
 
   return (
-    <div className="card elev-sm" role="group" aria-label="Signed-off result" style={{ marginTop: 12 }}>
-      <p style={{ margin: 0, fontWeight: 600 }}>Signed off: {result}</p>
+    <div className="card elev-sm" role="group" aria-label={`${disputed ? "Disputed result" : "Signed-off result"}${sides ? `, ${sides}` : ""}`} style={{ marginTop: 12 }}>
+      <p style={{ margin: 0, fontWeight: 600, overflowWrap: "anywhere" }}>{disputed ? "In dispute" : "Signed off"}: {sides ? `${sides}, ${result}` : result}</p>
       <p className="text-muted" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
-        Taps cannot change a signed-off result. Reopen it to correct the holes below, then confirm it again.
+        {disputed
+          ? "A player says this result is wrong. Reopen it, correct it below if it needs it, then confirm it."
+          : sides
+            ? "Reopen it to correct the cards below, then confirm it again."
+            : "Taps cannot change a signed-off result. Reopen it to correct the holes below, then confirm it again."}
       </p>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
         <button type="button" className="btn btn-secondary" disabled={pending} onClick={reopen} style={{ minHeight: 44 }}>

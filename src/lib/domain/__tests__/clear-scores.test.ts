@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, paymentsLine, playoffsLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
+import { clearedTally, clearedWords, keptWords, cutMadeRefusal, finishedRefusal, paymentsLine, playoffsLine, resultsUnderLine, selectionLines, sideCardsLine, signedOffRefusal, type ClearSide } from "../clear-scores";
 
 /** The words of a clear (N4, GPL ruling 11 Dec 2026): what the confirm says goes, the done line, the refusals. */
 
@@ -9,11 +9,25 @@ const side = (id: string, memberIds: string[], oneCard: boolean): ClearSide => (
 
 describe("what the confirm says goes beyond the names ticked", () => {
   it("a whole round with side cards counts both kinds; with none it says nothing new", () => {
-    expect(sideCardsLine(3, 0)).toBe(
+    expect(sideCardsLine(3, 0, true)).toBe(
       "This clears 3 side cards as well as 0 player cards. Handicaps for this round are released and will be taken again from the first new card.",
     );
-    expect(sideCardsLine(1, 1)).toMatch(/^This clears 1 side card as well as 1 player card\./);
-    expect(sideCardsLine(0, 12)).toBeNull();
+    expect(sideCardsLine(1, 1, true)).toMatch(/^This clears 1 side card as well as 1 player card\./);
+    // A round of individuals: the players' cards are the round, on the screen the clear is pressed from.
+    expect(sideCardsLine(0, 12, false)).toBeNull();
+  });
+
+  it("a round in sides with no side card says the players' own cards in it, which its screen does not show", () => {
+    const LET_GO = "Handicaps for this round are released and will be taken again from the first new card.";
+    expect(sideCardsLine(0, 0, true)).toBeNull();
+    expect(sideCardsLine(0, 1, true)).toBe(`This clears 1 player card, which this screen does not show. ${LET_GO}`);
+    expect(sideCardsLine(0, 2, true)).toBe(`This clears 2 player cards, which this screen does not show. ${LET_GO}`);
+  });
+
+  it("a result entered before the scores now on its match is said, only when there is one", () => {
+    expect(resultsUnderLine(0)).toBeNull();
+    expect(resultsUnderLine(1)).toBe("This also removes 1 result entered before the scores now on its match.");
+    expect(resultsUnderLine(2)).toBe("This also removes 2 results entered before the scores now on their matches.");
   });
 
   it("a ticked player on a side keeping one card takes the side's card; a partner card side says nothing", () => {
@@ -72,7 +86,7 @@ describe("the done line, the record and the refusals", () => {
   });
 
   it("says side cards, never team cards", () => {
-    const all = [sideCardsLine(2, 2), ...selectionLines(["p1"], nameOf, [side("A", ["p1"], true)], []), clearedTally({ playerCards: 1, sideCards: 1, matches: 1, playoffs: 1, kept: 1 })].join(" ");
+    const all = [sideCardsLine(2, 2, true), ...selectionLines(["p1"], nameOf, [side("A", ["p1"], true)], []), clearedTally({ playerCards: 1, sideCards: 1, matches: 1, playoffs: 1, kept: 1 })].join(" ");
     expect(all).toMatch(/side card/);
     expect(all).not.toMatch(/team card/i);
   });

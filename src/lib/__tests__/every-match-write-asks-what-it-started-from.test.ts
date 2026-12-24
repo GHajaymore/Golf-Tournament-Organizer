@@ -22,7 +22,7 @@ const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "its own compare: the holes, the concession and who was absent, as read" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "only a match nobody turned up for, compared on the holes, the concession and who was absent" },
   "src/app/actions/tournament.ts: importScores": { writes: 1, why: "a file of results replaces the holes that are there, as its screen says, and leaves a concession standing: it asks `concessionStands` of the row and the write for the concession it read; its holes and cards do use `asRead`" },
-  "src/app/actions/tournament.ts: clearRoundScores": { writes: 2, why: "an organizer empties a whole round, approved matches refused, under the Event lock; and which course prices it (`courseKept`)" },
+  "src/app/actions/tournament.ts: clearRoundScores": { writes: 2, why: "an organizer empties a round: the press names every score its page showed, a result kept under a match's scores with them, and one it did not name refuses the clear under the lock (`scoreMarks`); and which course prices it (`courseKept`)" },
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 2, why: "a round's length and the nine a match follows: every match row is held, and one begun refuses it" },
   "src/lib/services/round-cards.ts: redrawMatchSides": { writes: 1, why: "who plays, never a result: the row is held, and a match begun stands" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played, never a result" },

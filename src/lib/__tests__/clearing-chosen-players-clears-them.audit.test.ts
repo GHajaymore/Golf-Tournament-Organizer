@@ -26,7 +26,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { clearRoundScores } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { correctionColumns } = await import("./correction-fixture");
 
 const id: Record<string, string> = {};

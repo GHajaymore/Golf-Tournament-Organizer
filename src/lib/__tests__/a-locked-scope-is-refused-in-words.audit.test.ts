@@ -65,7 +65,6 @@ import {
   setRegistrationApproval,
   setStageCutScope,
   setStageCutTies,
-  clearRoundScores,
   setRequirePhone,
   setSingleMatchRule,
   setThirdPlace,
@@ -79,6 +78,7 @@ import { lockFactsFor, setupSideFactsFor } from "@/lib/services/tournament-facts
 import { locksFor, lockFactsOf } from "@/lib/domain/tournament-status";
 import { clubToday } from "@/lib/domain/club-clock";
 import { formatDay } from "@/lib/domain/locale";
+import { clearAsShown as clearRoundScores } from "./clear-as-shown";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-SM5B";

@@ -169,6 +169,24 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
 - `generateCutRound` asks the redraw rule again (`redrawRefusalUnderLock`) into a medal and into a round robin, and answers `played`. Into a
   medal it locks the round's cards `FOR UPDATE` first: a hole typed on a blank card is an UPDATE, which waits for no event lock.
 
+**And only the scores its page showed (19 Dec 2026).** The clear took whatever was stored when it ran: an older open page, or a second press
+after a lost answer, emptied a match entered since. Score entry is drawn with one mark for each stored score (`scoresShownByRound`,
+`services/scores-shown.ts`; of the rows its state was read with, as stored, BEFORE any card it reads for itself), the press hands back the marks it was asked over, and the clear makes the marks of the rows
+it is about to empty with the same function, on its transaction, after holding each row (`holdScores`: a save on a row already there waits for
+no event lock). One it was not handed refuses the whole clear (`SCORES_CHANGED_SINCE`); no marks at all (`readScoresShown`) is refused too.
+**The marks are the ones the page was OPENED with, kept where the cards are** (`EntryModes`, `TeamClearScores`: `useState`). The entry
+screens copy the stored cards into what is being typed once, so a redraw (a save made here, a refusal, the phone waking) brings new marks and
+leaves the old cards on screen; handing back the redraw's marks cleared a score nobody had seen. So after a save on the page the clear is
+refused, and its button **Open this page again** loads the page at the same round. Typing not saved comes back (`useKeptTyping`), and where it
+lies over a score the club has changed since, the club's is said beside it (`clubSinceWords`). Matches are marked from the rows drawn
+(`state.matches`), never read a second time, and for every round whose screen offers Clear scores (`offersClearScores`: a knockout in pairs
+included, a knockout of players not). The list of rounds is handed none for a round in pairs or teams (`listOffersClearScores`): it draws none of
+its sides' cards, and sends you to the round's own screen. One mark a score, so clearing one player is not refused because another group scored, and a score already gone
+refuses nothing. Held by `a-clear-of-scores-names-what-it-showed.audit.test.ts` and `clear-scores-names-what-it-showed.test.tsx`.
+**A result kept under a match's scores (`Match.under`, `domain/entry-under.ts`) is one of them (24 Dec 2026).** The clear ends it, and the match may
+look exactly as it did before that result was entered, so it is in the match's mark, the match is counted, and the confirm says how many go
+(`resultsUnderLine`), for ticked players too. **A new column that holds a score on a match goes in `MARKED_MATCH`, its filter and its mark, all three.**
+
 **A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards
 out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
 counts only cards that held a score. A player the committee put back in by hand stays too; unmarking the round before and marking it finished

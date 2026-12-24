@@ -288,7 +288,7 @@
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
 {"k":"guide:day:steps:for match play, filter to awaiting approval and","t":"for match play, filter to awaiting approval and press approve n shown results.","w":71},
-{"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":95},
+{"k":"guide:day:steps:a team match round or a cup session","t":"a team match round or a cup session kept by tapping who won each hole — the singles too — lists its matches wi","w":122},
 {"k":"guide:day:h:leaderboard and the unexpected","t":"leaderboard and the unexpected","w":4},
 {"k":"guide:day:list:a pairs event over more than one round","t":"a pairs event over more than one round shows the pairs' total over n rounds above the round's own board — on t","w":370},
 {"k":"guide:day:list:every figure explains itself. a figure with a","t":"every figure explains itself. a figure with a dotted line under it opens one sentence of working and the rule ","w":148},
@@ -1473,5 +1473,6 @@
 {"k":"help:sent:scoring a match? fix what the","t":"scoring a match? fix what the card says, then tap try saving again.","w":13},
 {"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15},
 {"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":20},
-{"k":"help:sent:a cleared result stays cleared until","t":"a cleared result stays cleared until somebody enters it again.","w":10}
+{"k":"help:sent:a cleared result stays cleared until","t":"a cleared result stays cleared until somebody enters it again.","w":10},
+{"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82}
 ]

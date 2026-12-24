@@ -29,8 +29,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { chooseCoursePlayed, deleteClubCourse, setEventCourses, setStageCourse } = await import("@/app/actions/courses");
 const { addCupMatch, createCupTeams, publishCupLineup, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { clearRoundScores, confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
+const { confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
   await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { loadEventState } = await import("../services/tournament");
 const { coursesToChoose } = await import("../services/round-course-put-right");
 const { roundsToPutRight } = await import("../services/course-not-chosen");

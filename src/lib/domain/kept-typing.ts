@@ -2,6 +2,7 @@ import { holeNumber } from "@/lib/domain/hole-number";
 import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
 import { memoryFound, notAtTheClub, readInDoubt, type Unheard } from "@/lib/domain/club-card";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
+import { holeWords, type KeptHole } from "@/lib/domain/phone-card";
 
 /**
  * SCORES TYPED ON A STAFF OR SIDE CARD AND NOT YET AT THE CLUB (N-C2C, the safety part, 12 Dec 2026).
@@ -145,6 +146,20 @@ export function putBack<C extends KeptCell>(kept: KeptTyping<C>, stored: readonl
   };
 }
 
+/** The holes put back that the club has changed since they were typed. */
+const changedSince = <C extends KeptCell>(back: { read: readonly (C | null)[]; holes: readonly number[] }, stored: readonly (C | null)[]): number[] =>
+  back.holes.filter((i) => !sameHole(back.read[i], stored[i] ?? null));
+
+/**
+ * WHAT THE CLUB HOLDS UNDER A HOLE PUT BACK AS TYPED, where it is not what was typed over (19 Dec 2026). The card shows the typed
+ * score, so nobody at this screen had been told of the other, and Clear scores would take it. "" where there is none.
+ */
+export function clubSinceWords<C extends KeptHole | "P">(name: string, back: { read: readonly (C | null)[]; holes: readonly number[] }, stored: readonly (C | null)[], firstHole: number): string {
+  const since = changedSince<C>(back, stored);
+  if (since.length === 0) return "";
+  return `${name}: the club now holds another score than the one typed here (${since.map((i) => `hole ${holeNumber(i, firstHole)}: ${holeWords(stored[i] ?? null)}`).join(", ")}).`;
+}
+
 /**
  * THE SAME, WITH EVERY HOLE THE CLUB HAS CHANGED SINCE LEFT TO THE CLUB (a match between two players, on Score entry). After a
  * Clear with no answer the screen says "Reload to see what the club holds". The scores that Clear was to take off were put back
@@ -153,7 +168,7 @@ export function putBack<C extends KeptCell>(kept: KeptTyping<C>, stored: readonl
  */
 export function leaveChangedSince<C extends KeptCell>(back: Pick<KeptTyping<C>, "cells" | "read"> & { holes: number[] }, stored: readonly (C | null)[]): { cells: (C | null)[]; read: (C | null)[]; holes: number[]; left: number[] } {
   const club = (i: number) => stored[i] ?? null;
-  const left = back.holes.filter((i) => !sameHole(back.read[i], club(i)));
+  const left = changedSince(back, stored);
   const its = (card: (C | null)[]) => card.map((v, i) => (left.includes(i) ? club(i) : v));
   return { cells: its(back.cells), read: its(back.read), holes: back.holes.filter((i) => !left.includes(i)), left };
 }

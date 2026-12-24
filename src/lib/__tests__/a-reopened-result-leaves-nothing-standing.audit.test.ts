@@ -21,7 +21,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { applyMatchResult, clearMatch, clearRoundScores, forfeitMatch, reopenMatch, reopenScorecard, saveMatchScorecard, saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
+const { applyMatchResult, clearMatch, forfeitMatch, reopenMatch, reopenScorecard, saveMatchScorecard, saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } =
   await import("@/app/actions/tournament");
 const { confirmChampion } = await import("@/app/actions/roster");
 const { disqualifyPlayer, reinstatePlayer } = await import("@/app/actions/disqualify");

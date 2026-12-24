@@ -74,6 +74,7 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlay
 
 const { prisma } = await import("@/lib/db");
 const actions = await import("@/app/actions/tournament");
+const { clearAsShown } = await import("./clear-as-shown");
 const { savePlayMatchHoles, savePlayMatchCard, confirmPlayMatch, disputePlayMatch } = await import("@/app/actions/play");
 const { markAbsentPair } = await import("@/app/actions/league");
 const { certifyCard } = await import("@/lib/services/scorecard-write");
@@ -387,11 +388,11 @@ describe("a team match with a result somebody entered, cleared with Clear scores
 
     desk();
     await clubHolds(four.match, { ...FINAL, scoreStatus: "confirmed" });
-    const signedOff = await actions.clearRoundScores(four.stage, [p.eve]);
+    const signedOff = await clearAsShown(four.stage, [p.eve]);
     expect(signedOff.ok, "signed off: it is reopened first").toBe(false);
     expect(signedOff.error).toContain("Reopen it first");
     expect((await said(() => actions.reopenMatch(four.match))).ok).toBe(true);
-    expect(await actions.clearRoundScores(four.stage, [p.eve])).toMatchObject({ ok: true });
+    expect(await clearAsShown(four.stage, [p.eve])).toMatchObject({ ok: true });
     expect(await held(four.match)).toMatchObject({ ...tapped(NONE), scoreStatus: "pending" });
     expect(await said(() => save(four, fours(1), EMPTY))).toEqual({ ok: true, error: "" });
   });

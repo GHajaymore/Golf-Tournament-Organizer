@@ -135,7 +135,7 @@ import {
   type BracketMode,
   tiebreakersFrom,
 } from "../domain";
-import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Match as DbMatch } from "@prisma/client";
+import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Match as DbMatch, Scorecard, TeamScorecard, MatchScorecard } from "@prisma/client";
 import { playOrderCorrected, type MatchStart } from "../domain/match-start";
 import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
@@ -561,6 +561,16 @@ export interface EventState {
   groups: DbGroup[];
   stages: DbStage[];
   matches: StartedMatch[];
+  /**
+   * EVERY CARD OF THE EVENT AS STORED, of whoever and whatever round: players' cards, sides' cards and the cards of matches. For a
+   * screen that has to answer for the rows themselves (Clear scores marks what it was drawn over, `services/scores-shown.ts`);
+   * the figures below are what the boards read. Optional only so hand-built test states stay valid; `loadEventState` always sets it.
+   */
+  scoreRows?: {
+    cards: Scorecard[];
+    sideCards: Pick<TeamScorecard, "id" | "stageId" | "teamId" | "playerId" | "strokes" | "pickedUp">[];
+    matchCards: MatchScorecard[];
+  };
   /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
@@ -1480,7 +1490,7 @@ export async function loadEventStateUncached(
      */
     db.teamScorecard.findMany({
       where: { eventId },
-      select: { stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
+      select: { id: true, stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
     }),
     /**
      * The sides themselves, because they are the denominator.
@@ -4006,6 +4016,8 @@ export async function loadEventStateUncached(
     groups,
     stages,
     matches,
+    // `storedCards`, never `scorecards`: a "who qualified" reading rewrites the status in those.
+    scoreRows: { cards: storedCards, sideCards: teamCards, matchCards },
     /**
      * Every table a round's result can live in, ONE rule — `roundsWithResultsFrom`,
      * which the state machine's reader (`tournamentFactsFor`'s `hasResult`) calls
