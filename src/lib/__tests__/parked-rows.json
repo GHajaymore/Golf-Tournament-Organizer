@@ -20,38 +20,15 @@
     },
     {
       "piece": "Part 2",
-      "under": "one phone and its own saves > a hole holed, then picked up, and the other way round",
-      "rows": [
-        "case 15 (Part 2) RED: a 5 holed, its answer lost, then a 5 picked up",
-        "case 15 (Part 2) RED: a 5 picked up, its answer lost, then a 5 holed",
-        "case 15 (Part 2) RED: a side's own ball: a 5 holed, its answer lost, then picked up",
-        "case 15 (Part 2) RED: a side's own ball: picked up, its answer lost, then a 5 holed"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "one phone and its own saves > Clear pressed here, its answer lost, then a hole",
-      "rows": [
-        "case 63 (Part 2) NEW: hole 1 given to Ben: his, the rest blank, and not asked"
-      ]
-    },
-    {
-      "piece": "Part 2",
       "under": "the last thing entered stands: singles",
       "rows": [
-        "case 19a with a Clear (Part 2) RED: the result cleared by another phone, then the tap arrives: still clear",
-        "case 19b with a Clear (Part 2) RED: the hole cleared by another phone, then the result arrives: still clear",
-        "case 19c (Part 2) RED: a tap held up, then a stroke score on the same hole: the tap arrives and the score stands",
-        "case 19c with a Clear (Part 2) RED: the score cleared by another phone, then the tap arrives: still clear",
-        "case 34 with a Clear (Part 2) RED: the score cleared by another phone, then the tap is sent again: still clear"
+        "case 19c (Part 2) RED: a tap held up, then a stroke score on the same hole: the tap arrives and the score stands"
       ]
     },
     {
       "piece": "Part 2",
       "under": "the last thing entered stands: sides",
       "rows": [
-        "case 19a with a Clear (Part 2) RED: the result cleared by another phone, then the tap arrives: still clear",
-        "case 19b with a Clear (Part 2) RED: the hole cleared by another phone, then the result arrives: still clear",
         "case 19c (Part 2) RED: a tap held up, then a stroke score on the same hole: the tap arrives and the score stands",
         "case 19c with a Clear (Part 2) RED: the score cleared by another phone, then the tap arrives: still clear",
         "case 34 with a Clear (Part 2) RED: the score cleared by another phone, then the tap is sent again: still clear"
@@ -64,7 +41,6 @@
         "case 21 (Part 2) RED: 3&2, its answer lost, then 2&1: not asked",
         "case 21 (Part 2) RED: 3&2, its answer lost, then halved: not asked",
         "case 21, the nines (Part 2) RED: 3&2 with the back nine Ann's, its answer lost, then the front nine hers: not asked",
-        "case 21's twin (Part 2) RED: the match cleared there in between: asked, and nothing written",
         "case 60 (Part 2) NEW: 2&1, its answer lost; a concession recorded at the desk; then 3&2: asked, and the concession stands"
       ]
     },
@@ -75,17 +51,7 @@
         "case 21 (Part 2) RED: 3&2, its answer lost, then 2&1: not asked",
         "case 21 (Part 2) RED: 3&2, its answer lost, then halved: not asked",
         "case 21, the nines (Part 2) RED: 3&2 with the back nine Ann's, its answer lost, then the front nine hers: not asked",
-        "case 21's twin (Part 2) RED: the match cleared there in between: asked, and nothing written",
         "case 60 (Part 2) NEW: 2&1, its answer lost; a concession recorded at the desk; then 3&2: asked, and the concession stands"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "two phones on one hole",
-      "rows": [
-        "case 55 (Part 2) RED: 5 unheard, the desk puts back 4, then 6 here: asked",
-        "case 55, a tapped match (Part 2) RED: hole 1 Ben's and unheard, put back to Ann there, then halved here: asked",
-        "case 68 (Part 2) RED: 5 unheard, the desk puts back 4, twelve page loads on four phones, then hole 2 here: hole 1 stays 4"
       ]
     },
     {
@@ -99,16 +65,7 @@
       "piece": "Part 2",
       "under": "a signed card, and a save the club already has",
       "rows": [
-        "case 46 (Part 2) RED: 5 unheard, signed, reopened and put back to 4; sent again, then hole 2 is 3: hole 1 stays 4",
-        "case 62 (Part 2) NEW: a save the club has is sent again, the tournament completed since: answered as taken, and no column moves",
-        "case 62 (Part 2) NEW: a save the club has is sent again, the card approved since: answered as taken, and no column moves"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a signed card, and a save the club already has > a 5 arrives after the 4 was signed for",
-      "rows": [
-        "case 16 (Part 2) STAY: after Certify: nothing changes and the signature stays"
+        "case 62 (Part 2) NEW: a save the club has is sent again, the tournament completed since: answered as taken, and no column moves"
       ]
     },
     {
@@ -164,13 +121,6 @@
       "rows": [
         "case 8c (Part 2) RED: no answer, the page loaded again and put back, and the first save arrives after that: put back"
       ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "one phone and its own saves, 'a partner\\'s card kept on this phone'",
-      "rows": [
-        "case 8c (Part 2) RED: no answer, the page loaded again and put back, and the first save arrives after that: put back"
-      ]
     }
   ],
   "a-result-and-the-holes-beneath-it.test.tsx": [
@@ -196,13 +146,6 @@
       "rows": [
         "case 33 (Part 2) RED: the tap never arrived, the result is stored, and the tap comes in: the result stands, and the phone says the hole is not in",
         "case 19a (Part 2) RED: somebody else clears the match after the result, and the tap arrives last: nothing is written, and the hole is named"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a result, and then a hole tapped",
-      "rows": [
-        "case 19b (Part 2) RED: somebody else clears the match in between: the late result writes nothing"
       ]
     },
     {
@@ -234,13 +177,6 @@
       "rows": [
         "EXPECTED RED TODAY: Use theirs, and the other phone has just changed theirs to mine: theirs stands (today their old score is written over it, and nobody is asked)"
       ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "3. a save whose answer was lost: the Final result form",
-      "rows": [
-        "EXPECTED RED TODAY: 2&1, then 3&2 with no answer, then 2&1, the 3&2 arriving LAST: the club has 2&1 (today it ends on 3&2 under \"Result saved\")"
-      ]
     }
   ],
   "two-people-on-one-hole.test.tsx": [
@@ -249,23 +185,15 @@
       "under": "the two-phone table, 'a match tapped hole by hole'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
       "piece": "Part 2",
       "under": "the two-phone table, 'Score entry\\'s tapped match'",
       "rows": [
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
         "R1 (Part 1) STAY: nothing entered on hole 1 here, and they have changed it: theirs comes in with the next hole",
-        "R2 (Part 1) STAY: entered here, nobody else has touched the hole: it stands (signal good)",
-        "R3 (Part 1) STAY: both entered the same: agreed, and nobody is asked (signal good)",
-        "R5 (Part 1) STAY: my first score never arrived, and I put it back: put back",
-        "R6 (Part 1) RED: my first score unheard, and I put it back: put back, and nobody is asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R2 (Part 1) STAY: entered here, nobody else has touched the hole: it stands (signal good)"
       ]
     },
     {
@@ -273,10 +201,7 @@
       "under": "the two-phone table, 'a player\\'s own card in a match'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -284,10 +209,7 @@
       "under": "the two-phone table, 'a side\\'s one ball in a match, on a p…'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -295,20 +217,7 @@
       "under": "the two-phone table, 'a player\\'s own card by round code'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "the two-phone table, 'a partner\\'s card kept on this phone'",
-      "rows": [
-        "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -316,9 +225,7 @@
       "under": "the two-phone table, 'the signed-in player\\'s card'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -326,10 +233,7 @@
       "under": "the two-phone table, 'Score entry\\'s stroke card that saves…'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -337,10 +241,7 @@
       "under": "the two-phone table, 'Score entry\\'s stroke card with its S…'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -348,10 +249,7 @@
       "under": "the two-phone table, 'Score entry\\'s side card that saves b…'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
@@ -359,524 +257,21 @@
       "under": "the two-phone table, 'the team card with its Save button'",
       "rows": [
         "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R9 (Part 2) RED: my first score unheard and still at the club, and I entered a third: the third stands",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
+        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else"
       ]
     },
     {
       "piece": "Part 2",
       "under": "the two-phone table, 'Score entry\\'s tapped match, nothing …'",
       "rows": [
-        "R1 (Part 1) STAY: nothing entered on hole 1 here, and they have changed it: theirs comes in with the next hole",
-        "R7, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I put it back: asked, and not told it was somebody else",
-        "R10, case 45 (Part 2) RED: my first score never arrived, they entered that same score, and I entered a third: asked, and not told it was somebody else",
-        "R17, case 55 (Part 2) RED: my first score unheard, then 'put back to what it was' by somebody else, and I entered a third: asked",
-        "R5 late, R13 (Part 2) RED: the same, and my first score arrives after I put it back: put back"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a match tapped hole by hole', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a match tapped hole by hole', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a match tapped hole by hole', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a match tapped hole by hole', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card in a match', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card in a match', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a side\\'s one ball in a match, on a p…', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a side\\'s one ball in a match, on a p…', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card by round code', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a partner\\'s card kept on this phone', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the signed-in player\\'s card', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card that saves…', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card that saves…', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card with its S…', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s side card that saves b…', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s side card that saves b…', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the team card with its Save button', and 'the card goes again by itself, or on …'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card in a match', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card in a match', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a side\\'s one ball in a match, on a p…', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a side\\'s one ball in a match, on a p…', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card by round code', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a partner\\'s card kept on this phone', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the signed-in player\\'s card', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card that saves…', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card that saves…', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card with its S…', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card with its S…', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s side card that saves b…', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s side card that saves b…', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the team card with its Save button', and 'the next hole is entered'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the team card with its Save button', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card by round code', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the signed-in player\\'s card', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'a player\\'s own card by round code', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the signed-in player\\'s card', and 'the page is loaded again and the next…'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
+        "R1 (Part 1) STAY: nothing entered on hole 1 here, and they have changed it: theirs comes in with the next hole"
       ]
     },
     {
       "piece": "Part 2",
       "under": "a stored score put right by somebody else, 'Score entry\\'s tapped match', and 'the next hole is entered'",
       "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
         "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'Score entry\\'s stroke card with its S…', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a stored score put right by somebody else, 'the team card with its Save button', and 'the page is loaded again'",
-      "rows": [
-        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
-        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "twelve page loads, 'a match tapped hole by hole'",
-      "rows": [
-        "case 68 (Part 2) RED: a score unheard, put right by the committee, twelve page loads, and the next hole: the committee's stands"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "twelve page loads, 'a player\\'s own card in a match'",
-      "rows": [
-        "case 68 (Part 2) RED: a score unheard, put right by the committee, twelve page loads, and the next hole: the committee's stands"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "twelve page loads, 'Score entry\\'s stroke card with its S…'",
-      "rows": [
-        "case 68 (Part 2) RED: a score unheard, put right by the committee, twelve page loads, and the next hole: the committee's stands"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "twelve page loads, 'a player\\'s own card by round code'",
-      "rows": [
-        "case 68 (Part 2) RED: a score unheard, put right by the committee, twelve page loads, and the next hole: the committee's stands"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'a match tapped hole by hole'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'a player\\'s own card in a match'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'a side\\'s one ball in a match, on a p…'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'a player\\'s own card by round code'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'the signed-in player\\'s card'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'Score entry\\'s stroke card that saves…'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'Score entry\\'s stroke card with its S…'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'Score entry\\'s side card that saves b…'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a choice between two figures, 'the team card with its Save button'",
-      "rows": [
-        "case 57 (Part 2) RED: my score unheard, the committee puts it back and changes hole 3, I enter hole 3 and keep mine: theirs on hole 1, named, and mine on hole 3"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'a match tapped hole by hole'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'a player\\'s own card in a match'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'a side\\'s one ball in a match, on a p…'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'a player\\'s own card by round code'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'the signed-in player\\'s card'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'Score entry\\'s stroke card that saves…'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'Score entry\\'s stroke card with its S…'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'Score entry\\'s side card that saves b…'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'the team card with its Save button'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "theirs is used, and my first save is still on its way, 'a partner\\'s card kept on this phone'",
-      "rows": [
-        "case 64, R19 (Part 2) RED: no answer, and 'after the send failed' theirs is used; they change it, and my first save arrives last: theirs, as they changed it",
-        "case 64, R19 (Part 2) RED: no answer, and 'after a reload' theirs is used; they change it, and my first save arrives last: theirs, as they changed it"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "two tabs of one phone, 'a match tapped hole by hole'",
-      "rows": [
-        "case 58 (Part 2) RED: the first tab holds a score that has not gone, the second puts the hole back, and the first tab sends: put back, and the hole named"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "two tabs of one phone, 'a player\\'s own card in a match'",
-      "rows": [
-        "case 58 (Part 2) RED: the first tab holds a score that has not gone, the second puts the hole back, and the first tab sends: put back, and the hole named"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "two tabs of one phone, 'a player\\'s own card by round code'",
-      "rows": [
-        "case 58 (Part 2) RED: the first tab holds a score that has not gone, the second puts the hole back, and the first tab sends: put back, and the hole named",
-        "case 31 (Part 2) LIMIT: the same with no signal, and the first tab closed: the open tab's hole is at the club, and the closed tab's can be lost"
       ]
     }
   ]

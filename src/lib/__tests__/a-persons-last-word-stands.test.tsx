@@ -66,14 +66,16 @@ const arrivesAfterAReload = async (d: Door) => {
   const five = await sends(1, d.other);
   await doing(five.lose);
   await reload();
-  if (screen()[0] !== d.mine) await enter(1, d.mine);
+  // A partner's page opens on the club's score and names the hole until somebody presses it (rulings U1, U3), so the figure is put back
+  // by pressing it, though the page shows it already.
+  if (d.key === PARTNER.key || screen()[0] !== d.mine) await enter(1, d.mine);
   await settle();
   await doing(five.arrive);
   await settle();
   return end();
 };
-/** These two never put a copy back over the club's score, so after a reload nobody has pressed again, and there is nothing to say an order of. */
-const NOT_PUT_BACK = [PARTNER, DESK_TAPPED];
+/** This one keeps nothing over a reload and shows the club's result, and a press on it would take the hole off: nobody can put it back again. */
+const NOT_PUT_BACK = [DESK_TAPPED];
 
 describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
   it(`case 1 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: a blank hole given a score, unheard, then taken off again: blank, and nobody is asked`, async () => {

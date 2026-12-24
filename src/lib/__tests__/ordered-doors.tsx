@@ -10,7 +10,8 @@ import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
-import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
+import { cleanSaveFrom, judgeSave, onEveryHole, ordered, orderOfTheWhole, pressOnTheWhole, readSends, sendsAfter, wholeIsOwn, type OrderAnswer, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
+import { changedSince, refusedOver, resultOver, stoodInstead, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -106,6 +107,85 @@ export const aClubThatReadsTheOrder = () => {
     };
   });
 };
+
+/** One match as its row holds it. */
+export type MatchHeld = { holes: HoleResult[]; resultOnly: string; forfeitedBy: string };
+/**
+ * ONE MATCH AT THE CLUB THAT IS TAPPED HOLE BY HOLE AND ENTERED AS A FINAL RESULT, each save judged in its order: what `writeTappedHoles`
+ * and `applyMatchResult` ask, over a row that is held here. A save that says no order is judged by the two rules that were there before.
+ */
+export function aMatchAtTheClub(total: number, first: MatchHeld) {
+  let held = first;
+  let writeNo = 7;
+  let sends: Sends = readSends("", total);
+  const blank: HoleResult[] = new Array<HoleResult>(total).fill(null);
+  const everyHole = blank.map((_, i) => i);
+  const pageSaying = (order: SaveFrom | undefined): Page | null => {
+    const from = cleanSaveFrom(order, total);
+    return typeof from === "string" ? null : { key: `ann.${from.p}`, seen: from.seen, n: from.n };
+  };
+  const put = (next: MatchHeld, page: Page | null, took: readonly number[], whole: boolean) => {
+    writeNo += 1;
+    sends = sendsAfter({ sends, no: writeNo, before: held.holes, after: next.holes, page, took, whole });
+    held = next;
+  };
+  /** A press that says what the match holds already is kept, and nothing else moves. */
+  const keepThePress = (page: Page, took: readonly number[]) => {
+    sends = sendsAfter({ sends, no: writeNo, before: held.holes, after: held.holes, page, took, whole: false });
+  };
+  return {
+    held: () => held,
+    writeNo: () => writeNo,
+    /** Somebody else enters the match, or clears it: one press on the whole of it, and none of this page's. */
+    somebodyElsePuts: (next: MatchHeld): void => put(next, null, [], true),
+    concededBy: (side: string): void => {
+      held = { ...held, forfeitedBy: side };
+      writeNo += 1;
+    },
+    takesHoles: (sent: HoleResult[], read: HoleResult[], order: SaveFrom | undefined): { ok: boolean; error?: string; holes?: HoleResult[] } & OrderAnswer => {
+      const page = pageSaying(order);
+      const aResult = held.resultOnly !== "";
+      const elsewhere = { ok: false, error: "This match was entered as a final result. Nothing was overwritten. Reload to see it.", writeNo };
+      const asRead = held.holes.every((h, i) => h === (read[i] ?? null));
+      if (page === null) {
+        if (aResult && !asRead) return elsewhere;
+        const old = writeWhatChanged<HoleResult>({ read, sent, stored: held.holes });
+        if (!old.ok) return { ok: false, error: tapConflictWords(old.conflicts), holes: held.holes, writeNo };
+        if (old.wrote.length > 0) put({ ...held, holes: old.card, resultOnly: "" }, null, [], false);
+        return { ok: true, holes: held.holes, writeNo };
+      }
+      // No hole of a result was played, so its card is blank: for the page that entered it, and for one that has read it.
+      const own = aResult && wholeIsOwn({ page, sends, stored: held.holes });
+      const stored = aResult ? blank : held.holes;
+      const verdict = judgeSave({ page: own ? { ...page, seen: writeNo } : page, writeNo, sends, sent, stored, read: aResult ? (own || asRead ? blank : null) : read });
+      if (!verdict.ok) return aResult ? elsewhere : { ok: false, error: tapConflictWords(verdict.disputed.map((index) => ({ index }))), holes: held.holes, writeNo, disputed: byNumber(verdict.disputed) };
+      const { write: wrote, took, notIn } = verdict;
+      if (wrote.length > 0) put({ ...held, holes: stored.map((h, i) => (wrote.includes(i) ? (sent[i] ?? null) : h)), resultOnly: "" }, page, took, false);
+      else if (!aResult && took.length > 0) keepThePress(page, took);
+      return { ok: true, holes: held.holes, writeNo, ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
+    },
+    takesResult: (writing: { holes: HoleResult[]; resultOnly: string }, startedFrom: HoleResult[][], order: SaveFrom | undefined): ResultSaved => {
+      const column = { holes: JSON.stringify(held.holes), resultOnly: held.resultOnly };
+      const over = resultOver({ row: column, total, writing, startedFrom, undoesConcession: held.forfeitedBy !== "" });
+      const page = pageSaying(order);
+      const press = page === null ? null : pressOnTheWhole(page);
+      const whole = page === null || press === null ? null : onEveryHole(page, press, total);
+      if (whole !== null && press !== null) {
+        const is = orderOfTheWhole({ page: whole, press, writeNo, sends, stored: held.holes });
+        if (is === "older") {
+          const notIn = everyHole.filter((i) => held.holes[i] !== writing.holes[i]);
+          return { ok: true, writeNo, ...stoodInstead(column, total, notIn), ...(notIn.length > 0 ? { notIn: byNumber(notIn) } : {}) };
+        }
+        if (over === "already") keepThePress(whole, everyHole);
+        else if (is === "since") return { ...changedSince(column, total), writeNo };
+      }
+      if (over === "already") return { ok: true, writeNo };
+      if (over !== "write") return { ...refusedOver(over), writeNo };
+      put({ ...writing, forfeitedBy: "" }, whole, whole === null ? [] : everyHole, true);
+      return { ok: true, writeNo };
+    },
+  };
+}
 
 export const sides = { sides: { ids: ["", ""] as [string, string], names: ["", ""] as [string, string] }, drawnAgain: false, kept: null };
 /** `numbered`: the page was drawn with the club's number. One from before this was not. */

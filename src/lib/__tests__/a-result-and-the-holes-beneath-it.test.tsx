@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { aFreshPhoneForEachRow, doing, drawn, n, named, nextOut, pair, phone, post, settle, wait, type Save } from "./lost-score-doors";
+import { aMatchAtTheClub, type MatchHeld } from "./ordered-doors";
 import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
-import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
-import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -16,44 +15,28 @@ import type { HoleResult } from "@/lib/domain/types";
  * RED is wrong on main today, NEW was not known until it ran. The person's last word stands; a Clear or a concession somebody
  * else made since is never written over unsaid. 3&2 in a match of six holes is three up with two to play.
  *
- * `clubTakesHoles` and `clubTakesResult` are the stand-ins for the club's two rules. If a save comes to say more, say it there.
+ * The club is `aMatchAtTheClub` (`ordered-doors.tsx`): its two rules, with the order each save says (24 Dec 2026).
  */
 parkedRows("a-result-and-the-holes-beneath-it.test.tsx");
 aFreshPhoneForEachRow();
 
 const SIX = 6;
 const BLANK: HoleResult[] = new Array<HoleResult>(SIX).fill(n);
-type Row = { holes: HoleResult[]; resultOnly: string; forfeitedBy: string };
-let row: Row;
 const column = (winner: "A" | "H" | "B", margin: string) => {
   const holes = marginToHoles(winner, margin, SIX);
   return { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
 };
-const result = (margin: string): Row => ({ ...column(margin === "halved" ? "H" : "A", margin === "halved" ? "" : margin), forfeitedBy: "" });
-const tapped = (hole: number, v: HoleResult): Row => ({ holes: BLANK.map((was, i) => (i === hole - 1 ? v : was)), resultOnly: "", forfeitedBy: "" });
-const cleared = (): Row => ({ holes: [...BLANK], resultOnly: "", forfeitedBy: "" });
-
-const clubTakesHoles = (card: HoleResult[], read: HoleResult[]): { ok: boolean; error?: string; holes?: HoleResult[] } => {
-  if (row.resultOnly && row.holes.some((h, i) => h !== read[i])) return { ok: false, error: "This match was entered as a final result. Nothing was overwritten. Reload to see it." };
-  const verdict = writeWhatChanged<HoleResult>({ read, sent: card, stored: row.holes });
-  if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts), holes: row.holes };
-  if (verdict.wrote.length > 0) row = { ...row, holes: verdict.card, resultOnly: "" };
-  return { ok: true, holes: row.holes };
-};
-const clubTakesResult = (winner: "A" | "H" | "B", margin: string, startedFrom: HoleResult[][]): ResultSaved => {
-  const writing = column(winner, margin);
-  const over = resultOver({ row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom, undoesConcession: row.forfeitedBy !== "" });
-  if (over !== "write" && over !== "already") return refusedOver(over);
-  row = { ...writing, forfeitedBy: "" };
-  return { ok: true };
-};
+const result = (margin: string): MatchHeld => ({ ...column(margin === "halved" ? "H" : "A", margin === "halved" ? "" : margin), forfeitedBy: "" });
+const tapped = (hole: number, v: HoleResult): MatchHeld => ({ holes: BLANK.map((was, i) => (i === hole - 1 ? v : was)), resultOnly: "", forfeitedBy: "" });
+const cleared = (): MatchHeld => ({ holes: [...BLANK], resultOnly: "", forfeitedBy: "" });
+let atTheClub = aMatchAtTheClub(SIX, cleared());
 
 /** What the person is asked before a result goes: only that the match was entered, or given up, by somebody else. */
 let questions: string[] = [];
 const askedOfAnother = () => questions.filter((q) => !/^This replaces the \d+ holes? already entered/.test(q));
 /** The match on the phone. "Yes" to everything asked, unless the row says otherwise. */
-const onThePhone = async (held: Row, answer = true) => {
-  row = held;
+const onThePhone = async (held: MatchHeld, answer = true) => {
+  atTheClub = aMatchAtTheClub(SIX, held);
   questions = [];
   vi.stubGlobal("confirm", (words: string) => {
     questions.push(words);
@@ -61,9 +44,9 @@ const onThePhone = async (held: Row, answer = true) => {
   });
   phone.show(
     <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
-      match={{ ...pair, holes: held.holes, ...(held.resultOnly ? { resultOnly: NO_NINES } : {}) }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
-      saveHoles={(_id, card, read) => post(() => clubTakesHoles(card, read), (error) => ({ ok: false, error }))}
-      saveResult={(_id, winner, margin, _nines, startedFrom) => post(() => clubTakesResult(winner, margin, startedFrom), (error) => ({ ok: false, error }))}
+      match={{ ...pair, holes: held.holes, writeNo: atTheClub.writeNo(), ...(held.resultOnly ? { resultOnly: NO_NINES } : {}) }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
+      saveHoles={(_id, card, read, _seen, _madeIn, order) => post(() => atTheClub.takesHoles(card, read, order), (error) => ({ ok: false, error }))}
+      saveResult={(_id, winner, margin, _nines, startedFrom, _seen, _madeIn, order) => post(() => atTheClub.takesResult(column(winner, margin), startedFrom, order), (error) => ({ ok: false, error }))}
     />,
   );
   await wait(10);
@@ -105,7 +88,7 @@ describe.each([{ then: "2&1" }, { then: "halved" }])("a result unheard, and then
     await unheard(await nextOut());
     await enterResult(then);
     await settle();
-    expect({ row, asked: askedOfAnother() }).toEqual({ row: result(then), asked: [] });
+    expect({ row: atTheClub.held(), asked: askedOfAnother() }).toEqual({ row: result(then), asked: [] });
   });
 
   /** Nothing is at the club for the second to go over, and somebody has taken the match off since: that is asked. */
@@ -113,14 +96,35 @@ describe.each([{ then: "2&1" }, { then: "halved" }])("a result unheard, and then
     await onThePhone(cleared(), false);
     await enterResult("3&2");
     await unheard(await nextOut());
-    row = cleared();
+    atTheClub.somebodyElsePuts(cleared());
     await enterResult(then);
     await settle();
-    expect({ row, askedOnce: askedOfAnother().length }).toEqual({ row: cleared(), askedOnce: 1 });
+    expect({ row: atTheClub.held(), askedOnce: askedOfAnother().length }).toEqual({ row: cleared(), askedOnce: 1 });
   });
 });
 
 describe("a hole tapped, and then the result", () => {
+  /** Hole 5 is tapped and never arrives, 2&1 is entered and stored, and what is at the club once the tap comes in after all. */
+  const tapComesInLast = async (meanwhile: () => void = () => {}) => {
+    await onThePhone(cleared());
+    await tap(5, "B");
+    const five = await nextOut();
+    await doing(five.lose);
+    await enterResult("2&1");
+    await settle();
+    expect(atTheClub.held(), "CONTROL: the result is stored").toEqual(result("2&1"));
+    meanwhile();
+    await doing(five.arrive);
+    await settle();
+    return atTheClub.held();
+  };
+  /** What the club ends on, without the naming of the hole, which the two rows after these ask for as well. */
+  it("case 33, the club (Part 2): the tap never arrived, the result is stored, and the tap comes in: the result stands", async () => {
+    expect(await tapComesInLast()).toEqual(result("2&1"));
+  });
+  it("case 19a, the club (Part 2): somebody else clears the match after the result, and the tap arrives last: nothing is written", async () => {
+    expect(await tapComesInLast(() => atTheClub.somebodyElsePuts(cleared()))).toEqual(cleared());
+  });
   it("case 33 (Part 2) RED: the tap never arrived, the result is stored, and the tap comes in: the result stands, and the phone says the hole is not in", async () => {
     await onThePhone(cleared());
     await tap(5, "B");
@@ -128,10 +132,10 @@ describe("a hole tapped, and then the result", () => {
     await doing(five.lose);
     await enterResult("2&1");
     await settle();
-    expect(row, "CONTROL: the result is stored").toEqual(result("2&1"));
+    expect(atTheClub.held(), "CONTROL: the result is stored").toEqual(result("2&1"));
     await doing(five.arrive);
     await settle();
-    expect({ row, named: named(5) }).toEqual({ row: result("2&1"), named: true });
+    expect({ row: atTheClub.held(), named: named(5) }).toEqual({ row: result("2&1"), named: true });
   });
 
   it("case 19a (Part 2) RED: somebody else clears the match after the result, and the tap arrives last: nothing is written, and the hole is named", async () => {
@@ -141,11 +145,11 @@ describe("a hole tapped, and then the result", () => {
     await doing(five.lose);
     await enterResult("2&1");
     await settle();
-    expect(row, "CONTROL: the result is stored").toEqual(result("2&1"));
-    row = cleared();
+    expect(atTheClub.held(), "CONTROL: the result is stored").toEqual(result("2&1"));
+    atTheClub.somebodyElsePuts(cleared());
     await doing(five.arrive);
     await settle();
-    expect({ row, named: named(5) }).toEqual({ row: cleared(), named: true });
+    expect({ row: atTheClub.held(), named: named(5) }).toEqual({ row: cleared(), named: true });
   });
 });
 
@@ -157,21 +161,21 @@ describe("a result, and then a hole tapped", () => {
     await doing(late.lose);
     await tap(1, "B");
     await settle();
-    expect(row, "CONTROL: the tap is stored").toEqual(tapped(1, "B"));
+    expect(atTheClub.held(), "CONTROL: the tap is stored").toEqual(tapped(1, "B"));
     return late;
   };
   it("case 19b (Part 2) STAY: the result never arrived, hole 1 is tapped and stored, and the result arrives last: the hole stands", async () => {
     const late = await resultThenTap();
     await doing(late.arrive);
     await settle();
-    expect(row).toEqual(tapped(1, "B"));
+    expect(atTheClub.held()).toEqual(tapped(1, "B"));
   });
   it("case 19b (Part 2) RED: somebody else clears the match in between: the late result writes nothing", async () => {
     const late = await resultThenTap();
-    row = cleared();
+    atTheClub.somebodyElsePuts(cleared());
     await doing(late.arrive);
     await settle();
-    expect(row).toEqual(cleared());
+    expect(atTheClub.held()).toEqual(cleared());
   });
 });
 
@@ -180,9 +184,9 @@ describe("a result unheard, and the committee records a concession", () => {
     await onThePhone(cleared(), false);
     await enterResult("2&1");
     await unheard(await nextOut());
-    row = { ...row, forfeitedBy: "a" };
+    atTheClub.concededBy("a");
     await enterResult("3&2");
     await settle();
-    expect({ row, asked: askedOfAnother().map((q) => /conce/i.test(q)) }).toEqual({ row: { ...result("2&1"), forfeitedBy: "a" }, asked: [true] });
+    expect({ row: atTheClub.held(), asked: askedOfAnother().map((q) => /conce/i.test(q)) }).toEqual({ row: { ...result("2&1"), forfeitedBy: "a" }, asked: [true] });
   });
 });
