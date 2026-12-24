@@ -1284,8 +1284,8 @@ async function gameNets(
         /**
          * LOW NET NEEDS NO STROKE INDEX (golf ruling, 24 Dec 2026, item 2). Net stroke play is the gross for the round less the
          * playing handicap (Rule 3.3), wherever the strokes fall. So where the card cannot say, a card with every hole in is given
-         * the whole of it, and one short of a hole has no net and cannot win. Counted hole by hole it was given none, and the pot
-         * paid the low gross. A tournament completed before the day keeps what it paid.
+         * the whole of it, and one short of a hole has no net and cannot win. Counted hole by hole nobody would be given a
+         * stroke, and it would be low gross. A tournament completed before the day keeps what it paid.
          */
         const onTheTotal =
           game.kind === "low-net" &&
