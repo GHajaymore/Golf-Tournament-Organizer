@@ -43,6 +43,8 @@ vi.mock("@/lib/db", () => {
 vi.mock("@/lib/auth", () => ({ getSession: async () => ({ eventId: "e", email: "zz-desk@example.invalid", name: "zz-Dee", role: "admin", viewRole: "admin", userId: "", accountId: "" }) }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("@/lib/services/tournament-status", async (orig) => ({ ...(await orig<object>()), refuseScoreWriteIfCompleted: async () => null }));
+// It remembers a round it has marked, so the second result of the same day would ask the database nothing.
+vi.mock("@/lib/services/score-day", async (orig) => ({ ...(await orig<object>()), markScoreDay: async () => void held.asked.push("the day") }));
 const { applyMatchResult, keepMyMatchResult } = await import("@/app/actions/tournament");
 const { landedMeanwhile } = await import("@/lib/services/final-result");
 const { concessionMark } = await import("@/lib/domain/concession-stands");
@@ -159,7 +161,7 @@ describe("recorded hours before, on a page from before it", () => {
     Object.assign(held.match, { forfeitedBy: "bea" });
     expect(await aYesFor("bea")).toMatchObject({ ok: true });
     const whole = after();
-    expect(whole.length, "CONTROL: something follows a result").toBeGreaterThan(2);
+    expect(whole, "CONTROL: the day follows a result").toContain("the day");
     Object.assign(held, { match: { ...standing(), forfeitedBy: "bea" }, lines: [], asked: [], noLine: "match.forfeit.undo" });
     expect(await aYesFor("bea")).toMatchObject({ ok: true });
     expect([held.match.forfeitedBy, held.lines]).toEqual(["", []]);

@@ -548,15 +548,16 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
   });
 });
 
-/** Golf Product Lead, 24 Dec 2026, sheet s, decision 1: a queued copy goes on saying what its page drew when the person pressed. */
-describe("whose concession the page drew, on the copy (queuedFor)", () => {
-  const sides = { ids: ["zz-ann", "zz-bea"], names: ["zz-Ann", "zz-Bea"] } as const;
-  const made = (concession: string | undefined) => queuedFor<CardCell>({ strokes: [4], read: [null] }, sides, null, concession);
-  it("is on it, beside the pair", () => {
-    expect(made("zz-bea")).toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names, concession: "zz-bea" });
-  });
-  it.each(["", undefined])("a page that drew none leaves the copy as it always was: %j", (concession) => {
-    expect(made(concession)).toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names });
+describe("a card in the queue and a concession (queuedFor)", () => {
+  /**
+   * Only a person's press of a result says what its page drew, and a card in the queue is no such press (24 Dec 2026, second pass). It
+   * is handed one here by a call the types do not allow, because what must never come back is a copy that carries it.
+   */
+  it("a copy says nothing of a concession, whatever is handed over with it", () => {
+    const sides = { ids: ["zz-ann", "zz-bea"], names: ["zz-Ann", "zz-Bea"] } as const;
+    const copy: unknown = Reflect.apply(queuedFor, undefined, [{ strokes: [4], read: [null] }, sides, null, "zz-bea"]);
+    expect(copy).not.toHaveProperty("concession");
+    expect(copy, "CONTROL: the card, and whose it is").toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names });
   });
 });
 
