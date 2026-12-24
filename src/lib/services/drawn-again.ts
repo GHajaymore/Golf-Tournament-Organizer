@@ -21,6 +21,7 @@ import {
   type SentForAnOldPair,
   type SentPress,
 } from "@/lib/domain/card-write";
+import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { cleanMadeIn, cleanSeen, drawnAsSeen, madeHere, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { marginRefusal } from "@/lib/domain/match";
@@ -140,6 +141,10 @@ export async function refuseIfDrawnAgain(input: {
   const now = sidesOf(row);
   if (drawnAsSeen({ now, seen, slotted: true, drawnAgain: !!row.drawnFrom })) return null;
 
+  const stage = await prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true, scoreKeeping: true, endCheck: true, lineupPublished: true } });
+  // A cup lineup not announced yet is not shown: the door says so in its own sentence (`LINEUP_HIDDEN`), to everybody but staff.
+  if (actor.at === "phone" && !actor.staff && stage && lineupHidden(stage)) return null;
+
   const before = readDrawnFrom(row.drawnFrom);
   // Drawn again before the pairs were kept, so who was in it then is not known.
   const unknown = !!row.drawnFrom && (before.length === 0 || before.some((p) => !p.a || !p.b));
@@ -147,10 +152,7 @@ export async function refuseIfDrawnAgain(input: {
   if (seen && !unknown && !before.some((p) => p.a === seen[0] && p.b === seen[1])) return outOfDate();
 
   const mine = actor.at === "phone" ? [...(await actor.playerIds())].filter(Boolean) : [];
-  const [players, stage] = await Promise.all([
-    prisma.player.findMany({ where: { eventId, id: { in: [...now, ...(seen ?? []), ...mine] } }, select: { id: true, name: true } }),
-    prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true, scoreKeeping: true, endCheck: true } }),
-  ]);
+  const players = await prisma.player.findMany({ where: { eventId, id: { in: [...now, ...(seen ?? []), ...mine] } }, select: { id: true, name: true } });
   const names = new Map(players.map((p) => [p.id, p.name]));
   // Where the match's own record holds the pair, that is the proof, and somebody whose entry was deleted since is still in it:
   // the copy is answered, not told "out of date" for ever. Asked only where the record cannot say.
