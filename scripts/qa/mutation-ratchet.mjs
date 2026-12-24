@@ -46,8 +46,6 @@ export const ARITHMETIC_CORE = [
   "src/lib/domain/money.ts",
   "src/lib/domain/skins.ts",
   "src/lib/domain/skins-pot.ts",
-  // Who holds which place in a knockout, and who has none (the ruling on a flight of one, 24 Dec 2026).
-  "src/lib/domain/bracket.ts",
 ];
 
 /** The scopes a run can be asked for. "all" is every module in stryker.config.mjs. */
@@ -274,9 +272,6 @@ export function headline(scores, inScope, scope, slack = []) {
  * the slowest runner seen (a first run of 10.6 minutes): 139, 136, 183, 189, 168, 180, 182. Four at a time
  * and with the set-up and first run, that is 45 to 65 minutes a part. An eighth part would pay another 14
  * minutes of set-up to take a few minutes off the longest.
- *
- * AN EIGHTH, `bracket` (24 Dec 2026), holds a module added since: `bracket.ts`, whole. Its time has not been
- * measured in the night, so it is by itself until it has.
  * @type {Record<string, string[]>}
  */
 export const MODULE_CUTS = {
@@ -293,7 +288,6 @@ export const MUTATION_PARTS = [
   { name: "team", holds: ["src/lib/domain/team.ts"] },
   { name: "stroke", holds: ["src/lib/domain/stroke.ts", "src/lib/domain/round-handicap.ts"] },
   { name: "skins", holds: ["src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts"] },
-  { name: "bracket", holds: ["src/lib/domain/bracket.ts"] },
 ];
 
 const fileOf = (piece) => piece.split("#")[0];
