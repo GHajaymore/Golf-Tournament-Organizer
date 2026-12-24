@@ -1,6 +1,6 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { addContest, setContestEntrants, setContestWinners, removeContest, confirmContestEntry } from "@/app/actions/contests";
 import { ContestSponsor } from "./ContestSponsor";
 import { shownOnBoard } from "@/lib/domain/contest-board";
@@ -30,12 +30,13 @@ import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
-import { stakeKeptName, takeOutWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
+import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
 import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { TickIn } from "./TickIn";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
 import { SeenLine } from "./SeenLine";
+import { useSeenFigures } from "./useStoredFacts";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -101,6 +102,8 @@ export interface ContestView {
   confirmAgain?: string;
   /** Who is in it and has been disqualified. The committee's terms may let a measured prize stand, so he can still be named. */
   disqualified?: Array<{ id: string; name: string }>;
+  /** Whose stake is in it, or who holds its prize, and who has left the tournament: what was measured stands, so they keep a winner's chip. */
+  left?: Array<{ id: string; name: string }>;
   /** Across the whole tournament rather than this round: marked so, and over when the tournament is completed. */
   eventWide: boolean;
   /** Players who put their own name down and have not paid in yet. */
@@ -171,6 +174,219 @@ function StakeKeptChip({ who, winGoesToo = false, disabled, onTakeOut }: { who: 
         onConfirm={onTakeOut}
       />
     </span>
+  );
+}
+
+/** What a chip in a pot sends through: the pot's own list for a side game, and who has won it beside it for a contest. */
+type SendSeen = (door: (saw: PotPress["saw"]) => Promise<Answer>) => Promise<Answer>;
+type Answer = { ok: boolean; error?: string; lock?: unknown; changed?: Record<string, unknown> };
+type TogglePot = (
+  potType: "contest" | "sideGame",
+  potId: string,
+  mode: string,
+  playerId: string,
+  isIn: boolean,
+  entrantIds: string[],
+  setEntrants: (id: string, ids: string[], press: PotPress) => Promise<Answer>,
+  asSeen?: SendSeen,
+) => void;
+
+/**
+ * ONE CONTEST: who is in it, and who won it.
+ *
+ * WHO THIS CARD SHOWED AS THE WINNER GOES WITH EVERY PRESS THAT COULD WRITE OVER THEM (the Golf Product Lead, 24 Dec 2026): the winner's
+ * chips, "Nobody won it", and a name taken out of the pot. Two desks naming two winners is refused in words, beside the Winner names of
+ * this contest and nowhere else, because two names is a tie. Its own hook, so what was lost on one contest is never said of another; and
+ * what was seen is dropped when the card is drawn with another winner, because what it shows now is what the next press has seen.
+ */
+function ContestCard({
+  c,
+  field,
+  pending,
+  offerBusy,
+  run,
+  togglePot,
+  modeToggle,
+  refusal,
+  onRefused,
+}: {
+  c: ContestView;
+  field: Array<{ id: string; name: string }>;
+  pending: boolean;
+  offerBusy: boolean;
+  run: (fn: () => Promise<Answer>) => void;
+  togglePot: TogglePot;
+  modeToggle: (potType: "contest" | "sideGame", potId: string, mode: string) => ReactNode;
+  /** What this contest's last press was refused with, because the page was behind. */
+  refusal: string | null;
+  onRefused: (words: string) => void;
+}) {
+  const { money } = useMoney();
+  const seen = useSeenFigures();
+  const drawn = [...c.winnerIds].sort().join(" ");
+  useLayoutEffect(() => seen.forget("winnerIds"), [seen, drawn]);
+  const heard = <A extends Answer>(answer: A): A => {
+    if (!answer.ok && answer.changed && answer.error) onRefused(answer.error);
+    return answer;
+  };
+  /** Who won it: everybody this press leaves named, over who the card shows. */
+  const name = (next: string[]) =>
+    run(async () =>
+      heard(await seen.press({ sent: { winnerIds: next }, shown: { winnerIds: c.winnerIds } }, (saw) => setContestWinners(c.id, next, { saw: endingWithTheDrawn(saw, c.winnerIds) }))),
+    );
+  const asSeen: SendSeen = async (door) =>
+    heard(
+      await seen.press({ sent: {}, shown: { winnerIds: c.winnerIds } }, (saw) =>
+        door(endingWithTheDrawn(saw, c.winnerIds).map((shown) => ({ ...shown, playerIds: c.entrantIds }))),
+      ),
+    );
+  const entered = new Set(c.entrantIds);
+  const won = new Set(c.winnerIds);
+  // Everybody who can be named: the field; one disqualified, whom the committee's terms may let stand; and one who has left.
+  const disqualified = (c.disqualified ?? []).filter((p) => !field.some((f) => f.id === p.id));
+  const left = (c.left ?? []).filter((p) => ![...field, ...disqualified].some((f) => f.id === p.id));
+  const toName = [
+    ...field,
+    ...disqualified.map((p) => ({ id: p.id, name: `${p.name} · DQ` })),
+    ...left.map((p) => ({ id: p.id, name: hasLeftName(p.name) })),
+  ];
+  return (
+    <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--color-divider)" }}>
+      <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontSize: 15, fontWeight: 600 }}>
+          {c.name}
+          {c.hole > 0 && <span className="text-muted" style={{ fontWeight: 400 }}> · hole {c.hole}</span>}
+          {c.eventWide && <span className="text-muted" style={{ fontWeight: 400 }}> · whole tournament</span>}
+        </span>
+        <span style={{ fontVariantNumeric: "tabular-nums" }}>
+          {money(c.potCents)} pot
+          <span className="text-muted" style={{ fontSize: 13 }}> · {money(c.buyInCents)} each</span>
+        </span>
+      </div>
+
+      {modeToggle("contest", c.id, c.entryMode)}
+
+      {/* Anybody who put their own name down in the app and has not yet
+          handed the money over. Shown first, because collecting from
+          these people is the job — and their stake is NOT in the pot
+          above until it is taken. */}
+      {c.pending.length > 0 && (
+        <div
+          style={{
+            marginTop: 8,
+            padding: "8px 10px",
+            borderRadius: "var(--radius-md)",
+            background: "color-mix(in srgb, var(--color-accent) 8%, transparent)",
+          }}
+        >
+          <span className="card-kicker">{askedToJoin(c.pending.length)}</span>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+            {c.pending.map((p) => (
+              <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmContestEntry(c.id, p.playerId, true))} />
+            ))}
+          </div>
+          <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
+            {TICK_IN_LINE}
+          </p>
+        </div>
+      )}
+
+      {/* Who paid in. */}
+      <div style={{ marginTop: 8 }}>
+        <span className="card-kicker">In the pot ({entered.size})</span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+          {field.map((p) => {
+            const on = entered.has(p.id);
+            return (
+              <PersonChip
+                key={p.id}
+                name={p.name}
+                on={on}
+                tone="in"
+                disabled={pending}
+                onClick={() => togglePot("contest", c.id, c.entryMode, p.id, on, c.entrantIds, setContestEntrants, asSeen)}
+              />
+            );
+          })}
+          {/* The win goes with them, in both kinds of pot (`setContestEntrants`, `setPotExcluded`). */}
+          {(c.stakesKept ?? []).map((p) => (
+            <StakeKeptChip
+              key={p.id}
+              who={p}
+              winGoesToo={won.has(p.id)}
+              disabled={pending}
+              onTakeOut={() => togglePot("contest", c.id, c.entryMode, p.id, true, c.entrantIds, setContestEntrants, asSeen)}
+            />
+          ))}
+        </div>
+      </div>
+
+      {/* Who won it. More than one is a tie, and the pot splits. */}
+      <div style={{ marginTop: 10 }}>
+        <span className="card-kicker">
+          Winner{won.size > 1 ? "s — tie, pot splits" : ""}
+        </span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+          {toName
+            .filter((p) => entered.has(p.id) || won.has(p.id))
+            .map((p) => {
+              const on = won.has(p.id);
+              return (
+                <PersonChip
+                  key={p.id}
+                  name={p.name}
+                  on={on}
+                  // The club's SECOND colour for money out, the same
+                  // pairing the board uses — both configured, neither
+                  // fixed by this screen.
+                  tone="won"
+                  disabled={pending}
+                  onClick={() => name(on ? c.winnerIds.filter((id) => id !== p.id) : [...c.winnerIds, p.id])}
+                />
+              );
+            })}
+          {entered.size === 0 && (
+            <span className="text-muted" style={{ fontSize: 13 }}>Add who paid in first.</span>
+          )}
+        </div>
+        {refusal && (
+          <div style={{ marginTop: 8, overflowWrap: "anywhere" }}>
+            <SeenLine words={refusal} />
+          </div>
+        )}
+        {c.state === "confirm-again" && c.confirmAgain && (
+          <p data-confirm-again="" style={{ fontSize: 13, margin: "8px 0 0", fontWeight: 600, overflowWrap: "anywhere" }}>
+            {c.confirmAgain}
+          </p>
+        )}
+        {(c.disqualified ?? []).filter((p) => won.has(p.id)).map((p) => (
+          <p key={p.id} role="status" style={{ fontSize: 13, margin: "8px 0 0", overflowWrap: "anywhere" }}>
+            {disqualifiedWinnerWords(p.name)}
+          </p>
+        ))}
+        {c.state === "confirm-again" && (
+          <button type="button" className="btn btn-secondary touch-target" style={{ fontSize: 13, marginTop: 8 }} disabled={pending} onClick={() => name([])}>
+            Nobody won it
+          </button>
+        )}
+        <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
+          {contestLine({ state: c.state, eventWide: c.eventWide, winnerCount: won.size, pot: c.buyInCents > 0 ? money(c.potCents) : "" })}
+        </p>
+      </div>
+
+      {shownOnBoard(c.kind) && <ContestSponsor contestId={c.id} name={c.sponsorName ?? ""} url={c.sponsorUrl ?? ""} />}
+
+      {/* A bet with a pot against it. */}
+      <ConfirmButton
+        className="btn btn-secondary touch-target"
+        style={{ fontSize: 13, marginTop: 10 }}
+        label="Remove this game"
+        title="Remove this game"
+        confirmLabel="Remove the game"
+        disabled={offerBusy}
+        onConfirm={() => run(() => removeContest(c.id))}
+      />
+    </div>
   );
 }
 
@@ -285,6 +501,8 @@ function RoundGames({
 }) {
   const { money, plain, parse } = useMoney();
   const { pending, error, setError, run, startTransition } = useAction();
+  /** A press refused because its page was behind: said in the contest it was pressed in, and not at the foot. Gone with the next press. */
+  const [behind, setBehind] = useState<{ contestId: string; words: string } | null>(null);
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the definitions are shut. Entrants, payments and winners ask only `pending`. */
   const offerBusy = pending || locked;
@@ -358,17 +576,18 @@ function RoundGames({
     playerId: string,
     isIn: boolean,
     entrantIds: string[],
-    setEntrants: (id: string, ids: string[], press: PotPress) => Promise<{ ok: boolean; error?: string }>,
+    setEntrants: (id: string, ids: string[], press: PotPress) => Promise<Answer>,
+    // Who this chip was drawn beside, so the save changes this one name and nobody else's.
+    asSeen: SendSeen = (door) => door({ playerIds: entrantIds }),
   ) => {
     // An unrecognised stored mode reads as opt-in, the same fallback every
     // other reader of this column uses.
     if (isPotEntryMode(mode) && mode === "opt-out") {
-      run(() => setPotExcluded(potType, potId, playerId, isIn));
+      run(() => (potType === "contest" ? asSeen((saw) => setPotExcluded(potType, potId, playerId, isIn, { saw })) : setPotExcluded(potType, potId, playerId, isIn)));
       return;
     }
     const next = isIn ? entrantIds.filter((id) => id !== playerId) : [...entrantIds, playerId];
-    // Who this chip was drawn beside, so the save changes this one name and nobody else's.
-    run(() => setEntrants(potId, next, { saw: { playerIds: entrantIds } }));
+    run(() => asSeen((saw) => setEntrants(potId, next, { saw })));
   };
 
   const modeToggle = (potType: "contest" | "sideGame", potId: string, mode: string) => (
@@ -857,152 +1076,24 @@ function RoundGames({
           </p>
         )}
 
-      {contests.map((c) => {
-        const entered = new Set(c.entrantIds);
-        const won = new Set(c.winnerIds);
-        return (
-          <div key={c.id} style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--color-divider)" }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-              <span style={{ fontSize: 15, fontWeight: 600 }}>
-                {c.name}
-                {c.hole > 0 && <span className="text-muted" style={{ fontWeight: 400 }}> · hole {c.hole}</span>}
-                {c.eventWide && <span className="text-muted" style={{ fontWeight: 400 }}> · whole tournament</span>}
-              </span>
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                {money(c.potCents)} pot
-                <span className="text-muted" style={{ fontSize: 13 }}> · {money(c.buyInCents)} each</span>
-              </span>
-            </div>
-
-            {modeToggle("contest", c.id, c.entryMode)}
-
-            {/* Anybody who put their own name down in the app and has not yet
-                handed the money over. Shown first, because collecting from
-                these people is the job — and their stake is NOT in the pot
-                above until it is taken. */}
-            {c.pending.length > 0 && (
-              <div
-                style={{
-                  marginTop: 8,
-                  padding: "8px 10px",
-                  borderRadius: "var(--radius-md)",
-                  background: "color-mix(in srgb, var(--color-accent) 8%, transparent)",
-                }}
-              >
-                <span className="card-kicker">{askedToJoin(c.pending.length)}</span>
-                <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                  {c.pending.map((p) => (
-                    <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmContestEntry(c.id, p.playerId, true))} />
-                  ))}
-                </div>
-                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
-                  {TICK_IN_LINE}
-                </p>
-              </div>
-            )}
-
-            {/* Who paid in. */}
-            <div style={{ marginTop: 8 }}>
-              <span className="card-kicker">In the pot ({entered.size})</span>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                {field.map((p) => {
-                  const on = entered.has(p.id);
-                  return (
-                    <PersonChip
-                      key={p.id}
-                      name={p.name}
-                      on={on}
-                      tone="in"
-                      disabled={pending}
-                      onClick={() => togglePot("contest", c.id, c.entryMode, p.id, on, c.entrantIds, setContestEntrants)}
-                    />
-                  );
-                })}
-                {/* The win goes with the row where players opt in. In an opt-out pot it stays with them, so it is not said. */}
-                {(c.stakesKept ?? []).map((p) => (
-                  <StakeKeptChip
-                    key={p.id}
-                    who={p}
-                    winGoesToo={won.has(p.id) && c.entryMode !== "opt-out"}
-                    disabled={pending}
-                    onTakeOut={() => togglePot("contest", c.id, c.entryMode, p.id, true, c.entrantIds, setContestEntrants)}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Who won it. More than one is a tie, and the pot splits. */}
-            <div style={{ marginTop: 10 }}>
-              <span className="card-kicker">
-                Winner{won.size > 1 ? "s — tie, pot splits" : ""}
-              </span>
-              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
-                {[...field, ...(c.disqualified ?? []).filter((p) => !field.some((f) => f.id === p.id)).map((p) => ({ id: p.id, name: `${p.name} · DQ` }))]
-                  .filter((p) => entered.has(p.id) || won.has(p.id))
-                  .map((p) => {
-                    const on = won.has(p.id);
-                    return (
-                      <PersonChip
-                        key={p.id}
-                        name={p.name}
-                        on={on}
-                        // The club's SECOND colour for money out, the same
-                        // pairing the board uses — both configured, neither
-                        // fixed by this screen.
-                        tone="won"
-                        disabled={pending}
-                        onClick={() => {
-                          const next = on
-                            ? c.winnerIds.filter((id) => id !== p.id)
-                            : [...c.winnerIds, p.id];
-                          run(() => setContestWinners(c.id, next));
-                        }}
-                      />
-                    );
-                  })}
-                {entered.size === 0 && (
-                  <span className="text-muted" style={{ fontSize: 13 }}>Add who paid in first.</span>
-                )}
-              </div>
-              {c.state === "confirm-again" && c.confirmAgain && (
-                <p data-confirm-again="" style={{ fontSize: 13, margin: "8px 0 0", fontWeight: 600, overflowWrap: "anywhere" }}>
-                  {c.confirmAgain}
-                </p>
-              )}
-              {(c.disqualified ?? []).filter((p) => won.has(p.id)).map((p) => (
-                <p key={p.id} role="status" style={{ fontSize: 13, margin: "8px 0 0", overflowWrap: "anywhere" }}>
-                  {disqualifiedWinnerWords(p.name)}
-                </p>
-              ))}
-              {c.state === "confirm-again" && (
-                <button type="button" className="btn btn-secondary touch-target" style={{ fontSize: 13, marginTop: 8 }} disabled={pending} onClick={() => run(() => setContestWinners(c.id, []))}>
-                  Nobody won it
-                </button>
-              )}
-              <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-                {contestLine({ state: c.state, eventWide: c.eventWide, winnerCount: won.size, pot: c.buyInCents > 0 ? money(c.potCents) : "" })}
-              </p>
-            </div>
-
-            {shownOnBoard(c.kind) && <ContestSponsor contestId={c.id} name={c.sponsorName ?? ""} url={c.sponsorUrl ?? ""} />}
-
-            {/* A bet with a pot against it. */}
-            <ConfirmButton
-              className="btn btn-secondary touch-target"
-              style={{ fontSize: 13, marginTop: 10 }}
-              label="Remove this game"
-              title="Remove this game"
-              confirmLabel="Remove the game"
-              disabled={offerBusy}
-              onConfirm={() => run(() => removeContest(c.id))}
-            />
-          </div>
-        );
-      })}
+      {contests.map((c) => (
+        <ContestCard
+          key={c.id}
+          c={c}
+          field={field}
+          pending={pending}
+          offerBusy={offerBusy}
+          run={run}
+          togglePot={togglePot}
+          modeToggle={modeToggle}
+          refusal={behind?.contestId === c.id && behind.words === error ? error : null}
+          onRefused={(words) => setBehind({ contestId: c.id, words })}
+        />
+      ))}
       </div>
       )}
 
-      {error && (
+      {error && behind?.words !== error && (
         <p role="alert" ref={bringIntoView} style={{ fontSize: 13, marginTop: 10, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> {error}
         </p>

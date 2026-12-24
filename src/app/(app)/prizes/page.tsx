@@ -119,6 +119,8 @@ export default async function PrizesPage({
   // The note on one whose winner was disqualified, and who is: the committee may still name him (`disqualifiedWinnerWords`).
   const contestsAgain = await contestsToConfirmAgain(session.eventId);
   const ruledOut = new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
+  // And who has left, withdrawn or on the waiting list: what was measured stands, so they can still be named, and taken off.
+  const hasLeft = new Set(state.players.filter((p) => p.status !== "confirmed" && p.status !== "disqualified").map((p) => p.id));
 
   /**
    * The pots the cards settle. No winner is stored for these by design.
@@ -415,6 +417,8 @@ export default async function PrizesPage({
             // entered later joins by himself.
             const m = potMembership(modeOf(c.entryMode), fieldIds, c.entrants, stakeholderIds, playedOnceOver(c.stageId));
             const winnerIds = c.entrants.filter((e) => e.won).map((e) => e.playerId);
+            // Whoever has a stake in it or holds its prize, and is not in the field the chips are drawn from.
+            const inItOrWon = [...new Set([...m.entrants, ...winnerIds])].map((id) => ({ id, name: nameOf(id) }));
             return {
               id: c.id,
               kind: c.kind,
@@ -429,7 +433,8 @@ export default async function PrizesPage({
               winnerIds,
               state: contestStateOf({ id: c.id, stageId: c.stageId, winnerIds }),
               confirmAgain: contestsAgain.get(c.id),
-              disqualified: m.entrants.concat(winnerIds).flatMap((id) => (ruledOut.has(id) ? [{ id, name: nameOf(id) }] : [])).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i),
+              disqualified: inItOrWon.filter((p) => ruledOut.has(p.id)),
+              left: inItOrWon.filter((p) => hasLeft.has(p.id)),
               eventWide: c.stageId === "",
               potCents: potCents(c.buyInCents, m.entrants.length),
               pending: m.pending.map((playerId) => ({

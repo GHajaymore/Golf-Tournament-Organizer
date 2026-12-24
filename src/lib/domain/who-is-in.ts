@@ -5,11 +5,25 @@
  * names this person ticked or unticked, and everybody else stays as the club holds them. All three doors ask this file (a side game,
  * the skins, a contest), and both cards say with it who is in and has no box of their own.
  *
+ * WHO HAS WON a contest is the other way about (the same sheet, 1b): two names is a tie, so it is refused in words and never merged.
+ * What a page showed as the winner is read here too, because it rides on the same press.
+ *
  * TourneyHQ records the money. It never moves it.
  */
 
-/** Who one drawing of a page showed as IN a pot: the people in it, never the ticks. */
-export interface ShownAsIn {
+/** Who one drawing of a page showed as a contest's winner. An empty list is a page that showed nobody. */
+export interface ShownAsWon {
+  winnerIds: readonly string[];
+}
+/**
+ * What rides with a press on who has won: the list its page showed, or after a lost answer several, the newest first. THE LAST IS THE
+ * ONE THE PAGE DREW; any before it are this person's own presses whose answers never came (the seventh sheet, 3).
+ */
+export interface WinnersPress {
+  saw: ShownAsWon | readonly ShownAsWon[];
+}
+/** Who one drawing of a page showed as IN a pot: the people in it, never the ticks; and, of a contest, who had won it. */
+export interface ShownAsIn extends Partial<ShownAsWon> {
   playerIds: readonly string[];
 }
 /** What rides with a press on who is in: the list its page showed, or after a lost answer several, the newest first. */
@@ -20,18 +34,36 @@ export interface PotPress {
 const isName = (id: unknown): id is string => typeof id === "string" && id !== "";
 
 /**
- * The lists a press says its page showed as in, the newest first. It comes from outside, so anything may be in it, and it never throws.
- * Null where nothing of it can be read. A page that showed NOBODY is `[[]]`, which is not null: that press only adds. A list of any
- * length is read, because a field is longer than a scorecard (`sawOf` stops at 18, and is for a card's holes).
+ * The lists of names a press says its page showed, the newest first. It comes from outside, so anything may be in it, and it never
+ * throws. Null where nothing of it can be read. A list of any length is read, because a field is longer than a scorecard (`sawOf`
+ * stops at 18, and is for a card's holes).
  */
-export function shownLists(press: unknown): string[][] | null {
+function listsOf(press: unknown, key: "playerIds" | "winnerIds"): string[][] | null {
   if (typeof press !== "object" || press === null || !("saw" in press)) return null;
   const records: unknown[] = Array.isArray(press.saw) ? press.saw : [press.saw];
   const lists = records.flatMap((record): string[][] => {
-    if (typeof record !== "object" || record === null || !("playerIds" in record)) return [];
-    return Array.isArray(record.playerIds) ? [record.playerIds.filter(isName)] : [];
+    const ids: unknown = typeof record === "object" && record !== null ? (record as Record<string, unknown>)[key] : undefined;
+    return Array.isArray(ids) ? [ids.filter(isName)] : [];
   });
   return lists.length > 0 ? lists : null;
+}
+/** Who a press says its page showed as IN. A page that showed NOBODY is `[[]]`, which is not null: that press only adds. */
+export const shownLists = (press: unknown): string[][] | null => listsOf(press, "playerIds");
+/** Who a press says its page showed as the WINNER. A page that showed nobody is `[[]]`, and is an answer; null says nothing of it. */
+export const shownWinners = (press: unknown): string[][] | null => listsOf(press, "winnerIds");
+
+/** The same people, whatever order they come in. */
+export function samePeople(a: readonly string[], b: readonly string[]): boolean {
+  const [one, other] = [new Set(a), new Set(b)];
+  return one.size === other.size && [...one].every((id) => other.has(id));
+}
+/**
+ * What a card sends of who it showed as the winner: every list it heard of (`saw`, the hook's, each a list a press of its own may have
+ * stored), and LAST the one it has drawn, once. The door answers "who won it?" by the last alone, so it is put last here and nowhere else.
+ */
+export function endingWithTheDrawn(saw: unknown, drawn: readonly string[]): ShownAsWon[] {
+  const before = (shownWinners({ saw }) ?? []).filter((ids) => !samePeople(ids, drawn));
+  return [...before, drawn].map((winnerIds) => ({ winnerIds }));
 }
 
 /**
@@ -70,6 +102,9 @@ export function stakesKept(entrantIds: readonly string[], boxIds: readonly strin
  */
 export const takeOutWords = ({ name }: StakeKept, winGoesToo: boolean): string =>
   `Take ${name} out only if you gave the stake back. This cannot be undone here.${winGoesToo ? ` ${name} is named the winner, and that is taken off too.` : ""}`;
+
+/** The winner's chip of somebody who has left: what was measured stands, so they can still be named, and still be taken off. */
+export const hasLeftName = (name: string): string => `${name} — left`;
 
 /** The name on that box or chip: who it is, and why they are not with the others. */
 export const stakeKeptName = ({ name, left }: StakeKept): string => (left ? `${name} — left, stake kept` : `${name} — not in this group now, stake kept`);

@@ -50,6 +50,7 @@ import {
   afterThePress, ELSEWHERE_STAKE_KEPT, GUIDE_WHO_PAID, KEEP, LEFT_STAKE_KEPT, NO_WAY_BACK, ONLY_IF_GIVEN_BACK, STAKE, TAKE_OUT, WHAT_THE_PRESS_DOES, WIN_GOES_TOO, withStakesKept,
   type Names, type StakeKept,
 } from "./who-was-shown-as-in";
+import { shownAsWinners } from "./who-was-shown-as-the-winner";
 
 /**
  * EVERY SCREEN THAT TICKS NAMES INTO A POT SAYS WHO IT SHOWED AS IN (row 58, slot 13b; the Golf Product Lead's ruling of 24 Dec 2026,
@@ -509,9 +510,9 @@ describe("Winners & money: a name pressed in or out", () => {
   });
 
   type Leaving = [what: string, takesOut: (held: Names) => string[], pots: { contests: ContestView[]; sideGames: SideGameView[] }];
-  /** In an opt-out pot the one thing stored is who has been taken out (`setPotExcluded`), so that is the press there. */
+  /** In an opt-out pot the one thing stored is who has been taken out (`setPotExcluded`), so that is the press there. What a contest's says of its winner beside it is EC-13's. */
   const takenOut = (potType: string, id: string) => (held: Names) => {
-    expect(club.sent).toEqual([["setPotExcluded", potType, id, P, true]]);
+    expect(club.sent.map((press) => press.slice(0, 5))).toEqual([["setPotExcluded", potType, id, P, true]]);
     return held.filter((who) => who !== P).sort();
   };
   const LEAVING: Leaving[] = [
@@ -598,12 +599,14 @@ describe("Winners & money: a name pressed in or out", () => {
     expect(club.sent.map(([door]) => door)).toEqual(["setContestEntrants"]);
   });
 
-  it("EC-13 a contest, everyone in the field, Perpetua named the winner: today the press leaves her the winner, so the question says nothing of it", async () => {
+  // Turned round on 24 Dec 2026 (sixth sheet): the door takes the win with her now (CK-9b), so the question says it here too.
+  it("EC-13 a contest, everyone in the field, Perpetua named the winner: the question says her win goes too; confirmed, she is out, and the press says the card showed her as the winner", async () => {
     await drawnWithoutHer(wonBy(P, "opt-out"));
     await herChipPressed();
-    expect(card.text(), "she stays the winner after this press, so that would be false").not.toContain("is taken off too");
+    expect(card.text(), "the press takes her win, and she was not told").toContain(`${NO_WAY_BACK(NAME[P])} ${WIN_GOES_TOO(NAME[P])}`);
     await answerIt(TAKE_OUT);
     expect(takenOut("contest", "c1")([P, A])).toEqual([A]);
+    expect(shownAsWinners(club.sent[0]), "the club would refuse to take a win the card is not known to have shown").toEqual([[P]]);
   });
 
   // ── The round changed on the screen: a side game's `Stake` box ──

@@ -165,6 +165,25 @@ export const changedToTheStandard = (now: string): string => `${changedElsewhere
  * once the split is back the screen draws no flat box, so nobody is sent to type it again.
  */
 export const typedOverSplit = (now: string, typed: string): string => `${changedElsewhere(now)} Your ${typed} was not saved.`;
+/**
+ * A CHOICE REFUSED BECAUSE SOMEBODY ELSE HAS CHOSEN SINCE THE PAGE WAS OPENED (the Golf Product Lead, 23 and 24 Dec 2026: who has won a
+ * contest, and which set of tees). One tail, so the two are told alike.
+ */
+const choiceNotSaved = (wrong: string): string => `since this page was opened, so your choice was not saved. Choose again if ${wrong} is wrong.`;
+/** "zz A", "zz A and zz B", "zz A, zz B and zz C"; four or more, the first three and how many more: twenty names are a paragraph on a phone. */
+const upToThree = (names: readonly string[]): string => {
+  if (names.length > 3) return `${names.slice(0, 3).join(", ")} and ${names.length - 3} more`;
+  return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+};
+/** The winners the club holds, in the field's order, over a choice made on a page that never showed them; none is a winner taken off. */
+export const winnersNamedSince = (held: readonly string[]): string =>
+  held.length === 0
+    ? `Somebody took the winner off ${choiceNotSaved("that")}`
+    : `Somebody named ${upToThree(held)} the ${held.length === 1 ? "winner" : "winners"} ${choiceNotSaved("that")}`;
+/** Somebody taken out of a contest's pot by a page that never showed they had won it: they stay in, and the way out is said. */
+export const wonSinceStaysIn = (name: string): string =>
+  `Somebody named ${name} the winner since this page was opened, so ${name} is still in the pot. Take the winner off first if that is wrong.`;
+
 /** A whole form refused for one fact (Q2): "The course was changed to Fellside on another screen. Look again before saving." */
 export const lookAgain = (subject: string, now: string, plural = false): string =>
   `${subject} ${plural ? "were" : "was"} changed to ${now} on another screen. Look again before saving.`;
