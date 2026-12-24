@@ -1,0 +1,35 @@
+[
+  {
+    "what": "RS1b (QA 24 Dec, was RS1): a card refused for good is still counted as queued, so the next hole starts no clock. The row \"R9. hole 1 refused for good, then hole 2 typed\" must go red ('31 minutes with nothing reaching the club, and the status line does not say so'); \"R9. CONTROL\" stays green.",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        setQueued(false);\n        setRefused(false);\n        setHeld(false);\n        setStopped(true);",
+    "to": "        setQueued(true);\n        setRefused(false);\n        setHeld(false);\n        setStopped(true);",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "NR4b (QA 24 Dec, was NR4, both guards off): a result worked from two cards is stored on whoever is drawn now. Row 8 must go red at (a), straight after the first write ('a result worked from Ann's and Bea's cards was written on Cat v Ann, and only the second look took it off').",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "    if (!drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return;",
+    "to": "    if (eventId === \"\" && !drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "forfeitedBy: row.forfeitedBy, ...asDrawn(seen, row) },",
+        "to": "forfeitedBy: row.forfeitedBy, ...(eventId === \"\" ? asDrawn(seen, row) : {}) },"
+      }
+    ]
+  },
+  {
+    "what": "RW45d2 (QA 24 Dec, was RW45d): nobody in the match is offered the press. Row 5 must go red ('Ann is in the match as it is now, and the club offered her phone no press to open it'), and with no TypeError.",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "reader === \"desk\" || reader === \"in-it\"",
+    "to": "reader === \"desk\"",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  }
+]
