@@ -1,0 +1,35 @@
+[
+ {
+  "what": "#1877 R1 the card's answer after Save is left where it falls, at the top of the card (today's fault)",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "    return bringIntoView(status.current);",
+  "to": "    return void [bringIntoView, status.current];",
+  "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+  "project": "phone",
+  "grep": "@redesign",
+  "unit": [
+   "src/lib/__tests__/a-room-brings-its-answer-into-view.test.tsx"
+  ]
+ },
+ {
+  "what": "#1877 R2 the same fault on the 320 phone",
+  "file": "src/components/room/RoomCard.tsx",
+  "from": "    return bringIntoView(status.current);",
+  "to": "    return void [bringIntoView, status.current];",
+  "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+  "project": "small-phone",
+  "grep": "@redesign"
+ },
+ {
+  "what": "#1877 W2 the Rounds page words the draw itself (always 'Seeded from qualification.') instead of asking the Bracket's sentence",
+  "file": "src/app/(app)/stages/page.tsx",
+  "from": "          drawMadeOn: drawMadeOn(state),",
+  "to": "          drawMadeOn: `${drawMadeOn(state) && \"\"}Seeded from qualification.`,",
+  "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+  "project": "phone",
+  "grep": "@redesign",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ]
+ }
+]
