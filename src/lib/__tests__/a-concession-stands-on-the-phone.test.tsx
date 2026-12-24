@@ -6,7 +6,7 @@ import { absenceWritten, BOTH_ABSENT } from "@/lib/domain/absent-pair";
 import { keptCardWords, writeWhatChanged, type KeptOnThePhone } from "@/lib/domain/card-write";
 import { marginToHoles } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, NO_SIGNAL_PRESS_AGAIN, sendFate, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { NO_NINES, readResultOnly, resultOnlyColumn } from "@/lib/domain/result-only";
 import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
 import type { HoleResult } from "@/lib/domain/types";
@@ -733,7 +733,9 @@ describe.each(DOORS)("$door: the phone and the club's real doors together", (doo
     }
     act(() => card().onPick(1, "B"));
     await passes(60_000);
-    expect(match(), "a hole tapped and taken off took the concession with it").toMatchObject({ forfeitedBy: "ann", holes: JSON.stringify(LANDED), resultOnly: "" });
+    expect(match(), "a hole tapped and taken off took the concession with it").toMatchObject({ forfeitedBy: "ann", holes: JSON.stringify(LANDED) });
+    // A tapped hole leaves the old mark in its column; it is of other holes, so nobody reads it as a typed result any more.
+    expect(readResultOnly(match() as { holes: string; resultOnly: string }), "the halved match is still read as a typed result").toBeNull();
     expect(replaced(), "Recent changes says that somebody replaced it").toBe(0);
     expect(line.drew, "the phone's own send spoke for the person").toEqual([""]);
     expect(under("tourneyhq:pending-card:"), "still in the queue").toEqual([]);

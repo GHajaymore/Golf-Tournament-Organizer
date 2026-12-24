@@ -1472,5 +1472,5 @@
 {"k":"help:end-check:changed since you opened it? nothing","t":"changed since you opened it? nothing is confirmed. it says the new one.","w":13},
 {"k":"help:sent:scoring a match? fix what the","t":"scoring a match? fix what the card says, then tap try saving again.","w":13},
 {"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15},
-{"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":21}
+{"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":20}
 ]

@@ -585,7 +585,7 @@ describe("the desk, and a concession recorded before the press", () => {
     const tapped = won(null, "B");
     expect(await answered(() => keepMyMatchHoles(matchId, tapped, halved)), "the 2nd, tapped").toMatchObject({ ok: true });
     const left = await row();
-    expect([left.forfeitedBy, left.holes, left.resultOnly], "a hole won takes no concession off").toEqual([p.ann, JSON.stringify(tapped), ""]);
+    expect([left.forfeitedBy, left.holes, readResultOnly(left)], "a hole won takes no concession off").toEqual([p.ann, JSON.stringify(tapped), null]);
     const goesBack = (drew: string) => answered(() => keepMyMatchResult(matchId, "H", "", null, [halved, tapped], undefined, undefined, drew));
 
     const byItself = await goesBack("");
