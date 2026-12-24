@@ -21,7 +21,7 @@ export function EntryListAnswer({ result }: { result: CsvImportResult }) {
   return (
     <div role="status">
       <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }}>
-        <Icon name="check-circle" style={{ color: "var(--color-accent-2-200)" }} /> Imported {result.imported}
+        <Icon name="check-circle" style={{ color: "var(--color-good-mark)" }} /> Imported {result.imported}
         {result.members !== undefined && result.guests !== undefined
           ? ` (${result.members} ${result.members === 1 ? "member" : "members"}, ${result.guests} ${result.guests === 1 ? "guest" : "guests"})`
           : ""}
