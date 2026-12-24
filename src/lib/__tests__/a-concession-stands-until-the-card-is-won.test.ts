@@ -16,7 +16,9 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *
  * AND A SWEEP, for the door nobody has thought of yet ("the one rule", below). It reads every file of the app and the library, and
  * holds what it finds to a table. WHAT IT STILL DOES NOT SEE: a value that is not written out (`forfeitedBy: nobody`, or one a call
- * answers) outside a write's own `data:`, `update:` or `create:`; the name alone (`{ forfeitedBy }`) outside those; a computed key; an object built
+ * answers) outside a write's own `data:`, `update:` or `create:`; the name alone (`{ forfeitedBy }`) outside those; a key held in a variable
+ * (`[column]: ""`: the name is not on the line; `["forfeitedBy"]: ""` is seen); a helper brought in under another name by anything but an
+ * `as`, or a `{ helper: other }` taken straight from an `import()` or a `require()`; an object built
  * somewhere else and laid over the row without the column's name; a statement that puts the column's name together; a write that
  * takes the place of one on the table, the count being the same; and a writer that is not in `src/app` or `src/lib` (a script, the
  * seed). The rows of the real doors are `a-concession-and-a-typed-result-meet.audit.test.ts`, and it covers the doors it lists.
@@ -270,26 +272,40 @@ describe("the one rule", () => {
   const count = (text: string, what: RegExp) => [...text.matchAll(what)].length;
   /** How often a function writes the column by its name: given a value written out, set on a row held in hand, in a statement, or in a write's data. */
   const byName = (body: string): number => {
-    const writtenOut = /(?<![.\w])["'`]?forfeitedBy["'`]?\s*:\s*(?:"[^"\n]*"|'[^'\n]*'|``|null\b|undefined\b)/g;
+    // In brackets too, `["forfeitedBy"]: ""`, but not where a row is read: `won ? row["forfeitedBy"] : ""`.
+    const writtenOut = /(?:(?<![.\w])["'`]?forfeitedBy["'`]?|(?<![\w)\].!])\[["'`]forfeitedBy["'`]\])\s*:\s*(?:"[^"\n]*"|'[^'\n]*'|``|null\b|undefined\b)/g;
     const setLater = /(?:\.forfeitedBy|\[["'`]forfeitedBy["'`]\])\s*(?:\?\?|\|\||&&)?=(?![=>])/g;
     const inAStatement = /"forfeitedBy\\?"\s*=(?!=)/g;
     // What a helper is asked with is not the column: `scoreOverConcession({ ..., forfeitedBy: row.forfeitedBy })`.
     const asked = new RegExp(`\\b(?:${CARRIES.join("|")})\\(\\{(?:[^{}]|\\{[^{}]*\\})*\\}\\)`, "g");
-    const inTheData = dataIn(body).map((data) => count(data.replace(asked, "").replace(writtenOut, ""), /(?<![.\w])["'`]?forfeitedBy["'`]?\s*(?::(?!\s*true\b)|[,}])/g));
+    const given = /(?<![.\w])["'`]?forfeitedBy["'`]?\s*(?::(?!\s*true\b)|[,}])|(?<![\w)\].!])\[["'`]forfeitedBy["'`]\]\s*:(?!\s*true\b)/g;
+    const inTheData = dataIn(body).map((data) => count(data.replace(asked, "").replace(writtenOut, ""), given));
     return count(body, writtenOut) + count(body, setLater) + count(body, inAStatement) + inTheData.reduce((sum, n) => sum + n, 0);
   };
 
   /**
    * How often a function names a helper, whatever it then does with it: spread, kept under any name, chosen between, or handed whole to
-   * the write. Not a key or a property of the same name, nor a value of its own that is called the same.
+   * the write. Not a key or a property of the same name, nor a value of its own that is called the same: there only the helper called on
+   * what it came from is counted, `const noResult = scores.noResult(18)`, the value's own uses being the same one carried on.
    */
   const names = (body: string, called: readonly string[]): number =>
     called
-      .filter((helper) => body.includes(helper) && !new RegExp(`\\b(?:const|let|var|function) ${helper}\\b`).test(body))
-      .map((helper) => count(body, new RegExp(`(?<!(?<!\\.)\\.)(?<![\\w"'\`])${helper}\\b(?!\\??:)|\\.${helper}\\(`, "g")))
+      .filter((helper) => body.includes(helper))
+      .map((helper) => {
+        const itsOwn = new RegExp(`\\b(?:const|let|var|function) ${helper}\\b`).test(body);
+        // One dot, not the last of three: `...putBack(row)` spreads its own, and is not a call on something.
+        const how = itsOwn ? `(?<!\\.)\\.${helper}\\(` : `(?<!(?<!\\.)\\.)(?<![\\w"'\`])${helper}\\b(?!\\??:)|\\.${helper}\\(`;
+        return count(body, new RegExp(how, "g"));
+      })
       .reduce((sum, n) => sum + n, 0);
-  /** What a file calls a helper: its own name, and any it is brought in under. */
-  const calledIn = (source: string, helper: string): string[] => [helper, ...[...source.matchAll(new RegExp(`\\b${helper} as (\\w+)`, "g"))].map((m) => m[1])];
+  /**
+   * What a file calls a helper: its own name, and any it is brought in under, `helper as other` or `{ helper: other } = await import(...)`.
+   * The second only from an import or a require: any other `{ putBack: x }` is an object, not a name.
+   */
+  const calledIn = (source: string, helper: string): string[] => {
+    const renamed = [`\\b${helper} as (\\w+)`, `\\{[^{}]*\\b${helper}\\s*:\\s*(\\w+)[^{}]*\\}\\s*=\\s*(?:await\\s+)?(?:import|require)\\(`];
+    return [...new Set([helper, ...renamed.flatMap((how) => [...source.matchAll(new RegExp(how, "g"))].map((m) => m[1]))])];
+  };
 
   /**
    * What the sweep finds in these files. One found writing the column by name that is on no table is a helper itself from then on, so
@@ -358,6 +374,11 @@ describe("the one rule", () => {
     ["the data made over again", `function zzWrites() { let data = { holes }; data = { ...data, forfeitedBy: "" }; return tx.match.update({ data }); }`, ["zzWrites"]],
     ["the column set on it later", `function zzWrites() { const row = asRead(); row.forfeitedBy = ""; return tx.match.update({ data: row }); }`, ["zzWrites"]],
     ["the column in quotes", `function zzWrites() { return tx.match.update({ data: { "forfeitedBy": "" } }); }`, ["zzWrites"]],
+    ["the column in brackets", `function zzWrites() { const row = { ["forfeitedBy"]: "" }; return tx.match.update({ data: row }); }`, ["zzWrites"]],
+    ["the column in brackets in the data, given what is held", `function zzWrites() { return tx.match.update({ data: { holes, ["forfeitedBy"]: nobody } }); }`, ["zzWrites"]],
+    ["one of the helpers, brought in where it is used under another name", `async function zzWrites() { const { clearsConcession: off } = await import("@/lib/services/match-from-cards"); return tx.match.update({ data: await off(id) }); }`, ["zzWrites"]],
+    ["the same, with a require", `function zzWrites() { const { clearSet, noResult: blank } = require("@/lib/domain/clear-scores"); return tx.match.update({ data: blank(18) }); }`, ["zzWrites"]],
+    ["one of the helpers, called on what it came from and kept under its own name", `function zzWrites() { const noResult = C.noResult(18); return tx.match.update({ data: noResult }); }`, ["zzWrites"]],
     ["a row made or changed in one", `function zzWrites() { return tx.match.upsert({ where: { id }, create: made, update: { forfeitedBy } }); }`, ["zzWrites"]],
     ["one of the helpers, given whole", `function zzWrites() { return tx.match.update({ data: noResult(18) }); }`, ["zzWrites"]],
     ["a statement of its own", 'function zzWrites() { return tx.$executeRaw`UPDATE "Match" SET "forfeitedBy" = null`; }', ["zzWrites"]],
@@ -372,6 +393,10 @@ describe("the one rule", () => {
     ["a type", `interface ZzRow { holes: string; forfeitedBy: string }\nexport type ZzSeen = { forfeitedBy: "" | "zz-ann" };`],
     ["a view that copies it", `function zzReads(m: Row) { return { id: m.id, forfeitedBy: m.forfeitedBy ?? "" }; }`],
     ["things of the same name as a helper", `function zzReads(board: Board) { const putBack = pair.filter(isOut); return { noResult: board.noResult, out: [...putBack] }; }`],
+    ["the column read in brackets, in a question", `function zzReads(row: Row) { return [won ? row["forfeitedBy"] : "", won ? rows[0]["forfeitedBy"] : null, won ? asRead()["forfeitedBy"] : "", won ? row?.["forfeitedBy"] : ""]; }`],
+    ["the same, in a write of something else", `function zzReads(row: Row) { return tx.match.update({ data: { winner: won ? row["forfeitedBy"] : row.winner } }); }`],
+    ["an object with a helper's name for a key", `function zzReads(x: Row) { const given = { putBack: x }; const { noResult: y } = given; return [x, y]; }`],
+    ["a function of its own with a helper's name, called and spread", `function zzReads(row: Row) { const putBack = (r: Row) => ({ holes: r.holes }); return { ...putBack(row), again: putBack(row) }; }`],
   ])("CONTROL: a read is not a write: %s", (_what, source) => {
     expect(seen(source)).toEqual([]);
     expect(seen(`${source}\n${A_WRITE}`), "and a write beside it is still seen").toEqual(["zzWrites"]);
@@ -383,5 +408,13 @@ describe("the one rule", () => {
     expect(sweep([["zz.ts", `async function zzWrites() { ${once} ${once} }`]])).toEqual({ "zz.ts: zzWrites": { clearsConcession: 2 } });
     const renamed = `import { noResult as zzBlank } from "@/lib/domain/clear-scores";\nfunction zzWrites() { return tx.match.update({ data: zzBlank(18) }); }`;
     expect(sweep([["zz.ts", renamed]])).toEqual({ "zz.ts: zzWrites": { noResult: 1 } });
+    // Named where it is brought in, and again where it is used.
+    const broughtIn = `async function zzWrites() { const { noResult: zzBlank } = await import("@/lib/domain/clear-scores"); return tx.match.update({ data: zzBlank(18) }); }`;
+    expect(sweep([["zz.ts", broughtIn]])).toEqual({ "zz.ts: zzWrites": { noResult: 2 } });
+    // Once: where it is called. The value's own two uses are what that call answered.
+    const kept = `function zzWrites() { const noResult = C.noResult(18); return tx.match.update({ data: { ...noResult, holes: noResult.holes } }); }`;
+    expect(sweep([["zz.ts", kept]])).toEqual({ "zz.ts: zzWrites": { noResult: 1 } });
+    // Once, though it is both written out and in the data.
+    expect(sweep([["zz.ts", `function zzWrites() { return tx.match.update({ data: { ["forfeitedBy"]: "" } }); }`]])).toEqual({ "zz.ts: zzWrites": { "by name": 1 } });
   });
 });
