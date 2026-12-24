@@ -218,6 +218,36 @@ describe("the ties as Score entry lists them", () => {
   });
 });
 
+/**
+ * THE OTHER PLAYER REPORTED THE OTHER RESULT (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, "Follows"): a tie holds one
+ * report, the last, and the desk is told of the one it was put over, before it approves. `other`: who, and the club's time.
+ */
+describe("a report put over the other player's says so, on Score entry's card and on the Bracket's list", () => {
+  const TOLD = "P Invented 1 reported the other result at 14:05. Ask both players before you approve.";
+  const report = (other: { by: string; at: string } | null) => ({ key: "winners-0-0", winnerId: "p4", result: "1 up", reportedBy: "P Invented 4", reportedById: "p4", other });
+  const drawn = async (other: { by: string; at: string } | null) => {
+    const { BracketReports } = await import("@/components/BracketReports");
+    const waiting = report(other);
+    const rows = [{ ...waiting, round: "Semi-finals", a: "P Invented 1", b: "P Invented 4", winner: "P Invented 4" }];
+    const { ties } = scoreEntryTies([{ label: "", view: buildBracket("winners", field("p", 4), {}) }], [waiting], {});
+    return { "Score entry": renderToStaticMarkup(<KnockoutTies ties={ties} waiting={0} />), "the Bracket": renderToStaticMarkup(<BracketReports rows={rows} />) };
+  };
+  const SCREENS = ["Score entry", "the Bracket"] as const;
+
+  it.each(SCREENS)("%s: the words, once, under the report they are about", async (screen) => {
+    const html = (await drawn({ by: "P Invented 1", at: "14:05" }))[screen];
+    expect(html, "CONTROL: the report that waits").toContain("Reported by P Invented 4");
+    expect(html.split(TOLD).length - 1, "the desk sees one report and no sign that the players disagree").toBe(1);
+    expect(html.indexOf(TOLD)).toBeGreaterThan(html.indexOf("Reported by P Invented 4"));
+  });
+
+  it.each(SCREENS)("CONTROL. %s: nothing of it where no report was put over another", async (screen) => {
+    const html = (await drawn(null))[screen];
+    expect(html).toContain("Reported by P Invented 4");
+    expect(html).not.toContain("the other result");
+  });
+});
+
 describe("the list on the screen", () => {
   const { ties, waiting } = scoreEntryTies(
     threeFlights({ "winners-0-0": "f0p1" }),

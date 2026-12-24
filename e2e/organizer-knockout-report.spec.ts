@@ -6,6 +6,7 @@ import { pressRadio } from "./press-radio";
 import { expectLaunched } from "./end-early";
 import { live } from "./live";
 import { statusFixture, prisma } from "./status-fixture";
+import { memberSession as playerSession, signInWith } from "./rounds-fixture";
 import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
 /**
@@ -291,6 +292,75 @@ test("the secretary records, undoes, approves and changes knockout results on Sc
     expect(errors).toEqual([]);
   } finally {
     await f.done();
+  }
+});
+
+/**
+ * THE TWO PLAYERS REPORT DIFFERENT WINNERS, each on their own phone (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1,
+ * "Follows"). A tie holds one report, the last. A desk that opens the page afterwards is told that the other player reported the other
+ * result, and when, on Score entry's card and on the Bracket's list, before it approves; and Recent changes keeps both reports.
+ */
+test("two players report different winners: the desk is told before it approves, on Score entry and on the Bracket", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "ko-two-reports",
+    players: 4,
+    saves: true,
+    event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single", status: "live" },
+    rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+  });
+  const phones: Awaited<ReturnType<Browser["newContext"]>>[] = [];
+  const addresses: string[] = [];
+  try {
+    const [s1, , , s4] = await prisma.player.findMany({ where: { eventId: f.eventId }, select: { id: true, name: true, email: true }, orderBy: { seed: "asc" } });
+    /** One player reports winning, by this much, on their own phone. */
+    const reportsWinning = async (who: typeof s1, margin: string, press: "Report the result" | "Change the report") => {
+      addresses.push(who.email);
+      await prisma.user.deleteMany({ where: { email: who.email } });
+      const phone = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
+      phones.push(phone);
+      await signInWith(phone, baseURL!, (await playerSession(f.eventId, who.email, who.name)).session, f.eventId);
+      const page = await phone.newPage();
+      watchPageErrors(page, errors, who.name);
+      const begin = page.getByRole("button", { name: press, exact: true });
+      await open(page, "/me", begin);
+      await live(begin);
+      await begin.click();
+      await pressRadio(page.getByRole("radio", { name: "I won" }));
+      await page.getByLabel("By how much (optional)").fill(margin);
+      await page.getByRole("button", { name: /^Send to the organi[sz]er/ }).click();
+      await expect(page.getByText(new RegExp(`^You won ${margin} — you reported it\\.`))).toBeVisible({ timeout: 20_000 });
+    };
+    const waiting = () => prisma.bracketReport.findMany({ where: { eventId: f.eventId }, select: { winnerId: true, result: true, createdAt: true } });
+
+    await reportsWinning(s1, "3&2", "Report the result");
+    const [first] = await waiting();
+    // The club is in New York (`statusFixture`): the hour and minute its clock showed, two figures each.
+    const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(first.createdAt);
+    await reportsWinning(s4, "1 up", "Change the report");
+    expect((await waiting()).map(({ winnerId, result }) => ({ winnerId, result })), "CONTROL: one report a tie, the last").toEqual([{ winnerId: s4.id, result: "1 up" }]);
+
+    const told = `${s1.name} reported the other result at ${clock}. Ask both players before you approve.`;
+    const desk = await f.ctx.newPage();
+    watchPageErrors(desk, errors, "the desk");
+    const approve = desk.getByRole("main").getByRole("button", { name: `Approve: ${s4.name} won ${s1.name} v ${s4.name}`, exact: true });
+    for (const [name, path, card] of [
+      ["Score entry", `/entry?round=${f.stageIds[0]}`, desk.locator('[data-tie="winners-0-0"]')],
+      ["the Bracket's list", "/bracket?view=draw", desk.getByRole("region", { name: "A result to approve", exact: true })],
+    ] as const) {
+      await test.step(`${name} says so, under the report that waits`, async () => {
+        await open(desk, path, approve);
+        await expect(card, "the desk sees one report and no sign that the players disagree").toContainText(told);
+      });
+    }
+    const lines = await prisma.auditLog.findMany({ where: { eventId: f.eventId, detail: { startsWith: "Report replaced:" } }, select: { detail: true } });
+    expect(lines.map((l) => l.detail)).toEqual([`Report replaced: ${s1.name} reported beating ${s4.name} 3&2 at ${clock}; ${s4.name} then reported beating ${s1.name} 1 up.`]);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    for (const phone of phones) await phone.close().catch(() => {});
+    await f.done();
+    await prisma.user.deleteMany({ where: { email: { in: addresses } } });
   }
 });
 

@@ -245,6 +245,95 @@ describe("one desk says Ann won, the other says Dee won, and the tie had no resu
   });
 });
 
+const { reportBracketResult: reportFromAPhone } = await import("@/app/actions/tournament");
+
+/**
+ * THE FIRST REPORT DOES NOT VANISH (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, "Follows"). A tie holds one report and
+ * a second is written over it. Where the OTHER player put a different winner over it, one line on Recent changes says what both reported.
+ * A player who corrects her own, or a second report that names the same winner, writes nothing extra. What the desk's two screens
+ * draw of it is `knockout-ties-on-score-entry.test.tsx`'s, and the whole way through is the browser's (`organizer-knockout-report.spec.ts`).
+ */
+describe("the other player reports another winner over a report that waits", () => {
+  // Five past two at a club in New York, on a summer's day: worked by hand, four hours behind.
+  const FIVE_PAST_TWO = new Date("2026-06-12T18:05:00Z");
+  const zone = (timeZone: string) => watch.organization.update({ where: { id: organizationId }, data: { timeZone } });
+  beforeAll(async () => void (await zone("America/New_York")));
+  afterAll(async () => void (await zone("")));
+
+  type Sent = [by: Finalist, winner: Finalist, margin: string];
+  /** Sent from the player's own phone, through the app's own press; whoever was signed in before is again. */
+  async function sends(w: World, [by, winner, margin]: Sent): Promise<Answer> {
+    const before = session;
+    session = { eventId: w.eventId, email: at(`${w.eventId}.${by}`), viewRole: "player", name: `${TAG} ${by}`, role: "player", userId: `${TAG}-${by}`, accountId: "" };
+    try {
+      return await answered(() => reportFromAPhone(FIRST, w.id[winner], margin, pair(w)));
+    } finally {
+      session = before;
+    }
+  }
+  /** These reports, one after the other, the first of them at five past two. */
+  async function sent(...reports: Sent[]): Promise<World> {
+    const w = await medal(true);
+    for (const [i, r] of reports.entries()) {
+      expect(await sends(w, r), `FIXTURE: ${r.join(" ")}`).toEqual({ ok: true });
+      if (i === 0) await watch.bracketReport.updateMany({ where: { eventId: w.eventId }, data: { createdAt: FIVE_PAST_TWO } });
+    }
+    return w;
+  }
+  const allLines = async (w: World) => (await watch.auditLog.findMany({ where: { eventId: w.eventId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { action: true, detail: true } }));
+  const replaced = async (w: World) => (await allLines(w)).map((l) => l.detail).filter((d) => d.startsWith("Report replaced:"));
+  const reportLines = async (w: World) => (await allLines(w)).filter((l) => l.action === "knockout.report");
+  const waits = (w: World) => watch.bracketReport.findMany({ where: { eventId: w.eventId }, select: { reportedById: true, winnerId: true, result: true } });
+
+  const OVER: { row: string; reports: [Sent, Sent]; line: string }[] = [
+    { row: "Ann says she won 3&2, then Dee that she won 1 up", reports: [["Ann", "Ann", "3&2"], ["Dee", "Dee", "1 up"]], line: `Report replaced: ${TAG} Ann reported beating ${TAG} Dee 3&2 at 14:05; ${TAG} Dee then reported beating ${TAG} Ann 1 up.` },
+    { row: "each says that the other won, and Dee gives no margin", reports: [["Ann", "Dee", "3&2"], ["Dee", "Ann", ""]], line: `Report replaced: ${TAG} Ann reported losing to ${TAG} Dee 3&2 at 14:05; ${TAG} Dee then reported losing to ${TAG} Ann.` },
+  ];
+  it.each(OVER)("one line says what both reported: $row", async ({ reports, line }) => {
+    const w = await sent(...reports);
+    const [by, winner, margin] = reports[1];
+    expect(await waits(w), "CONTROL: one report a tie, the last one").toEqual([{ reportedById: w.id[by], winnerId: w.id[winner], result: margin }]);
+    expect(await reportLines(w), "CONTROL: each report has its own line, as before").toHaveLength(2);
+    expect(await replaced(w), "the first report went without a trace").toEqual([line]);
+    expect(await sends(w, reports[1]), "sent twice").toEqual({ ok: true });
+    expect(await replaced(w), "the same report sent again is her own, and replaces nobody's").toEqual([line]);
+  });
+
+  const NOTHING_EXTRA: { row: string; reports: Sent[] }[] = [
+    { row: "one report", reports: [["Ann", "Ann", "3&2"]] },
+    { row: "Ann corrects her own margin", reports: [["Ann", "Ann", "3&2"], ["Ann", "Ann", "2&1"]] },
+    { row: "Ann corrects her own winner", reports: [["Ann", "Ann", "3&2"], ["Ann", "Dee", "3&2"]] },
+    { row: "Dee reports the same winner by another margin", reports: [["Ann", "Ann", "3&2"], ["Dee", "Ann", "2&1"]] },
+  ];
+  it.each(NOTHING_EXTRA)("CONTROL. nothing extra is written: $row", async ({ reports }) => {
+    const w = await sent(...reports);
+    expect(await replaced(w)).toEqual([]);
+    expect((await allLines(w)).filter((l) => l.action.startsWith("knockout."))).toEqual(await reportLines(w));
+    expect(await reportLines(w)).toHaveLength(reports.length);
+  });
+
+  it("CONTROL. a report that is refused, or that finds none waiting, replaces nothing", async () => {
+    const answeredFor = await sent(["Ann", "Ann", "3&2"]);
+    await watch.bracketReport.deleteMany({ where: { eventId: answeredFor.eventId } }); // the club has turned Ann's down
+    expect(await sends(answeredFor, ["Dee", "Dee", "1 up"])).toEqual({ ok: true });
+    expect(await replaced(answeredFor)).toEqual([]);
+    const over = await sent(["Ann", "Ann", "3&2"]);
+    expect(await answered(() => DOORS["the draw"](over, "Ann", "nobody")), "FIXTURE: the club records Ann").toMatchObject({ ok: true });
+    refusedInWords(await sends(over, ["Dee", "Dee", "1 up"]), "a report on a tie that has a result");
+    expect(await replaced(over)).toEqual([]);
+  });
+
+  it("Ann's report lands while Dee's waits for the lock: it is Ann's that is replaced, and the line says so", async () => {
+    const w = await medal(true);
+    const met = await meet(atTheLock, () => sends(w, ["Dee", "Dee", "1 up"]), () => sends(w, ["Ann", "Ann", "3&2"]));
+    expect([met.landed, met.first], "STAGING").toEqual([{ ok: true }, { ok: true }]);
+    const said = await replaced(w);
+    expect(said, "a report that landed a moment before was written over without a trace").toHaveLength(1);
+    expect(said[0].startsWith(`Report replaced: ${TAG} Ann reported beating ${TAG} Dee 3&2 at `), said[0]).toBe(true);
+    expect(said[0].endsWith(`; ${TAG} Dee then reported beating ${TAG} Ann 1 up.`), said[0]).toBe(true);
+  });
+});
+
 /**
  * Ann's result is in. A first result waits until every round before the knockout is closed (KO-1), so where a row wants the medal open
  * its round is marked closed only while Ann is recorded, on its row and by no press: the draw is then written down by the result and by
