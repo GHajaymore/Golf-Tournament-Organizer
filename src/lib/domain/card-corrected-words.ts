@@ -30,6 +30,8 @@ export interface CannotKeep {
   noCard: string[];
   /** A round that gives strokes was scored on a card with no stroke index. Left out where there is none. */
   noIndex?: string[];
+  /** Its own results need no index, and net skins on them wait for one. Left out where there is none. */
+  netSkins?: string[];
 }
 
 /** The card is saved and some of the work is not done: which, and that the same press finishes it. Empty when all is done. */
@@ -44,13 +46,19 @@ export function afterKeepWords({ stillToPlay }: CardCorrected): string {
 }
 
 /** Why Keep is not offered, and what to press instead. `refused` is the answer to Keep sent anyway. Empty when every card can be kept. */
-export function cannotKeepWords({ away, noCard, noIndex = [] }: CannotKeep, refused = false): string {
+export function cannotKeepWords({ away, noCard, noIndex = [], netSkins = [] }: CannotKeep, refused = false): string {
   const said: string[] = [];
   // No "add this card as a new course instead": that would leave results worked with no strokes given.
   if (noIndex.length > 0) {
     const one = noIndex.length === 1;
     said.push(
       `${joinedNames(noIndex)} ${one ? "was" : "were"} scored on a card with no stroke index, so ${one ? "it has" : "they have"} no old card to keep.${refused ? " Nothing was saved." : ""} Re-score gives ${one ? "it" : "them"} this card. The scores entered stay as they are.`,
+    );
+  }
+  if (netSkins.length > 0) {
+    const one = netSkins.length === 1;
+    said.push(
+      `Net skins on ${joinedNames(netSkins)} need a stroke index, so ${one ? "it has" : "they have"} no old card to keep.${refused ? " Nothing was saved." : ""} Re-score gives ${one ? "it" : "them"} this card. The scores entered stay as they are.`,
     );
   }
   if (noCard.length > 0) {

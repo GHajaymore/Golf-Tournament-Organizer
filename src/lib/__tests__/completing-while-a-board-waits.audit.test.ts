@@ -29,6 +29,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 const { saveClubCourse } = await import("@/app/actions/courses");
 const { setEventStatus, setPrizeWinner, setRoundClosed } = await import("@/app/actions/tournament");
 const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
+const { moneyFor } = await import("@/lib/services/expenses");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
 const { finishOrderFor } = await import("@/lib/services/series");
@@ -73,6 +74,18 @@ async function played(holds: Holds, rounds: RoundData[], opts: { scored?: number
     if (!opts.open) await club.close(day.rounds[at]);
   }
   return { day, who };
+}
+
+/** Ann, 0, in 72 and Bea, 3, in 74 on a gross medal at the course with no index, closed. */
+async function grossMedal() {
+  const { day, session: secretary } = await club.day("pars", [GROSS_MEDAL]);
+  session.current = secretary;
+  const ann = await club.golfer(day.eventId, "Ann", 0);
+  const bea = await club.golfer(day.eventId, "Bea", 3);
+  await club.card(day.eventId, day.rounds[0], ann, PARS);
+  await club.card(day.eventId, day.rounds[0], bea, PARS.map((p, h) => (h === 9 || h === 17 ? p + 1 : p)));
+  await club.close(day.rounds[0]);
+  return { day, ann, bea };
 }
 
 const complete = (day: Day, yes = false) => setEventStatus(day.eventId, "completed", false, yes);
@@ -179,7 +192,7 @@ describe("Complete is asked while a board waits", () => {
     expect((await stored(day)).status).toBe("live");
   });
 
-  it("C8 CONTROL. a gross medal at the same course: completed with no question, in gross order", async () => {
+  it("C8 CONTROL. a gross medal there with no net skins pot: completed with no question, in gross order", async () => {
     const { day, who } = await played("pars", [GROSS_MEDAL]);
     expect(await asked(day)).toBeNull();
     expect(await complete(day)).toMatchObject({ ok: true });
@@ -187,6 +200,37 @@ describe("Complete is asked while a board waits", () => {
     // 72 and eighteen for Ann and Cal; two more for Ben, three over at the 14th and not one.
     expect(placed.find((s) => s.id === who.ann)).toMatchObject({ rank: 1, ranked: true, gross: 90 });
     expect(placed.find((s) => s.id === who.ben)).toMatchObject({ rank: 3, ranked: true, gross: 92 });
+  });
+
+  /**
+   * Row of the builder's, from the ruling's addendum (A3). Ann 72 and Bea 74, one over on the 10th and the 18th: the back nine's pot of the
+   * money cases, 10.00 each. The board needs no index, so the game alone is asked about.
+   */
+  it.each([
+    ["the club's", ""],
+    ["a group's", "Group 1"],
+  ])("C11. a gross medal with net skins on it, %s: asked; on a yes the gross places stand and every stake goes back", async (_whose, groupKey) => {
+    const { day, ann, bea } = await grossMedal();
+    await club.skins(day.eventId, day.rounds[0], true, "back", 1000, [ann, bea], groupKey);
+    const says = `Net skins on Round 1 can't be worked out: ${day.courseName} has no stroke index on its card. Completing now leaves the game with no winner, and everyone takes back what they put in. ${FIRST}`;
+    expect(await asked(day)).toBe(says);
+    expect(await complete(day)).toMatchObject({ ok: false, error: says });
+    expect(await stored(day)).toEqual({ status: "live", completedAt: null });
+
+    expect(await complete(day, true)).toMatchObject({ ok: true });
+    const placed = (await stateOf(day)).strokeStandings.map((s) => [s.player.id, { rank: s.rank, ranked: s.ranked }]);
+    expect(Object.fromEntries(placed)).toEqual({ [ann]: { rank: 1, ranked: true }, [bea]: { rank: 2, ranked: true } });
+    const emails = await prisma.player.findMany({ where: { eventId: day.eventId }, select: { email: true } });
+    const games = await Promise.all(emails.map(async (p) => (await moneyFor(day.eventId, p.email, { isStaff: true })).gamesCents + 0));
+    expect(games).toEqual([0, 0]);
+  });
+
+  it("C11 CONTROL. net skins nobody is in, or with nothing to play for, and a gross pot: no question", async () => {
+    const { day, ann, bea } = await grossMedal();
+    await club.skins(day.eventId, day.rounds[0], true, "full", 1000, []);
+    await club.skins(day.eventId, day.rounds[0], true, "back", 0, [ann, bea]);
+    await club.skins(day.eventId, day.rounds[0], false, "full", 1000, [ann, bea]);
+    expect(await asked(day)).toBeNull();
   });
 
   it("C9 CONTROL. the index is saved before the press: no question, and the right table", async () => {

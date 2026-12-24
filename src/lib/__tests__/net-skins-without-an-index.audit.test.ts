@@ -94,8 +94,11 @@ async function games(t: Two) {
   const of = async (id: string) => (await moneyFor(t.day.eventId, await emailOf(id), { isStaff: true })).gamesCents;
   return { ann: await of(t.ann), bea: await of(t.bea) };
 }
-const saveIndex = (t: Two) =>
-  saveClubCourse({ id: t.day.courseId, name: t.day.courseName, city: "", pars: PARS, yards: [], strokeIndex: MONEY_INDEX, played: "rescore" });
+/** `played`: the answer sent with it, or null for the first press, which asks. */
+const saveIndex = (t: Two, played: "rescore" | "keep-history" | null = "rescore") => {
+  const card = { id: t.day.courseId, name: t.day.courseName, city: "", pars: PARS, yards: [], strokeIndex: MONEY_INDEX };
+  return saveClubCourse(played ? { ...card, played } : card);
+};
 const closes = (t: Two) => club.close(t.stageId);
 
 const cannotYet = (t: Two) => `Net skins can't be worked out yet: ${t.day.courseName} has no stroke index on its card. Stakes are kept, and nobody owes anything on this game.`;
@@ -266,6 +269,30 @@ describe("what ends the wait", () => {
     expect(await games(t)).toEqual({ ann: -750, bea: 750 });
   });
 
+  /** Kept, the pot would be cut off from the only card that can ever work it (the ruling's addendum, A2). */
+  it.each(["live", "completed"])("S6, S7. Keep is not offered for a gross medal with net skins on it, %s, and Keep sent anyway saves nothing", async (status) => {
+    const t = await two("pars");
+    await skins(t, true, "back");
+    await closes(t);
+    if (status === "completed") await setEventStatus(t.day.eventId, "completed", false, true);
+    expect(await saveIndex(t, null)).toMatchObject({ ok: false, needsConfirm: true, cannotKeep: { away: [], noCard: [], netSkins: [t.day.eventName] } });
+    expect(await saveIndex(t, "keep-history")).toEqual({
+      ok: false,
+      error: `Net skins on ${t.day.eventName} need a stroke index, so it has no old card to keep. Nothing was saved. Re-score gives it this card. The scores entered stay as they are.`,
+    });
+    expect(await games(t)).toEqual({ ann: 0, bea: 0 });
+  });
+
+  it("CONTROL. with low net on it, or net skins nobody is in, the gross medal keeps its card", async () => {
+    const low = await two("pars");
+    await lowNet(low);
+    expect(await saveIndex(low, "keep-history")).toMatchObject({ ok: true });
+    expect(await games(low), "the same either way").toEqual({ ann: -TEN, bea: TEN });
+    const empty = await two("pars");
+    await club.skins(empty.day.eventId, empty.stageId, true, "back", TEN, []);
+    expect(await saveIndex(empty, "keep-history")).toMatchObject({ ok: true });
+  });
+
   /** GREEN today: money already published is not taken back. */
   it("completed before the day: the pot and the low net stay as they were worked", async () => {
     const t = await two("pars");
@@ -351,6 +378,54 @@ describe("low net is worked on the total", () => {
   /** GREEN today. */
   it("CONTROL S4. the index in: the same answer, Bea +10.00", async () => {
     const t = await two("whole");
+    await lowNet(t);
+    expect(await games(t)).toEqual({ ann: -TEN, bea: TEN });
+  });
+});
+
+/**
+ * A COURSE BY NAME ONLY (the ruling's addendum, A4; rows of the builder's, 24 Dec 2026). Read with no index, every hole is an 18, so a
+ * player off less than 18 had no stroke anywhere and Ann was paid 10.00 where the Rules give Bea 7.50.
+ */
+describe("net skins at a course with no card at all", () => {
+  const NO_CARD = "has no course card with par and stroke index";
+
+  it("the pot is made, as with no course chosen", async () => {
+    const t = await two("none", { cards: null });
+    expect(await saveSkinsPot(t.stageId, { net: true, scope: "back", buyInCents: TEN, start: { playerIds: [t.ann, t.bea] } })).toMatchObject({ ok: true });
+  });
+
+  it("it is not worked: nothing on any screen, and the card says why", async () => {
+    const t = await two("none");
+    await skins(t, true, "back");
+    await closes(t);
+    expect(await shown(t, "back")).toEqual(NOTHING_SHOWN);
+    expect(potCardText(t.stageId, await skinsPotFor(t.day.eventId, t.stageId, true, "back", ""))).toContain(
+      `Net skins can't be worked out yet: ${t.day.courseName} ${NO_CARD}. Stakes are kept, and nobody owes anything on this game.`,
+    );
+  });
+
+  it("completing asks, naming the card; on a yes everybody takes back what they put in", async () => {
+    const t = await two("none");
+    await skins(t, true, "back");
+    await closes(t);
+    expect(await setEventStatus(t.day.eventId, "completed")).toMatchObject({
+      ok: false,
+      error: `Net skins on Round 1 can't be worked out: ${t.day.courseName} ${NO_CARD}. Completing now leaves the game with no winner, and everyone takes back what they put in. To have a result, add the card in the course library on Event details first.`,
+    });
+    expect(await setEventStatus(t.day.eventId, "completed", false, true)).toMatchObject({ ok: true });
+    expect(await games(t)).toEqual({ ann: 0, bea: 0 });
+  });
+
+  it("the card comes: the pot is worked on it", async () => {
+    const t = await two("none");
+    await skins(t, true, "back");
+    expect(await saveIndex(t)).toMatchObject({ ok: true });
+    expect(await games(t)).toEqual({ ann: -750, bea: 750 });
+  });
+
+  it("low net there is worked on the total: Bea +10.00", async () => {
+    const t = await two("none");
     await lowNet(t);
     expect(await games(t)).toEqual({ ann: -TEN, bea: TEN });
   });

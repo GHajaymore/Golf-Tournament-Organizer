@@ -7,7 +7,7 @@ import { randomBytes } from "node:crypto";
  * `@example.invalid`, and `scrub` takes them all away.
  *
  * `pars` is the card an import stores when its source listed no index: eighteen noughts. `whole` is the same course with its index in,
- * which is each group's control. Cards are written straight to the rows, as the save leaves them: the save itself is refused there.
+ * which is each group's control. `none` is a course by name only, with no card. Cards are written straight to the rows, as the save leaves them: the save itself is refused there.
  */
 export const PARS = [4, 5, 4, 4, 3, 5, 3, 4, 4, 4, 4, 3, 4, 5, 4, 4, 3, 5];
 /** The index of the three Stableford cards (thirteenth sheet): the 14th is the hardest hole. */
@@ -16,7 +16,7 @@ export const POINTS_INDEX = [6, 10, 12, 16, 14, 2, 18, 4, 8, 3, 9, 17, 7, 1, 13,
 export const MONEY_INDEX = [4, 10, 6, 14, 8, 12, 18, 16, 9, 5, 11, 7, 13, 15, 17, 1, 2, 3];
 export const J = (n: readonly unknown[]) => JSON.stringify(n);
 
-export type Holds = "whole" | "pars";
+export type Holds = "whole" | "pars" | "none";
 export type RoundData = Partial<Prisma.StageUncheckedCreateInput>;
 export const STABLEFORD: RoundData = { type: "Stroke Play Round", format: "Stableford", scoringBasis: "net", handicapAllowance: 100 };
 export const NET_MEDAL: RoundData = { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "net", handicapAllowance: 100 };
@@ -66,8 +66,12 @@ export function noIndexClub(prisma: PrismaClient, tag: string) {
   const course = async (holds: Holds, index: readonly number[]) => {
     made += 1;
     const name = `${tag} links ${made} ${run}`;
-    const card = holds === "whole" ? { strokeIndex: J(index), source: "entered" } : { strokeIndex: J(new Array<number>(18).fill(0)), source: "imported" };
-    const { id } = await prisma.course.create({ data: { organizationId, name, city: "", pars: J(PARS), yards: "[]", ...card }, select: { id: true } });
+    const card = {
+      whole: { pars: J(PARS), strokeIndex: J(index), source: "entered" },
+      pars: { pars: J(PARS), strokeIndex: J(new Array<number>(18).fill(0)), source: "imported" },
+      none: { pars: "", strokeIndex: "", source: "entered" },
+    }[holds];
+    const { id } = await prisma.course.create({ data: { organizationId, name, city: "", yards: "[]", ...card }, select: { id: true } });
     return { id, name };
   };
 

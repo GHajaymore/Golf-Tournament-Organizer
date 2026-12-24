@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/db", () => ({ prisma: {} }));
-const { howACasualRoundIsKept, howItIsKept, roundsWithNoCard } = await import("@/lib/services/card-kept");
+const { grossRoundsOffNoIndex, howACasualRoundIsKept, howItIsKept, roundsWithNoCard } = await import("@/lib/services/card-kept");
 const { roundsToPlayOn } = await import("@/lib/services/tournament-read");
 type Read = Parameters<typeof howItIsKept>[0];
 type Round = Read["rounds"][number];
@@ -31,7 +31,7 @@ const tournament = (links: { pars: string; strokeIndex: string }, said: Partial<
   cards: new Map([["links", { id: "links", name: "zz links", ...links }], ["home", { id: "home", name: "zz home", ...WHOLE }]]),
   ...over,
 });
-const kept = (t: Read, away = false, games: [string, string[]][] = []) => howItIsKept(t, "links", away, new Map(games));
+const kept = (t: Read, away = false, games: [string, string[]][] = [], netSkins: string[] = []) => howItIsKept(t, "links", away, new Map(games), new Set(netSkins));
 const COPY = { how: "copy", card: WHOLE };
 const GROSS_SINGLES = round({ readsACard: false, givesStrokes: false });
 const GROSS_MEDAL = round({ givesStrokes: false });
@@ -69,6 +69,35 @@ describe("a tournament of the club's", () => {
     expect(kept(t, false, [["r1", ["Birdie pot"]]])).toEqual({ how: "cannot", why: "no-card" });
     expect(kept(t, false, [["r2", ["Birdie pot"]]])).toEqual({ how: "nothing" });
     expect(roundsWithNoCard(tournament(WHOLE, {}, [GROSS_SINGLES])), "one with a card is not asked about its games").toEqual([]);
+  });
+});
+
+/** Golf ruling, 24 Dec 2026, addendum A2: kept, the pot would be cut off from the only card that can ever work it. */
+describe("net skins on a gross round scored on a card with no stroke index", () => {
+  const cannot = { how: "cannot", why: "net-skins" };
+  const gross = (over: Partial<Read> = {}) => tournament(NO_INDEX_GIVEN, {}, [GROSS_MEDAL, toPlay({ givesStrokes: false })], over);
+
+  it("the rounds asked about: scored, gross, and on that card. One that gives strokes is told as such already", () => {
+    expect(grossRoundsOffNoIndex(gross())).toEqual(["r1"]);
+    expect(grossRoundsOffNoIndex(tournament(NO_INDEX_GIVEN, {}, [GROSS_SINGLES])), "match play too").toEqual(["r1"]);
+    expect(grossRoundsOffNoIndex(tournament(NO_INDEX_GIVEN, {}, [round()]))).toEqual([]);
+    expect(grossRoundsOffNoIndex(tournament(WHOLE, {}, [GROSS_MEDAL]))).toEqual([]);
+    expect(grossRoundsOffNoIndex(tournament(NONE, {}, [GROSS_MEDAL]))).toEqual([]);
+    expect(grossRoundsOffNoIndex(gross({ completed: true, publishedWithoutAnIndex: true })), "completed before the day").toEqual([]);
+  });
+
+  it("live, completed or archived, it has no old card to keep; with no such pot it keeps the pars", () => {
+    expect(kept(gross(), false, [], ["r1"])).toEqual(cannot);
+    expect(kept(gross({ completed: true }), false, [], ["r1"])).toEqual(cannot);
+    expect(kept(gross({ archived: true }), false, [], ["r1"])).toEqual(cannot);
+    expect(kept(gross())).toEqual(PARS_KEPT);
+    expect(kept(gross(), false, [], ["r2"]), "on a round nobody has scored in").toEqual(PARS_KEPT);
+  });
+
+  it("a round of its own that gives strokes is said first, and a pot at another course is nothing to this one", () => {
+    expect(kept(tournament(NO_INDEX_GIVEN, {}, [GROSS_MEDAL, round({ id: "r2" })]), false, [], ["r1"])).toEqual(NO_INDEX);
+    const away = tournament(NO_INDEX_GIVEN, { venues: ["links", "home"] }, [GROSS_MEDAL, round({ id: "r2", courseId: "home", givesStrokes: false })]);
+    expect(kept(away, false, [], ["r2"])).toEqual(PARS_KEPT);
   });
 });
 

@@ -6,6 +6,7 @@ import { skinsPotFor } from "@/lib/services/skins-pot";
 import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { isSkinsScope, type SkinsScope } from "@/lib/domain/skins-pot";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -396,6 +397,7 @@ export default async function PrizesPage({
             activeStageId={week.id}
             view={g.view}
             overAllEighteen={g.view.potId !== null && overEighteen.has(g.view.potId)}
+            reader={scoreReader(session.viewRole)}
             locked={moneyLocked}
           />
         ))}

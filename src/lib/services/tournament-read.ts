@@ -209,11 +209,14 @@ function cardRead(t: TournamentRead, round: Pick<RoundRead, "courseId">, said: C
   return stored(courseNamed(round, said)) ?? stored(said.courseId) ?? typed ?? only;
 }
 
-/** Were this round's strokes given off a card that has its pars and no stroke index? Nobody can say where they fell. */
-export function strokesOffNoIndex(t: TournamentRead, round: RoundRead): boolean {
-  const card = round.readsACard && round.givesStrokes ? cardRead(t, round, t.said) : null;
+/** Is this round read off a card that has its pars and no stroke index? */
+export function readOffNoIndex(t: TournamentRead, round: RoundRead): boolean {
+  const card = cardRead(t, round, t.said);
   return card !== null && !hasUsableIndex(card.strokeIndex);
 }
+
+/** Were its own strokes given off such a card? Nobody can say where they fell. */
+export const strokesOffNoIndex = (t: TournamentRead, round: RoundRead): boolean => round.readsACard && round.givesStrokes && readOffNoIndex(t, round);
 
 export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" | "teeId">, said: CourseSaid): Reading {
   const named = courseNamed(round, said);

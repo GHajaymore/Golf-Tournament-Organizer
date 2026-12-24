@@ -10,7 +10,7 @@ import { NO_LONGER_IN_DISPUTE } from "../domain/course-put-right";
 import { logAudit } from "./action-shared";
 import { boardChanged } from "./board-refresh";
 import { keepOnRecord, roundsToWork, takeOffRecord, type RoundToWork } from "./card-correction";
-import { howACasualRoundIsKept, howItIsKept, keepACasualRoundsCard, keepItsCard, roundsWithNoCard, type Keeping, type OldCard } from "./card-kept";
+import { grossRoundsOffNoIndex, howACasualRoundIsKept, howItIsKept, keepACasualRoundsCard, keepItsCard, roundsWithNoCard, type Keeping, type OldCard } from "./card-kept";
 import { archiveRefusalFor } from "./club-archive";
 import { takeBackAwardsIfChanged } from "./confirm-again";
 import { canKeepHistory, playedOnCourse } from "./course-played";
@@ -19,7 +19,7 @@ import { drawAgainIfClosed } from "./knockout-result";
 import { workAgainOnTheNewCard } from "./match-from-cards";
 import { EVENT_BUSY_REFUSAL, refusedIfBusy } from "./round-cards";
 import { addVenue, keepTheSetInUse } from "./round-venue";
-import type { LockDb } from "./tournament-facts";
+import { roundsWithNetSkins, type LockDb } from "./tournament-facts";
 import { roundsToPlayOn, tournamentsRead, type TournamentRead } from "./tournament-read";
 import { refuseScoreWriteIfCompleted } from "./tournament-status";
 import { holdEveryTournamentAt } from "./tournaments-at-a-course";
@@ -62,7 +62,8 @@ async function scoredThere(db: LockDb, courseId: string, organizationId: string,
     if (!t || t.casual) continue;
     if (!t.rounds.some((r) => r.scoredOffItsCard || r.matches.some((m) => m.scored))) continue;
     const games = await gamesOffTheCard(db, t.id, roundsWithNoCard(t));
-    found.push({ t, cards: p.cards, keeping: howItIsKept(t, courseId, !canKeepHistory(p), games) });
+    const netSkins = await roundsWithNetSkins(db, grossRoundsOffNoIndex(t));
+    found.push({ t, cards: p.cards, keeping: howItIsKept(t, courseId, !canKeepHistory(p), games, netSkins) });
   }
   return found;
 }
@@ -73,15 +74,21 @@ function staysAsItIs({ t, keeping }: ScoredThere): TournamentLeft | null {
   if (!t.completed && !t.archived) return null;
   const why = t.archived ? "archived" : "completed";
   // Kept whole on the card it was scored on. Where that cannot be, its match results are final and stay, and what is added up from its
-  // cards as it is read follows the new card.
-  return { name: t.name, why, moves: keeping.how === "cannot" ? keeping.why : false };
+  // cards as it is read follows the new card. Net skins that waited for the index are told as a round that did.
+  if (keeping.how !== "cannot") return { name: t.name, why, moves: false };
+  return { name: t.name, why, moves: keeping.why === "net-skins" ? "no-index" : keeping.why };
 }
 
 /** The tournaments whose old card cannot be kept, by why. */
 function cannotBeKept(scoredOn: readonly ScoredThere[]): CannotKeep {
-  const names = (why: "away" | "no-card" | "no-index") => scoredOn.flatMap(({ t, keeping }) => (keeping.how === "cannot" && keeping.why === why ? [t.name] : []));
-  const noIndex = names("no-index");
-  return { away: names("away"), noCard: names("no-card"), ...(noIndex.length > 0 ? { noIndex } : {}) };
+  const names = (why: "away" | "no-card" | "no-index" | "net-skins") => scoredOn.flatMap(({ t, keeping }) => (keeping.how === "cannot" && keeping.why === why ? [t.name] : []));
+  const [noIndex, netSkins] = [names("no-index"), names("net-skins")];
+  return {
+    away: names("away"),
+    noCard: names("no-card"),
+    ...(noIndex.length > 0 ? { noIndex } : {}),
+    ...(netSkins.length > 0 ? { netSkins } : {}),
+  };
 }
 
 /** The question, whole: every tournament and every card, whichever of them made it be asked. */

@@ -15,7 +15,7 @@ import {
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
 import { boardKind, isManualFormat, needsTeams, stablefordTableFor, type BoardKind } from "../formats";
-import { COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
+import { courseCalled, COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
 import {
   strokeCutOutcome,
   roundRobinCutOutcome,
@@ -29,7 +29,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { boardWaitsWords, givesNoStrokes, type NotWorkedOut, type WaitingRound } from "../domain/board-without-an-index";
+import { boardWaitsWords, givesNoStrokes, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound } from "../domain/board-without-an-index";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { flightsAsOf } from "../domain/flights-then";
@@ -2368,8 +2368,7 @@ export async function loadEventStateUncached(
     // eighteen-hole card carry stroke indexes scattered through 1..18, and
     // allocating off those gives the wrong holes.
     const applied = roundCard(stage, event, roundCourse);
-    // The course as the club calls it, without "(back nine)".
-    const value = { pars: applied.pars, holeDifficulty: applied.strokeIndex, name: roundCard(null, event, roundCourse).name };
+    const value = { pars: applied.pars, holeDifficulty: applied.strokeIndex, name: courseCalled(event, roundCourse) };
     roundCards.set(stageId, value);
     return value;
   };
@@ -4760,6 +4759,9 @@ function scoredOffNoIndex(event: CompletedOn, round: { scoringBasis: string | nu
   return round.scoringBasis !== "gross" && noStrokesFrom(event, card);
 }
 
+/** A round as these sentences name it. */
+const nameOfRound = (state: EventState, round: DbStage) => roundKicker(round.description, roundLabel(state.stages, round.id) || "This round");
+
 /** A round whose scores are in and cannot be worked out, or null. A round of matches, a Nassau and one scored by hand rank no scores. */
 export function waitingRound(state: EventState, round: DbStage): WaitingRound | null {
   const kind = boardKindForRound(round.format, round.type);
@@ -4767,8 +4769,20 @@ export function waitingRound(state: EventState, round: DbStage): WaitingRound | 
   if (!ofScores || !state.roundsWithResults?.has(round.id)) return null;
   const card = state.strokeCourseFor(round.id);
   if (!scoredOffNoIndex(state.event, round, card)) return null;
-  const name = roundKicker(round.description, roundLabel(state.stages, round.id) || "This round");
-  return { round: name, course: card.name ?? "", points: isStablefordRound(round.scoringBasis, round.format) };
+  return { round: nameOfRound(state, round), course: card.name ?? "", points: isStablefordRound(round.scoringBasis, round.format) };
+}
+
+/**
+ * THE ROUNDS WITH RESULTS WHERE NET SKINS CANNOT BE WORKED OUT: the card has no stroke index, or there is no card (golf ruling, 24 Dec
+ * 2026, A3 and A4). For Complete, which is asked of a live tournament. Whether a round has such a game on it is the caller's to read.
+ */
+export function roundsGivingNoStrokes(state: EventState): (NetSkinsNotWorkedOut & { stageId: string })[] {
+  return playingStages(state.stages).flatMap((s) => {
+    if (!state.roundsWithResults?.has(s.id)) return [];
+    const card = state.strokeCourseFor(s.id);
+    const why = whyNoStrokes({ pars: card.pars, strokeIndex: card.holeDifficulty });
+    return why ? [{ stageId: s.id, round: nameOfRound(state, s), course: card.name ?? "", why, itsBoardWaits: waitingRound(state, s) !== null }] : [];
+  });
 }
 
 /** ONE ROUND'S OWN WORDS, or null where its scores can be worked out. */
@@ -4781,7 +4795,7 @@ export function roundWaitsFor(state: EventState, round: DbStage): string | null 
  * WHAT MAKE RESULTS FINAL ASKS ABOUT: every round that waits, and whether the tournament's own places are read off one of them. A
  * knockout's are its draw's and a cup's are its points', so nobody is told there that no one has a place.
  */
-export function notWorkedOutIn(state: EventState): NotWorkedOut {
+export function notWorkedOutIn(state: EventState): BoardsNotWorkedOut {
   const rounds = playingStages(state.stages).flatMap((s) => waitingRound(state, s) ?? []);
   if (rounds.length === 0 || hasKnockoutStage(state.stages)) return { rounds, nobodyIsPlaced: false };
   const result = resultView(state);

@@ -29,7 +29,7 @@
  * ruling of 3 Nov (section 8): which steps HOLD launch per format family, when
  * a family's play is over, and the lock's reason and way out.
  */
-import { completingWithoutAnIndex, type NotWorkedOut } from "./board-without-an-index";
+import { ALL_WORKED_OUT, completingWithoutAnIndex, type NotWorkedOut } from "./board-without-an-index";
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { LAUNCH_WORDS } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
@@ -111,7 +111,7 @@ export const LOCK_SCOPES = ["details", "rounds", "field", "flights", "draw", "si
 export type LockScope = (typeof LOCK_SCOPES)[number];
 
 export interface TournamentFacts {
-  /** The rounds whose scores are in and cannot be worked out, their course having no stroke index: Complete asks first. REQUIRED, so none is completed unsaid. */
+  /** The rounds, and the net skins, that cannot be worked out, their course having no stroke index: Complete asks first. REQUIRED, so none is completed unsaid. */
   notWorkedOut: NotWorkedOut;
   /** The club's day (`clubDayForEvent`), never the server's. */
   today: string;
@@ -1701,7 +1701,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notWorkedOut: { rounds: [], nobodyIsPlaced: false }, review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notWorkedOut: ALL_WORKED_OUT, review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

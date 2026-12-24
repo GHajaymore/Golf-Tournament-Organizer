@@ -10,6 +10,7 @@ import { boardRoundHref } from "@/lib/domain/board-views";
 import type { WeekView } from "@/lib/services/week-view";
 import { useMoney } from "@/components/CurrencyProvider";
 import { nightPurse, stakesGoBack } from "@/lib/domain/skins-pot";
+import { netSkinsWords } from "@/lib/domain/board-without-an-index";
 import { Icon } from "./Icon";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { OWN_RESULT } from "@/lib/domain/overall-rounds";
@@ -63,7 +64,8 @@ function ordinal(n: number): string {
  */
 function NightPurseTable({ games }: { games: WeekView["skins"] }) {
   const { money } = useMoney();
-  const played = games.filter((g) => g.view.result);
+  // A game that cannot be worked out has no winnings to add up, and its own line says why.
+  const played = games.filter((g) => g.view.result && !g.view.notWorkedOut);
   if (played.length < 2) return null;
 
   const purse = nightPurse(played.map((g) => g.view.result));
@@ -661,16 +663,20 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
                     <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap", marginBottom: 4 }}>
                       <span style={{ fontSize: 13, fontWeight: 600 }}>{label}</span>
                       <span className="text-muted" style={{ fontSize: 13 }}>
-                        {money(pot.result.potCents)} pot · {pot.result.playerCount} in ·{" "}
-                        {pot.result.claimedSkins} skin{pot.result.claimedSkins === 1 ? "" : "s"} won
+                        {money(pot.result.potCents)} pot · {pot.result.playerCount} in
+                        {pot.notWorkedOut ? null : <> · {pot.result.claimedSkins} skin{pot.result.claimedSkins === 1 ? "" : "s"} won</>}
                       </span>
-                      {pot.result.provisional && (
+                      {pot.result.provisional && !pot.notWorkedOut && (
                         <span className="tag" style={{ fontSize: 13 }}>{pot.inDispute ? "provisional: a card is in dispute" : "provisional"}</span>
                       )}
                     </div>
                     {/* See `stakesGoBack`: a refund is a payout, so asking
                         "has nobody any winnings" never said stakes go back. */}
-                    {stakesGoBack(pot.result) ? (
+                    {pot.notWorkedOut ? (
+                      <p data-not-worked-out style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+                        {netSkinsWords(pot.notWorkedOut, null)}
+                      </p>
+                    ) : stakesGoBack(pot.result) ? (
                       <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
                         Nobody won a skin — stakes go back.
                       </p>
