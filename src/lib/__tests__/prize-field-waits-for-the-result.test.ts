@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 const decided = vi.hoisted(() => ({ by: "table" }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/services/tournament-status", () => ({ tournamentStatusNow: async () => null }));
-vi.mock("@/lib/services/tournament", () => ({ standingRows: () => [], resultView: (s: unknown) => s, decidedBy: () => decided.by, titleMatch: () => null, flightFinals: () => new Map() }));
+vi.mock("@/lib/services/tournament", () => ({ standingRows: () => [], resultView: (s: unknown) => s, decidedBy: () => decided.by, titleMatch: () => null, flightFinals: () => new Map(), notWorkedOutIn: () => ({ rounds: [], nobodyIsPlaced: false }), waitingRound: () => null }));
 vi.mock("@/lib/services/me", () => ({ flightStandings: () => [] }));
 
 import { prizeFieldFor } from "@/lib/services/prize-field";

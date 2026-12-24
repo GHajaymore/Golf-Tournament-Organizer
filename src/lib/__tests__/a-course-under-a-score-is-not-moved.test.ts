@@ -52,7 +52,7 @@ const round = (n: number, more: Partial<Round> = {}): Round => ({
 const NO_COURSE: TournamentRead["said"] = { courseId: null, course: "", customPars: "", customStrokeIndex: "", venues: [] };
 const TYPED_ON_IT: TournamentRead["said"] = { ...NO_COURSE, course: "zz typed links", customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(INDEX) };
 const tournament = (more: Partial<TournamentRead> = {}): TournamentRead => ({
-  id: "t1", name: "zz Weekend", organizationId: "club", createdAt: new Date(Date.UTC(2031, 4, 1)), published: true, completed: false, archived: false,
+  id: "t1", name: "zz Weekend", organizationId: "club", createdAt: new Date(Date.UTC(2031, 4, 1)), published: true, completed: false, publishedWithoutAnIndex: false, archived: false,
   casual: false, open: false, said: NO_COURSE, defaultTeeId: null, defaultTeeKept: false, rounds: [round(1)], cards: new Map(), sets: [], ...more,
 });
 

@@ -117,6 +117,7 @@ export default async function MoneyPage({
         flights={prizeField.flights}
         byScore={prizeField.byScore}
         rounds={prizeField.rounds}
+        waits={prizeField.waits}
         awardRefusal={prizeField.awardRefusal}
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         offerHref={offerHref}

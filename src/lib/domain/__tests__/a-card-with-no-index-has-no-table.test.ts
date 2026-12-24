@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardWaitsWords, givesNoStrokes } from "../board-without-an-index";
+import { boardWaitsWords, completingWithoutAnIndex, givesNoStrokes } from "../board-without-an-index";
 import { cannotKeepWords } from "../card-corrected-words";
 import { rowsForBoardKind, type BoardKindView } from "../results-card";
 import { scoreReader, scoresNeedACard } from "../round-without-a-course";
@@ -27,13 +27,31 @@ describe("which card gives no strokes", () => {
 
 describe("the words in place of the table", () => {
   it("names the round, the course, and what cannot be worked out", () => {
-    expect(boardWaitsWords({ round: "Round 1", course: "zz links", points: true })).toBe(
+    expect(boardWaitsWords({ round: "Round 1", course: "zz links", points: true, over: false })).toBe(
       "Round 1's points can't be worked out yet: zz links has no stroke index on its card. The scores entered are kept.",
     );
-    expect(boardWaitsWords({ round: "Week 3", course: "zz links", points: false })).toBe(
+    expect(boardWaitsWords({ round: "Week 3", course: "zz links", points: false, over: false })).toBe(
       "Week 3's net scores can't be worked out yet: zz links has no stroke index on its card. The scores entered are kept.",
     );
-    expect(boardWaitsWords({ round: "Round 1", course: "", points: true })).toContain("the tournament's own course has no stroke index");
+    expect(boardWaitsWords({ round: "Round 1", course: "", points: true, over: false })).toContain("the tournament's own course has no stroke index");
+  });
+
+  it("the tournament completed: the same without \"yet\"", () => {
+    expect(boardWaitsWords({ round: "Round 1", course: "zz links", points: true, over: true })).toBe(
+      "Round 1's points can't be worked out: zz links has no stroke index on its card. The scores entered are kept.",
+    );
+  });
+
+  it("what Make results final asks: a sentence for each round, and nobody told he has no place where a draw decides it", () => {
+    const one = { round: "Round 1", course: "zz links", points: true };
+    const kept = "The scores entered are kept. To have a result, add the stroke index in the course library on Event details first.";
+    expect(completingWithoutAnIndex({ rounds: [], nobodyIsPlaced: false })).toBe("");
+    expect(completingWithoutAnIndex({ rounds: [one, { ...one, round: "Round 2", points: false }], nobodyIsPlaced: true })).toBe(
+      `Round 1's points can't be worked out: zz links has no stroke index on its card. Round 2's net scores can't be worked out: zz links has no stroke index on its card. Completing now gives nobody a place. ${kept}`,
+    );
+    expect(completingWithoutAnIndex({ rounds: [one], nobodyIsPlaced: false }), "a knockout after it").toBe(
+      `Round 1's points can't be worked out: zz links has no stroke index on its card. ${kept}`,
+    );
   });
 
   it("a shared picture of the board carries the same words and no names", () => {
@@ -41,7 +59,7 @@ describe("the words in place of the table", () => {
       kind: "standard", teamRound: false, teamRows: [], teamBasis: "net", pairTotals: null, holeCount: 18, skins: null, modStableford: null, nassau: null,
       manualFormat: false, straightKnockout: false,
     };
-    const waits = boardWaitsWords({ round: "Round 1", course: "zz links", points: true });
+    const waits = boardWaitsWords({ round: "Round 1", course: "zz links", points: true, over: false });
     expect(rowsForBoardKind({ ...view, waits }, false)).toEqual({ rows: [], note: waits });
     expect(rowsForBoardKind({ ...view, waits: "" }, false).note, "CONTROL: a board that waits for nothing").not.toBe(waits);
   });

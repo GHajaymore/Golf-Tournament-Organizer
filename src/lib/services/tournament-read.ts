@@ -2,6 +2,7 @@ import "server-only";
 import { hasUsableIndex, isWholeCard, needsCourseData } from "../courses";
 import { matchResultStored } from "../domain/committee-figure";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
+import { BOARDS_NEED_AN_INDEX_FROM, completedBefore } from "../domain/rule-dates";
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { courseModeOf, courseOfSets } from "../domain/venue";
 import { isKnockoutRound, isPlayingRound } from "../stage-types";
@@ -19,7 +20,7 @@ import { leagueOf, type LockDb } from "./tournament-facts";
 const COURSE = { select: { id: true, name: true, pars: true, strokeIndex: true, tees: { select: { id: true } } } } as const;
 
 const TOURNAMENT = {
-  id: true, name: true, organizationId: true, createdAt: true, status: true, shape: true, archivedAt: true, playKind: true, leaguePoints: true,
+  id: true, name: true, organizationId: true, createdAt: true, status: true, completedAt: true, shape: true, archivedAt: true, playKind: true, leaguePoints: true,
   attendanceMode: true, course: true, courseId: true, customPars: true, customStrokeIndex: true, courseMode: true, defaultTeeId: true,
   defaultTeeKept: true,
   courseRef: COURSE,
@@ -88,6 +89,8 @@ export interface TournamentRead {
   createdAt: Date;
   published: boolean;
   completed: boolean;
+  /** Completed before a card with no stroke index stopped a table (`BOARDS_NEED_AN_INDEX_FROM`): it published one, and that one is kept. */
+  publishedWithoutAnIndex: boolean;
   archived: boolean;
   casual: boolean;
   /** Players choose the course, match by match. */
@@ -154,6 +157,7 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
       createdAt: e.createdAt,
       published: isLaunched(e.status),
       completed: isFinished(e.status),
+      publishedWithoutAnIndex: completedBefore(e, BOARDS_NEED_AN_INDEX_FROM),
       archived: e.archivedAt !== null,
       casual: isMatch(e.shape),
       open: courseModeOf(e.courseMode) === "open",

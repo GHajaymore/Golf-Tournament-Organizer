@@ -21,7 +21,7 @@ import {
 } from "@/app/actions/tournament";
 import { SaveState, useSaveStatus } from "./SaveState";
 import { PRIZE_STRUCTURES } from "@/lib/domain/prize-structures";
-import { prizeOrder, type PrizeRound } from "@/lib/domain/prize-line";
+import { prizeOrder, prizeWaitsWords, type PrizeRound, type PrizeWaits } from "@/lib/domain/prize-line";
 import { awardOrder, pickerFor, TIED_PLACE_NOTE, ONE_PRIZE_LABEL, ONE_PRIZE_HELP, COUNTS_LABEL } from "@/lib/domain/one-prize";
 import { disqualifiedWinnerWords, scoresDecideThePrize } from "@/lib/domain/confirm-again";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -71,6 +71,7 @@ export function PrizesClient({
   disqualified = [],
   byScore,
   rounds = [],
+  waits,
   onePrizePerPlayer = false,
   locked = false,
   awardRefusal = null,
@@ -127,6 +128,8 @@ export function PrizesClient({
   };
   /** Each round's own result, for a prize named for a round ("Round 1 — Best gross"). Empty for an event of one round. */
   rounds?: readonly PrizeRound[];
+  /** Why nobody has a place although play is over (`PrizeField.waits`): said under the picker, which stays open for a winner worked out by hand. */
+  waits?: PrizeWaits;
 }) {
   const offerHere = part !== "settle";
   const settleHere = part !== "offer";
@@ -281,6 +284,8 @@ export function PrizesClient({
       </span>
     ) : null;
     const ruledOut = scoresDecideThePrize(p.category) ? [] : disqualified;
+    // Said once the picker is open: until then `awardRefusal` says what it waits for.
+    const nobodyPlaced = awardRefusal || p.winnerId ? null : prizeWaitsWords(p.category, { players, flights, byScore, rounds, waits });
     const winnerPick = !settleHere ? null : (
       <>
       <select
@@ -342,6 +347,11 @@ export function PrizesClient({
       {awardRefusal && !p.winnerId && (
         <span className="text-muted" data-award-waits="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
           {awardRefusal}
+        </span>
+      )}
+      {nobodyPlaced && (
+        <span className="text-muted" data-nobody-placed="" style={{ fontSize: 13, flexBasis: "100%", minWidth: 0, overflowWrap: "anywhere" }}>
+          {nobodyPlaced}
         </span>
       )}
       {p.confirmAgain && !p.winnerId && (

@@ -2,7 +2,9 @@ import "server-only";
 import { usesStandardBoard } from "@/lib/formats";
 import { flightStandings } from "@/lib/services/me";
 import { holdsPosition } from "@/lib/domain/shared-position";
-import { decidedBy, flightFinals, resultView, standingRows, titleMatch, type EventState } from "@/lib/services/tournament";
+import { decidedBy, flightFinals, notWorkedOutIn, resultView, standingRows, titleMatch, waitingRound, type EventState } from "@/lib/services/tournament";
+import { nobodyPlacedWords } from "@/lib/domain/board-without-an-index";
+import type { PrizeWaits } from "@/lib/domain/prize-line";
 import { prizeAwardRefusal, prizeAwardWhenOf, type PrizeAwardWhen } from "@/lib/domain/prize-award";
 import { tournamentStatusNow } from "@/lib/services/tournament-status";
 import { finishingPositions, flightDrawPlaces } from "@/lib/services/finish-order";
@@ -50,7 +52,12 @@ export interface PrizeField {
    * Each round's own result, for a prize named for a round ("Round 1 — Best gross"); empty for an event of one round. Only the
    * rounds each player is ranked alone in (`ranksPlayersAlone`). Which of these lists a line opens on is `prizeOrder`'s.
    */
-  rounds: Array<{ label: string; players: PrizeFieldEntry[]; byScore: { gross: PrizeFieldEntry[] | null; net: PrizeFieldEntry[] | null } }>;
+  rounds: Array<{ label: string; players: PrizeFieldEntry[]; byScore: { gross: PrizeFieldEntry[] | null; net: PrizeFieldEntry[] | null }; waits: PrizeWaits }>;
+  /**
+   * Why a list above gives nobody a place although play is over: the course has no stroke index on its card. Staff may still name the
+   * winner they worked out by hand, so the picker stays open. Nothing in it while `awardRefusal` is set.
+   */
+  waits: PrizeWaits;
   /**
    * Why no prize can be awarded yet, in words (`prizeAwardRefusal`), or null once play is over. While it is set nobody holds a
    * place in any of the orders above (the live board would label the current leader "1." and invite the award), and the
@@ -64,11 +71,12 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
   const drawn = flightDrawPlaces(state);
   const field = fieldFor(state, drawn);
   const rounds = roundsOf(state, awardRefusal === null);
+  const waits = awardRefusal === null ? eventWaits(state) : NO_WAIT;
   // Nobody has a place in the event while no round of its total has a card (`overallRounds`' `soFar`), or where its rounds make
   // no total (`decidedBy`).
   const noPlaces = awardRefusal !== null || resultView(state).tableIs === "so-far";
   const nobody = decidedBy(state) === "nothing";
-  if (!noPlaces && !nobody) return { ...field, rounds, awardRefusal };
+  if (!noPlaces && !nobody) return { ...field, rounds, waits, awardRefusal };
   // Nobody is first where the final named nobody. A flight's prize is still the rounds' or its own final's, and the prizes for
   // the best gross and net are the rounds': no final was played for them.
   const flightsStand = !noPlaces && (titleMatch(state) !== null || flightFinals(state).size > 0);
@@ -81,12 +89,21 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
     flights: field.flights.map((f, i) => (flightsStand || (drawStands && i < drawn.length) ? f : base.flights[i])),
     byScore: flightsStand ? field.byScore : base.byScore,
     rounds,
+    waits,
     awardRefusal,
   };
 }
 
-/** Everything but the rounds' own lists and the refusal: what the EVENT's result orders. */
-type EventOrders = Omit<PrizeField, "awardRefusal" | "rounds">;
+const NO_WAIT: PrizeWaits = { nobody: null };
+
+/** Why nobody has a place in the event, where that is a card with no stroke index. */
+function eventWaits(state: EventState): PrizeWaits {
+  const { rounds, nobodyIsPlaced } = notWorkedOutIn(state);
+  return { nobody: nobodyIsPlaced && rounds[0] ? nobodyPlacedWords(rounds[0].course) : null };
+}
+
+/** Everything but the rounds' own lists, the refusal and what waits: what the EVENT's result orders. */
+type EventOrders = Omit<PrizeField, "awardRefusal" | "rounds" | "waits">;
 
 /** A table's rows as the picker lists them: a row the table gives no place holds none here. */
 const asEntries = (rows: EventState["strokeStandings"]): PrizeFieldEntry[] =>
@@ -104,7 +121,9 @@ function roundsOf(state: EventState, placed: boolean): PrizeField["rounds"] {
     const table = state.tableOfRound(stage.id);
     if (!table) return [];
     const onScore = (basis: "gross" | "net") => (usesStandardBoard(stage.format) ? listed(table.strokeStandingsOn(basis)) : null);
+    const waiting = placed ? waitingRound(state, stage) : null;
     return [{
+      waits: { nobody: waiting && nobodyPlacedWords(waiting.course) },
       label: roundOrWeekLabel(state.stages, stage.id, leagueOf(state.event)),
       players: listed(table.strokeStandings),
       byScore: { gross: onScore("gross"), net: onScore("net") },

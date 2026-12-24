@@ -10,7 +10,7 @@ export interface TournamentLeft {
   name: string;
   why: "completed" | "archived";
   /** False where Re-score changes nothing in it. Otherwise why its card cannot be kept, so all but its match results are worked out again. */
-  moves: false | "away" | "no-card";
+  moves: false | "away" | "no-card" | "no-index";
 }
 
 /** What a corrected card left, named: work still to finish, and the tournaments that are over or in a lapsed club's archive. */
@@ -89,6 +89,8 @@ export function staysWords(stays: readonly TournamentLeft[] = []): string[] {
       }
       const Its = one ? "Its" : "Their";
       const away = moves === "away" ? `, but ${it} ${one ? "was" : "were"} played on this course away from ${its} own course` : "";
+      // Nothing in it was worked out on the old card, so there is nothing to work "again" and nothing to be left as it is.
+      if (moves === "no-index") return `${names} ${is} ${why}. ${Its} match results stay. ${Its} other results, prizes and side games are worked out on the new card.`;
       return `${names} ${is} ${why}${away}. ${Its} match results stay. ${Its} other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.`;
     },
     (t) => `${t.why} ${t.moves}`,

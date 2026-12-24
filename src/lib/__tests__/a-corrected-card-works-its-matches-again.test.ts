@@ -530,6 +530,10 @@ describe("a stroke index corrected under matches scored from cards, and re-score
       "zz Autumn Cup is completed, but it was played on this course away from its own course. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
       "zz Winter Cup is completed. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
     ]);
+    // It waited for a stroke index, so it has no result to be left as it is (golf ruling, 24 Dec 2026).
+    expect(staysWords([{ name: "zz day", why: "completed", moves: "no-index" }])).toEqual([
+      "zz day is completed. Its match results stay. Its other results, prizes and side games are worked out on the new card.",
+    ]);
     expect(staysWords()).toEqual([]);
     expect(afterKeepWords({ stillToPlay: true })).toBe("Every round with a score in it keeps the card it was scored on. Rounds still to play use the corrected card.");
     expect(afterKeepWords({})).toBe("Every round with a score in it keeps the card it was scored on.");

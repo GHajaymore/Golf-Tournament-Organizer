@@ -74,7 +74,7 @@ function staysAsItIs({ t, keeping }: ScoredThere): TournamentLeft | null {
   const why = t.archived ? "archived" : "completed";
   // Kept whole on the card it was scored on. Where that cannot be, its match results are final and stay, and what is added up from its
   // cards as it is read follows the new card.
-  return { name: t.name, why, moves: keeping.how !== "cannot" ? false : keeping.why === "away" ? "away" : "no-card" };
+  return { name: t.name, why, moves: keeping.how === "cannot" ? keeping.why : false };
 }
 
 /** The tournaments whose old card cannot be kept, by why. */
@@ -197,7 +197,8 @@ type Written =
  * from the tournament, so it is given the course by name, and plays the corrected one, wherever the new card is a whole one.
  *
  * A COMPLETED tournament is not scored again, and nor is one in a lapsed club's ARCHIVE, finished or not: under "Re-score" each is kept
- * on the card it was scored on, as Keep keeps the rest, and named. Their matches are asked about as well (`refuseScoreWriteIfCompleted`,
+ * on the card it was scored on, as Keep keeps the rest, and named. One that waited for a stroke index has nothing worked on the old card
+ * to keep, so the new one works it, with no Reopen (golf ruling, 24 Dec 2026). Their matches are asked about as well (`refuseScoreWriteIfCompleted`,
  * `archiveRefusalFor`), for one completed or archived since, and for one whose card cannot be kept.
  */
 export async function writeScoringCard(

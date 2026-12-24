@@ -38,7 +38,8 @@ function cardOf(t: TournamentRead, rounds: readonly RoundRead[], courseId: strin
  *
  * A round that gives strokes, scored on this card while it had no stroke index, has no card to keep (golf ruling, 24 Dec 2026, thirteenth
  * sheet, 2): kept, the tournament holds a card it cannot be scored on, and one typed for it and a new course are both refused after
- * that. A gross round needs par only, so its old card is a real one. A tournament that is over, or archived, is kept as it always was.
+ * that. A gross round needs par only, so its old card is a real one. Completed or not, and archived or not: nothing was published off that
+ * card (fifteenth sheet, 1). Only a tournament that did publish off it, completed before the day, is kept as it is.
  */
 export function howItIsKept(t: TournamentRead, courseId: string, away: boolean, games: ReadonlyMap<string, string[]>): Keeping {
   if (away) return { how: "cannot", why: "away" };
@@ -47,7 +48,7 @@ export function howItIsKept(t: TournamentRead, courseId: string, away: boolean, 
   if (noCard) return { how: "cannot", why: "no-card" };
   const typedHere = () => t.said.courseId === courseId;
   const onIt = scored.filter((r) => cardOf(t, [r], courseId, typedHere).how !== "nothing");
-  if (!t.completed && !t.archived && onIt.some((r) => strokesOffNoIndex(t, r))) return { how: "cannot", why: "no-index" };
+  if (!t.publishedWithoutAnIndex && onIt.some((r) => strokesOffNoIndex(t, r))) return { how: "cannot", why: "no-index" };
   return cardOf(t, scored, courseId, typedHere);
 }
 

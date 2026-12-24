@@ -67,6 +67,9 @@ export const PAIRS_TABLE_BY_THE_CHAIN_FROM = new Date(RULES_CORRECTED_ON);
 /** Partners in a pairs event hold their side's place in a season (`finishOrderFor`). Asked of the completion. */
 export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
 
+/** Nothing is worked out hole by hole off a card with no stroke index (`board-without-an-index.ts`). Asked of the completion. */
+export const BOARDS_NEED_AN_INDEX_FROM = new Date(RULES_CORRECTED_ON);
+
 /** What the dates above are asked of. */
 export interface CompletedOn {
   status: string;

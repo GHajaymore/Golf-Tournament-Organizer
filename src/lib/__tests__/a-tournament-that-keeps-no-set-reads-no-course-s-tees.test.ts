@@ -44,7 +44,7 @@ const SAID: Record<string, TournamentRead["said"]> = {
   "two ticked, none named": { courseId: null, course: "", customPars: "", customStrokeIndex: "", venues: ["home", "second"] },
 };
 const tournament = (said: TournamentRead["said"], more: Partial<TournamentRead> = {}): TournamentRead => ({
-  id: "t1", name: "zz Winter Medal", organizationId: "club", createdAt: new Date(Date.UTC(2031, 0, 10)), published: true, completed: false, archived: false,
+  id: "t1", name: "zz Winter Medal", organizationId: "club", createdAt: new Date(Date.UTC(2031, 0, 10)), published: true, completed: false, publishedWithoutAnIndex: false, archived: false,
   casual: false, open: false, said, defaultTeeId: null, defaultTeeKept: true, rounds: [round(1), round(2)], cards: CARDS, sets: SETS, ...more,
 });
 const teesAt = (t: TournamentRead, r: Round) => readingOf(t, r, t.said).teesAt;

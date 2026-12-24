@@ -16,7 +16,7 @@ describe("the one day", () => {
   it("is the start of a day, and the day of every corrected rule", () => {
     expect(dates.RULES_CORRECTED_ON.endsWith("T00:00:00Z")).toBe(true);
     expect(each.map(([name]) => name).sort()).toEqual([
-      "BOARD_RULES_FROM", "CUP_SETTLED_FROM", "KNOCKOUT_PLACES_FROM_THE_DRAW_FROM", "LEAGUE_EVERY_MEETING_FROM", "LEAGUE_GROSS_LEVEL_FROM", "LEAGUE_OWN_TEES_FROM",
+      "BOARDS_NEED_AN_INDEX_FROM", "BOARD_RULES_FROM", "CUP_SETTLED_FROM", "KNOCKOUT_PLACES_FROM_THE_DRAW_FROM", "LEAGUE_EVERY_MEETING_FROM", "LEAGUE_GROSS_LEVEL_FROM", "LEAGUE_OWN_TEES_FROM",
       "LEAGUE_POINTS_TO_CLOSEOUT_FROM", "LEAGUE_UNOPPOSED_FROM", "LOWER_INDEX_FROM", "MATCH_PLAY_ORDER_FROM", "MATCH_PRICING_FROM", "PAIRS_TABLE_BY_THE_CHAIN_FROM", "SIDES_SCORE_IN_A_SEASON_FROM", "SIDE_GAME_RULES_FROM", "SIDE_PAR_STROKES_FROM", "TOUGHEST_HOLES_PUBLISHED_FROM",
     ]);
     for (const [name, at] of each) expect([name, at.getTime()]).toEqual([name, DAY.getTime()]);

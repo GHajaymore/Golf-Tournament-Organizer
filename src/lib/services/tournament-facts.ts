@@ -50,7 +50,7 @@ import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-ch
 import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
-import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, notWorkedOutIn, settingsOf } from "./tournament";
 import { cupBoard } from "./cup";
 import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
@@ -801,6 +801,8 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     cupSettles,
     unwonContests,
     halvedNines,
+    // As the nines are: off the state read for this, and never for the step alone.
+    notWorkedOut: live && opts.review && state ? notWorkedOutIn(state) : { rounds: [], nobodyIsPlaced: false },
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },
