@@ -1,0 +1,63 @@
+name: Check (one score rule)
+# Throwaway: one machine, only the one-score-rule rows. Put on a check/** branch by run-one-score-rule.sh, never merged.
+on:
+  push:
+    branches: ["check/one-score-rule*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: The one-score-rule rows
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
+      options: --ipc=host --user 1001
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+        id: app
+        with:
+          database-host: postgres
+      - name: Types
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: npx tsc --noEmit
+      - name: Kept side cards (3 rows, 2 RED expected)
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: npx vitest run src/lib/__tests__/kept-side-cards-come-back.test.tsx --reporter=verbose
+      - name: The table on real rows (90 rows, 38 RED expected)
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: npx vitest run --config vitest.audit.config.ts src/lib/__tests__/lost-scores-part-2.audit.test.ts --reporter=verbose
+      - name: In a browser, phone and desktop
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        env:
+          AUTH_SECRET: ci-e2e-secret
+        run: npx playwright test e2e/lost-scores-part-2.spec.ts --project=phone --project=desktop --reporter=list
+      - name: Keep the traces
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: one-score-rule-traces
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
