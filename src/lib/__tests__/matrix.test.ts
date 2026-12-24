@@ -47,6 +47,10 @@ import type { Role } from "@/lib/roles";
 import { bracketSizeFor, buildBracket, seedOrder, drawBrackets, knockoutProgress, plateField, bracketFinishOrderAll, flightKind, type DrawSeat } from "@/lib/domain/bracket";
 import { planFlights, proposeShapes } from "@/lib/domain/bracket-flights";
 import { laterTieHold, type Draws } from "@/lib/domain/knockout-ties";
+import { drawAskedWords, drawStillHolds } from "@/lib/domain/bracket";
+import { tieStillHolds } from "@/lib/domain/knockout-play-by";
+import { drawnAsSeen } from "@/lib/domain/drawn-as-seen";
+import { knockoutHasBeenPlayed, playedAtAll, reportedTies } from "@/lib/services/knockout-result";
 
 /** The refusal in words, or null: what the server says where the press was. */
 const laterTieRefusal = (...a: Parameters<typeof laterTieHold>) => laterTieHold(...a)?.said ?? null;
@@ -54,6 +58,7 @@ import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
+import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn } from "@/lib/domain/who-may-be-drawn";
 import {
   survivorCount,
   survivors,
@@ -3169,6 +3174,58 @@ describe("a bracket never crowns a champion of a final nobody played", () => {
     const draw = drawBrackets(field(3), "split");
     expect(draw.second.length).toBe(1);
     expect(buildBracket("consolation", draw.second, {}).champion).toBeNull();
+  });
+});
+
+/**
+ * A FLIGHT THAT HOLDS ONE PLAYER HOLDS NOBODY ELSE BACK, AND KEEPS HER PLACE (the Golf Product Lead, 24 Dec 2026, section 6):
+ * three flights of one, two and four, her flight first, in the middle and last, two of them of one, and in every order they
+ * can be finished in. She has no match, so her flight is finished only when the club records her.
+ *
+ * AND ONE THAT HOLDS NOBODY HAS GONE (sheet of 24 Dec, section 8): it keeps no place, and where it was the first, the next flight
+ * with somebody in it is the first now, whose own Final still to be played holds the list back.
+ *
+ * The place is counted, never offset: how many finished ahead of him, plus one. Ahead are everybody in the flights above and,
+ * in his own flight, whoever won more ties. Nobody has a place while his own flight is unfinished, nor while the first flight
+ * has a Final still to be played.
+ */
+describe("a flight of one player holds nobody else back, and her place is kept", () => {
+  const SHAPES = [[1, 4, 4], [4, 1, 4], [4, 4, 1], [1, 1, 4], [1, 4, 1], [4, 1, 1], [1, 2, 4], [2, 1, 4], [1, 4], [4, 1], [1, 1], [0, 4], [0, 1, 4], [1, 0, 4], [0, 4, 4], [4, 0, 1]];
+  const ORDERS = (n: number): number[][] => (n === 1 ? [[0]] : ORDERS(n - 1).flatMap((o) => Array.from({ length: n }, (_, at) => [...o.slice(0, at), n - 1, ...o.slice(at)])));
+  /** The better seed wins every tie, so in a flight of four the seeds win 2, 1, 0 and 0; the one player of a flight of one, none. */
+  const TIES_WON: Record<number, number[]> = { 0: [], 1: [0], 2: [1, 0], 4: [2, 1, 0, 0] };
+  const playersOf = (flight: number, size: number): Player[] => Array.from({ length: size }, (_, i) => ({ id: `f${flight}s${i}`, name: `Flight ${flight} seed ${i + 1}`, handicap: i, seed: i + 1 }));
+  const drawn = (flight: number, size: number, finished: boolean) => {
+    const at = (round: number, tie: number) => `${flightKind(flight)}-${round}-${tie}`;
+    const seed = (i: number) => `f${flight}s${i}`;
+    const won: Record<string, string> = size === 4 ? { [at(0, 0)]: seed(0), [at(0, 1)]: seed(1), [at(1, 0)]: seed(0) } : { [at(0, 0)]: seed(0) };
+    return buildBracket(flightKind(flight), playersOf(flight, size), finished && size > 0 ? won : {});
+  };
+  const byHand = (shape: number[], done: ReadonlySet<number>) => {
+    const first = shape.findIndex((n) => n > 0);
+    if (shape[first] > 1 && !done.has(first)) return [];
+    return shape.flatMap((size, flight) => {
+      if (!done.has(flight)) return [];
+      const above = shape.slice(0, flight).reduce((all, n) => all + n, 0);
+      return TIES_WON[size].map((won, i) => `f${flight}s${i} ${above + TIES_WON[size].filter((other) => other > won).length + 1}`);
+    });
+  };
+
+  it.each(SHAPES.map((shape) => ({ shape, called: shape.join(", ") })))("flights of $called, finished in every order", ({ shape }) => {
+    for (const order of ORDERS(shape.length)) {
+      const done = new Set<number>();
+      const given = new Map<string, number>();
+      for (const flight of order) {
+        done.add(flight);
+        const places = bracketFinishOrderAll(shape.map((size, i) => drawn(i, size, done.has(i))));
+        expect(places.map((p) => `${p.playerId} ${p.rank}`).sort(), `finished so far: ${[...done].join(", ")}`).toEqual(byHand(shape, done).sort());
+        for (const p of places) {
+          expect(given.get(p.playerId) ?? p.rank, `${p.playerId}'s place moved`).toBe(p.rank);
+          given.set(p.playerId, p.rank);
+        }
+      }
+      expect(given.size, "everybody ends with a place").toBe(shape.reduce((all, n) => all + n, 0));
+    }
   });
 });
 
@@ -8420,6 +8477,125 @@ describe("matrix: a league week is drawn again one meeting at a time", () => {
   }
 });
 
+import { ninesTheCloseHalves, type MatchOfTheRound } from "@/lib/domain/nines-the-close-halves";
+
+/**
+ * P-NASSAU-ASK (Golf Product Lead, Q2 of 18 Dec 2026). Closing a round, or Make results final, halves a Nassau nine nobody
+ * finished, so it asks first; this is the count it says, over every combination of what rides on the round and how each
+ * match ended. The expectation is worked by hand from Rule 3.2a and the Nassau's three legs, card by card, never asked of
+ * the code: a match is counted when league Nassau points or a game with something staked ride on it, nobody conceded,
+ * it was not a Final result, and its overall match was won with a nine still undecided.
+ */
+describe("matrix: how many Nassau nines a close halves", () => {
+  // Holes 1-18 as played, A Ann's side, H halved, . not played; and whether a nine is left undecided, by hand.
+  const CARDS: ReadonlyArray<{ name: string; holes: string; start: number; open: boolean }> = [
+    { name: "5&4, back level with 4 to play", holes: "AAAAAHHHHHHHHH....", start: 1, open: true },
+    { name: "off the 10th, 5&4, front left", holes: "HHHHH....AAAAAHHHH", start: 10, open: true },
+    { name: "3&2, the back won 3&2 too", holes: "HHHHHHHHHAAAHHHH..", start: 1, open: false },
+    { name: "1 up on the last", holes: "AHHHHHHHHHHHHHHHHH", start: 1, open: false },
+    { name: "level after 14, not over", holes: "HHHHHHHHHHHHHH....", start: 1, open: false },
+  ];
+  const ENDINGS = ["played", "conceded", "final result"] as const;
+  const SHEET = JSON.stringify({ savedAt: "", startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "8:00", playerIds: ["a1", "b1"] }, { name: "Group 2", startHole: 1, time: "8:10", playerIds: ["a2", "b2"] }] });
+  const GAMES = {
+    none: [],
+    "field, staked": [{ groupKey: "", agreedWith: [], buyInCents: 500, stakeNote: "" }],
+    "field, for a pint": [{ groupKey: "", agreedWith: [], buyInCents: 0, stakeNote: "a pint" }],
+    "field, nothing staked": [{ groupKey: "", agreedWith: [], buyInCents: 0, stakeNote: "" }],
+    "Group 1's, staked": [{ groupKey: "Group 1", agreedWith: [], buyInCents: 500, stakeNote: "" }],
+    "Group 1's, agreed with group 2's people": [{ groupKey: "Group 1", agreedWith: ["a2", "b2"], buyInCents: 500, stakeNote: "" }],
+  } as const;
+  /** Which of the two matches (Group 1's, Group 2's) a game rides on, by hand. */
+  const RIDES: Record<keyof typeof GAMES, readonly [boolean, boolean]> = {
+    none: [false, false],
+    "field, staked": [true, true],
+    "field, for a pint": [true, true],
+    "field, nothing staked": [false, false],
+    "Group 1's, staked": [true, false],
+    "Group 1's, agreed with group 2's people": [false, true],
+  };
+  type M = MatchOfTheRound & { start: number };
+  for (const league of [false, true]) {
+    for (const [games, nassaus] of Object.entries(GAMES) as [keyof typeof GAMES, (typeof GAMES)[keyof typeof GAMES]][]) {
+      it(`${league ? "league Nassau points" : "no league points"}, ${games}: every card and ending, singles and sides`, () => {
+        const wrong: string[] = [];
+        for (const sides of [false, true]) {
+          for (const c1 of CARDS) for (const e1 of ENDINGS) for (const c2 of CARDS) for (const e2 of ENDINGS) {
+            const match = (n: 1 | 2, c: (typeof CARDS)[number], e: (typeof ENDINGS)[number]): M => {
+              const card = [...c.holes].map((h) => (h === "." ? null : h));
+              return {
+              playerAId: sides ? "" : `a${n}`,
+              playerBId: sides ? "" : `b${n}`,
+              teamAId: sides ? `ta${n}` : "",
+              teamBId: sides ? `tb${n}` : "",
+              holes: JSON.stringify(card),
+              // A Final result is its card as entered, with no nine given (`readResultOnly`): its nines wait, and no close halves them.
+              resultOnly: e === "final result" ? JSON.stringify({ card, front: null, back: null }) : "",
+              forfeitedBy: e === "conceded" ? (sides ? `tb${n}` : `b${n}`) : "",
+              start: c.start,
+              };
+            };
+            const members: Record<string, string[]> = { ta1: ["a1"], tb1: ["b1"], ta2: ["a2"], tb2: ["b2"] };
+            const got = ninesTheCloseHalves({
+              leagueNassau: league,
+              nassaus,
+              teeSheetJson: SHEET,
+              matches: [match(1, c1, e1), match(2, c2, e2)],
+              playersOf: (m) => (m.teamAId ? [...members[m.teamAId], ...members[m.teamBId]] : [m.playerAId, m.playerBId]),
+              startOf: (m) => m.start,
+            });
+            const counts = (rides: boolean, c: (typeof CARDS)[number], e: (typeof ENDINGS)[number]) => (league || rides) && e === "played" && c.open;
+            const want = Number(counts(RIDES[games][0], c1, e1)) + Number(counts(RIDES[games][1], c2, e2));
+            if (got !== want) wrong.push(`${sides ? "sides" : "singles"} ${c1.name}/${e1} + ${c2.name}/${e2}: ${got}, want ${want}`);
+          }
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
+  }
+});
+
+import { roundMoneyFinality } from "@/lib/services/expenses";
+
+/**
+ * D19-MONEY-RETURNED (Golf Pro WA-2b, 6 Dec; Golf Product Lead, Q2 of 22 Dec 2026). Before the close a stroke round's money is
+ * final only when every hole is in on every card AND every card is returned (signed, or approved); a casual round nobody
+ * signs is final once every hole is in; closing the round or completing the tournament makes it final whatever is left.
+ * Worked by hand over every mix of four cards' statuses and fill, never asked of the code.
+ */
+describe("matrix: a round's money waits for returned cards", () => {
+  const FULL = JSON.stringify(new Array(18).fill(4));
+  const SHORT = JSON.stringify([...new Array(17).fill(4), null]);
+  for (const cardsSigned of [true, false]) {
+    for (const closing of ["open", "closed", "completed"] as const) {
+      it(`${cardsSigned ? "cards are signed" : "a casual round"}, the round ${closing}: every mix of four cards`, () => {
+        const wrong: string[] = [];
+        for (let mix = 0; mix < 4 ** 4; mix += 1) {
+          // Each card: 0 full and returned, 1 full and only entered, 2 a hole short and returned, 3 a hole short and entered.
+          const kinds = [0, 1, 2, 3].map((i) => Math.floor(mix / 4 ** i) % 4);
+          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0 }));
+          const got = roundMoneyFinality({
+            stageId: "r1",
+            holeCount: 18,
+            cards,
+            cardsSigned,
+            matches: [],
+            eventCompleted: closing === "completed",
+            roundClosed: closing === "closed",
+          });
+          const everyHoleIn = kinds.every((k) => k < 2);
+          const everyCardReturned = kinds.every((k) => k % 2 === 0);
+          const want = closing !== "open" || (everyHoleIn && (!cardsSigned || everyCardReturned));
+          if (got.final !== want) wrong.push(`${kinds.join("")}: final ${got.final}, want ${want}`);
+          const toReturn = cardsSigned ? kinds.filter((k) => k % 2 === 1).length : 0;
+          if (got.cardsToReturn !== toReturn) wrong.push(`${kinds.join("")}: ${got.cardsToReturn} to return, want ${toReturn}`);
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
+  }
+});
+
 /**
  * Round E, the tees (H13-10, H13-13, 22 Dec 2026). Every order the club's card lists its sets in, every choice the committee
  * makes (none, the men's set, either women's set), a man, a woman and somebody with no gender recorded, at two indexes. The
@@ -8574,4 +8750,164 @@ describe("matrix: the flights are made off the first playing round's tees, where
     const whole = flightsBy((p) => Math.floor((2 * RULE[onTheRound("Awhite", p.own)](p.i) + 1130) / 2260) * 1130);
     expect(whole).not.toEqual(right);
   });
+});
+
+/**
+ * n14 and n13 (23 Dec 2026; design-redraw-race-final, row 37): who qualified changes under a published draw, at every field
+ * size. By hand, a knockout of S places draws seed s against seed S + 1 - s, so a tie's two players are read off the seeding
+ * and never off the draw the code made. Two seeds change places, every way round.
+ *
+ *   - A WAITING REPORT KEEPS THE PUBLISHED DRAW (Golf Product Lead, Q3, 22 Dec): a tie reported is a tie played. Nothing
+ *     reported and nothing recorded: the draw may move. The sentence names the reported tie, and no other.
+ *   - A RESULT IS RECORDED ONLY ON THE TIE ITS PRESS SAW: a press made on the old draw is taken in the new one only where the
+ *     same two players still hold that place, whichever way round; a match, whose holes are written by side, only where they
+ *     also stand on the same sides.
+ */
+describe("matrix: a draw that changes under a report, or under a press", () => {
+  const sizeOf = (n: number) => {
+    let size = 2;
+    while (size < n) size *= 2;
+    return size;
+  };
+  /** The field with the seeds i and j changed over (counted from 1). */
+  const swapped = (n: number, i: number, j: number) => {
+    const order = field(n);
+    [order[i - 1], order[j - 1]] = [order[j - 1], order[i - 1]];
+    return order;
+  };
+  /** Every pair of seeds that can change over; in a big field, each with the next one down and with the last. */
+  const swaps = (n: number) => {
+    const out: [number, number][] = [];
+    for (let i = 1; i <= n; i += 1) for (let j = i + 1; j <= n; j += 1) if (n <= 8 || j === i + 1 || j === n) out.push([i, j]);
+    return out;
+  };
+  /** First-round places that hold two players, each with the two seeds that meet there, checked against S + 1 - s. */
+  const places = (n: number) =>
+    buildBracket("winners", field(n), {}).rounds[0].matches
+      .filter((m) => m.a.playerId && m.b.playerId)
+      .map((m) => {
+        expect((m.a.seed ?? 0) + (m.b.seed ?? 0), `${n} players: ${m.key} is not seed s against seed S + 1 - s`).toBe(sizeOf(n) + 1);
+        return { key: m.key, a: m.a.seed!, b: m.b.seed! };
+      });
+  const club = (results: number, reports: string[]) =>
+    ({ bracketWinner: { count: async () => results }, bracketReport: { findMany: async () => reports.map((key) => ({ key })) } }) as unknown as Parameters<typeof knockoutHasBeenPlayed>[0];
+
+  for (const n of FIELD_SIZES.filter((size) => size >= 2)) {
+    it(`${n} players: a waiting report keeps the published draw, and is named`, async () => {
+      expect(playedAtAll(await knockoutHasBeenPlayed(club(0, []), "e")), "nothing recorded and nothing reported: the draw may move").toBe(false);
+      expect(playedAtAll(await knockoutHasBeenPlayed(club(1, []), "e")), "a result keeps the draw").toBe(true);
+      const drawn = field(n).map((p) => p.id);
+      for (const [i, j] of swaps(n)) expect(drawStillHolds(drawn, swapped(n, i, j).map((p) => p.id), new Set()), `seeds ${i} and ${j} changed over: who qualified has not changed?`).toBe(false);
+      const view = buildBracket("winners", field(n), {});
+      const state = { brackets: { winners: view, consolation: { kind: "consolation", rounds: [], champion: null }, draws: undefined } } as unknown as Parameters<typeof reportedTies>[0];
+      for (const place of places(n)) {
+        const played = await knockoutHasBeenPlayed(club(0, [place.key]), "e");
+        expect(playedAtAll(played), `${place.key} is reported and waiting, and the draw may move under it`).toBe(true);
+        const ties = reportedTies(state, played.reportKeys);
+        expect(ties.map((t) => [t.a, t.b].sort()), `${place.key}: not the tie reported`).toEqual([[`Player ${place.a}`, `Player ${place.b}`].sort()]);
+        expect(drawAskedWords("reported", [], ties)).toBe(`The draw was kept: a result has been reported for ${ties[0].a} v ${ties[0].b}. Approve or set aside the report first if the draw should change.`);
+      }
+    });
+
+    it(`${n} players: a result is recorded only on the tie its press saw`, () => {
+      const wrong: string[] = [];
+      let taken = 0;
+      let refused = 0;
+      const old = field(n);
+      for (const [i, j] of swaps(n)) {
+        const now = swapped(n, i, j);
+        const after = new Map(buildBracket("winners", now, {}).rounds[0].matches.map((m) => [m.key, m]));
+        for (const { key, a, b } of places(n)) {
+          const seen: [string, string] = [old[a - 1].id, old[b - 1].id];
+          const here: [string, string] = [now[a - 1].id, now[b - 1].id];
+          const same = seen.every((id) => here.includes(id));
+          const asOne = here[0] === seen[0] && here[1] === seen[1];
+          const tie = after.get(key)!;
+          const why = `seeds ${i} and ${j} changed over, ${key}: ${seen.join(" v ")} pressed, ${here.join(" v ")} drawn`;
+          if (tieStillHolds(tie, seen) !== same) wrong.push(`${why}: a knockout press ${same ? "refused" : "TAKEN"}`);
+          if (tieStillHolds(tie, [seen[1], seen[0]]) !== same) wrong.push(`${why}: a knockout press sent the other way round ${same ? "refused" : "TAKEN"}`);
+          if (drawnAsSeen({ now: here, seen, slotted: true, drawnAgain: true }) !== asOne) wrong.push(`${why}: a match's hole ${asOne ? "refused" : "TAKEN"}`);
+          if (drawnAsSeen({ now: here, seen: null, slotted: true, drawnAgain: true })) wrong.push(`${why}: a match drawn again took a hole that names no pair`);
+          if (same) taken += 1;
+          else refused += 1;
+        }
+      }
+      expect(wrong).toEqual([]);
+      // CONTROL: the cell met both answers. Two players: the only change is which side each is on, so the tie always holds.
+      expect(n === 2 ? refused === 0 && taken > 0 : refused > 0, `${n} players: taken ${taken}, refused ${refused}`).toBe(true);
+    });
+  }
+});
+
+/**
+ * NOBODY WHO MISSED A CUT THAT WAS MADE IS DRAWN (the Golf Professional's rulings of 20 Dec 2026, section 2, and 22 Dec, G2
+ * to G4; `whoMayBeDrawn`, the one answer). Every field size, a cut made or only set into each round before the knockout, in
+ * every combination, and one into a round after it. Worked here by another route than the code's: each player's count of
+ * the cuts made before the knockout that left him in, against the count of those cuts. Invariants, against the ruling:
+ *  - a player left out by any cut made before the knockout is never drawable, and the draw is never made up with him;
+ *  - a player in every such cut is drawable, whether or not he has played (a walkover is not a reason to drop him);
+ *  - a cut set and never made, and a cut into a round after the knockout, put nobody out;
+ *  - the words say the draw is short exactly where fewer can be drawn than the number, with the figures that are so;
+ *  - a flight with a result keeps everybody; any other only ever loses players, and loses exactly the ones a cut left out.
+ */
+describe("matrix: a player who missed a cut that was made is never drawn", () => {
+  const ROUNDS = [
+    { id: "r1", position: 0, type: "Stroke Play Round" },
+    { id: "r2", position: 1, type: "Stroke Play Round" },
+    { id: "r3", position: 2, type: "Round Robin" },
+    { id: "ko", position: 3, type: "Bracket Stage" },
+    { id: "after", position: 4, type: "Stroke Play Round" },
+  ];
+  const INTO = ["r2", "r3", "after"];
+  for (const n of FIELD_SIZES) {
+    it(`${n} players: drawable is exactly who made every cut made before the knockout`, () => {
+      const wrong: string[] = [];
+      const ids = field(n).map((p) => p.id);
+      const random = seededRandom(dealSeed(`cut-drawn-${n}`, 1));
+      // 0 no cut, 1 set and never made, 2 made: into r2, r3 and the round after the knockout.
+      for (let shape = 0; shape < 27; shape += 1) {
+        const kinds = [shape % 3, Math.floor(shape / 3) % 3, Math.floor(shape / 9) % 3];
+        const fields = new Map<string, Set<string> | null>();
+        for (const [i, round] of INTO.entries()) fields.set(round, kinds[i] === 2 ? new Set(ids.filter(() => random() < 0.6)) : null);
+        const cutMadeInto = (id: string) => fields.get(id) ?? null;
+        const madeBefore = INTO.slice(0, 2).filter((r) => fields.get(r));
+        const shown = `${n} players, cuts ${kinds.join("")}`;
+        const drawable = whoMayBeDrawn(ids, [...ROUNDS].reverse(), cutMadeInto);
+        for (const id of ids) {
+          const leftIn = madeBefore.filter((r) => fields.get(r)!.has(id)).length;
+          if ((leftIn === madeBefore.length) !== drawable.has(id)) wrong.push(`${shown}: ${id} drawable ${drawable.has(id)}, in ${leftIn} of ${madeBefore.length} cuts`);
+        }
+        if ([...drawable].some((id) => !ids.includes(id))) wrong.push(`${shown}: somebody drawn who is not in the field`);
+        if (aCutWasMadeBeforeTheKnockout(ROUNDS, cutMadeInto) !== madeBefore.length > 0) wrong.push(`${shown}: a cut was made before the knockout, or not`);
+        // With no knockout nobody is out, whatever was cut.
+        if (whoMayBeDrawn(ids, ROUNDS.filter((r) => r.id !== "ko"), cutMadeInto).size !== n) wrong.push(`${shown}: no knockout, and somebody is out`);
+
+        // The words, overall and in two flights: short exactly where fewer are left than the number.
+        const half = Math.ceil(n / 2);
+        for (const places of [1, 2, 4, 6, 8]) {
+          const left = drawable.size;
+          const [said] = drawIsShortWords([{ flight: null, places, left }]);
+          if ((said !== undefined) !== left < places) wrong.push(`${shown}, top ${places}: short words ${said ?? "none"} with ${left} left`);
+          if (said && left > 0 && !said.includes(`the draw has ${left} and not ${places}.`)) wrong.push(`${shown}, top ${places}: ${said}`);
+          const lines = [ids.slice(0, half), ids.slice(half)].map((f, i) => ({ flight: `F${i}`, places, left: f.filter((id) => drawable.has(id)).length }));
+          const flightWords = drawIsShortWords(lines);
+          if (flightWords.length !== lines.filter((l) => l.left < l.places).length) wrong.push(`${shown}, top ${places} of each: ${flightWords.length} flight sentences`);
+          if (flightWords.some((w) => !/can still be drawn/.test(w))) wrong.push(`${shown}: a flight sentence without "can still be drawn"`);
+        }
+
+        // A division into two flights, the first with a result in it.
+        const brackets = [{ playerIds: ids.slice(0, half) }, { playerIds: ids.slice(half) }];
+        const withResults: string[][] = [[], ["winners-0-0"]];
+        for (const resultKeys of withResults) {
+          const now = flightsAsTheCutStands(brackets, resultKeys, ROUNDS, cutMadeInto);
+          now.forEach((kept, i) => {
+            const was = brackets[i].playerIds;
+            const want = resultKeys.length > 0 && i === 0 ? was : was.filter((id) => drawable.has(id));
+            if (kept.join() !== want.join()) wrong.push(`${shown}, flight ${i}${resultKeys.length ? " (a result in flight 0)" : ""}: ${kept.join()} not ${want.join()}`);
+          });
+        }
+      }
+      expect(wrong).toEqual([]);
+    });
+  }
 });

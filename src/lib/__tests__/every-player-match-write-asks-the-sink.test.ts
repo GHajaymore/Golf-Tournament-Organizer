@@ -20,9 +20,10 @@ import { readSource } from "./source";
 
 const ASKS_THE_SINK = /\b(?:mayWriteMatch|assertOwnMatch|roundClosedRefusal)\s*\(/;
 // Any client name: `prisma`, a transaction's `tx`, `db`, a callback's `t` ... a writer inside `$transaction` is a writer.
-// A side card is written through `writeMatchSideCard` (services/match-side-card.ts), the one writer of it: calling it is writing.
+// A side card is written through services/match-side-card.ts, by `writeMatchSideCard` for a door and `fileMatchSideCard` for a results file, both
+// through its one writer of the row, `putSideCard`: calling any of them is writing.
 const WRITES =
-  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\bwriteMatchSideCard\s*\(|\bwriteTeamCard\s*\(/;
+  /\b[A-Za-z_$][\w$]*\.(?:match|matchScorecard|teamScorecard)\.(?:update|updateMany|upsert|create|createMany|delete|deleteMany)\b|\b(?:write|file)MatchSideCard\s*\(|\bputSideCard\s*\(|\bwriteTeamCard\s*\(/;
 // A CALL to a staff gate, never a role comparison: `applyMatchResult` compares roles to let staff skip ONE check and is a
 // player's door, so a comparison would excuse the very action this sweep is for (found by the mutation below).
 const STAFF_ONLY = /\b(?:requireAdmin|requireStaff|requireAdminEvent|requireStaffEvent)\s*\(/;
@@ -121,14 +122,82 @@ export async function saveCardsInTx() {
 }
 `;
     expect(writersThatSkipTheSink(cards)).toEqual(["saveCardsInTx"]);
+    for (const writer of ["writeMatchSideCard", "fileMatchSideCard", "putSideCard"]) {
+      const card = `
+export async function keepMyCardBySomeOtherWay(card: SideCard) {
+  await ${writer}(card);
+}
+`;
+      expect(writersThatSkipTheSink(card), writer).toEqual(["keepMyCardBySomeOtherWay"]);
+    }
   });
 
   it("CONTROL: the sweep reads the real files (it finds the writers it is meant to hold)", () => {
     const play = [...actionsOf(readSource("src/app/actions/play.ts"))].filter(([, b]) => WRITES.test(b)).map(([n]) => n);
     expect(play).toEqual(expect.arrayContaining(["savePlayMatchHoles", "savePlayMatchResult", "savePlayMatchCard"]));
     const tour = [...actionsOf(readSource("src/app/actions/tournament.ts"))].filter(([, b]) => WRITES.test(b)).map(([n]) => n);
-    expect(tour).toEqual(expect.arrayContaining(["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"]));
+    expect(tour).toEqual(expect.arrayContaining(["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard", "importScores"]));
   });
+});
+
+/**
+ * AND EVERY ONE OF THEM ASKS WHICH DRAW IT IS FOR (n13, 23 Dec 2026; final design, section 6). A match drawn again in place
+ * keeps its id, so an exported writer that finds the row and asks no more puts a score sent for the old pair on the new one.
+ * Each asks the ONE verdict, `refuseIfDrawnAgain`, by itself or through one of the two that ask it for a door (`forThisDraw`,
+ * `drawnAgainAtTheCode`), and those two are held to asking it. Held: every exported writer that asks the sink, and the desk's concession.
+ */
+const ALSO_WRITES = /\bwriteTappedHoles\s*\(/;
+const THE_VERDICT = /\brefuseIfDrawnAgain\s*\(/;
+const ASKS_THE_DRAW = /\b(?:refuseIfDrawnAgain|forThisDraw|drawnAgainAtTheCode)\s*\(/;
+/** Exported writers that need not ask it, each with why. */
+const NEVER_DRAWN_AGAIN: Record<string, string> = {
+  saveTeamScorecard: "a match of sides is never drawn again in place (`redrawMatchSides` refuses one)",
+};
+/** The exported writers of a match's result that never ask which draw the press was for. */
+export function writersThatSkipTheDraw(source: string): string[] {
+  return [...actionsOf(source)]
+    .filter(([name, body]) => (WRITES.test(body) || ALSO_WRITES.test(body)) && (ASKS_THE_SINK.test(body) || name === "forfeitMatch") && !ASKS_THE_DRAW.test(body) && !(name in NEVER_DRAWN_AGAIN))
+    .map(([name]) => name);
+}
+
+describe("every exported writer of a match's result asks which draw it is for", () => {
+  it("the two that ask it for a door each ask the one verdict", () => {
+    for (const [file, name] of [["src/lib/services/drawn-again.ts", "forThisDraw"], ["src/app/actions/play.ts", "drawnAgainAtTheCode"]] as const) {
+      const after = readSource(file).replace(/\r\n/g, "\n").split(`async function ${name}(`);
+      expect(after, `${file} holds one ${name}`).toHaveLength(2);
+      expect(after[1].split("\n}\n")[0], `${name} says yes to a door and never asks`).toMatch(THE_VERDICT);
+    }
+  });
+
+  it("CONTROL: a writer that finds the match and asks no more is caught; one that asks is not; the desk's concession is held", () => {
+    const door = (name: string, asks: string) => `
+export async function ${name}(matchId: string) {
+  await assertOwnMatch(session, eventId, matchId);
+  ${asks}
+  await writeTappedHoles({ matchId });
+}
+`;
+    expect(writersThatSkipTheDraw(door("keepMyWholeMatchAgain", ""))).toEqual(["keepMyWholeMatchAgain"]);
+    expect(writersThatSkipTheDraw(door("keepMyWholeMatchAgain", "const no = await refuseIfDrawnAgain({ eventId, row, actor, seen, sent });"))).toEqual([]);
+    expect(writersThatSkipTheDraw(`
+export async function forfeitMatch(matchId: string) {
+  await requireStaff();
+  await tx.match.updateMany({ where: { id: matchId }, data: { forfeitedBy } });
+}
+`)).toEqual(["forfeitMatch"]);
+  });
+
+  for (const [file, doors] of [
+    ["src/app/actions/play.ts", ["savePlayMatchHoles", "savePlayMatchResult", "savePlayMatchCard"]],
+    ["src/app/actions/tournament.ts", ["saveMatchHoles", "applyMatchResult", "forfeitMatch", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"]],
+  ] as const) {
+    it(`${file}: each asks refuseIfDrawnAgain (RED on main: it does not exist)`, () => {
+      const source = readSource(file);
+      const met = [...actionsOf(source)].filter(([, b]) => WRITES.test(b) || ALSO_WRITES.test(b)).map(([n]) => n);
+      expect(met, "CONTROL: the sweep does not meet the writers it is for").toEqual(expect.arrayContaining([...doors]));
+      expect(writersThatSkipTheDraw(source), "a score sent for the old pair is written on whoever is drawn there now").toEqual([]);
+    });
+  }
 });
 
 describe("the sink holds the close and the sign-off", () => {
@@ -156,6 +225,6 @@ describe("the sink holds the close and the sign-off", () => {
 
   it("assertRoundOpen and the sink share ONE sentence (no second copy)", () => {
     const write = readSource("src/lib/services/scorecard-write.ts");
-    expect(write.match(/no more scores can be entered for it/g)?.length).toBe(1);
+    expect(write.match(/has closed this round, so nothing was saved/g)?.length).toBe(1);
   });
 });

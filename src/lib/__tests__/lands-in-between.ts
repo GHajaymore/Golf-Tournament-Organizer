@@ -12,6 +12,17 @@
 const KEPT_WITH_THE_CARD = ["under", "resultOnly"];
 export const keptWithTheCard = (data: object): boolean => Object.keys(data).every((column) => KEPT_WITH_THE_CARD.includes(column));
 
+/**
+ * Whether a query of the app's client is the tournament's own row lock (`lockEventFirst`): the moment to land a write that is to
+ * be there when the app looks, and was not when it began. Nothing is locked yet, so what lands is not kept waiting.
+ */
+export function takesTheEventLock(operation: string, args: unknown): boolean {
+  if (!operation.startsWith("$queryRaw")) return false;
+  const sql = (Array.isArray(args) ? { strings: args[0] as unknown } : (args ?? {})) as { strings?: unknown; sql?: unknown };
+  const text = Array.isArray(sql.strings) ? sql.strings.join("?") : typeof sql.sql === "string" ? sql.sql : "";
+  return /\bFROM\s+"Event"/i.test(text) && /\bFOR\s+UPDATE\b/i.test(text);
+}
+
 /** What a landing is given. On its own it takes milliseconds. */
 const LANDS_WITHIN = 5_000;
 /** Runs the other phone's write, and fails in words if it is waiting for the very save it is staged in. */

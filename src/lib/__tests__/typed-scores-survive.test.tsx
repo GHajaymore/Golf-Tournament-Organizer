@@ -27,6 +27,7 @@ const drawn = vi.hoisted(() => ({ now: null as null | Hole }));
 const club = vi.hoisted(() => ({
   signal: true,
   saves: 0,
+  said: "",
   held: {} as Record<string, (number | "P" | null)[]>,
   save: null as null | ((id: string, sent: (number | "P" | null)[], read: (number | "P" | null)[]) => { ok: boolean; stored: (number | "P" | null)[]; words: string }),
   holes: [] as (string | null)[],
@@ -41,7 +42,7 @@ vi.mock("@/app/actions/tournament", () => {
   const strokes = (cells: (number | "P" | null)[]) => cells.map((c) => (c === "P" ? null : c));
   const team = (teamId: string, playerId: string, matchId: string, sent: (number | null)[], picks?: boolean[], read?: (number | "P" | null)[]) => {
     const res = club.save!(`${teamId}:${matchId}:${playerId}`, sent.map((v, i) => (picks?.[i] ? "P" : v)), read!);
-    return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, theirs: res.stored };
+    return res.ok ? { ok: true, stored: res.stored, ...(club.said ? { said: club.said } : {}) } : { ok: false, error: res.words, theirs: res.stored };
   };
   return {
     // A stroke card's pick-up is a figure with a mark beside it: par 4, no strokes, so net double bogey is 6.
@@ -50,7 +51,7 @@ vi.mock("@/app/actions/tournament", () => {
       const res = club.save!(id, cells(sent, says.pickUps), cells(read, says.readPickUps));
       const card = res.stored.map((c) => (c === "P" ? 6 : c));
       const marks = res.stored.map((c) => (c === "P" ? true : c === null ? null : false));
-      return res.ok ? { ok: true, stored: card, storedPickUps: marks } : { ok: false, conflict: { strokes: card, pickUps: marks, words: res.words } };
+      return res.ok ? { ok: true, stored: card, storedPickUps: marks, ...(club.said ? { said: club.said } : {}) } : { ok: false, conflict: { strokes: card, pickUps: marks, words: res.words } };
     },
     saveScorecards: vi.fn(),
     saveTeamScorecard: async (...a: Parameters<typeof team>) => team(...a),
@@ -58,7 +59,7 @@ vi.mock("@/app/actions/tournament", () => {
       cards.map((c) => team(c.teamId, c.playerId, c.matchId, c.strokes, c.pickedUp, c.read)),
     saveMatchScorecard: async (id: string, slot: string, sent: (number | null)[], read: (number | null)[]) => {
       const res = club.save!(`${id}:${slot}`, sent, read);
-      return res.ok ? { ok: true } : { ok: false, error: res.words, theirs: strokes(res.stored) };
+      return res.ok ? { ok: true, ...(club.said ? { said: club.said } : {}) } : { ok: false, error: res.words, theirs: strokes(res.stored) };
     },
     saveMatchHoles: async (_id: string, next: (string | null)[]) => {
       if (!club.signal) throw new TypeError("Failed to fetch");
@@ -71,7 +72,12 @@ vi.mock("@/app/actions/tournament", () => {
 });
 vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
 vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/entry", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/entry",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 let phone: Awaited<ReturnType<typeof pressable>>;
 const n = null;
@@ -92,7 +98,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
-  Object.assign(club, { signal: true, saves: 0, held: {}, holes: [n, n, n, n] });
+  Object.assign(club, { signal: true, saves: 0, said: "", held: {}, holes: [n, n, n, n] });
   club.save = (id, sent, read) => {
     if (!club.signal) throw new TypeError("Failed to fetch");
     club.saves += 1;
@@ -132,6 +138,64 @@ describe("the staff stroke card", () => {
     expect(club.saves).toBe(1);
     expect(phone.text()).not.toContain("Not saved yet");
     expect(phone.kept.get(typedKey("r1", "ann"))).toBeUndefined();
+  });
+
+  it("a correction that made a knockout draw again says so beside Saved., and one that did not says only Saved.", async () => {
+    await open(screen());
+    put("ann", 1, 5);
+    await press(/Save scorecard/);
+    expect(phone.text(), "CONTROL: nothing of a draw").toContain("Saved.");
+    expect(phone.text()).not.toContain("The draw has changed");
+    club.said = "The draw has changed. Look at the Bracket and tell the players.";
+    put("ann", 1, 4);
+    await press(/Save scorecard/);
+    expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
+  });
+
+  /**
+   * Save sends every card waiting (20 Dec 2026), one after the other. Ann's goes in and the signal drops before Bob's: hers did
+   * something to the draw, so that is said, with whose was saved. His is not at the club, so it is named with the reason.
+   */
+  it("that correction, with another card on the screen not saved: what it did to the draw is said, and Saved. is not", async () => {
+    const pair = [{ id: "ann", name: "Ann Zz", handicap: 0 }, { id: "bob", name: "Bob Zz", handicap: 0 }];
+    await open(<StrokePlayEntry {...four} yards={[]} stageId="r1" players={pair as never} cardsByPlayer={{ ann: [n, n, n, n], bob: [n, n, n, n] }} />);
+    club.said = "The draw has changed. Look at the Bracket and tell the players.";
+    put("bob", 1, 5);
+    put("ann", 1, 4);
+    const takes = club.save!;
+    club.save = (id, sent, read) => {
+      if (id === "bob") throw new TypeError("Failed to fetch");
+      return takes(id, sent, read);
+    };
+    await press(/Save scorecard/);
+    expect(club.held, "CONTROL: Ann's card is at the club and Bob's is not").toEqual({ ann: [4, n, n, n] });
+    expect(phone.text()).toContain("Bob Zz: not saved, because there is no signal.");
+    expect(phone.text()).toContain("Not saved yet: Bob Zz (1 hole)");
+    expect(phone.text()).toContain("Saved: Ann Zz. The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).not.toContain("Saved.");
+
+    club.save = takes; // the signal is back, and one press puts everything on the screen at the club
+    put("ann", 1, 5);
+    await press(/Save scorecard/);
+    expect(club.held, "CONTROL: both cards are at the club").toEqual({ ann: [5, n, n, n], bob: [5, n, n, n] });
+    expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.text()).not.toContain("Bob Zz: not saved");
+    expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
+  });
+
+  it("a score that was never sent, put back after a reload: nothing waits, and nothing is said to", async () => {
+    club.held.ann = [4, n, n, n];
+    await open(screen());
+    put("ann", 1, 5);
+    await wait(10);
+    await open(screen());
+    expect(card("ann")).toEqual([5, n, n, n]);
+    expect(phone.text(), "CONTROL: the 5 waits").toContain("Not saved yet: Ann Zz (1 hole)");
+    put("ann", 1, 4);
+    await wait(10);
+    expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.kept.get(typedKey("r1", "ann"))).toBeUndefined();
+    expect(club.saves).toBe(0);
   });
 
   it("a phone saved another hole meanwhile: both are kept", async () => {
@@ -245,6 +309,43 @@ describe("a side's cards", () => {
     await press("Keep mine");
     expect(club.held[KEY]).toEqual([5, n, n, n]);
   });
+
+  /** A round closed before a knockout, and a side's card corrected in it: what that did to the draw, on this screen too (slots 6 and 8 meeting, 24 Dec 2026). */
+  it("a correction that made a knockout draw again says so once beside Saved.; with the other side's card not saved, the words are said and Saved. is not", async () => {
+    const side = (teamId: string, playerId: string, playerName: string) =>
+      ({ teamId, teamName: teamId, matchId: "m1", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0, cards: [{ playerId, playerName, handicap: 0, strokes: [n, n, n, n], pickedUp: [false, false, false, false] }] }) as never;
+    await open(<TeamEntryClient {...four} stageId="r1" round="Four-Ball" note="" pickUp teams={[side("t1", "ann", "Ann Zz"), side("t2", "bob", "Bob Zz")]} />);
+    const BOB = "t2:m1:bob";
+    put(KEY, 1, 5);
+    await press(/Save scores/);
+    expect(phone.text(), "CONTROL: nothing of a draw").not.toContain("The draw has changed");
+    expect(phone.text()).toContain("Saved.");
+
+    club.said = "The draw has changed. Look at the Bracket and tell the players.";
+    put(KEY, 1, 4);
+    await press(/Save scores/);
+    expect(phone.text().split("Saved. The draw has changed. Look at the Bracket and tell the players.")).toHaveLength(2);
+    expect(phone.text().split("Saved."), "said once").toHaveLength(2);
+
+    const takes = club.save!;
+    club.save = (id, sent, read) => {
+      if (id === BOB) throw new TypeError("Failed to fetch");
+      return takes(id, sent, read);
+    };
+    put(BOB, 1, 6);
+    put(KEY, 1, 3);
+    await press(/Save scores/);
+    expect([club.held[KEY], club.held[BOB]], "CONTROL: one card is at the club and one is not").toEqual([[3, n, n, n], undefined]);
+    expect(phone.text()).toContain("The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).toContain("Not saved yet: Bob Zz (1 hole)");
+    expect(phone.text()).not.toContain("Saved. ");
+
+    club.save = takes;
+    club.said = "";
+    await press(/Save scores/);
+    expect(club.held[BOB], "the card that waited is sent").toEqual([6, n, n, n]);
+    expect(phone.text(), "the next press answers for itself").not.toContain("The draw has changed");
+  });
 });
 
 describe("the desk's match card", () => {
@@ -273,7 +374,7 @@ describe("the desk's match card", () => {
     vi.mocked(forfeitMatch).mockResolvedValueOnce({ ok: true });
     await press(/Undo concession/);
     await press(/Undo it/);
-    expect(vi.mocked(forfeitMatch).mock.calls).toEqual([["m1", ""]]);
+    expect(vi.mocked(forfeitMatch).mock.calls).toEqual([["m1", "", ["a", "b"]]]);
     // CONTROL: the same card with nothing conceded is still being played, and there is nothing on it to confirm or undo.
     await open(at({}, true));
     expect(phone.text()).not.toMatch(/Confirm result|Undo concession/);
@@ -295,6 +396,65 @@ describe("the desk's match card", () => {
     expect(club.saves).toBe(0);
     await press("Save them now");
     expect([club.held["m1:A"], club.held["m1:B"]]).toEqual([[4, n, n, n], [5, n, n, n]]);
+    expect(phone.text()).not.toContain("Not saved yet");
+  });
+
+  /** The other half of the same meeting: on a match, whose queue is part 1's and whose words are the draw's. */
+  it("a correction that made a knockout draw again says so beside Saved.; with another card not saved, the words are said, that card is named and Saved is not", async () => {
+    await open(screen());
+    club.said = "The draw has changed. Look at the Bracket and tell the players.";
+    put("A", 1, 4);
+    await wait(10);
+    expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
+
+    const takes = club.save!;
+    club.save = (id, sent, read) => {
+      if (id === "m1:B") throw new TypeError("Failed to fetch");
+      return takes(id, sent, read);
+    };
+    put("B", 1, 5);
+    put("A", 1, 3);
+    await wait(10);
+    expect([club.held["m1:A"], club.held["m1:B"]], "CONTROL: one card is at the club and one is not").toEqual([[3, n, n, n], undefined]);
+    expect(phone.text()).toContain("The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).toContain("Not saved yet: Ben Zz (1 hole)");
+    expect(phone.text()).not.toContain("Saved. ");
+
+    await open(screen()); // the page opened again: Ben's score is still on this phone alone, and Ann's card is put right once more
+    put("A", 1, 4);
+    await wait(10);
+    expect(club.held["m1:A"], "CONTROL: hers is at the club").toEqual([4, n, n, n]);
+    expect(phone.text()).toContain("Something on this screen is still not saved. The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).not.toContain("Saved. ");
+
+    club.save = takes;
+    club.said = "";
+    await press("Save them now");
+    expect(club.held["m1:B"], "the card that waited is sent").toEqual([5, n, n, n]);
+    expect(phone.text(), "the next press answers for itself").not.toContain("The draw has changed");
+  });
+
+  it("a concession that made a knockout draw again says so", async () => {
+    await open(<ScoreEntryClient {...four} matches={[match({ holes: ["A", "A", n, n], forfeitedBy: "b" })]} format="Match Play" netMode isStaff isAdmin scoreInput="gross-cards" />);
+    vi.mocked(forfeitMatch).mockResolvedValueOnce({ ok: true, said: "The draw has changed. Look at the Bracket and tell the players." });
+    await press(/Undo concession/);
+    await press(/Undo it/);
+    expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
+  });
+
+  it("a score sent and not heard of lands after the page is opened again, and is put back: the club has it put back", async () => {
+    club.held["m1:A"] = [4, n, n, n];
+    await open(screen());
+    club.signal = false;
+    put("A", 1, 5);
+    await wait(10);
+    club.signal = true;
+    await open(screen());
+    expect(card("A"), "CONTROL: the 5 is back on the card").toEqual([5, n, n, n]);
+    club.held["m1:A"] = [5, n, n, n]; // the first save, landing late
+    put("A", 1, 4);
+    await wait(10);
+    expect([club.held["m1:A"], card("A")]).toEqual([[4, n, n, n], [4, n, n, n]]);
     expect(phone.text()).not.toContain("Not saved yet");
   });
 
@@ -327,7 +487,7 @@ describe("a player's match card on stroke cards", () => {
     return res.ok ? { ok: true, card: strokes, cells: res.stored } : { ok: false, error: res.words, card: strokes, theirs: res.stored };
   };
   const screen = (props: { submitWhole?: boolean; strokes?: CardCell[]; pickUps?: boolean } = {}) => (
-    <MatchStrokeKeeper {...four} submitWhole={props.submitWhole} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz" save={save}
+    <MatchStrokeKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} {...four} submitWhole={props.submitWhole} yards={[]} firstHole={1} stageId="r1" holderId="ann" holderName="Ann Zz" save={save}
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0, holes: [n, n, n, n] }}
       card={{ strokes: props.strokes ?? [n, n, n, n], pickUps: props.pickUps ?? true, shots: [], sideBall: false }}
     />
@@ -379,7 +539,7 @@ describe("a player's match card on stroke cards", () => {
       put("me", 1, 4);
       await wait(1_000);
       expect(club.held.ball).toEqual([6, n, n, n]);
-      expect(phone.text()).toContain("This card changed");
+      expect(phone.text()).toContain("This card was changed somewhere else");
       await press(answer);
       await wait(1_000);
       put("me", 2, 3);

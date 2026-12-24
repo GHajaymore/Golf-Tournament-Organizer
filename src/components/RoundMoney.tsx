@@ -443,6 +443,9 @@ export function RoundMoney({
                     ? `${r.label} (a score is in dispute)`
                     : r.matchesTotal > 0
                     ? `${r.label} (${r.matchesOver}/${r.matchesTotal} matches done)`
+                    : // Every hole in and a card only written down: it waits on the cards being returned (Q2, 22 Dec 2026).
+                      r.holeCount > 0 && r.holesReturned >= r.holeCount && (r.cardsToReturn ?? 0) > 0
+                    ? `${r.label} (every hole in, cards not returned yet)`
                     : `${r.label} (${r.holesReturned}/${r.holeCount} holes in)`,
                 )
                 .join(", ")}

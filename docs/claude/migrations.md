@@ -131,3 +131,31 @@ What a trigger changes about migrations here:
   back with the migration's own `CREATE TRIGGER` statement.
 - Trigger 2 fires on `INSERT OR UPDATE OF "winnerId"` on purpose: the margin's own write (`setBracketResult`, an
   `updateMany` of `result` alone) names no tie and must not fire it. Do not widen it to every UPDATE.
+
+## The match half: A075, a match drawn again remembers its sides (n13, 23 Dec 2026)
+
+`A075_a_redrawn_match_remembers_its_sides` adds `Match.drawnFrom` (the pairs a match had before, oldest first: JSON
+`[{a,b,at}]`, "" for a match never drawn again), `Match.writeNo` and `MatchScorecard.writeNo` (moved on by every write made
+under the rule), and two more triggers, the schema's third and fourth:
+
+- `match_remembers_its_sides` (`BEFORE UPDATE` on `Match`): players changed by a writer that kept no history are kept for
+  it; and a result (`holes`, `resultOnly`, `forfeitedBy`, `absentSide`) written on a match drawn again, by a write that does
+  not move `writeNo`, is refused with SQLSTATE `TQ013`. A match of sides is let through: it is never drawn again in place.
+- `match_card_says_its_pair` (`BEFORE INSERT OR UPDATE OF "strokes"` on `MatchScorecard`): the same for a stroke card. It
+  takes `FOR SHARE` on the match, so it waits for a draw in flight and reads what that left. For a card that is new it takes
+  the event `FOR KEY SHARE` before that (the order every press takes them in): the card's foreign key would take it after, and
+  a writer that had not taken it itself then met a clear or a redraw the wrong way round, and the card was the one ended (40P01).
+
+What goes with them:
+
+- **Every write of a match's result spreads `...STAMPED` in its data, and every first write of a stroke card
+  `...STAMPED_NEW`** (`domain/drawn-as-seen.ts`), whether or not it knows a pair. One left out passes every test on a match
+  never drawn again and is refused on one that was.
+- **Matches drawn again before this shipped are marked from the record of the press**, sides not known (`a` and `b` empty).
+  Only a save that does not say its pair is refused on those.
+- **Never roll production back past A075 with these two in place**, for A074's reason: a build that does not move
+  `writeNo` has every score on a match drawn again refused with no words. To roll back past it, first drop both by hand
+  (`DROP TRIGGER IF EXISTS "match_remembers_its_sides" ON "Match";` and
+  `DROP TRIGGER IF EXISTS "match_card_says_its_pair" ON "MatchScorecard";`), and when the new build is back put them back
+  with the migration's own two `CREATE TRIGGER` statements.
+- `the-database-holds-the-tie-rule.audit.test.ts` asks `pg_trigger` for all four, and reads both files for replaying.

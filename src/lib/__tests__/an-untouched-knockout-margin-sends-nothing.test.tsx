@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /** Every press the draw sent, in order, and the answer to each, given by the test when it chooses. */
-type Answer = { ok: boolean; error?: string };
+type Answer = { ok: boolean; error?: string; changed?: { result: string } };
 type Waiting = { what: string; args: unknown[]; answer: (a: Answer) => void; fail: (e: unknown) => void };
 const club = vi.hoisted(() => {
   const reported: unknown[] = [];
@@ -11,7 +11,7 @@ const club = vi.hoisted(() => {
     sent: [] as string[][],
     /** What the club holds, tie by tie: the screen's results as it is drawn, and every margin it has said yes to. */
     held: new Map<string, string>(),
-    waiting: [] as { what: string; args: unknown[]; answer: (a: { ok: boolean; error?: string }) => void; fail: (e: unknown) => void }[],
+    waiting: [] as { what: string; args: unknown[]; answer: (a: { ok: boolean; error?: string; changed?: { result: string } }) => void; fail: (e: unknown) => void }[],
     reported,
   };
 });
@@ -66,7 +66,11 @@ const draw = (winners: Record<string, string>, results: Record<string, string>) 
 const BOTH = { [first.key]: first.a.playerId!, [second.key]: second.a.playerId! };
 const changedOnAnotherScreen = (now: string) => new RegExp(`Changed to ${now} on another screen\\.`);
 const typeItAgain = (now: string, typed: string) => new RegExp(`Changed to ${now} on another screen\\. You typed ${typed}: type it again to replace it\\.`);
-const refusedOver = (now: string, typed: string) => `Changed to ${now} on another screen. You typed ${typed}: type it again to replace it.`;
+/** What the club says of a margin typed, or cleared, over one its person never saw: none is "no margin", for the winner stands (Golf, 24 Dec 2026, seventeenth sheet, 3a to 3c). */
+const refusedOver = (now: string, typed: string) =>
+  `Changed to ${now || "no margin"} on another screen. ${typed ? `You typed ${typed}: type` : "You cleared it: clear"} it again to replace it.`;
+/** And of one that does not say what it saw (the same sheet, 1): no page of ours may ever meet it, so a row that did would fail. */
+const OUT_OF_DATE = "This page is out of date, so nothing was recorded. Reload it to see the draw as it is.";
 
 let screen: Awaited<ReturnType<typeof pressable>>;
 const box = (tie = first) =>
@@ -111,10 +115,11 @@ const answerAsTheClub = async () => {
   const now = club.held.get(key) ?? "";
   // Every result the press says the club may hold (R1); judged as seen if the club holds any of them (R2, Golf, 23 Dec 2026).
   const seen = seenAll(args, "result").filter((s) => s !== undefined);
-  if (seen.length === 0 || seen.some((s) => String(s) === now) || result === now) {
+  if (seen.length === 0) say({ ok: false, error: OUT_OF_DATE });
+  else if (seen.some((s) => String(s) === now) || result === now) {
     club.held.set(key, result);
     say({ ok: true });
-  } else say({ ok: false, error: refusedOver(now, result) });
+  } else say({ ok: false, error: refusedOver(now, result), changed: { result: now } });
   await settled();
 };
 const answerEveryOne = async () => {
@@ -204,6 +209,59 @@ describe("a margin typed over a result that changed while they were in the box i
     expect(club.held.get(first.key), "the 3&2 typed back over a 2&1 nobody saw was stored without a word").toBe("2&1");
     expect(box(first).value).toBe("2&1");
     expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "3&2"));
+  });
+
+  it("N2b the box cleared and 3&2 typed back FIRST, and another phone's 2&1 arrives after, before it is left: still typed, so it is refused once the same way", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await typeInto(tie, "");
+    await typeInto(tie, "3&2");
+    await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
+    await leave(tie);
+    expect(margins(), "the typing was forgotten when the draw was drawn again round the box").toEqual([[first.key, "3&2"]]);
+    await answerEveryOne();
+    expect(club.held.get(first.key)).toBe("2&1");
+    expect(box(first).value).toBe("2&1");
+    expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "3&2"));
+  });
+});
+
+/*
+ * A COLLEAGUE EMPTIED IT (Golf Product Lead, 24 Dec 2026, seventeenth sheet, 3b). The word is "no margin", never "no result": on a draw
+ * that says her win is gone. The line once read "Changed to  on another screen."
+ */
+describe("a margin taken off on another screen while they were in its box is called no margin", () => {
+  it.each([
+    { row: "emptied", now: "", says: "Changed to no margin on another screen." },
+    { row: "CONTROL changed to 2&1", now: "2&1", says: "Changed to 2&1 on another screen." },
+  ])("3b the 3&2 is $row, and the box is left with nothing typed: nothing is sent, the box shows what is held, and it is said", async ({ now, says }) => {
+    const tie = box(first);
+    await enter(tie);
+    await show(BOTH, { [first.key]: now, [second.key]: "4&3" });
+    await leave(tie);
+    expect(margins()).toEqual([]);
+    expect(box(first).value).toBe(now);
+    expect(screen.text()).toContain(says);
+    expect(screen.text(), "her win stands").not.toMatch(/no result/i);
+  });
+
+  it("3b the 3&2 is emptied, and 2&1 typed over the 3&2 still showing: refused once, the box is empty, and it is said; typed again, 2&1 is saved", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await show(BOTH, { [first.key]: "", [second.key]: "4&3" });
+    await typeInto(tie, "2&1");
+    await leave(tie);
+    await answerEveryOne();
+    expect(club.held.get(first.key), "2&1 was stored over an emptied box nobody showed them").toBe("");
+    expect(box(first).value, "once refused, the box shows a margin the club does not hold").toBe("");
+    expect(screen.text()).toContain("Changed to no margin on another screen. You typed 2&1: type it again to replace it.");
+
+    const again = box(first);
+    await enter(again);
+    await typeInto(again, "2&1");
+    await leave(again);
+    await answerEveryOne();
+    expect(club.held.get(first.key), "typed again over the empty box they could see, it was still not saved").toBe("2&1");
   });
 });
 
@@ -321,5 +379,61 @@ describe("a refusal that is not about another screen keeps the margin typed (rev
     expect(box(first).value, "a lock refusal threw away the 5&4 typed and put the club's result in its place").toBe("5&4");
     expect(screen.text(), "the lock's own words are not said").toContain(LOCKED);
     expect(screen.text(), "beside a lock, the screen speaks of another screen or tells them to type it again").not.toMatch(/Changed to|type it again|You typed/);
+  });
+});
+
+/* 3&2 is in; 2&1 typed and left, 1 up typed and left before it is answered (Golf, 24 Dec 2026, seventeenth sheet, 3d). */
+describe("a second margin left before the first is answered", () => {
+  const twoQuickly = async () => {
+    for (const margin of ["2&1", "1 up"]) {
+      await enter(box(first));
+      await typeInto(box(first), margin);
+      await leave(box(first));
+    }
+    expect(firstTieSent(), "STAGING").toEqual(["2&1"]);
+  };
+
+  it.each([
+    { row: "never reached the club", first: () => theMarginsAnswerLost(false) },
+    { row: "was refused as busy", first: () => answer({ ok: false, error: "The tournament is busy." }) },
+  ])("the first $row: the second is kept, and another screen is never said", async ({ first: firstEnds }) => {
+    await twoQuickly();
+    await firstEnds();
+    await answerEveryOne();
+    expect([club.held.get(first.key), box(first).value], "1 up, typed over the 3&2 that is in, was refused").toEqual(["1 up", "1 up"]);
+    expect(screen.text()).not.toMatch(/another screen/);
+  });
+
+  it("CONTROL a colleague's 4&3 went in between: the second is refused, naming the 4&3", async () => {
+    await twoQuickly();
+    club.held.set(first.key, "4&3");
+    await answerEveryOne();
+    expect([club.held.get(first.key), box(first).value], "a margin nobody showed them was replaced").toEqual(["4&3", "4&3"]);
+    expect(screen.text()).toMatch(typeItAgain("4&3", "1 up"));
+  });
+});
+
+/* Another winner takes the box off the page. Back again it is a new box, and leaving it with nothing typed sends nothing (Q1). */
+describe("a margin typed and never left, in a box that went", () => {
+  it("Ann's box goes with her win and comes back empty; a colleague puts the 3&2 in while they are in it; left with nothing typed: nothing is sent", async () => {
+    await enter(box(first));
+    await typeInto(box(first), "2&1");
+    box(first).ownerDocument.activeElement = null; // a browser lets go of a box that is taken away
+    await show({ ...BOTH, [first.key]: first.b.playerId! }, { [first.key]: "", [second.key]: "4&3" });
+    await show(BOTH, { [first.key]: "", [second.key]: "4&3" });
+    await enter(box(first));
+    await show(BOTH, { [first.key]: "3&2", [second.key]: "4&3" });
+    await leave(box(first));
+    expect(margins(), "a box nobody typed in was sent").toEqual([]);
+    expect(box(first).value).toBe("3&2");
+  });
+
+  it("CONTROL the row stays, and the draw is drawn again round it: left, the 2&1 is sent, over the 3&2 they saw", async () => {
+    await enter(box(first));
+    await typeInto(box(first), "2&1");
+    await show(BOTH, { [first.key]: "3&2", [second.key]: "1 up" });
+    await leave(box(first));
+    expect(margins()).toEqual([[first.key, "2&1"]]);
+    expect(allSeenByTheNextMargin()).toEqual(["3&2"]);
   });
 });

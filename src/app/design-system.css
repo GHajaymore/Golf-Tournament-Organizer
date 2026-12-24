@@ -320,8 +320,26 @@ figcaption {
    `.btn` sets `white-space: nowrap`, which is right there and wrong here: the
    label does not clip, it inflates the whole document sideways, and the page
    then scrolls on a phone with the bottom tab bar stretched behind it.
-   `anywhere` covers the club whose name has no spaces to break at. */
-.btn-block { width: 100%; margin-top: var(--space-2); white-space: normal; overflow-wrap: anywhere; }
+   `anywhere` covers the club whose name has no spaces to break at. Both are in
+   the rule below, which it shares with `.btn-name`. */
+.btn-block { width: 100%; margin-top: var(--space-2); }
+
+/* A BUTTON THAT SAYS A NAME (a player, a club, a tournament, a round). `.btn` is nowrap, which is right for two words and
+   pushes a 320px page sideways for a name. This one keeps its own width, stops at its column, and wraps inside itself.
+   One line looks exactly like `.btn`. Put it only in a row that wraps (or a column or grid): in a row that cannot wrap,
+   `anywhere` lets it be squeezed to single letters. The label is ONE piece: text and a <span> side by side are two flex
+   items and wrap as two columns. `a-button-that-says-a-name-wraps.test.ts` */
+.btn.btn-name,
+.btn.btn-block {
+  white-space: normal; overflow-wrap: anywhere; text-wrap: balance;
+  line-height: 1.3; padding-block: 6px;
+}
+.btn.btn-name { min-width: 0; max-width: 100%; text-align: center; }
+/* Beside an icon the lines start together, next to it. */
+.btn.btn-name:has(> svg) { text-align: start; }
+@media (pointer: coarse) {
+  .btn.btn.btn-name { min-height: 48px; }
+}
 
 /* A WEEK OF A CALENDAR: seven columns, whatever else is going on.
 

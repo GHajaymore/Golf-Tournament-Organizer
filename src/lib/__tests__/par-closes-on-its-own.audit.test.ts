@@ -104,7 +104,10 @@ describe("the clock starts at the first golf, once", () => {
     const player = await prisma.player.create({ data: { eventId: ev.id, name: `${TAG} Ann`, handicap: 10, seed: 1, status: "confirmed" } });
     await prisma.scorecard.create({ data: { eventId: ev.id, stageId: ev.stages[0].id, playerId: player.id, strokes: "[4,5,null]" } });
     await stampParClocks(NOW);
-    expect((await closesAt(ev.id))?.getTime()).toBe(NOW.getTime() + 14 * DAY);
+    // The club's days (P1, 22 Dec 2026): seen today, it goes at the midnight that begins the club's day fourteen on. This
+    // club has not said where it is, so its day is the server's (`clubToday`), worked here off the machine's own calendar.
+    const fourteenOn = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + 14);
+    expect((await closesAt(ev.id))?.getTime()).toBe(fourteenOn.getTime());
   });
 
   it("does not start a clock on nothing played — a round dated next week, an empty card", async () => {

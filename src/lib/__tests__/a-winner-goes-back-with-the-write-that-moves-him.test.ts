@@ -65,11 +65,11 @@ const PRESSES: Array<[string, { set: () => void; fails: string; press: () => Pro
     press: () => reinstatePlayer("bea"), moved: () => only("Player", "bea").status, from: "disqualified", to: "confirmed",
   }],
   ["a concession recorded", {
-    set: () => singles(), fails: "match.update",
+    set: () => singles(), fails: "match.updateMany",
     press: () => T.forfeitMatch("m", "ann"), moved: () => only("Match").forfeitedBy, from: "", to: "ann",
   }],
   ["a concession taken back", {
-    set: () => singles({ forfeitedBy: "bea" }), fails: "match.update",
+    set: () => singles({ forfeitedBy: "bea" }), fails: "match.updateMany",
     press: () => T.forfeitMatch("m", ""), moved: () => only("Match").forfeitedBy, from: "bea", to: "",
   }],
   ["a match result reopened", {
@@ -84,15 +84,15 @@ const PRESSES: Array<[string, { set: () => void; fails: string; press: () => Pro
   }],
   ["a tie's result taken back on the draw", {
     set: knockout, fails: "bracketWinner.deleteMany",
-    press: () => T.setBracketWinner("winners-0-0", "ann", ["ann", "dot"]), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
+    press: () => T.setBracketWinner("winners-0-0", "ann", ["ann", "dot"], "ann"), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
   }],
   ["a tie's result changed on the draw", {
     set: knockout, fails: "bracketWinner.update",
-    press: () => T.setBracketWinner("winners-0-0", "dot", ["ann", "dot"]), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: ["dot"],
+    press: () => T.setBracketWinner("winners-0-0", "dot", ["ann", "dot"], "ann"), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: ["dot"],
   }],
   ["a tie's result undone on Score entry", {
     set: knockout, fails: "bracketWinner.deleteMany",
-    press: () => undoTieResult({ key: "winners-0-0", players: ["ann", "dot"] }), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
+    press: () => undoTieResult({ key: "winners-0-0", players: ["ann", "dot"], showed: "ann" }), moved: () => fake.db.BracketWinner.map((w) => w.winnerId), from: ["ann"], to: [],
   }],
 ];
 

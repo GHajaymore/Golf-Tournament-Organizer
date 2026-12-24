@@ -1,10 +1,15 @@
 "use client";
 import { useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
+import { inWords } from "@/lib/press-in-words";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
-import { flightsNote, type FlightCriterion } from "@/lib/domain/bracket-flights";
+import { flightsNote, type DividedAgain, type FlightCriterion } from "@/lib/domain/bracket-flights";
+import type { LoneChoices } from "@/lib/domain/flight-of-one";
+import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { LoneFlightNote } from "./LoneFlightNote";
+import { useLastAnswer } from "./ReportAnswered";
 
 /**
  * A KNOCKOUT IN SEVERAL FLIGHTS: dividing the field, and adjusting the division.
@@ -47,6 +52,12 @@ export interface FlightSummary {
   rounds: number;
   /** Each player's index as `indexLabel` writes it — never a bare number. */
   players: { id: string; name: string; index: string }[];
+  /** The tie its only player stands in alone, where the server names it a flight of one (`loneFlightsOf`, 24 Dec 2026): what her record is filed under. */
+  key?: string;
+  /** That player: whether the committee has recorded her as the winner, whether she has left the tournament since, and what may be done. */
+  recorded?: boolean;
+  left?: boolean;
+  choices?: LoneChoices;
 }
 
 const byesText = (n: number) => (n === 0 ? "no byes" : n === 1 ? "1 bye" : `${n} byes`);
@@ -56,21 +67,36 @@ export function BracketFlights({
   criteria,
   shapes,
   criterion,
+  again,
   flights,
   unplaced,
+  madeTheCut,
+  cutOut,
+  published,
   departed,
   lockBy,
   readOnly,
   finished,
+  staff = !readOnly,
 }: {
+  /** Staff may record the winner of a flight of one, an assistant too; the players read no sentence and see no press. */
+  staff?: boolean;
   fieldSize: number;
   criteria: FlightChoice[];
   shapes: ShapeChoice[];
   /** How the stored division was made, or null when the field is not divided. */
   criterion: FlightCriterion | null;
+  /** How these flights are made again after a cut made again: the press that works, and the shape it sends. Null when not divided. */
+  again: DividedAgain | null;
   flights: FlightSummary[] | null;
-  /** In the field, in no flight: entered after the division was made. */
+  /** In the field, in no flight: entered after the division was made, or let in by a cut made again since. */
   unplaced: { id: string; name: string }[];
+  /** A cut was made before the knockout, so whoever is in no flight made it as it now stands (`inNoFlightWords`). */
+  madeTheCut: boolean;
+  /** Who a cut made again after the division took out of each flight, as the cut now stands (G4, `cutMadeAgainWords`). */
+  cutOut: CutOutOfAFlight[];
+  /** The draw has been published, so a cut made again corrects a draw the players have seen. */
+  published: boolean;
   /** In a flight, no longer in the field. They stay in the draw. */
   departed: string[];
   /** What the draw lock says (`locks.draw`, as the Bracket's banner draws it): null while the division can change. */
@@ -86,6 +112,7 @@ export function BracketFlights({
   const [error, setError] = useState("");
   /** What dividing the field, undoing it or renaming a flight did to the prize lines named after one, as the server says it. */
   const [said, setSaid] = useState("");
+  const last = useLastAnswer();
   const firstOpen = criteria.find((c) => !c.unavailable)?.key ?? "handicap";
   const [by, setBy] = useState<FlightCriterion>(firstOpen);
   const recommended = shapes.findIndex((s) => s.recommended);
@@ -108,6 +135,7 @@ export function BracketFlights({
     setSaid("");
     startTransition(async () => {
       const res = await action();
+      last.answered("");
       setSaid(res.ok ? (res.said ?? "") : "");
       if (!res.ok) {
         setErrorAt(at);
@@ -133,7 +161,7 @@ export function BracketFlights({
   const canDivide = by === "flights" || (shape === "own" ? ownValid : chosenCounts.length > 0);
 
   /* ── Not divided yet ────────────────────────────────────────────────── */
-  if (!flights) {
+  if (!flights || !again) {
     return (
       <div className="card elev-sm" style={{ gap: 14, marginBottom: 16 }}>
         <div>
@@ -235,6 +263,14 @@ export function BracketFlights({
   const how = criteria.find((c) => c.key === criterion)?.label ?? "";
   const everyone = flights.flatMap((f, i) => f.players.map((p) => ({ ...p, flight: i })));
   const moverFlight = everyone.find((p) => p.id === mover)?.flight ?? -1;
+  /**
+   * THE FLIGHTS THERE ARE (24 Dec 2026). One with nobody in it any more has gone: it is not counted, listed, drawn or offered to
+   * move to. Each keeps its own number in the division (`at`), which is what every press sends, because the results of the flights
+   * after a gone one are filed under theirs.
+   */
+  const inIt = flights.map((flight, at) => ({ flight, at })).filter(({ flight }) => flight.players.length > 0);
+  const there = inIt.length > 0 ? inIt : flights.map((flight, at) => ({ flight, at }));
+  const sendTo = there.some(({ at }) => at === toFlight) ? toFlight : there[0].at;
   const swap = (flight: number, at: number, dir: -1 | 1) => {
     const ids = flights[flight].players.map((p) => p.id);
     const to = at + dir;
@@ -242,6 +278,16 @@ export function BracketFlights({
     [ids[at], ids[to]] = [ids[to], ids[at]];
     run(() => reseedFlight(flight, ids), undefined, flight);
   };
+  /**
+   * A CUT MADE AGAIN SINCE THE FIELD WAS DIVIDED (G4, 22 Dec 2026). Who it left out is already out of his flight; who it let
+   * in, and the seeding, are the organizer's: "Divide again" makes the flights again the way they were made, in the shape they
+   * were given, from the field as it now stands. At random has its own press ("Draw again"). Which of them works is the server's
+   * answer (`dividedAgainAs`), and the words name that one: where neither does, a place by hand, or "Start again".
+   */
+  const cutMovedTheDivision = madeTheCut && (cutOut.length > 0 || unplaced.length > 0);
+  const divideAgain = canChange && cutMovedTheDivision && again.press === "divide";
+  const drawnAgainAs = again.press === "draw" ? again.counts : there.map(({ flight }) => flight.players.length);
+  const saidOfTheCut = madeTheCut ? cutMadeAgainWords({ out: cutOut, comeIn: unplaced.map((p) => p.name), published, canChange, again }) : [];
 
   return (
     <div className="card elev-sm" style={{ gap: 14, marginBottom: 16 }}>
@@ -249,7 +295,7 @@ export function BracketFlights({
         <div>
           <span className="card-kicker">Flights</span>
           <h2 style={{ fontSize: 17, margin: "4px 0 0" }}>
-            {flights.length} flights{how ? ` · ${how.toLowerCase()}` : ""}
+            {there.length} {there.length === 1 ? "flight" : "flights"}{how ? ` · ${how.toLowerCase()}` : ""}
           </h2>
           <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
             {flightsNote(lockBy)}
@@ -262,10 +308,22 @@ export function BracketFlights({
                 type="button"
                 className="btn btn-secondary"
                 disabled={pending}
-                onClick={() => run(() => divideIntoFlights("random", flights.map((f) => f.players.length)))}
+                onClick={() => run(() => divideIntoFlights("random", drawnAgainAs))}
               >
                 <Icon name="shuffle" /> Draw again
               </button>
+            )}
+            {divideAgain && (
+              <ConfirmButton
+                onConfirm={() => run(() => inWords(() => divideIntoFlights(again.criterion, again.counts)))}
+                label="Divide again"
+                title="Divide the field again, as the cut now stands"
+                confirmLabel="Divide the field again"
+                icon="arrows-clockwise"
+                note="The flights are made again the way they were made, from the field as the cut now stands. A move or a seeding made by hand is undone."
+                className="btn btn-secondary"
+                disabled={pending}
+              />
             )}
             <ConfirmButton
               onConfirm={() => run(() => clearFlights())}
@@ -283,10 +341,15 @@ export function BracketFlights({
 
       {prizesSaid}
 
-      {unplaced.length > 0 && (
+      {/* A cut made again (G4): who it took out, flight by flight; once the draw is out, one sentence for both halves. */}
+      {saidOfTheCut.map((words) => (
+        <p key={words} data-cut-made-again="" className="text-muted" style={{ fontSize: 13, margin: 0 }}>
+          {words}
+        </p>
+      ))}
+      {unplaced.length > 0 && !(madeTheCut && published) && (
         <p className="form-error" role="status" style={{ margin: 0 }}>
-          {unplaced.length === 1 ? `${unplaced[0].name} has` : `${unplaced.length} players have`} entered since the field was divided and{" "}
-          {unplaced.length === 1 ? "is" : "are"} in no flight{canChange ? " — put them in one below." : "."}
+          {inNoFlightWords(unplaced.map((p) => p.name), { madeTheCut, canChange, again })}
         </p>
       )}
       {departed.length > 0 && (
@@ -295,6 +358,20 @@ export function BracketFlights({
           the opponent goes through by walkover.
         </p>
       )}
+      {/* A flight that holds one player: she has no match to play, and what the committee may do about it. */}
+      {staff &&
+        flights.flatMap(({ name, key, players, recorded = false, left = false, choices }) =>
+          key && choices
+            ? [
+                <LoneFlightNote
+                  key={key}
+                  lone={{ flight: name, key, playerId: players[0].id, player: players[0].name, recorded, left }}
+                  choices={choices}
+                  finished={finished}
+                />,
+              ]
+            : [],
+        )}
       {error && errorAt === null && <p className="form-error" role="alert" ref={bringIntoView}>{error}</p>}
 
       {canChange && (
@@ -310,7 +387,7 @@ export function BracketFlights({
                   ))}
                 </optgroup>
               )}
-              {flights.map((f) => (
+              {there.map(({ flight: f }) => (
                 <optgroup key={f.name} label={f.name}>
                   {f.players.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}{p.index ? ` (${p.index})` : ""}</option>
@@ -321,17 +398,17 @@ export function BracketFlights({
           </label>
           <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
             To
-            <select className="input" aria-label="To flight" value={toFlight} onChange={(e) => setToFlight(Number(e.target.value))} disabled={pending}>
-              {flights.map((f, i) => (
-                <option key={f.name} value={i}>{f.name}</option>
+            <select className="input" aria-label="To flight" value={sendTo} onChange={(e) => setToFlight(Number(e.target.value))} disabled={pending}>
+              {there.map(({ flight: f, at }) => (
+                <option key={f.name} value={at}>{f.name}</option>
               ))}
             </select>
           </label>
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={pending || !mover || moverFlight === toFlight}
-            onClick={() => run(() => moveFlightPlayer(mover, toFlight), () => setMover(""))}
+            disabled={pending || !mover || moverFlight === sendTo}
+            onClick={() => run(() => moveFlightPlayer(mover, sendTo), () => setMover(""))}
           >
             Move
           </button>
@@ -339,12 +416,12 @@ export function BracketFlights({
       )}
 
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-        {flights.map((f, i) => (
+        {there.map(({ flight: f, at: i }) => (
           <details key={f.name} style={{ border: "1px solid var(--color-divider)", borderRadius: 10, padding: "10px 12px", minWidth: 0 }}>
             <summary style={{ cursor: "pointer", display: "grid", gap: 2 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>{f.name}</span>
               <span className="text-muted" style={{ fontSize: 13 }}>
-                {f.players.length} players · bracket of {f.size} · {byesText(f.byes)} · {f.rounds} {f.rounds === 1 ? "round" : "rounds"}
+                {f.players.length === 1 ? "1 player" : `${f.players.length} players · bracket of ${f.size} · ${byesText(f.byes)} · ${f.rounds} ${f.rounds === 1 ? "round" : "rounds"}`}
               </span>
             </summary>
             {canChange &&

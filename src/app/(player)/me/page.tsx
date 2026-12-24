@@ -24,7 +24,7 @@ import { isStablefordRound } from "@/lib/domain/week-basis";
 import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { hasStandingToShow } from "@/lib/domain/player-standing";
 import { yourCardNote, yourCardShort } from "@/lib/domain/your-card";
-import { myTieLine } from "@/lib/domain/my-tie";
+import { myTieHeading, myTieLine } from "@/lib/domain/my-tie";
 import { recordBetween } from "@/lib/services/head-to-head";
 import { yourHistory } from "@/lib/domain/head-to-head";
 import { ReportTie } from "@/components/ReportTie";
@@ -541,7 +541,7 @@ export default async function PlayTodayPage() {
       </h1>
 
       {/**
-       * A casual round is deleted about a day after it is set up, and the whole
+       * A casual round is deleted once nobody has scored on it for about a day, and the whole
        * justification for that being acceptable is that the people it belongs
        * to are told before it happens. `canKeep` follows `keepRound`'s own
        * guard, which is staff: a player is told the remedy they actually have,
@@ -974,7 +974,7 @@ export default async function PlayTodayPage() {
           {round?.tie && (
             <section className="card elev-sm" style={{ marginTop: 12 }}>
               <span className="card-kicker">
-                {round.tie.state === "to-play" ? "Your tie" : "Your knockout"}
+                {myTieHeading(round.tie)}
               </span>
               <p style={{ margin: "4px 0 0", fontFamily: "var(--font-heading)", fontSize: 20, lineHeight: 1.25 }}>
                 {myTieLine(round.tie)}

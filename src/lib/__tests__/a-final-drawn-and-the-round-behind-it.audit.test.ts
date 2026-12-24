@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { STAMPED } from "@/lib/domain/drawn-as-seen";
 
 /**
  * A FINAL SEEDED FROM THE STANDINGS: WHICH STANDING, AND WHAT HAPPENS TO IT ONCE IT IS DRAWN (12 Dec 2026).
@@ -241,7 +242,8 @@ describe("the final drawn, then the round behind it reopened", () => {
   });
 
   it("once a hole is played it stands, whatever the standings then say (Rule 20.2e(2))", async () => {
-    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]) } });
+    // Drawn again twice by now: the database takes a result on it only from a write that carries the stamp (A075), as every door's does.
+    await prisma.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(["A", ...new Array(17).fill(null)]), ...STAMPED } });
     await prisma.player.update({ where: { id: e.ids.cat }, data: { status: "confirmed" } });
     const view = await e.look();
     expect(view.resolution.pairing).toEqual({ playerAId: e.ids.cat, playerBId: e.ids.ann });
@@ -261,7 +263,7 @@ describe("the final drawn, then the round behind it reopened", () => {
   });
 
   it("and on a completed tournament nobody is drawn", async () => {
-    await prisma.match.update({ where: { id: matchId }, data: { holes: BLANK } });
+    await prisma.match.update({ where: { id: matchId }, data: { holes: BLANK, ...STAMPED } });
     await prisma.event.update({ where: { id: e.eventId }, data: { status: "completed", completedAt: new Date() } });
     const refused = await createSingleMatch(e.finalId, true);
     expect(refused.ok).toBe(false);

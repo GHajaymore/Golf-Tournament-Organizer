@@ -347,7 +347,7 @@ export function SetupQuestions({
       current.running === "cup"
         ? "Two teams, three sessions: four-balls, foursomes, singles"
         : current.running === "knockout"
-          ? `${current.sides === "pairs" ? "Four-ball" : "Singles"} match play, one bracket`
+          ? "Singles match play, one bracket"
           : `${choiceLabel("sides", current.sides)} · ${choiceLabel("scoring", current.scoring)}`;
     return (
       <section className="card elev-sm" style={{ gap: 6 }} aria-label="Your tournament">

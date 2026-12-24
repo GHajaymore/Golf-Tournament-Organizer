@@ -172,3 +172,26 @@ describe("each of the two refusals of an entry's index redraws the row, or says 
     theRowIsToldWhatIsHeld(said, { handicap: 12.4, handicapType: "9" });
   });
 });
+
+/*
+ * THE SAME FIGURE SENT AGAIN (rule 4). The planted fault FX12 (24 Dec) was not caught: no row sent an entry's own index twice.
+ */
+describe("an entry's index stored and its answer lost, sent again from the row as drawn, is Saved (rule 4)", () => {
+  it("U5h-3 9.8 stored, the answer lost; the row still shows 18h 12.4 and sends the 9.8 again: Saved, 9.8 kept, never refused as somebody else's change", async () => {
+    const first = await nineEightOverTheRowAsDrawn();
+    expect(first.ok, `STAGING: the first press was not stored, so there is nothing to send again: ${first.error ?? ""}`).toBe(true);
+    expect(await index()).toEqual({ handicap: 9.8, handicapType: "18" });
+    const again = await nineEightOverTheRowAsDrawn();
+    expect(again.ok, `the secretary's own 9.8, sent again, was refused as a change made meanwhile: ${again.error ?? ""}`).toBe(true);
+    expect(await index()).toEqual({ handicap: 9.8, handicapType: "18" });
+  });
+
+  it("U5h-4 CONTROL 9.8 stored, the answer lost, and another organizer's 10.1 since: the 9.8 sent again is refused, and the 10.1 kept", async () => {
+    expect((await nineEightOverTheRowAsDrawn()).ok, "STAGING: the first press was not stored").toBe(true);
+    await plain.player.update({ where: { id: ids.player }, data: { handicap: 10.1 } });
+    const again = await nineEightOverTheRowAsDrawn();
+    expect(await index(), "the 9.8 sent again was stored over another organizer's 10.1").toEqual({ handicap: 10.1, handicapType: "18" });
+    expect(again.ok).toBe(false);
+    theRowIsToldWhatIsHeld(again, { handicap: 10.1, handicapType: "18" });
+  });
+});

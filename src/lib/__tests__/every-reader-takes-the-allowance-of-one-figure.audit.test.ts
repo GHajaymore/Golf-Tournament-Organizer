@@ -129,7 +129,7 @@ beforeAll(async () => {
   // stroke on a hole is alone on three there.
   const fours = JSON.stringify(new Array(18).fill(4));
   await prisma.scorecard.createMany({
-    data: ["half", "scratch"].map((who) => ({ eventId, stageId: medalId, playerId: player[who], strokes: fours })),
+    data: ["half", "scratch"].map((who) => ({ eventId, stageId: medalId, playerId: player[who], strokes: fours, status: "certified" })),
   });
   const pot = await prisma.skinsPot.create({
     data: { eventId, stageId: medalId, net: true, scope: "full", groupKey: "", buyInCents: 1000 },

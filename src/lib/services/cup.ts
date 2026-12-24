@@ -36,6 +36,7 @@ import { teamsByMatch } from "./teams";
 import { cleanNine, matchPlayCard } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { onBoard } from "../domain/board-hold";
+import { sidesOf, type Sides } from "../domain/drawn-as-seen";
 
 /**
  * THE TEAM CUP BOARD — every session, every match, the running score.
@@ -71,6 +72,8 @@ export interface CupBoardMatch {
    */
   aSideId: string;
   bSideId: string;
+  /** The match's two sides in ITS slot order (`sidesOf`), which `a` and `b` are not where the match was stored the other way round. */
+  sides: Sides;
   /** Which team conceded, or null. */
   conceded: CupSide | null;
   state: CupMatchState;
@@ -419,6 +422,7 @@ export async function cupBoard(eventId: string, opts: { staff?: boolean } = {}):
       bIds: flipped ? sa.ids : sb.ids,
       aSideId: flipped ? m.teamBId || m.playerBId : m.teamAId || m.playerAId,
       bSideId: flipped ? m.teamAId || m.playerAId : m.teamBId || m.playerBId,
+      sides: sidesOf(m),
       conceded,
       state: settled ? settledMatchState(state) : state,
       cards: (() => {

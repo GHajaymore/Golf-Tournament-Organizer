@@ -179,7 +179,7 @@ const STILL_OPEN = "compares with what the screen was drawn with: to be given us
 const FORMS_JUDGED: Record<string, Record<string, string>> = {
   "src/app/styleguide/LookKit.tsx": { "draft.name !== name": "a picture of the kit: it saves nothing", "draft.tees !== tees": "the same", "draft.board !== board": "the same" },
   "src/components/BracketClient.tsx": { "slot.playerId === me": WHICH },
-  "src/components/BracketFlights.tsx": { "moverFlight === toFlight": WHICH, "at === f.players.length": WHICH },
+  "src/components/BracketFlights.tsx": { "moverFlight === sendTo": WHICH, "at === f.players.length": WHICH },
   "src/components/BracketModePicker.tsx": { "next === mode": STILL_OPEN },
   "src/components/CoursePicker.tsx": { "mine !== seq.current": SAME_PRESS },
   "src/components/CourseSearch.tsx": { "mine !== seq.current": SAME_PRESS },
@@ -215,10 +215,8 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "JSON.stringify(carryDraft) !== JSON.stringify": "the same",
     "left.length === unplayed.length": "how many rounds could not be changed",
   },
-  "src/components/ScoreEntryClient.tsx": { "saveSeq.current === seq": SAME_PRESS },
   "src/components/ScoringClient.tsx": { "i === order.length": WHICH },
-  "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "asked?.id === r.playerId": WHICH },
-  "src/components/TeamEntryClient.tsx": { "sigIn(s, key, c.strokes) === lastSent.current": LAST_SENT, "v !== sent": LAST_SENT },
+  "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "c.id === id": WHICH },
   "src/components/ThemePicker.tsx": {
     "draft.accentKey !== theme.accentKey": STILL_OPEN,
     "draft.accentHex !== theme.accentHex": STILL_OPEN,

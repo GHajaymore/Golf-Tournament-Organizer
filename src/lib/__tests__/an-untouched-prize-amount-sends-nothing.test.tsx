@@ -118,7 +118,7 @@ const answerAsTheClub = async () => {
   if (seen.length === 0 || seen.some((s) => String(s) === String(now)) || data.amount === now) {
     club.held.set(id, data.amount);
     say({ ok: true });
-  } else say({ ok: false, error: refusedOver(now, data.amount) });
+  } else say({ ok: false, error: refusedOver(now, data.amount), ...{ changed: { amount: now } } }); // the figure held, as the door sends it
   await settled();
 };
 const answerEveryOne = async () => {
@@ -409,5 +409,36 @@ describe("a refusal that is not about another screen keeps what was typed (revie
     expect(runnerUpShows(), "once refused, the box shows a figure the club does not hold").toEqual(["40", "40"]);
     expect(screen.text(), "the refusal is not the ruling's sentence").toContain("Changed to $40 on another screen. You typed $25: type it again to replace it.");
     expect(screen.text(), "the lock's words outlived the reopen and the answer after it").not.toContain(LOCKED);
+  });
+});
+
+/* 20 is in; 25 typed and left, 30 typed and left before it is answered. The knockout's margin has the same rows. */
+describe("a second amount left before the first is answered", () => {
+  const twoQuickly = async () => {
+    for (const amount of ["25", "30"]) {
+      await enter(box(SECOND));
+      await typeInto(box(SECOND), amount);
+      await leave(box(SECOND));
+    }
+    expect(runnerUpSent(), "STAGING").toEqual([25]);
+  };
+
+  it.each([
+    { row: "never reached the club", first: () => theAnswerLost(false) },
+    { row: "was refused as busy", first: () => answer({ ok: false, error: "The tournament is busy." }) },
+  ])("the first $row: the second is kept, and another screen is never said", async ({ first: firstEnds }) => {
+    await twoQuickly();
+    await firstEnds();
+    await answerEveryOne();
+    expect([club.held.get("p2"), ...runnerUpShows()], "the 30, typed over the 20 that is in, was refused").toEqual([30, "30", "30"]);
+    expect(screen.text()).not.toMatch(/another screen/);
+  });
+
+  it("CONTROL another screen's 40 went in between: the second is refused, naming the 40", async () => {
+    await twoQuickly();
+    club.held.set("p2", 40);
+    await answerEveryOne();
+    expect([club.held.get("p2"), ...runnerUpShows()], "an amount nobody showed them was replaced").toEqual([40, "40", "40"]);
+    expect(screen.text()).toMatch(typeItAgain(40, 30));
   });
 });

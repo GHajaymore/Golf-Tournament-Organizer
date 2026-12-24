@@ -6,30 +6,76 @@ import { plateEntrants } from "@/lib/domain/bracket";
 import { isStraightKnockout, isKnockoutRound } from "@/lib/stage-types";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { qualifyingCutoffText } from "@/lib/domain/cut";
+import { cutTieDecisionsOf, qualifyingCutoffText } from "@/lib/domain/cut";
 import { toParText } from "@/lib/domain/stroke";
 import { pts } from "@/lib/format";
 import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
-import { drawsSeeded, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
+import { drawsSeeded, qualifiedDrawWords, qualifyingPlayed as qualifyingWasPlayed } from "@/lib/domain/draw-seeding";
+import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
-import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
+import { levelAtEachLine } from "@/lib/domain/bracket-board-words";
+import { cutTieRuleOf } from "@/lib/domain/cut-ready";
+import { throughOnePlayOff, throughOnePlayOffWords } from "@/lib/domain/who-may-be-drawn";
+import { whoHasLeft } from "@/lib/domain/flight-of-one";
+import { isFinished } from "@/lib/domain/lifecycle-state";
+import { loneFlightsOf } from "@/lib/services/lone-flights";
 
-/** Who is level for the last qualifying place, a list per line, while the draw can still move. */
-export function levelForTheLastPlace(state: EventState): string[][] {
-  if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
-  const named = (s: { player: { name: string }; rank: number | null }) => ({ name: s.player.name, rank: s.rank });
-  if (state.event.qualifyMode === "overall") {
-    const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.overall.map(named);
-    return [levelAtTheLine(rows, state.event.qualifyOverall)];
-  }
-  return state.groups.map((g) => {
-    const rows = state.qualifiesOnCards
-      ? state.qualifyingStandings.filter((s) => s.player.groupId === g.id).map(named)
-      : (state.groupStandings.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
-    return levelAtTheLine(rows, state.event.qualifyPerGroup);
+/**
+ * WHAT A QUALIFIED DRAW IS MADE ON, in the one sentence (`qualifiedDrawWords`): under the Bracket's heading, and on the Draw line of the
+ * redesigned Rounds & formats (QA, 20 Dec 2026: that line said "seeded from the standings" where a round scored by hand puts the
+ * players in by handicap). One function, so the two screens cannot say different things about one draw.
+ */
+export function drawMadeOn(state: EventState): string {
+  return qualifiedDrawWords({
+    byHand: state.scoredByHand?.decides ? roundInTheDrawsWords(state, state.scoredByHand.decides) : "",
+    played: qualifyingWasPlayed(state.stages, state.roundsWithResults),
+    anybody: state.qualifiers.length > 0,
+    notCounted: !!state.scoredByHand?.notCounted,
   });
+}
+
+/** A round as the draw's own sentences name it: what the organizer called it, or "Round 1" where its description is no name (`roundKicker`). */
+export function roundInTheDrawsWords(state: EventState, stageId: string): string {
+  return roundKicker(state.stages.find((s) => s.id === stageId)?.description, roundLabel(state.stages, stageId));
+}
+
+/**
+ * Who is level for the last qualifying place, a list per line, while the draw can still move. Nobody where a round scored by hand
+ * decides: level handicaps go in the order they were entered, so there is nothing to settle.
+ */
+export function levelForTheLastPlace(state: EventState): string[][] {
+  const level = levelIdsForTheLastPlace(state);
+  if (level.length === 0) return [];
+  // Named off the very rows the line was read from, so a name is never looked up somewhere else.
+  const names = new Map<string, string>();
+  for (const s of state.qualifyingStandings ?? []) names.set(s.player.id, s.player.name);
+  for (const rp of [...(state.qualifyingOverall ?? []), ...(state.qualifyingGroups ?? []).flatMap((gs) => gs.ranked)]) names.set(rp.player.id, rp.player.name);
+  return level.map((g) => g.map((id) => names.get(id) ?? "A player"));
+}
+
+/**
+ * Staff's sentence where two or more level for the knockout's last place all came through one play-off at the cut (the Golf
+ * Professional's ruling G1, 22 Dec 2026): it settled the cut, not the order between them. The decisions are kept on the round
+ * the cut is into (`settleCutTie`), and only a round whose ties are settled by play-off is asked.
+ */
+export function playOffAtTheCutWords(state: EventState): string[] {
+  const level = levelIdsForTheLastPlace(state).filter((g) => g.length > 1);
+  if (level.length === 0) return [];
+  const firstKnockout = state.stages.findIndex((s) => isKnockoutRound(s.type));
+  const rounds = state.stages
+    .slice(0, firstKnockout < 0 ? 0 : firstKnockout)
+    .map((s) => ({ cutTies: cutTieRuleOf(s.cutTies), decisions: cutTieDecisionsOf(s.cutTieDecisions) }));
+  const named = levelForTheLastPlace(state).filter((g) => g.length > 1);
+  return level.flatMap((g, i) => (throughOnePlayOff(g, rounds) ? [throughOnePlayOffWords(named[i])] : []));
+}
+
+/** The same lines as `levelForTheLastPlace`, by player id: who is level is asked once, and named after. */
+function levelIdsForTheLastPlace(state: EventState): string[][] {
+  if (state.scoredByHand?.decides) return [];
+  if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
+  return levelAtEachLine(state);
 }
 
 /**
@@ -57,7 +103,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
   const straight = isStraightKnockout(state.stages);
   /**
    * WHETHER ANYBODY HAS PLAYED THE ROUNDS THAT FEED THE DRAW (2026-10-16).
-   * Before then the draw is the entry order, and the screen said "Seeded from
+   * Before then the draw is by handicap for now, and the screen said "Seeded from
    * qualification" over a cutoff of 0 points — read as the qualifying being
    * over. Walked on a two-round-robin championship with nothing played.
    */
@@ -199,7 +245,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
           }
           return {
             ...common,
-            qualifiers: state.overall
+            qualifiers: state.qualifyingOverall
               .filter((r) => state.qualifierIds.has(r.player.id))
               .map((r) => ({
                 id: r.player.id,
@@ -208,7 +254,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
                 advancing: true,
                 flight: flightOf.get(r.player.id) ?? null,
               })),
-            flights: state.groupStandings.map((gs, gi) => ({
+            flights: state.qualifyingGroups.map((gs, gi) => ({
               id: gs.group.id,
               label: flightLabel(gs.group.name, gi),
               rows: gs.ranked.map((r) => ({
@@ -231,11 +277,16 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     mainLabel,
     secondLabel,
     straight,
-    qualifyingPlayed,
+    /** What a qualified draw is made on, in a sentence: the one under the draw's heading. */
+    madeOn: drawMadeOn(state),
     koStage,
     third,
     provisional,
     levelAtLine,
+    /** Staff only: why the draw holds fewer than the number, where players were cut (`drawIsShortWords`). */
+    drawIsShort: who.isStaff ? (state.drawIsShort ?? []) : [],
+    /** Staff only: two level for the last place both came through one play-off at the cut, which did not order them (G1). */
+    playOffAtTheCut: who.isStaff ? playOffAtTheCutWords(state) : [],
     locale,
     playByDates,
     playBy,
@@ -248,6 +299,11 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     winners: state.brackets.winners,
     consolation: state.brackets.consolation,
     draws: state.brackets.draws,
+    /** The only players of a flight who have left the tournament, for the words its draw says. */
+    hasLeft: whoHasLeft(draws, state.players),
+    /** Staff only, in Two flights by number: a flight of one, and what the committee may do. A division into flights has its panel. */
+    lone: who.isStaff && mode === "split" ? loneFlightsOf(state) : [],
+    finished: isFinished(state.event.status),
     awaitingFlights: mode === "flights" && !state.flights,
     hasFlights: !!state.flights,
   };

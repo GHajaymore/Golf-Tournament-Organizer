@@ -18,6 +18,7 @@ import type { ComponentProps } from "react";
 import { StagesClient } from "@/components/StagesClient";
 import { RoundsCard, type CupSettingsView, type RoundsCardExtras } from "@/components/rounds/RoundsCard";
 import { ChoosePlayedCourse } from "@/components/rounds/ChoosePlayedCourse";
+import { RemovedSaid } from "@/components/rounds/RemovedSaid";
 import { roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { coursesToChoose } from "@/lib/services/round-course-put-right";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
@@ -42,6 +43,7 @@ import { formatDay } from "@/lib/domain/locale";
 import { formattingForEvent } from "@/lib/services/organization";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { thirdPlaceViewFor } from "@/lib/services/third-place-view";
+import { drawMadeOn } from "@/lib/services/bracket-view";
 import type { ThirdPlaceView } from "@/components/StagesClient";
 import type { CutTieOnCard } from "@/components/CutReadyCard";
 import { roundRobinCutOf } from "@/lib/services/regroup";
@@ -591,6 +593,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           scoreEntryHere: !shown.has("scoreEntry"),
           drawHref,
           cup,
+          drawMadeOn: drawMadeOn(state),
           playBy: knockout ? { rounds: ties.length > 0 ? ties : null, href: drawRoom === "/stages" ? "/bracket" : drawRoom } : null,
           // A cup's two teams ARE its groups, and they are not flights.
           flights: state.groups.length > 1 && cupSettingsPlace(status.family, true) !== "rounds" ? { count: state.groups.length, by: FLIGHTS_BY[state.event.formationRule] ?? "" } : null,
@@ -708,7 +711,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     return (
       <>
         {playedCourse}
-        <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+        <RemovedSaid>
+          <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+        </RemovedSaid>
       </>
     );
   }
@@ -902,7 +907,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             })),
         ]}
       />
-      <StagesClient {...roundsProps} />
+      <RemovedSaid>
+        <StagesClient {...roundsProps} />
+      </RemovedSaid>
       {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once it changes the result (`standingsOverMatters`),
           and changed here under the `rounds` scope (`setStandingsOver`). */}
       {standingsShown && (

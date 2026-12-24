@@ -99,6 +99,8 @@ describe("a card on the screen never needs another trip", () => {
     expect(lazies.map((l) => `${l.f} ${/import\(\s*"\.\/(\w+)"\)/.exec(l.call)?.[1]}`)).toEqual([
       `${c("PlayClient.tsx")} PlayCardStep`,
       `${c("PlayClient.tsx")} PlayMatchStep`,
+      // What this phone kept that the club did not take: waited for before the claim, as the card is (`filesToOpen`).
+      `${c("PlayClient.tsx")} KeptCards`,
       // The group's one file, drawn wherever there is a group — never a part of it on its own.
       `${c("PlayCardStep.tsx")} PlayGroupPart`,
     ]);
@@ -132,13 +134,21 @@ describe("a card on the screen never needs another trip", () => {
   it("the files waited for are the ones the tap opens", () => {
     const match = { key: "match:zz-match-1" };
     const tee = { key: "tee:2" };
-    expect(filesToOpen(match, false)).toEqual(["match"]);
-    expect(filesToOpen(match, true), "a match's file holds the group's line itself").toEqual(["match"]);
-    expect(filesToOpen(tee, false)).toEqual(["card"]);
-    expect(filesToOpen(tee, true)).toEqual(["card", "group"]);
+    expect(filesToOpen(match, false)).toEqual(["match", "kept"]);
+    expect(filesToOpen(match, true), "a match's file holds the group's line itself").toEqual(["match", "kept"]);
+    expect(filesToOpen(tee, false)).toEqual(["card", "kept"]);
+    expect(filesToOpen(tee, true)).toEqual(["card", "group", "kept"]);
     // A bare name is a medal or a round robin, and the phone cannot tell which: it holds both.
-    expect(filesToOpen(null, false)).toEqual(["card", "match"]);
-    expect(filesToOpen(null, true)).toEqual(["card", "group", "match"]);
+    expect(filesToOpen(null, false)).toEqual(["card", "match", "kept"]);
+    expect(filesToOpen(null, true)).toEqual(["card", "group", "match", "kept"]);
+  });
+
+  it("every file a claimed screen draws is one the claim can wait for", () => {
+    const src = readSource(c("PlayClient.tsx"));
+    const drawn = [...src.matchAll(/\bdynamic\([\s\S]*?;\r?\n/g)].map((m) => /import\(\s*"(\.\/\w+)"\)/.exec(m[0])?.[1]);
+    expect(drawn).toHaveLength(3);
+    const waited = src.slice(src.indexOf("const FILES:"), src.indexOf("};", src.indexOf("const FILES:")));
+    for (const file of drawn) expect(waited, `${file} is drawn after the claim and never waited for before it`).toContain(`import("${file}")`);
   });
 
   it("the group's file has one name wherever it is asked for: two callers without it are two different files", () => {

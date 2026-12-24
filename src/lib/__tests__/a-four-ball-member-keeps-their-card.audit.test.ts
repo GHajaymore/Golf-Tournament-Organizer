@@ -35,6 +35,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { saveTeamScorecard } from "@/app/actions/tournament";
+import { NOT_IN_OPEN_EVENT_WORDS } from "@/lib/domain/score-refusal";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-FOURBALL-OWN";
@@ -200,6 +201,6 @@ describe("a four-ball medal, scored by its players", () => {
   it("a refusal about a match is answered, not thrown", async () => {
     await signIn("a1");
     const res = await saveTeamScorecard(team.A, p.a1, "no-such-match", card);
-    expect(res).toEqual({ ok: false, error: "Match not found." });
+    expect(res).toEqual({ ok: false, error: NOT_IN_OPEN_EVENT_WORDS.match });
   });
 });

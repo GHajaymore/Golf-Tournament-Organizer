@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { drawBrackets } from "@/lib/domain";
 import { JOBS, type AiJob } from "@/lib/ai-config";
@@ -723,16 +724,29 @@ describe("a four-ball partner may score their own match", () => {
 
 describe("a player writes their own scores and nobody else's", () => {
   const src = read("tournament.ts");
+  const MATCH_WRITES = ["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"];
+  const OWN_MATCH = /assertOwnMatch\(session, eventId, matchId\)/;
+  /** Each function's whole body, to its own closing brace: the parser finds the brace, never a count of characters. */
+  const bodiesIn = (source: string) =>
+    new Map(ts.createSourceFile("tournament.ts", source, ts.ScriptTarget.Latest, true).statements.filter(ts.isFunctionDeclaration).map((f) => [f.name?.text ?? "", f.body?.getText() ?? ""]));
+  /** The match writes that never ask whose match it is; one that is not in the file is named too. */
+  const unasked = (source: string) => {
+    const bodies = bodiesIn(source);
+    return MATCH_WRITES.filter((fn) => !OWN_MATCH.test(bodies.get(fn) ?? ""));
+  };
+
+  it.each(MATCH_WRITES)("CONTROL: %s with its check taken out is named, and only it", (fn) => {
+    const body = bodiesIn(src).get(fn)!;
+    expect(src.split(body), "the body is not in the file exactly once").toHaveLength(2);
+    expect(unasked(src.replace(body, () => body.replace(OWN_MATCH, "null")))).toEqual([fn]);
+  });
 
   it("every score write a player can reach checks whose score it is", () => {
     // requireScoreEntry answers "may this role enter scores at all" and never
     // asked "for whom" — any signed-in player could overwrite any match or
     // card in the event. The round-code path had this check from day one; the
     // console path did not.
-    for (const fn of ["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"]) {
-      const body = src.slice(src.indexOf(`export async function ${fn}`));
-      expect(body.slice(0, 400), fn).toMatch(/assertOwnMatch\(session, eventId, matchId\)/);
-    }
+    expect(unasked(src), "a match write that never asks whose match it is").toEqual([]);
     /**
      * Bounded by the function, not by a character count.
      *
@@ -849,7 +863,7 @@ describe("the console refuses impossible match margins", () => {
     const convert = body.indexOf("finalResultWrite({ match, winner, margin, total, nines })");
     expect(convert).toBeGreaterThan(-1);
     expect(body.slice(0, convert)).toMatch(/marginRefusal\(winner, margin, total\)/);
-    expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new Error\(refusal\)/);
+    expect(body.slice(0, convert)).toMatch(/if \(refusal\) throw new ScoreRefused\(refusal\)/);
   });
 });
 
@@ -1150,7 +1164,8 @@ describe("a card is written to the round and the player it names, not to an id",
     expect(stage.slice(0, 400)).toMatch(/throw new Error/);
     const player = src.slice(src.indexOf("async function assertEventPlayer"));
     expect(player.slice(0, 400)).toMatch(/player\.findFirst\(\{ where: \{ id: playerId, eventId \}/);
-    expect(player.slice(0, 400)).toMatch(/throw new Error/);
+    // Refused on purpose, in a sentence a production build keeps (19 Dec 2026).
+    expect(player.slice(0, 400)).toMatch(/throw new ScoreRefused/);
   });
 });
 
@@ -1713,9 +1728,10 @@ describe("a round freezes the handicaps it is scored against", () => {
   /**
    * A card is stored by an upsert, or (D19-IMPORT-ONLY, 22 Dec 2026) by a compare-and-swap whose first card is an insert the
    * unique key skips a second of: `createMany({ … skipDuplicates: true })`. A blank card made for a field (a cut) is a plain
-   * `createMany` with no skip, and is not a store of a score.
+   * `createMany` with no skip, and is not a store of a score. `putSideCard` holds the write of a match's side card, for
+   * `writeMatchSideCard` and the results file (23 Dec 2026).
    */
-  const STORE = /(scorecard|matchScorecard|teamScorecard)\.upsert\(|(scorecard|teamScorecard)\.createMany\(\{[^;]*?skipDuplicates: true/i;
+  const STORE = /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(|(scorecard|teamScorecard)\.createMany\(\{[^;]*?skipDuplicates: true/i;
   const stores = bodies.filter((a) => STORE.test(a.body));
 
   it("finds the actions that store cards", () => {
@@ -1992,7 +2008,7 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // where nothing is being sent to fall back on.
     const push = hookSrc.slice(hookSrc.indexOf("const push = useCallback"));
     expect(push.slice(0, push.indexOf("localStorage.setItem"))).not.toMatch(/holding/);
-    expect(hookSrc).toMatch(/if \(!enabled \|\| holding \|\| value\.current === null\) return;/);
+    expect(hookSrc).toMatch(/if \(!enabled \|\| holding \|\|[^)]*\) return;/);
 
     const domain = stripComments(
       readFileSync(join(process.cwd(), "src", "lib", "domain", "pending-card.ts"), "utf8"),
@@ -2197,7 +2213,8 @@ describe("confirming a match is not painted before the server answers", () => {
   });
 
   it("shows the refusal rather than swallowing it", () => {
-    expect(confirmHandler).toMatch(/setSaveNote\(res\.error\)/);
+    // Kept with every other press not taken (`failures`), so one refused just after it does not unsay it.
+    expect(confirmHandler).toMatch(/pressRefused\(id, res\.error\)/);
   });
 });
 

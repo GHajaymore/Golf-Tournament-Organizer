@@ -4,7 +4,7 @@ import { cache } from "react";
 import { chosenTeeFor, courseIdPlayed, rosterTeeId, teeForPlay, teeRatingsOf, teesForRoster, teesForRound, TEE_CARD, type PlayedAt, type TeeChain } from "./handicaps";
 import { playedOnBy } from "./courses";
 import { matchIsDone } from "../domain/absent-pair";
-import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, roundIsStroke, seededFromQualifiers } from "../stage-types";
+import { boardKindForRound, hasKnockoutStage, isHeadToHead, isKnockoutRound, isPlayingRound, isStructuralStage, roundIsStroke, seededFromQualifiers } from "../stage-types";
 import { qualifyingRoundOf } from "../domain/qualifying-round";
 import {
   playersInMatch,
@@ -31,6 +31,7 @@ import {
 import { roundLabel, roundKicker } from "../domain/round-label";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
+import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn, type DrawLine } from "../domain/who-may-be-drawn";
 import { flightsAsOf } from "../domain/flights-then";
 import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
@@ -88,13 +89,15 @@ import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total
 import { finalNote, HALVED_THE_FINAL, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
+import { levelAtEachLine } from "../domain/bracket-board-words";
 import { lineupHidden } from "../domain/cup-lineup";
-import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
+import { parseFlightPlan, planAgainstField, planWithoutLeavers, type FlightPlan } from "../domain/bracket-flights";
 import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
+import { drawWasEverPublished } from "./flights-fixed";
 import { cleanIsoDate } from "../domain/round-dates";
 import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
@@ -108,7 +111,9 @@ import {
   buildBracket,
   drawBrackets,
   plateField,
+  playersInDraw,
   drawIsPublished,
+  drawTakesMorePlayers,
   knockoutPlacesRuleFor,
   vacateTitle,
   flightKind,
@@ -126,6 +131,7 @@ import {
   type ScoringRules,
   type RankedPlayer,
   type BracketView,
+  lonePlayerIn,
   type BracketMode,
   tiebreakersFrom,
 } from "../domain";
@@ -136,6 +142,7 @@ import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../to
 import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domain/attendance";
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
 import { lowerIndexAfter, NO_FIGURE, type LowerIndexAfter } from "../domain/lower-index";
+import { byHandicapThenEntry, qualifiedByHand } from "../domain/draw-seeding";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
 import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
@@ -1030,6 +1037,16 @@ export interface EventState {
   qualifiesOnCards: boolean;
   /** The order the qualifiers were taken in, on the qualifying round's own scoring: `strokeStandings` unless the rounds differ. */
   qualifyingStandings: StrokeStanding[];
+  /** The same of a round robin: its table, whole and by flight, after the last one that made the draw. Not `overall`, which is the board's. */
+  qualifyingOverall: RankedPlayer[];
+  qualifyingGroups: GroupStanding[];
+  /**
+   * Staff's words where the draw holds fewer than the number because players were cut (`drawIsShortWords`): overall, or one
+   * a flight. Empty where no cut was made before the knockout, or nobody is short. Optional only for hand-built test states.
+   */
+  drawIsShort?: string[];
+  /** A cut was made into a round before the knockout (`aCutWasMadeBeforeTheKnockout`). Optional only for hand-built test states. */
+  cutMadeBeforeTheKnockout?: boolean;
   /** The qualifying line in the qualifier's own unit — see where it is computed. Null before anybody qualifies. */
   qualifyingCutoff: { kind: "pts" | "stableford" | "toPar"; value: number } | null;
   /**
@@ -1059,13 +1076,31 @@ export interface EventState {
    * are beaten by walkover). Null for every other arrangement, and for
    * "several flights" chosen but not yet divided.
    */
-  flights?: { plan: FlightPlan; unplaced: Player[]; departedIds: string[] } | null;
+  flights?: {
+    plan: FlightPlan;
+    unplaced: Player[];
+    departedIds: string[];
+    /**
+     * Who a cut made again after the division took out, flight by flight, as the cut now stands (G4, `cutMadeAgainWords`):
+     * the stored mark (`FlightBracket.cutOut`) and anybody the read drops, less anybody who has made the cut again since.
+     * Optional only for hand-built test states.
+     */
+    cutOut?: { flight: string; ids: string[] }[];
+    /** The draw has been published (`drawIsPublished`), so a cut made again is said as a correction of a draw the players have seen. */
+    published?: boolean;
+  } | null;
   /**
    * The draw has been fixed, by being published or by its first recorded result, so who qualified is
    * no longer a live question — see `drawnIds` in `loadEventState`. Optional
    * only for hand-built test states.
    */
   drawFrozen?: boolean;
+  /**
+   * What rounds scored by hand are to the knockout draw (ruling, 20 Dec 2026): the id of the one that decides it, where no round
+   * scored in the app is left to, or null; and whether one was left out because another decides. Optional only for hand-built
+   * test states.
+   */
+  scoredByHand?: { decides: string | null; notCounted: boolean };
   /**
    * Whether the qualifying race can still change anything.
    *
@@ -1358,10 +1393,10 @@ export const standingAfterRound = cache((eventId: string, roundId: string) =>
  * (`strokeCutOutcomeOf`) ask it: both read a round that has been played, whatever the board shows today.
  *
  * `stillIn`: players who have left the field but are ranked as if they had not, because a cut being made AGAIN holds the
- * place they won in it (`madeTheCutAndLeft`), or a published knockout draw does (`stillWhoQualified`).
+ * place they won in it (`madeTheCutAndLeft`), or a published knockout draw does (`whoQualifiedNow`).
  *
  * `whoQualified`: read who qualified for the knockout on the scores, not the draw written down, and count a result in
- * dispute as it stands: somebody saying a score is wrong has changed nobody's. Only `stillWhoQualified` asks it.
+ * dispute as it stands: somebody saying a score is wrong has changed nobody's. Only `whoQualifiedNow` asks it.
  *
  * `asFinished`: read `throughStageId` as the committee marking it finished would leave it, where a card with a hole
  * missing holds no place. A cut is made by that press, so what is said of it before the press is worked out after it.
@@ -1806,35 +1841,41 @@ export async function loadEventStateUncached(
   const onTheTableAfter = (round: { id: string; position: number }, field: DbPlayer[]) => field.map((p) => toDomainPlayer(p, lowerIndex(p.id, round)));
   const domainPlayers = onTheTableAfter(tableRound, tableField);
 
-  let carried: Record<string, number> = {};
-  let overall: RankedPlayer[] = computeStandings(domainPlayers, [], scoring);
-  let groupStandings: GroupStanding[] = groups.map((g) => {
-    const gp = onTheTableAfter(tableRound, tableField.filter((p) => p.groupId === g.id));
-    const ranked = computeStandings(gp, [], scoring);
-    return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
-  });
-  let activeDomainMatches: DomainMatch[] = [];
-
-  for (let i = 0; i <= chainTo; i += 1) {
-    const stage = rrStages[i];
-    // A result in dispute is held off the standings (`onBoard`, domain/board-hold.ts).
-    const stageMatches = matches.filter((m) => m.stageId === stage.id).map(onBoard).map(toDomainMatch);
-    const carryIn = i > 0 && stage.carryForwardEnabled ? carried : {};
-
-    overall = computeStandings(onTheTableAfter(stage, tableField), stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
-    groupStandings = groups.map((g) => {
-      const gp = onTheTableAfter(stage, tableField.filter((p) => p.groupId === g.id));
-      const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+  /** THE MATCH TABLE AFTER ONE OF THE ROUND ROBINS, chained through those before it; before any of them (-1), everybody on nothing. */
+  const chainedTo = (last: number, round: { id: string; position: number }, tableField: DbPlayer[]) => {
+    let carried: Record<string, number> = {};
+    let overall: RankedPlayer[] = computeStandings(onTheTableAfter(round, tableField), [], scoring);
+    let groupStandings: GroupStanding[] = groups.map((g) => {
+      const gp = onTheTableAfter(round, tableField.filter((p) => p.groupId === g.id));
+      const ranked = computeStandings(gp, [], scoring);
       return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
     });
-    activeDomainMatches = stageMatches;
+    let activeDomainMatches: DomainMatch[] = [];
 
-    const next = rrStages[i + 1];
-    // Same rule as chainRoundStandings: carry points only when the two rounds
-    // measure the same thing. Incompatible formats reset to zero here, the cut
-    // having already carried the advancement.
-    carried = carriedBetween(stage, next, overall);
-  }
+    for (let i = 0; i <= last; i += 1) {
+      const stage = rrStages[i];
+      // A result in dispute is held off the standings (`onBoard`, domain/board-hold.ts).
+      const stageMatches = matches.filter((m) => m.stageId === stage.id).map(onBoard).map(toDomainMatch);
+      const carryIn = i > 0 && stage.carryForwardEnabled ? carried : {};
+
+      overall = computeStandings(onTheTableAfter(stage, tableField), stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+      groupStandings = groups.map((g) => {
+        const gp = onTheTableAfter(stage, tableField.filter((p) => p.groupId === g.id));
+        const ranked = computeStandings(gp, stageMatches, scoring, carryIn, countbackCardFor, matchTiebreakers);
+        return { group: g, ranked, cutoff: groupCutoff(ranked, event.qualifyPerGroup) };
+      });
+      activeDomainMatches = stageMatches;
+
+      const next = rrStages[i + 1];
+      // Same rule as chainRoundStandings: carry points only when the two rounds
+      // measure the same thing. Incompatible formats reset to zero here, the cut
+      // having already carried the advancement.
+      carried = carriedBetween(stage, next, overall);
+    }
+    return { overall, groupStandings, activeDomainMatches };
+  };
+  const boardChain = chainedTo(chainTo, tableRound, tableField);
+  const { overall, groupStandings, activeDomainMatches } = boardChain;
 
   const rrMatches = activeStage ? matches.filter((m) => m.stageId === activeStage.id) : [];
   const domainMatches = activeDomainMatches;
@@ -3081,11 +3122,11 @@ export async function loadEventStateUncached(
 
   const within = (s: DbStage) => throughPosition === undefined || s.position <= throughPosition;
   /** The rounds scored in `round`'s unit, added up in it and on its basis: what a cut out of it is taken on. */
-  const tableInTheUnitOf = (round: DbStage | null, until: (s: DbStage) => boolean = within): StrokeTable =>
+  const tableInTheUnitOf = (round: DbStage | null, until: (s: DbStage) => boolean = within, gross = round?.scoringBasis === "gross"): StrokeTable =>
     strokeTableOf({
       unitOf: round,
       rounds: playRounds.filter((s) => !isManualFormat(s.format) && (!round || carryUnitsCompatible(s, round)) && until(s)),
-      gross: round?.scoringBasis === "gross",
+      gross,
       inFlight: round,
     });
 
@@ -3098,10 +3139,11 @@ export async function loadEventStateUncached(
    * Which rounds make the overall, asked of the rounds and never of how the event is stored (14 Dec 2026). Whether that
    * total or the match points decide the event is `decidedBy`'s.
    */
-  const overallOf: OverallRounds<DbStage> = overallRounds(stages, boardRules, (s) => ({
+  const overAndPlayed = (s: DbStage) => ({
     over: s.closedAt != null || event.status === "completed",
     played: roundsPlayed.has(s.id),
-  }));
+  });
+  const overallOf: OverallRounds<DbStage> = overallRounds(stages, boardRules, overAndPlayed);
   const isASeason = event.standingsOver === "season" || keepsASeason(event);
   /** The counting rounds beside these, where the rounds are legs of one competition; none in a season, whose weeks are each their own. */
   const legsBeside = (rounds: DbStage[]): DbStage[] => {
@@ -3213,15 +3255,81 @@ export async function loadEventStateUncached(
    * single match is two players and not a qualifier (`isStructuralStage`).
    * With no bracket, or nothing before it, the event's format decides as it
    * always has. A final seeded from the standings asks the same function.
+   *
+   * ON WHAT WAS PLAYED BEFORE THE KNOCKOUT, AND ON NOTHING ELSE (ruling, 20 Dec 2026). The order was read off the table
+   * the BOARD stood on, and the board moves by itself: on the knockout's own day, or once its tee sheet was out, it stood
+   * on the knockout, which has no cards, so nobody had qualified and the draw the players held was emptied. A round played
+   * after the knockout and the knockout's own play-off cards moved it as well. So the table is made here, from the rounds
+   * up to the qualifier: all of them added together where they are scored one way, the last in its own unit where not.
+   *
+   * A round closed with no card in it was cancelled and seeds nobody; with every one of them cancelled the last is kept,
+   * and nobody has qualified. While a round is still open with no card, the rounds already played give the order so far.
+   *
+   * A ROUND SCORED BY HAND IS LEFT OUT WHERE ANOTHER IS LEFT (ruling, 20 Dec 2026). The app holds nothing for it to be an
+   * order of. After a medal it stood as the last round, everybody was level on nought, and the draw waited for good. Where
+   * rounds scored by hand are all there is, the last of them decides, on handicap.
    */
-  const qualifier = qualifyingRoundOf(feeders);
+  const qualifyingRounds = roundsOfTheCompetition(
+    feeders
+      .filter((s) => !isStructuralStage(s.type))
+      .map((s) => {
+        const { over, played } = overAndPlayed(s);
+        // A round scored by hand keeps no result here, so it is never taken for one nobody played.
+        return { round: s, over, played: played || isManualFormat(s.format) || matches.some((m) => m.stageId === s.id && matchSettled(m)) };
+      }),
+    boardRules,
+  );
+  const scoredHere = boardRules === "corrected" ? qualifyingRounds.filter((r) => !isManualFormat(r.round.format)) : [];
+  const deciding = scoredHere.length > 0 ? scoredHere : qualifyingRounds;
+  const begunQualifying = boardRules === "corrected" ? deciding.filter((r) => r.played) : [];
+  const madeOf = (begunQualifying.length > 0 ? begunQualifying : deciding).map((r) => r.round);
+  const qualifier = qualifyingRoundOf(madeOf);
   const qualifiesOnCards = qualifier?.onCards ?? isStroke;
-  // In the qualifier's own unit where the rounds differ: a medal to qualify is ranked as the medal it is.
-  const qualifyingTable = qualifier && overallOf.differ && table === overallTable()?.table ? tableInTheUnitOf(qualifier.round) : table;
-  const qualifyingOrder = qualifyingTable.strokeStandings;
+  const qualifyingTable = ((): StrokeTable => {
+    // Nothing before the knockout: nobody has a score to be drawn on, so the order is the order of entry, whatever is played after it.
+    if (bracketIdx === 0 && qualifiesOnCards) return tableInTheUnitOf(stages[0], () => false);
+    if (!qualifier?.onCards) return table;
+    const madeTheDraw = (s: DbStage) => madeOf.includes(s) && within(s);
+    // The overall itself, where every round of it is one of these.
+    if (!overallOf.differ && table === overallTable()?.table && overallOf.counting.every(madeTheDraw)) return table;
+    // Gross where the qualifier is; one set to both takes the basis of the rounds it is added to, never of one played later.
+    const bases = madeOf.filter((s) => carryUnitsCompatible(s, qualifier.round)).map((s) => s.scoringBasis).filter((b) => b !== "both");
+    return tableInTheUnitOf(qualifier.round, madeTheDraw, qualifier.round.scoringBasis === "gross" || (bases.length > 0 && bases.every((b) => b === "gross")));
+  })();
+  /**
+   * WHO MAY BE DRAWN, ASKED BEFORE ANYTHING IS READ OFF THE ORDER (the Golf Professional's ruling of 20 Dec 2026, section 2;
+   * `whoMayBeDrawn`, the one answer): only a player who made every cut made before the knockout. The order, the number, who
+   * is level for the last place and each flight's draw all read these lists, so none of them can take somebody who was cut.
+   * The table above leaves out a player cut into one of its own rounds; a cut into a round scored by hand, or into the round
+   * after a round robin, was asked by nobody, and a cut by flight or one withdrawal drew somebody who had been cut.
+   */
+  const cutMadeIntoRound = (id: string) => cutField(id, "made");
+  const mayBeDrawn = whoMayBeDrawn(confirmed.map((p) => p.id), stages, cutMadeIntoRound);
+  const cutMadeBeforeTheKnockout = aCutWasMadeBeforeTheKnockout(stages, cutMadeIntoRound);
+  const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => mayBeDrawn.has(s.player.id));
+  // And its match table: after the last round robin that made the draw, whichever one the board stands on.
+  const qualifiedAt = qualifier?.round.position ?? -1;
+  const qualifyingRr = bracketIdx < 0 ? chainTo : rrStages.filter((s) => s.position <= qualifiedAt).length - 1;
+  const qualifyingRound = rrStages[qualifyingRr] ?? stages[bracketIdx] ?? tableRound;
+  const qualifyingChain = qualifyingRr === chainTo ? boardChain : chainedTo(qualifyingRr, qualifyingRound, fieldAsOf(qualifyingRound.position, confirmed));
+  // With no result to rank on, a table that qualifies is in handicap order, then entry: never the club's tie-breakers.
+  const onHandicap =
+    boardRules === "corrected" && bracketIdx > 0 && !qualifiesOnCards && !qualifyingChain.overall.some((rp) => rp.stats.played > 0);
+  const inQualifyingOrder = (all: RankedPlayer[]): RankedPlayer[] => {
+    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id));
+    return onHandicap ? byHandicapThenEntry(rows, (id) => lowerIndex(id, qualifier?.round ?? qualifyingRound)) : rows;
+  };
+  const qualifyingOverall = inQualifyingOrder(qualifyingChain.overall);
+  const qualifyingGroups = qualifyingChain.groupStandings.map((gs) => ({ ...gs, ranked: inQualifyingOrder(gs.ranked) }));
+  const scoredByHand: EventState["scoredByHand"] = {
+    decides: boardRules === "corrected" && bracketIdx > 0 && qualifier && isManualFormat(qualifier.round.format) ? qualifier.round.id : null,
+    notCounted: scoredHere.length > 0 && qualifiedByHand(stages),
+  };
 
   // Qualification: format-aware — top N by net (stroke) or points (match), per flight or overall.
   let qualifierIds: Set<string>;
+  // Each line of the knockout, and how many who made the cut can still be drawn into it (`drawIsShortWords`).
+  let drawLines: DrawLine[] = [];
   if (qualifiesOnCards) {
     // Ranked, not merely started. A card that stopped short holds no position,
     // and a player with no position cannot take a qualifying place off somebody
@@ -3230,21 +3338,21 @@ export async function loadEventStateUncached(
     const scored = qualifyingOrder.filter((s) => s.ranked && !s.cutScore);
     if (event.qualifyMode === "overall") {
       qualifierIds = new Set(scored.slice(0, event.qualifyOverall).map((s) => s.player.id));
+      drawLines = [{ flight: null, places: event.qualifyOverall, left: scored.length }];
     } else {
       qualifierIds = new Set<string>();
-      for (const g of groups) {
-        scored
-          .filter((s) => s.player.groupId === g.id)
-          .slice(0, event.qualifyPerGroup)
-          .forEach((s) => qualifierIds.add(s.player.id));
+      for (const [i, g] of groups.entries()) {
+        const ofTheFlight = scored.filter((s) => s.player.groupId === g.id);
+        ofTheFlight.slice(0, event.qualifyPerGroup).forEach((s) => qualifierIds.add(s.player.id));
+        drawLines.push({ flight: flightLabel(g.name, i), places: event.qualifyPerGroup, left: ofTheFlight.length });
       }
     }
   } else {
     /**
      * The same rule the stroke path above applies, on the match side.
      *
-     * `overall` and `groupStandings` are built from EVERY confirmed player
-     * against only the active round's matches, so a player eliminated by an
+     * `qualifyingOverall` and `qualifyingGroups` are built from EVERY confirmed
+     * player against only the qualifying round's matches, so a player eliminated by an
      * earlier cut — still confirmed, still attached to their flight — appears
      * on 0 points with a hole differential of 0. Zero SORTS ABOVE a survivor
      * who played and lost, whose differential is negative. So the eliminated
@@ -3259,22 +3367,27 @@ export async function loadEventStateUncached(
      * pure knockout has no qualifying round at all, so nobody has played
      * anything and `overall` is still its zero-point initialiser — filtering
      * there would draw an EMPTY bracket for a perfectly ordinary event. When
-     * nothing has been contested, seed order is all there is to seed on, and
-     * that is the behaviour this has always had. `generateCutRound` guards the
-     * same edge the same way.
+     * nothing has been contested, `onHandicap` above is the order.
+     * `generateCutRound` guards the same edge the same way.
      */
-    const anyPlayed = overall.some((rp) => rp.stats.played > 0);
+    const anyPlayed = qualifyingOverall.some((rp) => rp.stats.played > 0);
     const stillIn = (list: RankedPlayer[]) =>
       anyPlayed ? list.filter((rp) => rp.stats.played > 0) : list;
     qualifierIds =
       event.qualifyMode === "overall"
-        ? new Set(stillIn(overall).slice(0, event.qualifyOverall).map((rp) => rp.player.id))
+        ? new Set(stillIn(qualifyingOverall).slice(0, event.qualifyOverall).map((rp) => rp.player.id))
         : new Set(
-            groupStandings.flatMap((gs) =>
+            qualifyingGroups.flatMap((gs) =>
               stillIn(gs.ranked).slice(0, event.qualifyPerGroup).map((rp) => rp.player.id),
             ),
           );
+    drawLines =
+      event.qualifyMode === "overall"
+        ? [{ flight: null, places: event.qualifyOverall, left: stillIn(qualifyingOverall).length }]
+        : qualifyingGroups.map((gs) => ({ flight: flightLabel(gs.group.name, groups.findIndex((g) => g.id === gs.group.id)), places: event.qualifyPerGroup, left: stillIn(gs.ranked).length }));
   }
+  /** Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). */
+  const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? drawIsShortWords(drawLines) : [];
 
   /**
    * A KNOCKOUT WITH NOTHING BEFORE IT: EVERY ENTRANT IS IN THE DRAW.
@@ -3542,7 +3655,7 @@ export async function loadEventStateUncached(
   // Seeded in the qualifier's own order — the same answer as who qualified.
   const liveQualifiers = qualifiesOnCards
     ? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map((s) => toDomainPlayer(s.player, lowerIndex(s.player.id, tableRound)))
-    : overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
+    : qualifyingOverall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);
 
   /**
    * The draw, once it has been made.
@@ -3577,14 +3690,14 @@ export async function loadEventStateUncached(
     drawnIds && bracketIdx === 0 && bracketWinners.length === 0 ? liveQualifiers.filter((p) => !drawnIds.includes(p.id)) : [];
   const qualifiers = drawnIds ? [...drawnIds.map(inTheDraw), ...letIn] : liveQualifiers;
 
-  const advTotals = overall
+  const advTotals = qualifyingOverall
     .filter((rp) => qualifierIds.has(rp.player.id))
     .map((rp) => rp.stats.totalPoints);
   const overallCutoff = advTotals.length ? Math.min(...advTotals) : null;
   /**
    * THE QUALIFYING LINE IN THE QUALIFIER'S OWN UNIT (2026-10-10).
    *
-   * `overallCutoff` is match points, read off `overall` — which a stroke-play
+   * `overallCutoff` is match points, read off `qualifyingOverall` — which a stroke-play
    * qualifier never fills. Walked on a club's Matchplay Championship (120 in a
    * medal, the top 64 into the knockout): the dashboard read "Cutoff line ≈ 0
    * pts" and the bracket's qualification table listed the field in handicap
@@ -3619,22 +3732,54 @@ export async function loadEventStateUncached(
    *
    * Chosen but not yet divided, there is no draw at all: one empty bracket,
    * and the screen offers the ways to divide the field.
+   *
+   * Until the draw stands, players who have left may leave a flight with one, or
+   * with nobody (`planWithoutLeavers`); from then on every place is kept, and a
+   * round opened again takes nothing back. The record is asked whether the draw was
+   * ever published only where it decides anything: somebody in a flight has left, and
+   * the draw is not out now.
    */
-  const flightPlan = mode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
-  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages);
+  const storedPlan = mode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
+  const inTheField = new Set(confirmed.map((p) => p.id));
+  const somebodyHasLeft = !!storedPlan?.brackets.some((b) => b.playerIds.some((id) => !inTheField.has(id)));
+  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages) || (somebodyHasLeft && (await drawWasEverPublished(db, event.id, event, stages)));
+  const flightPlan = storedPlan && !drawStands ? planWithoutLeavers(storedPlan, confirmed.map((p) => p.id)) : storedPlan;
   const firstDraw = drawBrackets(mode === "flights" ? [] : qualifiers, mode);
+  /**
+   * A DIVISION FOLLOWS THE CUT AS IT NOW STANDS (the Golf Professional's ruling G4, 22 Dec 2026). Somebody a cut made again
+   * leaves out never qualified, so he is out of his flight at once, published or not, and nobody has a walkover against him.
+   * Only where no tie of that flight has a result or a report waiting (Q3: a tie reported is a tie played): after one, the
+   * draw stands. Closing a round makes the cut and takes him out of the division written down as well
+   * (`divisionFollowsTheCut`); this is the same answer on the read.
+   */
+  // Knockout results players have reported and nobody has settled yet.
+  const tieReports = await db.bracketReport.findMany({
+    where: { eventId: event.id },
+    select: { key: true, winnerId: true },
+  });
+  const asTheCutStands = flightPlan
+    ? flightsAsTheCutStands(flightPlan.brackets, [...bracketWinners, ...tieReports].map((w) => w.key), stages, cutMadeIntoRound)
+    : [];
+  const flightPlayers = (ids: string[], i: number): string[] => asTheCutStands[i] ?? ids;
   const flightDraws = flightPlan
     ? flightPlan.brackets.map((b, i) => ({
         label: b.name,
         view: buildBracket(
           flightKind(i),
           // Before it is published or played a division closes up over somebody removed; after, nobody moves.
-          drawStands ? b.playerIds.map(inTheDraw) : b.playerIds.map((id) => domainById.get(id)).filter((p): p is Player => !!p),
+          drawStands ? flightPlayers(b.playerIds, i).map(inTheDraw) : flightPlayers(b.playerIds, i).map((id) => domainById.get(id)).filter((p): p is Player => !!p),
           winnersMap,
         ),
       }))
     : null;
-  const mainBracket = flightDraws ? flightDraws[0].view : buildBracket("winners", firstDraw.main, winnersMap);
+  /**
+   * THE FLIGHTS THAT HOLD SOMEBODY (ruling of 24 Dec 2026). One whose players were all cut, or whose last was moved out, has gone
+   * from the draw, and the next is the first. Its number stays in the plan, because the results of the flights after it are
+   * filed under theirs (`flightKind`), so it is left out here and nowhere earlier.
+   */
+  const held = flightDraws?.filter((d) => playersInDraw(d.view) > 0) ?? [];
+  const shownDraws = flightDraws && held.length > 0 ? held : flightDraws;
+  const mainBracket = shownDraws ? shownDraws[0].view : buildBracket("winners", firstDraw.main, winnersMap);
   const secondField =
     mode === "plate"
       ? plateField(mainBracket, new Map(qualifiers.map((p) => [p.id, p])))
@@ -3642,26 +3787,51 @@ export async function loadEventStateUncached(
   // A title won by a player since disqualified is nobody's to show, unless it was published before the rule.
   const ruledOut = new Set(knockoutPlacesRuleFor(event) === "from-the-draw" ? players.filter((p) => p.status === "disqualified").map((p) => p.id) : []);
   for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, ruledOut);
+  /**
+   * ONE PLAYER SO FAR IS NOT A FLIGHT OF ONE (24 Dec 2026). Until it is written down, a draw is cut from whoever holds a qualifying place
+   * at the moment: three cards in of eight, and Flight B holds one. While a round before the knockout is open (or, with none before it, until
+   * the launch), or two are level for its last place, somebody may still be drawn with her, and the view says so (`waitsForPlayers`). A
+   * division into flights is written down, so it never waits.
+   */
+  const drawMayStillGrow =
+    mode !== "flights" && drawnIds === null && bracketWinners.length === 0 &&
+    (drawTakesMorePlayers(event, stages) ||
+      (bracketIdx > 0 && !scoredByHand?.decides &&
+        levelAtEachLine({ event, groups, qualifiesOnCards, qualifyingStandings: qualifyingOrder, qualifyingOverall, qualifyingGroups }).some((l) => l.length > 1)));
+  const waiting = (view: BracketView): BracketView => (drawMayStillGrow && lonePlayerIn(view) ? { ...view, waitsForPlayers: true } : view);
   const brackets: EventState["brackets"] = {
-    winners: flightDraws?.[0]?.view ?? vacateTitle(mainBracket, ruledOut),
-    consolation: flightDraws?.[1]?.view ?? vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut),
-    mainLabel: flightDraws ? flightDraws[0].label : firstDraw.mainLabel,
-    secondLabel: flightDraws ? (flightDraws[1]?.label ?? "") : firstDraw.secondLabel,
-    ...(flightDraws ? { draws: flightDraws } : {}),
+    winners: shownDraws?.[0]?.view ?? waiting(vacateTitle(mainBracket, ruledOut)),
+    consolation: shownDraws?.[1]?.view ?? waiting(vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut)),
+    mainLabel: shownDraws ? shownDraws[0].label : firstDraw.mainLabel,
+    secondLabel: shownDraws ? (shownDraws[1]?.label ?? "") : firstDraw.secondLabel,
+    ...(shownDraws ? { draws: shownDraws } : {}),
   };
   const flights: EventState["flights"] = flightPlan
     ? (() => {
-        const against = planAgainstField(flightPlan, qualifiers.map((p) => p.id));
+        // Somebody the cut now leaves out has not "left the field and stays in it": he is out of his flight (G4).
+        const asDrawn = { ...flightPlan, brackets: flightPlan.brackets.map((b, i) => ({ ...b, playerIds: flightPlayers(b.playerIds, i) })) };
+        const against = planAgainstField(asDrawn, qualifiers.map((p) => p.id));
         const unplacedIds = new Set(against.unplaced);
-        return { plan: flightPlan, unplaced: qualifiers.filter((p) => unplacedIds.has(p.id)), departedIds: against.departed };
+        // Who a cut made again took out (G4): the write's mark and the read's drop, while the cut as it stands still leaves them out.
+        const missedACut = (id: string) => whoMayBeDrawn([id], stages, cutMadeIntoRound).size === 0;
+        const cutOut = flightPlan.brackets
+          .map((b, i) => {
+            const now = new Set(flightPlayers(b.playerIds, i));
+            const ids = [...new Set([...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));
+            return { flight: flightLabel(b.name, i), ids };
+          })
+          .filter((f) => f.ids.length > 0);
+        return {
+          plan: flightPlan,
+          unplaced: qualifiers.filter((p) => unplacedIds.has(p.id)),
+          departedIds: against.departed,
+          cutOut,
+          published: drawIsPublished(event, stages),
+        };
       })()
     : null;
 
-  // Knockout results players have reported, still open on this draw.
-  const tieReports = await db.bracketReport.findMany({
-    where: { eventId: event.id },
-    select: { key: true, winnerId: true },
-  });
+  // Of the reports read above, those still open on this draw.
   const drawList = bracketDraws(brackets);
   // A casual round puts nothing up for review — see `reviewsScores`.
   const reviewing = reviewsScores(event.shape)
@@ -3728,7 +3898,8 @@ export async function loadEventStateUncached(
    * four readers of one absence. The dashboard note and `computeHighlights`
    * both print what they are handed.
    */
-  const feederRounds = playRounds.filter((s) => !isKnockoutRound(s.type));
+  // The rounds before the knockout, where it has any: one played after it feeds nobody into it.
+  const feederRounds = playRounds.filter((s) => !isKnockoutRound(s.type) && (feeders.length === 0 || feeders.includes(s)));
   /**
    * ASKED OF THE DRAW ITSELF, NOT OF `ties`.
    *
@@ -3995,6 +4166,11 @@ export async function loadEventStateUncached(
     qualifiesOnCards,
     qualifyingCutoff,
     qualifyingStandings: qualifyingOrder,
+    qualifyingOverall,
+    qualifyingGroups,
+    drawIsShort,
+    cutMadeBeforeTheKnockout,
+    scoredByHand,
     brackets,
     flights,
     // One bracket is frozen when its draw is written down: published, or its first result. A division into

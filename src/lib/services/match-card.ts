@@ -18,6 +18,9 @@ import { teamsForStage } from "@/lib/services/teams";
 import { findFormat } from "@/lib/formats";
 import type { HoleResult } from "@/lib/domain";
 import type { DistanceUnit } from "@/lib/domain/distance-unit";
+import type { DrawnSides } from "@/lib/domain/match-card-base";
+import { sidesOf } from "@/lib/domain/drawn-as-seen";
+import { matchWordOf } from "@/lib/domain/title-match";
 import { readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
 import { ninesAskedFor } from "@/lib/services/final-result";
 
@@ -61,6 +64,12 @@ export interface KeptMatch {
 /** Everything the match card (`MatchKeeper`) is drawn from. */
 export interface MatchCardData {
   match: KeptMatch;
+  /** The match's two sides, by id as stored and by name: every save made from this card names them (n13). */
+  sides: DrawnSides;
+  /** It was given other players after it was first drawn, so a card on a phone may be for the pair before. */
+  drawnAgain: boolean;
+  /** What it is called in a sentence: "final", "play-off for third" or "match". */
+  matchWord: string;
   holes: number;
   pars: number[];
   yards: number[];
@@ -123,6 +132,8 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       where: { id: match.stageId },
       select: {
         type: true,
+        // Whether the round's one match is the final (`matchWordOf`).
+        singleMatchRule: true,
         holes: true,
         // Where its group went off: the card opens there, and the match is counted in that order.
         teeSheet: true,
@@ -252,13 +263,18 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
     }
   }
 
+  const aName = sideNames?.get(match.teamAId) ?? playerA?.name ?? "Side A";
+  const bName = sideNames?.get(match.teamBId) ?? playerB?.name ?? "Side B";
   return {
+    sides: { ids: sidesOf(match), names: [aName, bName] },
+    drawnAgain: !!match.drawnFrom,
+    matchWord: matchWordOf(match, stage),
     match: {
       id: match.id,
       aId: match.playerAId,
       bId: match.playerBId,
-      aName: sideNames?.get(match.teamAId) ?? playerA?.name ?? "Side A",
-      bName: sideNames?.get(match.teamBId) ?? playerB?.name ?? "Side B",
+      aName,
+      bName,
       aPlayers: sideMatch ? membersA.map((x) => x.player.name) : playerA ? [playerA.name] : [],
       bPlayers: sideMatch ? membersB.map((x) => x.player.name) : playerB ? [playerB.name] : [],
       aTeam,

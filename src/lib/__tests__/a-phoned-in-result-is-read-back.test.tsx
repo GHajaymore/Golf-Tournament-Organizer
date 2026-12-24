@@ -48,7 +48,7 @@ const ok = async () => ({ ok: true });
 /** The screen's words, tags dropped and the one entity a result carries decoded. */
 function wordsOf(match: KeptMatch): string {
   const html = renderToStaticMarkup(
-    <MatchKeeper match={match} holes={18} pars={new Array(18).fill(4)} saveHoles={ok} saveResult={ok} next={<a href="/me">zz-next</a>} />,
+    <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} match={match} holes={18} pars={new Array(18).fill(4)} saveHoles={ok} saveResult={ok} next={<a href="/me">zz-next</a>} />,
   );
   return html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 }

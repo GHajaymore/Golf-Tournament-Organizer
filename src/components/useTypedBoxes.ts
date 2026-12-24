@@ -195,7 +195,8 @@ export function useTypedBoxes<V extends string | number>(
   /** Sends it and keeps the answer. What cannot be read as an answer is said, and thrown on: a sign-in redirect arrives that way. */
   const save = async (row: string, typed: V, send: (saw: SawBy<V>) => Promise<Answer>) => {
     // Every figure the club may hold, the newest first (R1): one, unless an answer was lost before this press.
-    const list = (sawOnWay.current.get(row) ?? []).shift() ?? [];
+    // Kept until it is answered: one left meanwhile was typed over a figure that may never get in, and says the one before it too.
+    const list = sawOnWay.current.get(row)?.[0] ?? [];
     /** Any answer but a yes or a refusal naming the figure held (a lock, a figure out of range, no signal): what was seen stays (R3). */
     const unsettled = () => sawUnsettled.current.set(row, list);
     /** The answer never came: the club may hold what was sent, or what was seen (R1). */
@@ -216,6 +217,8 @@ export function useTypedBoxes<V extends string | number>(
       lostNow();
       keep(row, answerLost(now(row), MAY_NOT_HAVE_SAVED));
       throw e;
+    } finally {
+      sawOnWay.current.get(row)?.shift();
     }
     // Next answers with nothing at all when a redirect brought no screen with it. Nothing is not a yes.
     if (!answer) {
@@ -268,6 +271,8 @@ export function useTypedBoxes<V extends string | number>(
       if (!lastShown.current.has(el)) lastShown.current.set(el, read(el)); // what it was drawn with
       return () => {
         there.delete(el);
+        // Its last box has gone, and what was typed with it: the next box of the row is one nobody has typed in.
+        if (typedOver.current.has(row)) queueMicrotask(() => void (there.size === 0 && typedOver.current.delete(row)));
         const typed = read(el);
         if (!onScreen.current.has(row) || typed === boxShows(now(row), shownFor(row))) return;
         // React lets go of every box at every screen and takes back, in the same breath, the ones still on it.

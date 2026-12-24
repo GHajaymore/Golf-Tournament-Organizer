@@ -86,8 +86,12 @@ export function StrokePad({
           // The selection only SHOWS that: a browser may put the caret back, so `useTypedScore` is what decides.
           onFocus={open}
           onClick={open}
-          // The figure already held, typed again, is no change to React: noted here, so "1" then "0" over a 1 is a 10.
-          onInput={entry.again}
+          // Only what `onChange` is not told. The figure already held, typed again, is noted there, so "1" then "0" over a 1
+          // is a 10, and nothing is sent. Any other is a figure the card was redrawn over.
+          onInput={(e) => {
+            const said = entry.unheard(e);
+            if (said?.kind === "score" && said.strokes !== strokes) onPick(said.strokes, false);
+          }}
           onChange={(e) => {
             // No score is no reason to lose the one held: the box goes back to it. Only emptying it clears.
             const said = entry.read(e);

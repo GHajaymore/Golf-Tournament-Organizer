@@ -4,6 +4,7 @@ import { setRoundClosed } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
 import { Icon } from "./Icon";
+import { useLastAnswer } from "./ReportAnswered";
 import { RoundCloseAsk } from "./RoundCloseAsk";
 import { useAction } from "./useAction";
 
@@ -19,6 +20,9 @@ export function DisqualifiedInDrawAdvice({ rows, card = false }: { rows: Disqual
   const [asking, setAsking] = useState("");
   /** What closing it did to the draw. The player is out of it then, so this outlives his row. */
   const [done, setDone] = useState("");
+  /** What opening it said: that no knockout result can be recorded until it is closed again. */
+  const [waits, setWaits] = useState("");
+  const last = useLastAnswer();
   const round = rows.find((r) => r.round)?.round ?? null;
   const open = opened ?? round?.open ?? false;
 
@@ -28,10 +32,12 @@ export function DisqualifiedInDrawAdvice({ rows, card = false }: { rows: Disqual
       setError("");
       setAsking("");
       const res = await setRoundClosed(round.stageId, shut, confirmUnsigned);
+      last.answered("");
       if (res.needsUnsignedConfirm) setAsking(res.error ?? "");
       else if (!res.ok) setError(res.error ?? "Couldn't save that.");
       else {
         setOpened(!shut);
+        setWaits(shut ? "" : (res.said ?? ""));
         if (shut) setDone(res.said || `${round.name} is closed. The draw has not changed.`);
       }
     });
@@ -49,9 +55,14 @@ export function DisqualifiedInDrawAdvice({ rows, card = false }: { rows: Disqual
           {r.said}
         </p>
       ))}
+      {waits && (
+        <p role="status" style={{ ...words, fontWeight: 600 }}>
+          {waits}
+        </p>
+      )}
       {round && !asking && (
         <div>
-          <button type="button" className="btn btn-secondary touch-target" disabled={pending} onClick={() => press(open)}>
+          <button type="button" className="btn btn-name btn-secondary touch-target" disabled={pending} onClick={() => press(open)}>
             <Icon name={open ? "check-circle" : "arrow-counter-clockwise"} /> {open ? `Close ${round.name}` : `Reopen ${round.name}`}
           </button>
         </div>

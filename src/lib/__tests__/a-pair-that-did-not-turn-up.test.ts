@@ -135,7 +135,7 @@ describe("the pair that does not come to the tee", () => {
       const state = (await loadEventState("e"))!;
       const home = state.progressOf(state.stages.find((s) => s.id === "s2")!);
       const sheet = (await weekViewFor("e", "s2"))!.sides.map((s) => s.matches!.in);
-      const money = roundMoneyFinality({ stageId: "s2", holeCount: 9, cards: [], matches: state.matches, eventCompleted: false });
+      const money = roundMoneyFinality({ cardsSigned: true, stageId: "s2", holeCount: 9, cards: [], matches: state.matches, eventCompleted: false });
       return {
         home: [home.certified, home.total],
         sheet: [sheet.filter((x) => x === true).length, sheet.filter((x) => x !== null).length],
@@ -154,7 +154,9 @@ describe("the pair that does not come to the tee", () => {
     const before = { ...matchRow() };
     await markAbsentPair(MATCH, "s2A1");
     expect(await markAbsentPair(MATCH, "")).toEqual({ ok: true });
-    expect(matchRow()).toEqual(before);
+    // Every column but `writeNo`, which every write moves on, so an old page cannot be taken for this one.
+    expect({ ...matchRow(), writeNo: before.writeNo }).toEqual(before);
+    expect(matchRow().writeNo).toBeGreaterThan(before.writeNo as number);
     expect(await withdrawPair("s2A1"), "and the pair may still be taken out").toEqual({ ok: true });
   });
   it("is not taken out of a week marked finished: its opponents would win a match nobody played", async () => {

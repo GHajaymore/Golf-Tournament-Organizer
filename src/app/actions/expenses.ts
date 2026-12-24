@@ -25,6 +25,8 @@ import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
+import { oneId } from "@/lib/domain/one-id";
+import { PERCENT_WHOLE } from "@/lib/domain/percent-split";
 
 /**
  * Shared-expense actions.
@@ -271,14 +273,15 @@ async function cleanInput(
   const merged = new Map<string, { playerId: string; weight: number; amountCents: number | null }>();
   for (const s of requested) {
     if (!inField.has(s.playerId)) continue;
-    const weight = Number.isFinite(s.weight) ? Math.max(0, Math.min(99, Math.round(s.weight))) : 0;
+    // Up to a whole split by percent, in hundredths (`PERCENT_WHOLE`): capped at 99, 50.4 / 49.6 was 99 / 99, an even split.
+    const weight = Number.isFinite(s.weight) ? Math.max(0, Math.min(PERCENT_WHOLE, Math.round(s.weight))) : 0;
     const exact = byAmount ? Math.round(Number(s.amountCents ?? 0)) : null;
     const seen = merged.get(s.playerId);
     if (!seen) {
       merged.set(s.playerId, { playerId: s.playerId, weight, amountCents: exact });
       continue;
     }
-    seen.weight = Math.min(99, seen.weight + weight);
+    seen.weight = Math.min(PERCENT_WHOLE, seen.weight + weight);
     if (exact !== null) seen.amountCents = (seen.amountCents ?? 0) + exact;
   }
   const shares = [...merged.values()];
@@ -545,6 +548,7 @@ async function expenseKept(eventId: string, x: ExpenseHeld, saw: Record<string, 
 }
 
 export async function updateExpense(expenseId: string, input: Partial<ExpenseInput> & { saw?: Record<string, unknown> }): Promise<ExpenseResult> {
+  expenseId = oneId(expenseId) ?? "";
   const { session, isStaff, eventId } = await requireEventSession();
 
   const existing = await prisma.expense.findFirst({
@@ -604,7 +608,7 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
   if (Object.keys(scalar).length === 0) {
     revalidatePath("/", "layout");
     const said = await expenseKept(eventId, existing, sawOf(input), judged.kept);
-    return { ok: true, id: expenseId, ...(said ? { said } : {}) };
+    return { ok: true, id: existing.id, ...(said ? { said } : {}) };
   }
   const heldSplit = JSON.stringify([splitOf(existing.shares), payersOf(existing.payments)]);
 
@@ -613,28 +617,28 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
       await prisma.$transaction(async (tx) => {
         // The line's row first, and only as it was read: a split another phone saved in between leaves nothing to write here.
         const wrote = await tx.expense.updateMany({
-          where: { id: expenseId, eventId, ...(splitWritten ? { amountCents: existing.amountCents, paidBy: existing.paidBy } : {}) },
+          where: { id: existing.id, eventId, ...(splitWritten ? { amountCents: existing.amountCents, paidBy: existing.paidBy } : {}) },
           data: scalar,
         });
         if (wrote.count === 0) throw new Error(EXPENSE_MOVED);
         if (!splitWritten) return;
         // Holding the row, the split is read again: changed since the first read, nothing of this press is written.
-        const shares = await tx.expenseShare.findMany({ where: { expenseId }, select: { playerId: true, weight: true, amountCents: true } });
-        const payments = await tx.expensePayment.findMany({ where: { expenseId }, select: { playerId: true, amountCents: true } });
+        const shares = await tx.expenseShare.findMany({ where: { expenseId: existing.id, expense: { eventId } }, select: { playerId: true, weight: true, amountCents: true } });
+        const payments = await tx.expensePayment.findMany({ where: { expenseId: existing.id, expense: { eventId } }, select: { playerId: true, amountCents: true } });
         if (JSON.stringify([splitOf(shares), payersOf(payments)]) !== heldSplit) throw new Error(EXPENSE_MOVED);
         // Shares are replaced wholesale rather than merged: a diff would have to
         // decide what an absent id means, and "removed from the split" and "not
         // sent this time" are not the same thing. Payments go the same way, and
         // leaving them behind would collide with the (expenseId, playerId) unique key.
-        await tx.expenseShare.deleteMany({ where: { expenseId } });
-        await tx.expensePayment.deleteMany({ where: { expenseId } });
-        if (clean.shares.length > 0) await tx.expenseShare.createMany({ data: clean.shares.map((s) => ({ ...s, expenseId })) });
-        if (clean.payers.length > 0) await tx.expensePayment.createMany({ data: clean.payers.map((p) => ({ ...p, expenseId })) });
+        await tx.expenseShare.deleteMany({ where: { expenseId: existing.id, expense: { eventId } } });
+        await tx.expensePayment.deleteMany({ where: { expenseId: existing.id, expense: { eventId } } });
+        if (clean.shares.length > 0) await tx.expenseShare.createMany({ data: clean.shares.map((s) => ({ ...s, expenseId: existing.id })) });
+        if (clean.payers.length > 0) await tx.expensePayment.createMany({ data: clean.payers.map((p) => ({ ...p, expenseId: existing.id })) });
       });
     } catch (e) {
       if (!(e instanceof Error) || e.message !== EXPENSE_MOVED) throw e;
       revalidatePath("/", "layout");
-      const now = await prisma.expense.findFirst({ where: { id: expenseId, eventId }, select: EXPENSE_HELD });
+      const now = await prisma.expense.findFirst({ where: { id: existing.id, eventId }, select: EXPENSE_HELD });
       if (!now) return { ok: false, error: "That expense isn't in this tournament." };
       const held = expenseFacts(now);
       return {
@@ -652,10 +656,11 @@ export async function updateExpense(expenseId: string, input: Partial<ExpenseInp
   );
   revalidatePath("/", "layout");
   const said = await expenseKept(eventId, existing, sawOf(input), judged.kept);
-  return { ok: true, id: expenseId, ...(said ? { said } : {}) };
+  return { ok: true, id: existing.id, ...(said ? { said } : {}) };
 }
 
 export async function removeExpense(expenseId: string): Promise<ExpenseResult> {
+  expenseId = oneId(expenseId) ?? "";
   const { session, isStaff, eventId } = await requireEventSession();
 
   const existing = await prisma.expense.findFirst({

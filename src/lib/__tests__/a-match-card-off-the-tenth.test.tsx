@@ -25,7 +25,7 @@ const kept = (holes: HoleResult[], startHole?: number): KeptMatch => ({
 const ok = async () => ({ ok: true });
 const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 const keeper = (m: KeptMatch) =>
-  words(renderToStaticMarkup(<MatchKeeper match={m} holes={18} pars={new Array(18).fill(4)} saveHoles={ok} saveResult={ok} next={<a href="/me">zz-next</a>} />));
+  words(renderToStaticMarkup(<MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} match={m} holes={18} pars={new Array(18).fill(4)} saveHoles={ok} saveResult={ok} next={<a href="/me">zz-next</a>} />));
 const follow = (m: KeptMatch) => words(renderToStaticMarkup(<MatchFollow match={m} holes={18} />));
 
 describe("a match card off the 10th", () => {

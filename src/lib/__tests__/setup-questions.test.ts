@@ -126,10 +126,12 @@ describe("one draft per setup", () => {
     expect(draftAllowances(d)[0].percent).toBe(100);
   });
 
-  it("8b · four-ball knockout: four-ball MATCH play, 90%", () => {
-    const d = draftFromAnswers(base({ running: "knockout", sides: "pairs" }));
-    expect(d.rounds[0]).toMatchObject({ type: "Bracket Stage", format: "Four-Ball" });
-    expect(draftAllowances(d)[0].percent).toBe(90);
+  it("8b · a pairs knockout is not drafted: the knockout stays singles match play, 100% (ruling, 22 Dec 2026)", () => {
+    // This row used to pin a Four-Ball bracket at 90%. The draw puts single players in, so partners could meet; until
+    // a real pairs draw exists a knockout is for single players (`domain/__tests__/a-knockout-is-for-single-players.test.ts`).
+    const d = draftFromAnswers({ ...base({ running: "knockout" }), sides: "pairs" });
+    expect(d.rounds[0]).toMatchObject({ type: "Bracket Stage", format: "Match Play" });
+    expect(draftAllowances(d)[0].percent).toBe(100);
   });
 
   it("9 · team cup: three sessions over the days asked, 90 / 50 / 100", () => {

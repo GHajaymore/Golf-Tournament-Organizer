@@ -467,6 +467,8 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
     "last year's date is never this year's. Set instead from the copy's first day, the same number of days after it as the original round was after the original's (`copiedCalendar`), and empty when the copy is given no day",
   closedAt:
     "when the organizer declared last year's round finished. A copy has not been played, let alone closed — and carrying it would start the new tournament with a round the board treats as settled, unranking every player in it for a card nobody has had the chance to return",
+  drawOwedAt:
+    "a score in last year's round changed after it was closed, and its knockout draw is owed a question. A copy has no scores and no draw",
   cutMadeAt:
     "when last year's cut was made into this round. A copy's cut has not been made — carrying it would read the copy's first cut as a re-made one, and keep the card of a player it leaves out",
   cutTieDecisions:
@@ -532,6 +534,8 @@ export const NOT_CLONED_SIDE_GAME_FIELDS: Record<string, string> = {
   groupKey:
     "a four-ball's own game is addressed by a group of a tee sheet the copy does not have, so only the field's game (\"\") is copied, and it is copied as the field's",
   entrants: "who entered, paid and won last year — a person's acts, never a setting",
+  agreedWith:
+    "the people a group's game was agreed with on last year's tee sheet — people, never a setting; only the field's game is copied, and its list is always empty",
   createdBy: "the secretary who made the copy, not whoever set up last year's",
   createdAt: "set on insert",
   updatedAt: "set on insert",

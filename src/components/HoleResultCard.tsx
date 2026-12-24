@@ -55,7 +55,10 @@ export function HoleResultCard({
   onPick,
   sync,
   refusal = "",
+  readOnly = false,
 }: {
+  /** The holes can be looked at and none changed: a copy for another pair is still on its way (`DrawnAgainNote` says so above). */
+  readOnly?: boolean;
   /**
    * Where each hole's result is — "On your phone", "Sent", "Not sent" — from
    * the card's queue (`usePendingCard().holes`). Absent on the console.
@@ -102,7 +105,7 @@ export function HoleResultCard({
 }) {
   const distance = useDistanceWords();
   // An answer pressed before the page is live goes nowhere — see the hook.
-  const live = usePageIsLive();
+  const live = usePageIsLive() && !readOnly;
   const count = holes.length || 18;
   // Open on the first hole with no result, in the order this group plays them; the last they play once every one has one.
   const [hole, setHole] = useState(() => {

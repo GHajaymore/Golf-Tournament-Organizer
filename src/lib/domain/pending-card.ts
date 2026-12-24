@@ -21,8 +21,18 @@
  * Merging needs the server to say what it had, and that is a later change.
  */
 
-import { takeInStored } from "@/lib/domain/card-write";
-import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { takeInStored, type KeptOnThePhone } from "@/lib/domain/card-write";
+import type { AsideHole } from "@/lib/domain/club-card";
+import { cleanSeen } from "@/lib/domain/drawn-as-seen";
+import { holeNumber } from "@/lib/domain/hole-number";
+import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
+
+/**
+ * The score pad's words for a round the sweep deleted before this phone's score arrived (`round-gone.ts`): the card
+ * queue's own, so the line the queue says and the pad's heading cannot drift apart.
+ */
+export { ROUND_DELETED_HEADING, ROUND_DELETED_LINE };
 
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
@@ -61,10 +71,15 @@ export function mayStartSend(input: { out: boolean; outForMs: number }): boolean
  * `held` is that third outcome. The server was reached and said no for a reason
  * a person has to settle, so the copy stays on the phone and retrying is
  * pointless until somebody decides.
+ *
+ * `gone on` (19 Dec 2026): it said no, and nobody has to be asked. The caller has already put the card to go on with in the
+ * queue, so that one is sent and retried like any other. Answered "held" it was not: with no signal it sat until the next tap,
+ * under a line telling the person to choose between two cards that were not on the screen.
  */
 export type SendOutcome<T = unknown> =
   | "sent"
   | "held"
+  | "gone on"
   | {
       serverHolds: T;
       /**
@@ -75,6 +90,42 @@ export type SendOutcome<T = unknown> =
        */
       theirsWins?: boolean;
     };
+
+/**
+ * WHAT A REFUSAL MEANS FOR THE PHONE'S COPY (n13, 23 Dec 2026). THE ONE READER of the two marks a door can put on its answer.
+ *
+ *   taken       the club has it
+ *   again       refused with neither mark, or an answer nobody can read: it stays in the queue, and is tried again
+ *   forgotten   refused, and every figure of it is on the club's record: the copy goes
+ *   kept        refused, and the club holds nothing of it: the copy leaves the queue and stays on the phone (`keepNotTaken`)
+ */
+export type SendFate = "taken" | "again" | "forgotten" | "kept";
+export function sendFate(res: unknown): SendFate {
+  if (!res || typeof res !== "object") return "again";
+  const said = res as { ok?: unknown; forGood?: unknown; stopped?: unknown };
+  if (said.ok === true) return "taken";
+  if (said.forGood === true) return "forgotten";
+  return said.stopped === "kept" ? "kept" : "again";
+}
+
+/** A refusal no other try can change, on its way from a keeper's send to the queue: thrown, as every refusal there is. */
+export class NeverTaken extends Error {
+  constructor(
+    message: string,
+    readonly fate: "forgotten" | "kept",
+    /** The club's instant, where it said one. */
+    readonly at: string,
+  ) {
+    super(message);
+    this.name = "NeverTaken";
+  }
+}
+
+/** A refused save as the error its keeper throws: every keeper's `send` goes through here, so none can drop the mark. */
+export function refusalThrown(res: { error: string; at?: string }): Error {
+  const fate = sendFate(res);
+  return fate === "forgotten" || fate === "kept" ? new NeverTaken(res.error, fate, res.at ?? "") : new Error(res.error);
+}
 
 /**
  * THE CARD THE SERVER SAYS IT HOLDS, READ BACK FROM THE ROW IT WROTE.
@@ -88,7 +139,7 @@ export type SendOutcome<T = unknown> =
  * the server took the card as it was sent.
  */
 export function serverHoldsAfter<T>(outcome: SendOutcome<T>, sent: T): T | null {
-  if (outcome === "held") return null;
+  if (outcome === "held" || outcome === "gone on") return null;
   if (outcome === "sent") return sent;
   return outcome.serverHolds;
 }
@@ -100,6 +151,7 @@ export function serverHoldsAfter<T>(outcome: SendOutcome<T>, sent: T): T | null 
  *   phone    "On your phone": kept on this device, the server does not have it yet
  *   sent     "Sent": the server said, after writing, that it holds exactly this
  *   refused  "Not sent": the server answered and would not take the card
+ *   notSaved "Not saved": it would not, and no other try can change that, so none is made (`sendFate`)
  *
  * Worked out from the SENDER'S OWN STATE and nothing else: what the queue is
  * holding to send (the newest card pushed) against what the last answered send
@@ -108,13 +160,14 @@ export function serverHoldsAfter<T>(outcome: SendOutcome<T>, sent: T): T | null 
  * not yet cleared on the server is "phone" too: the server still has the old
  * score, and that is the honest thing to say about it.
  */
-export type HoleSync = "none" | "phone" | "sent" | "refused";
+export type HoleSync = "none" | "phone" | "sent" | "refused" | "notSaved";
 
-/** What a golfer reads beside a hole. Three words, no jargon. */
+/** What a golfer reads beside a hole. A few words, no jargon. "Not sent" is tried again; "Not saved" never is. */
 export const HOLE_SYNC_WORDS: Record<Exclude<HoleSync, "none">, string> = {
   phone: "On your phone",
   sent: "Sent",
   refused: "Not sent",
+  notSaved: "Not saved",
 };
 
 export function holeSyncs(input: {
@@ -124,24 +177,26 @@ export function holeSyncs(input: {
   onServer: readonly unknown[] | null;
   /** The last attempt was answered with a refusal. */
   refused: boolean;
+  /** That refusal was the last word on this card: it is not being sent any more. */
+  stopped: boolean;
   holes: number;
 }): HoleSync[] {
   return Array.from({ length: input.holes }, (_, i) => {
     const here = input.onPhone[i] ?? null;
     const there = input.onServer?.[i] ?? null;
     if (here === there) return here === null ? "none" : "sent";
-    return input.refused ? "refused" : "phone";
+    return input.stopped ? "notSaved" : input.refused ? "refused" : "phone";
   });
 }
 
 /**
  * One hole for several cards — the group's hole on a phone keeping the
  * foursome. The worst of them, because "Sent" for the hole must be true of
- * every card on it: a refusal outranks a hole still on the phone, which
- * outranks a hole that is sent.
+ * every card on it: one that is not sent any more outranks a refusal, which
+ * outranks a hole still on the phone, which outranks a hole that is sent.
  */
 export function combineHoleSyncs(cards: ReadonlyArray<readonly HoleSync[]>, holes: number): HoleSync[] {
-  const rank: Record<HoleSync, number> = { none: 0, sent: 1, phone: 2, refused: 3 };
+  const rank: Record<HoleSync, number> = { none: 0, sent: 1, phone: 2, refused: 3, notSaved: 4 };
   return Array.from({ length: holes }, (_, i) =>
     cards.reduce<HoleSync>((worst, c) => {
       const s = c[i] ?? "none";
@@ -152,7 +207,7 @@ export function combineHoleSyncs(cards: ReadonlyArray<readonly HoleSync[]>, hole
 
 /** How many holes are on the phone and not on the server. */
 export function unsentHoles(holes: readonly HoleSync[]): number {
-  return holes.filter((h) => h === "phone" || h === "refused").length;
+  return holes.filter((h) => h === "phone" || h === "refused" || h === "notSaved").length;
 }
 
 /**
@@ -209,9 +264,23 @@ export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
 export const NO_SIGNAL_PRESS_AGAIN =
   "Not saved, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.";
 
+/** The same for a choice in a list that went back to the club's: what was chosen is NOT still on the screen. */
+export const NO_SIGNAL_CHOOSE_AGAIN =
+  "Not changed, because there is no signal. This shows what it was before. Choose it again when the signal is back.";
+
 /** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
 export const NOT_SIGNED_NO_SIGNAL =
   "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
+
+/** The same for a card flagged as wrong, which sends nothing but the flag. */
+export const NOT_FLAGGED_NO_SIGNAL =
+  "Not flagged, because there is no signal. Press Something on this card is wrong again when the signal is back.";
+
+/** A hole tapped while a Final result is on its way. It said "This tournament takes the whole card", of one that does not. */
+export const KEPT_WHILE_RESULT_OUT = "This hole is kept on this phone while your result is being saved. It is sent if the result is not saved.";
+/** And once the club has taken that result: the hole has gone from the card, and the person is told. */
+export const RESULT_SAVED_NOT_THE_HOLE =
+  "The result is saved. The hole you tapped while it was being saved is not. Tap it again if you are entering the match hole by hole.";
 
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
@@ -231,6 +300,11 @@ export interface PendingState {
    */
   held: boolean;
   /**
+   * Refused, and no other try can change it (`sendFate`): nothing is queued and nothing is sent again. `refusal` is the
+   * club's sentence. Until the next hole is entered, which is a new decision.
+   */
+  stopped: boolean;
+  /**
    * The card is being kept on the phone ON PURPOSE, because this tournament
    * takes whole cards and this one is not finished.
    *
@@ -243,6 +317,8 @@ export interface PendingState {
    * error and nothing told the screen to expect it.
    */
   holding: boolean;
+  /** `holding` is for a Final result on its way, which replaces the holes: not for a whole card. */
+  resultOut?: boolean;
   /**
    * How many holes are on the phone and not on the server (`unsentHoles`).
    * Optional so a caller that cannot count holes keeps the time-only rules.
@@ -255,6 +331,11 @@ export interface PendingState {
    * the holes waiting are in this tab's memory and nowhere else.
    */
   unkept?: boolean;
+  /**
+   * The club answered that the round was DELETED (`round-gone.ts`): final. Nothing will ever take these holes, so
+   * nothing is sent again, no clock runs, and they stay on the phone, shown, until the person presses Done.
+   */
+  gone?: boolean;
 }
 
 export type SyncTone = "idle" | "working" | "queued" | "warn";
@@ -271,6 +352,10 @@ export interface SyncStatus {
 }
 
 export function syncStatus(s: PendingState): SyncStatus {
+  if (s.gone) {
+    // First: final, whatever else is true. The holes are on this phone, and nothing will take them anywhere.
+    return { tone: "warn", label: `${ROUND_DELETED_HEADING} ${ROUND_DELETED_LINE}`, safeToLeave: true };
+  }
   if (s.held) {
     /**
      * Checked FIRST, and it must never read as saved.
@@ -285,6 +370,13 @@ export function syncStatus(s: PendingState): SyncStatus {
       label: "This card also changed elsewhere — choose which to keep. Your holes are still on this phone.",
       safeToLeave: false,
     };
+  }
+
+  if (s.stopped) {
+    // Asked before `queued`: nothing is, and "Sent" would be said of a card the club never took. The club's sentence says
+    // what became of it, so nothing is added after it.
+    const why = s.refusal?.trim() ?? "";
+    return { tone: "warn", label: `${HOLE_SYNC_WORDS.notSaved}. ${why && !/[.!?]$/.test(why) ? `${why}.` : why}`.trim(), safeToLeave: false };
   }
 
   if (s.refused) {
@@ -318,6 +410,9 @@ export function syncStatus(s: PendingState): SyncStatus {
       safeToLeave: false,
     };
   }
+
+  // On the phone and nowhere else, and not sent at all if the result is taken.
+  if (s.holding && s.resultOut) return { tone: "queued", label: KEPT_WHILE_RESULT_OUT, safeToLeave: false };
 
   if (s.holding) {
     /**
@@ -407,7 +502,10 @@ export function shouldRetry(s: {
    * seconds for the length of a round.
    */
   holding?: boolean;
+  /** The club said the round was deleted: final, so sending again could only be refused again (`round-gone.ts`). */
+  gone?: boolean;
 }): boolean {
+  if (s.gone) return false;
   if (s.held) return false;
   if (s.holding) return false;
   if (!s.queued || s.sending) return false;
@@ -447,7 +545,9 @@ export function shouldRetry(s: {
  * have the timer stopping and starting for a second at a time; these three are
  * the states a card SITS in.
  */
-export function shouldPoll(s: { queued: boolean; held?: boolean; holding?: boolean }): boolean {
+export function shouldPoll(s: { queued: boolean; held?: boolean; holding?: boolean; gone?: boolean }): boolean {
+  // A deleted round's card SITS until Done: nothing on it can change by waiting.
+  if (s.gone) return false;
   if (s.held) return false;
   if (s.holding) return false;
   return s.queued;
@@ -508,22 +608,6 @@ export function cardRevision(strokes: ReadonlyArray<number | string | null>): st
  * which is exactly the comparison wanted.
  */
 export const NO_CARD_REVISION = cardRevision([]);
-
-/**
- * Whether a card this phone is keeping FOR SOMEBODY ELSE has changed since the
- * phone last knew it — the only thing that makes it worth sending.
- *
- * `lastKnown` is the revision of the card as this phone loaded it, or last
- * sent it: what it HELD, at the round's length. It is deliberately not the
- * revision the server gave. That one belongs to the conflict protocol, and for
- * a partner with no card it is `NO_CARD_REVISION` — which matches no card of
- * any length, so the eighteen blanks the phone holds for them always looked
- * "changed". Opening the Group view sent a blank card for every partner who
- * had not started (2026-10-11; found by the control crawl as a member).
- */
-export function keptCardChanged(strokes: readonly KeptHole[] | undefined, lastKnown: string): boolean {
-  return !!strokes && cardRevision(strokes) !== lastKnown;
-}
 
 /**
  * Whether a queued card is about to overwrite somebody else's work.
@@ -698,6 +782,9 @@ export const RECOVERED_MATCH_SUPERSEDED =
  * club already has keeps the club's: the copy may be hours old, and the partner or
  * the committee may have put it right since. Those holes come back in `differs`,
  * because a score dropped with nothing said is a score lost.
+ *
+ * `ours` (20 Dec 2026): a hole put back over a score this phone sent there itself, whose answer it never heard. Nobody else has
+ * scored it, so it is what the copy says, and nothing is said of it (`useClubCard`, `keptOverOurOwn`).
  */
 export function keptHolesOver(
   kept: readonly KeptHole[],
@@ -705,14 +792,15 @@ export function keptHolesOver(
   holes: number,
   /** The club's card when the copy was made (`clubHeldKey`); [] where the copy does not say. */
   had: readonly KeptHole[],
+  ours: (hole: number) => boolean,
 ): { card: KeptHole[]; differs: number[] } {
   const fitted = (c: readonly KeptHole[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
   // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
   const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
   const cleared = (i: number) => (kept[i] ?? null) !== null && clearedSince(had[i], club[i]);
   return {
-    card: taken.card.map((v, i) => (cleared(i) ? null : v)),
-    differs: taken.card.flatMap((_, i) => (taken.both.includes(i) || cleared(i) ? [i] : [])),
+    card: taken.card.map((v, i) => (ours(i) ? (kept[i] ?? null) : cleared(i) ? null : v)),
+    differs: taken.card.flatMap((_, i) => (!ours(i) && (taken.both.includes(i) || cleared(i)) ? [i] : [])),
   };
 }
 
@@ -722,16 +810,35 @@ export function keptHolesOver(
  * The same rule as a card kept for somebody else (`keptHolesOver`): a hole the club has no score for takes the phone's and
  * goes. Where the club holds ANOTHER score, or has cleared the one it held (`clearedSince`), the player is asked, and until then the card shows their own: every press goes
  * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
- * without asking, so there every hole the two disagree on is asked about.
+ * without asking, so there every hole the two disagree on is asked about, and every other hole is the club's own value, its
+ * mark included: a mark sent alone takes the signature off.
  */
-export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean }): {
+export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean; ours: (hole: number) => boolean }): {
   card: KeptHole[];
   asked: number[];
 } {
-  const { kept, club, had, holes, signed } = input;
-  const put = keptHolesOver(kept, club, holes, had);
+  const { kept, club, had, holes, signed, ours } = input;
+  const put = keptHolesOver(kept, club, holes, had, ours);
   const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
-  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
+  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : signed ? (club[i] ?? null) : v)), asked };
+}
+
+/**
+ * THE NOTE ABOUT THE HOLES SET ASIDE (`club-card.ts`; QA's ruling U6, 20 Dec 2026): each is named, with the score this phone had there,
+ * until it is pressed or the club is heard on it. A score and a cleared hole are two sentences. `partner`: whose card it is, where it
+ * is not the player's own.
+ */
+export function setAsideWords(aside: readonly AsideHole<KeptHole>[], partner: string | null, firstHole: number): string[] {
+  const scores = aside.filter(([, v]) => v !== null).map(([hole, v]) => `${holeNumber(hole, firstHole)} (${holeWords(v)})`);
+  const cleared = aside.filter(([, v]) => v === null).map(([hole]) => holeNumber(hole, firstHole));
+  const one = cleared.length === 1;
+  const holes = `${partner ? `${partner}: hole` : "Hole"}${one ? "" : "s"}`;
+  return [
+    ...(scores.length > 0 ? [`${partner ? `${partner}: this` : "This"} phone had another score, not sent, for hole ${scores.join(", ")}. The club’s is shown. Check it.`] : []),
+    ...(cleared.length > 0
+      ? [`${holes} ${cleared.join(", ")} ${one ? "was" : "were"} cleared on this phone, not sent. The club’s is shown. Clear ${one ? "it" : "them"} again if ${one ? "it" : "they"} should be blank.`]
+      : []),
+  ];
 }
 
 /** Is that question still open on this card? Typed to agree with the club, it is answered. */
@@ -739,9 +846,8 @@ export const stillAsked = (open: { club: readonly KeptHole[]; asked: readonly nu
   open.asked.some((i) => !sameAnswer(card[i], open.club[i]));
 
 /**
- * Where the cards sent from this phone and not yet answered are remembered, by
- * revision, for a card kept for somebody else (`GroupScoring`). Not under
- * `pendingKey`'s name: that one means "holes are still on this phone".
+ * Where the scores sent from this phone and not yet answered for are remembered, hole by hole (`memoryKept`), the holes set aside
+ * among them. Not under `pendingKey`'s name: that one means "holes are still on this phone", and this one sends nothing.
  */
 export function unansweredKey(stageId: string, playerId: string): string {
   return `tourneyhq:unanswered-card:${stageId}:${playerId}`;
@@ -768,6 +874,179 @@ export function pendingKey(stageId: string, playerId: string): string {
 /** Where the club's card, as it stood when a copy was made, is kept beside that copy. Written and removed with it. */
 export function clubHeldKey(stageId: string, playerId: string): string {
   return `tourneyhq:club-held:${stageId}:${playerId}`;
+}
+
+/* ── A CARD THE CLUB DID NOT TAKE, KEPT ON THE PHONE (n13, 23 Dec 2026) ────────────────────────────────────────────────
+ *
+ * Out of the send queue, under a key of its own, so nothing sends it again: not a reload, not the signal, not a timer. It
+ * is the only place those figures are, so nothing but the player's own Remove takes it away. The key names no person, and
+ * one phone is used by several, so whose it is and which door kept it are written in the RECORD and every reader asks it.
+ */
+
+const NOT_TAKEN = "tourneyhq:not-taken:";
+
+/** Where the cards the club did not take are kept, for one card of one round. A short list of `KeptCopy`. */
+export function notTakenKey(stageId: string, id: string): string {
+  return `${NOT_TAKEN}${stageId}:${id}`;
+}
+
+export type KeptCopy = KeptOnThePhone & {
+  v: 1;
+  /** Whose session was on the phone, and by which door: the person who pressed, never the ball's holder. */
+  by: { door: "me" | "code"; playerId: string; eventId: string; stageId: string };
+  matchId: string;
+  /** The club's sentence, as it answered. */
+  words: string;
+  /** The club's instant. */
+  at: string;
+};
+
+/** What a card on screen knows of itself, for the record of a copy the club did not take: once the match is gone nothing can be looked up. */
+export type KeptAs = Pick<KeptCopy, "by" | "matchId" | "kind" | "matchWord" | "holder" | "firstHole">;
+
+/** That record, for one copy refused. The names are the copy's own: the page may draw another pair by now. */
+export function keptCopy(as: KeptAs, refused: { copy: unknown; words: string; at: string; kind?: KeptCopy["kind"] }): KeptCopy {
+  const { by, matchId, matchWord, holder, firstHole } = as;
+  return {
+    v: 1,
+    by,
+    matchId,
+    kind: refused.kind ?? as.kind,
+    names: namesRead((refused.copy as { names?: unknown } | null)?.names),
+    matchWord,
+    holder,
+    firstHole,
+    copy: refused.copy,
+    words: refused.words,
+    at: refused.at,
+  };
+}
+
+/** Who is reading. A round code is a code and a name picked from a list; `me` is a person who signed in. */
+export type KeptReader =
+  | { door: "me"; eventId: string; playerId: string }
+  | { door: "code"; eventId: string; stageId: string; playerId: string };
+
+/** The phone's store, as these ask it: passed in, never reached for (the server has none). */
+type KeptStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
+
+/** Two names, as a copy on the device holds them; null for anything else found there. */
+export function namesRead(raw: unknown): readonly [string, string] | null {
+  if (!Array.isArray(raw) || raw.length !== 2) return null;
+  const [a, b] = raw as unknown[];
+  return typeof a === "string" && typeof b === "string" && a && b ? [a, b] : null;
+}
+
+/** An entry as it was written, or null for anything else found there: passed over, and never removed. */
+function readKept(entry: unknown): KeptCopy | null {
+  if (!entry || typeof entry !== "object") return null;
+  const kept = entry as Partial<KeptCopy>;
+  const { by } = kept;
+  if (kept.v !== 1 || !by || typeof by !== "object" || typeof kept.matchId !== "string") return null;
+  if (kept.kind !== "holes" && kept.kind !== "scores" && kept.kind !== "result") return null;
+  const words = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
+  return {
+    v: 1,
+    by,
+    matchId: kept.matchId,
+    kind: kept.kind,
+    names: namesRead(kept.names),
+    matchWord: words(kept.matchWord),
+    holder: words(kept.holder),
+    copy: kept.copy,
+    firstHole: kept.firstHole === 10 ? 10 : 1,
+    words: words(kept.words) ?? "",
+    at: words(kept.at) ?? "",
+  };
+}
+
+/** The list under one key, entries as found. Something there that is no list is one entry of it, so writing beside it loses nothing. */
+function entriesAt(raw: string | null): unknown[] {
+  if (raw === null || raw === "") return [];
+  try {
+    const found: unknown = JSON.parse(raw);
+    return Array.isArray(found) ? found : [found];
+  } catch {
+    return [raw];
+  }
+}
+
+/** The pair a kept copy says it was for; "" where it does not say. */
+function pairKept(copy: unknown): string {
+  const seen = cleanSeen((copy as { seen?: unknown } | null)?.seen);
+  return seen === "bad" || seen === null ? "" : seen.join("|");
+}
+
+/** The same card, stopped again: the same match, pair and kind, by the same door for the same person. */
+const sameCard = (a: KeptCopy, b: KeptCopy): boolean =>
+  a.matchId === b.matchId && a.kind === b.kind && a.by.door === b.by.door && a.by.playerId === b.by.playerId && pairKept(a.copy) === pairKept(b.copy);
+
+/**
+ * THE ONE WRITER. A newer copy of the same card takes the older one's place: it holds the older one's holes too, because
+ * the cells stayed on the screen. Anything else is added. Throws where the store will not have it, and then the caller
+ * leaves the queue's copy where it is: never a moment on neither.
+ */
+export function keepNotTaken(store: Pick<Storage, "getItem" | "setItem">, key: string, record: KeptCopy): void {
+  const others = entriesAt(store.getItem(key)).filter((entry) => {
+    const kept = readKept(entry);
+    return !kept || !sameCard(kept, record);
+  });
+  store.setItem(key, JSON.stringify([...others, record]));
+}
+
+/**
+ * MAY THIS PERSON SEE IT, the one rule for the list and for a card on screen. Not the same both ways, on purpose: the round
+ * code opens only what its own round and name kept by code; somebody signed in opens whatever this phone kept as theirs.
+ */
+function keptFor(reader: KeptReader, { by }: KeptCopy): boolean {
+  if (by.playerId !== reader.playerId || by.eventId !== reader.eventId) return false;
+  return reader.door === "me" || (by.door === "code" && by.stageId === reader.stageId);
+}
+
+/** The reader a card on screen is, from what it keeps by. */
+const readerAt = (by: KeptCopy["by"]): KeptReader =>
+  by.door === "me" ? { door: "me", eventId: by.eventId, playerId: by.playerId } : { door: "code", eventId: by.eventId, stageId: by.stageId, playerId: by.playerId };
+
+const newestFirst = (a: KeptCopy, b: KeptCopy): number => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+
+/** THE ONE READER, newest first: what this phone kept for this person, whatever became of the match. Changes nothing. */
+export function keptCopiesFor(reader: KeptReader, store: KeptStore): KeptCopy[] {
+  return keptKeys(store)
+    .flatMap((key) => entriesAt(store.getItem(key)))
+    .flatMap((entry) => {
+      const kept = readKept(entry);
+      return kept && keptFor(reader, kept) ? [kept] : [];
+    })
+    .sort(newestFirst);
+}
+
+/** The newest of them for the card on this screen, by the same rule; null for none. `raw` is what the store holds under its `notTakenKey`. */
+export function keptForThisCard(raw: string | null, card: { by: KeptCopy["by"]; matchId: string; kind: KeptCopy["kind"] }): KeptCopy | null {
+  const reader = readerAt(card.by);
+  const mine = entriesAt(raw).flatMap((entry) => {
+    const kept = readKept(entry);
+    return kept && kept.matchId === card.matchId && kept.kind === card.kind && keptFor(reader, kept) ? [kept] : [];
+  });
+  return mine.sort(newestFirst)[0] ?? null;
+}
+
+/** THE ONE REMOVER: this record and no other. The key goes with its last entry. */
+export function removeKept(record: KeptCopy, store: KeptStore): void {
+  for (const key of keptKeys(store)) {
+    const entries = entriesAt(store.getItem(key));
+    const left = entries.filter((entry) => {
+      const kept = readKept(entry);
+      return !kept || !(sameCard(kept, record) && kept.at === record.at && kept.by.eventId === record.by.eventId && kept.by.stageId === record.by.stageId && kept.holder === record.holder);
+    });
+    if (left.length === entries.length) continue;
+    if (left.length === 0) store.removeItem(key);
+    else store.setItem(key, JSON.stringify(left));
+  }
+}
+
+/** Every key of the kind, listed before anything is taken away: removing one moves the rest along. */
+function keptKeys(store: KeptStore): string[] {
+  return Array.from({ length: store.length }, (_, i) => store.key(i)).filter((key): key is string => key !== null && key.startsWith(NOT_TAKEN));
 }
 
 /**

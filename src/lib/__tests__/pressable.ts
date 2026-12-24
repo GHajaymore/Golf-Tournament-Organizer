@@ -58,6 +58,8 @@ class FakeNode {
   removeEventListener() {}
   select() { this.selected += 1; }
   focus() { this.ownerDocument.activeElement = this; }
+  /** Nothing is laid out here, so there is nowhere to scroll to (`bringIntoView`). */
+  scrollIntoView() {}
   /** Enough of a selector for "where does the keyboard go": `tag`, `tag[type="radio"]` and `:checked` on either, separated by commas. */
   querySelector(list: string): FakeNode | null {
     const wanted = list.split(",").map((s) => /^([a-z]+)(?:\[type="([a-z]+)"\])?(:checked)?$/.exec(s.trim()) ?? refuseSelector(s));
@@ -101,8 +103,13 @@ export async function pressable(element: ReactElement) {
   set("IS_REACT_ACT_ENVIRONMENT", true);
   set("localStorage", { getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v), removeItem: (k: string) => void kept.delete(k) });
   set("sessionStorage", { getItem: (k: string) => tab.get(k) ?? null, setItem: (k: string, v: string) => void tab.set(k, v), removeItem: (k: string) => void tab.delete(k) });
-  set("addEventListener", () => {});
-  set("removeEventListener", () => {});
+  /** What the page listens for on the window. Nothing here happens unless a test says it did ("heard" below). */
+  const listening: { type: string; hears: (e: unknown) => void }[] = [];
+  set("addEventListener", (type: string, hears: (e: unknown) => void) => void listening.push({ type, hears }));
+  set("removeEventListener", (type: string, hears: (e: unknown) => void) => {
+    const at = listening.findIndex((l) => l.type === type && l.hears === hears);
+    if (at >= 0) listening.splice(at, 1);
+  });
   set("window", globalThis);
   // React reads it as it loads. Node 24 has one of its own and the Node 20 CI runs on has none, so it is given here, the same on both.
   set("navigator", { userAgent: "" });
@@ -132,10 +139,17 @@ export async function pressable(element: ReactElement) {
     /** A real button that is `disabled` takes no click, so neither does this. */
     press: (n: FakeNode) => {
       if (n.props.disabled) throw new Error(`pressed a disabled control: ${n.getAttribute("aria-label") ?? n.textContent}`);
-      act(() => n.props.onClick?.({ currentTarget: n }));
+      // Nothing is handed back: a handler that waits for the club returns a promise, and an `act` given one nobody awaits draws no answer.
+      act(() => void n.props.onClick?.({ currentTarget: n }));
     },
     /** Any other handler, by its React name. */
     fire: (n: FakeNode, handler: string, e: Record<string, unknown> = {}) => act(() => (n.props[handler] as (e: unknown) => void)({ currentTarget: n, ...e })),
+    /** Something happens to the window: the signal comes back ("online"). Refused where nothing on the page is listening. */
+    heard: (type: string) => {
+      const now = listening.filter((l) => l.type === type);
+      if (now.length === 0) throw new Error("nothing on the page listens for " + type);
+      act(() => now.forEach((l) => l.hears({ type })));
+    },
     close: () => {
       act(() => root.unmount());
       for (const [k, v] of Object.entries(was)) Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true });

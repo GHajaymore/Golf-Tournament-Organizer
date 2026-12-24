@@ -43,6 +43,7 @@ import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
 import type { RoundWithoutCard } from "./round-card-status";
+import { isPairsKnockout } from "./round-shape";
 
 /* ------------------------------------------------------------------ facts */
 
@@ -185,6 +186,12 @@ export interface TournamentFacts {
    * them: every stake goes back (`contestState`). REQUIRED, so completing never settles money unsaid.
    */
   unwonContests: readonly string[];
+  /**
+   * The open rounds in which making the results final halves a Nassau nine, by label, and how many matches in each
+   * (`ninesTheCloseHalves`, the one rule closing a round asks too). Completing closes every open round, so it asks first
+   * (Golf Product Lead, Q2 of 18 Dec 2026). REQUIRED, so completing never halves a nine unsaid; empty where not read.
+   */
+  halvedNines: readonly { label: string; count: number }[];
   /** The review queue (`state.pendingConfirmations`, `state.reviewing.disputed`). */
   review: { pendingConfirmations: number; disputed: number };
 }
@@ -475,7 +482,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -495,6 +502,8 @@ export function setupFactsOf(f: SetupSideFacts): SetupFacts {
       drawsPairings: r.drawsPairings,
       scheduled: r.scheduled,
       scorable: r.scorable,
+      // The reason, said by Publish (product ruling, 22 Dec 2026); only when it is one, so every other round reads as before.
+      ...(isPairsKnockout(r.type, r.format) ? { pairsKnockout: true } : {}),
       cutFed: r.cutFed,
       matches: r.matches,
       ...(r.teeSheetSaved === null ? {} : { teeSheetSaved: r.teeSheetSaved }),
@@ -1186,8 +1195,32 @@ function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor>
   if (golf && "refuse" in golf) return golf;
   // The games nobody won are asked about with it, as closing a round asks (`roundCloseCheck`): one answer, all it was shown.
   const unwon = stakesGoBack(f.unwonContests);
-  const ask = [golf && "ask" in golf ? golf.ask : "", unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  // A nine completing halves is said first, as closing a round says it first (Golf Product Lead, 22 Dec 2026, Q4).
+  const halved = f.halvedNines.filter((r) => r.count > 0);
+  const count = halved.reduce((n, r) => n + r.count, 0);
+  const nines = count > 0 ? ninesUnfinished(count, roundsInWords(halved.map((r) => r.label)), "making the results final") : "";
+  const ask = [nines, golf && "ask" in golf ? golf.ask : "", unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
   return ask ? { ask } : null;
+}
+
+/**
+ * THE NINE A CLOSE HALVES, said (Golf Product Lead, Q2 of 18 Dec 2026; words final 22 Dec, Q4): by closing a round (`act`
+ * "closing Round 1", no `where`) and by Make results final ("making the results final", `where` the rounds). It never names
+ * the game, a group, a player or a stake: a group's game is private. "Gave it up" is a concession, which hands the other
+ * side the holes left (Rule 3.2b(1)).
+ */
+/** "Round 2"; "Rounds 1 and 2" where every label is one word and a number ("Weeks 3 and 4"); otherwise the labels listed. */
+function roundsInWords(labels: readonly string[]): string {
+  const parts = labels.map((l) => /^(\S+) (\d+)$/.exec(l));
+  const kind = parts[0]?.[1];
+  if (labels.length < 2 || !kind || parts.some((p) => !p || p[1] !== kind)) return andList(labels);
+  return `${kind}s ${andList(parts.map((p) => p?.[2] ?? ""))}`;
+}
+
+function ninesUnfinished(count: number, where: string, act: string): string {
+  const one = count === 1;
+  const who = where ? `${one ? "1 match" : `${count} matches`} in ${where} ${one ? "has" : "have"}` : one ? "1 match has" : `${count} matches have`;
+  return `${who} a nine unfinished: ${act} halves ${one ? "it" : "each one"}, so nobody wins ${one ? "that nine" : "those nines"} in a Nassau. If one side gave it up, give the other side the holes left first.`;
 }
 
 /** "Nobody is named as the winner of …, so every stake in it goes back." or "": said by closing a round and by completing. */
@@ -1498,8 +1531,8 @@ export interface RoundCloseFacts {
    */
   played: boolean;
   /**
-   * Matches in a Nassau league whose back nine closing the round will halve (`backNineUnfinished`, the question the points
-   * themselves ask). REQUIRED: a close that did not say it would settle matches nobody was told about.
+   * Matches whose unfinished nine closing the round will halve, where league Nassau points or a staked Nassau ride on them
+   * (`ninesTheCloseHalves`, the one rule). REQUIRED: a close that did not say it would settle matches nobody was told about.
    */
   halvedNines: number;
   /**
@@ -1539,10 +1572,11 @@ function possessives(names: readonly string[]): string {
  * club's own terms — approved where the committee accepts cards, signed where
  * players do.
  *
- *   a nine     ASKED, saying how many (Golf Product Lead, 12 Dec 2026). In a
- *              Nassau league closing the round halves a nine nobody finished
+ *   a nine     ASKED, saying how many (Golf Product Lead, 12 Dec 2026; widened
+ *              18 Dec, Q2). Where league Nassau points or a staked Nassau ride
+ *              on a match, closing the round halves a nine nobody finished
  *              (the back, or the front for a pair sent off the 10th): the
- *              Committee acting on an unfinished match. A side that walked off
+ *              Committee acting on an unfinished match. A side that gave it up
  *              has conceded it (Rule 3.2b(1)), so its holes are given to the
  *              other side first. The app records a forfeit for a cup or a
  *              singles match only, so the question does not send a league's
@@ -1570,10 +1604,7 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   if (!r.played) {
     return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${also}` };
   }
-  const nines =
-    r.halvedNines === 0
-      ? ""
-      : `${r.halvedNines === 1 ? "1 match has" : `${r.halvedNines} matches have`} a nine unfinished: closing ${r.label} halves ${r.halvedNines === 1 ? "it" : "each one"}. If one side walked off, give the other side the holes left first. `;
+  const nines = r.halvedNines === 0 ? "" : `${ninesUnfinished(r.halvedNines, "", `closing ${r.label}`)} `;
   const n = r.unsigned.length;
   if (n === 0) {
     if (!nines && !goesBack) return null;
@@ -1665,7 +1696,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

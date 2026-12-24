@@ -2149,6 +2149,13 @@ model Stage {
    */
   closedAt            DateTime?
 
+  /**
+   * A score in this round changed after it was closed, and the knockout draw it feeds has not answered for it yet
+   * (23 Dec 2026). Set by `drawAgainIfClosed` as it asks; taken off by `keepPublishedDraw` as it answers, so it is
+   * left only where the tournament was busy. A nullable column, never copied to another tournament.
+   */
+  drawOwedAt          DateTime?
+
   // Field cut entering this round (Round Robin stages after the first): only
   // the top cutCount / cutPercent players from the previous round's standings
   // are scheduled here. Generated separately from the global flight builder
@@ -2496,6 +2503,21 @@ model Match {
   playerBId String
   teamAId   String @default("")
   teamBId   String @default("")
+  /**
+   * THE SIDES THIS MATCH WAS DRAWN WITH BEFORE, oldest first (n13, A075): JSON
+   * `[{a,b,at}]`, "" for a match never drawn again. Draw again keeps the row, so
+   * a save made for the old pair names a match that still exists; this says it
+   * is another pair's now. An entry with no ids was drawn again before this was
+   * kept. Read through `readDrawnFrom` (domain/drawn-as-seen.ts); written by
+   * `redrawMatchSides` (services/round-cards.ts), and by a trigger where a
+   * writer forgot.
+   */
+  drawnFrom String @default("")
+  /**
+   * Moved on by every write of a result (`STAMPED`). A trigger refuses a result
+   * written without it on a match drawn again (SQLSTATE TQ013).
+   */
+  writeNo   Int    @default(0)
   // JSON array of 'A' | 'B' | 'H' | null, one per hole.
   holes     String @default("[]")
 
@@ -3083,6 +3105,8 @@ model MatchScorecard {
   slot    String // "A" | "B"
   // JSON array of per-hole gross strokes (number | null), one per hole.
   strokes String @default("[]")
+  /// Moved on by every write of the card (A075), as `Match.writeNo` is by a result.
+  writeNo Int    @default(0)
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
   match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
@@ -3580,6 +3604,13 @@ model SideGame {
   /// Which fourball this game belongs to, or "" for the whole field. Same
   /// reasoning as SkinsPot.groupKey — see there.
   groupKey String @default("")
+
+  /// WHO A GROUP'S GAME WAS AGREED BETWEEN (Golf Pro, 8 Dec 2026, on #1582): a side game is an agreement between people,
+  /// not a property of a tee time. Written once, from the sheet as it stood, the first time a tee sheet is saved over the
+  /// group the game names (`keepGroupGamesWithTheirPeople`), so a redraw moves tee times and never the game: it stays with
+  /// these people wherever they tee off, and somebody drawn into the group later is out until ticked in. Empty: the group
+  /// as the sheet has it now, which is the same people until the sheet changes. Always empty on the field's game.
+  agreedWith String[] @default([])
 
   /// One game of each kind per round, PER GROUP. Without groupKey a second
   /// fourball's Nassau overwrites the first.

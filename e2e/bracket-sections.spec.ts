@@ -6,6 +6,8 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSessio
 import { buildBracket, type BracketView } from "../src/lib/domain/bracket";
 import { drawSections, sectionOfPlayer } from "../src/lib/domain/bracket-layout";
 import type { Player as DomainPlayer } from "../src/lib/domain/types";
+import { live } from "./live";
+import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
 /**
  * A KNOCKOUT OF 129, READ IN SECTIONS ON EVERY SURFACE THAT SHOWS IT.
@@ -349,3 +351,37 @@ test("the pictures: the finished 129 on every tab, at this width", async ({ page
 });
 
 export type { BracketView };
+
+/**
+ * "SHOW <NAME>", WHAT FIND A PLAYER OFFERS, ON A SCREEN 320 WIDE (QA, 23 Dec 2026): the player's whole name on a plain `.btn` that
+ * never wraps, inside a drawing that clips what is wider than itself. The secretary, a member and the public meet the same
+ * component; it is measured on the secretary's draw. Typed, measured, and not pressed. Its own club (`zz-wide-bracket`).
+ */
+test("the button Find a player offers for a long name stays on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  const mark = "zz-wide-bracket";
+  const club = await makeClub(mark);
+  const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, players } = await makeEvent(club, "Winter Knockout", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+      players: 4,
+      event: { shape: "knockout", bracketMode: "single", qualifyMode: "overall", qualifyOverall: 4 },
+    });
+    await prisma.player.update({ where: { id: players[0].id }, data: { name: LONG_NAMES[0] } });
+    await signIn(ctx, baseURL!, club, event.id);
+    const page = await ctx.newPage();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto(`/bracket?view=draw&bust=${Date.now()}`);
+    const search = page.locator('.bracket-drawing input[type="search"]').first();
+    await expect(search, "the draw has no Find a player box").toBeVisible();
+    await live(search);
+    await search.fill("Fitzgerald");
+    await expect(page.locator("button.btn", { hasText: `Show ${LONG_NAMES[0]}` }).first(), "the player typed for is not offered").toBeVisible();
+    await expectButtonInsideTheEdge(page, `Show ${LONG_NAMES[0]}`, "Bracket, finding a player");
+  } finally {
+    await ctx.close();
+    await dropClub(mark);
+  }
+});

@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
  * constraint or cascade: what depends on one belongs in an audit test. A transaction
  * that throws puts every row back, and knows nothing of two running at once.
  * `hooks.failing` names a write that throws ("match.update"); `hooks.onLock` runs
- * when a transaction takes its lock, which is what somebody else did while it waited.
+ * when a transaction takes its lock, which is what somebody else did while it waited. The one row it reads by hand is a
+ * round's `closedAt` (`drawAgainIfClosed`), which takes no lock of the tournament's and so runs no `onLock`.
  * An operation it does not know throws, and says which.
  */
 export function standInDb() {
@@ -84,6 +85,7 @@ export function standInDb() {
           case "lte": return x !== null && x <= (w as never);
           case "contains": return String(x).includes(String(w));
           case "startsWith": return String(x).startsWith(String(w));
+          case "endsWith": return String(x).endsWith(String(w));
           default: throw new Error(`op ${op}`);
         }
       });
@@ -152,7 +154,9 @@ export function standInDb() {
       };
       if (op === "count") return async (a?: Args) => find(model, { where: a?.where }).length;
       const hit = (a: Args) => (db[model] ?? []).filter((r) => match(model, r, (a as Row).where));
-      const put = (r: Row, data: Row) => { for (const [k, v] of Object.entries(data)) if (v !== undefined) r[k] = v; };
+      /** `{ increment: n }` adds to what the row holds, as Prisma's does; every other value is what the column becomes. */
+      const adds = (v: unknown): v is { increment: number } => v !== null && typeof v === "object" && "increment" in v;
+      const put = (r: Row, data: Row) => { for (const [k, v] of Object.entries(data)) if (v !== undefined) r[k] = adds(v) ? (r[k] as number) + v.increment : v; };
       if (op === "create") return async (a: { data: Row; select?: Row }) => shape(model, add(model, a.data), a as Args);
       if (op === "createMany") return async (a: { data: Row[] }) => { [a.data].flat().forEach((d) => add(model, d)); return { count: a.data.length }; };
       if (op === "createManyAndReturn") return async (a: { data: Row[]; select?: Row }) => [a.data].flat().map((d) => shape(model, add(model, d), a as Args));
@@ -176,7 +180,11 @@ export function standInDb() {
           throw e;
         }
       };
-      if (p === "$queryRaw") return async () => { hooks.onLock?.(); return []; };
+      if (p === "$queryRaw") return async (text: TemplateStringsArray, ...values: unknown[]) => {
+        if (Array.isArray(text) && text.join("?").startsWith('SELECT "closedAt" FROM "Stage"')) return (db.Stage ?? []).filter((r) => r.id === values[0] && r.eventId === values[1]).map((r) => ({ closedAt: r.closedAt }));
+        hooks.onLock?.();
+        return [];
+      };
       if (["$executeRaw", "$executeRawUnsafe"].includes(p)) return async () => [];
       const model = Object.keys(models).find((m) => m[0].toLowerCase() + m.slice(1) === p);
       if (!model) throw new Error(`stand-in: prisma.${String(p)}`);

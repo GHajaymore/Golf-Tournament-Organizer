@@ -173,15 +173,17 @@ describe("a new Free club", () => {
     expect(await prisma.player.count({ where: { eventId } })).toBe(1);
     const ev = await prisma.event.findUnique({ where: { id: eventId } });
     expect(ev?.status).toBe("completed");
+    // Fifteen WHOLE days of the club's after the day it was completed (Golf Product Lead, 22 Dec 2026): it goes at the
+    // midnight that begins the sixteenth, so more than fifteen times 24 hours from the press and at most sixteen.
     const days = (ev!.closesAt!.getTime() - before) / (24 * 3600 * 1000);
-    expect(days, "the close is not fifteen days on").toBeGreaterThan(14.99);
-    expect(days).toBeLessThan(15.01);
+    expect(days, "the close is not after the whole of the fifteenth day").toBeGreaterThan(15);
+    expect(days, "the close is later than the sixteenth day begins").toBeLessThanOrEqual(16.05);
   });
 
   it("cannot be reopened in those fifteen days — that would be a way round them", async () => {
     const res = await setEventStatus(session.eventId, "live");
     expect(res.ok).toBe(false);
-    expect(res.error).toMatch(/kept read-only until .+, then deleted/);
+    expect(res.error).toMatch(/completed and read-only, and is deleted on .+\. Move to a paid plan/);
     expect((await prisma.event.findUnique({ where: { id: eventId } }))?.status).toBe("completed");
   });
 

@@ -3,6 +3,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { cardAsShown } from "./card-as-shown";
 import { loadEventState } from "../services/tournament";
+import { reportOnThePage } from "./report-on-the-page";
 
 /**
  * A COMPLETED EVENT'S RESULT CANNOT BE CHANGED, CLEARED, DISPUTED OR DISQUALIFIED OUT OF THE BOARD
@@ -124,47 +125,48 @@ describe("a completed knockout keeps its result", () => {
     const { eventId, view } = await seedKnockout();
     const [first, second] = view.rounds[0].matches;
     // CONTROL: live, each semi-final and the final go through and write.
-    expect((await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "2 up" })).ok).toBe(true);
-    expect((await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "1 up" })).ok).toBe(true);
+    expect((await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "2 up", showed: "" })).ok).toBe(true);
+    expect((await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "1 up", showed: "" })).ok).toBe(true);
     const final = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0];
     const champion = first.a.playerId!;
     const runnerUp = second.b.playerId!;
-    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: champion, how: "played", margin: "3&2" })).ok).toBe(true);
+    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: champion, how: "played", margin: "3&2", showed: "" })).ok).toBe(true);
     expect(await winnerRows(eventId)).toHaveLength(3);
 
-    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion, pairOf(final)), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp, pairOf(final)), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => setBracketResult(final.key, "9 up", champion), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => undoTieResult({ key: final.key, players: pairOf(final) }), () => winnerRows(eventId), closed("take back a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion, pairOf(final), champion), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp, pairOf(final), champion), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketResult(final.key, "9 up", champion, { saw: { result: "3&2" } }), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => undoTieResult({ key: final.key, players: pairOf(final), showed: champion }), () => winnerRows(eventId), closed("take back a tie's result"));
     expect((await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0].winnerId, "the draw still has its champion").toBe(champion);
 
     // Reopened: the same presses go through again (Undo, then the margin the secretary meant).
-    expect((await undoTieResult({ key: final.key, players: pairOf(final) })).ok).toBe(true);
-    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: runnerUp, how: "played", margin: "1 up" })).ok).toBe(true);
-    expect((await setBracketResult(final.key, "2 up", runnerUp)).ok).toBe(true);
+    expect((await undoTieResult({ key: final.key, players: pairOf(final), showed: champion })).ok).toBe(true);
+    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: runnerUp, how: "played", margin: "1 up", showed: "" })).ok).toBe(true);
+    expect((await setBracketResult(final.key, "2 up", runnerUp, { saw: { result: "1 up" } })).ok).toBe(true);
     expect((await winnerRows(eventId)).find((r) => r.key === final.key)).toMatchObject({ winnerId: runnerUp, result: "2 up" });
   });
 
   it("an unplayed tie takes no result, and a reported result is neither approved, turned down nor made", async () => {
     const { eventId, view } = await seedKnockout();
     const [first, second] = view.rounds[0].matches;
-    await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "" });
-    await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "" });
+    await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "", showed: "" });
+    await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "", showed: "" });
     const final = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0];
     const reporter = await prisma.player.findFirstOrThrow({ where: { id: first.a.playerId! } });
     const report = { eventId, key: final.key, winnerId: first.a.playerId!, result: "1 up", reportedById: reporter.id, reportedBy: reporter.name };
     await prisma.bracketReport.create({ data: report });
 
+    const page = await reportOnThePage(prisma, eventId, final.key);
     // recordTieResult on the unplayed final, approving and rejecting the pending report: all refused, nothing moves.
     const state = async () => ({ winners: await winnerRows(eventId), reports: await reportRows(eventId) });
     await refusedWhileCompleted(
       eventId,
-      () => recordTieResult({ key: final.key, players: pairOf(final), winnerId: first.a.playerId!, how: "played", margin: "" }),
+      () => recordTieResult({ key: final.key, players: pairOf(final), winnerId: first.a.playerId!, how: "played", margin: "", showed: "" }),
       state,
       closed("record a tie's result"),
     );
-    await refusedWhileCompleted(eventId, () => approveBracketReport(final.key), state, closed("approve a reported result"));
-    await refusedWhileCompleted(eventId, () => rejectBracketReport(final.key), state, closed("turn down a reported result"));
+    await refusedWhileCompleted(eventId, () => approveBracketReport(final.key, page), state, closed("approve a reported result"));
+    await refusedWhileCompleted(eventId, () => rejectBracketReport(final.key, page), state, closed("turn down a reported result"));
     // A player's own report of a result is refused too: nothing for the committee to approve after the close.
     await prisma.bracketReport.deleteMany({ where: { eventId } });
     session = { eventId, email: reporter.email, viewRole: "player", name: reporter.name, role: "player" };
@@ -174,7 +176,7 @@ describe("a completed knockout keeps its result", () => {
     expect(await said(() => reportBracketResult(final.key, first.a.playerId!, "1 up", pairOf(final)))).toBe("");
     expect(await reportRows(eventId)).toHaveLength(1);
     asStaff(eventId);
-    expect(await said(() => approveBracketReport(final.key))).toBe("");
+    expect(await said(async () => approveBracketReport(final.key, await reportOnThePage(prisma, eventId, final.key)))).toBe("");
     expect((await winnerRows(eventId)).some((r) => r.key === final.key)).toBe(true);
   });
 });

@@ -383,23 +383,23 @@ describe("change 2: a report filed between a door's question and its write keeps
 describe("change 3: Undo asks the tie as it saw it, under the lock (RED before the correction)", () => {
   it("Undo from a page that showed Ann beat Dee; before its lock the draw changed and Ann beat Cal was recorded there: refused, 'The draw has changed', and Ann beat Cal stands", async () => {
     const w = await closedMedal();
-    expect(await answered(() => setBracketWinner(FIRST, w.id.Ann, [w.id.Ann, w.id.Dee])), "CONTROL: Ann beat Dee is recorded").toMatchObject({ ok: true });
+    expect(await answered(() => setBracketWinner(FIRST, w.id.Ann, [w.id.Ann, w.id.Dee], "")), "CONTROL: Ann beat Dee is recorded").toMatchObject({ ok: true });
     const problems: string[] = [];
     raced.arms.push({
       when: takesTheEventLock(w.eventId),
       run: async () => {
         // Another press takes the result back; Eve's card in the closed round is corrected; Ann beat Cal is recorded.
-        const back = await answered(() => undoTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee] }));
+        const back = await answered(() => undoTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee], showed: w.id.Ann }));
         if (!back.ok) problems.push(`the other press could not take Ann beat Dee back: ${JSON.stringify(back)}`);
         const fixed = await saveScorecard(w.medal, w.id.Eve, card(71)).catch((err: unknown) => ({ ok: false as const, thrown: String(err) }));
         if (!fixed.ok) problems.push(`Eve's 71 was not kept: ${JSON.stringify(fixed)}`);
         const drawn = await ties(w.eventId);
         if (drawn.join() !== NEW.join()) problems.push(`with nothing played, the correction did not draw again: ${drawn.join(", ")}`);
-        const won = await answered(() => setBracketWinner(FIRST, w.id.Ann, [w.id.Ann, w.id.Cal]));
+        const won = await answered(() => setBracketWinner(FIRST, w.id.Ann, [w.id.Ann, w.id.Cal], ""));
         if (!won.ok) problems.push(`Ann beat Cal was not recorded: ${JSON.stringify(won)}`);
       },
     });
-    const undo = await answered(() => undoTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee] }));
+    const undo = await answered(() => undoTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee], showed: w.id.Ann }));
     expect(raced.ran, "STAGING: the Undo never reached the event's lock: this step did not run").toBe(1);
     expect(problems, "STAGING").toEqual([]);
     expect(await results(w.eventId), "the Undo pressed on Ann v Dee took back Ann beat Cal, a result nobody asked to undo").toMatchObject([{ key: FIRST, winnerId: w.id.Ann }]);

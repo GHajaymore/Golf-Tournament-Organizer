@@ -10,8 +10,9 @@ import { readSource, stripComments } from "./source";
  * 2026, Q2: "'Saw' means the figure the box showed when they began typing").
  *
  * The rule is the door's (piece D ruling, 8): a cured door with one screen still pressing it blind is a known serious fault. A door
- * listed here stores a press that says nothing of what was seen as every press was stored before (`domain/seen-figure.ts`), so a
- * caller that forgets is not refused: it writes over a newer figure without a word. So this reads every call of each listed door in
+ * listed here stores a press that says nothing of what was seen as every press was stored before (`domain/seen-figure.ts`), but
+ * `setBracketResult`, which refuses it (24 Dec 2026, seventeenth sheet, 1), so a caller that forgets is not refused: it writes over a
+ * newer figure without a word. So this reads every call of each listed door in
  * `src` (and of a screen's own function that only passes its arguments on to one), and holds two things:
  *
  *   1. it carries what was seen (`saw`; `expectedFrom` for `setPlayerIndex`, which has always said it that way);

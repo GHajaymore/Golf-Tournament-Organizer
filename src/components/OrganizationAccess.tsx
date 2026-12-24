@@ -151,8 +151,10 @@ export function OrganizationAccess({
   /** The SAME rule the server asks, so a greyed control and a refusal never disagree. */
   const mayDo = (current: string | null, next: string | null) =>
     mayChangeMembership({ actorRole, targetCurrentRole: current, targetNewRole: next, // The LAST Commissioner stays pressable: the screen already warns "this will be refused" and the
-      // server says why in words. Only what rank forbids is greyed, so the count is held at two here.
-      commissionerCount: Math.max(ownerCount, 2) });
+      // server says why in words. Only what rank forbids is greyed, so the count is held at two here — but a club with NO
+      // Commissioner is told so, because making one is its way out (the last Admin's refusal names it, 22 Dec 2026).
+      // The last Admin is pressable for the same reason as the last Commissioner, so the Admins are held at two too.
+      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: 2, targetIsActor: false });
   const eventOnly = report.people.filter((p) => !p.orgRole);
 
   return (

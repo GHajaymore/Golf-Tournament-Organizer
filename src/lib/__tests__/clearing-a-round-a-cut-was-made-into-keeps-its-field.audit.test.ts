@@ -178,11 +178,16 @@ describe("clearing a round a cut was made into", () => {
     const t = await medals("overall");
     const pot = await prisma.sideGame.create({ data: { eventId: t.eventId, stageId: t.r2, kind: "birdies", buyInCents: 500, entryMode: "opt-in", createdBy: "zz" } });
     await prisma.sideGameEntry.createMany({ data: [t.p[0], t.p[1]].map((playerId) => ({ sideGameId: pot.id, playerId, confirmed: true })) });
+    // Each card is returned (signed) once typed: since 22 Dec an open round's money also waits for returned cards
+    // (D19-MONEY-RETURNED), so an `entered` card would hold the pot whatever the field, and the first check would prove nothing.
+    const signed = (playerId: string) => prisma.scorecard.updateMany({ where: { stageId: t.r2, playerId }, data: { status: "certified" } });
     await clearRoundScores(t.r2);
     await t.type(t.p[0], FULL);
+    await signed(t.p[0]);
     expect((await sidePotStates(t.eventId, t.r2)).results.size, "one card of two in").toBe(0);
-    // CONTROL: both in, and the pot is settled.
+    // CONTROL: both in and returned, and the pot is settled.
     await t.type(t.p[1], new Array(18).fill(4));
+    await signed(t.p[1]);
     expect((await sidePotStates(t.eventId, t.r2)).results.size).toBe(1);
   });
 });

@@ -262,7 +262,7 @@ test("a card changed while you were offline asks instead of overwriting", async 
   // The queued write must NOT land. A person is asked which card is right.
   const chooser = page.getByRole("alertdialog");
   await expect(chooser).toBeVisible({ timeout: 20_000 });
-  await expect(chooser).toContainText(/changed while you were out of signal/i);
+  await expect(chooser).toContainText(/changed somewhere else/i);
   await expect(chooser.getByRole("button", { name: /use theirs/i })).toBeVisible();
   await expect(chooser.getByRole("button", { name: /keep mine/i })).toBeVisible();
 

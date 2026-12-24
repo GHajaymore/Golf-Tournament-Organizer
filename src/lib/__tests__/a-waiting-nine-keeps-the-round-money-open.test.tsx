@@ -32,6 +32,8 @@ function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NI
 
 const finality = (rows: ReturnType<typeof storedRow>[], opts: { nassau: boolean; roundClosed?: boolean; eventCompleted?: boolean }) =>
   roundMoneyFinality({
+    // Cards are signed in a tournament, so an entered card holds the money (`cardHoldsTheMoney`); none here is merely entered.
+    cardsSigned: true,
     stageId: "s",
     holeCount: 18,
     cards: [],

@@ -17,7 +17,7 @@ with no asker is red the day it lands.
 
 ## A completed event closes EVERY result writer, not only the stroke (data audit, 6 Dec 2026, items 4 and 5)
 
-`refuseScoreWriteIfCompleted(eventId, what)` (`services/tournament-status.ts`, the `rounds` scope read COMPLETION-ONLY; #1485 made it, this reuses it and writes no second lock) is the ONE check for a result. Beyond the score writers it is asked by: a knockout's `setBracketWinner`, `setBracketResult`, `recordTieResult`, `undoTieResult`, `approveBracketReport`, `rejectBracketReport`, `reportBracketResult` (the final's champion can no longer be tapped away, which reopened the draw); the sign-off `disputeMatch`, `reopenMatch`, `confirmMatch`, `confirmMatches`, `disputeScorecard`, `approveScorecard`, `approveRound`, `reopenScorecard` and the round-code `confirmPlayMatch`, `disputePlayMatch`, `disputePlayCard`; `disqualifyPlayer` and `reinstatePlayer` (a ruling after the close goes through Reopen, on the record); `setRoundHandicapOverride` and `applyRoundHandicapToRest`. A press whose action returned nothing now returns `{ ok, error }` so the screen says it where the press was. **The way back is Reopen. The money LEDGER never asks it** (`setPrizeWinner`, `setContestWinners`, settling up: they are done after the result is final).
+`refuseScoreWriteIfCompleted(eventId, what)` (`services/tournament-status.ts`, the `rounds` scope read COMPLETION-ONLY; #1485 made it, this reuses it and writes no second lock) is the ONE check for a result. Beyond the score writers it is asked by: a knockout's `setBracketWinner`, `setBracketResult`, `recordTieResult`, `undoTieResult`, `recordWinnerWithoutAMatch` and `takeBackWinnerWithoutAMatch` (a flight that holds one player), `approveBracketReport`, `rejectBracketReport`, `reportBracketResult`, and "Check the draw" (`checkTheDraw`) (the final's champion can no longer be tapped away, which reopened the draw); the sign-off `disputeMatch`, `reopenMatch`, `confirmMatch`, `confirmMatches`, `disputeScorecard`, `approveScorecard`, `approveRound`, `reopenScorecard` and the round-code `confirmPlayMatch`, `disputePlayMatch`, `disputePlayCard`; `disqualifyPlayer` and `reinstatePlayer` (a ruling after the close goes through Reopen, on the record); `setRoundHandicapOverride` and `applyRoundHandicapToRest`. A press whose action returned nothing now returns `{ ok, error }` so the screen says it where the press was. **The way back is Reopen. The money LEDGER never asks it** (`setPrizeWinner`, `setContestWinners`, settling up: they are done after the result is final).
 
 **The class sweep** is `every-score-writer-asks-the-completed-lock.test.ts`: it reads every exported action in `src/app/actions` through `readSource` and finds the ones that write a result table (Match, MatchScorecard, TeamScorecard, Scorecard, BracketWinner, BracketReport, LeaguePlayoffHole, RoundHandicap, `Player.status`, the play-off for first on `Event.firstPlacePlayoffs`, or the card and knockout sinks). Each must ask a completed check BEFORE its first write, or sit in `EXEMPT` with the fact that makes it not a result write (its own lock, or an entry rather than a result). The next writer is red the day it lands. Audit: `a-completed-event-changes-no-result.audit.test.ts`. One writer does not refuse: a corrected course card (`writeScoringCard`, H13-2) reaches every tournament on the course, so it asks for each, leaves the matches of a completed or archived one as they were and names it on the Courses screen.
 
@@ -94,7 +94,7 @@ The **ledger never locks**: settling up happens after the result is final. An aw
 declared from is reopened (the tournament, a round, a match, a card, a knockout result): `takeBackAwards` (`services/confirm-again.ts`)
 clears the champion and every prize a score can decide, with one line each on the record, and never a stake or a settlement. A prize measured on the course and a
 contest's winner go back on one ruling only, their own winner's disqualification (G3, `docs/claude/money.md`). So does a result that moves with nothing reopened (G4): a staff correction on a closed round
-(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. Nothing about money locks at launch. TourneyHQ still
+(`takeBackAwardsIfChanged`, which compares the round before and after, so an unchanged save takes nothing back), a concession, and a score sent from a player’s round code, whose round is open while a knockout decided in its Final has had its prizes given (the player is never told his score was not saved: what could not be taken back goes on the record). The award and the write that moves it are one transaction (`takeBackAwardsWith`): both happen or neither does. The only player of a flight recorded as its winner asks again the prizes for 1st that somebody else holds, and no others (`takeBackFirstPrizes`). Nothing about money locks at launch. TourneyHQ still
 only records money and never moves it (hard rule 7).
 
 | Side | Action | Why |
@@ -142,10 +142,10 @@ In a browser it is the spec's second test, on an OPEN round: on a closed one the
 
 `drawLeagueWeek`, `generateTeamMatches` and `autoDrawTeams` re-ask the redraw rule inside their transaction through ONE function,
 `redrawRefusalUnderLock` (`services/round-cards.ts`), which first locks `FOR UPDATE`, in this order, **Event, Team (the round's sides),
-Match, MatchScorecard, TeamScorecard**, each `ORDER BY id`, with `SET LOCAL lock_timeout = '3s'`. The score WRITERS take no lock and gain no
-statement: a tap's `UPDATE "Match"` already takes that row's lock and a card INSERT takes `FOR KEY SHARE` on its parent through the foreign
-key, so a tap in flight is waited for and seen (the redraw is refused in words), and one arriving later waits and finds its row gone (told,
-never silently lost). Keep the order: another order can deadlock two redraws. The premise is that every writer is ONE statement; a new writer
+Match, MatchScorecard, TeamScorecard**, each `ORDER BY id`, with `SET LOCAL lock_timeout = '3s'`. A hole tap takes no lock and gains no
+statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then the Match in share before its own row
+(since 23 Dec 2026, the section on n13 below). So a tap in flight is waited for and seen (the redraw is refused in words), and one
+arriving later waits and finds its row gone (told, never silently lost). Keep the order: another order can deadlock two redraws. The premise is that every other writer is ONE statement; a new writer
 that locks Match and then Team or Event in a multi-statement transaction breaks it (a deadlock or lock timeout is told as
 `REDRAW_BUSY_REFUSAL`, not lost). Held by `a-redraw-and-a-tap-meet.audit.test.ts`.
 
@@ -215,18 +215,57 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 
 - the draw's press, the To play list and an approved report write a FIRST result through `tieWriteUnderLock`
   (`recordTieUnderLock`, `approveTieReportUnderLock`); a changed or taken-back result re-reads the tie under the lock
-  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike;
+  that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike. Both then ask
+  whether the result in is the one the page showed (`asThePageShowed`, 24 Dec 2026: two staff on one tie). Approve and Turn
+  down ask first of all whether the report waiting is the one the page showed (`reportAsSeenUnderLock`);
 - a player's report is filed under the lock (`fileTieReportUnderLock`) and written down with its tie; one from a page
   drawn before the change is refused, with one Recent changes line written first ("Report not taken: ...") that
   records the draw as held;
 - every question that may make the draw again asks `keepPublishedDraw` on a transaction that holds the lock (its
   client is its first, required argument): the close on its own transaction after the mark and the cut, a corrected
   card in a closed round and the Committee's other presses through `askTheDrawAgain`, a withdrawal on its own;
+- a first result, a report, its approval and the record of a flight's only player each ask a draw owed a question before they read
+  the tie (`askTheOwedDraw`, 23 and 24 Dec 2026), straight after the lock (the last once the tournament is known not to be over);
+- the first result, and the first report, wait until every round before the knockout is closed (`openRoundThisWaitsFor`, 24 Dec 2026):
+  asked on the locked transaction, so a colleague opening the round that instant is counted, or waits;
 - a report waiting counts as played (`knockoutHasBeenPlayed`, Q3): it keeps the draw, and the arrangement and the
   flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
   clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own
   transaction after the lock (`drawHeldUnderLock`), so a report or a result that lands while they decide is seen.
+  The number that go through (`refuseWhoGoesThrough`) is refused the same way, in words of its own: turn the report down.
 
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
-closed round's question queues. Under READ COMMITTED a transaction that waited on the lock reads what the one before
+closed round's question queues. **That read and the mark behind it each hold the round's row ALONE** (23 Dec 2026): the read is
+`FOR SHARE` in a transaction of its own, so it waits for a close of that round and for no other score; the mark
+(`Stage.drawOwedAt`) is one UPDATE in a transaction of its own, which needs no lock on the event and so lands while the tournament is
+busy. Each waits 8 s at most, and a wait that runs out never fails the score already saved (`orBusy`). Never move
+either into a caller's transaction: a first card holds the event as it is written and a close holds the event and then the
+round, so the two would each wait for the other (40P01). Under READ COMMITTED a transaction that waited on the lock reads what the one before
 it committed, which is why each check of the tie is asked after `lockEventFirst` and not before.
+
+## A score is for the match its page drew (n13, 23 Dec 2026)
+
+Draw again gives a match other players and keeps its row, so a phone opened before it held an id that was still good, and
+"Ann won hole 1" on Ann v Bea was written on Cat v Ann as Cat's hole. Every door that writes a match is now sent the two
+sides its page drew (`seen`) and holds them in the WHERE of its write (`asDrawn`), with `STAMPED` in its data. What meets
+what:
+
+- **a hole or a result** is one conditional `updateMany` and takes no event lock (a concession or a clear is the same write
+  inside `takeBackAwardsWith`, which does). If a draw is in flight it waits on the match's row lock, checks its WHERE again on the new row, and matches 0: the door then asks
+  `refuseIfDrawnAgain` for the words;
+- **a stroke card** has no pair of its own, so it is written in a short transaction that takes the event `FOR KEY SHARE` and
+  then the match `FOR SHARE`, reads the row again with `asDrawn`, and then writes the card (`services/match-side-card.ts`, the
+  one writer: the desk, a phone and a file of results). **Event first, though the card asks for nothing on it:** a side's first
+  card is an INSERT, and its foreign key takes the event `FOR KEY SHARE` by itself. Taken after the match, that met a draw
+  the wrong way round (the draw holds the event and waits for the match; the card holds the match and waits for the event), and
+  the database ended one of the two. Two cards share both rows and never wait for each other; a card waits for a press that
+  called `lockEventFirst`, and then finds the match as that press left it. A wait that runs out (P2028), or a card the database
+  ended (40P01), is answered at a player's two doors (`savePlayMatchCard`, `keepMyMatchCard`) in the busy sentence and with NO card,
+  so the phone keeps its copy and sends it again: both doors return what they catch, and a returned message is not hidden in
+  production as a thrown one is. The order itself is held by `event-lock-is-taken-first.test.ts`;
+- **the draw itself** goes through `redrawMatchSides` (`services/round-cards.ts`) in a transaction that called
+  `lockEventFirst`, for a round's one match and for a knockout's play-off for third: it holds the match row, and a match
+  somebody has begun stands (Rule 20.2e(2)).
+
+All of this is READ COMMITTED; never pass `isolationLevel` to a transaction holding one of these. At a higher level the
+waiting write fails instead of reading the new row, and the person is told nothing true.

@@ -188,6 +188,8 @@ export interface RoundsCardExtras {
   /** Where each round's draw is made: "/stages" is here. */
   drawHref: Record<string, string>;
   cup: CupSettingsView | null;
+  /** What a qualified draw is made on, the Bracket's own sentence (`drawMadeOn`): the Draw line says it after who goes through. */
+  drawMadeOn: string;
   /** When each knockout round is played by (null before the draw), and the room it is set in. Null with no knockout. */
   playBy: { rounds: { label: string; iso: string }[] | null; href: string } | null;
   flights: { count: number; by: string } | null;
@@ -279,6 +281,27 @@ async function inTurn(steps: readonly (false | (() => Promise<Sent>))[]): Promis
   return said.length > 0 ? { ok: true, said: said.join(" ") } : FINE;
 }
 
+/**
+ * The draw's steps, in turn. Each may answer for the draw the players hold, and they hold the last one: so the last sentence is the
+ * one that is true, and the only one said. Where a later step is refused, what was kept before it has still moved their draw.
+ */
+async function drawInTurn(steps: readonly (false | (() => Promise<Sent>))[]): Promise<Sent> {
+  let last = "";
+  const answer = await inTurn(
+    steps.map((step) =>
+      step
+        ? async (): Promise<Sent> => {
+            const given = await step();
+            if (given.ok && given.said) last = given.said;
+            return given;
+          }
+        : step,
+    ),
+  );
+  if (!last) return answer;
+  return answer.ok ? { ok: true, said: last } : { ok: false, error: `${ROUND_WORDS.partSaved} ${last} ${no(answer)}` };
+}
+
 /** A line that is on the card only while it has something to ask, or while it is open. */
 function WhileOpen({ row, also, children, otherwise = null }: { row: string; also: boolean; children: ReactNode; otherwise?: ReactNode }) {
   const { open } = useRoom();
@@ -366,7 +389,7 @@ export function RoundsCard(p: RoundsCardProps) {
   const knockoutFirst = knockout !== undefined && stages[0]?.id === knockout.id;
   const draw =
     knockout && arrangement
-      ? drawFace({ mode: arrangement.mode, label: BRACKET_MODES.find((m) => m.key === arrangement.mode)?.label ?? arrangement.mode, first: knockoutFirst, qualify: qual })
+      ? drawFace({ mode: arrangement.mode, label: BRACKET_MODES.find((m) => m.key === arrangement.mode)?.label ?? arrangement.mode, first: knockoutFirst, qualify: qual, madeOn: p.drawMadeOn })
       : null;
   const playBy = p.playBy ? playByFace(p.playBy.rounds, locale) : null;
   const signed = (label: "Cards" | "Results") =>
@@ -710,11 +733,11 @@ export function RoundsCard(p: RoundsCardProps) {
     const { mode, how, perFlight } = shape.draft;
     const many = how === "overall" ? overall : qualifyOverall;
     const each = String(perFlight);
-    return inTurn([
-      isAdmin && facts.owes("mode", mode) && (() => facts.send({ mode }, () => setBracketMode(mode))),
-      !knockoutFirst && facts.owes("who", whoFact(how, many)) && (() => facts.send({ who: whoFact(how, many) }, () => setQualifyMode(how, many))),
-      !knockoutFirst && (how === "perFlight" || facts.unsure("per-flight")) && facts.owes("per-flight", each) && (() => facts.send({ "per-flight": each }, () => setQualifyPerGroup(perFlight))),
-    ]);
+    const kind = !knockoutFirst && facts.owes("who", whoFact(how, many)) && (() => facts.send({ who: whoFact(how, many) }, () => setQualifyMode(how, many)));
+    const number = !knockoutFirst && (how === "perFlight" || facts.unsure("per-flight")) && facts.owes("per-flight", each) && (() => facts.send({ "per-flight": each }, () => setQualifyPerGroup(perFlight)));
+    // The number of each flight goes while it is not in use, so one Save draws once: before Per flight is chosen, after it is left.
+    const arranged = isAdmin && facts.owes("mode", mode) && (() => facts.send({ mode }, () => setBracketMode(mode)));
+    return drawInTurn(how === "perFlight" ? [arranged, number, kind] : [arranged, kind, number]);
   };
   const target = readCupTarget(cup.draft.target);
   const setCup = (to: number, holder: string): Promise<Sent> => facts.send({ cup: cupFact(to, holder) }, () => setCupSettings(to, holder));

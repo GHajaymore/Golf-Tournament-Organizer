@@ -3,8 +3,11 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { everyFigureHoled } from "../domain/pick-up-mark";
+import { isReturnedStatus } from "../domain/cards-returned";
 import { matchResultStored } from "../domain/committee-figure";
 import { redrawRefusal } from "../domain/tournament-status";
+import { readDrawnFrom, sidesOf, type Sides } from "../domain/drawn-as-seen";
+import { matchHasBegun } from "../domain/single-match";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { leagueOf, type LockDb } from "./tournament-facts";
 
@@ -168,6 +171,14 @@ export type PlayerStrokes = {
    */
   readonly pickUpMarks: string | null;
   /**
+   * THE CARD IS RETURNED (Rule 3.3b; WA-2b, 6 Dec 2026; Golf Product Lead, 22 Dec 2026, Q2): a stroke `Scorecard` that is
+   * `certified` or `approved` (`isReturnedStatus`). One only `entered` is written down and can still change, so before the
+   * round is closed it holds the money (`cardHoldsTheMoney`). A match's or a side's card carries no status and nobody signs
+   * it, so it is returned as it is in, as it always was: a round with fixtures is decided by them (`cardsCanSettle`).
+   * REQUIRED, so every reader of these strokes can ask it.
+   */
+  readonly returned: boolean;
+  /**
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
    *
@@ -270,7 +281,7 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
 
   const seen = new Set<string>();
   const out: PlayerStrokes[] = [];
-  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean) => {
+  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean, returned: boolean) => {
     // An empty id is not a player. It is what a team fixture stores, and a
     // strokes list keyed on "" is a junk row every later reader then has to
     // reason about — cheaper to refuse it here than to explain it there.
@@ -278,14 +289,15 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
     const key = `${stage}:${playerId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ playerId, stageId: stage, strokes, pickUpMarks, ...(held ? { disputed: true as const } : {}) });
+    out.push({ playerId, stageId: stage, strokes, pickUpMarks, returned, ...(held ? { disputed: true as const } : {}) });
   };
 
   for (const c of stroke) {
-    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status));
+    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status), isReturnedStatus(c.status));
   }
+  // A match's and a side's card carry no status: nobody signs them (`PlayerStrokes.returned`).
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus));
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus), true);
   }
   // A team card may name its match or only its side and round.
   const held = disputes.filter((m) => heldFromBoard(m.scoreStatus));
@@ -293,7 +305,7 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
     const inDispute = held.some((m) =>
       c.matchId ? m.id === c.matchId : m.stageId === c.stageId && (m.teamAId === c.teamId || m.teamBId === c.teamId),
     );
-    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute);
+    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, true);
   }
 
   /**
@@ -347,11 +359,14 @@ export const REDRAW_BUSY_REFUSAL = "Scores are being entered on this round right
  */
 export const EVENT_BUSY_REFUSAL = "Something else on this tournament is being saved right now. Try again in a moment.";
 
-/** A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028) — told in words. */
+/**
+ * A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028), or a
+ * statement the database ended for taking too long (57014), which a wait does too — told in words.
+ */
 export function redrawBusy(e: unknown): boolean {
   const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
   const text = `${err?.code ?? ""} ${err?.meta?.code ?? ""} ${err?.message ?? ""}`;
-  return /55P03|40P01|P2034|P2028|lock timeout|deadlock detected/i.test(text);
+  return /55P03|40P01|\b57014\b|P2034|P2028|lock timeout|statement timeout|deadlock detected/i.test(text);
 }
 
 /**
@@ -374,13 +389,15 @@ export async function refusedIfBusy<T>(
 }
 
 /**
- * A transaction that TIMED OUT (P2028) may be slow rather than contended (a large field written one match at a time), and
- * would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or deadlock is the
- * ordinary busy and is not logged.
+ * A transaction that TIMED OUT (P2028), or a statement that did (57014), may be slow rather than contended (a large field written one
+ * match at a time), and would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or
+ * deadlock is the ordinary busy and is not logged.
  */
 export function reportBusy(e: unknown): void {
-  const err = e as { code?: string; message?: string } | null;
-  if (err?.code === "P2028" || /P2028/.test(err?.message ?? "")) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
+  const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
+  const text = `${err?.code ?? ""} ${err?.meta?.code ?? ""} ${err?.message ?? ""}`;
+  if (/P2028/.test(text)) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
+  else if (/\b57014\b|statement timeout/i.test(text)) console.error("[event-lock] the database ended a statement (57014), told as busy:", err?.message);
 }
 
 /**
@@ -425,9 +442,9 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  *
  *   Event -> Team (this round's sides) -> Match -> MatchScorecard -> TeamScorecard, each `ORDER BY id`.
  *
- * The score writers do not change and gain no statement: a hole tap's `UPDATE "Match"` already takes that row's lock, and a
- * card INSERT already takes `FOR KEY SHARE` on its parent through the foreign key. So a tap in flight is waited for and then
- * SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
+ * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then
+ * the Match in share before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
+ * flight is waited for and then SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
  * never silently lost). Do not change the order: another order risks a deadlock with a second redraw.
  * `SET LOCAL lock_timeout` is transaction-scoped, so it is safe on a pooled connection.
  */
@@ -435,6 +452,44 @@ export async function redrawRefusalUnderLock(tx: LockDb, eventId: string, stageI
   await lockEventFirst(tx, eventId);
   await lockRoundRows(tx, eventId, stageId);
   return redrawRefusalOn(tx, eventId, stageId);
+}
+
+/**
+ * THE ONE WRITER OF A KEPT MATCH'S SIDES (n13, 23 Dec 2026): two other players in the match already made, its row, its tee
+ * time and its place kept. Only on a transaction whose first act was `lockEventFirst`; the match is held `FOR UPDATE` here,
+ * so a hole landing this instant is waited for and counted, and one landing after finds other sides (`asDrawn`) and is told.
+ *
+ *   "begun"   a hole, a stroke, a concession or a result is on it: it stands, and nothing is written;
+ *   "gone"    no such match in this event, or a match of sides, whose lineup has its own door;
+ *   "drawn"   blank cards taken off, the new sides in, and the pair it had written down behind them (`Match.drawnFrom`).
+ */
+export async function redrawMatchSides(tx: LockDb, input: { eventId: string; matchId: string; to: Sides }): Promise<"begun" | "gone" | "drawn"> {
+  const { eventId, matchId, to } = input;
+  await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} AND "eventId" = ${eventId} FOR UPDATE`;
+  const match = await tx.match.findFirst({
+    where: { id: matchId, eventId },
+    select: {
+      holes: true,
+      forfeitedBy: true,
+      scoreStatus: true,
+      drawnFrom: true,
+      playerAId: true,
+      playerBId: true,
+      teamAId: true,
+      teamBId: true,
+      matchScorecards: { select: { strokes: true } },
+    },
+  });
+  if (!match || match.teamAId || match.teamBId) return "gone";
+  if (matchHasBegun(match, match.matchScorecards)) return "begun";
+  const [a, b] = sidesOf(match);
+  // Pressed twice, or worked out twice: it already holds these two, so nothing is taken off it and no history is made up.
+  if (a === to[0] && b === to[1]) return "drawn";
+  const drawnFrom = JSON.stringify([...readDrawnFrom(match.drawnFrom), { a, b, at: new Date().toISOString() }]);
+  // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
+  await tx.matchScorecard.deleteMany({ where: { matchId } });
+  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom } });
+  return "drawn";
 }
 
 /**

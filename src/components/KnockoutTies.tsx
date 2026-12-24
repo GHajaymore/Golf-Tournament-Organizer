@@ -2,10 +2,13 @@
 import { useState, useTransition } from "react";
 import { recordTieResult, approveBracketReport, rejectBracketReport, keepMyMatchResult, clearMatch } from "@/app/actions/tournament";
 import { undoTieResult } from "@/app/actions/knockout-results";
-import { goesThroughWords, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { reportShown } from "@/lib/domain/drawn-as-seen";
+import { goesThroughWords, otherResultWords, playOffShows, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
+import { OpenMatch } from "./DrawnAgainNote";
+import { ReportAnswered } from "./ReportAnswered";
 import { inWords } from "./useAction";
 
 const HOW = [
@@ -23,6 +26,9 @@ const PLAIN = { color: "var(--color-text)", fontSize: 15, lineHeight: 1.5 } as c
 
 /** A refusal said where the press was, linking the tie it names when there is one. */
 type Refusal = { said: string; heldBy: string };
+
+/** What the club answers a press on a tie. `winnerId`: whom an approval recorded. `report`: what a player's report said that a result answered. */
+type Answered = { ok: boolean; error?: string; said?: string; draw?: string; report?: string; heldBy?: string; winnerId?: string };
 
 /**
  * A KNOCKOUT ROUND ON SCORE ENTRY: ITS TIES AS A LIST (simplicity review, cut 3,
@@ -47,6 +53,16 @@ type Refusal = { said: string; heldBy: string };
  * on (Rule 3.2a(4)). Every write is an existing action: `recordTieResult`,
  * `approveBracketReport`, `rejectBracketReport`, `undoTieResult`, and for the
  * play-off `keepMyMatchResult` and `clearMatch`.
+ *
+ * Every press says whom its card showed as the winner (`showed`), so a result a
+ * colleague recorded or changed since is never written over or taken off unseen
+ * (24 Dec 2026). The refusal, with the result that stands, is said on the card.
+ * Approve and Turn down say which report it showed (`reportShown`), and the card
+ * names the winner the club recorded, never its own copy of the report.
+ *
+ * A result recorded while a player's report waits says, after who goes through,
+ * what the report said (`report`). That is kept here and not on the card, whose
+ * key changes with the save; and once for the list: the next answer replaces it.
  */
 export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: EntryTie[]; waiting: number; thirdPlace?: ThirdPlaceCard | null }) {
   // The order the screen opened with: a tie that is recorded stays where the thumb was.
@@ -54,6 +70,8 @@ export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: Entry
   const placed = [...ties].sort((x, y) => rank(order, x.key) - rank(order, y.key));
   // What each card said after its last press ("Final: Ann goes through."), by key.
   const [said, setSaid] = useState<Record<string, string>>({});
+  // What the last answer on this screen said of a player's report, and the tie it was given on.
+  const [answered, setAnswered] = useState({ key: "", report: "" });
   const reported = ties.filter((t) => t.state === "reported");
   const open = ties.filter((t) => t.state !== "decided").length;
 
@@ -83,9 +101,11 @@ export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: Entry
             tie={t}
             said={said[t.key] ?? ""}
             onSaid={(text) => setSaid((s) => ({ ...s, [t.key]: text }))}
+            report={answered.key === t.key ? answered.report : ""}
+            onAnswer={(report) => setAnswered({ key: t.key, report })}
           />
         ))}
-        {thirdPlace && <PlayoffRow key={`${thirdPlace.matchId}|${thirdPlace.state}|${thirdPlace.a.id}|${thirdPlace.b.id}`} p={thirdPlace} />}
+        {thirdPlace && <PlayoffRow key={`${thirdPlace.matchId}|${thirdPlace.state}|${thirdPlace.a.id}|${thirdPlace.b.id}`} p={thirdPlace} onAnswer={() => setAnswered({ key: THIRD_PLACE_KEY, report: "" })} />}
       </ul>
     </section>
   );
@@ -116,7 +136,7 @@ function RefusalLine({ refused }: { refused: Refusal }) {
 /** The play-off's result is offered on a match with no score in. One that has come in since is not written over (H9 F6). */
 const NOT_BEGUN: HoleResult[][] = [[]];
 
-function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s: string) => void }) {
+function TieRow({ tie, said, onSaid, report, onAnswer }: { tie: EntryTie; said: string; onSaid: (s: string) => void; report: string; onAnswer: (report: string) => void }) {
   const [pending, start] = useTransition();
   const [how, setHow] = useState<How>("played");
   const [margin, setMargin] = useState("");
@@ -124,24 +144,24 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
   const pair = `${tie.a.name} v ${tie.b.name}`;
   const players: [string, string] = [tie.a.id, tie.b.id];
 
-  const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string; heldBy?: string }>, after: (said: string) => void) =>
+  const act = (fn: () => Promise<Answered>, after: (yes: Answered) => void) =>
     start(async () => {
       const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
+      onAnswer(r.report ?? "");
       if (r.ok) {
         setRefused(null);
-        after(r.said ?? "");
+        after(r);
       } else setRefused({ said: r.error ?? "That didn't save. Try again.", heldBy: r.heldBy ?? "" });
     });
 
+  /** Who goes through; and that the draw has changed, where this press found it owed a check and made it again. */
+  const goesThrough = (winnerId: string, yes: Answered) => onSaid([goesThroughWords(tie, winnerId), yes.draw].filter(Boolean).join(" "));
   const record = (winnerId: string) =>
-    act(
-      () => recordTieResult({ key: tie.key, players, winnerId, how, margin: how === "played" ? margin : "" }),
-      () => onSaid(goesThroughWords(tie, winnerId)),
-    );
+    act(() => recordTieResult({ key: tie.key, players, winnerId, how, margin: how === "played" ? margin : "", showed: tie.winnerId }), (yes) => goesThrough(winnerId, yes));
   const takeBack = () =>
     act(
-      () => undoTieResult({ key: tie.key, players }),
-      (was) => onSaid(`Taken back: ${was}. Record it again below.`),
+      () => undoTieResult({ key: tie.key, players, showed: tie.winnerId }),
+      (yes) => onSaid(`Taken back: ${yes.said ?? ""}. Record it again below.`),
     );
 
   return (
@@ -162,6 +182,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
           <Icon name="check-circle" weight="fill" /> {said}
         </p>
       )}
+      <ReportAnswered words={report} />
 
       {tie.state === "decided" ? (
         <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
@@ -179,6 +200,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
             <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
               <span style={{ ...PLAIN, flex: "1 1 12rem", minWidth: 0 }}>
                 Reported by {tie.report.reportedBy}: <strong>{tie.report.winner}</strong> won{tie.report.margin}
+                {tie.report.other && <span style={{ display: "block", fontWeight: 600 }}>{otherResultWords(tie.report.other)}</span>}
               </span>
               <button
                 type="button"
@@ -186,7 +208,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
                 style={BIG}
                 disabled={pending}
                 aria-label={`Approve: ${tie.report.winner} won ${pair}`}
-                onClick={() => act(() => approveBracketReport(tie.key), () => onSaid(goesThroughWords(tie, tie.report!.winnerId)))}
+                onClick={() => act(() => approveBracketReport(tie.key, reportShown(tie.report!)), (yes) => goesThrough(yes.winnerId ?? "", yes))}
               >
                 Approve
               </button>
@@ -196,7 +218,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
                 style={BIG}
                 disabled={pending}
                 aria-label={`Turn down the report of ${pair}`}
-                onClick={() => act(() => rejectBracketReport(tie.key), (s) => onSaid(s || `Turned down: ${pair} has no result.`))}
+                onClick={() => act(() => rejectBracketReport(tie.key, reportShown(tie.report!)), (yes) => onSaid(yes.said || `Turned down: ${pair} has no result.`))}
               >
                 Turn down
               </button>
@@ -207,8 +229,8 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
               <button
                 key={p.id}
                 type="button"
-                className="btn btn-primary"
-                style={{ ...BIG, minWidth: 0, overflowWrap: "anywhere" }}
+                className="btn btn-name btn-primary"
+                style={BIG}
                 disabled={pending}
                 onClick={() => record(p.id)}
               >
@@ -254,16 +276,22 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
  * result takes its margin), and taken back by `clearMatch` (an organizer reopens a
  * confirmed one first, and the refusal says so).
  */
-function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
+function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }) {
   const [pending, start] = useTransition();
   const [margin, setMargin] = useState("");
   const [said, setSaid] = useState("");
   const [refused, setRefused] = useState("");
   const [armed, setArmed] = useState(false);
+  /** The play-off as it is now, by name, where the last press was refused because it had been drawn again. */
+  const [openAs, setOpenAs] = useState("");
   const pair = `${p.a.name} v ${p.b.name}`;
-  const act = (fn: () => Promise<{ ok: boolean; error?: string }>, after: string) =>
+  /** The two this card drew: every press here is for them, and is refused in words once the play-off has others. */
+  const seen = [p.a.id, p.b.id];
+  const act = (fn: () => Promise<{ ok: boolean; error?: string; open?: string }>, after: string) =>
     start(async () => {
       const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
+      onAnswer();
+      setOpenAs(r.open ?? "");
       if (r.ok) {
         setRefused("");
         setSaid(after);
@@ -298,10 +326,10 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                 <button
                   key={side}
                   type="button"
-                  className="btn btn-primary"
-                  style={{ ...BIG, minWidth: 0, overflowWrap: "anywhere" }}
+                  className="btn btn-name btn-primary"
+                  style={BIG}
                   disabled={pending}
-                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN), `Play-off for third: ${who.name} is third.`)}
+                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN, seen), `Play-off for third: ${who.name} is third.`)}
                 >
                   {who.name} won
                 </button>
@@ -325,7 +353,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                 disabled={pending}
                 onClick={() => {
                   setArmed(false);
-                  act(() => clearMatch(p.matchId), "Taken back: the play-off has no result. Record it again below.");
+                  act(() => clearMatch(p.matchId, seen, playOffShows(p)), "Taken back: the play-off has no result. Record it again below.");
                 }}
               >
                 Clear the result
@@ -346,6 +374,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
           {refused}
         </p>
       )}
+      {refused && openAs && <OpenMatch name={openAs} />}
     </li>
   );
 }

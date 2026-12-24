@@ -95,6 +95,16 @@ export const AREAS = {
       "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
       // G1 addendum (13 Dec 2026): a qualifier disqualified for his card, the round closed again, the next player in.
       "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
+      // 20 Dec 2026: the knockout's day arrives, and a medal card is corrected on it: the pairings on both screens.
+      "e2e/the-knockout-draw-stays.spec.ts",
+      // 23 Dec 2026: a draw owed a check after a correction met a busy tournament: the line and Check the draw, for staff alone.
+      "e2e/a-draw-owed-a-check.spec.ts",
+      // 20 Dec 2026: how many go through is changed once the draw is out: the answer on three screens, and the refusal.
+      "e2e/who-goes-through-on-a-published-draw.spec.ts",
+      // 22 Dec 2026 (G4): a cut made again after the field was divided: the close refused, Divide again, the close taken.
+      "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+      // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
+      "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -105,7 +115,8 @@ export const AREAS = {
       "e2e/the-draw-prints.spec.ts",
     ],
     scenarios: ["e"],
-    dateSensitive: false,
+    // organizer-knockout-report.spec.ts reads the club's clock beside a report (24 Dec 2026).
+    dateSensitive: true,
     actions: [],
   },
   "print-kit": {
@@ -356,7 +367,7 @@ export const AREAS = {
     // Its pure rules (`domain/setup-questions.ts`) and its writer (`createTournament` in actions/tournament.ts)
     // are shared ground, read by the create action, so a change there is a full round.
     paths: ["src/app/new/", "src/components/SetupQuestions.tsx"],
-    specs: ["e2e/setup-questions.spec.ts"],
+    specs: ["e2e/setup-questions.spec.ts", "e2e/a-knockout-is-for-single-players.spec.ts"],
     scenarios: [],
     // The first day is the club's next Saturday, counted on the club's clock.
     dateSensitive: true,
@@ -385,6 +396,11 @@ export const FULL_ONLY = [
   "e2e/the-bar-first-response.spec.ts",
   // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
   "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
+  // Hard cases before the cure (22 Dec): P1 a free club is told its closing day on its own calendar; P2 a casual round
+  // scored late keeps its day; D19-LAST-ADMIN the only Admin of a club with no Commissioner is kept (plans, play, club staff: shared ground).
+  "e2e/a-free-event-names-its-closing-day.spec.ts",
+  "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+  "e2e/a-clubs-last-admin-is-kept.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
   // J39/J40 PR 2: a guest in messages and notices, by who-key (messaging and push: shared ground).
@@ -538,6 +554,10 @@ export const FULL_ONLY = [
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
   "e2e/match-kept-by.spec.ts",
+  // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
+  // club will never take, found after its match is gone, never sent again (the round code and My match).
+  "e2e/a-final-drawn-again.spec.ts",
+  "e2e/a-card-kept-on-the-phone.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
   // N4: the organizer clears a scramble round on its own Score entry (side cards, the freeze), and a finished round is refused in words (scoring and handicaps: shared ground).
@@ -637,11 +657,17 @@ export const FULL_ONLY = [
   "e2e/seo.spec.ts",
   "e2e/setup-checklist-outlives-the-field.spec.ts",
   "e2e/shared-costs.spec.ts",
+  // D19-BILL-SPLIT hard cases (22 Dec 2026): a bill split by percent is split as typed, refused in words when it is not 100%.
+  "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
   "e2e/side-bet-named-winner.spec.ts",
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
+  // 24 Dec 2026: a score typed as the save before it is answered stays on a match's full card, and is at the club.
+  "e2e/a-typed-figure-stays.spec.ts",
+  // 19 Dec 2026: a score or a signature refused while the card is open (finished, approved, withdrawn, deleted, signed out) says why; two phones on one hole are asked.
+  "e2e/a-refused-signature-says-why.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
   "e2e/stale-card-save.spec.ts",
   // C0 (12 Dec 2026): a figure typed on the full card replaces the score held: a 3 over a 2 is never a 23.
@@ -650,8 +676,24 @@ export const FULL_ONLY = [
   "e2e/expert-player.spec.ts",
   // A062 slice 1 (QA gate 1 of #1721): a Best Ball member's score saved on Score entry lands, shows on reload, and begins only that side.
   "e2e/best-ball-card-saves.spec.ts",
+  // N-C2C (23 Dec 2026): two sides' cards typed with no signal both come back when the page is opened again, and each reaches the club once.
+  "e2e/kept-side-cards-come-back.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
+  "e2e/a-save-held-on-the-way.spec.ts",
+  // 24 Dec 2026: a result the desk cleared is not put back by a phone still showing it (a hole tapped on and off).
+  "e2e/a-cleared-result-stays-cleared.spec.ts",
+  // 19 Dec 2026: a score put back after its save's answer was lost is what the club holds (stroke card, casual round, side's card); a side drawn onto an open screen keeps its scores.
+  "e2e/a-score-put-back-is-what-the-club-holds.spec.ts",
+  "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts",
+  "e2e/a-sides-score-put-back-is-what-the-club-holds.spec.ts",
+  "e2e/a-side-drawn-later-keeps-its-scores.spec.ts",
+  // 20 Dec 2026: a score said to be waiting is sent by the press the screen asks for, whoever is shown; a refused card is named with its reason.
+  "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+  // 20 Dec 2026, rows B1 to B3: the same by round code (a reload, then signed), on a tapped match (confirmed at the desk), and after a second save that never arrived.
+  "e2e/a-score-put-back-after-a-lost-answer.spec.ts",
+  // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
+  "e2e/another-event-open-while-scoring.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

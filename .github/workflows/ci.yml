@@ -174,8 +174,8 @@ jobs:
   rows:
     name: Tests against real rows
     runs-on: ubuntu-latest
-    # Measured 13 Dec 2026: 508 to 698 s of tests, and 50 to 78 s of set-up.
-    timeout-minutes: 22
+    # 24 Dec 2026: 22 min was not always enough. A run with every test green so far was cut at it, and green when run again.
+    timeout-minutes: 40
 
     services:
       # Prisma needs a reachable database to generate against, and the audit

@@ -16,6 +16,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { money } from "@/lib/domain/money-format";
 import { isMatch } from "@/lib/tournament-shape";
+import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -240,7 +241,29 @@ export async function setSkinsEntrants(
     where: { id: { in: [...new Set(playerIds)] }, eventId, status: "confirmed" },
     select: { id: true },
   });
-  let ids = valid.map((p) => p.id);
+  /**
+   * AND A LEAVER WHOSE STAKE IS ALREADY IN (QA and Test Director with the Golf Pro, 5 Dec 2026, section 1).
+   *
+   * Withdrawing is not a refund: a stake is paid or it is not, and TourneyHQ only records it. The list above is the field,
+   * and every confirmed row is replaced below, so ticking in one late payer took a withdrawn (or disqualified) player's
+   * paid stake out of the pot unseen. A leaver named in the list keeps their place ONLY when they already hold a
+   * confirmed entry in THIS pot: never added new (a player who has left is asked into nothing), and leaving them out is
+   * the record of the money handed back.
+   */
+  const keptLeavers = new Set(
+    (
+      await prisma.skinsEntry.findMany({
+        where: {
+          confirmed: true,
+          playerId: { in: [...new Set(playerIds)] },
+          pot: { eventId, stageId, net, scope, groupKey: key },
+          player: { eventId, status: { in: LEFT_THE_FIELD } },
+        },
+        select: { playerId: true },
+      })
+    ).map((e) => e.playerId),
+  );
+  let ids = [...valid.map((p) => p.id), ...keptLeavers];
 
   /**
    * And for a FOURBALL's pot, only that fourball.
@@ -258,7 +281,9 @@ export async function setSkinsEntrants(
     const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
     const group = parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key);
     if (group) {
-      const inGroup = new Set(group.playerIds);
+      // A leaver already paid in stays past this check: a sheet that no longer holds them must not turn "Save who paid
+      // in" into a refusal, nor drop their stake.
+      const inGroup = new Set([...group.playerIds, ...keptLeavers]);
       const dropped = ids.filter((id) => !inGroup.has(id));
       ids = ids.filter((id) => inGroup.has(id));
       if (dropped.length > 0) {
@@ -473,7 +498,8 @@ export async function requestSkinsEntry(
     where: { eventId, status: "confirmed" },
     select: { id: true },
   });
-  const audience = potAudience(key, stage.teeSheet ?? "", field.map((p) => p.id));
+  // A skins pot is ticked in by name: nobody is agreed on it but the people with a stake (`groupOfGame`).
+  const audience = potAudience({ groupKey: key, agreedWith: [] }, stage.teeSheet ?? "", field.map((p) => p.id));
   if (!audience.includes(me.id)) {
     return { ok: false, error: "That game belongs to another group." };
   }

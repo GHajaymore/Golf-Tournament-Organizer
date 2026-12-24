@@ -1,0 +1,113 @@
+import type { Route } from "@playwright/test";
+import { test, expect, closeAll, type Page } from "./coverage";
+import { watchPageErrors } from "./page-errors";
+import { prisma, makeClub, makeEvent, dropClub, signInWith, memberSession, dayIn } from "./rounds-fixture";
+import { live } from "./live";
+
+/**
+ * A HOLE PUT BACK ON A PLAYER'S PHONE, AFTER ITS SAVE'S ANSWER WAS LOST, IS THE HOLE THE CLUB HOLDS (19 Dec 2026).
+ *
+ * My match, kept by tapping who won each hole. The club has the 1st as Ann's. Ann gives it to Ben by mistake: the club stores that,
+ * and the signal goes before the answer is back. She gives it to herself again, which is what the club last TOLD her phone, so it
+ * read as nothing to send: the hole said "Sent" over a club still holding Ben's, and the result of the match was wrong.
+ *
+ * The signal stays away for Ben's hole, so no retry of it can answer before she puts hers back. Her own save is then held at the
+ * door: while the club has not answered, the hole must not say Sent.
+ *
+ * Own club `zz-tapback-*`, invented names, `@example.invalid`, dropped in a `finally`. A phone only: the desk has its own spec
+ * (`a-score-put-back-is-what-the-club-holds.spec.ts`).
+ */
+
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const chip = (page: Page, hole: number) => page.getByRole("button", { name: new RegExp(`^Hole ${hole},`) });
+/** Hole 1 opened and given to this player. */
+async function giveFirst(page: Page, to: string) {
+  await chip(page, 1).click();
+  const asked = page.getByRole("group", { name: "Who won hole 1", exact: true });
+  await expect(asked, "the card did not open on the 1st").toBeVisible();
+  await asked.getByRole("button", { name: new RegExp(`^Hole 1 to ${literal(to)}`) }).click();
+}
+
+test("My match: a hole put back after a lost answer is what the club holds, and is not called Sent before it is", async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name !== "phone", "a player's phone: the desk has its own spec");
+  test.setTimeout(150_000);
+  const mark = `zz-tapback-${info.project.name}`;
+  // A save the worker sends never meets `page.route` (docs/claude/e2e-traps.md).
+  const phone = await browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  let letGo = () => {};
+  const held = new Promise<void>((resolve) => (letGo = resolve));
+  const errors: string[] = [];
+  try {
+    const club = await makeClub(mark, { timeZone: "UTC" });
+    const { event, stages, players, flights } = await makeEvent(club, "Spring Round Robin", {
+      status: "live",
+      stages: [{ type: "Round Robin", format: "Match Play", scoringBasis: "gross", holes: 9, playedOn: dayIn("UTC") }],
+      players: 2,
+      flights: 1,
+      event: { launchedAt: new Date(), format: "match", scoreEntryBy: "players", scoreEntryWindow: "during" },
+    });
+    await prisma.stage.update({ where: { id: stages[0].id }, data: { nine: "front" } });
+    const [me, other] = players;
+    const match = await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1, playerAId: me.id, playerBId: other.id,
+        holes: JSON.stringify(["A", ...new Array<null>(8).fill(null)]),
+      },
+    });
+    const atTheClub = async () =>
+      (JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: match.id } })).holes) as (string | null)[]).map((h) => h ?? ".").join("");
+
+    const { session } = await memberSession(event.id, me.email!, me.name);
+    await signInWith(phone, baseURL!, session, event.id);
+    const page = await phone.newPage();
+    watchPageErrors(page, errors, "the player");
+
+    const seen = { lost: 0, held: 0 };
+    /** This match's hole save with the 1st given to `side`: its body is the match's id, then the card. */
+    const gives = (route: Route, side: "A" | "B") =>
+      route.request().method() === "POST" && (route.request().postData() ?? "").startsWith(`["${match.id}",["${side}",`);
+    await page.route("**/me/match**", async (route) => {
+      if (gives(route, "B")) {
+        // The first reaches the club and is stored; its answer, and every retry of it, is lost on the way.
+        seen.lost += 1;
+        if (seen.lost === 1) await route.fetch();
+        // Already settled by the browser = the answer is lost all the same.
+        return route.abort("internetdisconnected").catch(() => undefined);
+      }
+      if (gives(route, "A")) {
+        seen.held += 1;
+        await held;
+      }
+      return route.fallback();
+    });
+
+    await page.goto(`/me/match?m=${encodeURIComponent(match.id)}`);
+    await expect(page.getByRole("heading", { level: 1, name: new RegExp(literal(other.name)) })).toBeVisible({ timeout: 30_000 });
+    await live(chip(page, 1));
+    await expect(chip(page, 1), "CONTROL: the card does not open on what the club holds").toHaveAttribute("data-sync", "sent");
+
+    await test.step("she gives the 1st to her opponent: the club stores it and the answer is lost", async () => {
+      await giveFirst(page, other.name);
+      await expect.poll(atTheClub, { timeout: 20_000, message: "CONTROL: the club did not store the save whose answer was lost" }).toBe("B........");
+      expect(seen.lost, "CONTROL: no answer was lost").toBeGreaterThan(0);
+      await expect(chip(page, 1), "a save with no answer is called Sent").toHaveAttribute("data-sync", /^(phone|refused)$/);
+    });
+
+    await test.step("she gives it to herself again: it goes to the club, and is not called Sent until the club answers", async () => {
+      await giveFirst(page, me.name);
+      await expect.poll(() => seen.held, { timeout: 20_000, message: "the hole put back was never sent: the club keeps the other player's" }).toBeGreaterThan(0);
+      await expect(chip(page, 1), "the hole put back is called Sent, and the club has not answered").toHaveAttribute("data-sync", /^(phone|refused)$/);
+      letGo();
+      await expect.poll(atTheClub, { timeout: 20_000, message: "the club does not hold the hole on the screen" }).toBe("A........");
+      await expect(chip(page, 1), "the club holds it, and the phone does not say so").toHaveAttribute("data-sync", "sent", { timeout: 20_000 });
+      await expect(chip(page, 1), "the hole put back was changed on the screen").toHaveAccessibleName(new RegExp(`won by ${literal(me.name)}`));
+    });
+    // The lost answers are this spec's own doing: an aborted fetch the app caught may still be reported by the engine.
+    expect(errors.filter((e) => !/Load failed|Failed to fetch|NetworkError/.test(e)), errors.join("\n")).toEqual([]);
+  } finally {
+    letGo();
+    await closeAll(phone);
+    await dropClub(mark);
+    await prisma.$disconnect();
+  }
+});

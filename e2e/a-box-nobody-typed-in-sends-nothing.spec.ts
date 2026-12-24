@@ -27,7 +27,8 @@ import { clubHandicapBody } from "../src/lib/domain/handicap-body";
  *   Members       a member's handicap index: the secretary opens the member to put a note right; another organizer sets the index.
  *   Event         the tournament's course and its days, on Event details as clubs see it today (the old screen).
  *   Entry terms   the places in the field and the closing day, SEPARATE facts (places decide confirmed or waiting list).
- *   A casual round's handicap and a knockout's margin: the lost-answer resend only (their other rows are unit rows).
+ *   A casual round's handicap and a knockout's margin: the lost-answer resend only (their other rows are unit rows). And of the margin,
+ *                 that a real page always says what its box showed, for its door refuses one that does not (Golf, 24 Dec 2026).
  *
  * Red on main: the two-writer rows (the old figure stored), and the typed-over rows (stored without a word). Every red's first
  * failing line is that fault. Green on main: every row with CONTROL in its title. The ruled words are asserted where the ruling
@@ -334,6 +335,63 @@ lostAnswerWalk("N1 CONTROL a knockout's margin: stored, its answer lost, left ag
       typed: "2&1",
     },
   };
+});
+
+/**
+ * THE MARGIN'S DOOR REFUSES A PRESS THAT DOES NOT SAY WHAT ITS BOX SHOWED (Golf Product Lead, 24 Dec 2026, seventeenth sheet, 1, and its
+ * "Not checked"). So the draw must always say it: in a box the page was drawn with, in one that came up as a name was pressed, and in one
+ * the club has just said yes to. A press that said nothing would be told that the page is out of date, and nothing would be stored.
+ */
+test("a knockout's margin, typed in a box just drawn and in one just answered yes: kept every time, and the page is never called out of date", async ({ page, context, baseURL }, info) => {
+  desktopOnly(info);
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("mk", info);
+  const club = await rf.makeClub(mark);
+  try {
+    const { event, players } = await rf.makeEvent(club, "Club Knockout", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+      players: 4,
+      event: { shape: "knockout", bracketMode: "single", qualifyMode: "overall", qualifyOverall: 4, course: homeCourse(club.mark) },
+    });
+    const draw = buildBracket("winners", players.map((p) => ({ id: p.id, name: p.name, handicap: p.handicap, seed: p.seed })), {});
+    const [drawnWithAWinner, notPlayedYet] = draw.rounds[0].matches;
+    await rf.prisma.bracketWinner.create({ data: { eventId: event.id, key: drawnWithAWinner.key, winnerId: drawnWithAWinner.a.playerId! } });
+    await rf.signIn(context, baseURL!, club, event.id);
+    await page.goto(`/bracket?view=draw&bust=${Date.now()}`);
+
+    const on = (key: string) => page.locator(`main [data-tie="${key}"]`);
+    const boxOf = (key: string) => on(key).getByRole("textbox", { name: /^Result of / });
+    const outOfDate = page.locator("main").getByText(/This page is out of date/);
+    const stored = async (key: string) => (await rf.prisma.bracketWinner.findFirstOrThrow({ where: { eventId: event.id, key } })).result;
+    /** Typed, the box left, and the club's answer in: it holds that margin, and the page says so and nothing of being out of date. */
+    const typed = async (key: string, margin: string, where: string) => {
+      const answered = answerTo(page, `"${key}","${margin}"`);
+      await boxOf(key).fill(margin);
+      await boxOf(key).press("Enter");
+      const sent = (await answered).request().postData() ?? "";
+      expect(sent, `${where}: the press does not say what its box showed`).toContain('"saw":');
+      await expect.poll(() => stored(key), { timeout: 20_000, message: `${where}: the margin was not kept` }).toBe(margin);
+      await expect(on(key).getByRole("status").filter({ hasText: /Saved/ }), `${where}: nothing says it was saved`).toBeVisible({ timeout: 20_000 });
+      await expect(outOfDate, `${where}: a page just drawn was called out of date`).toHaveCount(0);
+      await expect(boxOf(key)).toHaveValue(margin);
+    };
+
+    await expect(boxOf(drawnWithAWinner.key)).toHaveValue("", { timeout: 20_000 });
+    await live(boxOf(drawnWithAWinner.key), "the margin box");
+    await typed(drawnWithAWinner.key, "3&2", "the box the page was drawn with");
+    await typed(drawnWithAWinner.key, "2&1", "the box just answered yes");
+
+    await on(notPlayedYet.key).getByRole("button", { name: new RegExp(`^${escaped(notPlayedYet.a.name)}`) }).click();
+    await expect(boxOf(notPlayedYet.key), "the winner was pressed and no margin box came up").toBeVisible({ timeout: 20_000 });
+    await typed(notPlayedYet.key, "4&3", "the box that came up as the name was pressed");
+    expect(await stored(drawnWithAWinner.key), "the first tie's margin went").toBe("2&1");
+  } finally {
+    await rf.dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
 });
 
 /* ------------------------------------------------------------------ members (a handicap index) */
@@ -1062,6 +1120,9 @@ async function saveUntilClosed(page: Page, save: Locator, id: string) {
     const answered = answerTo(page, id);
     await save.click();
     await answered;
+    // While it saves, the button is called "Saving…": "no Save there" is not "closed" until that has gone (24 Dec: read as closed, the
+    // second press, which is the case, was never made).
+    await expect(page.getByRole("button", { name: "Saving…" }), "the editor is still saving after the club answered").toHaveCount(0, { timeout: 20_000 });
     // The editor closes on a yes; on a refusal it stays open with the button pressable again.
     await expect.poll(async () => (await save.count()) === 0 || (await save.isEnabled()), { timeout: 20_000, message: "the editor neither closed nor let Save be pressed again" }).toBe(true);
     if ((await save.count()) === 0) return;
@@ -1115,6 +1176,7 @@ reviewWalk("tees RV2: a set renamed, refused over another organizer's slope of 1
     { courseRating: held.courseRating, slopeRating: held.slopeRating },
     "Save tees, pressed again after the refusal, put the 131 nobody typed over the 135 another organizer saved: every Course Handicap off these tees moves",
   ).toEqual({ courseRating: 71.2, slopeRating: 135 });
+  expect(held.name, "the new name was never stored, so nothing here was saved and the figures prove nothing").toBe("White (medal)");
 });
 
 reviewWalk("course card RV3: a course renamed, refused over another organizer's stroke indexes, and Save course pressed again, does not put the indexes nobody typed back", "rc", async (w) => {
@@ -1127,8 +1189,9 @@ reviewWalk("course card RV3: a course renamed, refused over another organizer's 
   await rf.prisma.course.update({ where: { id: w.course.id }, data: { strokeIndex: JSON.stringify(SI_THEIRS) } });
   await fieldBox(courses, "Course name").fill(`${w.course.name} Old Course`);
   await saveUntilClosed(w.page, courses.getByRole("button", { name: "Save course", exact: true }), w.course.id);
-  const held = await rf.prisma.course.findUniqueOrThrow({ where: { id: w.course.id }, select: { strokeIndex: true } });
+  const held = await rf.prisma.course.findUniqueOrThrow({ where: { id: w.course.id }, select: { name: true, strokeIndex: true } });
   expect(JSON.parse(held.strokeIndex), "Save course, pressed again after the refusal, put the stroke indexes nobody typed over the ones another organizer saved: every stroke on the card moves").toEqual(SI_THEIRS);
+  expect(held.name, "the new name was never stored, so nothing here was saved and the card proves nothing").toBe(`${w.course.name} Old Course`);
 });
 
 reviewWalk("entries RV4: an address typed in the entry's box, while the page brings another organizer's corrected address into that row, is refused naming theirs", "rd", async (w) => {

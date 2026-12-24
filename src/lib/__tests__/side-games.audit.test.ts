@@ -84,20 +84,20 @@ beforeAll(async () => {
   // Round 1 cards: Dave wins every hole outright, so the skins pot is his.
   await prisma.scorecard.createMany({
     data: [
-      { eventId, stageId: round[0], playerId: player.dave, strokes: card(3) },
-      { eventId, stageId: round[0], playerId: player.ann, strokes: card(5) },
-      { eventId, stageId: round[0], playerId: player.rob, strokes: card(5) },
-      { eventId, stageId: round[0], playerId: player.sam, strokes: card(5) },
+      { eventId, stageId: round[0], playerId: player.dave, strokes: card(3), status: "certified" },
+      { eventId, stageId: round[0], playerId: player.ann, strokes: card(5), status: "certified" },
+      { eventId, stageId: round[0], playerId: player.rob, strokes: card(5), status: "certified" },
+      { eventId, stageId: round[0], playerId: player.sam, strokes: card(5), status: "certified" },
     ],
   });
 
   // Round 2 cards: Ann takes this one.
   await prisma.scorecard.createMany({
     data: [
-      { eventId, stageId: round[1], playerId: player.dave, strokes: card(5) },
-      { eventId, stageId: round[1], playerId: player.ann, strokes: card(3) },
-      { eventId, stageId: round[1], playerId: player.rob, strokes: card(5) },
-      { eventId, stageId: round[1], playerId: player.sam, strokes: card(5) },
+      { eventId, stageId: round[1], playerId: player.dave, strokes: card(5), status: "certified" },
+      { eventId, stageId: round[1], playerId: player.ann, strokes: card(3), status: "certified" },
+      { eventId, stageId: round[1], playerId: player.rob, strokes: card(5), status: "certified" },
+      { eventId, stageId: round[1], playerId: player.sam, strokes: card(5), status: "certified" },
     ],
   });
 

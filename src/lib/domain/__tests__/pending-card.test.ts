@@ -10,12 +10,11 @@ import {
   LONG_WAIT_MS,
   refusalWords,
   serverHoldsAfter,
+  setAsideWords,
   unsentHoles,
   type HoleSync,
-  keptCardChanged,
   mayStartSend,
   SEND_PATIENCE_MS,
-  NO_CARD_REVISION,
   NAG_AFTER_MS,
   overwritesUnseen,
   overwritesUnseenFromAll,
@@ -47,6 +46,7 @@ const base: PendingState = {
   waitingMs: 0,
   refused: false,
   held: false,
+  stopped: false,
   holding: false,
 };
 const at = (over: Partial<PendingState>) => syncStatus({ ...base, ...over });
@@ -493,6 +493,7 @@ describe("whether the screen's clock is worth running", () => {
       waitingMs: 0,
       refused: false,
       held: false,
+      stopped: false,
       holding: false,
     };
     for (const state of [
@@ -516,66 +517,42 @@ describe("whether the screen's clock is worth running", () => {
 });
 
 /**
- * A CARD KEPT FOR A PLAYING PARTNER IS SENT WHEN IT HAS CHANGED — NOT WHEN IT
- * IS OPENED (2026-10-11).
+ * A CARD KEPT FOR A PLAYING PARTNER IS SENT WHEN SOMEBODY PRESSES A HOLE ON IT — NOT WHEN IT IS OPENED (2026-10-11, 2026-12-20).
  *
- * The Group view keeps each partner's card on the phone and sends it when it
- * differs from "the server's". It measured that against the revision the
- * server gave — and for a partner with no card yet the server says
- * `NO_CARD_REVISION`, the revision of nothing, which by design matches no card
- * of any length. The phone holds eighteen blanks. They never matched, so
- * opening the Group view sent a blank card for every partner who had not
- * started: a card row nobody entered, under the marker's name, on a round the
- * partner had not played a hole of.
- *
- * Found by the control crawl as a member: on the league's card screen, choosing
- * "Group" — a view — was followed by a save.
- *
- * What a kept card is measured against is what THIS PHONE last knew it to be.
+ * Opening the Group view once sent a blank card for every partner who had not started: a card row nobody entered, under the
+ * marker's name. So it was sent only where it differed from what the phone last knew, and that missed a press on the figure the
+ * page itself had put back. The press is what sends it now. What a person sees of both is in `a-partners-hole-is-never-lost`
+ * (opening sends nothing; a score put back before its save went is still sent) and `what-a-reopened-page-sends`.
  */
 describe("a card kept for a partner", () => {
-  const blank = (holes: number) => new Array<number | null>(holes).fill(null);
-
-  it("is not sent for a partner with no card, just for being opened", () => {
-    for (const holes of [9, 18]) {
-      const asLoaded = blank(holes);
-      expect(keptCardChanged(asLoaded, cardRevision(asLoaded)), `${holes} holes`).toBe(false);
-    }
-  });
-
-  it("CONTROL: measured against the server's 'no card', the same blank card looks changed — the defect", () => {
-    // Why the comparison had to move, pinned so nobody moves it back.
-    expect(keptCardChanged(blank(18), NO_CARD_REVISION)).toBe(true);
-  });
-
-  it("is sent once a score is on it", () => {
-    const asLoaded = blank(18);
-    const afterOneHole = [5, ...blank(17)];
-    expect(keptCardChanged(afterOneHole, cardRevision(asLoaded))).toBe(true);
-  });
-
-  it("is not sent again once what was sent is what is held", () => {
-    const sent = [5, 4, ...blank(16)];
-    expect(keptCardChanged(sent, cardRevision(sent))).toBe(false);
-  });
-
-  it("is sent when a score is taken back off it", () => {
-    // Clearing a hole is a change too, and the partner's card must lose it.
-    const had = [5, ...blank(17)];
-    expect(keptCardChanged(blank(18), cardRevision(had))).toBe(true);
-  });
-
-  it("is not sent when there is no card in hand at all", () => {
-    expect(keptCardChanged(undefined, NO_CARD_REVISION)).toBe(false);
-  });
-
-  it("the Group view measures against what the phone last knew, in one place", () => {
+  it("goes when one of its holes is pressed, whatever the card showed, and no effect compares it with anything", () => {
     const src = readSource("src", "components", "GroupScoring.tsx");
-    expect(src).toMatch(/keptCardChanged\(strokes, known\.current\)/);
-    // Not against the revision the server gave, which is the conflict
-    // protocol's and says "no card" for a partner who has not started.
-    expect(src).not.toMatch(/cardRevision\(strokes\) !== revision\.current/);
+    const press = src.slice(src.indexOf("const setHole ="), src.indexOf("return (", src.indexOf("const setHole =")));
+    expect(press).toContain("presses.current[playerId]?.(hole, next);");
+    expect(src.match(/\bpush\(/g), "sent once beside the press: the copy found on the phone").toHaveLength(1);
+    expect(src).toMatch(/if \(!recovered\) return;[\s\S]*?\bpush\(card\);/);
   });
+});
+
+/**
+ * THE NOTE ABOUT THE HOLES SET ASIDE, word for word as QA ruled it (U6, 20 Dec 2026). A score is written as the card writes it, a
+ * pick-up in words, and the holes are numbered as the round plays them.
+ */
+describe("the note about the holes set aside", () => {
+  it.each<[string, Parameters<typeof setAsideWords>, string[]]>([
+    ["none", [[], "Ben", 1], []],
+    ["a partner's score", [[[0, 6]], "Ben", 1], ["Ben: this phone had another score, not sent, for hole 1 (6). The club’s is shown. Check it."]],
+    ["two of them", [[[0, 6], [2, "H7"]], "Ben", 1], ["Ben: this phone had another score, not sent, for hole 1 (6), 3 (7). The club’s is shown. Check it."]],
+    ["the player's own", [[[0, 6]], null, 1], ["This phone had another score, not sent, for hole 1 (6). The club’s is shown. Check it."]],
+    ["a partner's cleared hole", [[[0, null]], "Ben", 1], ["Ben: hole 1 was cleared on this phone, not sent. The club’s is shown. Clear it again if it should be blank."]],
+    ["two cleared", [[[0, null], [2, null]], "Ben", 1], ["Ben: holes 1, 3 were cleared on this phone, not sent. The club’s is shown. Clear them again if they should be blank."]],
+    ["the player's own, cleared", [[[0, null]], null, 1], ["Hole 1 was cleared on this phone, not sent. The club’s is shown. Clear it again if it should be blank."]],
+    ["two of the player's own", [[[0, null], [2, null]], null, 1], ["Holes 1, 3 were cleared on this phone, not sent. The club’s is shown. Clear them again if they should be blank."]],
+    ["both, the score first, on a round from the tenth", [[[0, null], [1, 6]], "Ben", 10], [
+      "Ben: this phone had another score, not sent, for hole 11 (6). The club’s is shown. Check it.",
+      "Ben: hole 10 was cleared on this phone, not sent. The club’s is shown. Clear it again if it should be blank.",
+    ]],
+  ])("%s", (_name, said, lines) => expect(setAsideWords(...said)).toEqual(lines));
 });
 
 /**
@@ -638,7 +615,7 @@ describe("whether a card may be sent now", () => {
  */
 describe("where each hole is", () => {
   const sync = (onPhone: (number | null)[], onServer: (number | null)[] | null, refused = false) =>
-    holeSyncs({ onPhone, onServer, refused, holes: onPhone.length });
+    holeSyncs({ onPhone, onServer, refused, stopped: false, holes: onPhone.length });
 
   it("calls a hole Sent only where the server holds what the phone holds", () => {
     expect(sync([4, 5, 3], [4, 5, 3])).toEqual(["sent", "sent", "sent"]);
@@ -678,7 +655,7 @@ describe("where each hole is", () => {
   });
 
   it("works for a match's holes as well as a card's strokes", () => {
-    expect(holeSyncs({ onPhone: ["A", "H", null], onServer: ["A", null, null], refused: false, holes: 3 })).toEqual(["sent", "phone", "none"]);
+    expect(holeSyncs({ onPhone: ["A", "H", null], onServer: ["A", null, null], refused: false, stopped: false, holes: 3 })).toEqual(["sent", "phone", "none"]);
   });
 
   it("counts the holes that are not on the server", () => {
@@ -699,14 +676,14 @@ describe("where each hole is", () => {
     expect(serverHoldsAfter("held", [4, 6])).toBeNull();
   });
 
-  it("has three words, and they are the ones on the screen", () => {
-    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent" });
+  it("has four words, and they are the ones on the screen", () => {
+    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent", notSaved: "Not saved" });
   });
 });
 
 describe("what the card says when the server says no, or the signal is gone a long time", () => {
   it("says the server's own sentence, and what to do", () => {
-    const s = at({ queued: true, refused: true, refusal: "The committee has closed this round, so no more scores can be entered for it." });
+    const s = at({ queued: true, refused: true, refusal: "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee." });
     expect(s.label).toMatch(/^Not sent: The committee has closed this round/);
     expect(s.label).toMatch(/kept on this phone/);
     expect(s.label).toMatch(/committee/);
@@ -800,13 +777,20 @@ describe("the marks on every card come from the queue that sends it", () => {
     for (const file of ["PlayerCard.tsx", "PlayCardStep.tsx", "MatchKeeper.tsx", "MatchStrokeKeeper.tsx"]) {
       const src = readSource("src", "components", file);
       expect(src, file).toMatch(/usePendingCard<|useClubCard\(/);
-      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(card|cardQueue|matchQueue|queue)\.holes\}/);
+      expect(src, `${file} keeps a queue and draws no marks from it`).toMatch(/sync=\{(?:forAnotherPair \? undefined : )?(card|cardQueue|matchQueue|queue)\.holes\}/);
     }
     // `useClubCard` is the same queue, its marks handed on untouched.
     const club = readSource("src", "components", "useClubCard.ts");
     expect(club).toMatch(/const queue[^=]*= usePendingCard<Card>\(/);
-    expect(club).toContain("...queue,");
-    expect(club.match(/\bholes:/g), "marks of its own").toBeNull();
+    // What it hands on: the queue whole, and no `holes` of its own beside it. An argument of that name elsewhere is not a mark.
+    const ownMarks = /^ {4}(?:get )?["']?holes\b/m;
+    const handedOn = /\r?\n {2}return \{\r?\n( {4}\.\.\.queue,\r?\n[\s\S]*?)\r?\n {2}\};/.exec(club)?.[1] ?? "";
+    expect(handedOn, "what useClubCard hands on, the queue first").toMatch(/^ {4}aside,\r?$/m);
+    expect(handedOn.match(/^ {4}\.\.\./gm), "only the queue is spread into it").toHaveLength(1);
+    expect(handedOn, "marks of its own").not.toMatch(ownMarks);
+    expect(club, "marks of its own, written over the queue's").not.toMatch(/queue\.holes\s*=[^=]/);
+    // CONTROL: marks of its own would be seen, however they are written.
+    for (const own of ["holes: [],", "holes,", "get holes() {"]) expect(`${handedOn}\n    ${own}`, own).toMatch(ownMarks);
     // The group card: the holder's own queue's marks, and each partner's from their own queue.
     const group = readSource("src", "components", "GroupScoring.tsx");
     expect(group).toMatch(/sync=\{groupSync\}/);

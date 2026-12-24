@@ -139,7 +139,10 @@ export function HoleByHoleCard({
   voice = false,
   sync,
   refusal = "",
+  readOnly = false,
 }: {
+  /** The holes can be looked at and none changed: a copy for another pair is still on its way (`DrawnAgainNote` says so above). */
+  readOnly?: boolean;
   /**
    * WHERE EACH HOLE'S SCORE IS — "On your phone", "Sent", "Not sent" — from
    * the card's queue (`usePendingCard().holes`), one per hole. Drawn as a mark
@@ -206,7 +209,7 @@ export function HoleByHoleCard({
   // Yards or metres — the course's own unit, from the nearest provider.
   const distance = useDistanceWords();
   // A score tapped before the page is live goes nowhere — see the hook.
-  const live = usePageIsLive();
+  const live = usePageIsLive() && !readOnly;
   const [listening, setListening] = useState(false);
   const dictationRef = useRef<Dictation | null>(null);
   const [heard, setHeard] = useState("");
@@ -335,7 +338,7 @@ export function HoleByHoleCard({
    * arrives, or when the hole it is about is opened, the least that shows it. No key moves on the page.
    */
   const sayHere = useRef<HTMLDivElement | null>(null);
-  const refusedHere = sync?.[hole] === "refused";
+  const refusedHere = sync?.[hole] === "refused" || sync?.[hole] === "notSaved";
   useEffect(() => {
     if (refusedHere) sayHere.current?.scrollIntoView?.({ block: "nearest" });
   }, [refusedHere, hole]);

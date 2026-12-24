@@ -1,3 +1,4 @@
+import { matchWord, type MatchCalled } from "./card-write";
 import { joinedNames } from "./side-name";
 import { parseSingleMatchRule } from "./single-match";
 
@@ -26,6 +27,19 @@ export function singleMatchIs(stage: { type: string; singleMatchRule: string }):
   if (rule.kind === "stage-winners") return "final";
   if (rule.a !== 1 && rule.b !== 1) return "no";
   return rule.a === 2 || rule.b === 2 ? "final" : "leads-to-one";
+}
+
+/**
+ * What a match is called in a sentence ("this final was drawn again"): the play-off for third is round 0, and the round's
+ * one match is the final only where its own rule says so (above). Anything else is a match.
+ */
+export function matchCalledOf(match: { round: number }, stage: { type: string; singleMatchRule: string } | null): MatchCalled {
+  if (match.round === 0) return "third";
+  return stage !== null && singleMatchIs(stage) === "final" ? "final" : "other";
+}
+/** The same, as the word itself. */
+export function matchWordOf(match: { round: number }, stage: { type: string; singleMatchRule: string } | null): string {
+  return matchWord(matchCalledOf(match, stage));
 }
 
 /** The two a committee named for it, before the match is made; none for any other rule. */

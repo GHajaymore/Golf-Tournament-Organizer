@@ -338,7 +338,9 @@ export async function GroupGames({
   const namedBets = [...new Set(namedSideGames.map((g) => g.groupKey))].map((name) => {
     // A fourball's name narrows the bet to that fourball; any other name is
     // the whole field's to join — `potAudience`, as the settle-up reads it.
-    const audience = potAudience(name, week?.teeSheet ?? "", potFieldIds);
+    // Who that group's game was agreed between, where a redraw has kept it (`groupOfGame`): one group, one agreement.
+    const agreedWith = namedSideGames.find((g) => g.groupKey === name && g.agreedWith.length > 0)?.agreedWith ?? [];
+    const audience = potAudience({ groupKey: name, agreedWith }, week?.teeSheet ?? "", potFieldIds);
     return {
       name,
       field: state.confirmed.filter((p) => audience.includes(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true })),

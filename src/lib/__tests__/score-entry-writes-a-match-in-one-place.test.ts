@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { readSource } from "./source";
+
+/**
+ * SCORE ENTRY WRITES A MATCH IN ONE PLACE (19 Dec 2026).
+ *
+ * The scores that wait there were lost five times, each time by one more place that changed them by itself: a Clear answered
+ * over strokes typed since, a refused stroke that let a waiting result go over a match entered on a phone. `nextMatch`
+ * (`domain/match-save.ts`) is the rule for all of it and `match-save.test.ts` runs it every way round, which is worth nothing
+ * for a place that goes past it. So `happened` is the only place in the screen that calls the rule and keeps what it answers,
+ * nothing else there can hold a score, and each save of a match is sent from one place.
+ *
+ * Going red on a change that is right? Give the change its own event in `nextMatch`. A list here grows only for something
+ * that holds no score.
+ */
+const SCREEN = "src/components/ScoreEntryClient.tsx";
+
+/** What the screen keeps from one drawing to the next without React. Only `latest` is the matches. */
+const REFS = ["entryRef", "failures", "lastOpened", "latest", "outstanding", "recognitionRef", "sideChain"];
+/** Every way a match is written at the club from here. Each is sent from one place, and its answer goes to `happened`. */
+const SAVES = ["saveMatchHoles", "applyMatchResult", "saveMatchScorecard", "clearMatch", "setMatchCourse"];
+/** The parts of the rule: asked here, one of them would be half an answer. */
+const PARTS = ["afterMatchSave", "afterTap", "clubAfter", "whatIsWaiting", "strokeOver"];
+
+const times = (code: string, what: RegExp) => [...code.matchAll(what)].length;
+const named = (code: string, what: RegExp) => [...code.matchAll(what)].map((m) => m[1]);
+const calls = (code: string, name: string) => times(code, new RegExp(`\\b${name}\\(`, "g"));
+
+/** What in `code` writes a match, or could keep one, without the rule. */
+function pastTheRule(code: string): string[] {
+  const wrong: string[] = [];
+  const once = (what: string, n: number) => void (n !== 1 && wrong.push(`${what}: ${n} places, not 1`));
+  once("the rule is asked (nextMatch)", calls(code, "nextMatch"));
+  once("the matches are written (latest.current)", times(code, /\blatest\.current[\w.[\]]*\s*=(?!=)/g));
+  once("the matches are drawn (setDrawn)", calls(code, "setDrawn"));
+  for (const save of SAVES) once(`a match is sent (${save})`, calls(code, save));
+  for (const part of PARTS) if (new RegExp(`\\b${part}\\b`).test(code)) wrong.push(`a part of the rule is used (${part})`);
+  if (times(code, /\bnowOf\([^)]*\)[\w.[\]]*\s*=(?!=)/g) > 0) wrong.push("a match is changed where it stands (nowOf)");
+  for (const ref of named(code, /const (\w+) = useRef\b/g)) if (!REFS.includes(ref)) wrong.push(`a new ref (${ref})`);
+  const scores = code.split("\n").flatMap((line) => {
+    const state = /const \[(\w+), \w+\] = useState(.*)/.exec(line);
+    return state && /HoleResult|MatchNow|MatchCard|OnScreen|TypedResult|KeptCell|number \| null/.test(state[2]) ? [state[1]] : [];
+  });
+  for (const state of scores) if (state !== "drawn") wrong.push(`a score is kept outside the matches (${state})`);
+  return wrong;
+}
+
+describe("score entry writes a match in one place", () => {
+  const code = readSource(SCREEN);
+
+  it("every change of one goes through the rule, and every save of one is sent from one place", () => {
+    expect(pastTheRule(code)).toEqual([]);
+  });
+
+  it("the one place keeps the rule's answer whole", () => {
+    const at = code.indexOf("const happened = ");
+    expect(at, "CONTROL: the place").toBeGreaterThan(0);
+    const body = code.slice(at, code.indexOf("return step;", at));
+    expect(body).toContain("nextMatch(nowOf(m), event, worksOf(m))");
+    expect(body).toContain("latest.current = { ...latest.current, [m.id]: step.next };");
+    expect(body).toContain("setDrawn(latest.current);");
+  });
+
+  it("CONTROL: it sees the refs, the state and the saves there are", () => {
+    expect(named(code, /const (\w+) = useRef\b/g).sort()).toEqual(REFS);
+    expect(code).toMatch(/const \[drawn, setDrawn\] = useState<Record<string, MatchNow>>/);
+  });
+
+  it.each([
+    ["written beside the rule", "latest.current = { ...latest.current, [m.id]: opened(m) };"],
+    ["written in its place", "latest.current[m.id] = opened(m);"],
+    ["drawn beside the rule", "setDrawn((prev) => ({ ...prev, [m.id]: opened(m) }));"],
+    ["changed where it stands", "nowOf(m).sides.A.now[0] = 5;"],
+    ["kept in a ref of its own", "const waiting = useRef<Record<string, MatchCard>>({});"],
+    ["kept in a state of its own", "const [typed, setTyped] = useState<HoleResult[]>([]);"],
+    ["strokes in a state of their own", "const [aStrokes, setAStrokes] = useState<(number | null)[]>([]);"],
+    ["decided by a part of the rule", "const club = clubAfter({ held, unanswered, sent, answer });"],
+    ["asked of the rule and kept nowhere", "const step = nextMatch(nowOf(m), event, worksOf(m));"],
+    ["cleared without it", "void clearMatch(m.id);"],
+    ["sent without it", "void saveMatchHoles(m.id, card, []);"],
+  ])("CONTROL: a match %s is caught", (_how, planted) => {
+    expect(pastTheRule(`${code}\n${planted}\n`)).toHaveLength(1);
+  });
+});

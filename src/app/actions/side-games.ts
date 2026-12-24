@@ -73,7 +73,7 @@ async function actorName(): Promise<string> {
 type GameAccess =
   | {
       ok: true;
-      game: { id: string; kind: string; stageId: string; groupKey: string };
+      game: { id: string; kind: string; stageId: string; groupKey: string; agreedWith: string[] };
       eventId: string;
       /**
        * Carried through from `requirePotAccess`: who is asking, and whether
@@ -90,7 +90,7 @@ const NOT_YOURS = "That side game isn't in this tournament.";
 async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
   const game = await prisma.sideGame.findUnique({
     where: { id: sideGameId },
-    select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true },
+    select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true, agreedWith: true },
   });
   if (!game) return { ok: false, error: NOT_YOURS };
 
@@ -328,7 +328,7 @@ export async function setSideGameEntrants(
     select: { id: true },
   });
   const allowed = new Set(
-    potAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id)),
+    potAudience(game, stage?.teeSheet ?? "", field.map((p) => p.id)),
   );
   if (rows.some((r) => !allowed.has(r.id))) {
     return { ok: false, error: "Somebody you picked isn't in this game's group." };
@@ -422,7 +422,7 @@ export async function requestSideGameEntry(
     where: { id: sideGameId, eventId: session.eventId },
     // `stageId` and `groupKey` come with it because the audience check below
     // needs both — the round's tee sheet, and which group the game is for.
-    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true },
+    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true, agreedWith: true },
   });
   if (!game) return { ok: false, error: "That side game isn't in this tournament." };
   if (MATCH_BETS.has(game.kind)) {
@@ -477,7 +477,7 @@ export async function requestSideGameEntry(
     where: { eventId: session.eventId, status: "confirmed" },
     select: { id: true },
   });
-  const audience = potAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id));
+  const audience = potAudience(game, stage?.teeSheet ?? "", field.map((p) => p.id));
   if (!audience.includes(me.id)) {
     // The same sentence the skins door gives, so two refusals of one rule do
     // not read as two different rules.

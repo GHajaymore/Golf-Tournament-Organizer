@@ -1,8 +1,11 @@
 import "server-only";
 import { prisma } from "../db";
 import { organizationAllows } from "./entitlements";
-import { loadEventState, placesHeld, titleMatch, type TitleMatch } from "./tournament";
-import { decidedOnCards, finishingPositions } from "./finish-order";
+import { loadEventState, placesHeld, titleMatch, type EventState, type TitleMatch } from "./tournament";
+import { decidedOnCards, finishingPositions, placesAreTheDraws } from "./finish-order";
+import { loneFlightsOf } from "./lone-flights";
+import { bracketDraws } from "../domain/my-tie";
+import { completedBefore, FLIGHT_OF_ONE_FROM } from "../domain/rule-dates";
 import { cupResult } from "./cup";
 import { championsToConfirmAgain } from "./confirm-again";
 import { firstPlacesOf, sidesFinish } from "./side-finish";
@@ -141,14 +144,30 @@ async function suggestionFor(eventId: string, completed: boolean): Promise<Champ
   if (sides) return asResultsSay(suggestSideChampions(completed, sides.sides), wonBy(sides.firstPlace));
   const title = titleMatch(state);
   const positions = positionsFrom(state);
-  const vacant = !!state.brackets.winners.titleVacant || title?.is === "vacant";
-  const suggestion = suggestChampion({ completed, positions, vacant });
+  const { winners } = state.brackets;
+  // One read out before the day keeps what was said of it: with its first flight gone, nobody had won it and nobody had lost it.
+  const readOut = completedBefore(state.event, FLIGHT_OF_ONE_FROM);
+  const vacant = (!!winners.titleVacant && !(readOut && !!state.brackets.draws && winners.kind !== "winners")) || title?.is === "vacant";
+  const drawsDecide = !readOut && placesAreTheDraws(state);
+  const suggestion = suggestChampion({ completed, positions, vacant, placesAreTheDraws: drawsDecide });
   // A final names its winner, or leaves the two to share it and the play-off to Results. With nobody first, the committee says.
   if (title?.is === "won" || title?.is === "halved") return asResultsSay(suggestion, wonBy(title.firstPlace));
   if (title || vacant) return forTheCommittee(suggestion, title ? inTheOrderLeft(title, state.players) : positions);
+  // Nobody is 1st in the knockout (24 Dec 2026): the committee names one of them, the only player of the first flight before the rest.
+  if (drawsDecide && !suggestion.ok && suggestion.reason !== "tied") return forTheCommittee(suggestion, [...loneInTheFirstFlight(state), ...positions]);
   // A tie on match points cannot be settled on Results, so the committee's choice stays here.
   if (!decidedOnCards(state) || hasKnockoutStage(state.stages)) return suggestion;
   return asResultsSay(suggestion, wonBy((await firstPlacesOf(state)).find((p) => p.groupId === "")));
+}
+
+/**
+ * The only player of the first flight still drawn, where nobody has recorded her as its winner: the committee may name her,
+ * before anybody with a place, and never one who has left. Empty where that flight has a Final, or she is recorded.
+ */
+function loneInTheFirstFlight(state: EventState): FinishingPosition[] {
+  const first = bracketDraws(state.brackets)[0].view.kind;
+  const lone = loneFlightsOf(state).find((f) => f.lone.key === `${first}-0-0`)?.lone;
+  return !lone || lone.recorded || lone.left ? [] : [{ playerId: lone.playerId, name: lone.player, rank: 1 }];
 }
 
 /**

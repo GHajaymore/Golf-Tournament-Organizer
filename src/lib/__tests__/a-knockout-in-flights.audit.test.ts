@@ -129,7 +129,7 @@ async function playOut(label?: string) {
       .filter((m) => !m.winnerId && m.a.playerId && m.b.playerId);
     if (open.length === 0) return;
     for (const m of open) {
-      const res = await setBracketWinner(m.key, (m.a.seed ?? 99) < (m.b.seed ?? 99) ? m.a.playerId! : m.b.playerId!, [m.a.playerId!, m.b.playerId!]);
+      const res = await setBracketWinner(m.key, (m.a.seed ?? 99) < (m.b.seed ?? 99) ? m.a.playerId! : m.b.playerId!, [m.a.playerId!, m.b.playerId!], "");
       expect(res, `recording ${m.key}`).toEqual({ ok: true });
     }
   }
@@ -294,7 +294,7 @@ describe("a knockout in several flights", () => {
     const s = await state();
     const tie = s.brackets.draws![1].view.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
     expect(tie.key.startsWith("consolation-"), "the second flight's ties are filed under its own word").toBe(true);
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], "")).toEqual({ ok: true });
 
     const after = await state();
     expect(after.brackets.draws![1].view.rounds[0].matches.find((m) => m.key === tie.key)?.winnerId).toBe(tie.a.playerId);
@@ -314,7 +314,7 @@ describe("a knockout in several flights", () => {
 
     // Clearing the last result un-freezes ONE bracket's draw by deleting it. A division is not a
     // by-product of a result: it must still be there, exactly as arranged.
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the same winner again clears the result").toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], tie.a.playerId!), "the same winner again clears the result").toEqual({ ok: true });
     expect(await prisma.bracketWinner.count({ where: { eventId } })).toBe(0);
     expect((await stored()).bracketDraw, "clearing a result wiped the organizer's division").toBe(kept);
     expect((await state()).drawFrozen).toBe(false);
@@ -426,9 +426,9 @@ describe("a knockout in several flights", () => {
     expect(s.brackets.draws).toBeUndefined();
     expect(bracketDraws(s.brackets).length).toBe(1);
     const tie = s.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], "")).toEqual({ ok: true });
     expect(parseBracketDraw((await stored()).bracketDraw)?.length, "the first result writes the draw down").toBe(22);
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], tie.a.playerId!)).toEqual({ ok: true });
     expect((await stored()).bracketDraw, "the last result cleared, the draw is live again").toBe("");
     s = await state();
     expect(s.drawFrozen).toBe(false);

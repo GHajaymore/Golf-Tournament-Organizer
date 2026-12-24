@@ -57,7 +57,7 @@ beforeEach(() => {
 const match = (session: string, n: number) => fake.db.Match.find((m: Row) => m.id === `${session}m${n}`)!;
 const tap = async (session: string, n: number, sent: Hole[]) => {
   const read = JSON.parse(String(match(session, n).holes)) as Hole[];
-  const saved = await writeTappedHoles({ eventId: "e", matchId: `${session}m${n}`, holes: 18, firstHole: 1, read, sent, mayBePartial: true, enteredBy: { name: "zz marker", playerId: "A1" } });
+  const saved = await writeTappedHoles({ eventId: "e", matchId: `${session}m${n}`, holes: 18, firstHole: 1, read, sent, seen: null, mayBePartial: true, enteredBy: { name: "zz marker", playerId: "A1" } });
   expect(saved).toMatchObject({ ok: true });
 };
 /** Match `n` of a session, won 5&4. */

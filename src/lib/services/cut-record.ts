@@ -1,5 +1,8 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import type { LockDb } from "./tournament-facts";
+import { parseFlightPlan, planHolding, serializeFlightPlan } from "../domain/bracket-flights";
+import { flightsAsTheCutStands } from "../domain/who-may-be-drawn";
 import { LEFT_THE_FIELD } from "../domain/left-the-field";
 import { cutFieldOf, type RoundsDrawn } from "../domain/cut-field";
 import { cutFeederOf, cutIsMadeByTheDraw, hasAnyStroke, tableCutGivesCards } from "../domain/cut-ready";
@@ -19,6 +22,7 @@ const stagesOf = (db: LockDb, eventId: string) =>
 export async function recordTableCut(tx: LockDb, eventId: string, stageId: string): Promise<void> {
   if (!tableCutGivesCards(await stagesOf(tx, eventId), stageId)) return;
   await tx.stage.update({ where: { id: stageId }, data: { cutMadeAt: new Date() } });
+  await divisionFollowsTheCut(tx, eventId);
 }
 
 /**
@@ -72,4 +76,32 @@ export async function madeTheCutAndLeft(
     select: { id: true },
   });
   return new Set(left.map((p) => p.id));
+}
+
+/**
+ * A DIVISION INTO FLIGHTS FOLLOWS A CUT MADE AGAIN, AT ONCE (the Golf Professional's ruling G4, 22 Dec 2026). A player the
+ * cut as it now stands leaves out never qualified: he is taken out of the flight written down, published or not, so nobody
+ * has a walkover against him and nobody is drawn against a player who was cut. A flight with a tie that has a result, or a
+ * report waiting (Q3: a tie reported is a tie played), stands.
+ * Putting in a player the cut now lets in, and seeding the flight again, is the organizer's ("Divide again"): the flights
+ * may hold moves made by hand, which this never undoes, and the draw is not published until he has a place.
+ *
+ * On the caller's transaction, after its cut is written: `whoMayBeDrawn` asked of the rows as they now stand, the same
+ * answer the Bracket reads (`flightsAsTheCutStands`).
+ */
+export async function divisionFollowsTheCut(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { bracketMode: true, bracketDraw: true } });
+  const plan = event?.bracketMode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
+  if (!event || !plan) return;
+  const stages = await stagesOf(tx, eventId);
+  const cards = await tx.scorecard.findMany({ where: { eventId }, select: { stageId: true, playerId: true } });
+  const drawn = await roundsDrawn(tx, [eventId]);
+  const results = await tx.bracketWinner.findMany({ where: { eventId }, select: { key: true } });
+  const reports = await tx.bracketReport.findMany({ where: { eventId }, select: { key: true } });
+  const played = [...results, ...reports].map((r) => r.key);
+  const cutMadeInto = (id: string) => cutFieldOf(stages, cards, drawn, id, "made");
+  const now = serializeFlightPlan(planHolding(plan, flightsAsTheCutStands(plan.brackets, played, stages, cutMadeInto)));
+  if (now === serializeFlightPlan(plan)) return;
+  // Only over the division as it was read: one the organizer saved meanwhile is theirs, and the next cut asks it again.
+  await tx.event.updateMany({ where: { id: eventId, bracketDraw: event.bracketDraw }, data: { bracketDraw: now } });
 }

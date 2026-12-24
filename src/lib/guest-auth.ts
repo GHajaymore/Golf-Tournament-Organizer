@@ -12,7 +12,7 @@ import {
   guestCookieValue,
   readGuestCookieValue,
 } from "./domain/player-link";
-import { livePass, type LivePass } from "./services/player-link";
+import { leftThroughLink, livePass, type LivePass } from "./services/player-link";
 
 /**
  * THE GUEST SESSION: a tap on a player link (J39/J40 PR 1; design §2.5).
@@ -103,6 +103,16 @@ export async function holdsLivePassIn(eventId: string): Promise<boolean> {
   if (!held || guestCookieRefusal(held, new Date())) return false;
   const pass = await livePass(held.passId, held.version);
   return !!pass && pass.eventId === eventId;
+}
+
+/**
+ * HOW THE ENTRY THIS BROWSER'S LINK WAS FOR LEFT THIS EVENT'S FIELD, or null (`leftThroughLink`). Asked only once a press is being
+ * refused: it lets nobody in, and the cookie is signed, so it tells a person nothing but their own entry's news.
+ */
+export async function linkLeftTheField(eventId: string): Promise<string | null> {
+  const held = readGuestCookieValue(verify(await readCookie(GUEST_COOKIE)));
+  if (!held || guestCookieRefusal(held, new Date())) return null;
+  return leftThroughLink(held.passId, held.version, eventId);
 }
 
 /** Which way a browser holding both a sign-in and a link chose to look (S4). Null: not chosen. */
