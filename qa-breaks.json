@@ -1,0 +1,34 @@
+[
+  {
+    "what": "unsent 24. Stroke: Save sends only the card on the screen again (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "only === undefined ? waits(id) || (onScreen.includes(id) &&",
+    "to": "only === undefined ? onScreen.includes(id) && (waits(id) ||",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "unsent 25. Stroke: room for one question, the last refused takes the place of the first (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "[...asked, { id, theirs }]));\n  /** The cards as they are on screen now",
+    "to": "[{ id, theirs }]));\n  /** The cards as they are on screen now",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "unsent 26. Stroke: Keep mine sends the player on the screen, not the one named (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "} else saveCards({ ...cards, [id]: mine }, id);",
+    "to": "} else saveCards({ ...cards, [id]: mine }, playerId);",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "unsent 45. Completed while open: the scores put back are not said (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : \"\";",
+    "to": "const words = typed && typed.holes.length > 0 && id === \"\" ? finalWords(id, typed) : \"\";",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  }
+]
