@@ -21,11 +21,11 @@
  * Merging needs the server to say what it had, and that is a later change.
  */
 
-import { takeInStored, type AnyHole, type KeptOnThePhone } from "@/lib/domain/card-write";
+import { takeInStored, type KeptOnThePhone } from "@/lib/domain/card-write";
 import type { AsideHole } from "@/lib/domain/club-card";
-import { cleanMadeIn, cleanSeen, madeHere, type Sides } from "@/lib/domain/drawn-as-seen";
+import { cleanSeen, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
-import { saidOnTheCopy, type QueuedMatchCard, type RefusalMarks } from "@/lib/domain/match-card-base";
+import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
 
@@ -889,7 +889,7 @@ export function landedKey(stageId: string, playerId: string): string {
   return `tourneyhq:landed-card:${stageId}:${playerId}`;
 }
 
-const PENDING = "tourneyhq:pending-card:";
+export const PENDING = "tourneyhq:pending-card:";
 
 /** Where one card's pending copy lives. One key per card, never per player. */
 export function pendingKey(stageId: string, playerId: string): string {
@@ -963,7 +963,7 @@ export type KeptReader =
   | { door: "code"; eventId: string; stageId: string; playerId: string };
 
 /** The phone's store, as these ask it: passed in, never reached for (the server has none). */
-type KeptStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
+export type KeptStore = Pick<Storage, "length" | "key" | "getItem" | "setItem" | "removeItem">;
 
 /** Two names, as a copy on the device holds them; null for anything else found there. */
 export function namesRead(raw: unknown): readonly [string, string] | null {
@@ -1123,104 +1123,18 @@ function everyHoleIsIn(copy: unknown, card: unknown): boolean {
 }
 
 /** Every key of the kind, listed before anything is taken away: removing one moves the rest along. */
-function keysOf(kind: string, store: KeptStore): string[] {
+export function keysOf(kind: string, store: KeptStore): string[] {
   return Array.from({ length: store.length }, (_, i) => store.key(i)).filter((key): key is string => key !== null && key.startsWith(kind));
 }
 function keptKeys(store: KeptStore): string[] {
   return keysOf(NOT_TAKEN, store);
 }
 
-/* ── A COPY STILL TO BE SENT, FOR A MATCH THE PAGE DOES NOT DRAW (24 Dec 2026) ──────────────────────────────────────────
- *
- * Only a card on the screen sends its copy, and a final drawn again takes the card away: Bea's hole for Ann v Bea sat on her
- * phone, nothing sent it and nothing said so. This finds those copies. It reads the send queue and changes nothing in it.
- *
- * WHOSE IT IS. At My match a person has signed in, so a copy is its maker's and nobody else's; one made at the round code is
- * shown to its maker and sent by the round code's page, which holds that session. At the round code a name is chosen from a
- * list and never proved, so a copy made in this round is THE PHONE'S, tapped or strokes, once the round's list no longer
- * offers that match with that pair: nobody can open its card again. While it does, or where the page was handed no list, it
- * is its maker's only. A copy that does not say whose it is, or where it was made, is nobody's: left alone, on the phone.
- */
-
 /** Every match of the round with its pair as it is drawn now, as the round code's page was handed it. */
 export type OfferedMatches = { matches: readonly { id: string; seen: Sides }[] };
 
-/** What a page knows of the matches it draws. */
-export type MatchesOnThePage = {
-  /** The matches that are this person's, one whose card is not on this screen too: that card has the copy, and sends it. */
-  mine: readonly string[];
-  /** The round code's list. Null: a lineup not announced yet, so it may not be handed over; and at My match, which has none. */
-  offered: OfferedMatches | null;
-};
-
-export type StrandedMatchCopy = {
-  key: string;
-  stageId: string;
-  /** The rest of its key, which is what `pendingKey` calls the player. */
-  id: string;
-  matchId: string;
-  kind: "holes" | "scores";
-  /** Whose ball a stroke card is. Null for a tapped one, which is nobody's. */
-  ball: string | null;
-  /** False: this page shows it, and the round code's page is the one that sends it. */
-  sends: boolean;
-  copy: QueuedMatchCard<AnyHole> & { over?: boolean };
-};
-
-export function strandedCopiesFor(reader: KeptReader, page: MatchesOnThePage, store: KeptStore): StrandedMatchCopy[] {
-  return keysOf(PENDING, store)
-    .sort()
-    .flatMap((key) => {
-      const card = matchCardAt(key);
-      if (!card || page.mine.includes(card.matchId)) return [];
-      const copy = copyRead(store.getItem(key));
-      const sends = copy && sentFromHere(reader, card.matchId, copy, page.offered);
-      return copy && sends !== null ? [{ key, ...card, sends, copy }] : [];
-    });
-}
-
-/** Which match card a key of the send queue is for: `match-a:<match>` tapped, `<ball>:<match>` strokes. Null for any other card. */
-function matchCardAt(key: string): Pick<StrandedMatchCopy, "stageId" | "id" | "matchId" | "kind" | "ball"> | null {
-  const parts = key.slice(PENDING.length).split(":");
-  const [stageId, whose, matchId] = parts;
-  // "match:": a tapped card from when it turned round for a holder on side B (`MatchKeeper`). Nothing picks one up.
-  if (parts.length !== 3 || !stageId || !whose || !matchId || whose === "match") return null;
-  const tapped = whose === "match-a";
-  return { stageId, id: `${whose}:${matchId}`, matchId, kind: tapped ? "holes" : "scores", ball: tapped ? null : whose };
-}
-
-/** A copy as it was made, or null for anything else found there. */
-function copyRead(raw: string | null): StrandedMatchCopy["copy"] | null {
-  try {
-    const found: unknown = JSON.parse(raw ?? "null");
-    const { strokes, read } = (found ?? {}) as { strokes?: unknown; read?: unknown };
-    return Array.isArray(strokes) && Array.isArray(read) ? (found as StrandedMatchCopy["copy"]) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** Whether this page sends it (true), only shows it (false), or has nothing to say of it (null). */
-function sentFromHere(reader: KeptReader, matchId: string, copy: StrandedMatchCopy["copy"], offered: OfferedMatches | null): boolean | null {
-  const { by } = saidOnTheCopy(copy);
-  const madeIn = cleanMadeIn(copy.madeIn);
-  if (!by || madeIn === null) return null;
-  // Tapped over a Final result and every hole taken off again: there is nothing on it, and sent it would blank that result.
-  if (copy.over === true && copy.strokes.every((v) => (v ?? null) === null)) return null;
-  const { eventId, playerId } = reader;
-  const makers = by.playerId === playerId && by.eventId === eventId;
-  if (reader.door === "me") {
-    if (!makers) return null;
-    if (madeHere(madeIn, { eventId })) return true;
-    return madeHere(madeIn, { eventId, stageId: by.stageId }) ? false : null;
-  }
-  if (!madeHere(madeIn, { eventId, stageId: reader.stageId })) return null;
-  const phones = offered !== null && !stillOffered(offered, matchId, copy.seen);
-  return makers || phones ? true : null;
-}
-
 /** Whether the list holds this match with the pair the copy was made for: a match with a side to be decided has none, nor has its copy. */
-function stillOffered(offered: OfferedMatches, matchId: string, seen: unknown): boolean {
+export function stillOffered(offered: OfferedMatches, matchId: string, seen: unknown): boolean {
   const pair = cleanSeen(seen);
   if (pair === "bad") return false;
   return offered.matches.some((m) => m.id === matchId && (pair ? m.seen[0] === pair[0] && m.seen[1] === pair[1] : !m.seen[0] || !m.seen[1]));

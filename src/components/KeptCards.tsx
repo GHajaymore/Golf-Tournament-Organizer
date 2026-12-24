@@ -3,21 +3,19 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 import { onKeptChange, usePendingCard } from "./usePendingCard";
-import { keptCardWords, notSentYetWords, savedAfterAllWords, type AnyHole, type CardCell, type NotSentYet } from "@/lib/domain/card-write";
+import { keptCardWords, type AnyHole, type CardCell } from "@/lib/domain/card-write";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
+import { notSentYetWords, savedAfterAllWords, strandedCopiesFor, type MatchesOnThePage, type NotSentYet, type StrandedMatchCopy } from "@/lib/domain/kept-copies";
 import { refusalOf, saidOnTheCopy, sendAsMade, type MatchCardSave, type MatchDoors, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import {
   keptCopiesFor,
   keptCopy,
   refusalThrown,
   removeKept,
-  strandedCopiesFor,
   type KeptAs,
   type KeptCopy,
   type KeptReader,
-  type MatchesOnThePage,
-  type StrandedMatchCopy,
 } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain/types";
 
