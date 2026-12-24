@@ -102,6 +102,7 @@ describe("CONTROL: the reader sees a door", () => {
     ["given to a relation's own filter", `  await prisma.course.findUnique({ where: { id: "c" }, include: { tees: { where: { id: teeId } } } });`],
     ["found by one query and then given to another", `  const tee = await prisma.tee.findFirst({ where: { id: String(teeId) } });\n  if (!tee) return;\n  await prisma.tee.deleteMany({ where: { id: teeId } });`],
     ["checked, and the answer not acted on", `  if (typeof teeId !== "string") console.log("odd");\n  await prisma.tee.deleteMany({ where: { id: teeId } });`],
+    ["read as the second field of one row's read", `  const tee = await prisma.tee.findUnique({ where: { id: "t", courseId: teeId } });\n  if (!tee) return;\n  await prisma.tee.deleteMany({ where: { courseId: teeId } });`],
     ["checked only after", `  await prisma.tee.deleteMany({ where: { id: teeId } });\n  if (typeof teeId !== "string") return;`],
   ])("an id %s is named", (_how, body) => {
     expect(said(action(body))).toEqual(["zz.ts:zzDoor (teeId)"]);

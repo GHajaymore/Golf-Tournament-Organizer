@@ -201,6 +201,8 @@ export function reader(files: Files) {
           const where = propertyOf(n.arguments[0], "where");
           if (where && ts.isObjectLiteralExpression(where)) {
             for (const p of where.properties) {
+              // Only the key takes one value and nothing else: a second field beside it is compared like any other.
+              if (where.properties.length > 1 && p.name?.getText() !== "id") continue;
               if (ts.isShorthandPropertyAssignment(p) && p.name.text === key) found = true;
               if (ts.isPropertyAssignment(p) && textOf(bare(p.initializer)) === key) found = true;
             }
