@@ -15,6 +15,8 @@ import { PrismaClient } from "@prisma/client";
  * So these rows know nothing of how a leaver reaches the card, and go red if one page forgets to say. The same rules with no database,
  * one press at a time, are in `a-pot-says-who-its-page-showed.test.tsx`.
  *
+ * Her chip asks first (the sixth sheet of the same day): no screen can put her back. The skins keep their own two steps.
+ *
  *   npx vitest run --config vitest.audit.config.ts a-leaver-has-a-box-in-every-pot
  */
 const jar = vi.hoisted(() => new Map<string, string>());
@@ -73,7 +75,7 @@ import { getSession } from "@/lib/auth";
 import { LEVEL } from "./money-fixture";
 import { act, pressable, type Pressable } from "./pressable";
 import { groupOne, potDoors, twoDesks, type Answer, type Day, type PotDoor } from "./who-is-in-fixture";
-import { ELSEWHERE_STAKE_KEPT, LEFT_STAKE_KEPT, ONLY_IF_GIVEN_BACK } from "./who-was-shown-as-in";
+import { ELSEWHERE_STAKE_KEPT, LEFT_STAKE_KEPT, NO_WAY_BACK, ONLY_IF_GIVEN_BACK, TAKE_OUT, WIN_GOES_TOO } from "./who-was-shown-as-in";
 
 /** The doors themselves. */
 const real = {
@@ -133,11 +135,22 @@ interface PotOnScreen {
   takeOff: (on: Awaited<ReturnType<typeof pressable>>, called: string) => void;
 }
 const holding = (pot: unknown) => [...(pot as { entrantIds: string[] }).entrantIds].sort();
+const pressChip = (on: Awaited<ReturnType<typeof pressable>>, called: string) =>
+  on.press(on.find(`the chip "${called}", on`, (n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") === "true" && n.textContent.trim() === called));
+/** The chip, the question in its place, and yes. The question's words are handed to `reads`. */
+const chipThenYes = (on: Awaited<ReturnType<typeof pressable>>, called: string, reads: (words: string) => void = () => {}) => {
+  pressChip(on, called);
+  expect(cards.sent, "one press took a stake out, and no screen can put it back").toEqual([]);
+  expect(on.text()).toContain(NO_WAY_BACK(PERPETUA));
+  reads(on.text());
+  on.press(on.find(TAKE_OUT, (n) => n.nodeName === "BUTTON" && n.textContent.trim() === TAKE_OUT));
+};
 const potOn = (key: "sideGames" | "contests") => ({
-  card: (parts: Part[], groupKey = "") => only(parts, (p) => "sideGames" in p.props && "contests" in p.props && (p.props.groupKey ?? "") === groupKey),
+  // A casual round's Side games draws a second card, of the games nobody plays ("off"): the pots are not on that one.
+  card: (parts: Part[], groupKey = "") =>
+    only(parts, (p) => "sideGames" in p.props && "contests" in p.props && p.props.rows !== "off" && (p.props.groupKey ?? "") === groupKey),
   saysIn: (card: Part) => holding((card.props[key] as unknown[])[0]),
-  takeOff: (on: Awaited<ReturnType<typeof pressable>>, called: string) =>
-    on.press(on.find(`the chip "${called}", on`, (n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") === "true" && n.textContent.trim() === called)),
+  takeOff: (on: Awaited<ReturnType<typeof pressable>>, called: string) => chipThenYes(on, called),
 });
 const boxOf = (on: { find: (what: string, is: (n: Pressable) => boolean) => Pressable }, called: string) =>
   on.find(`the box "${called}"`, (n) => n.nodeName === "LABEL" && n.textContent.trim() === called).querySelector("input")!;
@@ -220,22 +233,63 @@ describe("Everyone with a card, at the skins", () => {
 });
 
 describe("a leaver's stake is taken out by pressing her name, and by nothing else", () => {
+  /** She has left with her stake in; taken off on this screen, she is out and nobody else has moved. */
+  const takenOffOn = async (screen: Screen, d: Day, kind: PotOnScreen, status: string) => {
+    const pot = await kind.door.open(d.e, d.stageId, [d.Perpetua, d.Ambrose]);
+    if (kind.optOut) {
+      const everyoneIn = { where: { id: pot.id }, data: { entryMode: "opt-out" } };
+      await (kind.door === CONTEST ? prisma.contest.update(everyoneIn) : prisma.sideGame.update(everyoneIn));
+    }
+    await leaves(d.Perpetua, status);
+    const card = kind.card(await screen(d));
+    const before = kind.saysIn(card);
+    expect(before, "STAGING: the page does not count her stake").toContain(d.Perpetua);
+    expect(await pressed(card, (on) => kind.takeOff(on, LEFT_STAKE_KEPT(PERPETUA)))).toMatchObject({ ok: true });
+    expect(kind.saysIn(kind.card(await screen(d)))).toEqual(before.filter((id) => id !== d.Perpetua));
+  };
   for (const kind of FIELD_POTS) {
     it.each(["withdrawn", "disqualified"])(`EC-6 ${kind.name}: Perpetua is %s with her stake in; taken off, she is out and nobody else moves`, async (status) => {
-      const d = await desk.day();
-      const pot = await kind.door.open(d.e, d.stageId, [d.Perpetua, d.Ambrose]);
-      if (kind.optOut) {
-        const everyoneIn = { where: { id: pot.id }, data: { entryMode: "opt-out" } };
-        await (kind.door === CONTEST ? prisma.contest.update(everyoneIn) : prisma.sideGame.update(everyoneIn));
-      }
-      await leaves(d.Perpetua, status);
-      const card = kind.card(await prizes(d));
-      const before = kind.saysIn(card);
-      expect(before, "STAGING: the page does not count her stake").toContain(d.Perpetua);
-      expect(await pressed(card, (on) => kind.takeOff(on, LEFT_STAKE_KEPT(PERPETUA)))).toMatchObject({ ok: true });
-      expect(kind.saysIn(kind.card(await prizes(d)))).toEqual(before.filter((id) => id !== d.Perpetua));
+      await takenOffOn(prizes, await desk.day(), kind, status);
     });
   }
+  // The field's side games are drawn on Side games for a casual round, and only there (`fieldGamesHome`).
+  for (const kind of FIELD_POTS.filter((k) => k.door === SIDE_GAME)) {
+    it.each(["withdrawn", "disqualified"])(`EC-6 ${kind.name}, a casual round, on Side games: Perpetua is %s with her stake in; taken off, she is out and nobody else moves`, async (status) => {
+      await takenOffOn(sideGames, await desk.day({}, { shape: "match" }), kind, status);
+    });
+  }
+
+  /** A contest set to `Players opt in`, Perpetua gone with her stake in, and one of the two named the winner. */
+  const wonBy = async (who: "Perpetua" | "Ambrose") => {
+    const d = await desk.day();
+    const pot = await CONTEST.open(d.e, d.stageId, [d.Perpetua, d.Ambrose]);
+    await prisma.contestEntry.updateMany({ where: { contestId: pot.id, playerId: d[who] }, data: { won: true } });
+    await leaves(d.Perpetua, "withdrawn");
+    const winners = async () => (await prisma.contestEntry.findMany({ where: { contestId: pot.id, won: true }, select: { playerId: true } })).map((r) => r.playerId);
+    expect(await winners(), "STAGING: nobody is named the winner").toEqual([d[who]]);
+    return { d, pot, winners };
+  };
+  const contests = potOn("contests");
+
+  it("EC-11 a contest, opt-in, Perpetua named the winner: the question says so; confirmed, she is out and there is no winner", async () => {
+    const { d, pot, winners } = await wonBy("Perpetua");
+    let read = "";
+    const said = await pressed(contests.card(await prizes(d)), (on) => chipThenYes(on, LEFT_STAKE_KEPT(PERPETUA), (words) => (read = words)));
+    expect(read).toContain(WIN_GOES_TOO(PERPETUA));
+    expect(said).toMatchObject({ ok: true });
+    expect(await d.whoIsIn(CONTEST, pot)).toEqual(["Ambrose"]);
+    expect(await winners()).toEqual([]);
+  });
+
+  it("EC-12 CONTROL the same with Ambrose the winner: nothing is said of a win; confirmed, she is out and he is still the winner", async () => {
+    const { d, pot, winners } = await wonBy("Ambrose");
+    let read = "";
+    const said = await pressed(contests.card(await prizes(d)), (on) => chipThenYes(on, LEFT_STAKE_KEPT(PERPETUA), (words) => (read = words)));
+    expect(read).not.toContain("is taken off too");
+    expect(said).toMatchObject({ ok: true });
+    expect(await d.whoIsIn(CONTEST, pot)).toEqual(["Ambrose"]);
+    expect(await winners()).toEqual([d.Ambrose]);
+  });
 });
 
 describe("a fourball's own pot, on Side games", () => {

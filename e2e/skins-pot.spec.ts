@@ -205,6 +205,46 @@ test.describe("@redesign", () => {
   });
 
   /**
+   * THE ROUND CHANGED FROM THE KEYBOARD (code review of 24 Dec 2026, C2). The picker stands inside the card, and the card is drawn new
+   * for each round, so nothing typed for one is left on the next. The gross and the net game are two cards with a picker each: the one
+   * she used has the keyboard on the round she came to, so the next arrow key works too, and the other card does not take it.
+   */
+  test("a round changed with the arrow keys leaves the keyboard on that card's own round picker", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard is a laptop's");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = "zz-skins-arrow-keys";
+    const club = await rf.makeClub(mark);
+    try {
+      const { event, stages } = await rf.makeEvent(club, "Spring Medal", { stages: [{}, {}], players: 4 });
+      await rf.prisma.skinsPot.createMany({
+        data: stages.flatMap((s) => [false, true].map((net) => ({ eventId: event.id, stageId: s.id, net, scope: "full", buyInCents: 1000 }))),
+      });
+      await rf.signIn(context, baseURL!, club, event.id);
+      const screen = new PrizesScreen(page);
+      await screen.open(stages[0].id);
+      const pickers = page.locator(".card", { has: page.getByLabel(/^Buy-in \(/) }).getByRole("combobox", { name: "Round", exact: true });
+      await expect(pickers, "the page has not two skins cards, each with its round picker").toHaveCount(2);
+      const [hers, other] = [pickers.nth(0), pickers.nth(1)];
+      await live(hers, "the round picker");
+      await expect(hers).toHaveValue(stages[0].id);
+      await hers.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(hers, "the arrow key did not bring Round 2").toHaveValue(stages[1].id, { timeout: 20_000 });
+      await expect(other, "the other card is not on Round 2").toHaveValue(stages[1].id);
+      await expect(hers, "the round changed and the keyboard is not on the picker that changed it").toBeFocused();
+      // And the next press of the same hand works.
+      await page.keyboard.press("ArrowUp");
+      await expect(hers, "the second arrow key went nowhere").toHaveValue(stages[0].id, { timeout: 20_000 });
+      await expect(hers).toBeFocused();
+    } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
    * TWO DESKS TAKING STAKES (row 58; the Golf Product Lead's ruling of 24 Dec 2026, 1a). The second desk's page was drawn before the
    * first desk took somebody's money. Its save puts in the one name ticked there and leaves everybody else as the club holds them;
    * then the card shows who is in as the club holds it, the other desk's name too (PT-1 and PT-7). The rest of the cases are at the

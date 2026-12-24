@@ -55,6 +55,12 @@ export const withStakesKept = <V extends object>(view: V, stakesKept: readonly S
 export const LEFT_STAKE_KEPT = (name: string) => `${name} — left, stake kept`;
 export const ELSEWHERE_STAKE_KEPT = (name: string) => `${name} — not in this group now, stake kept`;
 export const ONLY_IF_GIVEN_BACK = "Untick somebody who has left only if you gave the stake back.";
+/** The question before a leaver's chip takes her out, and before the chip of a payer in another group now (24 Dec 2026, sixth sheet). */
+export const TAKE_OUT = "Take out of the pot";
+export const KEEP = "Keep";
+export const NO_WAY_BACK = (name: string) => `Take ${name} out only if you gave the stake back. This cannot be undone here.`;
+/** After those two sentences, where her win goes with her: a contest set to `Players opt in`. */
+export const WIN_GOES_TOO = (name: string) => `${name} is named the winner, and that is taken off too.`;
 export const WHAT_THE_PRESS_DOES = "The list starts from whoever has a card. Everyone with a card adds them and takes nobody out.";
 export const GUIDE_WHO_PAID =
   "Mark who has paid in: press [[Change]], tick the names, then [[Save who paid in]]. [[Everyone with a card]] ticks everybody with a card and takes nobody out. Somebody who left keeps the stake in until you untick them.";

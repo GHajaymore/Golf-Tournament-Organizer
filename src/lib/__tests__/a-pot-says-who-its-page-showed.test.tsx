@@ -47,7 +47,8 @@ import { act, pressable, type Pressable } from "./pressable";
 import { readSource } from "./source";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
 import {
-  afterThePress, ELSEWHERE_STAKE_KEPT, GUIDE_WHO_PAID, LEFT_STAKE_KEPT, ONLY_IF_GIVEN_BACK, STAKE, WHAT_THE_PRESS_DOES, withStakesKept, type Names, type StakeKept,
+  afterThePress, ELSEWHERE_STAKE_KEPT, GUIDE_WHO_PAID, KEEP, LEFT_STAKE_KEPT, NO_WAY_BACK, ONLY_IF_GIVEN_BACK, STAKE, TAKE_OUT, WHAT_THE_PRESS_DOES, WIN_GOES_TOO, withStakesKept,
+  type Names, type StakeKept,
 } from "./who-was-shown-as-in";
 
 /**
@@ -60,6 +61,9 @@ import {
  *
  * AND EVERYBODY WHOSE STAKE IS IN HAS A BOX OR A CHIP; `Everyone with a card` only adds; NOTHING TYPED OR TICKED FOR ONE ROUND IS CARRIED
  * TO ANOTHER (the fourth sheet of the same day, 1b and 1c: EC-*, WS-6 to WS-9; WS-10 to WS-13, EC-7 and EC-8 are the Test Engineer's).
+ *
+ * THE CHIP OF SOMEBODY WHO IS NOT IN THE LIST ASKS FIRST (the sixth sheet: EC-6 and EC-7 on the chips, EC-9 to EC-13), because no screen can
+ * put them back. WS-14 to WS-16 are from the code review: where the keyboard is after a change of round, and where a lost save is said.
  *
  * Each row presses the card as the desk does, then asks WHO IS IN afterwards at a club where the other desk has been busy
  * (`afterThePress`: the ruling, name by name; what the club really does with the press is the audit rows'). So a row holds the outcome
@@ -298,6 +302,64 @@ describe("the skins card", () => {
     expect(typed()).toEqual(["20", "front"]);
   });
 
+  // ── The keyboard, when the round is changed from a card's own picker: several skins cards share a page, each with one ──
+  const twoCards = (round: string) => (
+    <>
+      <SkinsPotClient rounds={ROUNDS} activeStageId={round} view={view([P])} />
+      <SkinsPotClient rounds={ROUNDS} activeStageId={round} view={view([P], { net: true })} />
+    </>
+  );
+  const pickers = () => card.box.all().filter((n) => n.nodeName === "SELECT" && n.getAttribute("aria-label") === "Round");
+  const heldBy = () => card.box.ownerDocument.activeElement;
+  /** Round 2 chosen in the first card's picker, from the keyboard. The page has not come yet. */
+  const roundTwoPicked = async () => {
+    card = await pressable(twoCards("s1"));
+    const [first] = pickers();
+    first.focus();
+    card.fire(first, "onChange", { target: { value: "s2" } });
+  };
+
+  it("WS-14 the round changed from the first card's picker: that card's picker has the keyboard on Round 2, not the other card's, and not nothing", async () => {
+    await roundTwoPicked();
+    card.show(twoCards("s2"));
+    expect(pickers(), "STAGING: two cards, each with a picker").toHaveLength(2);
+    expect(pickers()[0].props.value).toBe("s2");
+    expect(pickers().indexOf(heldBy()!), "the keyboard is on nothing, or on another card's picker").toBe(0);
+    // Changed again by something that is not this card's picker: it takes nothing.
+    const elsewhere = card.box.ownerDocument.createElement("input");
+    elsewhere.focus();
+    card.show(twoCards("s1"));
+    expect(heldBy(), "a card took the keyboard, and its own picker was not touched").toBe(elsewhere);
+  });
+
+  it("WS-15 she has gone on to another box of the page before Round 2 came: the keyboard is not taken from her", async () => {
+    await roundTwoPicked();
+    const elsewhere = Object.assign(card.box.ownerDocument.createElement("input"), { isConnected: true });
+    elsewhere.focus();
+    card.show(twoCards("s2"));
+    expect(heldBy()).toBe(elsewhere);
+  });
+
+  it("WS-16 a lost save is said once, beside Save who paid in, and not under the settle-up", async () => {
+    const settling = { transfers: [{ fromPlayerId: A, toPlayerId: P, cents: 500 }] };
+    card = await pressable(skins([P, A], "s1", settling));
+    press("Change");
+    tick(L, true);
+    club.answers[DOOR] = [lost()];
+    await save();
+    const [said, ...more] = refusals();
+    expect(said, "CONTROL: a lost answer is said").toBeTruthy();
+    expect(more, "said twice").toEqual([]);
+    const at = (words: string) => card.text().indexOf(words);
+    expect(at("Settling up"), "STAGING: the settle-up is drawn").toBeGreaterThan(0);
+    expect(at(said)).toBeGreaterThan(at("Save who paid in"));
+    expect(at(said), "the words that say why are a screen below the ticks").toBeLessThan(at("Settling up"));
+    // The next press of another kind is not answered beside this one's Save.
+    press("Save");
+    await answered();
+    expect(refusals()).toEqual([]);
+  });
+
   /** Perpetua has left with her stake in; Ambrose has paid; Lettice has a card. */
   const leaver = (entrantIds: Names = [P, A]) => withStakesKept(view(entrantIds, { field: WITHOUT_HER }), [PERPETUA_LEFT]);
   const drawnWithALeaver = async (entrantIds?: Names) => void (card = await pressable(drawnFrom(leaver(entrantIds))));
@@ -458,13 +520,90 @@ describe("Winners & money: a name pressed in or out", () => {
     ["a contest, opt-in", (held) => inAfter("setContestEntrants", held), { contests: [withStakesKept(contest([P, A]), [PERPETUA_LEFT])], sideGames: [] }],
     ["a contest, opt-out", takenOut("contest", "c1"), { contests: [withStakesKept(contest([P, A], { entryMode: "opt-out" }), [PERPETUA_LEFT])], sideGames: [] }],
   ];
-  it.each(LEAVING)("EC-6 %s: Perpetua has left with her stake in; her chip is on, and pressed it takes her out and nobody else", async (_, takesOut, pots) => {
-    card = await pressable(<ContestsClient roundLabel="Round 1" stageId="s1" field={WITHOUT_HER} {...pots} />);
-    const on = card.box.all().filter((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") === "true");
-    expect(on.map((n) => n.textContent.trim()).sort(), "the pot says 2 are in, and does not show who").toEqual([NAME[A], LEFT_STAKE_KEPT(NAME[P])].sort());
-    card.press(on.find((n) => n.textContent.trim() === LEFT_STAKE_KEPT(NAME[P]))!);
+  const drawnWithoutHer = async (pots: { contests: ContestView[]; sideGames: SideGameView[] }) =>
+    void (card = await pressable(<ContestsClient roundLabel="Round 1" stageId="s1" field={WITHOUT_HER} {...pots} />));
+  /** The chips that are on in the pot's own row: a contest's winners are drawn in theirs, after its kicker. */
+  const chipsOn = () => card.box.all().filter((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") === "true");
+  const chipOn = (called: string) => {
+    const chip = chipsOn().find((n) => n.textContent.trim() === called);
+    if (!chip) throw new Error(`no chip "${called}" is on`);
+    return chip;
+  };
+  const HERS = LEFT_STAKE_KEPT(NAME[P]);
+  const theButton = (called: string) => card.button(new RegExp(`^\\s*${called}$`));
+  const asks = () => card.box.all().some((n) => n.nodeName === "BUTTON" && n.textContent.trim() === TAKE_OUT);
+  /** Her chip pressed. Nothing has gone to the club, and the question stands in its place. */
+  const herChipPressed = async (called = HERS) => {
+    card.press(chipOn(called));
     await answered();
+    expect(club.sent, "one press took a stake out, and no screen can put it back").toEqual([]);
+    expect(card.text()).toContain(NO_WAY_BACK(NAME[P]));
+  };
+  const answerIt = async (called: string) => {
+    card.press(theButton(called));
+    await answered();
+  };
+
+  it.each(LEAVING)("EC-6 %s: Perpetua has left with her stake in; her chip is on, asks first, and confirmed it takes her out and nobody else", async (_, takesOut, pots) => {
+    await drawnWithoutHer(pots);
+    expect(chipsOn().map((n) => n.textContent.trim()).sort(), "the pot says 2 are in, and does not show who").toEqual([NAME[A], HERS].sort());
+    await herChipPressed();
+    expect(card.box.ownerDocument.activeElement, "a second Enter must land on Keep").toBe(theButton(KEEP));
+    await answerIt(TAKE_OUT);
+    expect(club.sent, "one press, one name").toHaveLength(1);
     expect(takesOut([P, A, L])).toEqual([A, L].sort());
+  });
+
+  it("EC-7 a group's side game, and Perpetua, who paid, is drawn in another group now: her chip says so, and asks the same", async () => {
+    await drawnWithoutHer({ contests: [], sideGames: [withStakesKept(game([P, A]), [{ ...PERPETUA_LEFT, left: false }])] });
+    await herChipPressed(ELSEWHERE_STAKE_KEPT(NAME[P]));
+    await answerIt(TAKE_OUT);
+    expect(inAfter("setSideGameEntrants", [P, A, L])).toEqual([A, L].sort());
+  });
+
+  it.each(LEAVING)("EC-9 %s: her chip, then Keep: nothing is sent, her chip is on again, and 2 are in", async (_, _takesOut, pots) => {
+    await drawnWithoutHer(pots);
+    await herChipPressed();
+    await answerIt(KEEP);
+    expect(club.sent).toEqual([]);
+    expect(asks(), "the question stayed").toBe(false);
+    expect(chipsOn().map((n) => n.textContent.trim()).sort()).toEqual([NAME[A], HERS].sort());
+    expect(card.text()).toContain("In the pot (2)");
+  });
+
+  it.each(LEAVING)("EC-10 CONTROL %s: Ambrose, who is in the field, goes on one press and is asked nothing", async (_, _takesOut, pots) => {
+    await drawnWithoutHer(pots);
+    card.press(chipOn(NAME[A]));
+    await answered();
+    expect(club.sent).toHaveLength(1);
+    expect(asks()).toBe(false);
+  });
+
+  /** A contest with Perpetua gone and her stake in, and this one named the winner. */
+  const wonBy = (winner: string, entryMode = "opt-in") => ({ contests: [withStakesKept(contest([P, A], { winnerIds: [winner], entryMode }), [PERPETUA_LEFT])], sideGames: [] });
+
+  it("EC-11 a contest, opt-in, Perpetua named the winner: the question says her win goes too; confirmed, she is out", async () => {
+    await drawnWithoutHer(wonBy(P));
+    await herChipPressed();
+    expect(card.text()).toContain(`${NO_WAY_BACK(NAME[P])} ${WIN_GOES_TOO(NAME[P])}`);
+    await answerIt(TAKE_OUT);
+    expect(inAfter("setContestEntrants", [P, A])).toEqual([A]);
+  });
+
+  it("EC-12 CONTROL the same with Ambrose the winner: nothing is said of a win, and the winner is not written", async () => {
+    await drawnWithoutHer(wonBy(A));
+    await herChipPressed();
+    expect(card.text()).not.toContain("is taken off too");
+    await answerIt(TAKE_OUT);
+    expect(club.sent.map(([door]) => door)).toEqual(["setContestEntrants"]);
+  });
+
+  it("EC-13 a contest, everyone in the field, Perpetua named the winner: today the press leaves her the winner, so the question says nothing of it", async () => {
+    await drawnWithoutHer(wonBy(P, "opt-out"));
+    await herChipPressed();
+    expect(card.text(), "she stays the winner after this press, so that would be false").not.toContain("is taken off too");
+    await answerIt(TAKE_OUT);
+    expect(takenOut("contest", "c1")([P, A])).toEqual([A]);
   });
 
   // ── The round changed on the screen: a side game's `Stake` box ──

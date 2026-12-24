@@ -137,8 +137,8 @@ export function twoDesks(prisma: PrismaClient, mark: string, forget: () => void)
     },
     event: club.event,
     /** The secretary signed in on a new event with one round, and the three in its field. */
-    day: async (stage: Parameters<MoneyEvent["stage"]>[0] = {}): Promise<Day> => {
-      const e = await club.event();
+    day: async (stage: Parameters<MoneyEvent["stage"]>[0] = {}, event: Parameters<typeof club.event>[0] = {}): Promise<Day> => {
+      const e = await club.event(event);
       const stageId = await e.stage(stage);
       const who = {
         Perpetua: await e.player("Perpetua", { seed: 5 }),
