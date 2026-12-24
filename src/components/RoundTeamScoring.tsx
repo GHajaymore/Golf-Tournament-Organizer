@@ -118,6 +118,8 @@ export function RoundTeamScoring({
   // How many scores count: on a Best Ball round it IS the allowance, so it is drawn by the allowance's door and stays
   // open under the "is live" banner like the allowance beside it; on every other format, by the lock.
   const counting = countIsTheAllowance(info.name) ? pricing : pending;
+  /** "Back to best 1": the format's own count, never the format's name, so it is short enough for a phone. */
+  const backToItsCount = countBackWords(info.name);
   const [rescore, setRescore] = useState<Rescore | null>(null);
 
   /**
@@ -655,7 +657,7 @@ export function RoundTeamScoring({
                 );
               }}
             >
-              {countBackWords(info.name)}
+              {backToItsCount}
             </button>
           )}
         </div>

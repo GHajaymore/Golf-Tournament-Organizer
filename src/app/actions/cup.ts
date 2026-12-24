@@ -259,7 +259,7 @@ async function cupRefusal(
     return { ok: false, error, changed: { pointsToWin: held.pointsToWin } };
   }
   const named = await prisma.group.findMany({
-    where: { eventId, id: { in: [held.holderGroupId, sent.holderGroupId ?? ""].filter(Boolean) } },
+    where: { eventId, isCarrier: false, id: { in: [held.holderGroupId, sent.holderGroupId ?? ""].filter(Boolean) } },
     select: { id: true, name: true },
   });
   const nameOf = (id: string, none: string) => named.find((g) => g.id === id)?.name ?? none;
@@ -282,7 +282,7 @@ async function cupSaved(eventId: string, kept: readonly string[], held: { points
   const sentences: string[] = [];
   if (kept.includes("pointsToWin")) sentences.push(keptSentence("The points to win", cupPointsWords(held.pointsToWin), true));
   if (kept.includes("holderGroupId")) {
-    const now = held.holderGroupId ? await prisma.group.findFirst({ where: { id: held.holderGroupId, eventId }, select: { name: true } }) : null;
+    const now = held.holderGroupId ? await prisma.group.findFirst({ where: { id: held.holderGroupId, eventId, isCarrier: false }, select: { name: true } }) : null;
     sentences.push(keptSentence("The holder", now?.name ?? "nobody"));
   }
   return sentences.length > 0 ? { ok: true, said: sentences.join(" ") } : { ok: true };

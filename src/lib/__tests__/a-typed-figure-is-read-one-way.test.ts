@@ -350,7 +350,7 @@ describe("no screen reads a typed number its own way", () => {
     ['parseInt(a.replace(/\\D/g, ""), 10)', "the digits of a label, to sort flights by number"],
     ['parseInt(b.replace(/\\D/g, ""), 10)', "the digits of a label, to sort flights by number"],
     ["setToFlight(Number(e.target.value))", "a dropdown of flights"],
-    ["setPlayoffSize(Number(e.target.value) as LeaguePlayoffSize)", "a dropdown of play-off sizes"],
+    ['change("playoffSize", Number(e.target.value) as LeaguePlayoffSize)', "a dropdown of play-off sizes"],
     ["const v = Number(e.target.value);", "a dropdown of paces"],
     ["setEvery(Number(e.target.value))", "a dropdown of intervals"],
     ['a: side === "a" ? Number(e.target.value) : seedA,', "a dropdown of seeds"],
@@ -374,6 +374,13 @@ describe("no screen reads a typed number its own way", () => {
     ["onPick={(v) => onChange({ ...draft, every: Number(v) })}", "a picked option: its value is the days the option was made with"],
     // Entry terms (D19-UNTOUCHED-BOX, 23 Dec 2026): after a refusal, or a Saved that kept a term, the box is put back to what the club holds.
     ["{ cap: Math.max(0, Number(value) || 0) }", "the place count the club holds, handed back by saveEntryTerms (`changed.capacity`); the typed box reads readWhole"],
+    // The league's settings, a round's allowance and how many scores count (the same). What is SAVED is read by `leagueSettingsToSend` and
+    // `readWhole`; these are what a box showed before it was changed, or what the club handed back with a refusal.
+    ['(key === "bonus" ? Number(form.bonus) :', "what the league's two boxes showed when a change of them began, for the club to compare"],
+    ['return String(Number(held) || 0);', "the setting the club handed back with a refusal, put into its box"],
+    ["const drawn = { points: system, matchBonus: Number(bonus), pairs: Number(count),", "what the league's two boxes show, said beside what is sent and never stored"],
+    ["const held = Number(res.changed?.allowance ??", "the allowance the club handed back with a refusal"],
+    ["const held = Number(res.changed?.countBest ??", "the count the club handed back with a refusal"],
   ];
 
   it("CONTROL: the sweep reads the screens and recognises the lines it replaced", () => {

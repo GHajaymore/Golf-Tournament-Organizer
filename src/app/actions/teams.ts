@@ -749,11 +749,11 @@ async function allowanceRefusal(
   const how = by ?? (sent > 0 ? "typed" : "back");
   /** The figure asked for, as its control showed it: 0 is the round's standard. */
   const asked = `${sent > 0 ? sent : recommended}%`;
-  const typed = held === 0 && shares !== null ? typedOverSplit : typedOverUnseen;
+  const typed = () => (held === 0 && shares !== null ? typedOverSplit(now, asked) : typedOverUnseen(now, asked));
   const pressed = how === "standard" ? USE_THE_STANDARD : `Back to ${back}`;
   const error =
     how === "typed"
-      ? typed(now, asked)
+      ? typed()
       : how === "chose"
         ? choseOverUnseen(now, asked)
         : how === "each"
