@@ -160,9 +160,12 @@ for (const way of WAYS) {
         const answered = out > 0;
         if (answered) await answers.ready(i + 1);
         // Let go a little before the typing, or with it: which of the two meets the figure differs from one engine to another.
-        if (answered && i % 2 === 1) answers.letOneGo();
+        // PROBE: the answer is let go 0 to 60 ms before the typing, a different wait for every box and every repeat.
+        if (answered) {
+          answers.letOneGo();
+          await new Promise((go) => setTimeout(go, (i * 7 + info.repeatEachIndex * 3) % 61));
+        }
         const typing = way.type(next, figure);
-        if (answered && i % 2 === 0) answers.letOneGo();
         await typing;
         if (answered) {
           out -= 1;
