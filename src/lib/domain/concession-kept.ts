@@ -90,7 +90,7 @@ export function concessionBeneathWords(match: Named & ConcessionRow, startHole: 
 
 /**
  * Whether that line is true of the holes a screen is showing. The club worked it out for the holes it sent beside it, and a phone
- * or the desk shows a tap before the club has it: with 18 changed to a half the match is level, and with 17 given to the other
+ * or the desk shows a tap before the club has it: with 18 changed to a half the match is level, and with 18 given to the other
  * side it has another winner. So: the holes the club sent, and a match won on them.
  */
 export function concessionLineHolds(sent: { holes: HoleResult[]; startHole?: number }, onScreen: readonly HoleResult[]): boolean {
