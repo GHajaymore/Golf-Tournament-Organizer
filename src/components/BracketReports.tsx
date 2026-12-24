@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { approveBracketReport, rejectBracketReport } from "@/app/actions/tournament";
 import { reportShown } from "@/lib/domain/drawn-as-seen";
 import { otherResultWords, type OtherResult } from "@/lib/domain/knockout-ties";
+import { useLastAnswer } from "./ReportAnswered";
 
 export interface BracketReportRow {
   key: string;
@@ -37,6 +38,8 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
   const [error, setError] = useState("");
   // What a press did to the draw (Set aside asks it again: "Report set aside. The draw stands."), kept after its row goes.
   const [said, setSaid] = useState("");
+  // An answer here is the screen's last one: what the draw or To play was saying of another report comes down with it.
+  const last = useLastAnswer();
   if (rows.length === 0) {
     return said ? (
       <p role="status" style={{ margin: "0 0 20px", fontSize: 14 }}>
@@ -50,6 +53,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
     setSaid("");
     startTransition(async () => {
       const r = await fn();
+      last.answered("");
       if (!r.ok) setError(r.error ?? "That didn't save. Try again.");
       else setSaid(r.said ?? r.draw ?? "");
     });

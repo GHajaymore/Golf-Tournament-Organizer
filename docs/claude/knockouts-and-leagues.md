@@ -640,3 +640,14 @@ no report waits). It reads the other player's last `knockout.report` line, whose
 players may have one. A line without the ids, or from somebody no longer in the field, is said nothing of. The report's
 row goes when the report is approved, turned down or set aside, or when a report of another tie, left from before the draw changed,
 is written over: nothing said before that is said of the next one. That line is written in the report's own transaction.
+
+**A result recorded while a report waits says what the report said (24 Dec 2026).** A first result from the draw, To play or Score
+entry is stored whatever a player has reported (she is the Committee), and the report it answers never goes without a word.
+`reportAnswered` (`services/knockout-result.ts`), asked by `tieWriteUnderLock` alone, reads the report's own row under the event's lock,
+never what the page showed, and gives the words and the line. Another winner claimed: whose claim was set aside and when, and one
+Recent changes line (`knockout.set-aside`) in the result's own transaction. The same winner: the report is answered, and its margin was not
+recorded where the desk gave another or none (one margin in two spellings is one: `marginRead`, for this comparison only); no line. A
+report left from before the draw changed is said to be of the tie it was made for, never of this one. The margin a player reported is never
+copied into a result: Approve is the press that takes it. The three doors hand the words back as `report`; a screen shows them after its own
+yes (`ReportAnswered`), through its own refresh, until the next answer to any press on a tie there. The Bracket's presses share one place for
+them, round the whole screen (`HoldsTheLastAnswer`).

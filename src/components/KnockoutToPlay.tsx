@@ -3,6 +3,7 @@ import { useState, useTransition } from "react";
 import { recordTieResult } from "@/app/actions/tournament";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
 import { Icon } from "./Icon";
+import { ReportAnswered, useLastAnswer } from "./ReportAnswered";
 import { inWords } from "./useAction";
 import { bringIntoView } from "@/lib/bring-into-view";
 
@@ -38,11 +39,13 @@ const HOW = [
  * place. It says too that the list showed no winner there (`showed`): a tie is
  * on this list only while it has none, and one recorded since stands. What was recorded is said back in a sentence naming the round and both
  * players, and kept at the top of the list while the screen is open. So is what
- * the press did to the draw, where it was owed a check and was made again.
+ * the press did to the draw, where it was owed a check and was made again. What a
+ * player's report said that the result answered follows it, until the next answer.
  */
 export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; waiting: number }) {
   const [said, setSaid] = useState<string[]>([]);
   const [draw, setDraw] = useState("");
+  const last = useLastAnswer();
   const ties = groups.reduce((n, g) => n + g.ties.length, 0);
   return (
     <section aria-labelledby="to-play-head" className="card elev-sm" style={{ display: "grid", gap: 14 }}>
@@ -67,6 +70,7 @@ export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; wai
           ))}
         </ul>
       )}
+      <ReportAnswered words={last.words} />
       {draw && (
         <p role="status" data-draw-said="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }} ref={bringIntoView}>
           {draw}
@@ -87,7 +91,7 @@ export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; wai
           </h3>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
             {g.ties.map((t) => (
-              <TieRow key={t.key} tie={t} onSaid={(s) => setSaid((x) => [s, ...x.filter((y) => y !== s)].slice(0, 6))} onDraw={setDraw} />
+              <TieRow key={t.key} tie={t} onSaid={(s) => setSaid((x) => [s, ...x.filter((y) => y !== s)].slice(0, 6))} onDraw={setDraw} onAnswer={last.answered} />
             ))}
           </ul>
         </div>
@@ -96,7 +100,7 @@ export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; wai
   );
 }
 
-function TieRow({ tie, onSaid, onDraw }: { tie: ToPlayTie; onSaid: (s: string) => void; onDraw: (s: string) => void }) {
+function TieRow({ tie, onSaid, onDraw, onAnswer }: { tie: ToPlayTie; onSaid: (s: string) => void; onDraw: (s: string) => void; onAnswer: (report: string) => void }) {
   const [pending, start] = useTransition();
   const [winner, setWinner] = useState("");
   const [how, setHow] = useState<(typeof HOW)[number]["key"]>("played");
@@ -120,6 +124,7 @@ function TieRow({ tie, onSaid, onDraw }: { tie: ToPlayTie; onSaid: (s: string) =
         return;
       }
       const r: Awaited<ReturnType<typeof recordTieResult>> = await inWords(() => recordTieResult({ key: tie.key, players: [tie.a.id, tie.b.id], winnerId: winner, how, margin, showed: "" }));
+      onAnswer(r.report ?? "");
       if (r.ok && r.said) {
         setRefused("");
         onSaid(r.said);

@@ -5518,7 +5518,7 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
  * showed, named again, is a take-back; the other player is a change. Each is taken only while that is still the result that is in,
  * asked under the event's lock (`asThePageShowed`), and a press that does not say is out of date too.
  */
-export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[], showed?: string): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string }> {
+export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[], showed?: string): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string; /** What a player's report said that this result answered (`reportAnswered`). */ report?: string }> {
   const eventId = await requireStaffEvent();
   // A completed knockout's result is final: the champion cannot be changed or cleared (that would reopen the draw). Reopen is the way out.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
@@ -5570,6 +5570,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
       await logAudit(eventId, "knockout.result", `${now}, recorded on the draw (it had no result)`);
     }
     await refresh();
+    if (written.report) return { ok: true, report: written.report, ...(written.draw ? { draw: written.draw } : {}) };
     return written.draw ? { ok: true, draw: written.draw } : { ok: true };
   }
 
@@ -5741,7 +5742,8 @@ const TIE_SETTLED = { played: "", conceded: "conceded", walkover: "W/O", withdra
  * tie it offers. A result in by then stands, and the refusal says whose it is; so
  * is the SAME winner refused, because this margin was not recorded.
  * `draw`: that this press found the draw owed a check and made it again, with
- * this tie still in it (`TieRecorded`).
+ * this tie still in it (`TieRecorded`). `report`: what a player's report said
+ * that this result answered, for the screen to say after `said`.
  */
 export async function recordTieResult(input: {
   key: string;
@@ -5750,7 +5752,7 @@ export async function recordTieResult(input: {
   how: string;
   margin?: string;
   showed?: string;
-}): Promise<{ ok: boolean; error?: string; said?: string; draw?: string }> {
+}): Promise<{ ok: boolean; error?: string; said?: string; draw?: string; report?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "record a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -5782,6 +5784,7 @@ export async function recordTieResult(input: {
   // ever recorded on a tie with no result (refused above otherwise).
   await logAudit(eventId, "knockout.result", `${said}, recorded (it had no result)`);
   await refresh();
+  if (written.report) return { ok: true, said, report: written.report, ...(written.draw ? { draw: written.draw } : {}) };
   return written.draw ? { ok: true, said, draw: written.draw } : { ok: true, said };
 }
 

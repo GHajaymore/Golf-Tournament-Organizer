@@ -19,6 +19,7 @@ import { NOTHING_TO_TAKE_BACK } from "@/lib/domain/drawn-as-seen";
 import { emptyFlightWords, type FlightDrawn } from "@/lib/domain/flight-of-one";
 import { createPortal } from "react-dom";
 import { BracketPrint } from "./BracketPrint";
+import { ReportAnswered, useLastAnswer } from "./ReportAnswered";
 import { inWords } from "./useAction";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
@@ -100,12 +101,16 @@ interface Margins {
   recording: string;
   /** A winner pressed waits behind the margins already on their way, so a margin never lands on the other player's win. */
   press: (m: BracketMatch, work: () => Promise<void>) => void;
+  /** What the last answer on this screen said of a player's report, or ""; and the place an answer puts it (`useLastAnswer`). */
+  report: string;
+  tell: (report: string) => void;
 }
 
 function useMargins(views: BracketView[], results: Record<string, string>): Margins {
   const ties = views.flatMap((v) => v.rounds.flatMap((r) => r.matches));
   const decided = ties.filter((m) => m.winnerId !== null && !tieNotReady(m));
   const queue = useSaveQueue();
+  const last = useLastAnswer();
   const boxes = useTypedBoxes(new Map(decided.map((m) => [marginRow(m), cleanMargin(results[m.key])] as const)), { read: marginIn, write: (margin) => margin, queue });
   const [savedRow, setSavedRow] = useState("");
   // "Saved" goes with the winner it was said of: come back to, that winner starts with no margin.
@@ -130,6 +135,7 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
       // With the margin it was typed over, so that the club can refuse one put over a colleague's.
       const sent = boxes.leave(row, typed, async (known) => {
         const res = await setBracketResult(m.key, typed, m.winnerId ?? "", known);
+        last.answered("");
         if (res?.ok) setSavedRow(row);
         return res;
       });
@@ -147,6 +153,8 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
       return words ? [{ tie, words }] : [];
     }),
     recording: pressing ? pressed : "",
+    report: last.words,
+    tell: last.answered,
     press: (m, work) => {
       answered(notKept(m));
       setPressed(m.key);
@@ -465,6 +473,8 @@ export function BracketDrawing({
             // With the two players it was drawn with goes the winner it shows: that is what makes a second press of a name a take-back.
             const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""], m.winnerId ?? ""), { not: "Not recorded", nothingTyped: true });
             setRefused(result.ok ? "" : winnerRefusal(result));
+            // What a player's report said that this result answered; an answer that says nothing of one takes the last words down.
+            margins?.tell(result.ok ? (result.report ?? "") : "");
             // Kept while the screen is open: the next winner pressed is no reason to stop saying that the draw has changed.
             if (result.ok && result.draw) setDrawSaid(result.draw);
           })
@@ -496,6 +506,7 @@ export function BracketDrawing({
           {refused}
         </p>
       )}
+      <ReportAnswered words={margins?.report ?? ""} margin="12px 14px 0" />
       {drawSaid && (
         <p role="status" data-draw-said="" style={{ margin: "12px 14px 0", fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }} ref={bringIntoView}>
           {drawSaid}

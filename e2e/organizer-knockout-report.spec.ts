@@ -7,7 +7,7 @@ import { expectLaunched } from "./end-early";
 import { live } from "./live";
 import { statusFixture, prisma } from "./status-fixture";
 import { memberSession as playerSession, signInWith } from "./rounds-fixture";
-import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
+import { expectButtonInsideTheEdge, LONG_NAMES, pageSidewaysPx } from "./overflow";
 
 /**
  * A PLAYER REPORTS THEIR OWN KNOCKOUT TIE, AND THE COMMITTEE APPROVES IT.
@@ -523,6 +523,97 @@ test("a report replaced after the page was loaded: Approve on Score entry and on
       await expect(onScoreEntry(entry).getByRole("status")).toHaveText(`Semi-finals: ${s4.name} goes through.`, { timeout: 20_000 });
       expect(await stored()).toEqual({ results: [{ winnerId: s4.id, result: "1 up" }], waiting: [], lines: 1 });
     });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});
+
+/**
+ * A RESULT RECORDED WHILE A PLAYER'S REPORT WAITS SAYS WHAT THE REPORT SAID (Golf Product Lead, 24 Dec 2026, sixteenth sheet). The fourth
+ * seed reports beating the top seed after the desk's page is up, so nothing on it says so. The desk records the top seed: the result
+ * stands, the report is answered, and the page says whose claim was set aside and when it was made. The words outlive the page drawing
+ * itself again, and stay on a screen 320 wide with the longest names there are. Each place a first result is recorded, one after the
+ * other on one tie; the result is taken out of the fixture between them. Its own club (`zz-status-ko-set-aside-*`), deleted in the
+ * `finally`. Light: four players, one round.
+ */
+test("a result recorded while a report waits says what the report said, on Score entry, To play and the draw, on a screen 320 wide", async ({ browser, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "ko-set-aside",
+    players: 4,
+    saves: true,
+    event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single", status: "live" },
+    rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+  });
+  try {
+    for (const [i, seed] of [1, 4].entries()) await prisma.player.updateMany({ where: { eventId: f.eventId, seed }, data: { name: LONG_NAMES[i] } });
+    const [s1, , , s4] = await prisma.player.findMany({ where: { eventId: f.eventId }, select: { id: true, name: true }, orderBy: { seed: "asc" } });
+    const tie = { eventId: f.eventId, key: "winners-0-0" };
+    const page = await f.ctx.newPage();
+    watchPageErrors(page, errors);
+    await page.setViewportSize({ width: 320, height: 568 });
+    const card = page.locator('[data-tie="winners-0-0"]');
+    const row = page.locator('[data-tie-row="winners-0-0"]');
+    const words = page.locator("[data-report-answered]");
+    const lines: string[] = [];
+
+    /** `opens` is on the page while the tie has no result, and `drawn` once the page has drawn the one recorded. */
+    const DOORS = [
+      {
+        where: "Score entry",
+        path: `/entry?round=${f.stageIds[0]}`,
+        opens: card.getByRole("button", { name: `${s1.name} won`, exact: true }),
+        records: () => card.getByRole("button", { name: `${s1.name} won`, exact: true }).click(),
+        drawn: () => expect(card.getByRole("button", { name: `Undo, ${s1.name} v ${s4.name}`, exact: true })).toBeVisible({ timeout: 20_000 }),
+      },
+      {
+        where: "To play",
+        path: "/bracket",
+        opens: row.getByRole("button", { name: "Record result", exact: true }),
+        records: async () => {
+          await pressRadio(row.getByRole("radio", { name: `${s1.name} won`, exact: true }));
+          await row.getByRole("button", { name: "Record result", exact: true }).click();
+        },
+        // Two ties were ready to play; one is left.
+        drawn: () => expect(page.getByText(/^1 tie is ready to play\./)).toBeVisible({ timeout: 20_000 }),
+      },
+      {
+        where: "the draw",
+        path: "/bracket?view=draw",
+        opens: card.locator("button.bracket-seat", { hasText: s1.name }),
+        records: () => card.locator("button.bracket-seat", { hasText: s1.name }).click(),
+        drawn: () => expect(page.getByRole("textbox", { name: `Result of ${s1.name} v ${s4.name}, Semi-finals`, exact: true })).toBeVisible({ timeout: 20_000 }),
+      },
+    ];
+    for (const { where, path, opens, records, drawn } of DOORS) {
+      await test.step(`${where}: the desk is told of the claim it has set aside`, async () => {
+        await open(page, path, opens);
+        await live(opens);
+        // Filed as the player's phone files it, once the desk's page is up; the filing's own walk is the first test of this file.
+        const { createdAt } = await prisma.bracketReport.create({ data: { ...tie, winnerId: s4.id, result: "1 up", reportedById: s4.id, reportedBy: s4.name, players: `${s1.id}|${s4.id}` } });
+        // The club is in New York (`statusFixture`): the hour and minute its clock showed, two figures each.
+        const clock = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(createdAt);
+        const said = `${s4.name} reported beating ${s1.name} 1 up at ${clock}`;
+        const told = `${said}. That report was set aside: ${s1.name} is recorded as the winner. Ask both players if you had not seen it.`;
+        await records();
+        await expect(words, "the desk was not told that a player claimed this tie").toHaveText(told, { timeout: 20_000 });
+        await drawn();
+        await expect(words, "the words went when the page drew the result").toHaveText(told);
+        const box = (await words.boundingBox())!;
+        expect(box.x, "the words start left of the screen").toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, "the words run past the right edge").toBeLessThanOrEqual(321);
+        expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
+        expect(await prisma.bracketWinner.findMany({ where: { eventId: f.eventId }, select: { key: true, winnerId: true, result: true } })).toEqual([{ key: tie.key, winnerId: s1.id, result: "" }]);
+        expect(await prisma.bracketReport.count({ where: { eventId: f.eventId } }), "the report was not answered").toBe(0);
+        lines.push(`Report set aside: ${said}; the club recorded ${s1.name} as the winner.`);
+        await prisma.bracketWinner.deleteMany({ where: { eventId: f.eventId } });
+      });
+    }
+    const kept = await prisma.auditLog.findMany({ where: { eventId: f.eventId, detail: { startsWith: "Report set aside:" } }, select: { detail: true } });
+    expect(kept.map((l) => l.detail).sort(), "a claim set aside is not on Recent changes, or is there twice").toEqual(lines.sort());
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await f.done();

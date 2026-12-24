@@ -17,6 +17,7 @@ import { BracketFlights } from "@/components/BracketFlights";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { BracketView } from "@/components/boards/BracketView";
 import { BracketReports, type BracketReportRow } from "@/components/BracketReports";
+import { HoldsTheLastAnswer } from "@/components/ReportAnswered";
 import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
 import { DrawNotChecked } from "@/components/DrawNotChecked";
 import { disqualifiedInDraw, otherResultsReported } from "@/lib/services/knockout-result";
@@ -143,7 +144,7 @@ export default async function BracketPage() {
       </>
     ) : undefined;
 
-  return (
+  const screen = (
     <BracketView
       view={view}
       readOnly={!isStaff}
@@ -169,4 +170,6 @@ export default async function BracketPage() {
       }
     />
   );
+  // One place for what the last press on a tie was told of a player's report, round the reports, To play and the draw.
+  return <HoldsTheLastAnswer>{screen}</HoldsTheLastAnswer>;
 }

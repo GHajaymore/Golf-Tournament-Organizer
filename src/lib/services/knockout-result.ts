@@ -192,6 +192,52 @@ function reportReplacedLine(was: ReportSaid & { clock: string }, now: ReportSaid
   return `Report replaced: ${reportedHow(was)} at ${was.clock}; ${reportedHow({ ...now, reporter: `${now.reporter} then` })}.`;
 }
 
+/**
+ * Two margins read as one, FOR THE ONE QUESTION BELOW and nowhere else (Golf Product Lead, 24 Dec 2026, sixteenth sheet's addendum, 1):
+ * "3 and 2", "3 & 2" and "3&2" are one margin, and so are "1 UP" and "1up". What is stored, and the margin box's own check, stay as typed.
+ */
+const marginRead = (margin: string): string => margin.toLowerCase().replace(/ and /g, "&").replace(/\s/g, "");
+
+/** What the desk is told of a report its result has answered, and the report's line on Recent changes; "" where there is none. */
+type Answered = { told: string; line: string };
+
+/**
+ * A FIRST RESULT RECORDED WHILE A PLAYER'S REPORT WAITS IS STORED, AND THE DESK IS TOLD WHAT THE REPORT SAID (Golf Product Lead,
+ * 24 Dec 2026, sixteenth sheet and its addendum). The one place that decides it, and the one home of its sentences. In this order:
+ *
+ *   of another tie        left from before the draw changed: the line Approve writes for one, and the words that say so. Where the other
+ *                         player cannot be named, no line;
+ *   the other winner      told, and a line: the claim was set aside by the club;
+ *   the same winner       told that it is answered, and no line. Its margin is named where it had one and the one recorded is another
+ *                         (none is another), and is never copied in: the Committee did not type it.
+ *
+ * It says what the ROW said, and nothing of what the page showed. Who is who is asked by id, and each is called what he is called now.
+ */
+function reportAnswered(state: EventState, m: BracketMatch, report: BracketReport, recorded: { winnerId: string; margin: string }): Answered {
+  const clock = clubClock(report.createdAt, state.timeZone);
+  const inTheTie = (id: string) => id === m.a.playerId || id === m.b.playerId;
+  // As Approve reads it: its own two, or for one filed before the tie was kept, the two that place held before the draw changed.
+  const pair = sidesRead(report.players) ?? tieInTheDrawBefore(state, m.key);
+  const ofThisTie = pair ? tieHolds(m, pair) : inTheTie(report.reportedById) && inTheTie(report.winnerId);
+  const won = report.winnerId === report.reportedById;
+  const sides: Sides | null = ofThisTie ? [m.a.playerId ?? "", m.b.playerId ?? ""] : pair;
+  const otherId = sides ? (sides[0] === report.reportedById ? sides[1] : sides[0]) : won ? "" : report.winnerId;
+  if (!ofThisTie && !otherId) return { told: "A report from before the draw changed was set aside.", line: "" };
+  const reporter = state.players.find((p) => p.id === report.reportedById)?.name ?? report.reportedBy;
+  const said = { reporter, won, other: nameIn(state, otherId), margin: report.result };
+  const how = `${reportedHow(said)} at ${clock}`;
+  if (!ofThisTie) return { told: `A report from before the draw changed was set aside: ${how}.`, line: reportSetAsideLine({ ...said, clock, now: tieNamed(m) }) };
+  if (report.winnerId !== recorded.winnerId) {
+    const winner = recorded.winnerId === m.a.playerId ? m.a.name : m.b.name;
+    return {
+      told: `${how}. That report was set aside: ${winner} is recorded as the winner. Ask both players if you had not seen it.`,
+      line: `Report set aside: ${how}; the club recorded ${winner} as the winner.`,
+    };
+  }
+  const marginGone = report.result !== "" && marginRead(report.result) !== marginRead(recorded.margin);
+  return { told: `${how}: the same winner, so that report is answered.${marginGone ? ` Its margin, ${report.result}, was not recorded.` : ""}`, line: "" };
+}
+
 /** The Recent changes line of every report a player files. Its words are for a person: what it says is read back from `reportSubject`. */
 function reportLine(said: { round: string; winner: string; loser: string; margin: string; reporter: string }): string {
   return `${said.round}: ${said.winner} beat ${said.loser}${marginSaid(said.margin)}, reported by ${said.reporter} for approval`;
@@ -256,7 +302,9 @@ function nameIn(state: EventState, id: string): string {
 }
 
 /** The two players at a tie now, named. */
-const tieNamed = (m: BracketMatch): TieNamed => ({ a: m.a.name, b: m.b.name });
+function tieNamed(m: BracketMatch): TieNamed {
+  return { a: m.a.name, b: m.b.name };
+}
 
 /** The tie's two players as they are written down beside a result or a report: "a|b". */
 const tiePlayers = (m: BracketMatch) => sidesWritten([m.a.playerId ?? "", m.b.playerId ?? ""]);
@@ -384,9 +432,10 @@ export const loneStands = (lone: LoneFlight | undefined) => ({
 /**
  * What a knockout write under the lock answered: the tie as it was read there and what the press does to it (`TieDoes`), or the refusal
  * in words. `heldBy` and `undoes`, on the refusal of a tie that a later result rests on: where the way out is (`TieHold`).
+ * `report`: what a first result says of the report it answered (`reportAnswered`), or "" for none; left out where no result was a first.
  */
 export type TieUnderLock =
-  | { ok: true; state: EventState; tie: NonNullable<ReturnType<typeof tieByKey>>; players: string; does: TieDoes }
+  | { ok: true; state: EventState; tie: NonNullable<ReturnType<typeof tieByKey>>; players: string; does: TieDoes; report?: string }
   | { ok: false; error: string; heldBy?: string; undoes?: number };
 
 /**
@@ -462,7 +511,9 @@ export type FirstResult = {
  * they left. A draw owed a check has been asked by then (`askTheOwedDraw`). In order: the tie at the place; not a pairs
  * knockout still unpublished (`pairsDrawRefusal`); both players known (`tieNotReady`); the two the page drew (`seen`) still in it; the winner one of them; no result
  * in that the page did not show (`asThePageShowed`), whether it landed minutes ago or while this
- * waited; and, where this would be the result that first holds the draw, no round before the knockout open (`openRoundThisWaitsFor`). Then the draw is written down (as the first result always has), the row with the tie it names, and a player's report of that tie is answered.
+ * waited; and, where this would be the result that first holds the draw, no round before the knockout open (`openRoundThisWaitsFor`). Then the draw is written down (as the first result always has), the row with the tie it names, and a player's report waiting
+ * at that place is answered: read here and not before the lock, taken off, and handed back in words (`report`), with its line on Recent
+ * changes in this transaction where it named the other winner (`reportAnswered`). An approval says none of it: the report is its own.
  *
  * The winner who is in already, named on the draw by a page that showed nobody: the answer is yes, and nothing is written (`does`).
  *
@@ -491,9 +542,13 @@ export async function tieWriteUnderLock(
   await writeTheDrawDown(tx, input.eventId, state, "result", input.actor);
   // No margin said is none: a row the draw does not read (its winner is not in this tie) keeps none of its own.
   await writeBracketWinner(tx, { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: input.result ?? "", players });
-  // A player's report of the same tie has been answered.
-  await tx.bracketReport.deleteMany({ where: { eventId: input.eventId, key: input.key } });
-  return { ok: true, state, tie, players, does: asked.does };
+  // A player's report of the same tie has been answered: never without a word of what it said.
+  const waiting = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
+  if (!waiting) return { ok: true, state, tie, players, does: asked.does, report: "" };
+  const { told, line } = reportAnswered(state, m, waiting, { winnerId: input.winnerId, margin: input.result ?? "" });
+  await tx.bracketReport.delete({ where: { id: waiting.id } });
+  if (line) await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: line } });
+  return { ok: true, state, tie, players, does: asked.does, report: told };
 }
 
 /** A first result recorded, and what the same press did to the draw: its words where it was owed a check and was made again, or "" (`askTheOwedDraw`). */

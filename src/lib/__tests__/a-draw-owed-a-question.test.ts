@@ -310,7 +310,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
       expect(answer).toMatchObject({ ok: true });
       expect(JSON.stringify(answer)).not.toContain("draw has changed");
       expect([reports(), drawn(), lines()]).toEqual([1, NOW, [`zz Sec: ${CHANGED}`]]);
-      expect(reportLines(), "the report's own line, about the row it is kept on").toMatchObject([{ matchId: (fake.db.BracketReport as Row[])[0].id, detail: expect.stringMatching(/: zz p02 beat zz p03 3&2, reported by zz p02 for approval$/) }]);
+      expect(reportLines(), "the report's own line, about the row it is kept on, who reported and who won").toMatchObject([{ matchId: [(fake.db.BracketReport as Row[])[0].id, P(2), P(2)].join(":"), detail: expect.stringMatching(/: zz p02 beat zz p03 3&2, reported by zz p02 for approval$/) }]);
     });
   });
 

@@ -8,6 +8,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
 import { OpenMatch } from "./DrawnAgainNote";
+import { ReportAnswered } from "./ReportAnswered";
 import { inWords } from "./useAction";
 
 const HOW = [
@@ -26,8 +27,8 @@ const PLAIN = { color: "var(--color-text)", fontSize: 15, lineHeight: 1.5 } as c
 /** A refusal said where the press was, linking the tie it names when there is one. */
 type Refusal = { said: string; heldBy: string };
 
-/** What the club answers a press on a tie. `winnerId`: whom an approval recorded. */
-type Answered = { ok: boolean; error?: string; said?: string; draw?: string; heldBy?: string; winnerId?: string };
+/** What the club answers a press on a tie. `winnerId`: whom an approval recorded. `report`: what a player's report said that a result answered. */
+type Answered = { ok: boolean; error?: string; said?: string; draw?: string; report?: string; heldBy?: string; winnerId?: string };
 
 /**
  * A KNOCKOUT ROUND ON SCORE ENTRY: ITS TIES AS A LIST (simplicity review, cut 3,
@@ -58,6 +59,10 @@ type Answered = { ok: boolean; error?: string; said?: string; draw?: string; hel
  * (24 Dec 2026). The refusal, with the result that stands, is said on the card.
  * Approve and Turn down say which report it showed (`reportShown`), and the card
  * names the winner the club recorded, never its own copy of the report.
+ *
+ * A result recorded while a player's report waits says, after who goes through,
+ * what the report said (`report`). That is kept here and not on the card, whose
+ * key changes with the save; and once for the list: the next answer replaces it.
  */
 export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: EntryTie[]; waiting: number; thirdPlace?: ThirdPlaceCard | null }) {
   // The order the screen opened with: a tie that is recorded stays where the thumb was.
@@ -65,6 +70,8 @@ export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: Entry
   const placed = [...ties].sort((x, y) => rank(order, x.key) - rank(order, y.key));
   // What each card said after its last press ("Final: Ann goes through."), by key.
   const [said, setSaid] = useState<Record<string, string>>({});
+  // What the last answer on this screen said of a player's report, and the tie it was given on.
+  const [answered, setAnswered] = useState({ key: "", report: "" });
   const reported = ties.filter((t) => t.state === "reported");
   const open = ties.filter((t) => t.state !== "decided").length;
 
@@ -94,9 +101,11 @@ export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: Entry
             tie={t}
             said={said[t.key] ?? ""}
             onSaid={(text) => setSaid((s) => ({ ...s, [t.key]: text }))}
+            report={answered.key === t.key ? answered.report : ""}
+            onAnswer={(report) => setAnswered({ key: t.key, report })}
           />
         ))}
-        {thirdPlace && <PlayoffRow key={`${thirdPlace.matchId}|${thirdPlace.state}|${thirdPlace.a.id}|${thirdPlace.b.id}`} p={thirdPlace} />}
+        {thirdPlace && <PlayoffRow key={`${thirdPlace.matchId}|${thirdPlace.state}|${thirdPlace.a.id}|${thirdPlace.b.id}`} p={thirdPlace} onAnswer={() => setAnswered({ key: THIRD_PLACE_KEY, report: "" })} />}
       </ul>
     </section>
   );
@@ -127,7 +136,7 @@ function RefusalLine({ refused }: { refused: Refusal }) {
 /** The play-off's result is offered on a match with no score in. One that has come in since is not written over (H9 F6). */
 const NOT_BEGUN: HoleResult[][] = [[]];
 
-function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s: string) => void }) {
+function TieRow({ tie, said, onSaid, report, onAnswer }: { tie: EntryTie; said: string; onSaid: (s: string) => void; report: string; onAnswer: (report: string) => void }) {
   const [pending, start] = useTransition();
   const [how, setHow] = useState<How>("played");
   const [margin, setMargin] = useState("");
@@ -138,6 +147,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
   const act = (fn: () => Promise<Answered>, after: (yes: Answered) => void) =>
     start(async () => {
       const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
+      onAnswer(r.report ?? "");
       if (r.ok) {
         setRefused(null);
         after(r);
@@ -172,6 +182,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
           <Icon name="check-circle" weight="fill" /> {said}
         </p>
       )}
+      <ReportAnswered words={report} />
 
       {tie.state === "decided" ? (
         <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 10 }}>
@@ -265,7 +276,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
  * result takes its margin), and taken back by `clearMatch` (an organizer reopens a
  * confirmed one first, and the refusal says so).
  */
-function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
+function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }) {
   const [pending, start] = useTransition();
   const [margin, setMargin] = useState("");
   const [said, setSaid] = useState("");
@@ -279,6 +290,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
   const act = (fn: () => Promise<{ ok: boolean; error?: string; open?: string }>, after: string) =>
     start(async () => {
       const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
+      onAnswer();
       setOpenAs(r.open ?? "");
       if (r.ok) {
         setRefused("");
