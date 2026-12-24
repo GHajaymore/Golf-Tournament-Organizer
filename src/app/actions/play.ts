@@ -118,7 +118,7 @@ export interface ClaimResult {
   open?: string;
   /**
    * Refused only for now, on a match card (`RefusalMarks`): the code's session has ended, or play has not begun, no course is
-   * chosen, or the lineup is not announced. A copy with no card on the screen waits for it, and is not put away as not saved.
+   * chosen, the lineup is not announced, or another save landed first. A copy with no card on the screen waits for it, and is not put away as not saved.
    */
   wait?: "code" | "later";
 }
@@ -450,7 +450,7 @@ export async function savePlayMatchHoles(
     });
     if (!wrote.ok) {
       const told = wrote.redrawn || wrote.gone ? await drawnAgainAtTheCode(session, matchId, entered) : null;
-      return told ?? { ok: false, error: wrote.error, ...(wrote.holes ? { holes: wrote.holes } : {}), ...(wrote.replaced ? { replaced: wrote.replaced } : {}) };
+      return told ?? { ok: false, error: wrote.error, ...(wrote.holes ? { holes: wrote.holes } : {}), ...(wrote.replaced ? { replaced: wrote.replaced } : {}), ...(wrote.wait ? { wait: wrote.wait } : {}) };
     }
     await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
@@ -1005,7 +1005,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
       // Nothing was written: the newer card comes back with the holes in words.
       if (!wrote.ok) {
         if (wrote.redrawn) return (await drawnAgainAtTheCode(session, matchId, entered)) ?? { ok: false, error: wrote.words };
-        return { ok: false, error: wrote.words, card: wrote.theirs, theirs: wrote.theirs };
+        return { ok: false, error: wrote.words, card: wrote.theirs, theirs: wrote.theirs, ...(wrote.wait ? { wait: wrote.wait } : {}) };
       }
       stored = wrote.stored;
       await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId });
@@ -1026,7 +1026,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         firstHole: stage.nine === "back" ? 10 : 1,
       });
       // Nothing was written: the newer card comes back with the holes in words, and where a ball was picked up.
-      if (!wrote.ok) return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}) };
+      if (!wrote.ok) return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}), ...(wrote.wait ? { wait: wrote.wait } : {}) };
       cells = wrote.stored;
       stored = strokesOfCells(cells);
       await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId });

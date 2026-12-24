@@ -3852,7 +3852,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
 
 
 /** What a match's taps are answered (`saveMatchHoles`). */
-type MatchHolesAnswer = { ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] } | DrawnAgainRefusal;
+type MatchHolesAnswer = { ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; wait?: RefusalMarks["wait"] } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
   matchId: string,
@@ -4285,7 +4285,7 @@ export async function keepMyMatchCard(
     const res = await saveTeamScorecard(member.teamId, ballId, match.id, sent.strokes as (number | null)[], sent.pickedUp, read);
     if (!res.ok) {
       const there = await prisma.match.findFirst({ where: { id: match.id, eventId }, select: { id: true } });
-      return there ? { ok: false, error: res.error, theirs: res.theirs } : noMatchHere({ session, eventId, madeIn });
+      return there ? { ok: false, error: res.error, theirs: res.theirs, ...(res.wait ? { wait: res.wait } : {}) } : noMatchHere({ session, eventId, madeIn });
     }
     const row = await prisma.teamScorecard.findFirst({
       where: { stageId: match.stageId, matchId: match.id, teamId: member.teamId, playerId: ballId },
@@ -4855,7 +4855,7 @@ export async function saveMatchScorecard(
   readCard?: (number | null)[],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: true } | { ok: false; error: string; theirs: (number | null)[] } | DrawnAgainRefusal> {
+): Promise<{ ok: true } | { ok: false; error: string; theirs: (number | null)[]; wait?: RefusalMarks["wait"] } | DrawnAgainRefusal> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   const sent: HeldPress = { kind: "strokes", sent: strokes, read: readCard, ball: { slot: slot === "B" ? "B" : "A" } };
@@ -4919,7 +4919,7 @@ export async function saveMatchScorecard(
   if (!wrote.ok) {
     if (wrote.gone) throw await notInOpenEvent(eventId, "match");
     const again = wrote.redrawn ? await forThisDraw({ eventId, session, matchId, seen, sent, from: "desk" }) : null;
-    return again && !again.ok ? again : { ok: false, error: wrote.words, theirs: wrote.theirs };
+    return again && !again.ok ? again : { ok: false, error: wrote.words, theirs: wrote.theirs, ...(wrote.wait ? { wait: wrote.wait } : {}) };
   }
   // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
@@ -5120,7 +5120,7 @@ export async function saveTeamScorecard(
     firstHole: stage.nine === "back" ? 10 : 1,
   });
   // Said where the press was, with the newer card, and nothing was written.
-  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs };
+  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs, ...(wrote.wait ? { wait: wrote.wait } : {}) };
 
   // Team match play: recompute the match from both sides' cards, so the same
   // resolveMatch that decides singles decides this too.
@@ -5136,7 +5136,7 @@ export async function saveTeamScorecard(
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] };
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; wait?: RefusalMarks["wait"] };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,

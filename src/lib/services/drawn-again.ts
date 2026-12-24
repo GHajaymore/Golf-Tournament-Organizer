@@ -7,6 +7,8 @@ import {
   drawnAgainWords,
   fileCardsNotTakenWords,
   fileRowNotTakenWords,
+  lineHolds,
+  LINES_FROM_PHONES_AT_THE_CODE,
   matchAsItIs,
   noLongerListedWords,
   outOfDateWords,
@@ -16,6 +18,7 @@ import {
   type DrawnAgainReader,
   type HoleWon,
   type PairNames,
+  type SentForAnOldPair,
   type SentPress,
 } from "@/lib/domain/card-write";
 import { cleanMadeIn, cleanSeen, drawnAsSeen, madeHere, readDrawnFrom, sidesOf, type Sides } from "@/lib/domain/drawn-as-seen";
@@ -46,7 +49,8 @@ import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
  * player whoever holds the phone, so nobody is "you" and the line names nobody, unless the phone was asked: its own stroke
  * card, or the one phone that keeps the group. And a phone opened as somebody in neither pair may hold the only word that two
  * players played a match the draw no longer has: the club is told, where the copy says it was made at this round's code for a
- * pair this match really had. No line of it changes a score.
+ * pair this match really had. No line of it changes a score. A match takes a fixed number of lines from phones at the round code:
+ * past them nothing is written, the club is not said to have been told, and the phone keeps its card.
  *
  * THE LINE IS WRITTEN BEFORE THE ANSWER. `forGood` lets the phone forget its copy, so it is said only once the club holds
  * the figures. A line that cannot be written is `ClubNotTold`, thrown past every door's own catch: the phone tries again.
@@ -169,6 +173,8 @@ export async function refuseIfDrawnAgain(input: {
   });
   if (actor.at === "desk") return answer("desk");
   const { code } = actor;
+  /** No line was written, so nothing is forgotten: the card stays on the phone, and is not sent again. */
+  const untold = () => stoppedKept(answer("a-phone-untold").error, new Date());
   /** The phone was asked its name, or its player signed in. */
   let asked = !code || (sent.kind === "strokes" && (own || !seen)) || (stage !== null && roundScoring(stage).scoreKeeping === "group");
 
@@ -181,13 +187,14 @@ export async function refuseIfDrawnAgain(input: {
     } else if (code && seen && !unknown && madeHere(cleanMadeIn(code.madeIn), { eventId, stageId: row.stageId })) {
       asked = false;
     } else {
-      // No line was written, so nothing is forgotten: the card stays on the phone, and is not sent again.
-      if (code && (!seen || unknown)) return stoppedKept(answer("a-phone-untold").error, new Date());
+      if (code && (!seen || unknown)) return untold();
       return unknown && mine.length > 0 ? stoppedKept(answer("not-in-it").error, new Date()) : null;
     }
   }
   const whose = asked ? (names.get(who ?? "") ?? "A player") : null;
-  await tellTheClub(eventId, row.id, whose ?? A_PHONE_AT_THE_CODE, sentForAnOldPairWords({ who: whose, sent, was, now: nowNamed, match }));
+  const send: SentForAnOldPair = { sent, was, now: nowNamed, match };
+  const told = await tellTheClub({ eventId, matchId: row.id, who: whose ?? A_PHONE_AT_THE_CODE, detail: sentForAnOldPairWords({ who: whose, ...send }), atTheCode: code ? send : null });
+  if (!told) return untold();
   if (!asked) return clubHasEveryFigure(answer("a-phone"));
   return clubHasEveryFigure(answer(inItBefore && !inItNow ? "out-of-it" : "in-it"));
 }
@@ -270,11 +277,38 @@ export async function fileCardsForAnOldPair(input: {
   return new Map(old.map((m) => [m.id, { line: fileCardsNotTakenWords({ was: named(m.was, names), now: named(m.now, names), match: m.match }), was: m.was }]));
 }
 
-/** ONE line for one refused save, however many times the phone sends it: the same match, the same figures. */
-async function tellTheClub(eventId: string, matchId: string, who: string, detail: string): Promise<void> {
+/**
+ * ONE line for one refused save, however many times the phone sends it: the same match, the same figures. Answers whether the
+ * club has it.
+ *
+ * AT THE ROUND CODE (`atTheCode`: the send itself) one copy can go under the name asked for and then under nobody's, so its line is
+ * found by what it holds, whoever it names. Signed in, two names are two people, and each has a line. And a match takes a fixed
+ * number of lines from there (`LINES_FROM_PHONES_AT_THE_CODE`): a line's id is its place, so two phones at the same moment never
+ * have the same one. No place left: nothing is written.
+ */
+async function tellTheClub(line: { eventId: string; matchId: string; who: string; detail: string; atTheCode: SentForAnOldPair | null }): Promise<boolean> {
+  const { eventId, matchId, who, detail, atTheCode } = line;
   try {
-    const already = await prisma.auditLog.findFirst({ where: { eventId, matchId, action: OLD_PAIR_SENT, detail }, select: { id: true } });
-    if (!already) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });
+    if (!atTheCode) {
+      const already = await prisma.auditLog.findFirst({ where: { eventId, matchId, action: OLD_PAIR_SENT, detail }, select: { id: true } });
+      if (!already) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });
+      return true;
+    }
+    const places = Array.from({ length: LINES_FROM_PHONES_AT_THE_CODE }, (_, i) => `${OLD_PAIR_SENT}:${matchId}:${i + 1}`);
+    // Read again each time another phone took the place first, which can happen no more often than there are places.
+    for (let tries = 0; tries <= places.length; tries += 1) {
+      const lines = await prisma.auditLog.findMany({ where: { eventId, matchId, action: OLD_PAIR_SENT }, select: { id: true, detail: true } });
+      if (lines.some((l) => lineHolds(l.detail, atTheCode))) return true;
+      const place = places.find((id) => !lines.some((l) => l.id === id));
+      if (!place) return false;
+      try {
+        await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who, id: place });
+        return true;
+      } catch (e) {
+        if ((e as { code?: string } | null)?.code !== "P2002") throw e;
+      }
+    }
+    return false;
   } catch (cause) {
     throw new ClubNotTold("The club could not be told just now. Nothing was saved. Try again in a moment.", { cause });
   }

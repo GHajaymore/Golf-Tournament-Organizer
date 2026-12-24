@@ -26,7 +26,7 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
  */
 export type TeamCardWrite =
   | { ok: true; stored: CardCell[] }
-  | { ok: false; words: string; theirs?: CardCell[] };
+  | { ok: false; words: string; theirs?: CardCell[]; /** Another save landed between this one's read and its write (`SideCardWrite`). */ wait?: "later" };
 
 /** The strokes of a row's cells, as `strokes` stores them: a picked-up hole has none. */
 export function strokesOfCells(cells: readonly CardCell[]): (number | null)[] {
@@ -128,7 +128,7 @@ export async function writeTeamCard(input: {
     });
     if (!swapped) {
       const now = await prisma.teamScorecard.findUnique({ where: key, select: held });
-      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes) };
+      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes), wait: "later" };
     }
     wrote = { ok: true, stored: verdict.card };
   }

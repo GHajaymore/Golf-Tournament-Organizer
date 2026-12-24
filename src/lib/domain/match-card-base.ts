@@ -61,8 +61,9 @@ export type RefusalMarks = {
   /** It failed once the card was in, or nobody can say (`notTaken`): the club may hold it, so the phone goes on remembering it (`notOkAnswer`). */
   mayHold?: boolean;
   /**
-   * Refused only FOR NOW, at the round code: the same card is taken once something else has happened. `code`: the round code on
-   * this phone has ended, and entering it again is what helps. `later`: play has not begun, or something is not decided yet.
+   * Refused only FOR NOW: the same card is taken once something else has happened. `code`: the round code on this phone has
+   * ended, and entering it again is what helps. `later`: play has not begun, something is not decided yet, or another save landed
+   * first (said by the writer of the card; two different scores on one hole are never this).
    */
   wait?: "code" | "later";
 };

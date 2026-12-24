@@ -261,7 +261,7 @@ export function usePendingCard<T>({
   const [stopped, setStopped] = useStateHere(false);
   const [notTaken, setNotTaken] = useStateHere<{ copy: T; words: string } | null>(null);
   const [answered, setAnswered] = useStateHere<PendingCard<T>["answered"]>(null);
-  /** Refused only for now: what has to happen first is nothing a timer brings about, so only the signal and the next opening try it. */
+  /** Refused only for now: what has to happen first is nothing a timer brings about, so the signal, the page brought back to the front and the next opening try it. */
   const forNow = answered?.wait !== undefined;
   /** The device would not take the last write — private browsing, or a full store. */
   const [unkept, setUnkept] = useStateHere(false);
@@ -693,6 +693,16 @@ export function usePendingCard<T>({
     const sleep = () => setOnline(false);
     window.addEventListener("online", wake);
     window.addEventListener("offline", sleep);
+    /** An installed app opened again from the lock screen is the same page: nothing is drawn anew, and with the signal steady nothing else tries. */
+    const shown = () => {
+      if (document.visibilityState === "visible") wake();
+    };
+    if (forNow) document.addEventListener("visibilitychange", shown);
+    const deafen = () => {
+      window.removeEventListener("online", wake);
+      window.removeEventListener("offline", sleep);
+      if (forNow) document.removeEventListener("visibilitychange", shown);
+    };
 
     /**
      * NOTHING BELOW CAN CHANGE ANYTHING UNLESS A SEND IS OUTSTANDING.
@@ -716,10 +726,7 @@ export function usePendingCard<T>({
      * again the moment a send is outstanding.
      */
     if (!shouldPoll({ queued, held, holding, gone, forNow })) {
-      return () => {
-        window.removeEventListener("online", wake);
-        window.removeEventListener("offline", sleep);
-      };
+      return deafen;
     }
 
     const t = setInterval(() => {
@@ -743,8 +750,7 @@ export function usePendingCard<T>({
     }, Math.min(RETRY_EVERY_MS, 5000));
 
     return () => {
-      window.removeEventListener("online", wake);
-      window.removeEventListener("offline", sleep);
+      deafen();
       clearInterval(t);
     };
   }, [attempt, queued, sending, held, holding, gone, forNow, setOnline, tick]);

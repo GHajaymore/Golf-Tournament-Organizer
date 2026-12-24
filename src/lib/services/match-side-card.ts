@@ -46,7 +46,7 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 export type SideCardWrite =
   | { ok: true; stored: (number | null)[] }
   /** `redrawn`: the match is no longer the one the page drew. No card goes back: it is another pair's (`drawn-again.ts` has the words). */
-  | { ok: false; theirs: (number | null)[]; words: string; redrawn?: true; /** With `redrawn`: the event holds the match no more. */ gone?: boolean };
+  | { ok: false; theirs: (number | null)[]; words: string; redrawn?: true; /** With `redrawn`: the event holds the match no more. */ gone?: boolean; /** Another save landed between this one's read and its write. Sent again, it is worked from the card as it is then. */ wait?: "later" };
 
 /** One side's card, and the pair whose match it is for. */
 type SideCard = {
@@ -121,7 +121,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
           if (won.count === 0) {
             // The row moved between the read above and this write: never overwritten.
             const now = await tx.matchScorecard.findUnique({ where: key, select: { strokes: true } });
-            return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING };
+            return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, wait: "later" };
           }
         } else {
           await tx.matchScorecard.create({ data: { eventId, matchId, slot, strokes: JSON.stringify(verdict.card), ...STAMPED_NEW } });
@@ -134,7 +134,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
     // The side's first card, from two screens at once: the other one is in, and this transaction wrote nothing.
     if ((e as { code?: string })?.code !== "P2002") throw e;
     const now = await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } });
-    return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING };
+    return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, wait: "later" };
   }
 }
 

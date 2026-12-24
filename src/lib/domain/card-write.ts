@@ -173,6 +173,8 @@ export type DrawnAgainReader = keyof typeof NOW_LEAD;
 
 /** Who sent it, on the club's record, where nobody was asked who holds the phone: at the round code a name is given by the app, or picked. */
 export const A_PHONE_AT_THE_CODE = "A phone at the round code";
+/** A match takes a fixed number of lines from phones at the round code. One figure, wherever scores a phone could not save go on the club's record. */
+export const LINES_FROM_PHONES_AT_THE_CODE = 5;
 
 /**
  * WHAT A PERSON IS TOLD when their save was for a pair no longer in the match: the match as it is now, and what was not
@@ -222,28 +224,37 @@ function notSavedAtTheDesk(sent: SentPress, was: PairNames | null): string {
  * written and this is then the only record. No quotation marks. A save that said no pair names nobody but its sender, and
  * asks them.
  */
-export function sentForAnOldPairWords(input: {
+export function sentForAnOldPairWords(input: SentForAnOldPair & {
   /** The session's player: "<who>'s phone sent". Null: a phone at the round code that was never asked who holds it. */
   who: string | null;
+}): string {
+  const { who, was } = input;
+  const line = `${who === null ? A_PHONE_AT_THE_CODE : `${who}'s phone`}${whatTheLineHolds(input)}`;
+  if (was) return line;
+  return `${line} ${who === null ? `Nobody is named on that phone, so ask the players in this ${matchWord(input.match)}.` : `Ask ${who} which match that phone was scoring.`}`;
+}
+
+export type SentForAnOldPair = {
   sent: SentPress;
   /** The pair the save said it was for, by name; null where it said none. */
   was: PairNames | null;
   now: PairNames;
   match: MatchCalled;
-}): string {
-  const { who, sent, was } = input;
-  const phone = who === null ? A_PHONE_AT_THE_CODE : `${who}'s phone`;
+};
+
+/** Is this line already the club's record of that send, whoever it says sent it? At the round code one copy can go under two names. */
+export const lineHolds = (line: string, input: SentForAnOldPair): boolean => line.includes(whatTheLineHolds(input));
+
+/** The line after its sender: what was sent, for whom, and what became of it. */
+function whatTheLineHolds(input: SentForAnOldPair): string {
+  const { sent, was } = input;
   const word = matchWord(input.match);
   const many = (sent.kind === "holes" || sent.kind === "strokes") && sent.changed.length > 1;
   const notSaved = many ? "They were not saved." : "It was not saved.";
   const what = whatWasSent(sent, was ?? ON_ITS_CARD);
   const comma = sent.kind === "result" || (sent.kind === "strokes" && sent.changed.length > 0) ? "," : "";
-  if (was) return `${phone} sent ${what}${comma}${FOR}${paired(was)}, after the ${word} ${AGAIN_AS} ${paired(input.now)}. ${notSaved}`;
-  return [
-    `${phone} sent ${what}, from a page opened before the ${word} ${AGAIN_AS} ${paired(input.now)}.`,
-    `The phone did not say which pair ${many ? "they were" : "it was"} for. ${notSaved}`,
-    who === null ? `Nobody is named on that phone, so ask the players in this ${word}.` : `Ask ${who} which match that phone was scoring.`,
-  ].join(" ");
+  if (was) return ` sent ${what}${comma}${FOR}${paired(was)}, after the ${word} ${AGAIN_AS} ${paired(input.now)}. ${notSaved}`;
+  return ` sent ${what}, from a page opened before the ${word} ${AGAIN_AS} ${paired(input.now)}. The phone did not say which pair ${many ? "they were" : "it was"} for. ${notSaved}`;
 }
 
 function whatWasSent(sent: SentPress, sides: PairNames): string {

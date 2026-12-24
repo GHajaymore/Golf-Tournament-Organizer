@@ -1568,6 +1568,166 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     });
   });
 
+  /* ── Written by the BUILDER, after the Principal Engineer's review of 24 Dec 2026 (C1, C3 and C4) ── */
+
+  /** What a page that draws no card reads out of the answer (`refusedIs: "kept"`). */
+  const withNoCard = (res: Answer) => ({ wait: (res as Answer & { wait?: string }).wait, fate: pendingCard.sendFate(res, "kept") });
+
+  describe("C1: refused only because another save landed first: sent again, never put away", () => {
+    /** The final is Ann v Bea, as the copy says: the door goes as far as its write. */
+    const DOORS: { door: string; as: (w: Final) => void; taps: (w: Final, holes: Won[]) => Promise<Answer>; card: (w: Final, cells: Cell[]) => Promise<Answer> }[] = [
+      {
+        door: "the round code", as: (w: Final) => annAtTheCode(w),
+        taps: (w: Final, holes: Won[]) => playSeen(w.oldId, holes, { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }),
+        card: (w: Final, cells: Cell[]) => playCardSeen(w.oldId, cells, { read: strokes(), seen: [w.ids.ann, w.ids.bea] }),
+      },
+      {
+        door: "My match", as: () => asPlayer("ann"),
+        taps: (w: Final, holes: Won[]) => tapsSeen(w.oldId, holes, NONE, [w.ids.ann, w.ids.bea]),
+        card: (w: Final, cells: Cell[]) => cardSeen(w.oldId, cells, strokes(), [w.ids.ann, w.ids.bea]),
+      },
+    ];
+
+    it.each(DOORS)("$door, a tapped hole: another phone's hole lands before every one of its tries: for now, and it goes again (RED before)", async ({ as, taps }) => {
+      const w = await final(false);
+      // By hand: eight tries. Holes 2 to 9 are halved one at a time, each between a try's read and its write; hole 1 is nobody else's.
+      for (let i = 1; i <= 8; i += 1) {
+        const since = NONE.map((_, h): Won => (h >= 1 && h <= i ? "H" : null));
+        raced.arms.push({
+          when: (model, op, args) => model === "Match" && op === "updateMany" && writes(dataOf(args), "holes"),
+          run: async () => void (await watch.match.update({ where: { id: w.oldId }, data: { holes: JSON.stringify(since) } })),
+        });
+      }
+      as(w);
+      const res = await answered(() => taps(w, won("A")));
+      expect(raced.ran, "its tries were not all beaten: this step did not run").toBe(8);
+      expect(res.ok).toBe(false);
+      expect((await w.now()).tapped[0], "CONTROL: hole 1 did not land").toBeNull();
+      expect(withNoCard(res), "a hole the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(await answered(() => taps(w, won("A"))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
+    });
+
+    it.each(DOORS.flatMap((d) => [{ ...d, first: false, which: "a card already in" }, { ...d, first: true, which: "the side's first card" }]))("$door, strokes, $which: another phone's hole lands between its read and its write: for now, and it goes again (RED before)", async ({ as, card: sends, first }) => {
+      const w = await final(false, "cards");
+      const row = { eventId: w.eventId, matchId: w.oldId, slot: "A" };
+      if (!first) await watch.matchScorecard.create({ data: { ...row, strokes: JSON.stringify(strokes(null, 4)) } });
+      raced.arms.push({
+        when: (model, op) => model === "MatchScorecard" && op === (first ? "create" : "updateMany"),
+        run: async () => {
+          if (first) await watch.matchScorecard.create({ data: { ...row, strokes: JSON.stringify(strokes(null, 4)) } });
+          else await watch.matchScorecard.updateMany({ where: { matchId: w.oldId, slot: "A" }, data: { strokes: JSON.stringify(strokes(null, 4, 4)) } });
+        },
+      });
+      as(w);
+      const res = await answered(() => sends(w, strokes(5)));
+      expect(raced.ran, "the card never reached its write: this step did not run").toBe(1);
+      expect(res.ok).toBe(false);
+      expect(withNoCard(res), "a card the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(await answered(() => sends(w, strokes(5))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
+    });
+
+    it.each(DOORS)("CONTROL. $door, two different scores on one hole: not for now. With no card to put it right on, it is kept", async ({ as, taps, card: sends }) => {
+      const byHoles = await final(false);
+      await watch.match.update({ where: { id: byHoles.oldId }, data: { holes: JSON.stringify(won("B")) } });
+      as(byHoles);
+      expect(withNoCard(await answered(() => taps(byHoles, won("A")))), "a tapped hole").toEqual({ wait: undefined, fate: "kept" });
+      const byCards = await final(false, "cards");
+      await watch.matchScorecard.create({ data: { eventId: byCards.eventId, matchId: byCards.oldId, slot: "A", strokes: JSON.stringify(strokes(6)) } });
+      as(byCards);
+      expect(withNoCard(await answered(() => sends(byCards, strokes(5)))), "strokes").toEqual({ wait: undefined, fate: "kept" });
+    });
+  });
+
+  describe("C3: a match takes a fixed number of lines from phones at the round code", () => {
+    const HOW_MANY = 5;
+    const wonHole = (hole: number) => NONE.map((_, i): Won => (i === hole - 1 ? "A" : null));
+    const sendsHole = (w: Final, hole: number) => answered(() => playSeen(w.oldId, wonHole(hole), { readHoles: NONE, seen: [w.ids.ann, w.ids.bea] }));
+    const phoneLines = async (w: Final) => (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
+    const NOTHING_SAVED = drawnAgain("^This final was drawn again", "Nothing was saved\\.$");
+    const underWay = async (lines: number) => {
+      const w = await redrawn();
+      annAtTheCode(w);
+      for (let hole = 1; hole <= lines; hole += 1) expect(sendFate(await sendsHole(w, hole)), "CONTROL: hole " + hole + " is on the club's record").toBe("forgotten");
+      expect(await phoneLines(w), "CONTROL: a line each").toHaveLength(lines);
+      return w;
+    };
+
+    it("past it nothing is written, the club is not said to have been told, and the phone keeps its card; one already on the record is still told (RED before)", async () => {
+      const w = await underWay(HOW_MANY);
+      const over = await sendsHole(w, 6);
+      expect(over.error, "says the club was told, and it was not").toMatch(NOTHING_SAVED);
+      expect(pendingCard.sendFate(over, "kept"), "the phone forgot the only copy").toBe("kept");
+      expect((over as Answer & { at?: string }).at, "the kept card has no time").toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(await phoneLines(w)).toHaveLength(HOW_MANY);
+      expect(sendFate(await sendsHole(w, 1)), "its line is there, and the phone was told it is not").toBe("forgotten");
+      expect(await phoneLines(w)).toHaveLength(HOW_MANY);
+      await newDrawStandsBlank(w, "a refused hole");
+    });
+
+    it("two phones at the last place at the same moment: one line more, never two (RED before)", async () => {
+      const w = await underWay(HOW_MANY - 1);
+      const other: { answer?: Answer } = {};
+      raced.arms.push({
+        when: (model, op) => model === "AuditLog" && op === "create",
+        run: async () => void (other.answer = await sendsHole(w, 6)),
+      });
+      const res = await sendsHole(w, 7);
+      expect(raced.ran, "no line was tried for: this step did not run").toBe(1);
+      expect(sendFate(other.answer), "CONTROL: the other phone had the last place").toBe("forgotten");
+      expect(res.error).toMatch(NOTHING_SAVED);
+      expect(pendingCard.sendFate(res, "kept")).toBe("kept");
+      expect(await phoneLines(w)).toHaveLength(HOW_MANY);
+    });
+
+    it("the same copy from two tabs at the same moment: ONE line, and both are told (RED before)", async () => {
+      const w = await underWay(0);
+      const other: { answer?: Answer } = {};
+      raced.arms.push({
+        when: (model, op) => model === "AuditLog" && op === "create",
+        run: async () => void (other.answer = await sendsHole(w, 1)),
+      });
+      const res = await sendsHole(w, 1);
+      expect(raced.ran, "no line was tried for: this step did not run").toBe(1);
+      expect([sendFate(other.answer), sendFate(res)]).toEqual(["forgotten", "forgotten"]);
+      expect(await phoneLines(w)).toHaveLength(1);
+    });
+
+    it("CONTROL. A player signed in is still heard: her name is proved", async () => {
+      const w = await underWay(HOW_MANY);
+      play = null;
+      asPlayer("ann");
+      const res = await answered(() => tapsSeen(w.oldId, wonHole(6), NONE, [w.ids.ann, w.ids.bea]));
+      expect(sendFate(res)).toBe("forgotten");
+      expect((await recentLines(w)).filter((l) => ANNS_PHONE_SENT.test(l)), "her own line").toHaveLength(1);
+    });
+  });
+
+  describe("C4: one copy sent under two names at the round code is ONE line", () => {
+    /** Ann's own strokes, sent with the phone open as `who`. */
+    const annsCardAs = (w: Final, who: "ann" | "cat", cells: Cell[]) => {
+      play = { eventId: w.eventId, stageId: w.finalId, playerId: w.ids[who], playerName: TAG + " " + who, roundLabel: "Final" };
+      const opts = { seen: [w.ids.ann, w.ids.bea], playerId: w.ids.ann, madeIn: w.eventId + "|" + w.finalId } as Parameters<typeof savePlayMatchCard>[2];
+      return answered(() => savePlayMatchCard(w.oldId, cells, opts) as Promise<Answer>);
+    };
+    it.each([
+      { first: "ann" as const, then: "cat" as const, line: (what: string) => sentFor("ann", what, "They were") },
+      { first: "cat" as const, then: "ann" as const, line: (what: string) => sentAtTheCode(what, "They were") },
+    ])("sent as $first, its answer lost, then as $then: told both times, and the first line stands alone (RED before)", async ({ first, then, line }) => {
+      const w = await redrawn("cards");
+      for (const who of [first, then]) expect(sendFate(await annsCardAs(w, who, strokes(5, 4, 5))), who).toBe("forgotten");
+      const lines = (await recentLines(w)).filter((l) => PHONE_SENT.test(l));
+      expect(lines, "the club reads one card twice, as if two phones had sent it").toHaveLength(1);
+      expect(lines[0]).toMatch(line(called("ann") + "['’]s scores, hole 1: 5, hole 2: 4, hole 3: 5,"));
+    });
+
+    it("CONTROL. Other figures are a line of their own", async () => {
+      const w = await redrawn("cards");
+      expect(sendFate(await annsCardAs(w, "ann", strokes(5, 4, 5)))).toBe("forgotten");
+      expect(sendFate(await annsCardAs(w, "cat", strokes(5, 4, 6)))).toBe("forgotten");
+      expect((await recentLines(w)).filter((l) => PHONE_SENT.test(l))).toHaveLength(2);
+    });
+  });
+
   it("1-b (Golf, item 5), a MIXED notice: a send with the pair, then one with none: two lines, the tail ONCE, under the last, naming the pair the first line names", async () => {
     const w = await redrawn();
     asPlayer("ann");

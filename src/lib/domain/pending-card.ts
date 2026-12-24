@@ -1053,10 +1053,13 @@ const newestFirst = (a: KeptCopy, b: KeptCopy): number => (a.at < b.at ? 1 : a.a
  * AT THE ROUND CODE THE ONLY COPY OF A CARD IS THE PHONE'S TOO, once the round's list no longer offers that match with that pair
  * (Golf, 24 Dec 2026, 5.2): the same condition as a copy still to be sent. Nobody opens that name again, so kept for its maker
  * alone it was on the phone and on no screen. The club's answer (`told`) is not: it was said to one person, and may say "you".
+ * Nor is a card that says no pair: the list cannot be asked about it, so it stays its maker's.
  */
-const isThePhones = (reader: KeptReader, { told, by, matchId, copy }: KeptCopy, offered: OfferedMatches | null): boolean =>
-  reader.door === "code" && !told && by.door === "code" && by.eventId === reader.eventId && by.stageId === reader.stageId &&
-  offered !== null && !stillOffered(offered, matchId, (copy as { seen?: unknown } | null | undefined)?.seen);
+const isThePhones = (reader: KeptReader, kept: KeptCopy, offered: OfferedMatches | null): boolean => {
+  const { told, by, matchId, copy } = kept;
+  return reader.door === "code" && !told && by.door === "code" && by.eventId === reader.eventId && by.stageId === reader.stageId && pairKept(kept) !== "" &&
+    offered !== null && !stillOffered(offered, matchId, (copy as { seen?: unknown } | null | undefined)?.seen);
+};
 
 /** THE ONE READER, newest first: what this phone kept for this person, whatever became of the match. Changes nothing. `offered`: the round's list, where the page has one. */
 export function keptCopiesFor(reader: KeptReader, store: KeptStore, offered: OfferedMatches | null = null): KeptCopy[] {

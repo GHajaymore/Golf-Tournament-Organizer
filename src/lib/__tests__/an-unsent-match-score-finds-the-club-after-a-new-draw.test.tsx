@@ -1316,3 +1316,97 @@ describe.each<[Kind]>([["holes"], ["scores"]])("5.2: an answered copy is never s
     expect(phone.text(), "and it is still on the phone, for Bea").toContain(KEPT_HERE);
   });
 });
+
+/* ── Written by the BUILDER, after the Principal Engineer's review of 24 Dec 2026 (C2 and C5) ──────────────────────── */
+
+/** The page goes behind the lock screen or another app, and comes back: the same page, drawn once. */
+function theFront() {
+  const hears = new Set<() => void>();
+  Object.assign(globalThis.document, {
+    visibilityState: "visible",
+    addEventListener: (type: string, f: () => void) => void (type === "visibilitychange" && hears.add(f)),
+    removeEventListener: (type: string, f: () => void) => void (type === "visibilitychange" && hears.delete(f)),
+  });
+  return {
+    hears,
+    goes: async (state: "hidden" | "visible") => {
+      Object.assign(globalThis.document, { visibilityState: state });
+      await act(async () => [...hears].forEach((f) => f()));
+      await wait(1_000);
+    },
+  };
+}
+
+describe.each<[Kind]>([["holes"], ["scores"]])("C2: refused only for now, and the page brought back to the front, code, %s", (kind) => {
+  it("tried once each time it comes back, never when it goes, and never on a timer; told in the end, and then it listens no more (RED before)", async () => {
+    const key = await enteredWithNoSignal(kind, { door: "code", on: "bea" });
+    const front = theFront();
+    club.answer = "later";
+    await open(page("code", "bea"));
+    expect(club.heard, "CONTROL: sent when the page was opened").toHaveLength(1);
+    // The queue listens for the page going away as well (`useSaveBeforeLeaving`), so this is counted and not known.
+    const whileItWaits = front.hears.size;
+    await front.goes("hidden");
+    await wait(60_000);
+    expect(club.heard, "tried as the page went away, or on a timer").toHaveLength(1);
+    await front.goes("visible");
+    expect(club.heard, "the page came back, and nothing was tried").toHaveLength(2);
+    expect(phone.text()).toContain(NOT_SENT);
+    await wait(60_000);
+    expect(club.heard, "tried again on a timer").toHaveLength(2);
+    expect(front.hears.size, "one more listener for each answer").toBe(whileItWaits);
+    club.answer = "told";
+    await front.goes("hidden");
+    await front.goes("visible");
+    expect(club.heard).toHaveLength(3);
+    expect(phone.text()).toContain(CLUB_TOLD);
+    expect(phone.kept.has(key)).toBe(false);
+    expect(front.hears.size, "still listening with nothing to send").toBeLessThan(whileItWaits);
+  });
+
+  it("the page is left while it waits: it listens no more", async () => {
+    await enteredWithNoSignal(kind, { door: "code", on: "bea" });
+    const front = theFront();
+    club.answer = "later";
+    await open(page("code", "bea"));
+    expect(front.hears.size, "CONTROL: it was listening").toBeGreaterThan(0);
+    phone.show(createElement("i"));
+    await wait(10);
+    expect(front.hears.size).toBe(0);
+  });
+
+  it("CONTROL. Answered for good, the page coming back sends nothing", async () => {
+    await enteredWithNoSignal(kind, { door: "code", on: "bea" });
+    const front = theFront();
+    club.answer = "no line";
+    await open(page("code", "bea"));
+    expect(phone.text()).toContain(KEPT_HERE);
+    await front.goes("hidden");
+    await front.goes("visible");
+    expect(club.heard).toHaveLength(1);
+  });
+});
+
+/** By hand: Bea's kept card, made at this round's code. The list holds Cat v Ann and Dee v Cat, so with its pair it is the phone's (Golf 5.2); saying none, nobody can tell. */
+describe("C5: a kept card that says no pair is its maker's alone", () => {
+  const kept = (copy: Record<string, unknown>) => [
+    { v: 1, by: by("bea", "code"), matchId: "m1", kind: "holes", names: null, matchWord: "final", holder: null, firstHole: 1, copy, words: LEFT_THE_FIELD, at: "2026-12-28T14:05:00.000Z" },
+  ];
+  const asDee = () => page("code", "dee", ["m2"], { matches: [...LIST.matches, { id: "m2", seen: ["dee", "cat"] }] });
+
+  it.each([["none", undefined], ["one nobody can read", "ann v bea"]])("its pair is %s: Dee is not shown it, Bea is, and it is still on the phone (RED before)", async (_what, seen) => {
+    put("tourneyhq:not-taken:s1:match-a:m1", kept(atTheCode("bea", "s1", { seen, names: undefined })));
+    await open(asDee());
+    expect(phone.text(), "a card that names no pair is shown under every name").not.toContain(KEPT_HERE);
+    expect(records()).toHaveLength(1);
+    await open(page("code", "bea"));
+    expect(blockUnder(KEPT_HERE).textContent).toContain(LEFT_THE_FIELD);
+    expect(buttons("Remove from this phone")).toHaveLength(1);
+  });
+
+  it("CONTROL (Golf 5.2). With its pair, and the list no longer offering it: Dee is shown it", async () => {
+    put("tourneyhq:not-taken:s1:match-a:m1", kept(atTheCode()));
+    await open(asDee());
+    expect(blockUnder(KEPT_HERE).textContent).toContain(LEFT_THE_FIELD);
+  });
+});
