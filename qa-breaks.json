@@ -1,0 +1,361 @@
+[
+  {
+    "what": "F1: a blank match takes a result nobody pressed, as before",
+    "file": "src/lib/domain/result-over-holes.ts",
+    "from": "return pressed ? \"write\" : { holes: stored, result: false };",
+    "to": "return pressed || stored.length >= 0 ? \"write\" : { holes: stored, result: false };",
+    "unit": [
+      "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx",
+      "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2: the signed-in doors and Score entry take every result as pressed",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const pressed = unpressed !== true;",
+    "to": "  const pressed = unpressed !== \"never\";",
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the round code takes every result as pressed",
+    "file": "src/app/actions/play.ts",
+    "from": "  const pressed = opts?.unpressed !== true;",
+    "to": "  const pressed = opts?.unpressed !== \"never\";",
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F4: a Clear that lands between the read and the write is judged as if somebody had pressed",
+    "file": "src/lib/services/final-result.ts",
+    "from": "undoesConcession: clears && row.forfeitedBy !== \"\", pressed });",
+    "to": "undoesConcession: clears && row.forfeitedBy !== \"\", pressed: pressed || true });",
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F5: the phone does not say it sent the result by itself",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "value.seen, value.madeIn, true);",
+    "to": "value.seen, value.madeIn);",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+      "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+    ]
+  },
+  {
+    "what": "F6: too wide: a result is not put back over this phone's own hole either",
+    "file": "src/lib/domain/result-over-holes.ts",
+    "from": "  if (from?.some((card)",
+    "to": "  if (pressed && from?.some((card)",
+    "unit": [
+      "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F7: a cleared match is refused in the words of a changed one",
+    "file": "src/lib/domain/result-over-holes.ts",
+    "from": "error: changed.holes.every((h) => h === null) ?",
+    "to": "error: changed.holes.length < 0 ?",
+    "unit": [
+      "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F8: the phone says holes are missing where the match was cleared",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "(held.every((h) => h === null) && back.error) || RECOVERED",
+    "to": "(held.length < 0 && back.error) || RECOVERED",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F9: the player app's door does not hand the mark on",
+    "file": "src/app/actions/tournament.ts",
+    "from": "nines, startedFrom, seen, unpressed);",
+    "to": "nines, startedFrom, seen, unpressed && undefined);",
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F10: the round code's page does not hand the mark on",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "startedFrom, seen, madeIn, unpressed }, nines);",
+    "to": "startedFrom, seen, madeIn, unpressed: unpressed && undefined }, nines);",
+    "unit": [
+      "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+    ]
+  },
+  {
+    "what": "F11: the button still says Result saved after the result was taken off",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "const resultIsOff = (madeThen: number, words: string) => {",
+    "to": "const resultIsOff = (madeThen: number, words: string) => {\n    if (madeThen < 0)",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F12: \"Not saved.\" is not said where the club refused the send",
+    "file": "src/lib/domain/result-over-holes.ts",
+    "from": "`Not saved. ${RESULT_TAKEN_OFF}`",
+    "to": "RESULT_TAKEN_OFF",
+    "unit": [
+      "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F13: \"Not saved.\" is said where nothing was refused",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "resultIsOff(pressesThen.made, RESULT_TAKEN_OFF);",
+    "to": "resultIsOff(pressesThen.made, `Not saved. ${RESULT_TAKEN_OFF}`);",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F14: the desk's put-back with a hole taken off goes as a press",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "{ is: \"tap\", hole: index, value }), true);",
+    "to": "{ is: \"tap\", hole: index, value }), false);",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F15: the desk's put-back with a stroke taken off goes as a press",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "if (!matchToo) sendAgain(m, true);",
+    "to": "if (!matchToo) sendAgain(m, false);",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F16, the trap: everything the desk sends again is marked, a new result with no signal among it",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const putBack = byItself && sameMatch(next.held, match);",
+    "to": "const putBack = byItself || (press === \"again\" && !sameMatch(next.held, match));",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F17: a new result, never answered for, is marked when a hole over it is taken off",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const putBack = byItself && sameMatch(next.held, match);",
+    "to": "const putBack = byItself && (byItself || sameMatch(next.held, match));",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F18: Save them now is not a press",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "        sendAgain(m);",
+    "to": "        sendAgain(m, true);",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ],
+    "nth": 1
+  },
+  {
+    "what": "F19: the rule goes on offering the cleared result to be sent again",
+    "file": "src/lib/domain/match-save.ts",
+    "from": "const inDoubt = takenOff ? {",
+    "to": "const inDoubt = takenOff && seq < 0 ? {",
+    "unit": [
+      "src/lib/domain/__tests__/match-save.test.ts",
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F20: the desk does not tell the rule that the result was taken off",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "seq, answer, takenOff });",
+    "to": "seq, answer, takenOff: takenOff && seq < 0 });",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F21: the hole reached the club first, and nobody is told",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "if (resultGone && res.theirs.every((h) => h === null)) resultIsOff(",
+    "to": "if (resultGone && res.theirs.length < 0) resultIsOff(",
+    "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F22: the sentence goes with the tap that takes the mistake off, before it is read",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "const scoresOn = next.some((h) => h !== null);",
+    "to": "const scoresOn = next.length > 0;",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F23: the sentence stays over the card when she scores on",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "(scoresOn && said.endsWith(RESULT_TAKEN_OFF))",
+    "to": "(scoresOn && said === \"\")",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F24: the card says Sent beside the sentence",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "{!(matchQueue.status.tone === \"idle\" && error.endsWith(RESULT_TAKEN_OFF)) &&",
+    "to": "{!(matchQueue.status.tone === \"idle\" && error === \"never\") &&",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F25: her result is saved, and the old answer that follows is taken as news",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "if (presses.current.saved !== pressesThen.saved) {",
+    "to": "if (presses.current.saved < pressesThen.saved) {",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F26: she has pressed Save result, and the old answer tells her it was taken off",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "if (presses.current.made === madeThen) setError(words);",
+    "to": "if (presses.current.made >= madeThen) setError(words);",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F27: the Final result tab still says the match is over",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "phonedOver && !(openedOn && under.current === null) && (",
+    "to": "phonedOver && !(openedOn && under.current === null && holeCount < 0) && (",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F28: anything at all in the new argument is taken for nobody pressed, signed in and at the desk",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const pressed = unpressed !== true;",
+    "to": "  const pressed = !unpressed;",
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F29: the same by round code",
+    "file": "src/app/actions/play.ts",
+    "from": "  const pressed = opts?.unpressed !== true;",
+    "to": "  const pressed = !opts?.unpressed;",
+    "audit": [
+      "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F30: the phone does not name the hole it had sent over the result",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "[stands.card, ...sentOver.current], value.seen",
+    "to": "[stands.card], value.seen",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+      "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+    ]
+  },
+  {
+    "what": "F31: two desk pages: the old result goes back as a press when the hole is taken off",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "{ is: \"tap\", hole: index, value }), true);",
+    "to": "{ is: \"tap\", hole: index, value }), false);",
+    "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+    "project": "phone",
+    "grep": "one desk page clears a result"
+  },
+  {
+    "what": "F32: Apply result goes as if nobody had pressed it",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "persist(active, happened(active, { is: \"result\", match }));",
+    "to": "persist(active, happened(active, { is: \"result\", match }), true);",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F33: her result is saved, and the refusal of the put-back before it stays on the screen",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "          failures.current.delete(card);",
+    "to": "          if (of.part !== \"result\") failures.current.delete(card);",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F34: the late answer to the put-back takes the result she has entered since off the screen",
+    "file": "src/lib/domain/match-save.ts",
+    "from": "const since = now.entered === seq ? null : now.shown;",
+    "to": "const since = now.entered === seq || takenOff ? null : now.shown;",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F35: the mark and the pair on the screen change places",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "from, seenOf(m), putBack);",
+    "to": "from, putBack, seenOf(m));",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F36: a result does not say the pair it is for",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "from, seenOf(m), putBack);",
+    "to": "from, undefined, putBack);",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  },
+  {
+    "what": "F37: the second time this desk puts the result back, it goes as a press",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "const putBack = byItself && sameMatch(next.held, match);",
+    "to": "const putBack = byItself && sameMatch(next.held, match) && seq < 3;",
+    "unit": [
+      "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+    ]
+  }
+]
