@@ -32,7 +32,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { setEventStatus } from "@/app/actions/tournament";
 import { NOTHING_SCORED } from "@/lib/domain/phase-gate";
-import { completeAnyway } from "./complete-anyway";
+import { completeAnyway, OLD_PAGE, oldPageSays } from "./complete-anyway";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-COMPLETE-ASKS";
@@ -119,12 +119,13 @@ describe("completing with a round nobody has played", () => {
       error: "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.",
     });
     expect(await state(eventId, rounds[1]), "asking changed something").toEqual({ status: "live", roundClosed: false });
-    // A public endpoint: anything but the question's own words is not a yes, and is answered with the question again. `true` is what a
-    // page opened before 24 Dec 2026 sends, whatever its box had shown.
-    for (const crafted of ["false", 1, true, "Round 2 has no scores."]) {
+    // A public endpoint: anything but the question's own words is not a yes, and is answered with the question again.
+    for (const crafted of ["false", 1, "true", "Round 2 has no scores."]) {
       const answer = await setEventStatus(eventId, "completed", crafted as boolean, crafted as string);
       expect(answer, JSON.stringify(crafted)).toMatchObject({ ok: false, needsUnplayedConfirm: true });
     }
+    // `true` is what a page opened before 24 Dec 2026 sends, whatever its box had shown. No yes either, and it is told to reload.
+    expect(await setEventStatus(eventId, "completed", false, oldPageSays)).toEqual({ ok: false, error: OLD_PAGE });
     expect(await state(eventId, rounds[1]), "a crafted truthy confirmation completed it").toEqual({ status: "live", roundClosed: false });
   });
 

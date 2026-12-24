@@ -44,7 +44,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiv
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => null, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { saveClubCourse } = await import("@/app/actions/courses");
+const { saveClubCourse, setStageCourse } = await import("@/app/actions/courses");
 const { saveRound } = await import("@/app/actions/rounds");
 const { saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setStageFormat, setStageScoringBasis } = await import("@/app/actions/tournament");
 const { roundsMissingCards } = await import("@/lib/services/round-card-lines");
@@ -704,12 +704,20 @@ describe("the round is changed by another desk while a press on it waits its tur
     expect(await settings(t.stageId)).toMatchObject(alone);
   });
 
-  /** The course sent was asked for the card a GROSS medal needs. Made net meanwhile, the round was left at pars and no index, published. */
-  it("M. Save moves a gross medal to a course with pars alone, and it becomes net: it stays where it is, and pressed again the course is refused", async () => {
+  /** A round's course is changed by Save on the round, and by its own press beside the round's name. */
+  const COURSE_DOORS: Record<string, (stageId: string, courseId: string) => Promise<{ ok: boolean; error?: string }>> = {
+    "Save on the round": (stageId, courseId) => saveRound(stageId, { course: { courseId } }),
+    "the course's own press": (stageId, courseId) => setStageCourse(stageId, courseId),
+  };
+  /**
+   * The course sent was asked for the card a GROSS medal needs. Made net meanwhile, the round was left at pars and no index, published.
+   * RED by the course's own press until 24 Dec 2026: only Save looked at the round again.
+   */
+  it.each(Object.keys(COURSE_DOORS))("M. %s moves a gross medal to a course with pars alone, and it becomes net: it stays where it is, and pressed again the course is refused", async (door) => {
     const t = await tournament("whole", MEDAL);
     const name = `${TAG} pars alone ${made} ${RUN}`;
     const { id: courseId } = await prisma.course.create({ data: { organizationId: org, name, city: "", ...CARDS.pars } });
-    const move = (id: string) => saveRound(id, { course: { courseId } });
+    const move = (id: string) => COURSE_DOORS[door](id, courseId);
     const at = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true } })).courseId;
     const { answer, waited } = await whileTheySave(t, { scoringBasis: "net" }, move);
     expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
@@ -723,6 +731,17 @@ describe("the round is changed by another desk while a press on it waits its tur
     // CONTROL: gross still, it may go there.
     const gross = await tournament("whole", MEDAL);
     expect(await press(() => move(gross.stageId))).toMatchObject({ ok: true });
+    expect((await prisma.stage.findUniqueOrThrow({ where: { id: gross.stageId }, select: { courseId: true } })).courseId).toBe(courseId);
+  });
+
+  /** Tees are asked for no card and worked out on none of the round's terms, so a press on the tees alone does not send anybody back to the start. */
+  it("CONTROL M. only the tees are changed, by the course's own press, and the allowance goes from 95% to 80%: the tees are taken and the 80 kept", async () => {
+    const t = await tournament("whole", NET_95);
+    const { id: teeId } = await prisma.tee.create({ data: { courseId: t.courseId, name: `${TAG} Blue`, position: 0, courseRating: 70.1, slopeRating: 125, par: 73 } });
+    const { answer, waited } = await whileTheySave(t, { handicapAllowance: 80 }, (id) => setStageCourse(id, null, undefined, false, teeId));
+    expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
+    expect(answer).toMatchObject({ ok: true });
+    expect(await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { teeId: true, handicapAllowance: true } })).toEqual({ teeId, handicapAllowance: 80 });
   });
 
   /** A day is worked out on none of the round's terms, so a Save of the day alone does not send her back to the start. */

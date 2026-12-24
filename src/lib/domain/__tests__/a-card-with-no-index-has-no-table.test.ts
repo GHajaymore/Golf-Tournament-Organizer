@@ -6,6 +6,7 @@ import {
   listCanStillChange,
   netSkinsRefusedWords,
   netSkinsWords,
+  nobodyDrawnWords,
   whyNoStrokes,
   type NetSkinsNotWorkedOut,
 } from "../board-without-an-index";
@@ -50,6 +51,12 @@ describe("the words in place of the table", () => {
       "Week 3's net scores can't be worked out yet: zz links has no stroke index on its card. The scores entered are kept.",
     );
     expect(boardWaitsWords({ round: "Round 1", course: "", points: true, over: false })).toContain("the tournament's own course has no stroke index");
+  });
+
+  it("on the Bracket after a cut (ruling 3 of four, 24 Dec 2026): the board's own sentence, and what puts the draw right", () => {
+    expect(nobodyDrawnWords(boardWaitsWords({ round: "Round 1", course: "zz-Links", points: false, over: false }))).toBe(
+      "Round 1's net scores can't be worked out yet: zz-Links has no stroke index on its card. The scores entered are kept. Nobody can be drawn until the stroke index is added.",
+    );
   });
 
   it("the tournament completed: the same without \"yet\"", () => {

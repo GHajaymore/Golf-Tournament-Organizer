@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { completeAnyway } from "./complete-anyway";
+import { completeAnyway, OLD_PAGE, oldPageSays } from "./complete-anyway";
 import { boardWords, GROSS_MEDAL, J, NET_MEDAL, noIndexClub, PARS, POINTS_INDEX, STABLEFORD, type Day, type Holds, type RoundData, type Session } from "./no-index-fixture";
 
 /**
@@ -158,12 +158,28 @@ describe("Complete is asked while a board waits", () => {
     expect(await asked(day)).toBe(question(day));
   });
 
-  it("C1. a yes that is not the question's own words is not a yes: the door is public, and `true` is what an old page sends", async () => {
+  it("C1. a yes that is not the question's own words is not a yes, for the door is public: it is asked again", async () => {
     const { day } = await played("pars", [STABLEFORD]);
-    for (const crafted of ["false", 1, true] as unknown as string[]) {
+    for (const crafted of ["false", 1, "true"] as unknown as string[]) {
       expect(await setEventStatus(day.eventId, "completed", false, crafted), JSON.stringify(crafted)).toMatchObject({ ok: false, error: question(day) });
     }
     expect((await stored(day)).status).toBe("live");
+  });
+
+  /**
+   * RED until 24 Dec 2026: it was asked the question again, and answered `true` again, so every press of its yes brought the same box back.
+   */
+  it("C1. `true` is the yes of a page opened before the yes was the question's own words: it is told to reload, and nothing is completed", async () => {
+    const { day } = await played("pars", [STABLEFORD]);
+    expect(await setEventStatus(day.eventId, "completed", false, oldPageSays)).toEqual({ ok: false, error: OLD_PAGE });
+    expect(await stored(day)).toEqual({ status: "live", completedAt: null });
+  });
+
+  it("CONTROL C1. nothing to ask: the same old page completes it, as it always did", async () => {
+    const { day } = await played("whole", [STABLEFORD]);
+    expect(await asked(day), "FIXTURE: something is asked about").toBeNull();
+    expect(await setEventStatus(day.eventId, "completed", false, oldPageSays)).toMatchObject({ ok: true });
+    expect((await stored(day)).status).toBe("completed");
   });
 
   it("C1. a net medal: the same, of its net scores", async () => {

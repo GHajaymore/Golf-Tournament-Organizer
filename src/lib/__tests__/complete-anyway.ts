@@ -9,6 +9,11 @@ interface Answer {
   needsUnplayedConfirm?: boolean;
 }
 
+/** The yes of a page opened before 24 Dec 2026: a bare `true`, whatever its box had shown. */
+export const oldPageSays = true as unknown as string;
+/** What that page is told: the app's own words for a screen from before the app was updated, typed out here. */
+export const OLD_PAGE = "Not completed. TourneyHQ was updated after you opened this screen. Copy anything you need from it, then reload it and do this again.";
+
 export async function completeAnyway<A extends Answer>(press: (agreedTo?: string) => Promise<A>): Promise<A> {
   const first = await press();
   return first.needsUnplayedConfirm ? press(first.error) : first;
