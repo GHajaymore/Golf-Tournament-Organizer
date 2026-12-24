@@ -135,7 +135,7 @@ offline replay say it where the press was (the queue keeps the copy on the phone
 day where players approve (the signed-off sentence), read through `effectiveScoreStatus`: a phone's late resend put both back
 to pending. A dispute is settled as before, by staff on Score entry, Confirm or Reopen, and by the other side's Confirm where
 players approve. Let off: a casual round (`reviewsScores`), and a concession more than a day old, which a late hole leaves
-standing until the card is won or a result is entered. A concession in dispute is refused, for the committee to settle.
+standing until the card is won or the organizer enters a result over it. A concession in dispute is refused, for the committee to settle.
 In a browser it is the spec's second test, on an OPEN round: on a closed one the close answers first and this is never asked.
 
 ## A redraw and a tap at the same moment (B134, 28 Nov 2026)

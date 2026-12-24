@@ -278,12 +278,12 @@
 {"k":"guide:day:h:how scores come in","t":"how scores come in","w":4},
 {"k":"guide:day:h:stroke play","t":"stroke play","w":2},
 {"k":"guide:day:steps:choose the round, then the player.","t":"choose the round, then the player.","w":6},
-{"k":"guide:day:steps:many cards at once: import scores from a","t":"many cards at once: import scores from a spreadsheet. a finished card comes in as returned, so one press of ap","w":178},
+{"k":"guide:day:steps:many cards at once: import scores from a","t":"many cards at once: import scores from a spreadsheet. a finished card comes in as returned, so one press of ap","w":192},
 {"k":"guide:day:steps:team rounds import the same way, gross only:","t":"team rounds import the same way, gross only: a row per player for a four-ball (it goes on that player's side),","w":39},
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
 {"k":"guide:day:h:match play","t":"match play","w":2},
 {"k":"guide:day:steps:pick the match from matches (filter by not","t":"pick the match from matches (filter by not started, live, awaiting approval, final or disputed).","w":15},
-{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":303},
+{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":319},
 {"k":"guide:day:h:approve","t":"approve","w":1},
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
@@ -1452,7 +1452,7 @@
 {"k":"help:match:the card takes no taps until","t":"the card takes no taps until the club answers.","w":9},
 {"k":"guide:day:list:players on their phones — hole by hole","t":"players on their phones — hole by hole or a full card, by tap or by voice for strokes; who won a match hole is","w":240},
 {"k":"guide:day:steps:enter the card hole by hole or as","t":"enter the card hole by hole or as a full card, or use voice entry (“four, par, birdie, six…”). press save scor","w":284},
-{"k":"guide:day:steps:enter a hole-by-hole result, a full scorecard, or","t":"enter a hole-by-hole result, a full scorecard, or the final result only — winner and margin such as 3&2, then ","w":432},
+{"k":"guide:day:steps:enter a hole-by-hole result, a full scorecard, or","t":"enter a hole-by-hole result, a full scorecard, or the final result only — winner and margin such as 3&2, then ","w":457},
 {"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~68560f411d","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":113},
 {"k":"help:sent:keeping a match? put right what","t":"keeping a match? put right what it says, then tap try saving again.","w":13},
 {"k":"help:sent:don't tap the hole again. that","t":"don't tap the hole again. that clears it.","w":8},
@@ -1471,5 +1471,6 @@
 {"k":"help:end-check:the card shows the result you","t":"the card shows the result you are agreeing to.","w":9},
 {"k":"help:end-check:changed since you opened it? nothing","t":"changed since you opened it? nothing is confirmed. it says the new one.","w":13},
 {"k":"help:sent:scoring a match? fix what the","t":"scoring a match? fix what the card says, then tap try saving again.","w":13},
-{"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15}
+{"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15},
+{"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":9}
 ]
