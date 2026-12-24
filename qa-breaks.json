@@ -1,0 +1,1233 @@
+[
+  {
+    "what": "9 of each flight is stored as 9, so the same number again draws again",
+    "file": "src/app/actions/tournament.ts",
+    "from": "qualifyPerGroup: Math.min(3, Math.max(1, Math.round(n)))",
+    "to": "qualifyPerGroup: Math.max(1, Math.round(n))",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the number for each flight, saved while Overall is chosen, also chooses Per flight",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const sent: WhoGoesThrough = { qualifyPerGroup:",
+    "to": "const sent: WhoGoesThrough = { qualifyMode: \"perFlight\", qualifyPerGroup:",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the overall number sent with Per flight is dropped",
+    "file": "src/app/actions/tournament.ts",
+    "from": "\"perFlight\", qualifyOverall: Math.max(1, Math.round(overall)) };",
+    "to": "\"perFlight\", ...(mode === \"overall\" ? { qualifyOverall: Math.max(1, Math.round(overall)) } : {}) };",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the top N of each flight: the correction is asked before the refusal",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n",
+    "to": "  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n",
+    "nth": 1,
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the top N overall: the correction is asked before the refusal",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n",
+    "to": "  const locked = await refuseIfLocked(eventId, \"rounds\", \"change who qualifies\");\n  if (locked) return locked;\n  const refused = await refuseWhoGoesThrough(eventId, sent, prisma);\n  if (refused) return refused;\n",
+    "nth": 2,
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "4.2 overall is taken for another number than 4",
+    "file": "src/app/actions/tournament.ts",
+    "from": "qualifyOverall: Math.max(1, Math.round(overall)) };",
+    "to": "qualifyOverall: Math.max(1, Math.ceil(overall)) };",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the flights' sentence names the Bracket although the set-up is on Tee times & draw",
+    "file": "src/app/actions/tournament.ts",
+    "from": "told.status.family, shown.has(\"teeTimes\"))",
+    "to": "told.status.family, shown.has(\"teeTimes\") && event.bracketMode !== \"flights\")",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the record of a close keeps Check on the Bracket",
+    "file": "src/app/actions/tournament.ts",
+    "from": "drawWordsForTheRecord(asked, \"close\")",
+    "to": "(asked.length < 0 ? drawWordsForTheRecord(asked, \"close\") : asked)",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "two cards in one save: the words of the one that changed the draw are dropped (batch)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "...(r.said ? { said: r.said } : {})",
+    "to": "...(r.said ? {} : {})",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N5: Score entry's save does not hand on what was said of the draw (needs: row 4b in a-corrected-card-and-the-knockout-draw)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "if (result.ok && draw && session.role !== \"player\") return { ...result, said: draw };",
+    "to": "if (result.ok && draw && session.role === \"player\") return { ...result, said: draw };",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "by hand, the order goes back to the club's tie-breakers",
+    "file": "src/lib/services/tournament.ts",
+    "from": "onHandicap ? byHandicapThenEntry(",
+    "to": "onHandicap && rows.length < 0 ? byHandicapThenEntry(",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round scored by hand decides although a medal was played",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const deciding = scoredHere.length > 0 ? scoredHere",
+    "to": "const deciding = scoredHere.length > 99 ? scoredHere",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts",
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 1: who qualified is read off the board's round (1c, 2b, 4a, 6a, 6b, 9)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const scored = qualifyingOrder.filter(",
+    "to": "const scored = table.strokeStandings.filter(",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 2: the order is read off the board's round (8, 9)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "? qualifyingOrder.filter((s) => qualifierIds.has(s.player.id)).map(",
+    "to": "? table.strokeStandings.filter((s) => qualifierIds.has(s.player.id)).map(",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 2, match points: the order is read off the board's round robin (15, QA round robin)",
+    "file": "src/lib/services/tournament.ts",
+    "from": ": qualifyingOverall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);",
+    "to": ": overall.filter((rp) => qualifierIds.has(rp.player.id)).map((rp) => rp.player);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 3: with nothing before the knockout, its own cards are counted (10, 11, 12)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "if (bracketIdx === 0 && qualifiesOnCards) return tableInTheUnitOf(stages[0], () => false);",
+    "to": "if (bracketIdx === 0 && qualifiesOnCards) return table;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 4: a medal played after the knockout is counted (13a)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const madeTheDraw = (s: DbStage) => madeOf.includes(s) && within(s);",
+    "to": "const madeTheDraw = (s: DbStage) => (madeOf.includes(s) || s.position > qualifier.round.position) && within(s);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 5: a round robin played after the knockout is counted (14, 15, 4c, 5c, QA round robin)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "rrStages.filter((s) => s.position <= qualifiedAt).length - 1",
+    "to": "rrStages.filter((s) => s.position <= qualifiedAt || s.position >= 0).length - 1",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 6: only the last of two medals is counted (8, QA 8)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const madeTheDraw = (s: DbStage) => madeOf.includes(s) && within(s);",
+    "to": "const madeTheDraw = (s: DbStage) => s.id === qualifier.round.id && within(s);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 7: two from each flight of a round robin, read off the board's table (QA flights)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "qualifyingGroups.flatMap((gs) =>",
+    "to": "groupStandings.flatMap((gs) =>",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 12: the date or the tee sheet decides again: the draw is made on the board's table (every row on the day, 6, 6b)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const qualifyingTable = ((): StrokeTable => {",
+    "to": "const qualifyingTable = ((): StrokeTable => {\n    if (table.strokeStandings.length >= 0) return table;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts",
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the qualifying line is read off the board's round robin (QA level and line)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const advTotals = qualifyingOverall",
+    "to": "const advTotals = overall",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round nobody has a card in is still counted as one that qualified them (counts only on rows 19e and 19f; 19 may stay green)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "return { round: s, over, played: played ||",
+    "to": "return { round: s, over, played: s.id.length > 0 || played ||",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts",
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a1: a round played after the knockout keeps the draw provisional again (the two rows named a: go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "(feeders.length === 0 || feeders.includes(s))",
+    "to": "(feeders.length >= 0 || feeders.includes(s))",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a2: one closed qualifying round is enough, with the second still open (CONTROL a, two medals, goes red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "feederRounds.every((s) => s.closedAt !== null)",
+    "to": "feederRounds.some((s) => s.closedAt !== null)",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a3: nothing is provisional, whatever is open (both CONTROLS a go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "feederRounds.every((s) => s.closedAt !== null)",
+    "to": "feederRounds.every((s) => s.position >= 0)",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "b1: a cut set and never made takes its field out all the same (all eight rows b go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const qualifyingOrder = qualifyingTable.strokeStandings;",
+    "to": "const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => madeOf.every((r) => !r.cutEnabled || r.cutMadeAt !== null || (tableOfRound(cutFeederOf(playRounds, r.id)?.feeder.id ?? \"\")?.strokeStandings.find((x) => x.player.id === s.player.id)?.rank ?? 0) <= r.cutCount));",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "b2: a round whose cut was never made is left out of the order (all eight rows b go red)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const madeOf = (begunQualifying.length > 0 ? begunQualifying : deciding).map((r) => r.round);",
+    "to": "const madeOf = (begunQualifying.length > 0 ? begunQualifying : deciding).filter((r) => !r.round.cutEnabled || r.round.cutMadeAt !== null).map((r) => r.round);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N1: a medal scored gross and net is drawn on its gross scores (needs: the three rows n1 under \"the medal's scoring both\" and \"net\", each format)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "qualifier.round.scoringBasis === \"gross\" || (bases.length > 0 && bases.every((b) => b === \"gross\"))",
+    "to": "bases.length >= 0",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a medal now decides, and the draw made by hand stays for good",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "(now.byHand && !toMoveIt)",
+    "to": "((now.byHand || madeWith !== null) && !toMoveIt)",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "h: nobody has played and the handicap is not asked, so the order is by entry (the rows h go red, the rows d stay green)",
+    "file": "src/lib/domain/standings.ts",
+    "from": "return own((_, p) => -p.handicap);",
+    "to": "return own((_, p) => (p.handicap < -100 ? 1 : 0));",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "CONTROL case 5: an index over nine holes is ordered as it is typed, not doubled",
+    "file": "src/lib/domain/lower-index.ts",
+    "from": "toOneDecimal(eighteenHoleFigure(entry)) : null;",
+    "to": "toOneDecimal(entry.handicap) : null;",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "strokes given over nine holes are ordered as they are typed, not doubled",
+    "file": "src/lib/domain/lower-index.ts",
+    "from": "handicapType: r.holes === 9 ? \"9\" : \"18\"",
+    "to": "handicapType: \"18\"",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "two level to one decimal are parted on the hundredths",
+    "file": "src/lib/domain/lower-index.ts",
+    "from": "=> wholeStrokes(figure * 10) / 10;",
+    "to": "=> wholeStrokes(figure * 1000) / 1000;",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a player with no handicap is taken for a scratch player, and leads the draw; and, of #1871's list: h: a player with no handicap is taken for scratch (h1, h2, h3 and h disqualified go red; h4 has the committee's figure)",
+    "file": "src/lib/domain/lower-index.ts",
+    "from": "    return NO_FIGURE;\n",
+    "to": "    return 0;\n",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts",
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a round scored by hand is taken for one nobody played, so a new number draws nothing again; and, of #1871's list: ruling row 9: a round scored by hand holds no places (d1, d2, d3, h2, h3 and h disqualified go red in both formats; d8 stays green)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "state.roundsWithResults) || byHand;",
+    "to": "state.roundsWithResults);",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts",
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "two level for the last place, and a draw is written down anyway; and, of #1871's list: QA 10: two level for the last place, and a draw is written down anyway with nobody told",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (levelForTheLastPlace(state).some((g) => g.length > 1)) {",
+    "to": "if (levelForTheLastPlace(state).some((g) => g.length > 99)) {",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts",
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts",
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "scores cleared, and a new number: the draw is kept, and nobody is told",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (drawn && holders < 2) return \"kept\";",
+    "to": "if (drawn && holders < 0) return \"kept\";",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "somebody who withdrew after the draw is out is taken out of it when a new number is asked; and, of #1871's list: a player who has withdrawn is ranked as gone when a card is corrected (1b)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "{ stillIn: left, whoQualified: true }",
+    "to": "{ whoQualified: true }",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts",
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a close writes one bracket over the flights as they were divided",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (!event || event.bracketMode === \"flights\" || (event",
+    "to": "if (!event || (event",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "strokes the committee gave are not read for the order",
+    "file": "src/lib/domain/lower-index.ts",
+    "from": "if (given !== null) return toOneDecimal(",
+    "to": "if (given !== null && given > 99) return toOneDecimal(",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "by hand, of two level handicaps the one entered last goes first",
+    "file": "src/lib/domain/draw-seeding.ts",
+    "from": "|| a.player.seed - b.player.seed)",
+    "to": "|| b.player.seed - a.player.seed)",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a draw made by hand is asked against the indexes and strokes of now on a close",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (now.holds || (now.byHand && !toMoveIt)) {",
+    "to": "if (now.holds) {",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a new number never moves a draw made by hand",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const toMoveIt = !!opts.newSetting || (!!opts.closing",
+    "to": "const toMoveIt = (!!opts.closing",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts",
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a disqualification and a close leave a draw made by hand as it was",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "(now.ruledOut || anotherSetting)",
+    "to": "anotherSetting",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the close compares the count alone, so Top 6 and the top 2 of three flights are the same",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "madeWith ? !sameSetting(madeWith, inUse) :",
+    "to": "madeWith && madeWith.top < 0 ? !sameSetting(madeWith, inUse) :",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the setting is not stored with the draw",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "JSON.stringify(setting ? [",
+    "to": "JSON.stringify(setting && setting.top < 0 ? [",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a result refuses the top N overall only",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  return held ? { ok: false, error: held } : null;",
+    "to": "  return held && sent.qualifyMode !== undefined ? { ok: false, error: held } : null;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a result refuses the top N of each flight only",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  return held ? { ok: false, error: held } : null;",
+    "to": "  return held && sent.qualifyMode === undefined ? { ok: false, error: held } : null;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a result in the second flight of a knockout is not counted",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const results = await db.bracketWinner.count({ where: { eventId } });\n",
+    "to": "  const results = await db.bracketWinner.count({ where: { eventId, key: { startsWith: \"winners-\" } } });\n",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the number is written, and then refused",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  return held ? { ok: false, error: held } : null;",
+    "to": "  if (held) await db.event.update({ where: { id: eventId }, data: sent });\n  return held ? { ok: false, error: held } : null;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the same number is refused once a tie has a result",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  if (!change) return null;\n  const completed = await refuseIfCompleted(eventId, \"rounds\", \"change who qualifies\", db);\n  if (completed) return completed;\n",
+    "to": "  const completed = await refuseIfCompleted(eventId, \"rounds\", \"change who qualifies\", db);\n  if (completed) return completed;\n",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the number that is not in use counts as a change",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "const asItIs = sameSetting(was, now) ||",
+    "to": "const asItIs = (sameSetting(was, now) && (sent.qualifyPerGroup ?? event.qualifyPerGroup) === event.qualifyPerGroup && (sent.qualifyOverall ?? event.qualifyOverall) === event.qualifyOverall) ||",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the top N of each flight does not hold the tournament's row",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "await lockEventFirst(tx, eventId);",
+    "to": "if (sent.qualifyMode) await lockEventFirst(tx, eventId);",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the top N overall does not hold the tournament's row",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "await lockEventFirst(tx, eventId);",
+    "to": "if (!sent.qualifyMode) await lockEventFirst(tx, eventId);",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the record files it as a round closed",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "action: \"knockout.arrangement\"",
+    "to": "action: \"round-closed\"",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a number changed before any draw is out is put on the record",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "if (asked === \"unasked\") return null;",
+    "to": "if (asked === \"unasked\") return { said: \"\", record: \"\" };",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a new number that moves nobody is not on the record",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "if (asked === \"stands\") return { said: \"\", record: \"\" };",
+    "to": "if (asked === \"stands\") return null;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a draw made on a medal is said to be by handicap",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const again = byHand ? drawnByHandicapWords(roundInTheDrawsWords(state, byHand)) :",
+    "to": "const again = state.stages.length > 0 ? drawnByHandicapWords(roundInTheDrawsWords(state, byHand ?? state.stages[0].id)) :",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the result is asked before the tournament is completed",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  const completed = await refuseIfCompleted(eventId, \"rounds\", \"change who qualifies\", db);\n  if (completed) return completed;\n  const held = await drawHeldUnderLock(db, eventId, \"number\", WHO_GOES_THROUGH_REFUSAL);\n  return held ? { ok: false, error: held } : null;",
+    "to": "  const held = await drawHeldUnderLock(db, eventId, \"number\", WHO_GOES_THROUGH_REFUSAL);\n  if (held) return { ok: false, error: held };\n  const completed = await refuseIfCompleted(eventId, \"rounds\", \"change who qualifies\", db);\n  if (completed) return completed;\n  return null;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "nothing is said of flights already divided",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "return divided ? {",
+    "to": "return divided && flightsOn.length < 0 ? {",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Top 9 of a field of eight is let through with a result in",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  return held ? { ok: false, error: held } : null;",
+    "to": "  if (change.now.top > 8 && change.was.top === 8) return null;\n  return held ? { ok: false, error: held } : null;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a new number that leaves two level says nothing",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "(asked === \"level\" && !before && !newSetting)",
+    "to": "(asked === \"level\" && !before)",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a draw a new number has made at last is not said",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (asked === \"published\") return DRAW_MADE_WORDS;",
+    "to": "if (asked === \"published\") return newSetting ? \"\" : DRAW_MADE_WORDS;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the record of a new number keeps Look at the Bracket",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "drawWordsForTheRecord(said, \"arrangement\")",
+    "to": "drawWordsForTheRecord(said, \"close\")",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the Bracket does not say the draw is by handicap",
+    "file": "src/lib/domain/draw-seeding.ts",
+    "from": "if (f.byHand) return",
+    "to": "if (f.byHand === \"none\") return",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the Bracket does not say a round scored by hand was not counted",
+    "file": "src/lib/domain/draw-seeding.ts",
+    "from": "return f.notCounted ?",
+    "to": "return f.notCounted && !f.played ?",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the Bracket says by handicap for now over an empty draw",
+    "file": "src/lib/domain/draw-seeding.ts",
+    "from": "return f.anybody\n",
+    "to": "return f.anybody || !f.played\n",
+    "audit": [
+      "src/lib/__tests__/a-round-scored-by-hand-draws-by-handicap.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S1, as it is held now: a close does not hold the tournament's row, so it writes a draw for a number that went while it was making it",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          await lockEventFirst(tx, eventId);\n\n          // A completed tournament's rounds are closed and final: neither ticking nor unticking",
+    "to": "          void lockEventFirst;\n\n          // A completed tournament's rounds are closed and final: neither ticking nor unticking",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S2: the save does not ask again, under the lock, whether a tie has a result",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "const refused = await refuseWhoGoesThrough(eventId, sent, tx);",
+    "to": "const refused = await refuseWhoGoesThrough(eventId, {}, tx);",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S3 b: by hand, a draw that stands at a close does not have its setting written down",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const writesItDown = now.byHand && played.results === 0 && (!!opts.newSetting || !!opts.closing);",
+    "to": "const writesItDown = now.byHand && played.results === 0 && !!opts.newSetting;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S3 a: by hand, a new number that moves nobody does not have its setting written down at the press",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const writesItDown = now.byHand && played.results === 0 && (!!opts.newSetting || !!opts.closing);",
+    "to": "const writesItDown = now.byHand && played.results === 0 && !!opts.closing;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S3 c: a draw stored before its setting was written down is never held to its count",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": ": drawn.length !== now.qualified.length;",
+    "to": ": false;",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "1 (replaces no. 1): a draw with a result in it is drawn again when a correction changes who qualified",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (played.results > 0) return drawn ? \"held\" : \"unasked\";",
+    "to": "if (played.results > 0 && !drawn) return \"unasked\";",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 13a: the draw has changed, and the organizer closing the round is told nothing",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "if (asked === \"drawn\") return `The draw has changed.${LOOK_AND_TELL}`;",
+    "to": "if (asked === \"drawn\") return \"\";",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 13b: two are level for the last place, and the organizer closing the round is told nothing",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "if (asked === \"level\") return \"Players are level for the last qualifying place, so the draw waits until that is settled.\";",
+    "to": "if (asked === \"level\") return \"\";",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 13c: who came in for the disqualified player is left out of what the organizer is told",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "named(now.filter((id) => !before.includes(id)))",
+    "to": "named(now.filter((id) => !before.includes(id) && !ruledOut))",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a stale draw is kept when a correction has changed who qualified",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const holds = !undecided && drawStillHolds(drawn, qualified, left);",
+    "to": "const holds = !undecided && (drawStillHolds(drawn, qualified, left) || drawn.length > 0);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a player disqualified for the medal is still ranked in it when the round is closed again (Rule 1.3c)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "!closing || p.status !== \"disqualified\"",
+    "to": "!closing || p.status !== \"confirmed\"",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the play-off for third is given the two winners",
+    "file": "src/lib/domain/third-place.ts",
+    "from": "const loser = m.a.playerId === m.winnerId ? m.b : m.a;",
+    "to": "const loser = m.a.playerId === m.winnerId ? m.a : m.b;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the plate is given the first round's winners",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "(m.winnerId === m.a.playerId ? m.b.playerId : m.a.playerId) : null;",
+    "to": "(m.winnerId === m.a.playerId ? m.a.playerId : m.b.playerId) : null;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a final seeded first v second reads the table of the round the board is on, not the medal before it",
+    "file": "src/lib/services/single-match.ts",
+    "from": "qualifyingRoundOf(played.filter((s) => s.position < at))",
+    "to": "qualifyingRoundOf(played.filter((s) => s.position < -at))",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "flights divided by qualifying order are divided by handicap instead",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "[...entrants].sort(criterion === \"qualifying\" ? byQualifying : byHandicap)",
+    "to": "[...entrants].sort(criterion !== \"qualifying\" ? byQualifying : byHandicap)",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 8: the draw is taken down before there is another (18, 11b, 4f)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (played.results > 0) return drawn ? \"held\" : \"unasked\";",
+    "to": "if (played.results > 0) return drawn ? \"held\" : \"unasked\";\n  if (drawn) await db.event.updateMany({ where: { id: eventId }, data: { bracketDraw: \"\" } });",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts",
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "QA 9: an empty list is written over the draw (18, 11b)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (drawn && holders < 2) return \"kept\";",
+    "to": "if (drawn && holders < 0) return \"kept\";",
+    "also": [
+      {
+        "from": "if (state.qualifiers.length === 0) return \"unasked\";",
+        "to": "if (state.qualifiers.length === 0 && !drawn) return \"unasked\";"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts",
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a draw of one is written where only one still holds a place (4f)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (drawn && holders < 2) return \"kept\";",
+    "to": "if (drawn && holders < 1) return \"kept\";",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "with the round robin cleared, the order of entry is written over the draw (18 twin)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "state.roundsWithResults) || byHand;",
+    "to": "state.roundsWithResults) || byHand || state.qualifiers.length > 0;",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "two level for the last place is read off the board's round robin (QA level and line)",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "state.qualifyingOverall.map(named)",
+    "to": "state.overall.map(named)",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-stays.audit.test.ts"
+    ]
+  },
+  {
+    "what": "what a corrected card did to the draw is not put on the record (4b to 4f)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (said) await logAudit(eventId, \"round-closed\", said, { matchId: stageId });",
+    "to": "if (said && !eventId) await logAudit(eventId, \"round-closed\", said, { matchId: stageId });",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a correction that changes nothing is recorded as news of the draw (4a)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const said = say && asked !== \"stands\" ? await whatTheDrawAnswered(tx, eventId, asked, before) : \"\";",
+    "to": "const said = !say ? \"\" : asked !== \"stands\" ? await whatTheDrawAnswered(tx, eventId, asked, before) : \"The draw stands.\";",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the draw made after waiting is not said (4e)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (asked === \"published\") return DRAW_MADE_WORDS;",
+    "to": "if (asked === \"published\") return DRAW_MADE_WORDS.slice(0, 0);",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "Score entry says only Saved. when the draw was made again",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "if (res.said) draw = res.said;",
+    "to": "if (res.said) draw = \"\";",
+    "unit": [
+      "src/lib/__tests__/typed-scores-survive.test.tsx"
+    ]
+  },
+  {
+    "what": "the draw is kept, and the walkover in it is not named",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "It is checked again as scores go in.\", ...each].join",
+    "to": "It is checked again as scores go in.\", ...each.slice(0, 0)].join",
+    "unit": [
+      "src/lib/domain/__tests__/what-the-draw-answered.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "d7: a change of how many qualify keeps the draw, scored in the app too (the four rows d7 go red)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (drawn && holders < 2) return \"kept\";",
+    "to": "if (drawn && (holders < 2 || !opts.closing)) return \"kept\";",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "d8: with nobody holding a place the draw is taken down (the two rows d8 go red)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (drawn && holders < 2) return \"kept\";",
+    "to": "if (drawn && holders < 2) return (await db.event.updateMany({ where: { id: eventId }, data: { bracketDraw: \"\" } })).count > 0 ? \"level\" : null;",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "e1: the words about the draw go when the screen refreshes, and Saved. stays (may go red at \"the secretary is told beside Saved.\" and not at the refresh line: write down which line printed)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const saveNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);",
+    "to": "const asRead = useRef(cardsByPlayer);\n  const wholeNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);\n  const saveNote = asRead.current === cardsByPlayer ? wholeNote : wholeNote.slice(0, 6);",
+    "spec": "e2e/the-knockout-draw-stays.spec.ts"
+  },
+  {
+    "what": "e2: the words about the draw are never shown beside Saved.",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "text: draw ? `${note} ${draw}` : note,",
+    "to": "text: draw.slice(0, 0) + note,",
+    "spec": "e2e/the-knockout-draw-stays.spec.ts"
+  },
+  {
+    "what": "c, as it is held now (and no. 61 of the old list): whether a tie has a result is read before the tournament is held, so one that lands just then is not seen (row c goes red)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await lockEventFirst(tx, eventId);\n        const before = await drawWrittenDown(tx, eventId);\n        const asked = await keepPublishedDraw(tx, eventId, { again: true });",
+    "to": "        const early = await knockoutHasBeenPlayed(tx, eventId);\n        await lockEventFirst(tx, eventId);\n        const before = await drawWrittenDown(tx, eventId);\n        const asked = await keepPublishedDraw(tx, eventId, { again: true, early } as AskedHow);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "  const played = await knockoutHasBeenPlayed(db, eventId);\n",
+        "to": "  const played = (opts as { early?: KnockoutPlayed }).early ?? (await knockoutHasBeenPlayed(db, eventId));\n"
+      }
+    ]
+  },
+  {
+    "what": "N2, as it is held now: a correction reads the scores before it holds the tournament, and writes over the draw another correction made meanwhile (row n2 goes red)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await lockEventFirst(tx, eventId);\n        const before = await drawWrittenDown(tx, eventId);\n        const asked = await keepPublishedDraw(tx, eventId, { again: true });",
+    "to": "        const early = await loadEventStateUncached(eventId, undefined, tx, { whoQualified: true });\n        await lockEventFirst(tx, eventId);\n        const before = await drawWrittenDown(tx, eventId);\n        const asked = await keepPublishedDraw(tx, eventId, { again: true, early } as AskedHow);",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "  const now = drawn ? await whoQualifiedNow(eventId, drawn, db, !!opts.closing) : null;\n",
+        "to": "  const early = (opts as { early?: EventState }).early;\n  const now = drawn && !early ? await whoQualifiedNow(eventId, drawn, db, !!opts.closing) : null;\n"
+      },
+      {
+        "from": "  const state = await loadEventStateUncached(eventId, undefined, db, { whoQualified: true });\n",
+        "to": "  const state = early ?? (await loadEventStateUncached(eventId, undefined, db, { whoQualified: true }));\n"
+      }
+    ]
+  },
+  {
+    "what": "N3: level for last place in a flight is read off the board, not the rounds before the knockout (needs: row n4, three level, each format)",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "state.qualifyingGroups.find(",
+    "to": "state.groupStandings.find(",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "N4: the Bracket panel of a match play event, by flight, is read off the board (needs: row n4, the panel, each format)",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "flights: state.qualifyingGroups.map(",
+    "to": "flights: state.groupStandings.map(",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "S1: Saved. is said beside the draw's words while another card on the screen is not saved (needs: typed-scores-survive, \"with another card on the screen not saved\")",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const saidNote = notSaved.length > 0 && saveNote.startsWith(\"Saved.\") ? saveNote.slice(\"Saved.\".length).trim() : saveNote;",
+    "to": "const saidNote = saveNote;",
+    "unit": [
+      "src/lib/__tests__/typed-scores-survive.test.tsx"
+    ]
+  },
+  {
+    "what": "n3: a change of how many go through does not ask the draw again (needs: row n3, its second half, each format)",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "keepPublishedDraw(tx, eventId, { again: true, newSetting: true })",
+    "to": "keepPublishedDraw(tx, eventId, { again: false, newSetting: true })",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a larger number is let through once a tie has a result: only a smaller one is refused",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "  return held ? { ok: false, error: held } : null;",
+    "to": "  return held && change.now.top < change.was.top ? { ok: false, error: held } : null;",
+    "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+    "project": "phone",
+    "grep": "Top 4 becomes Top 8 on the knockout's card"
+  },
+  {
+    "what": "n14 PR1-1: a report waiting is not counted as played (Q3), so a close or a correction makes the draw again under it",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  return { results, reports: reports.length, reportKeys: reports.map((r) => r.key) };",
+    "to": "  return { results, reports: 0 * reports.length, reportKeys: [] };",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-2: the one write under the lock no longer asks that the tie still holds the two players the page drew",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!tieHolds(m, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(m)) };",
+    "to": "  if (!tieHolds(m, input.seen) && input.key === \"\") return { ok: false, error: drawChangedWords(tieNamed(m)) };",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-3: a report from a page drawn before the draw changed is filed on whoever holds the place now (5.2-a/b)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        if (!tieHolds(m, input.seen)) return notTakenUnderLock(tx, { ...input, state, now: m });",
+    "to": "        if (!tieHolds(m, input.seen) && input.key === \"\") return notTakenUnderLock(tx, { ...input, state, now: m });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-4: a report not taken writes no Recent changes line, yet the club is said to have been told (5.2-a)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!told) await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: \"knockout.report-not-taken\", detail: line } });",
+    "to": "  if (!told && line === \"\") await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: \"knockout.report-not-taken\", detail: line } });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-5: Approve on a report whose tie has changed since is not set aside (5.2-c, Q4). Rewritten 23 Dec to compile: the stale test itself is made false for any real key (a tie that is gone, !m, is left alone so `m` stays narrowed); the report then goes on to the write, which refuses it with nothing set aside and no line.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const stale = !m || (pair ? !tieHolds(m, pair) : m.a.playerId !== report.winnerId && m.b.playerId !== report.winnerId);",
+    "to": "  const stale = !m || ((pair ? !tieHolds(m, pair) : m.a.playerId !== report.winnerId && m.b.playerId !== report.winnerId) && input.key === \"\");",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-6: Turn down does not ask the draw again, so a draw kept only for that report stays kept (5.2-d)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        const asked = await keepPublishedDraw(tx, input.eventId, { again: true });",
+    "to": "        const asked = await keepPublishedDraw(tx, input.eventId, { again: false });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-7: the draw is made again over a report waiting (keepPublishedDraw forgets 'reported')",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (played.reports > 0) return drawn ? \"reported\" : \"unasked\";",
+    "to": "  if (played.reports > 0 && !drawn) return \"unasked\";",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-8: a report does not write the draw down, so a correction moves the tie under it (row 24, 5.3)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await writeTheDrawDown(tx, input.eventId, state, \"report\");",
+    "to": "        if (input.key === \"\") await writeTheDrawDown(tx, input.eventId, state, \"report\");",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-9: a new result row does not name its tie, so the database refuses it on a draw that has changed (TQ014)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "    await db.bracketWinner.create({ data: { eventId, key, winnerId, players, ...margin } });",
+    "to": "    await db.bracketWinner.create({ data: { eventId, key, winnerId, players: players && \"\", ...margin } });",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-10: Undo of the last result re-opens the draw while a report waits on another tie (26/53)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!playedAtAll(await knockoutHasBeenPlayed(db, eventId))) {",
+    "to": "  if ((await knockoutHasBeenPlayed(db, eventId)).results === 0) {",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-11: the bracket's arrangement is changed over a report waiting (5.3-b)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    const held = current && current.bracketMode !== mode ? await reportsHold(eventId, \"draw\") : \"\";",
+    "to": "    const held = current && current.bracketMode === mode ? await reportsHold(eventId, \"draw\") : \"\";",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-12: closing a round no longer asks the draw on its own transaction (the close and its draw are not one act)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          const asked = closed ? await closingAsksTheDraw(tx, eventId) : \"\";",
+    "to": "          const asked = closed && eventId === \"\" ? await closingAsksTheDraw(tx, eventId) : \"\";",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-13: a report sent with no pair is answered in the desk's words, not the player's (7-b, row 23/46)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (sides === null || sides === \"bad\") return { ok: false, error: outOfDateWords(\"report\") };",
+    "to": "  if (sides === null || sides === \"bad\") return { ok: false, error: outOfDateWords(\"press\") };",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-15 (sweep 2): askTheDrawAgain asks the draw on a transaction that never took the event's lock. Sweep 2 must go red naming knockout-result.ts askAgainUnderLock's keepPublishedDraw(tx, ...).",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        await lockEventFirst(tx, eventId);\n        const before = await drawWrittenDown(tx, eventId);\n        const asked = await keepPublishedDraw(tx, eventId, { again: true });",
+    "to": "        void lockEventFirst;\n        const before = await drawWrittenDown(tx, eventId);\n        const asked = await keepPublishedDraw(tx, eventId, { again: true });",
+    "unit": [
+      "src/lib/__tests__/the-knockout-doors-ask-under-the-event-lock.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-16 (sweep 3): a bare count of results decides whether the flights may change. Sweep 3 must go red naming tournament.ts flightsOpenForChange. Its baseline is green only on the correction's head (on c52ee7a68 sweep 3 is already red at setBracketMode, by design).",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const locked = await refuseIfLocked(eventId, \"draw\", \"change the flights\");",
+    "to": "  const locked = (await prisma.bracketWinner.count({ where: { eventId } })) < 0 ? null : await refuseIfLocked(eventId, \"draw\", \"change the flights\");",
+    "unit": [
+      "src/lib/__tests__/the-knockout-doors-ask-under-the-event-lock.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-17 (pinned on the correction's head): the plain bracketMode write in setBracketMode no longer refuses on what drawHeldUnderLock (knockoutHasBeenPlayed on tx) found after its lockEventFirst. Row 'setBracketMode, one bracket to split' must go red ('TAKEN: the draw was changed under a report filed between the door's question and its write').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        if (held) return { ok: false as const, error: held };",
+    "to": "        if (held && eventId === \"\") return { ok: false as const, error: held };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-18 (pinned on the correction's head): keepDivision no longer refuses on what drawHeldUnderLock (knockoutHasBeenPlayed on tx) found after lockEventForPrizes. Rows 'keepDivision, by setBracketMode into flights' and 'keepDivision, by Clear flights' must go red ('TAKEN: the draw was changed under a report ...').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (stopped) return { ok: false as const, error: stopped };",
+    "to": "    if (stopped && eventId === \"\") return { ok: false as const, error: stopped };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-19 (pinned on the correction's head): keepFlights writes the new plan without refusing on what drawHeldUnderLock found under its lockEventFirst. Row 'keepFlights, by moving P1's opponent' must go red ('TAKEN: the draw was changed under a report ...').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        if (refused) return { ok: false as const, error: refused };",
+    "to": "        if (refused && eventId === \"\") return { ok: false as const, error: refused };",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-21 (pinned on the correction's head): a refused report no longer records the draw as held. Row 'a refused report records the draw as held' must go red.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const [x, y] = before && drawnAsSeen({ now: before, seen: input.seen, slotted: false, drawnAgain: true }) ? before : NO_TIE;",
+    "to": "  const [x, y] = input.seen;",
+    "audit": [
+      "src/lib/__tests__/a-draw-moves-only-under-the-event-lock.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-22 (PE ruling 23 Dec, stop 1): a score in an OPEN round asks the draw again, so it queues on the event lock behind any press. Row 30 must go red, its message naming SELECT id FROM \"Event\" ... FOR UPDATE.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!stage?.closedAt) return \"\";\n",
+    "to": "  void stage;\n",
+    "audit": [
+      "src/lib/__tests__/a-first-result-and-a-new-draw-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "n14 PR1-23 (PE ruling 23 Dec, stop 2): bracket.ts takes a server-only import, so the three words calls KNOWN_OFF_CLIENT names pure are no longer known to be. 'the bracket words a transaction returns off its client > come from a file that imports no database client' must go red ('bracket.ts imports a database client'). Moved 23 Dec out of transactions-stay-on-their-own-connection.test.ts into its own file, held out of Stryker's sandbox (it reads a mutated module's text).",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "import type { BracketKind, Player } from \"./types\";",
+    "to": "import \"server-only\";\nimport type { BracketKind, Player } from \"./types\";",
+    "unit": [
+      "src/lib/__tests__/the-bracket-words-a-transaction-returns-reach-no-database.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-1: who goes through is changed while a report waits (rows w go red)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (played.reports > 0) {\n",
+    "to": "  if (played.reports > 99) {\n",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-2: a correction makes the draw again under a waiting report (row 4c, the report, goes red in both formats)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (played.reports > 0) return drawn ? \"reported\" : \"unasked\";\n",
+    "to": "  void reportedTies;\n",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-3: a correction that kept the draw for a report does not name the tie reported (row 4c, the report)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const reported = asked === \"reported\" ? reportedTies(state, (await knockoutHasBeenPlayed(db, eventId)).reportKeys) : [];",
+    "to": "const reported: TieNamed[] = [];",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-and-the-knockout-draw.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-4: a tie's first result writes the draw down without the setting it was made with",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const setting = drawMadeWith(stored) ??",
+    "to": "const setting = (stored ? null : drawMadeWith(stored)) ??",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-5: the setting alone written down is kept by the database as a draw that was replaced",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (sameTies) await db.event.update({ where: { id: eventId }, data: { bracketDrawWas: replaced } });\n",
+    "to": "  void sameTies;\n",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-6: the app itself takes the same players with another setting for a draw that was replaced",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "const replaced = was.bracketDraw && !sameTies ?",
+    "to": "const replaced = was.bracketDraw ?",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  },
+  {
+    "what": "J1874-7: Set aside says the draw stands where it was kept for want of two qualifiers",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "asked === \"drawn\" || asked === \"held\" || asked === \"kept\" || asked === \"reported\"",
+    "to": "asked === \"drawn\" || asked === \"held\" || asked === \"reported\"",
+    "unit": [
+      "src/lib/domain/__tests__/what-the-draw-answered.test.ts"
+    ]
+  },
+  {
+    "what": "D1: the draw's words are given for the number ('so the draw was not changed. Approve or set aside...'). Rows w of the audit test go red on the words, one report and two, at the door and at the save under the lock",
+    "file": "src/lib/services/who-goes-through.ts",
+    "from": "drawHeldUnderLock(db, eventId, \"number\", WHO_GOES_THROUGH_REFUSAL)",
+    "to": "drawHeldUnderLock(db, eventId, \"draw\", WHO_GOES_THROUGH_REFUSAL)",
+    "audit": [
+      "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+    ]
+  }
+]
