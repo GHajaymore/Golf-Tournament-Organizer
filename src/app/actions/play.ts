@@ -149,6 +149,11 @@ export interface PlaySaveOptions {
    */
   startedFrom?: Array<Array<"A" | "B" | "H" | null>>;
   /**
+   * True where the phone sent the result back by itself and nobody pressed it (`savePlayMatchResult` only): it is never
+   * written over a cleared match (`resultOver`). Whatever was posted: only `true` says so, and a page that says nothing pressed.
+   */
+  unpressed?: unknown;
+  /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
    * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
    * `writeScorecard`. A phone that sends neither says nothing, and its card is read as it always was.
@@ -612,7 +617,8 @@ export async function savePlayMatchResult(
   const startedFrom: unknown = opts?.startedFrom !== undefined ? opts.startedFrom : opts?.readHoles === undefined ? undefined : [opts.readHoles];
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
-  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
+  const pressed = opts?.unpressed !== true;
+  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "", pressed });
   if (over === "already") return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   if (over !== "write") return refusedOver(over);
   /**
@@ -649,7 +655,7 @@ export async function savePlayMatchResult(
   });
   const told = savedResult.count === 0 ? await drawnAgainAtTheCode(session, matchId, entered) : null;
   if (told) return told;
-  if (savedResult.count === 0) return (await landedMeanwhile(matchId, session.eventId, total, written, startedFrom, clears)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  if (savedResult.count === 0) return (await landedMeanwhile(matchId, session.eventId, total, written, startedFrom, pressed, clears)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await markScoreDay(session.eventId, match.stageId);
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });

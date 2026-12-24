@@ -80,7 +80,7 @@ describe("a hole tapped while a Final result is on its way", () => {
     if (club.result === "refused") return { ok: false, error: "The committee has closed this round, so nothing was saved." };
     const holes = marginToHoles(winner, margin, 6);
     const mark = (card: HoleResult[]) => resultOnlyColumn(card, NO_NINES);
-    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.over ? mark(club.holes) : "" }, total: 6, writing: { holes, resultOnly: mark(holes) }, startedFrom });
+    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.over ? mark(club.holes) : "" }, total: 6, writing: { holes, resultOnly: mark(holes) }, startedFrom, pressed: true });
     if (over !== "already" && over !== "write") return refusedOver(over);
     Object.assign(club, { holes, over: true });
     if (club.result === "landed") throw new TypeError("Failed to fetch");

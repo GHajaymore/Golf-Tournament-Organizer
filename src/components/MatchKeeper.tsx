@@ -82,8 +82,9 @@ export interface MatchKeeperProps {
   /**
    * Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2), and the match
    * as this phone had it: where the club holds anything else, nothing is written and `changed` says what is there.
+   * `unpressed`: this card puts the result back by itself, and nobody pressed it, so a match cleared since stays cleared.
    */
-  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string) => Promise<ResultSaved>;
+  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string, unpressed?: boolean) => Promise<ResultSaved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
   next?: ReactNode;
   /** Under the card: who is keeping it, and how to leave. */
@@ -283,7 +284,7 @@ function TapCard(props: MatchKeeperProps) {
       if (stands) {
         const { winner, margin, nines: given } = stands.result;
         // The pair, and where it was made, are the COPY's own (`QueuedMatchCard`), never this page's: here as with the holes.
-        const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current], value.seen, value.madeIn);
+        const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current], value.seen, value.madeIn, true);
         if (back.ok) {
           sentOver.current = [];
           // Told to the sender too: the hole the result has replaced is this phone's own no more, and the same one from another phone is asked about.
@@ -294,7 +295,8 @@ function TapCard(props: MatchKeeperProps) {
           setOpenNow(back.open ?? null);
           throw refusalThrown(refusalOf(back, "Couldn't save."));
         }
-        // Holes entered somewhere else since, and none of this phone's own to set against them: the club's card is drawn, and said.
+        // Holes entered somewhere else since, or the match cleared, and none of this phone's own to set against it: the club's card
+        // is drawn, and said. Cleared has the club's own sentence, for the other one says to tap what is missing.
         const held = fitCard<HoleResult>(back.changed.holes, holeCount);
         if (now.current.cells.every((h) => h === null)) {
           under.current = null;
@@ -303,7 +305,9 @@ function TapCard(props: MatchKeeperProps) {
           take({ cells: held, base: held });
           // A hole tapped and taken off while this was out left a blank card behind it: it would go as holes, over theirs.
           matchQueue.settle(stamped(held, held));
-          setError(RECOVERED_MATCH_SUPERSEDED);
+          // The button said "Result saved" of a result the club has not got: it is to be pressed again.
+          setResultSaved(false);
+          setError((held.every((h) => h === null) && back.error) || RECOVERED_MATCH_SUPERSEDED);
         }
         return { serverHolds: stamped(held, held), theirsWins: true };
       }

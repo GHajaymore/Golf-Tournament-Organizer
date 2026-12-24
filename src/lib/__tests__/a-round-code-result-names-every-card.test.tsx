@@ -18,7 +18,7 @@ import { act, pressable } from "./pressable";
  * The page a round code opens, with its own card and queue, against a club that answers by the server's rules. The server's
  * own door is pressed with the same list in `a-final-result-asks-first.audit.test.ts`.
  */
-type Opts = { readHoles?: HoleResult[]; startedFrom?: HoleResult[][] };
+type Opts = { readHoles?: HoleResult[]; startedFrom?: HoleResult[][]; unpressed?: unknown };
 const drawn = vi.hoisted(() => ({ now: null as unknown }));
 const club = vi.hoisted(() => ({ holes: [] as unknown[], mark: "", answers: true, named: [] as unknown[] }));
 vi.mock("@/components/HoleResultCard", () => ({ HoleResultCard: (p: unknown) => ((drawn.now = p), null) }));
@@ -35,7 +35,7 @@ vi.mock("@/app/actions/play", () => ({
     club.named.push(startedFrom);
     const holes = marginToHoles(winner, margin, 6);
     const writing = { holes, resultOnly: resultOnlyColumn(holes, nines ?? NO_NINES) };
-    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: 6, writing, startedFrom });
+    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: 6, writing, startedFrom, pressed: opts.unpressed !== true });
     if (over !== "already" && over !== "write") return refusedOver(over);
     Object.assign(club, { holes, mark: writing.resultOnly });
     return { ok: true };

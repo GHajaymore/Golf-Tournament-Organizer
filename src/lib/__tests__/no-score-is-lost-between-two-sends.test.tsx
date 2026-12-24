@@ -224,7 +224,7 @@ describe("3. a save whose answer was lost: the Final result form", () => {
   const rowOf = (margin: string) => ({ holes: JSON.stringify(column(margin).holes), resultOnly: column(margin).resultOnly });
   /** The club's rule for a result over a match already entered (`resultOver`), as `applyMatchResult` asks it. */
   const clubWritesResult = (margin: string, startedFrom: HoleResult[][]): ResultSaved => {
-    const over = resultOver({ row, total: 6, writing: column(margin), startedFrom });
+    const over = resultOver({ row, total: 6, writing: column(margin), startedFrom, pressed: true });
     if (over !== "write" && over !== "already") return refusedOver(over);
     row = rowOf(margin);
     return { ok: true };

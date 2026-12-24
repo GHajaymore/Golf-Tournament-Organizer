@@ -42,7 +42,7 @@ const clubTakesHoles = (card: HoleResult[], read: HoleResult[]): { ok: boolean; 
 };
 const clubTakesResult = (winner: "A" | "H" | "B", margin: string, startedFrom: HoleResult[][]): ResultSaved => {
   const writing = column(winner, margin);
-  const over = resultOver({ row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom, undoesConcession: row.forfeitedBy !== "" });
+  const over = resultOver({ row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom, undoesConcession: row.forfeitedBy !== "", pressed: true });
   if (over !== "write" && over !== "already") return refusedOver(over);
   row = { ...writing, forfeitedBy: "" };
   return { ok: true };

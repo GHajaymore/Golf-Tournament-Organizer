@@ -85,7 +85,7 @@ vi.mock("@/app/actions/tournament", async () => {
         const m = club.held[id];
         const card = match.marginToHoles(winner, margin, m.holes.length);
         const writing = { holes: card, resultOnly: marks.resultOnlyColumn(card, nines ?? marks.NO_NINES) };
-        const over = resultOver({ row: { holes: JSON.stringify(m.holes), resultOnly: m.mark }, total: m.holes.length, writing, startedFrom: from });
+        const over = resultOver({ row: { holes: JSON.stringify(m.holes), resultOnly: m.mark }, total: m.holes.length, writing, startedFrom: from, pressed: true });
         if (over === "already") return { ok: true };
         if (over !== "write") return refusedOver(over);
         Object.assign(m, { holes: card, mark: writing.resultOnly });

@@ -344,7 +344,7 @@ describe("every press, every answer, and another phone at the club", () => {
     let same = cardRevision(club.card) === cardRevision(match.card);
     if (match.result) {
       const row = { holes: JSON.stringify(club.card), resultOnly: club.result ? resultOnlyColumn(club.card, NO_NINES) : "" };
-      const over = resultOver({ row, total: 4, writing: { holes: match.card, resultOnly: resultOnlyColumn(match.card, NO_NINES) }, startedFrom: from });
+      const over = resultOver({ row, total: 4, writing: { holes: match.card, resultOnly: resultOnlyColumn(match.card, NO_NINES) }, startedFrom: from, pressed: true });
       if (over !== "write" && over !== "already") return refusedUnseen();
       same = over === "already";
     } else if (overwritesUnseenFromAll(from.map(cardRevision), cardRevision(club.card), cardRevision(match.card))) return refusedUnseen();

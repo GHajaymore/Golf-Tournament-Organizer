@@ -283,7 +283,7 @@
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
 {"k":"guide:day:h:match play","t":"match play","w":2},
 {"k":"guide:day:steps:pick the match from matches (filter by not","t":"pick the match from matches (filter by not started, live, awaiting approval, final or disputed).","w":15},
-{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":149},
+{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":176},
 {"k":"guide:day:h:approve","t":"approve","w":1},
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
@@ -1457,5 +1457,6 @@
 {"k":"help:sent:keeping a match? put right what","t":"keeping a match? put right what it says, then tap try saving again.","w":13},
 {"k":"help:sent:don't tap the hole again. that","t":"don't tap the hole again. that clears it.","w":8},
 {"k":"help:card:says this phone had another score?","t":"says this phone had another score? press the right one on that hole.","w":13},
-{"k":"help:card:says a hole was cleared on","t":"says a hole was cleared on this phone? clear it again if needed.","w":13}
+{"k":"help:card:says a hole was cleared on","t":"says a hole was cleared on this phone? clear it again if needed.","w":13},
+{"k":"help:sent:a cleared result stays cleared until","t":"a cleared result stays cleared until somebody enters it again.","w":10}
 ]
