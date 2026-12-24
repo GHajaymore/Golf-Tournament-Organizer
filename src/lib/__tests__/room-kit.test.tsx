@@ -138,9 +138,9 @@ describe("RoomCard: the band and the rows", () => {
 
 describe("SetupRow: one test per state", () => {
   it("standard: the answer with its source under it, one Change, and no way back to where it already is", () => {
-    const out = html(room(row({ answer: "White for men, Red for women", detail: "Open until the first score" })));
+    const out = html(room(row({ answer: "White for men, Red for women", detail: "A round that has started keeps its tees" })));
     expect(out).toContain('data-row-state="standard"');
-    expect(words(out)).toContain("|White for men, Red for women|Your standard for this course. Open until the first score|");
+    expect(words(out)).toContain("|White for men, Red for women|Your standard for this course. A round that has started keeps its tees|");
     expect(out).toContain('aria-label="Change Tees"');
     expect(words(out)).not.toContain("Use the standard");
     expect(words(out)).not.toContain(QUESTION);

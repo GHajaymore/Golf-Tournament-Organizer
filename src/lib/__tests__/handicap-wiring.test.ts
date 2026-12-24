@@ -212,7 +212,10 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     expect(recompute).toMatch(/match: matchVenue/);
     // `priced` is the round's own rows and the players, as THIS MATCH reads them: where it is played at a course of its own
     // the round's frozen course figure is not its figure (13 Dec 2026, `playersInMatch`). The rows still come from the round.
-    expect(recompute).toMatch(/const priced = playersInMatch\([\s\S]{0,60}\(id\) => teamRound\.get\(id\), matchVenue\)/);
+    // With the course the ROUND is played at (n7, 22 Dec 2026): a match naming the round's own course is not a match elsewhere.
+    expect(recompute).toMatch(
+      /const priced = playersInMatch\([\s\S]{0,60}\(id\) => teamRound\.get\(id\), matchVenue, courseIdPlayed\(\{ stage: stage \?\? null, event: event \?\? null \}\)\)/,
+    );
     expect(recompute).toMatch(/players: priced\.players,/);
     // The EXACT reader, with the unrounded figure handed to it: both uses below
     // take an allowance, and an allowance is taken before rounding (Rule 6.2a).
@@ -312,7 +315,9 @@ describe("every engine receives a Course Handicap, not an Index", () => {
     // And as MATCH PLAY, whatever format the round was left on (F6, 13 Dec 2026).
     expect(save).toMatch(/const pricing = matchPricing\(stage, event\);/);
     // The round's row for the player, as this match reads it (`playersInMatch`): the same row, but where the match is at its own course.
-    expect(save).toMatch(/const priced = playersInMatch\([\s\S]{0,400}\(id\) => netRound\.get\(id\),\s*match,\s*\)/);
+    expect(save).toMatch(
+      /const priced = playersInMatch\([\s\S]{0,400}\(id\) => netRound\.get\(id\),\s*match,\s*courseIdPlayed\(\{ stage: stage \?\? null, event: event \?\? null \}\),\s*\)/,
+    );
     expect(save).toMatch(/playingHandicapInRound\(pricing, priced\.rowOf\(p\.id\), \{/);
     const state = readSource("src/lib/services/tournament.ts");
     expect(state.slice(state.indexOf("matchHandicapFor: (playerId: string, matchId: string) => {"))).toMatch(/matchPricing\(round, event\)[\s\S]{0,400}playingHandicapInRound\(pricing,/);

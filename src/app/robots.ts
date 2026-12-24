@@ -51,6 +51,10 @@ export default function robots(): MetadataRoute.Robots {
           "/dashboard",
           "/me/",
           "/choose",
+          // Where a tapped alert lands: one person's event. The last slash matters: a rule is the START of an address, and
+          // without it this one also keeps crawlers off /opengraph-image, the picture a shared link shows. The bare
+          // address, where somebody is told they are not in the event, says noindex itself.
+          "/open/",
           // The owner console — the whole business on one screen. Gated on the
           // owner allow-list and 404 to everyone else, but named here too so a
           // crawler never fetches it and the per-page noindex is not the only

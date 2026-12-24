@@ -37,6 +37,8 @@ import { parsePinSheet } from "@/lib/domain/pin-sheet";
 import { firstHoleOf } from "@/lib/domain/hole-number";
 import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
+import { CourseChosenNote } from "@/components/CourseChosenNote";
+import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
 
 export const metadata = screenMetadata("/me/card");
 
@@ -350,6 +352,11 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
     );
   }
 
+  // The round's course was chosen after it was scored, and his strokes moved with it.
+  const courseChosen = (
+    <CourseChosenNote lines={await courseChosenNotes({ eventId: session.eventId, stageId: me.round.stageId, roundCourseId: stage?.courseId ?? null, playerId: me.playerId })} />
+  );
+
   if (teamRound || matchRound) {
     /**
      * A TEAM ROUND IS SCORED BY ITS PLAYERS TOO (2026-10-10). This read "Your
@@ -370,6 +377,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
     return (
       <div>
         {overThePage}
+        {courseChosen}
         <h1 style={{ fontFamily: "var(--font-heading)", fontSize: 22, margin: 0 }}>My card</h1>
         {/* The short line is the answer — whose card it is, or the side's
             score once it is in, which is a result and never hidden. The why
@@ -534,6 +542,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
     // The card's distances in THIS course's unit — see DistanceUnitProvider.
     <DistanceUnitProvider unit={unit}>
     <OtherRoundCard key={`over:${shown}`} place="over" offers={offers} />
+    {courseChosen}
     <PlayerCard
       stageId={me.round.stageId}
       playerId={me.playerId}

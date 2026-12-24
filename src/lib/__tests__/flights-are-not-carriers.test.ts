@@ -123,6 +123,11 @@ const ALLOWED: Record<string, string> = {
    * scoring change made on the way past.
    */
   "lib/services/handicaps.ts": "groupId -> teeId lookup, read through player.groupId",
+  /**
+   * The same lookup, so the set each player is priced off before a set is removed is the board's (`teesOfRound`). Its other
+   * read, the flights that name the set, says `isCarrier: false`.
+   */
+  "lib/services/tees-in-use.ts": "groupId -> teeId lookup, read through player.groupId, as the board's",
   /** Explicit ids from the caller; it is answering about rows already chosen. */
   "lib/services/handicap-record.ts": "takes the group ids it is asked about",
   /**

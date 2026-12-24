@@ -60,6 +60,7 @@ import { tournamentStatusNow } from "@/lib/services/tournament-status";
 import { ALREADY_LAUNCHED } from "@/lib/domain/tournament-status";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
 import { clubToday } from "@/lib/domain/club-clock";
+import { openEventPath } from "@/lib/domain/event-address";
 
 const prisma = new PrismaClient();
 const TAG = "zz-audit-publish";
@@ -221,9 +222,9 @@ describe("publish to players, the service", () => {
     expect(bodies.some((b) => b.body.startsWith("Round 1 · 8:10 AM"))).toBe(true);
     expect(bodies.some((b) => b.body.startsWith("Round 2 · 9:20 AM"))).toBe(true);
 
-    // What it sends opens Today and carries no code, token or link of any kind.
+    // What it sends opens this event and carries no code, token or link of any kind.
     for (const s of sent) {
-      expect((JSON.parse(s.body) as { url: string }).url).toBe("/me");
+      expect((JSON.parse(s.body) as { url: string }).url).toBe(openEventPath(built.eventId));
       for (const secret of [built.shareToken, built.registrationToken, built.registrationCode, built.accessCode]) {
         expect(s.body.includes(secret), `a notice carried ${secret}`).toBe(false);
       }

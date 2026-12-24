@@ -42,6 +42,8 @@ import { CARD_PARS, centre, dropClub, gotoStages, makeClub, makeEvent, openCusto
  *   …cancelled                          → nothing changed; what was typed is kept
  *   …"keep those results as they were"  → the course takes the new card, and the
  *                                          round already played keeps the old one
+ *   a course by name only, given a card → the true reason Keep is not offered, and
+ *                                          nothing changed
  *   the course removed — asked first    → gone, and its tees with it
  *
  * And on a tournament of its own, at laptop and phone size (19 Dec): the tournament's OWN course unticked beside a second one →
@@ -63,6 +65,8 @@ const MARK = "zz-course";
 const NAME = `${MARK} Linksfield Old`;
 const PLAYED = `${MARK} Ardwell Played`;
 const PLAYED_EVENT = `${MARK} Medal Already Played`;
+const BARE = `${MARK} Kinloch Name Only`;
+const BARE_EVENT = `${MARK} Medal With No Card`;
 const PARS = [4, 5, 4, 4, 3, 5, 3, 4, 4, 4, 4, 3, 4, 5, 4, 4, 3, 5];
 const SI = [6, 10, 12, 16, 14, 2, 18, 4, 8, 3, 9, 17, 7, 1, 13, 11, 15, 5];
 const YARDS = [385, 512, 401, 362, 168, 534, 155, 410, 377, 394, 421, 181, 356, 508, 388, 432, 172, 541];
@@ -73,6 +77,7 @@ test.use({ storageState: join(process.cwd(), ".e2e", "organizer.json") });
 let clubId = "";
 let playedCourseId = "";
 let playedEventId = "";
+let bareCourseId = "";
 let was: { home: string | null; venues: string[] } | null = null;
 const sweep = async () => {
   await prisma.event.deleteMany({ where: { organizationId: clubId, name: { startsWith: MARK } } });
@@ -113,6 +118,18 @@ test.beforeAll(async () => {
   const stage = await prisma.stage.create({ data: { eventId: event.id, position: 0, description: "Round 1", type: "Stroke Play Round", format: "Stroke Play", holes: 18 } });
   const player = await prisma.player.create({ data: { eventId: event.id, name: "Ines Farquharson", email: `${MARK}-played@example.invalid`, handicap: 9, seed: 1, status: "confirmed" } });
   await prisma.scorecard.create({ data: { eventId: event.id, stageId: stage.id, playerId: player.id, strokes: JSON.stringify(PARS.map((p) => p + 1)), status: "certified" } });
+
+  // And a course the club has only the name of, with a medal still going on at it, scored with no card at all.
+  bareCourseId = (await prisma.course.create({ data: { organizationId: clubId, name: BARE, city: "Kinloch", pars: "", yards: "", strokeIndex: "", distanceUnit: "yards" } })).id;
+  const bare = await prisma.event.create({
+    data: {
+      organizationId: clubId, name: BARE_EVENT, status: "live", shape: "single", format: "stroke", dates: "", course: BARE, city: "Kinloch", address: "", regDeadline: "",
+      courseId: bareCourseId, shareToken: `${MARK}-bare-token`,
+    },
+  });
+  const day = await prisma.stage.create({ data: { eventId: bare.id, position: 0, description: "Round 1", type: "Stroke Play Round", format: "Stroke Play", holes: 18 } });
+  const golfer = await prisma.player.create({ data: { eventId: bare.id, name: "Zz Nessa Orrin", email: `${MARK}-bare@example.invalid`, handicap: 9, seed: 1, status: "confirmed" } });
+  await prisma.scorecard.create({ data: { eventId: bare.id, stageId: day.id, playerId: golfer.id, strokes: JSON.stringify(PARS.map((p) => p + 1)), status: "certified" } });
 });
 /** The fixture's club and tournament are every later spec's: the home course and the venues go back as they were. */
 test.afterAll(async () => {
@@ -508,7 +525,7 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
 
   await courses.getByRole("button", { name: "Save course" }).click();
   await expect(courses.getByText("1 card has already been scored on this course."), "changing a card with a score on it is not asked about").toBeVisible({ timeout: 20_000 });
-  await expect(courses, "the question does not name the tournament it would re-score").toContainText(`changing them re-scores ${PLAYED_EVENT}`);
+  await expect(courses, "the question does not name the completed tournament scored there").toContainText(`${PLAYED_EVENT} is completed`);
   expect(JSON.parse((await playedCourse()).pars), "a card with a score on it was changed before anybody answered").toEqual(PARS);
 
   // Cancelled: nothing is changed, and the boxes still hold what was typed.
@@ -525,7 +542,21 @@ test("a club's own course is typed in, checked, given rated tees, used and remov
   expect(JSON.parse(kept.customPars), "the round already played did not keep the card it was scored on").toEqual(PARS);
   expect(JSON.parse(kept.customStrokeIndex), "the round already played did not keep its stroke index").toEqual(SI);
   expect(kept.courseId, "the round already played still follows the corrected card").toBeNull();
-  await expect(courses.getByText(`${PLAYED} updated. The rounds already played keep the card they were scored on.`), "the screen does not say what was kept").toBeVisible({ timeout: 20_000 });
+  await expect(courses.getByText(`${PLAYED} updated. Every round with a score in it keeps the card it was scored on.`), "the screen does not say what was kept").toBeVisible({ timeout: 20_000 });
+
+  // ── a course by name only, given its first card after a medal there: there is no old card, so Keep is not offered ──
+  courses = await open(page);
+  await courses.locator("tbody tr").filter({ hasText: BARE }).first().getByRole("button", { name: "Edit" }).click();
+  expect(await box(courses, "Course name").inputValue(), "the editor did not open on the course by name only").toBe(BARE);
+  await box(courses, /^Paste the card/).fill(CARD);
+  await expect(courses.getByText(/^\s*Read 18 pars and 18 stroke indexes and 18 lengths in yards\./), "the card is not said to have been read").toBeVisible();
+  await courses.getByRole("button", { name: "Save course" }).click();
+  await expect(courses.getByText(`${BARE_EVENT} was scored with no course card, so it has no old card to keep.`), "the true reason is not said").toBeVisible({ timeout: 20_000 });
+  await expect(courses.getByRole("button", { name: "Re-score them on the new card" })).toBeVisible();
+  await expect(courses.getByRole("button", { name: "Keep those results as they were" }), "Keep is offered where there is no card to keep").toHaveCount(0);
+  await expect(courses, "a medal on the tournament's own course is said to have been played away from it").not.toContainText("away from its own course");
+  await courses.getByRole("button", { name: "Cancel" }).first().click();
+  expect((await prisma.course.findUniqueOrThrow({ where: { id: bareCourseId } })).pars, "the card was stored before anybody answered").toBe("");
 
   // ── removed: asked first ──────────────────────────────────────────────────
   courses = await open(page);

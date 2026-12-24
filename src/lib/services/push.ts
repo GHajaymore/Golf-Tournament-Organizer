@@ -6,6 +6,7 @@ import { demoRefusesMessage } from "@/lib/services/demo-guard";
 import { livePass } from "@/lib/services/player-link";
 import { guestWhoKey, isGuestKey, playerOfGuestKey, whoKeysForEntry } from "@/lib/domain/messaging";
 import { endpointFingerprint } from "@/lib/domain/push-device";
+import { openEventPath } from "@/lib/domain/event-address";
 
 /**
  * Sending a web-push notification to a member, on every device they opted in on.
@@ -47,11 +48,10 @@ function ensureConfigured(): boolean {
   return true;
 }
 
+/** What an alert says. Where its tap lands is not the caller's to choose: `sendPushTo` writes it from the event. */
 export interface PushPayload {
   title: string;
   body: string;
-  /** Where a tap lands. Defaults to the player home. */
-  url?: string;
   /** Collapses repeats: a second push with the same tag replaces the first. */
   tag?: string;
   /**
@@ -341,7 +341,9 @@ async function routesFor(whoKeys: string[]): Promise<{
  * lower-cased and de-duplicated. A person with no subscription is simply
  * skipped — opting in is theirs to do, and the absence is not an error. Never
  * an email, a text or a phone for a guest (ruled 7 Nov). The payload never
- * carries a code, and a tap opens Today (`public/sw.js`).
+ * carries a code. A tap (`public/sw.js`) opens the event the alert is about, on
+ * Today: the address is written here from `scope.eventId`, for every alert, and
+ * is `/me` only for a notice about no event.
  */
 export async function sendPushTo(
   whoKeys: string[],
@@ -367,7 +369,7 @@ export async function sendPushTo(
     if (deadGuestRows.length) await prisma.playerPassPush.deleteMany({ where: { id: { in: deadGuestRows } } });
     if (accounts.length === 0 && guests.length === 0) return;
 
-    const body = JSON.stringify(payload);
+    const body = JSON.stringify({ ...payload, url: scope.eventId ? openEventPath(scope.eventId) : "/me" });
     // A guest's phone is carried exactly as an account's: play suspended wakes it too (G-5).
     const options = sendOptionsFor(scope.delivery ?? "ordinary");
     const deadAccounts: string[] = [];

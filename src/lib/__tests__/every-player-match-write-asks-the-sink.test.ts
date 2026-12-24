@@ -56,11 +56,21 @@ export function writersThatSkipTheSink(source: string, exempt: Record<string, st
 describe("every action that writes a match or its cards", () => {
   it("a match's venue: both doors ask `matchVenueRefusal`, which asks the sink for a player, before the write (F5)", () => {
     const src = readSource("src/app/actions/courses.ts").replace(/\r\n/g, "\n");
-    expect(src.split("async function matchVenueRefusal(")[1].split("\n}\n")[0]).toMatch(/role === "player"[\s\S]*assertOwnMatch\(/);
+    const services = readSource("src/lib/services/match-played-at.ts").replace(/\r\n/g, "\n");
+    expect(services.split("async function matchVenueRefusal(")[1].split("\n}\n")[0]).toMatch(/role === "player"[\s\S]*assertOwnMatch\(/);
     for (const door of ["setMatchCourse", "nameMatchVenue"]) {
-      expect(actionsOf(src).get(door), door).toMatch(/await matchVenueRefusal\(session, match\)[\s\S]*return putMatchAt\(/);
+      expect(actionsOf(src).get(door), door).toMatch(/await matchVenueRefusal\(session, match\)[\s\S]*return [^;]*matchPlayedAt\(/);
       expect(actionsOf(src).get(door), door).not.toMatch(WRITES);
     }
+  });
+
+  it("a match's venue: a player's round is asked about again where the match is written, since it may be closed meanwhile (20 Dec 2026)", () => {
+    const inside = (file: string, name: string) => readSource(`src/lib/services/${file}`).replace(/\r\n/g, "\n").split(`async function ${name}(`)[1].split("\n}\n")[0];
+    // Who is pressing is the session's to say: an author's id may be "" for a player too.
+    expect(inside("match-played-at.ts", "putMatchAt")).toMatch(/moveMatchTo\([^;]*, session\.role === "player"\);/);
+    expect(inside("match-from-cards.ts", "moveMatchTo")).toMatch(
+      /lockEventFirst\(tx, eventId\)[\s\S]*if \(byAPlayer\) \{[^}]*tx\.stage\.findUnique\([\s\S]*closedAt\) return \{ ok: false, closed: true \};[\s\S]*tx\.match\.updateMany\([\s\S]*"closed" in wrote \? \{ ok: false, error: matchKeptClosed\(await roundCalled\(/,
+    );
   });
 
   for (const file of ["src/app/actions/play.ts", "src/app/actions/tournament.ts"]) {

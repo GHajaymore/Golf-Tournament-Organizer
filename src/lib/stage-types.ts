@@ -463,6 +463,8 @@ export function roundIsStroke(type: string, format?: string): boolean {
  * Not the question above, which is about the board. Two kinds of round made before today's Add-a-round differ from their type:
  * a Round Robin set to Stroke Play files ordinary cards, and a Stroke Play Round with Nassau is played and stored as matches.
  * A team format between sides is a match whatever engine counts its balls.
+ *
+ * Nor `filesMatches` (`domain/round-change.ts`), which asks whether a change of format would draw the round differently.
  */
 export function filedOnMatches(type: string, format: string): boolean {
   if (boardKind(format) === "nassau") return true;

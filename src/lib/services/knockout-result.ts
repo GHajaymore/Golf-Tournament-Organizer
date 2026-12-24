@@ -2,17 +2,461 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { disqualifiedInDrawWords, drawnWithoutWords, type DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
-import { drawAskedWords, drawIsPublished, drawStillHolds, parseBracketDraw, serializeBracketDraw, type DrawAsked } from "@/lib/domain/bracket";
+import {
+  buildBracket,
+  drawAskedWords,
+  drawBrackets,
+  drawIsPublished,
+  drawStillHolds,
+  isBracketMode,
+  parseBracketDraw,
+  reportsHoldWords,
+  serializeBracketDraw,
+  setAsideWords,
+  tieNotReady,
+  type BracketMatch,
+  type DrawAsked,
+  type TieNamed,
+} from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
-import { bracketDraws, myTie, tieByKey } from "@/lib/domain/my-tie";
+import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
+import { drawnAsSeen, sidesRead, sidesWritten, type Sides } from "@/lib/domain/drawn-as-seen";
+import { outOfDateWords } from "@/lib/domain/card-write";
+import { fieldsAt } from "@/lib/domain/date-words";
+import { cleanMargin } from "@/lib/domain/score-payload";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace } from "./bracket-view";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { loadEventState, loadEventStateUncached } from "./tournament";
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
+
+/** The limits of a knockout write behind the event's lock: the close's own, which is the longest thing it waits for. */
+const UNDER_THE_EVENT_LOCK = { maxWait: 5_000, timeout: 15_000 } as const;
+
+/**
+ * HAS THIS KNOCKOUT BEEN PLAYED (5.3, design-redraw-race-final, 23 Dec 2026): the ONE answer for every door that asks
+ * whether a draw may move. A result is played; so is a result a player has REPORTED and the club has not answered yet
+ * (Golf Product Lead, Q3, 22 Dec 2026: the two players saying they played it is the strongest sign they did). Asked on
+ * the transaction that holds the event's lock, so a report filed this instant is counted or waits.
+ *
+ * `reportKeys`, the ties holding a report, so a refusal can name them (`reportedTies`).
+ */
+export type KnockoutPlayed = { results: number; reports: number; reportKeys: string[] };
+
+export async function knockoutHasBeenPlayed(db: Prisma.TransactionClient, eventId: string): Promise<KnockoutPlayed> {
+  const results = await db.bracketWinner.count({ where: { eventId } });
+  const reports = await db.bracketReport.findMany({ where: { eventId }, select: { key: true } });
+  return { results, reports: reports.length, reportKeys: reports.map((r) => r.key) };
+}
+
+/** Played at all: a result, or a report waiting. */
+export function playedAtAll(played: KnockoutPlayed): boolean {
+  return played.results > 0 || played.reports > 0;
+}
+
+/** The ties holding a report, named off the draw as it stands, in the draw's order (a key no longer in it is left out). */
+export function reportedTies(state: EventState, keys: readonly string[]): TieNamed[] {
+  const wanted = new Set(keys);
+  return bracketDraws(state.brackets).flatMap(({ view }) =>
+    view.rounds.flatMap((rd) => rd.matches.filter((m) => wanted.has(m.key)).map((m) => ({ a: m.a.name, b: m.b.name }))),
+  );
+}
+
+/**
+ * MAY THE DRAW OR ITS ARRANGEMENT MOVE NOW (5.3, second read of the redraw PR, 23 Dec 2026): asked by every door that
+ * moves one (the arrangement, the flights divided, cleared, moved or reseeded) on its transaction, AFTER it has taken
+ * the event's lock, so a report filed while the door was deciding is seen here and not written over. "" where nothing
+ * has been played. A report waiting: 5.3-b's words naming its ties, the names read on the same transaction and only
+ * then. A result: the door's own sentence (`results`).
+ */
+export async function drawHeldUnderLock(tx: Prisma.TransactionClient, eventId: string, what: "draw" | "flights", results: string): Promise<string> {
+  const played = await knockoutHasBeenPlayed(tx, eventId);
+  if (played.reports > 0) {
+    const state = await loadEventStateUncached(eventId, undefined, tx);
+    return reportsHoldWords(state ? reportedTies(state, played.reportKeys) : [], what);
+  }
+  return played.results > 0 ? results : "";
+}
+
+/** An instant as the club's clock reads it, "14:05": a line in Recent changes says when, in the club's own zone. */
+function clubClock(at: Date, zone: string): string {
+  const f = fieldsAt(at, zone || undefined);
+  if (!f) return "";
+  return `${String(f.hour).padStart(2, "0")}:${String(f.minute).padStart(2, "0")}`;
+}
+
+const marginSaid = (margin: string) => (margin ? ` ${margin}` : "");
+
+/**
+ * Q2 (Golf Product Lead, 22 Dec 2026): the draw's press, or the To play list, on a place that holds another tie now.
+ * It names the tie as it is and says nothing was recorded; never "record it again" (that tie was never played).
+ */
+export function drawChangedWords(now: TieNamed): string {
+  return `The draw has changed: that place now holds ${now.a} v ${now.b}, so nothing was recorded. Reload to see the draw as it is.`;
+}
+
+/** The place a press named is not in the draw at all any more. */
+export const TIE_GONE_WORDS = "That tie isn't in the draw any more, so nothing was recorded. Reload to see the draw as it is.";
+
+/** How a report reads in a sentence: who reported, whether they won, and the other player of the tie they reported. */
+type ReportSaid = { reporter: string; won: boolean; other: string; margin: string };
+const reportedHow = (r: ReportSaid) => `${r.reporter} reported ${r.won ? "beating" : "losing to"} ${r.other}${marginSaid(r.margin)}`;
+
+/**
+ * 5.2-a (Golf Product Lead, 23 Dec 2026): a report refused at filing, from a page drawn before the draw changed. Said
+ * only once its line (5.2-b) has been written: "The club has been told" is true then and only then.
+ */
+export function reportNotTakenWords(input: { inTheTie: boolean; now: TieNamed; winner: string; loser: string; margin: string }): string {
+  const result = `your result, ${input.winner} beat ${input.loser}${marginSaid(input.margin)}, was not sent on. The club has been told.`;
+  return input.inTheTie
+    ? `The draw has changed: your match is now ${input.now.a} v ${input.now.b}, so ${result}`
+    : `The draw has changed and you are no longer in that tie, so ${result}`;
+}
+
+/** 5.2-b: the Recent changes line of a report refused at filing, with the time it reached the club. */
+export function reportNotTakenLine(said: ReportSaid & { clock: string; now: TieNamed }): string {
+  return `Report not taken: ${reportedHow(said)} at ${said.clock}, after the draw changed; that place now holds ${said.now.a} v ${said.now.b}.`;
+}
+
+/** Q2 / 5.2-c: Approve, on a report whose tie has changed since it was filed (the belt). */
+export function reportSetAsideWords(said: ReportSaid & { now: TieNamed }): string {
+  return `The draw has changed since ${reportedHow(said)}: that place now holds ${said.now.a} v ${said.now.b}, so the report was set aside and nothing was recorded.`;
+}
+
+/** Q4 / 5.2-c: its Recent changes line: who reported what, when, and the tie that place holds now. */
+export function reportSetAsideLine(said: ReportSaid & { clock: string; now: TieNamed }): string {
+  return `Report set aside: ${reportedHow(said)} at ${said.clock}; the draw changed and that place now holds ${said.now.a} v ${said.now.b}.`;
+}
+
+/** The club's own Set aside (the press "Turn down"), on the record: who reported what, when, and that the tie is open. */
+function reportTurnedDownLine(said: ReportSaid & { clock: string; draw: string }): string {
+  return [`Report set aside: ${reportedHow(said)} at ${said.clock}; the tie stays open.`, said.draw].filter(Boolean).join(" ");
+}
+
+/** A player's name as the state holds it, or the words every line uses for somebody whose row is gone. */
+function nameIn(state: EventState, id: string): string {
+  return state.players.find((p) => p.id === id)?.name ?? "somebody no longer in the field";
+}
+
+/** The two players at a tie now, named. */
+const tieNamed = (m: BracketMatch): TieNamed => ({ a: m.a.name, b: m.b.name });
+
+/** The tie's two players as they are written down beside a result or a report: "a|b". */
+const tiePlayers = (m: BracketMatch) => sidesWritten([m.a.playerId ?? "", m.b.playerId ?? ""]);
+
+/** Whether the tie at a place still holds the two players a page drew: in either order (`drawnAsSeen`, not slotted). */
+function tieHolds(m: BracketMatch, seen: Sides): boolean {
+  return drawnAsSeen({ now: [m.a.playerId ?? "", m.b.playerId ?? ""], seen, slotted: false, drawnAgain: true });
+}
+
+/**
+ * THE FIRST-ROUND TIE AT A PLACE IN THE DRAW AS IT WAS BEFORE IT CHANGED (5.4, the belt for a report filed before A074,
+ * whose `players` is ""): built from `Event.bracketDrawWas` the way the draw is built from `bracketDraw`. Null where it
+ * cannot be said: no earlier draw, flights or a plate (a plate is filled by results), or a key that is not there.
+ * Only a first-round tie can have moved: a draw is made again only with nothing played.
+ */
+function tieInTheDrawBefore(state: EventState, key: string): Sides | null {
+  const ids = parseBracketDraw(state.event.bracketDrawWas);
+  const mode = isBracketMode(state.event.bracketMode) ? state.event.bracketMode : "split";
+  if (!ids || mode === "flights" || mode === "plate") return null;
+  const seats = ids.map((id, i) => ({ id, name: nameIn(state, id), handicap: 0, seed: i + 1 }));
+  const drawn = drawBrackets(seats, mode);
+  for (const view of [buildBracket("winners", drawn.main, {}), buildBracket("consolation", drawn.second, {})]) {
+    const m = view.rounds[0]?.matches.find((t) => t.key === key);
+    if (m) return m.a.playerId && m.b.playerId ? [m.a.playerId, m.b.playerId] : null;
+  }
+  return null;
+}
+
+/**
+ * THE DRAW WRITTEN DOWN AT THE FIRST RESULT, OR AT A REPORT (today's rule, now under the lock): a draw not written down
+ * yet is written as the page saw it, and with nothing played yet it keeps anybody the Committee let in since. A report
+ * writes it down only where there is none (5.3: so a correction cannot move the tie under it); it never rewrites one.
+ */
+async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report"): Promise<void> {
+  const stored = state.event.bracketDraw;
+  if (stored && by === "report") return;
+  const unplayed = (await knockoutHasBeenPlayed(tx, eventId)).results === 0;
+  if (stored && !(unplayed && !parseFlightPlan(stored))) return;
+  if (state.qualifiers.length === 0) return;
+  await tx.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) } });
+}
+
+/**
+ * The result's own row. Every write of one names the tie it was recorded on (`players`, A074): the database refuses a
+ * row with none on a tournament whose draw has changed (TQ014).
+ */
+export async function writeBracketWinner(
+  db: Prisma.TransactionClient,
+  input: { eventId: string; key: string; winnerId: string; result: string | undefined; players: string },
+): Promise<void> {
+  const { eventId, key, winnerId, players } = input;
+  const margin = input.result === undefined ? {} : { result: cleanMargin(input.result) };
+  const existing = await db.bracketWinner.findFirst({ where: { eventId, key }, select: { id: true } });
+  if (existing) {
+    await db.bracketWinner.update({ where: { id: existing.id }, data: { winnerId, players, ...margin } });
+  } else {
+    await db.bracketWinner.create({ data: { eventId, key, winnerId, players, ...margin } });
+  }
+}
+
+/** What a knockout write under the lock answered: the tie as it was read there, or the refusal in words. */
+export type TieUnderLock = { ok: true; state: EventState; tie: NonNullable<ReturnType<typeof tieByKey>>; players: string } | { ok: false; error: string };
+
+/**
+ * THE TIE A PRESS NAMED, READ UNDER THE EVENT'S LOCK, and only while it still holds the two players the page drew
+ * (`seen`): the draw it is checked against is the one a close or a correction waiting on the same lock cannot move.
+ * The caller has called `lockEventFirst(tx, eventId)`.
+ */
+export async function tieAsSeenUnderLock(tx: Prisma.TransactionClient, input: { eventId: string; key: string; seen: Sides }): Promise<TieUnderLock> {
+  const state = await loadEventStateUncached(input.eventId, undefined, tx);
+  const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
+  if (!state || !tie) return { ok: false, error: TIE_GONE_WORDS };
+  if (!tieHolds(tie.match, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(tie.match)) };
+  return { ok: true, state, tie, players: tiePlayers(tie.match) };
+}
+
+/**
+ * THE ONE WRITE OF A FIRST KNOCKOUT RESULT ON A TIE (n14, design section 5.1, 23 Dec 2026). The draw's press, the To
+ * play list and an approved report all come through here, on a transaction whose first act was `lockEventFirst`, so a
+ * close or a corrected card that would make the draw again waits for it, or it waits for them and is judged on what
+ * they left. In order: the tie at the place; both players known (`tieNotReady`); the two the page drew (`seen`) still
+ * in it; the winner one of them; no result landed while this waited. Then the draw is written down (as the first result
+ * always has), the row with the tie it names, and a player's report of that tie is answered.
+ *
+ * Not a server action: it trusts its caller to have asked who may. The day of play, the record and the screens are
+ * told after the commit.
+ */
+export async function tieWriteUnderLock(
+  tx: Prisma.TransactionClient,
+  input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides },
+): Promise<TieUnderLock> {
+  const state = await loadEventStateUncached(input.eventId, undefined, tx);
+  const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
+  if (!state || !tie) return { ok: false, error: TIE_GONE_WORDS };
+  const m = tie.match;
+  const notReady = tieNotReady(m);
+  if (notReady) return { ok: false, error: notReady };
+  if (!tieHolds(m, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(m)) };
+  if (input.winnerId !== m.a.playerId && input.winnerId !== m.b.playerId) return { ok: false, error: "The winner of a tie is one of the two players in it." };
+  if (m.winnerId) return { ok: false, error: "That tie already has a result. Change it on the draw." };
+  await writeTheDrawDown(tx, input.eventId, state, "result");
+  const players = tiePlayers(m);
+  await writeBracketWinner(tx, { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: input.result, players });
+  // A player's report of the same tie has been answered.
+  await tx.bracketReport.deleteMany({ where: { eventId: input.eventId, key: input.key } });
+  return { ok: true, state, tie, players };
+}
+
+/** `tieWriteUnderLock` in its own transaction, the event locked first; a tournament busy with another save is told so. */
+export async function recordTieUnderLock(input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides }): Promise<TieUnderLock> {
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, input.eventId);
+        return tieWriteUnderLock(tx, input);
+      }, UNDER_THE_EVENT_LOCK),
+    EVENT_BUSY_REFUSAL,
+  );
+}
+
+/**
+ * A PLAYER'S REPORT OF THEIR TIE, FILED UNDER THE EVENT'S LOCK (n14, design 5.2, 23 Dec 2026). The page sent the two
+ * players it drew (`seen`); the report is taken only while that place still holds them, and is written down with them
+ * (`BracketReport.players`), and the draw with it where it is not written yet, so a correction cannot move the tie
+ * under a report (5.3).
+ *
+ * A page drawn before the draw changed (5.2-a/b): the report from the old tie is the strongest sign that tie was
+ * played (Q3), so the club is told. One Recent changes line is written FIRST, deduplicated on the tie, the reporter and
+ * the result, on this transaction; then the refusal is RETURNED (not thrown) so the line commits, and only then does
+ * the answer say "The club has been told". The line failing is not caught: no line, no "told", the action throws.
+ * No report waits and no result is recorded.
+ */
+export async function fileTieReportUnderLock(input: {
+  eventId: string;
+  key: string;
+  winnerId: string;
+  result: string;
+  seen: Sides;
+  reporterIds: ReadonlySet<string>;
+  actor: string;
+  at: Date;
+}): Promise<{ ok: true; tie: NonNullable<ReturnType<typeof tieByKey>>; reporterId: string } | { ok: false; error: string }> {
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, input.eventId);
+        const state = await loadEventStateUncached(input.eventId, undefined, tx);
+        const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
+        if (!state || !tie) return { ok: false as const, error: "That tie isn't in the draw." };
+        const m = tie.match;
+        if (!tieHolds(m, input.seen)) return notTakenUnderLock(tx, { ...input, state, now: m });
+        const refusal = tieReportRefusal({ tie, reporterIds: input.reporterIds, winnerId: input.winnerId });
+        if (refusal) return { ok: false as const, error: refusal };
+        const reporterId = input.reporterIds.has(m.a.playerId!) ? m.a.playerId! : m.b.playerId!;
+        const reportedBy = m.a.playerId === reporterId ? m.a.name : m.b.name;
+        await writeTheDrawDown(tx, input.eventId, state, "report");
+        const players = tiePlayers(m);
+        const margin = cleanMargin(input.result);
+        await tx.bracketReport.upsert({
+          where: { eventId_key: { eventId: input.eventId, key: input.key } },
+          create: { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: margin, reportedById: reporterId, reportedBy, players },
+          update: { winnerId: input.winnerId, result: margin, reportedById: reporterId, reportedBy, players, createdAt: input.at },
+        });
+        return { ok: true as const, tie, reporterId };
+      }, UNDER_THE_EVENT_LOCK),
+    EVENT_BUSY_REFUSAL,
+  );
+}
+
+/** No tie the draw has held: nobody on either side. */
+const NO_TIE = ["", ""] as const;
+
+/**
+ * A report from a page drawn before the draw changed: its line, then its answer (5.2-a/b). On the report's transaction.
+ * The line records the draw as held: the tie this place held before the change (`tieInTheDrawBefore`). Where there is
+ * none, the page is out of date (7-b's report sentence) and nothing is written.
+ */
+async function notTakenUnderLock(
+  tx: Prisma.TransactionClient,
+  input: { eventId: string; key: string; winnerId: string; result: string; seen: Sides; reporterIds: ReadonlySet<string>; actor: string; at: Date; state: EventState; now: BracketMatch },
+): Promise<{ ok: false; error: string }> {
+  const before = tieInTheDrawBefore(input.state, input.key);
+  const [x, y] = before && drawnAsSeen({ now: before, seen: input.seen, slotted: false, drawnAgain: true }) ? before : NO_TIE;
+  if (!x) return { ok: false, error: outOfDateWords("report") };
+  const reporterId = input.reporterIds.has(x) ? x : input.reporterIds.has(y) ? y : "";
+  if (!reporterId) return { ok: false, error: "You can only report a tie you are playing in." };
+  if (input.winnerId !== x && input.winnerId !== y) return { ok: false, error: "Choose who won the tie." };
+  const other = reporterId === x ? y : x;
+  const margin = cleanMargin(input.result);
+  const now = tieNamed(input.now);
+  const said = { reporter: nameIn(input.state, reporterId), won: input.winnerId === reporterId, other: nameIn(input.state, other), margin };
+  const line = reportNotTakenLine({ ...said, clock: clubClock(input.at, input.state.timeZone), now });
+  // Deduplicated on the tie, the reporter and the result: a second press of the same report writes no second line.
+  const [head, tail] = [`Report not taken: ${reportedHow(said)} at `, `, after the draw changed; that place now holds ${now.a} v ${now.b}.`];
+  const told = await tx.auditLog.findFirst({ where: { eventId: input.eventId, action: "knockout.report-not-taken", detail: { startsWith: head, endsWith: tail } }, select: { id: true } });
+  if (!told) await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: "knockout.report-not-taken", detail: line } });
+  const inTheTie = input.now.a.playerId === reporterId || input.now.b.playerId === reporterId;
+  const winner = nameIn(input.state, input.winnerId);
+  const loser = nameIn(input.state, input.winnerId === x ? y : x);
+  return { ok: false, error: reportNotTakenWords({ inTheTie, now, winner, loser, margin }) };
+}
+
+/**
+ * APPROVE A PLAYER'S REPORT, UNDER THE EVENT'S LOCK (n14, design 5.2, 23 Dec 2026). The report is read again on the
+ * transaction, and recorded only on the tie it was filed on: its own `players`, or for a report filed before A074 the
+ * tie at that place in the draw as it was before it changed (`tieInTheDrawBefore`, 5.4), or, where neither can be said,
+ * today's check that the winner is still in the tie. A tie that has changed since: the report is SET ASIDE, off the
+ * waiting list and on the record (Q4, 5.2-c), in this transaction, and nothing is recorded. A fresh one goes through
+ * `tieWriteUnderLock`, as the draw's press does.
+ */
+export async function approveTieReportUnderLock(input: {
+  eventId: string;
+  key: string;
+  actor: string;
+}): Promise<
+  | { ok: true; tie: NonNullable<ReturnType<typeof tieByKey>>; winnerId: string; result: string; reportedBy: string }
+  | { ok: false; error: string }
+> {
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, input.eventId);
+        const report = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
+        if (!report) return { ok: false as const, error: "That report has already been dealt with." };
+        const state = await loadEventStateUncached(input.eventId, undefined, tx);
+        const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
+        const m = tie?.match;
+        const pair = state ? (sidesRead(report.players) ?? tieInTheDrawBefore(state, input.key)) : null;
+        const stale = !m || (pair ? !tieHolds(m, pair) : m.a.playerId !== report.winnerId && m.b.playerId !== report.winnerId);
+        if (stale) {
+          await tx.bracketReport.delete({ where: { id: report.id } });
+          if (!state || !m) return { ok: false as const, error: "The draw has changed since that was reported, so the report was set aside and nothing was recorded." };
+          const otherId = pair ? (pair[0] === report.reportedById ? pair[1] : pair[0]) : report.winnerId === report.reportedById ? "" : report.winnerId;
+          const said = { reporter: report.reportedBy, won: report.winnerId === report.reportedById, other: otherId ? nameIn(state, otherId) : "", margin: report.result };
+          const now = tieNamed(m);
+          if (said.other) {
+            const line = reportSetAsideLine({ ...said, clock: clubClock(report.createdAt, state.timeZone), now });
+            await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: line } });
+            return { ok: false as const, error: reportSetAsideWords({ ...said, now }) };
+          }
+          await tx.auditLog.create({
+            data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: `Report set aside: ${report.reportedBy}'s report of their tie, after the draw changed; that place now holds ${now.a} v ${now.b}.` },
+          });
+          return { ok: false as const, error: `The draw has changed since ${report.reportedBy} reported this result: that place now holds ${now.a} v ${now.b}, so the report was set aside and nothing was recorded.` };
+        }
+        if (m.winnerId) {
+          await tx.bracketReport.delete({ where: { id: report.id } });
+          return { ok: false as const, error: "That tie already has a result, so the report was set aside." };
+        }
+        const seen: Sides = pair ?? [m.a.playerId ?? "", m.b.playerId ?? ""];
+        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen });
+        if (!written.ok) return written;
+        return { ok: true as const, tie: written.tie, winnerId: report.winnerId, result: report.result, reportedBy: report.reportedBy };
+      }, UNDER_THE_EVENT_LOCK),
+    EVENT_BUSY_REFUSAL,
+  );
+}
+
+/**
+ * THE CLUB SETS A REPORT ASIDE (the press "Turn down"; n14 2d, 5.2-d, 23 Dec 2026), under the event's lock. The draw may
+ * have been kept only for this report (a close or a correction that found it waiting), so with it gone the draw is asked
+ * again there and then (`keepPublishedDraw`, `again`), and the answer says which it did: made again, or it stands.
+ */
+export async function setTieReportAsideUnderLock(input: { eventId: string; key: string; actor: string }): Promise<{ ok: true; said: string } | { ok: false; error: string }> {
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, input.eventId);
+        const report = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
+        if (!report) return { ok: false as const, error: "That report has already been dealt with." };
+        const before = await loadEventStateUncached(input.eventId, undefined, tx);
+        await tx.bracketReport.delete({ where: { id: report.id } });
+        const asked = await keepPublishedDraw(tx, input.eventId, { again: true });
+        const after = await loadEventStateUncached(input.eventId, undefined, tx);
+        const reported = after ? reportedTies(after, (await knockoutHasBeenPlayed(tx, input.eventId)).reportKeys) : [];
+        const said = setAsideWords(asked, reported);
+        const m = before ? tieByKey(bracketDraws(before.brackets), input.key)?.match : undefined;
+        const pair = sidesRead(report.players) ?? (m?.a.playerId && m.b.playerId ? ([m.a.playerId, m.b.playerId] as const) : null);
+        const otherId = pair ? (pair[0] === report.reportedById ? pair[1] : pair[0]) : "";
+        const zone = before?.timeZone ?? "";
+        const clock = clubClock(report.createdAt, zone);
+        const won = report.winnerId === report.reportedById;
+        const draw = asked === "drawn" || asked === "held" || asked === "reported" || asked === "level" ? drawAskedWords(asked, [], reported) : "";
+        const detail =
+          before && otherId
+            ? reportTurnedDownLine({ reporter: report.reportedBy, won, other: nameIn(before, otherId), margin: report.result, clock, draw })
+            : [`Report set aside: ${report.reportedBy}'s report of their tie; the tie stays open.`, draw].filter(Boolean).join(" ");
+        await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: "knockout.reject", detail } });
+        return { ok: true as const, said };
+      }, UNDER_THE_EVENT_LOCK),
+    EVENT_BUSY_REFUSAL,
+  );
+}
+
+/**
+ * A press that may change who is in a published knockout, made OUTSIDE any transaction (the line or the tie-breakers
+ * moved, a straight knockout published, a card corrected in a closed round): the draw is asked on a transaction of its
+ * own whose first act is `lockEventFirst`, so it never moves a tie a result or a report is landing on. A tournament
+ * busy this instant is asked at its next such press (said in the server's log, never thrown into a save that is made).
+ */
+export async function askTheDrawAgain(eventId: string): Promise<DrawAsked> {
+  const asked = await refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await lockEventFirst(tx, eventId);
+        return keepPublishedDraw(tx, eventId, { again: true });
+      }, UNDER_THE_EVENT_LOCK),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (typeof asked === "string") return asked;
+  console.error("[knockout] the draw could not be asked again: the tournament was busy", eventId);
+  return "unasked";
+}
 
 /**
  * WHY THIS TIE'S RESULT IS HELD, asked of the tournament as it stands, or null.
@@ -62,9 +506,14 @@ export function tieRoundWords(state: EventState, key: string): string {
  * score in it (Rule 1.3c), so he is no longer ranked as if he were here and the next player comes in. On any other press
  * he is, as one who withdrew always is: the app cannot know why he was disqualified, and a draw that is out moves only on
  * a press made to move it. What the Committee is told of the two answers is `disqualifiedInDraw`.
+ *
+ * ON A TRANSACTION THAT HOLDS THE EVENT'S LOCK, ALWAYS (n14, 23 Dec 2026): `db` comes first and is required, a transaction whose
+ * first act was `lockEventFirst`. Asked bare, a close could make the draw again between a result's read of the tie and
+ * its write, and the result was recorded against somebody its winner never played. A tie with a result keeps the draw
+ * ("held"); so does a tie with a REPORT waiting ("reported", Q3: the players say they played it). A draw made again
+ * keeps the one it replaced in `bracketDrawWas` (the database does too, trigger `event_keeps_the_draw_it_had`).
  */
-export async function keepPublishedDraw(eventId: string, opts: { again?: boolean; closing?: boolean; db?: Prisma.TransactionClient } = {}): Promise<DrawAsked> {
-  const db = opts.db ?? prisma;
+export async function keepPublishedDraw(db: Prisma.TransactionClient, eventId: string, opts: { again?: boolean; closing?: boolean } = {}): Promise<DrawAsked> {
   const event = await db.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
   if (!event || event.bracketMode === "flights" || (event.bracketDraw && !opts.again)) return "unasked";
   const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
@@ -72,36 +521,43 @@ export async function keepPublishedDraw(eventId: string, opts: { again?: boolean
   // A straight knockout has nothing before it to change who is in it: once written down, it stands.
   if (event.bracketDraw && isStraightKnockout(stages)) return "unasked";
   const drawn = parseBracketDraw(event.bracketDraw);
-  const played = (await db.bracketWinner.count({ where: { eventId } })) > 0;
+  const played = await knockoutHasBeenPlayed(db, eventId);
   if (drawn && (await stillWhoQualified(eventId, drawn, db, !!opts.closing))) return "stands";
-  if (played) return drawn ? "held" : "unasked";
+  if (played.results > 0) return drawn ? "held" : "unasked";
+  if (played.reports > 0) return drawn ? "reported" : "unasked";
   if (event.bracketDraw) await db.event.update({ where: { id: eventId }, data: { bracketDraw: "" } });
   const state = await loadEventStateUncached(eventId, undefined, db);
   if (!state || state.qualifiers.length === 0) return "unasked";
   if (levelForTheLastPlace(state).some((g) => g.length > 1)) return "level";
-  await db.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)) } });
+  const was = event.bracketDraw ? { bracketDrawWas: event.bracketDraw } : {};
+  await db.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id)), ...was } });
   return drawn ? "drawn" : "published";
 }
 
 /**
  * A ROUND IS CLOSED, AND THE DRAW IS ASKED (`keepPublishedDraw`, `closing`): what the organizer is told. Who has gone since
  * and whose tie is still open where it stands; and, where it was made again because somebody was disqualified, who is in it
- * for him. A draw made for the first time says nothing, and neither does one not made yet.
+ * for him. A draw made for the first time says nothing, and neither does one not made yet. Where a waiting report kept
+ * it, the ties reported (5.3-a).
+ *
+ * ON THE CLOSE'S OWN TRANSACTION (n14, 23 Dec 2026), after the mark and the cut: a close and its draw are one act, so a
+ * result or a report landing at that moment is either counted by it or waits for it and is judged on the new draw.
  */
-export async function closingAsksTheDraw(eventId: string): Promise<string> {
-  const before = parseBracketDraw((await prisma.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
-  const asked = await keepPublishedDraw(eventId, { again: true, closing: true });
+export async function closingAsksTheDraw(db: Prisma.TransactionClient, eventId: string): Promise<string> {
+  const before = parseBracketDraw((await db.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+  const asked = await keepPublishedDraw(db, eventId, { again: true, closing: true });
   if (asked === "published" || asked === "unasked" || (asked === "level" && !before)) return "";
-  const state = await loadEventStateUncached(eventId);
+  const state = await loadEventStateUncached(eventId, undefined, db);
   if (!state) return "";
-  if (asked === "level") return drawAskedWords(asked, []);
+  if (asked === "level") return drawAskedWords(asked, [], []);
   if (asked === "drawn" && before) {
     const now = state.qualifiers.map((p) => p.id);
     const named = (ids: string[]) => ids.map((id) => state.players.find((p) => p.id === id)?.name ?? "somebody no longer in the field");
     const out = before.filter((id) => !now.includes(id));
     const ruledOut = out.some((id) => state.players.find((p) => p.id === id)?.status === "disqualified");
-    return ruledOut ? drawnWithoutWords(named(now.filter((id) => !before.includes(id))), named(out)) : drawAskedWords(asked, []);
+    return ruledOut ? drawnWithoutWords(named(now.filter((id) => !before.includes(id))), named(out)) : drawAskedWords(asked, [], []);
   }
+  const reported = asked === "reported" ? reportedTies(state, (await knockoutHasBeenPlayed(db, eventId)).reportKeys) : [];
   const draws = bracketDraws(state.brackets);
   const here = new Set(state.confirmed.map((p) => p.id));
   return drawAskedWords(
@@ -112,6 +568,7 @@ export async function closingAsksTheDraw(eventId: string): Promise<string> {
       // Both gone from one tie is nobody's walkover: the Committee decides it.
       return tie?.state === "to-play" && here.has(tie.opponentId ?? "") ? [{ name: p.name, disqualified: p.status === "disqualified", opponent: tie.opponent }] : [];
     }),
+    reported,
   );
 }
 
@@ -157,7 +614,8 @@ export async function disqualifiedInDraw(eventId: string): Promise<DisqualifiedI
   });
   if (rows.length === 0) return [];
   const here = new Set(state.confirmed.map((p) => p.id));
-  const tiePlayed = (await prisma.bracketWinner.count({ where: { eventId } })) > 0;
+  // A tie with a result, or a report waiting: the draw stands for it (`knockoutHasBeenPlayed`).
+  const tiePlayed = playedAtAll(await knockoutHasBeenPlayed(prisma, eventId));
   // Who would be drawn were the round closed now: the field as it stands, read off the scores and not the draw.
   const again = tiePlayed ? null : await loadEventStateUncached(eventId, undefined, prisma, { whoQualified: true });
   const next = again && levelForTheLastPlace(again).some((g) => g.length > 1) ? "level" : (again?.qualifiers ?? []).filter((p) => !drawn.includes(p.id)).map((p) => p.name);
@@ -185,8 +643,10 @@ export async function disqualifiedInDraw(eventId: string): Promise<DisqualifiedI
  * anybody a new opponent. The Committee settling it is what asks, by correcting the score or letting it stand.
  */
 export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<void> {
+  // Read OUTSIDE the lock (n14): about twenty doors call this after every score write, and only a closed round's
+  // question queues on the event. In an open round this asks nothing, opens no transaction and takes no lock.
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
-  if (stage?.closedAt) await keepPublishedDraw(eventId, { again: true });
+  if (stage?.closedAt) await askTheDrawAgain(eventId);
 }
 
 /**
@@ -212,8 +672,8 @@ export async function clearTieResult(eventId: string, key: string, db: Prisma.Tr
    * draw the players hold, and taking a result back gives nobody a new opponent,
    * the round before it re-opened meanwhile or not (G1).
    */
-  const remaining = await db.bracketWinner.count({ where: { eventId } });
-  if (remaining === 0) {
+  // With a report still waiting on another tie the draw is not re-opened either: the players say that tie was played.
+  if (!playedAtAll(await knockoutHasBeenPlayed(db, eventId))) {
     // A FLAT draw is what the first result wrote down, and is what this
     // re-opens. A division into flights was made by the organizer before any
     // result and is not a by-product of one: clearing the last result leaves

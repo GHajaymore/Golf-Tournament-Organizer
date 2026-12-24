@@ -1,5 +1,5 @@
 "use client";
-import { closingKind, closingTickShown } from "@/lib/domain/closing-words";
+import { closingKind, closingTickShown, tickGoesWhenOpened } from "@/lib/domain/closing-words";
 import { RoundClosedControl } from "@/components/RoundClosedControl";
 import { RoundDeadlineControl } from "@/components/RoundDeadlineControl";
 import { SectionLabel, SettingsGroup } from "@/components/rounds/shared";
@@ -23,6 +23,7 @@ export function RoundOnTheDay({ ctx }: { ctx: RoundCtx }) {
                 stageId={stage.id}
                 closed={stage.closed}
                 kind={closingKind(stage)}
+                tickGoes={tickGoesWhenOpened(stage)}
                 // Rounds & formats draws the whole paragraph; Score entry draws its own copy with the ⓘ (R12).
                 infoBehind={false}
               />

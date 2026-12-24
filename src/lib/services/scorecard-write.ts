@@ -7,6 +7,7 @@ import { mayReportPartialCard, type TournamentSettings } from "@/lib/tournament-
 import { freezeRoundHandicaps, handicapsFollowAgain } from "@/lib/services/round-handicap";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
+import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
 import { cardConflictWords } from "../domain/card-write";
@@ -92,7 +93,10 @@ export type SaveCardResult =
     }
   | {
       ok: false;
-      /** Set where the card was drawn for another round (`drawnForAnother`): there is nothing to choose between, and these are the words. */
+      /**
+       * Set where there is nothing to choose between, and these are the words: the card was drawn for another round
+       * (`drawnForAnother`), or nobody has chosen this round's course (`courseNotChosenRefusal`).
+       */
       refused?: string;
       conflict: {
         strokes: (number | null)[];
@@ -161,6 +165,9 @@ export async function writeScorecard(input: {
    */
   const completed = await refuseScoreWriteIfCompleted(eventId);
   if (completed) throw new Error(completed);
+  // Nor where nobody has chosen the round's course. Answered and not thrown, so the words survive a production build: the card stays
+  // on the phone that sent it.
+  const noCourse = await courseNotChosenRefusal(stageId, null, role === "player" ? "player" : "staff");
   // The card itself. The guards above answer "may this person write here";
   // this answers "is this a scorecard at all". The (number | null)[] on the
   // signature is erased at runtime, and these strokes are summed straight into
@@ -170,6 +177,12 @@ export async function writeScorecard(input: {
   // The round and the player this card is for, as the one wrap of a card write asks them (A062).
   const round = { id: stageId, format: stage?.format ?? "" };
   const roundHoles = holesPlayed(stage?.holes);
+  if (noCourse) {
+    const row = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true } });
+    const held = storedCard(row?.strokes ?? "[]", roundHoles);
+    const heldMarks = storedPickUpMarks(row?.pickUpMarks ?? null, roundHoles);
+    return { ok: false, refused: noCourse, conflict: { strokes: held, pickUps: heldMarks, revision: cardRevision(cardCells(held, heldMarks)) } };
+  }
   let clean = cleanStrokes(strokes, roundHoles);
   // Names the hole and the number. "Reload the round and try again" was the
   // whole of it, and reloading DISCARDS the card — the advice was worse than

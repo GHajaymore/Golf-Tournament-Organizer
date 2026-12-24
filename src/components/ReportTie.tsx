@@ -39,7 +39,8 @@ export function ReportTie({
   const submit = () => {
     setError("");
     startTransition(async () => {
-      const r = await inWords(() => reportBracketResult(tieKey, winner, margin));
+      // The two players this page drew (n14): the club takes the report only while that place still holds them.
+      const r = await inWords(() => reportBracketResult(tieKey, winner, margin, [meId, opponentId]));
       if (r.ok) setOpen(false);
       else setError(r.error ?? "That didn't save. Try again.");
     });
