@@ -56,7 +56,10 @@ const CAT = "Zz Cat";
 const NOT_SENT = "Not sent yet: on this phone only";
 const TOLD = "Not saved: the club has been told";
 
-/** The final as Ann v Bea, live, kept by tapping who won each hole. `leaves`: which of the two the redraw drops. */
+/**
+ * The final as Ann v Bea, live, kept by tapping who won each hole. `leaves`: which of the two the redraw drops. Its two players are picked
+ * by the secretary, so the app calls it "this match" ("final" is said only where the rule makes it one: Golf 1-g, `matchCalledOf`).
+ */
 async function theFinal(mark: string, [ann, bea]: readonly [string, string], leaves: 0 | 1) {
   const club = await makeClub(mark, { timeZone: "UTC" });
   const { event, stages, players, flights } = await makeEvent(club, "Winter Final", {
@@ -110,7 +113,7 @@ const DOORS: Record<"me" | "code", Door> = {
     leaves: 1,
     drops: "without Bea, whose phone it is",
     noMatch: /^You have no match to keep in this tournament\./,
-    told: (w) => new RegExp(`^This final was drawn again and you are no longer in it: it is now ${w.now}\\. Your ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`),
+    told: (w) => new RegExp(`^This match was drawn again and you are no longer in it: it is now ${w.now}\\. Your ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`),
     sender: (w) => `${w.player}['’]s phone`,
     open: async (page, w, baseURL) => {
       const { session } = await memberSession(w.eventId, w.email, w.player);
@@ -123,7 +126,7 @@ const DOORS: Record<"me" | "code", Door> = {
     leaves: 0,
     drops: "without Ann, the player the page is opened as whoever holds the phone (S4)",
     noMatch: /^No match for you in /,
-    told: (w) => new RegExp(`^This final was drawn again: it is now ${w.now}\\. This phone['’]s ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`),
+    told: (w) => new RegExp(`^This match was drawn again: it is now ${w.now}\\. This phone['’]s ["“]hole 1 won by Zz Ann["”] was not saved, and the club has been told\\.$`),
     sender: () => "A phone at the round code",
     open: async (page, w) => {
       await page.goto("/play");
@@ -210,7 +213,7 @@ for (const which of ["me", "code"] as const) {
       const waiting = page.getByText(NOT_SENT, { exact: true });
       await expect(waiting, "the hole on this phone is on no screen, and nobody will ever hear of it").toHaveCount(1, { timeout: 20_000 });
       for (const words of [
-        `${w.pair}, final`,
+        `${w.pair}, match`,
         `This phone holds holes entered for ${w.pair}. The club does not have them yet. They are being sent to the club.`,
         "Hole 1 won by Zz Ann.",
       ]) {
@@ -236,7 +239,7 @@ for (const which of ["me", "code"] as const) {
       expect(await buttonFaults(page, "Got it")).toEqual([]);
 
       // The club is told: by name, on the final's place and in Recent changes, and nothing is on the new final.
-      const line = new RegExp(`${door.sender(w)} sent hole 1 won by Zz Ann for ${w.pair}, after the final was drawn again as ${w.now}\\. It was not saved\\.`);
+      const line = new RegExp(`${door.sender(w)} sent hole 1 won by Zz Ann for ${w.pair}, after the match was drawn again as ${w.now}\\. It was not saved\\.`);
       await gotoStages(rounds);
       const card = await openRound(rounds, w.stageId);
       await expect(card.getByText(line).first(), "Rounds does not say what the phone held").toBeVisible();
@@ -281,7 +284,7 @@ test("two long names fit a 320px phone, waiting and answered (S8)", async ({ bro
     watchPageErrors(rounds, errors, "the secretary");
     await drawAgain(rounds, w);
 
-    const pair = page.getByText(`${w.pair}, final`, { exact: true });
+    const pair = page.getByText(`${w.pair}, match`, { exact: true });
     await expectFitsAt320(page, page.locator("main"), "My match, a hole not sent yet", [page.getByText(NOT_SENT, { exact: true }), pair]);
     signal.is = "fine";
     await expectFitsAt320(page, page.locator("main"), "My match, the club told", [page.getByText(TOLD, { exact: true }), pair, page.getByRole("button", { name: "Got it", exact: true })]);

@@ -80,7 +80,11 @@ afterAll(async () => {
 
 let n = 0;
 type Who = "ann" | "bea" | "cat" | "dan";
-/** A live tournament whose one round is the final, made Ann v Bea by the secretary's own press. */
+/**
+ * A live tournament whose one round is the final, made Ann v Bea by the secretary's own press. The secretary PICKED the two, so what a
+ * person is told calls it "this match": "this final" is said only where the round's own rule makes it one (Golf 1-g, 22 Dec 2026;
+ * `matchCalledOf`). The same doors on a final by its rule: `a-final-drawn-again-takes-no-old-score.audit.test.ts`.
+ */
 async function final(keptBy: "holes" | "cards" = "holes") {
   n += 1;
   asStaff();
@@ -142,14 +146,14 @@ const marksOn = (res: Answer): string[] => {
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const [ANN, BEA, CAT] = ["ann", "bea", "cat"].map((who) => literal(`${TAG} ${who}`));
 /** The ruling's sentence for a player no longer in it, and the club's line for a send that says its pair. */
-const toldBea = (what: string) => new RegExp(`^This final was drawn again and you are no longer in it: it is now ${CAT} v ${ANN}\\. ${what} not saved, and the club has been told\\.$`, "i");
-const clubsLine = (what: string, ends: string) => new RegExp(`^${BEA}['’]s phone sent ${what} for ${ANN} v ${BEA}, after the final was drawn again as ${CAT} v ${ANN}\\. ${ends} not saved\\.$`, "i");
+const toldBea = (what: string) => new RegExp(`^This match was drawn again and you are no longer in it: it is now ${CAT} v ${ANN}\\. ${what} not saved, and the club has been told\\.$`, "i");
+const clubsLine = (what: string, ends: string) => new RegExp(`^${BEA}['’]s phone sent ${what} for ${ANN} v ${BEA}, after the match was drawn again as ${CAT} v ${ANN}\\. ${ends} not saved\\.$`, "i");
 /** Any club line for a refused press, in both its first words. */
 const PHONE_SENT = /phone (?:at the round code )?sent/i;
 /** A tapped card at the round code: nobody knows who held the phone, so it is told of "this phone's" and the club of no name. */
 const HOLES_AT_THE_CODE = {
-  told: new RegExp(`^This final was drawn again: it is now ${CAT} v ${ANN}\\. This phone['’]s ["“]hole 1 won by ${ANN}["”] was not saved, and the club has been told\\.$`, "i"),
-  line: new RegExp(`^A phone at the round code sent hole 1 won by ${ANN} for ${ANN} v ${BEA}, after the final was drawn again as ${CAT} v ${ANN}\\. It was not saved\\.$`, "i"),
+  told: new RegExp(`^This match was drawn again: it is now ${CAT} v ${ANN}\\. This phone['’]s ["“]hole 1 won by ${ANN}["”] was not saved, and the club has been told\\.$`, "i"),
+  line: new RegExp(`^A phone at the round code sent hole 1 won by ${ANN} for ${ANN} v ${BEA}, after the match was drawn again as ${CAT} v ${ANN}\\. It was not saved\\.$`, "i"),
 };
 const HOLES = { told: toldBea(`Your ["“]hole 1 won by ${ANN}["”] was`), line: clubsLine(`hole 1 won by ${ANN}`, "It was") };
 const SCORES = { told: toldBea("Your scores for holes 1 and 2 were"), line: clubsLine(`${BEA}['’]s scores, hole 1: 5, hole 2: 4,`, "They were") };
@@ -217,13 +221,13 @@ it("the round code, strokes: Bea's card, sent once she is out of the final by a 
   for (const time of ["first", "second"]) {
     const res = (await savePlayMatchCard(w.matchId, TWO_SCORES, { read: BLANK, seen: [w.ids.ann, w.ids.bea], madeIn: `${w.eventId}|${w.stageId}`, playerId: w.ids.bea })) as Answer;
     expect(res.ok, `the ${time} send was TAKEN for Cat v Ann`).toBe(false);
-    expect(res.error, `the ${time} send`).toMatch(new RegExp(`^This final was drawn again: it is now ${CAT} v ${ANN}\\. ${BEA}['’]s scores for holes 1 and 2 were not saved, and the club has been told\\.$`, "i"));
+    expect(res.error, `the ${time} send`).toMatch(new RegExp(`^This match was drawn again: it is now ${CAT} v ${ANN}\\. ${BEA}['’]s scores for holes 1 and 2 were not saved, and the club has been told\\.$`, "i"));
     expect(res.forGood, "the phone would keep the card and say nobody was told").toBe(true);
   }
   const lines = await clubLines(w);
   expect(lines, "not ONE line in Recent changes").toHaveLength(1);
   expect(lines[0], "the line does not say whose scores they were, or says whose phone it was").toMatch(
-    new RegExp(`^A phone at the round code sent ${BEA}['’]s scores, hole 1: 5, hole 2: 4, for ${ANN} v ${BEA}, after the final was drawn again as ${CAT} v ${ANN}\\. They were not saved\\.$`, "i"),
+    new RegExp(`^A phone at the round code sent ${BEA}['’]s scores, hole 1: 5, hole 2: 4, for ${ANN} v ${BEA}, after the match was drawn again as ${CAT} v ${ANN}\\. They were not saved\\.$`, "i"),
   );
   const cards = await prisma.matchScorecard.findMany({ where: { matchId: w.matchId }, select: { strokes: true } });
   expect(cards.filter((c) => (JSON.parse(c.strokes) as unknown[]).some((v) => v !== null)), "Bea's strokes are on Cat v Ann").toEqual([]);
