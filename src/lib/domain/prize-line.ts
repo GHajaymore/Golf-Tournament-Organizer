@@ -1,3 +1,4 @@
+import { flightInWords, flightInWordsFirst } from "./flight-of-one";
 import { placesByValue } from "./flight-places";
 
 /**
@@ -194,6 +195,45 @@ export function prizeLinesRecorded({ lines, awarded, left }: PrizeLinesMoved): s
   const moved = lines.length === 0 ? "" : `, with ${PRIZE_LINES(lines.length)} reworded`;
   const won = awarded.length === 0 ? "" : `, and ${PRIZE_LINES(awarded.length)} already won left as typed`;
   return moved + won + (left.length === 0 ? "" : `, and ${PRIZE_LINES(left.length)} not won left as typed`);
+}
+
+/** The record's line of a prize taken off the list, by the committee or with its flight. */
+export const prizeRemovedWords = (category: string, amount: number): string => `Removed ${category}${amount > 0 ? ` — ${amount}` : ""}`;
+
+/**
+ * THE PRIZE LINES OF A FLIGHT THAT HAS GONE (Golf, 24 Dec 2026): `gone` were taken off with it, `given` have a winner already and stay,
+ * `ownFlights` stay because the tournament has a flight of its own by that name, and `left` are in the club's own words.
+ */
+export interface PrizeLinesOfAFlightGone {
+  flight: string;
+  gone: readonly string[];
+  given: readonly string[];
+  ownFlights: readonly string[];
+  left: readonly string[];
+}
+
+/** Said after the press that left the flight out, or "" where no prize line named it. */
+export function prizeLinesGoneSaid({ flight, gone, given, ownFlights, left }: PrizeLinesOfAFlightGone): string {
+  const went =
+    gone.length === 0
+      ? ""
+      : gone.length === 1
+        ? `${flightInWordsFirst(flight)} has gone, and its prize with it: “${gone[0]}”.`
+        : `${flightInWordsFirst(flight)} has gone, and its ${PRIZE_LINES(gone.length)} with it. Recent changes lists them.`;
+  const won =
+    given.length === 0
+      ? ""
+      : given.length === 1
+        ? `The prize “${given[0]}” already has a winner, so it stays on Prizes.`
+        : `${PRIZE_LINES(given.length)} of ${flightInWords(flight)} already have a winner, so they stay on Prizes.`;
+  const itsOwn = `the tournament has its own ${flight.trim()}`;
+  const shared =
+    ownFlights.length === 0
+      ? ""
+      : ownFlights.length === 1
+        ? `The prize “${ownFlights[0]}” stays: ${itsOwn}. Check it on Prizes.`
+        : `${PRIZE_LINES(ownFlights.length)} named for ${flightInWords(flight)} stay: ${itsOwn}. Check them on Prizes.`;
+  return [went, won, shared, prizeLinesSaid({ lines: [], awarded: [], left })].filter(Boolean).join(" ");
 }
 
 /** A prize line that took its flight's new name, and whether somebody has already won it. */

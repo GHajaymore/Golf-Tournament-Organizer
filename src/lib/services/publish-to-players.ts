@@ -10,6 +10,7 @@ import { sheetCutRefusal, sheetFieldFor } from "./sheet-field";
 import { NO_BRACKET_YET, allowanceOfEvent, longEventRefusal } from "./event-limit";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { logAudit } from "./action-shared";
+import { actorName } from "./confirm-again";
 import { flightsNotFixedYet, leaversOutOfTheFlights } from "./knockout-result";
 
 /**
@@ -68,6 +69,8 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   if (refused) return { ok: false, error: refused };
 
   const allowance = await allowanceOfEvent(eventId);
+  const actor = await actorName();
+  let ofThePrizes = "";
   const moved = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
     if (await longEventRefusal(tx, allowance, eventId, { published: true })) return { ok: false as const, error: NO_BRACKET_YET };
@@ -80,7 +83,7 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
       data: { status: "live", launchedAt: at },
     });
     if (live.count === 0) return null;
-    if (flightsOpen) await leaversOutOfTheFlights(tx, eventId, "published");
+    if (flightsOpen) ofThePrizes = await leaversOutOfTheFlights(tx, eventId, "published", actor);
     await tx.account.updateMany({
       where: { eventId, role: { notIn: ["admin", "assistant"] } },
       data: { role: "player" },
@@ -130,7 +133,7 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
       published.length === 0 ? "" : labels.length > 0 ? ` Tee times published: ${labels.join(", ")}.` : " The tee times were published."
     }`,
   );
-  return { ok: true, published: published.map((s) => s.label), said: publishedSaid(published, after) };
+  return { ok: true, published: published.map((s) => s.label), said: [publishedSaid(published, after), ofThePrizes].filter(Boolean).join(" ") };
 }
 
 /** The first sheet Tee times' own Publish would refuse, in its words, said with its round; null where every one is fine. */

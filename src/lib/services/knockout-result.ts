@@ -49,6 +49,7 @@ import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
 import { drawWasEverPublished } from "./flights-fixed";
 import { loneFlightsOf } from "./lone-flights";
+import { takeOffLinesOfFlightsGone } from "./prize-lines-follow-a-flight";
 import { refuseScoreWriteIfCompleted } from "./tournament-status";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
@@ -206,10 +207,10 @@ function tieInTheDrawBefore(state: EventState, key: string): Sides | null {
  * less anybody who left a flight short before the draw was published (`leaversOutOfTheFlights`). From this row on the flight
  * stands as it is stored, so a name still stored there would come back into a draw being played.
  */
-async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report"): Promise<void> {
+async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report", actor: string): Promise<void> {
   const stored = state.event.bracketDraw;
   if (parseFlightPlan(stored)) {
-    if (by === "result" && (await flightsNotFixedYet(tx, eventId))) await leaversOutOfTheFlights(tx, eventId, "result");
+    if (by === "result" && (await flightsNotFixedYet(tx, eventId))) await leaversOutOfTheFlights(tx, eventId, "result", actor);
     return divisionFollowsTheCut(tx, eventId);
   }
   if (stored && by === "report") return;
@@ -237,18 +238,24 @@ export async function flightsNotFixedYet(tx: Prisma.TransactionClient, eventId: 
  * THE FLIGHTS AS THE PAGE DREW THEM, WRITTEN DOWN AS THEY ARE FIXED (ruling of 24 Dec 2026, `planWithoutLeavers`): a flight whose
  * players had left before that holds one, or has gone, and publishing the draw does not bring them back. "published": only where
  * the write just made has published it; closing one round of two has not. The caller asked `flightsNotFixedYet` before its write.
+ *
+ * The prize lines of a flight that has gone go with it (`takeOffLinesOfFlightsGone`), and the answer is what to say of them, or "".
  */
-export async function leaversOutOfTheFlights(tx: Prisma.TransactionClient, eventId: string, by: "published" | "result"): Promise<void> {
+export async function leaversOutOfTheFlights(tx: Prisma.TransactionClient, eventId: string, by: "published" | "result", actor: string): Promise<string> {
   const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
   const plan = event ? parseFlightPlan(event.bracketDraw) : null;
-  if (!event || !plan) return;
+  if (!event || !plan) return "";
   if (by === "published") {
     const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
-    if (!drawIsPublished(event, stages)) return;
+    if (!drawIsPublished(event, stages)) return "";
   }
   const stillIn = await tx.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } });
-  const bracketDraw = serializeFlightPlan(planWithoutLeavers(plan, stillIn.map((p) => p.id)));
-  if (bracketDraw !== serializeFlightPlan(plan)) await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
+  const next = planWithoutLeavers(plan, stillIn.map((p) => p.id));
+  const bracketDraw = serializeFlightPlan(next);
+  if (bracketDraw === serializeFlightPlan(plan)) return "";
+  const said = await takeOffLinesOfFlightsGone(tx, eventId, plan, next, actor);
+  await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
+  return said;
 }
 
 /**
@@ -298,7 +305,8 @@ export async function tieAsSeenUnderLock(tx: Prisma.TransactionClient, input: { 
  */
 export async function tieWriteUnderLock(
   tx: Prisma.TransactionClient,
-  input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides },
+  /** `actor`: who the record names for what the first result does to the flights, read before the transaction opened. */
+  input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides; actor: string },
 ): Promise<TieUnderLock> {
   const state = await loadEventStateUncached(input.eventId, undefined, tx);
   const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
@@ -309,7 +317,7 @@ export async function tieWriteUnderLock(
   if (!tieHolds(m, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(m)) };
   if (input.winnerId !== m.a.playerId && input.winnerId !== m.b.playerId) return { ok: false, error: "The winner of a tie is one of the two players in it." };
   if (m.winnerId) return { ok: false, error: "That tie already has a result. Change it on the draw." };
-  await writeTheDrawDown(tx, input.eventId, state, "result");
+  await writeTheDrawDown(tx, input.eventId, state, "result", input.actor);
   const players = tiePlayers(m);
   await writeBracketWinner(tx, { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: input.result, players });
   // A player's report of the same tie has been answered.
@@ -319,11 +327,12 @@ export async function tieWriteUnderLock(
 
 /** `tieWriteUnderLock` in its own transaction, the event locked first; a tournament busy with another save is told so. */
 export async function recordTieUnderLock(input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides }): Promise<TieUnderLock> {
+  const actor = await actorName();
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
-        return tieWriteUnderLock(tx, input);
+        return tieWriteUnderLock(tx, { ...input, actor });
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );
@@ -362,7 +371,7 @@ export async function recordLoneWinnerUnderLock(input: { eventId: string; key: s
         if (lone.left) return { ok: false, error: loneHasLeftRefusal(lone.flight, lone.player) };
         const open = roundOpenBeforeTheKnockout(state);
         if (open) return { ok: false, error: `${open} is open again, so this draw may still change. Close ${open} first, then record the result.` };
-        await writeTheDrawDown(tx, eventId, state, "result");
+        await writeTheDrawDown(tx, eventId, state, "result", actor);
         await writeBracketWinner(tx, { eventId, key, winnerId: playerId, result: undefined, players: sidesWritten([playerId, ""]) });
         await takeBackFirstPrizes(tx, eventId, { winner: playerId, for1st: prizesFor1stNow(state, lone), cause: LONE_WINNER_RECORDED, actor });
         return { ok: true, flight: lone.flight, player: lone.player };
@@ -446,7 +455,7 @@ export async function fileTieReportUnderLock(input: {
         if (refusal) return { ok: false as const, error: refusal };
         const reporterId = input.reporterIds.has(m.a.playerId!) ? m.a.playerId! : m.b.playerId!;
         const reportedBy = m.a.playerId === reporterId ? m.a.name : m.b.name;
-        await writeTheDrawDown(tx, input.eventId, state, "report");
+        await writeTheDrawDown(tx, input.eventId, state, "report", input.actor);
         const players = tiePlayers(m);
         const margin = cleanMargin(input.result);
         await tx.bracketReport.upsert({
@@ -541,7 +550,7 @@ export async function approveTieReportUnderLock(input: {
           return { ok: false as const, error: "That tie already has a result, so the report was set aside." };
         }
         const seen: Sides = pair ?? [m.a.playerId ?? "", m.b.playerId ?? ""];
-        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen });
+        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen, actor: input.actor });
         if (!written.ok) return written;
         return { ok: true as const, tie: written.tie, winnerId: report.winnerId, result: report.result, reportedBy: report.reportedBy };
       }, UNDER_THE_EVENT_LOCK),
