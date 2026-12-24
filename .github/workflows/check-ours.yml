@@ -1,0 +1,59 @@
+name: Check (quick)
+# Throwaway: one machine; types, lint, build and unit tests of one finished change, all four reported, before anything bigger.
+# Put on a check/quick-* branch by run-quick.sh, never merged.
+on:
+  push:
+    branches: ["check/quick-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  quick:
+    name: Types, lint, build and units
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Types
+        id: types
+        continue-on-error: true
+        run: npx tsc --noEmit
+      - name: Lint
+        id: lint
+        continue-on-error: true
+        run: npx next lint
+      - name: Build
+        id: build
+        continue-on-error: true
+        run: npm run build
+      - name: Units
+        id: units
+        continue-on-error: true
+        run: npx vitest run
+      - name: Every one of them passed
+        run: |
+          echo "types ${{ steps.types.outcome }}, lint ${{ steps.lint.outcome }}, build ${{ steps.build.outcome }}, units ${{ steps.units.outcome }}"
+          [ "${{ steps.types.outcome }}${{ steps.lint.outcome }}${{ steps.build.outcome }}${{ steps.units.outcome }}" = successsuccesssuccesssuccess ]
