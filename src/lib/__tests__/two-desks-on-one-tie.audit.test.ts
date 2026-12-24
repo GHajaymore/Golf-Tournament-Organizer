@@ -619,6 +619,66 @@ describe("the page is minutes old: a colleague pressed on the tie after it was l
   });
 });
 
+const { clearMatch, createThirdPlaceMatch } = await import("@/app/actions/tournament");
+
+/**
+ * CLEAR THE RESULT ON THE PLAY-OFF FOR THIRD, whose result is a card of holes and not a line on the draw. Ann beat Dee and Bob beat Cal,
+ * so Dee (side A) plays Cal (side B).
+ *
+ * WHERE A MATCH IS READ FROM, BY HAND (Rule 3.2a(3): over once the lead is more than the holes left TO PLAY). Dee wins the first five
+ * holes played and the next nine are halved: 5 up with 4 to play, 5&4, and the last four are never played.
+ *   off the 1st:   1 to 5 Dee, 6 to 14 halved, 15 to 18 blank;
+ *   off the 10th:  10 to 14 Dee, 15 to 18 halved, 1 to 5 halved, 6 to 9 blank.
+ * Read from the 1st, the second card stops at the 6th with nothing won: under way for ever, and nobody's. (Never the other player's: a
+ * match won with holes to spare is won in any order they are added up, so the wrong start can only lose the winner.)
+ */
+describe("Clear the result on the play-off for third, from the 1st tee and from the 10th", () => {
+  type Side = "A" | "B";
+  const CARDS: Record<"1st" | "10th", (won: Side) => (Side | "H" | null)[]> = {
+    "1st": (won) => [...Array<Side>(5).fill(won), ...Array<"H">(9).fill("H"), ...Array<null>(4).fill(null)],
+    "10th": (won) => [...Array<"H">(5).fill("H"), ...Array<null>(4).fill(null), ...Array<Side>(5).fill(won), ...Array<"H">(4).fill("H")],
+  };
+  type Tee = keyof typeof CARDS;
+  const TEES = Object.keys(CARDS) as Tee[];
+
+  async function thirdPlace(tee: Tee) {
+    const w = await medal(true);
+    const { id: roundId } = await watch.stage.findFirstOrThrow({ where: { eventId: w.eventId, type: "Bracket Stage" }, select: { id: true } });
+    const teeSheet = tee === "1st" ? "" : JSON.stringify({ savedAt: "", startType: "two-tee", groups: [{ name: "1", startHole: 10, time: "09:00", playerIds: [w.id.Dee, w.id.Cal] }] });
+    await watch.stage.update({ where: { id: roundId }, data: { thirdPlace: true, teeSheet } });
+    expect(await answered(() => DOORS["the draw"](w, "Ann", "nobody")), "FIXTURE: Ann beat Dee").toMatchObject({ ok: true });
+    expect(await answered(() => setBracketWinner("winners-0-1", w.id.Bob, [w.id.Bob, w.id.Cal], "")), "FIXTURE: Bob beat Cal").toMatchObject({ ok: true });
+    expect(await answered(() => createThirdPlaceMatch(roundId)), "FIXTURE: the play-off is made").toEqual({ ok: true });
+    const { id: matchId, playerAId, playerBId } = await watch.match.findFirstOrThrow({ where: { eventId: w.eventId, round: 0 }, select: { id: true, playerAId: true, playerBId: true } });
+    expect([playerAId, playerBId], "FIXTURE: the two beaten semi-finalists, Dee first").toEqual([w.id.Dee, w.id.Cal]);
+    const isWonBy = (side: Side) => watch.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(CARDS[tee](side)), scoredAt: new Date() } });
+    const clear = (showed: string) => answered(() => clearMatch(matchId, [playerAId, playerBId], showed));
+    const holes = async () => JSON.parse((await watch.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } })).holes) as unknown[];
+    const cleared = () => watch.auditLog.count({ where: { eventId: w.eventId, action: "match.clear" } });
+    return { w, isWonBy, clear, holes, cleared };
+  }
+
+  it.each(TEES)("off the %s: Dee won it 5&4 and the card shows it, so it is cleared, once", async (tee) => {
+    const { w, isWonBy, clear, holes, cleared } = await thirdPlace(tee);
+    await isWonBy("A");
+    expect(await clear(w.id.Dee), "the card on the screen says that Dee won, and the club would not take it back").toMatchObject({ ok: true });
+    expect(await holes()).toEqual(Array(18).fill(null));
+    expect(await cleared()).toBe(1);
+    expect(await clear(w.id.Dee)).toEqual({ ok: false, error: NONE });
+  });
+
+  it.each(TEES)("off the %s: the card shows Dee, and a colleague has recorded Cal since: refused, naming Cal's win, which stands", async (tee) => {
+    const { w, isWonBy, clear, holes, cleared } = await thirdPlace(tee);
+    await isWonBy("B");
+    expect(await clear(w.id.Dee)).toEqual({
+      ok: false,
+      error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
+    });
+    expect(await holes(), "the colleague's result was cleared").toEqual(CARDS[tee]("B"));
+    expect(await cleared()).toBe(0);
+  });
+});
+
 const { approveBracketReport, rejectBracketReport, reportBracketResult } = await import("@/app/actions/tournament");
 
 /**

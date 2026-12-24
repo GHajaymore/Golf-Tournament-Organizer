@@ -59,6 +59,7 @@ import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
 import { drawWasEverPublished, roundsOnceClosed } from "./flights-fixed";
 import { loneFlightsOf } from "./lone-flights";
+import { matchStartsFor } from "./match-start";
 import { takeOffLinesOfFlightsGone } from "./prize-lines-follow-a-flight";
 import { refuseScoreWriteIfCompleted } from "./tournament-status";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
@@ -345,7 +346,8 @@ export async function tieAsSeenUnderLock(
 /**
  * THE PLAY-OFF FOR THIRD IS A MATCH AND NOT A TIE OF THE DRAW, so its result is taken back by the match's own door (`clearMatch`), which
  * asks this once it holds the event: "" where the result in is the one its card showed, else why nothing is cleared. The two sides
- * are that door's to check, as any match's are.
+ * are that door's to check, as any match's are. Its card is read from the hole its round's sheet sent it off (`matchStartsFor`), as
+ * the screen reads it: off the 10th, a match won 5&4 is still under way read from the 1st, and nobody could have cleared it.
  */
 export async function playOffRefusedUnderLock(tx: Prisma.TransactionClient, input: { eventId: string; matchId: string; showed: unknown }): Promise<string> {
   const showed = cleanShowed(input.showed);
@@ -353,12 +355,13 @@ export async function playOffRefusedUnderLock(tx: Prisma.TransactionClient, inpu
   if (showed === null) return notSaid;
   const row = await tx.match.findFirst({
     where: { id: input.matchId, eventId: input.eventId, round: 0 },
-    select: { id: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true, startHole: true },
+    select: { id: true, round: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true },
   });
   if (!row) return TIE_GONE_WORDS;
+  const { startHole } = (await matchStartsFor(input.eventId, tx))(row);
   const players = await tx.player.findMany({ where: { id: { in: [row.playerAId, row.playerBId] } }, select: { id: true, name: true } });
   const names = new Map(players.map((p) => [p.id, p.name]));
-  const card = thirdPlaceCard([row], (id) => names.get(id) ?? "A player no longer in the field", false);
+  const card = thirdPlaceCard([{ ...row, startHole }], (id) => names.get(id) ?? "A player no longer in the field", false);
   if (!card) return TIE_GONE_WORDS;
   const { a, b, winnerId } = card;
   const stands = winnerId ? beatWords({ a: { playerId: a.id, seed: null, name: a.name }, b: { playerId: b.id, seed: null, name: b.name }, winnerId }) : "";

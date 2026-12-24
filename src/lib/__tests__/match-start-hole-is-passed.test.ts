@@ -242,6 +242,38 @@ describe("a match's start hole is passed, or the reader is on the list", () => {
     expect(calls.filter((c) => !c.told).map((c) => c.where)).toEqual([]);
   });
 
+  /**
+   * The play-off for third is read off a list of ROWS, each with its start on it (`thirdPlaceCard`, `thirdPlaceFrom`), and a row
+   * without one type-checks, for the start is optional there. The tournament's own `state.matches` carry it; a row read alone has to be
+   * given it. The take-back's own read asked the database for a column that is not there (24 Dec 2026), and leaving the start out
+   * instead would have passed everything here.
+   */
+  const ROWS_WITH_A_START = ["thirdPlaceCard", "thirdPlaceFrom"] as const;
+  const readsOfThePlayOff = (src: string) =>
+    ROWS_WITH_A_START.flatMap((name) =>
+      [...src.matchAll(new RegExp(`(?<!function\\s)(?<![\\w$])${name}\\(`, "g"))].map((m) => {
+        const first = src.slice(m.index + name.length + 1, m.index + name.length + 200);
+        return { name, told: /^(state\.matches,|\[\{ \.\.\.\w+, startHole \}\],)/.test(first) };
+      }),
+    );
+
+  it("CONTROL: a play-off read off a row with no start is seen, and one that has it, or is the tournament's own, passes", () => {
+    const told = (src: string) => readsOfThePlayOff(src).map((r) => r.told);
+    expect(told("const card = thirdPlaceCard([row], nameOf, false);")).toEqual([false]);
+    expect(told("thirdPlaceFrom(rows, false)")).toEqual([false]);
+    expect(told("thirdPlaceCard([{ ...row, startHole }], nameOf, false); thirdPlaceFrom(state.matches, false)")).toEqual([true, true]);
+    expect(told("export function thirdPlaceCard(\n  matches: readonly Row[],")).toEqual([]);
+  });
+
+  it("the play-off for third is read off rows that carry their start", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    // `knockout-ties.ts` is the two readers' own file: the one hands the other the very row it was handed.
+    const reads = sources("src")
+      .filter((f) => f !== "src/lib/domain/knockout-ties.ts")
+      .flatMap((f) => readsOfThePlayOff(readSource(f)).map((r) => ({ where: `${f}: ${r.name}`, told: r.told })));
+    expect(reads.length, "CONTROL: the sweep finds the board, Score entry, the finishing order, the hold and the take-back").toBe(5);
+    expect(reads.filter((r) => !r.told).map((r) => r.where), "give the row the hole its group went off (`matchStartsFor`)").toEqual([]);
+  });
+
   it(
     "every call that omits it is on the frozen list, and the list holds no call that has been wired",
     { timeout: WHOLE_TREE_SWEEP_TIMEOUT },
