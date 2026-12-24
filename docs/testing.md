@@ -640,22 +640,47 @@ that were noticed.
 | `npm run mutation -- --mutate src/lib/domain/money.ts` | one module, minutes (two or more: ONE comma-separated value, `--mutate a.ts,b.ts`; repeating `--mutate` does not mutate both) |
 | `npm run mutation -- --report-only` | the scores of the last run, from `reports/mutation/mutation.json` |
 | `npm run mutation -- --scope=arithmetic` | the arithmetic core only (`ARITHMETIC_CORE` in `scripts/qa/mutation-ratchet.mjs`) — what the nightly runs |
+| `node scripts/qa/mutation-part.mjs --part=team` | one of the night's parts (`MUTATION_PARTS` in the same file): breaks its pieces and prints their counts; it judges nothing, because a piece may be a third of a module |
 | `npm run mutation -- --ratchet` | the same, and FAILS if any module in scope is more than one caught mutant below `mutation-baseline.json` (one below holds, and is named) |
 | `npm run mutation -- --write-baseline` | RAISE the floors of the modules in scope to this run's scores — after the tests that earned them. A floor is never lowered by the script: a lower score is said and the old floor kept |
 
 It is **not in `ci.yml`**: a run is too long for every push. It is a NIGHTLY RATCHET (since
-2026-10-31, backlog A7): the nightly round's `mutation` layer runs
-`node scripts/mutation.mjs --scope=arithmetic --ratchet --quiet --concurrency 4` — handicap, a
+2026-10-31, backlog A7): the nightly round's `mutation` layer runs what
+`node scripts/mutation.mjs --scope=arithmetic --ratchet --quiet --concurrency 4` runs, in parts — handicap, a
 round's allowance and figure, strokes by stroke index, a side's strokes, the split to the cent,
 skins and the skins split — and the score of each module may rise and may never fall below its
 floor. A fall is one finding per module in the verdict; the score line is printed under the reach
 (`**Mutation score:**`) and kept in the round's `retro.json`. Stryker's incremental file is kept
 between nights (`round.yml`'s cache), so a night re-tests only the mutants whose code or covering
-tests changed. `gameNets`, the sink every side game's money passes through, reads the database and
+tests changed, and every plain timeout (below). `gameNets`, the sink every side game's money passes through, reads the database and
 is out of the unit suite's reach: the audit suite holds it. The rest of the foundation is still run
 by hand (`npm run mutation`). The floors started at the first measured score per module
 (2026-10-23, `docs/foundation-pass-2026-10-23.md`). The unit suite runs whole under it except three
 files that cannot run in Stryker's sandbox, listed with their reasons in `vitest.mutation.config.ts`.
+
+**The night runs in seven parts and is judged once** (23 Dec 2026). On one machine the core had grown to
+2,547 mutants and two to three hours, and it was the last part of the round to finish every night. Each part
+(`MUTATION_PARTS`) breaks its own pieces: whole modules, or a share of `round-allowance.ts`, which is a third
+of the time by itself and is cut at two of its functions (`MODULE_CUTS`). A part only COUNTS. The verdict job
+adds the pieces of each module together and holds the module to its one floor, with its one mutant of slack
+(`judgeParts`), and prints one score line, as one machine did. A module whose every piece was not counted,
+once, has no verdict, and the round is INCOMPLETE. Each part keeps its own incremental file under its own
+name, and its report is the artifact `report-mutation-<part>`.
+
+- **A module added to `ARITHMETIC_CORE`** goes in a part in the same commit; `mutation-ratchet.test.ts` is red
+  until it does, and is red if it is in two.
+- **A cut is the name of an exported function**, never a line number: Stryker silently leaves out a mutant that
+  lies across the edge of its range. Rename that function and the part stops and says so
+  (`the-mutation-parts-are-cut-between-functions.test.ts` says it first, on the pull request).
+- **To try the parts on GitHub without a whole nightly**: run the Round workflow by hand on the branch with
+  schedule `nightly` and `only` set to `mutation`. Its verdict is INCOMPLETE by design; read its score line.
+
+**What makes a night long is not how many mutants it tries.** A mutant in code that runs as a file loads is
+tried against the WHOLE unit suite, and when nothing catches it the timer cuts it off after 8 to 14 minutes of
+one core: a plain timeout. There were 37 on 23 Dec 2026, every one of that kind, and they are tried again every
+night (`withoutPlainTimeouts`, since 15 Dec): on 20 Dec, 2,477 of 2,513 results were remembered and the other 36
+took two hours. A test that catches one, or a line of code that cannot be broken that way, takes about ten
+minutes off a part for good.
 
 **A timeout counts as caught only when Stryker stopped an endless loop** (its "hit limit"). A
 timeout because the tests merely ran slowly depends on the machine's load, and counts as not
