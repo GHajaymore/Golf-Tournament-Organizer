@@ -759,10 +759,10 @@ function resultCleared(was: MatchNow, next: MatchNow, answer: HeldMatch | undefi
 export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): MatchStep {
   const entry = event.is === "tap" || event.is === "result" || event.is === "strokes" || event.is === "again" || event.is === "shut";
   if (entry && now.shut) return { next: now, send: null, gone: [], theirs: false, refused: true };
-  const { next, gone: entered = [], send = null } = changed(now, event, works);
+  const { next, gone: goneHere = [], send = null } = changed(now, event, works);
   const answer = event.is === "answered" || event.is === "side-taken" || event.is === "side-refused" ? event.match : undefined;
   const off = resultCleared(now, next, answer);
-  const gone: Gone[] = off ? [{ match: off, why: "cleared" }, ...entered.filter(({ match }) => !sameMatch(match, off))] : entered;
+  const gone: Gone[] = off ? [{ match: off, why: "cleared" }, ...goneHere.filter(({ match }) => !sameMatch(match, off))] : goneHere;
   const shown = shownOf(next, works);
   const drawn = sameMatch(shown, next.held);
   const taken = event.is === "side-taken" || (event.is === "answered" && event.answer === "saved");
