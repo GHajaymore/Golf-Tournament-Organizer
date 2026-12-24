@@ -44,6 +44,7 @@ import * as tournamentActions from "@/app/actions/tournament";
 import { BracketFlights } from "@/components/BracketFlights";
 import { BracketView } from "@/components/boards/BracketView";
 import { STAND_IN_MARK } from "@/lib/domain/attendance";
+import { drawMayBeChecked } from "@/lib/domain/bracket";
 import { PRIZE_CONFIRM_AGAIN, takenBackFrom, TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import { emptyFlightWords } from "@/lib/domain/flight-of-one";
 import { bracketDraws, myTie, myTieLine } from "@/lib/domain/my-tie";
@@ -1125,5 +1126,142 @@ describe("prizes: a skill prize, a line won already, and a flight said to be the
     taken(answer, "she is moved");
     expect(answer.said).toBe(said);
     expect(Object.keys(await held(t))).toEqual(lines);
+  });
+});
+
+/**
+ * COMPLETE, THEN REOPEN, WITH A PLAYER WHO HAS LEFT STILL IN A FLIGHT (the Golf Product Lead's ruling of 24 Dec 2026, tenth sheet, item 4,
+ * rows FL-1 to FL-6). Written before the cure. Complete closes the open medal and moves nobody; reopened, the draw is checked before the
+ * next result is recorded, and the check takes out whoever had left exactly as closing the medal would have.
+ *
+ * Ann, Ben, Cal and Gus are Flight A. Ida and Dee are Flight B, and Ida withdraws while the medal is open. Closing it would have left Dee
+ * alone, so that is what the check leaves.
+ */
+describe("FL: a player leaves a flight, the tournament is completed with the medal open, and it is reopened", () => {
+  const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
+  const ALONE = "Flight B has one player, Dee, so there is no match to play. Move Dee to another flight, or record Dee as the winner of Flight B.";
+  const HERS = ["Dee", "Ida"];
+  const started = async (leaves: string[], a: string[] = OTHER_FOUR) => {
+    const t = await tournament({ flights: [a, ["Ida", "Dee"]], open: true });
+    for (const w of leaves) await statusOf(t, w, "withdrawn");
+    return t;
+  };
+  const completes = async (t: Club) => expect(await setEventStatus(t.eventId, "completed", true, true), "SET-UP: completed").toEqual({ ok: true });
+  const reopens = async (t: Club) => expect(await setEventStatus(t.eventId, "live"), "SET-UP: reopened").toMatchObject({ ok: true });
+  const reopened = async (leaves: string[], a: string[] = OTHER_FOUR) => {
+    const t = await started(leaves, a);
+    await completes(t);
+    await reopens(t);
+    return t;
+  };
+  /** Each flight as it is written down. */
+  const division = async (t: Club) => {
+    const { bracketDraw } = await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } });
+    const { flights } = JSON.parse(bracketDraw) as { flights: { playerIds: string[] }[] };
+    return flights.map((f) => f.playerIds.map((p) => Object.keys(t.id).find((w) => t.id[w] === p) ?? p).sort());
+  };
+  /** Whether the staff Bracket shows the line, and Check the draw with it: the page's own two questions. */
+  const notChecked = async (t: Club) => {
+    const s = await stateOf(t);
+    return s.event.status !== "completed" && s.stages.some((r) => r.drawOwedAt) && drawMayBeChecked(s.event, s.stages);
+  };
+  const changedLines = async (t: Club) => (await linesOf(t)).filter((l) => l.startsWith(CHANGED));
+  const beatsGus = (t: Club) => recordTieResult({ key: `${KEY[0]}-0-0`, players: [t.id.Ann, t.id.Gus], winnerId: t.id.Ann, how: "played", margin: "3&2" });
+
+  it("FL-1 and FL-4: Check the draw takes Ida out, Flight A is as it was, and the answer says that Dee has nobody to play", async () => {
+    const t = await started(["Ida"]);
+    await completes(t);
+    expect(await division(t), "completing moved nobody").toEqual([OTHER_FOUR, HERS]);
+    expect({ line: await notChecked(t), press: (await knockoutResults.checkTheDraw()).ok }, "never while it is completed").toEqual({ line: false, press: false });
+    await reopens(t);
+    expect({ line: await notChecked(t), flights: await division(t) }, "reopened, and not checked yet").toEqual({ line: true, flights: [OTHER_FOUR, HERS] });
+    const answer: Answer = await knockoutResults.checkTheDraw();
+    taken(answer, "Check the draw");
+    expect(short(answer.said ?? "")).toBe(`${CHANGED} ${ALONE}`);
+    expect({ line: await notChecked(t), flights: await division(t) }).toEqual({ line: false, flights: [OTHER_FOUR, ["Dee"]] });
+    expect(await changedLines(t), "once on the record").toHaveLength(1);
+    taken(await record(t, 1), "and she can be recorded, as after a close");
+  });
+
+  it("FL-2: a winner is pressed in Flight A before any check: the draw is asked first, the result is recorded on it, and the answer says the draw changed", async () => {
+    const t = await reopened(["Ida"]);
+    expect(await beatsGus(t)).toMatchObject({ ok: true, draw: CHANGED });
+    expect({ results: await results(t), flights: await division(t), line: await notChecked(t) }).toEqual({ results: ["winners-0-0 Ann"], flights: [OTHER_FOUR, ["Dee"]], line: false });
+    expect(await changedLines(t)).toEqual([CHANGED]);
+  });
+
+  it("the press that records Dee as the winner of her flight asks first as well, and she is recorded", async () => {
+    const t = await reopened(["Ida"]);
+    expect(await record(t, 1)).toEqual({ ok: true, said: expect.any(String), draw: CHANGED });
+    expect({ results: await results(t), flights: await division(t) }).toEqual({ results: ["consolation-0-0 Dee"], flights: [OTHER_FOUR, ["Dee"]] });
+  });
+
+  it("FL-3: a result was in before Complete: nothing is owed, nothing moves, and Dee's tie is settled as a walkover", async () => {
+    const t = await started([]);
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes");
+    taken(await beatsGus(t), "SET-UP: a result in Flight A");
+    taken(await setRoundClosed(t.medalId, false), "SET-UP: the medal opens again");
+    await statusOf(t, "Ida", "withdrawn");
+    await completes(t);
+    await reopens(t);
+    expect({ line: await notChecked(t), flights: await division(t) }).toEqual({ line: false, flights: [OTHER_FOUR, HERS] });
+    taken(await recordTieResult({ key: `${KEY[1]}-0-0`, players: [t.id.Dee, t.id.Ida], winnerId: t.id.Dee, how: "walkover" }), "Dee goes through by walkover");
+    expect({ flights: await division(t), changed: await changedLines(t) }).toEqual({ flights: [OTHER_FOUR, HERS], changed: [] });
+  });
+
+  it("FL-5: completed and reopened twice: one check, and the same flights; completed and reopened once more, there is nothing to check", async () => {
+    const t = await reopened(["Ida"]);
+    await completes(t);
+    await reopens(t);
+    expect(await notChecked(t), "still to be checked").toBe(true);
+    expect(short((await knockoutResults.checkTheDraw()).said ?? "")).toBe(`${CHANGED} ${ALONE}`);
+    await completes(t);
+    await reopens(t);
+    expect({ line: await notChecked(t), flights: await division(t), changed: (await changedLines(t)).length }).toEqual({ line: false, flights: [OTHER_FOUR, ["Dee"]], changed: 1 });
+  });
+
+  it("FL-6 CONTROL nobody has left: the check finds the draw as it was, and nothing goes on the record of it", async () => {
+    const t = await reopened([]);
+    const lines = (await linesOf(t)).length;
+    expect(await knockoutResults.checkTheDraw()).toEqual({ ok: true, said: "The draw stands." });
+    expect({ line: await notChecked(t), flights: await division(t), added: (await linesOf(t)).length - lines }).toEqual({ line: false, flights: [OTHER_FOUR, HERS], added: 0 });
+  });
+
+  // `planWithoutLeavers`: a flight with two or more still to play is left as it stands, and the tie is a walkover. A close does the same.
+  it("he leaves a flight of four: the check leaves him where a close would, in his tie, for his opponent to go through", async () => {
+    const t = await reopened(["Gus"]);
+    expect(await knockoutResults.checkTheDraw()).toEqual({ ok: true, said: "The draw stands." });
+    expect(await division(t)).toEqual([OTHER_FOUR, HERS]);
+  });
+
+  it("the medal is opened again before anybody checks: there is nothing to check until it is closed, and closing it is the check", async () => {
+    const t = await reopened(["Ida"]);
+    taken(await setRoundClosed(t.medalId, false), "the medal opens");
+    expect(await notChecked(t), "its close will ask").toBe(false);
+    const close: Answer = await setRoundClosed(t.medalId, true, true);
+    taken(close, "the medal closes");
+    expect(short(close.said ?? "")).toContain(ALONE);
+    expect({ line: await notChecked(t), flights: await division(t) }).toEqual({ line: false, flights: [OTHER_FOUR, ["Dee"]] });
+  });
+
+  // A score moves nobody in a division, so a round marked for one shows no line and is no check of the flights.
+  it("CONTROL a card came in while the tournament was busy: the medal is marked, and there is no line on a division", async () => {
+    const t = await started([]);
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes");
+    await statusOf(t, "Ida", "withdrawn");
+    await prisma.stage.update({ where: { id: t.medalId }, data: { drawOwedAt: new Date() } });
+    expect(await notChecked(t)).toBe(false);
+    expect(await beatsGus(t)).toEqual({ ok: true, said: expect.any(String) });
+    expect(await division(t), "Ida left after the draw was shown, so she keeps her place").toEqual([OTHER_FOUR, HERS]);
+  });
+
+  // Two flights BY NUMBER, never shown to the players: there is no division written down for anybody to be left in.
+  it("two flights by number: reopened, whoever left is out of the draw already, and there is nothing to check", async () => {
+    const t = await tournament({ mode: "split", field: [...OTHER_FOUR, ...FOUR], open: true });
+    await statusOf(t, "Hal", "withdrawn");
+    await completes(t);
+    await reopens(t);
+    const drawn = bracketDraws((await stateOf(t)).brackets).flatMap((d) => (d.view.rounds[0]?.matches ?? []).flatMap((m) => [m.a, m.b])).filter((s) => s.playerId).map((s) => short(s.name));
+    expect({ line: await notChecked(t), drawn: drawn.sort() }).toEqual({ line: false, drawn: ["Ann", "Ben", "Cal", "Eve", "Fay", "Gil", "Gus"] });
   });
 });
