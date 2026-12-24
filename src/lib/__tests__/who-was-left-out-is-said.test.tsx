@@ -88,12 +88,19 @@ describe("the member import's answer", () => {
   });
 
   it("a member known by the name alone, and what was filled in on him: one, and several", async () => {
-    const one = await summary({ updated: 1, checkTheName: [{ name: "zz-Tom Hale", filled: ["205 added"] }] });
-    expect(one.text()).toBe("1 updatedzz-Tom Hale, 205 added. Check it is the right zz-Tom Hale.");
+    const one = await summary({ updated: 1, checkTheName: [{ name: "zz-Tom Hale", filled: ["member number 205 added"] }] });
+    expect(one.text()).toBe("1 updatedFound by name only: zz-Tom Hale (member number 205 added). If that is the wrong zz-Tom Hale, correct it in Members.");
     one.close();
-    const s = await summary({ updated: 5, checkTheName: [{ name: "zz-Tom Hale", filled: ["205 and phone added"] }, { name: "zz-Ann Moss", filled: ["phone changed"] }] });
+    const s = await summary({
+      updated: 5,
+      checkTheName: [
+        { name: "zz-Tom Hale", filled: ["member number 205 added"] },
+        { name: "zz-Ann Moss", filled: ["handicap ID 9001 and phone added"] },
+        { name: "zz-Lee Reed", filled: ["phone changed, was +1 555 0100"] },
+      ],
+    });
     expect(s.text()).toBe(
-      "5 updated2 members were matched by name alone: zz-Tom Hale (205 and phone added), zz-Ann Moss (phone changed). Check each of them is the right person.",
+      "5 updated3 members were found by name only: zz-Tom Hale (member number 205 added), zz-Ann Moss (handicap ID 9001 and phone added), zz-Lee Reed (phone changed, was +1 555 0100). If one is the wrong person, correct it in Members.",
     );
   });
 
@@ -208,6 +215,18 @@ describe("the entry list's answer", () => {
     );
   });
 
+  it("a row on another player's email is named with its own reason, and is not one of the duplicates: one, and several", async () => {
+    const one = await list({ emailTaken: who("zz-Sam Hale") });
+    expect(one).toContain(
+      "1 row was left out, because its email is already used by another player in the field: zz-Sam Hale. An email is one player's sign-in. Take the email off that row, or give it another, then import it again.",
+    );
+    expect(one).not.toContain("duplicate");
+    open?.close();
+    expect(await list({ emailTaken: who("zz-Sam Hale", "zz-Ann Moss", "zz-Lee Reed") })).toContain(
+      "3 rows were left out, because their emails are already used by other players in the field: zz-Sam Hale, zz-Ann Moss, zz-Lee Reed. An email is one player's sign-in. Take the email off those rows, or give them another, then import it again.",
+    );
+  });
+
   it("control: with neither, only the counts", async () => {
     expect(await list({})).toBe(" Imported 5.");
   });
@@ -218,22 +237,35 @@ describe("the way out of a name already in the field, which can be followed", ()
   const LEAD = "zz-Tom Hale is already in the field under that name. If this is a different zz-Tom Hale, ";
   const FIRST_THE_OTHER = `${LEAD}first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
 
+  /** What is known of the one entered; and whether the tournament is under way, where taking him out is a withdrawal. */
+  const says = (known: Partial<Parameters<typeof namesakeInFieldWords>[2]>, underWay = false) =>
+    namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", email: "", inMembers: false, ...known }, underWay);
+
   it("the one entered has a handicap ID: give this one another, whether or not he is in Members", () => {
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "", inMembers: false })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(says({ ghin: "7001", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(says({ ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(says({ ghin: "7001" })).toBe(`${LEAD}add a handicap ID and press Add again.`);
   });
 
   it("he has none and is filed under nobody in Members: never sent there, where no handicap ID would reach his entry", () => {
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", inMembers: false })).toBe(
-      `${LEAD}add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.`,
-    );
+    expect(says({})).toBe(`${LEAD}add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.`);
+  });
+
+  it("under way there is no Remove: he is withdrawn", () => {
+    expect(says({}, true)).toBe(`${LEAD}add their email and press Add again. With no email, withdraw the one already entered and add both, each with a handicap ID.`);
+  });
+
+  it("under way and entered with an email, a withdrawn entry still holds the name: the second way out is not offered. Not under way it is", () => {
+    const withEmail = { email: "zz-tom@example.invalid" };
+    expect(says(withEmail, true)).toBe(`${LEAD}add their email and press Add again.`);
+    expect(says(withEmail)).toMatch(/With no email, remove the one already entered/);
   });
 
   it("he has none: give him one first, in Members. The same where he has only a member number, which Add has no box for", () => {
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", inMembers: true })).toBe(FIRST_THE_OTHER);
+    expect(says({ inMembers: true })).toBe(FIRST_THE_OTHER);
+    expect(says({ inMembers: true }, true)).toBe(FIRST_THE_OTHER);
     // A handicap ID on this one alone would be compared with nothing, and the same refusal would come back.
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "101", inMembers: true })).toBe(FIRST_THE_OTHER);
+    expect(says({ memberNumber: "101", inMembers: true })).toBe(FIRST_THE_OTHER);
   });
 
   it("a handicap ID the other member of the name holds", () => {

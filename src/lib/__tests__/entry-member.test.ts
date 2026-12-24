@@ -5,6 +5,7 @@ import {
   personKey,
   idKey,
   numberKey,
+  leavesTheNameFree,
   namesakeInFieldWords,
   heldIdWords,
   type EntrantSays,
@@ -129,12 +130,29 @@ describe("the public door (the entry link): by the proved address only, never by
   });
 });
 
+describe("a withdrawn entry nothing is known of does not hold the name (Golf, 24 Dec, eleventh sheet, 3)", () => {
+  const tom = { name: "Zz Tom Hale", ghin: "7001", memberNumber: "" };
+  const gone = { status: "withdrawn", email: "", ghin: "", inMembers: false };
+
+  it("withdrawn, filed under nobody, no handicap ID and no email: somebody with a handicap ID goes in beside it", () => {
+    expect(leavesTheNameFree(tom, gone)).toBe(true);
+  });
+
+  it("controls: not for somebody with no handicap ID, and not where the entry is in the field, or an ID, an email or a member says who it is", () => {
+    expect(leavesTheNameFree({ ...tom, ghin: "" }, gone)).toBe(false);
+    expect(leavesTheNameFree({ ...tom, ghin: "N/A" }, gone)).toBe(false);
+    for (const known of [{ status: "confirmed" }, { status: "waitlisted" }, { status: "disqualified" }, { ghin: "7001" }, { email: "zz-tom@example.invalid" }, { inMembers: true }]) {
+      expect(leavesTheNameFree(tom, { ...gone, ...known }), JSON.stringify(known)).toBe(false);
+    }
+  });
+});
+
 describe("the words a refusal says (Golf, 22 Dec, reworded 24 Dec, 4c)", () => {
   it("a name already in the field: what to give, and to whom", () => {
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "", inMembers: true })).toBe(
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "", email: "", inMembers: true }, false)).toBe(
       "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID and press Add again.",
     );
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "", inMembers: true })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "", email: "", inMembers: true }, false)).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
   });
 
   it("a handicap ID another member holds: the namesake is named as such, anybody else is not named", () => {

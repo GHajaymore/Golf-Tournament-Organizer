@@ -125,6 +125,7 @@ describe("one reading of an entry list, for the preview and the import", () => {
     "zz Dup,in@example.invalid,1,,,",
     "zz Bad,not-an-email,1,,,",
     "zz Dev,,20,,,",
+    "ALREADY in,in@example.invalid,1,,,",
   ].join("\n");
   const table = parseCsv(file)!;
 
@@ -138,7 +139,10 @@ describe("one reading of an entry list, for the preview and the import", () => {
     // A guest's email is never put on the entry (it would make a sign-in account).
     expect([by(4).standing, by(4).entryEmail, by(4).emailDropped]).toEqual(["guest", "", true]);
     expect(by(5).skip).toBe("invalid");
-    expect(by(6).skip).toBe("duplicate");
+    // An address somebody of another name plays on is not that somebody again: the row is left out for a reason of its own.
+    expect(by(6).skip).toBe("email-taken");
+    // CONTROL: the same name on the same address is, whatever its capitals.
+    expect(by(9).skip).toBe("duplicate");
     expect(by(7).skip).toBe("invalid");
     // The same name twice without an email: the second is a duplicate within the file.
     expect(by(8).skip).toBe("duplicate");
@@ -168,12 +172,24 @@ describe("one reading of an entry list, for the preview and the import", () => {
     ]);
   });
 
+  it("N/A in the phone cell is a blank: the next phone column is read, and with none a member is still asked for one", () => {
+    const t = parseCsv("name,phone,mobile,member or guest\nzz A,N/A,+1 555 0100,member\nzz B,N/A,,member")!;
+    const plan = planCsvSignups(t, { existing: [], rosterNames: [], needsPhone: true }, {});
+    expect(plan.map((p) => p.skip)).toEqual([null, "invalid"]);
+  });
+
+  it("two names on one address in the file: the first is entered, every other name is named, and none of them is a duplicate", () => {
+    const t = parseCsv("name,email\nzz-Tom Hale,hale@example.invalid\nzz-Sam Hale,HALE@example.invalid\nzz-Tom  HALE,hale@example.invalid\nzz-Pat Hale,hale@example.invalid")!;
+    const plan = planCsvSignups(t, { existing: [], rosterNames: [], needsPhone: false }, {});
+    expect(plan.map((p) => p.skip)).toEqual([null, "email-taken", "duplicate", "email-taken"]);
+  });
+
   it("more than twenty rows of one name with no email are too many; with emails, or left out as today, they are not", () => {
     const none = { existing: [], rosterNames: [], needsPhone: false };
     const rows = (n: number, cells: (i: number) => string) => Array.from({ length: n }, (_, i) => `zz Tom,${cells(i)}`).join("\n");
     const asked = (csv: string) => tooManyOfOneName(planCsvSignups(parseCsv(`name,email,handicap id,handicap\n${csv}`)!, none, {}));
     expect(asked(rows(21, (i) => `,${8001 + i},10`))).toBe(
-      "The file has more than 20 rows for zz Tom with no email, so nothing was imported. Put an email on each of them, or take some out and add them by hand.",
+      "The file has more than 20 rows named zz Tom with no email, so nothing was imported. Check that the name column holds the players' names. If they are different people, put an email on each of them, or add them by hand.",
     );
     expect(asked(rows(20, (i) => `,${8001 + i},10`))).toBeNull();
     expect(asked(rows(30, (i) => `zz-tom${i}@example.invalid,,10`))).toBeNull();

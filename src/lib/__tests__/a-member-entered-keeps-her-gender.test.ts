@@ -98,7 +98,7 @@ describe("a member entered in a tournament keeps her gender", () => {
   it("the entry import reads the file's Gender column into the roster row it matches", () => {
     const code = readSource("src/app/actions/tournament.ts");
     const body = code.slice(code.indexOf("export async function importCsvSignups"), code.indexOf("export async function setInviteMessage"));
-    expect(body).toMatch(/upsertMember\([\s\S]*?gender: cell\(table, cols, "gender"\)[\s\S]*?"staff"/);
+    expect(body).toMatch(/upsertMember\([\s\S]*?gender: saidCell\(table, cols, "gender"\)[\s\S]*?"staff"/);
     expect(body).toMatch(/gender: \(await memberGender\(memberId\)\)/);
   });
 });

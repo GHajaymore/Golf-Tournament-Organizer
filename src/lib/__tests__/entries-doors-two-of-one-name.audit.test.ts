@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
 }));
 
-import { addSignup, removeSignup, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
+import { addSignup, removeSignup, reinstateWithdrawn, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
 import { registerForEvent } from "@/app/actions/register";
 import {
   MARK,
@@ -42,6 +42,7 @@ import {
   filedUnder,
   bothOrdersReached,
   csv,
+  type Club,
   type Toms,
 } from "./entries-doors-fixtures";
 
@@ -294,6 +295,73 @@ describe("Add player: the father is already in the field", () => {
     }
     wrong.push(...bothOrdersReached(played));
     expect(wrong, "the son was sent to Put back his father").toEqual([]);
+  });
+});
+
+/** Published, with a round and nobody's card in: a removal is a withdrawal now, and a late entry is still taken. */
+async function goLive(c: Club) {
+  await prisma.stage.create({ data: { eventId: c.eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18 } });
+  await prisma.event.update({ where: { id: c.eventId }, data: { status: "live" } });
+}
+
+describe("Add player once the tournament is under way: one entered that nothing is known of", () => {
+  const SECOND_WAY = "add their email and press Add again. With no email, withdraw the one already entered and add both, each with a handicap ID.";
+
+  it("ADD-1 and ADD-2 the way out in the words can be followed: he is withdrawn, and both go in, each with a handicap ID", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "under way way out");
+    const entered = await enterTheFather(t, "confirmed", "");
+    await goLive(t);
+    await asTheSecretary(jar, organizerId, t.eventId);
+    const refused = await addSignup({ name: TOM, handicap: 20.5 });
+    expect([refused.ok, (refused.error ?? "").endsWith(SECOND_WAY)], refused.error).toEqual([false, true]);
+    expect(await removeSignup(entered.id)).toMatchObject({ ok: true, outcome: "withdrawn" });
+    const both = [await addSignup({ name: TOM, ghin: "7001", handicap: 12.4 }), await addSignup({ name: TOM, ghin: "7002", handicap: 20.1 })];
+    expect(both.map((r) => r.error ?? "in"), "the words sent the secretary to a press that refuses").toEqual(["in", "in"]);
+    expect((await entriesOf(prisma, t)).map((e) => [e.status, filedUnder(t, e.memberId)])).toEqual([["withdrawn", "no member"], ["confirmed", "the father"], ["confirmed", "the son"]]);
+    // Put back is as it was: his own row, back in the field.
+    expect(await reinstateWithdrawn(entered.id)).toMatchObject({ ok: true });
+    expect((await entriesOf(prisma, t)).map((e) => e.status)).toEqual(["confirmed", "confirmed", "confirmed"]);
+  });
+
+  it("ADD-3 and the other controls: refused as before wherever the new one has no handicap ID, or anything tells who the entry is", async () => {
+    const PUT_BACK = "has withdrawn — press Put back beside their name under Withdrawn";
+    const cases: Array<{ what: string; status?: string; ghin?: string; email?: string; filedUnderFather?: true; add: { ghin?: string }; says: string }> = [
+      { what: "ADD-3 nothing on either", add: {}, says: PUT_BACK },
+      { what: "a withdrawn entry with an email", email: at("under-way-email"), add: { ghin: "7001" }, says: PUT_BACK },
+      { what: "a withdrawn entry with that handicap ID", ghin: "7001", add: { ghin: "7001" }, says: PUT_BACK },
+      { what: "a withdrawn entry filed under a member with no handicap ID", filedUnderFather: true, add: { ghin: "7001" }, says: PUT_BACK },
+      { what: "still in the field", status: "confirmed", add: { ghin: "7001" }, says: SECOND_WAY },
+      { what: "still in the field, with an email: only the way that works is said", status: "confirmed", email: at("under-way-in"), add: { ghin: "7001" }, says: "add their email and press Add again." },
+    ];
+    const wrong: string[] = [];
+    for (const [i, c] of cases.entries()) {
+      const t = await twoToms(prisma, organizerId, "father made first", `under way control ${i}`);
+      if (c.filedUnderFather) await prisma.member.update({ where: { id: t.father }, data: { ghin: "" } });
+      await prisma.player.create({
+        data: { eventId: t.eventId, memberId: c.filedUnderFather ? t.father : null, name: TOM, ghin: c.ghin ?? "", email: c.email ?? "", handicap: 12.4, seed: 1, status: c.status ?? "withdrawn" },
+      });
+      await goLive(t);
+      await asTheSecretary(jar, organizerId, t.eventId);
+      const r = await addSignup({ name: TOM, handicap: 12.4, ...c.add });
+      if (r.ok) wrong.push(`${c.what}: a second entry was made`);
+      else if (!(r.error ?? "").includes(c.says) || (c.status && !(r.error ?? "").endsWith(c.says))) wrong.push(`${c.what}: refused as "${r.error}"`);
+      if ((await entriesOf(prisma, t)).length !== 1) wrong.push(`${c.what}: ${(await entriesOf(prisma, t)).length} entries`);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("controls: the entry list still skips a row for a withdrawn entry of the name, and the entry link one on its address", async () => {
+    const list = await club(prisma, organizerId, "withdrawn list");
+    await prisma.player.create({ data: { eventId: list.eventId, name: TOM, handicap: 12.4, seed: 1, status: "withdrawn" } });
+    await asTheSecretary(jar, organizerId, list.eventId);
+    const r = await importCsvSignups(csv("name,handicap id,handicap", `${TOM},7001,12.4`));
+    expect([r.imported, r.skippedDuplicates]).toEqual([0, 1]);
+
+    const link = await club(prisma, organizerId, "withdrawn link");
+    await prisma.player.create({ data: { eventId: link.eventId, name: TOM, email: at("withdrawn-link"), handicap: 12.4, seed: 1, status: "withdrawn" } });
+    await provedAs(prisma, jar, at("withdrawn-link"), TOM);
+    expect(await registerForEvent(link.token, { name: TOM, email: at("withdrawn-link"), handicap: "12.4", handicapType: "18" })).toMatchObject({ ok: true, already: true });
+    expect(await entriesOf(prisma, link)).toHaveLength(1);
   });
 });
 

@@ -7,6 +7,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => auth.session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
 import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster";
+import { checkTheNameSay, inOneLine } from "@/lib/domain/left-out-words";
 
 /**
  * THE MEMBER IMPORT WRITES ON NOBODY IT IS NOT SURE OF, AND NAMES WHOM IT LEFT OUT (Golf Product Lead, 24 Dec 2026).
@@ -366,7 +367,7 @@ const ROWS: Row[] = [
     lines: [`${TOM},+1 555 0100,101,7001,12.1`],
     members: asHeld({ ...FATHER, index: 12.1 }),
     says: { ...NOTHING_SAID, added: 0, updated: 1 },
-    check: [`${TOM}: 101, handicap ID 7001 and phone added`],
+    check: [`${TOM}: member number 101, handicap ID 7001 and phone added`],
   },
   {
     what: "the same with N/A in the email cell, which gives none: named",
@@ -375,7 +376,7 @@ const ROWS: Row[] = [
     lines: [`${TOM},N/A,101`],
     members: asHeld({ name: TOM, email: FATHER.email, number: "101", index: 12.4 }),
     says: { ...NOTHING_SAID, added: 0, updated: 1 },
-    check: [`${TOM}: 101 added`],
+    check: [`${TOM}: member number 101 added`],
   },
   {
     what: "the same with another phone than the one he has: named",
@@ -384,7 +385,7 @@ const ROWS: Row[] = [
     lines: [`${TOM},+1 555 0111`],
     members: asHeld({ name: TOM, email: FATHER.email, index: 12.4 }),
     says: { ...NOTHING_SAID, added: 0, updated: 1 },
-    check: [`${TOM}: phone changed`],
+    check: [`${TOM}: phone changed, was +1 555 0100`],
   },
   {
     what: "control: his own phone written another way, and a new handicap: nothing to check",
@@ -493,6 +494,15 @@ describe("a file longer than the app reads", () => {
     expect((await membersOf(orgId)).map((m) => m.split(" | ")[0])).toEqual(["zz-Ann Moss"]);
   });
 
+  it("CAP-3 24 lines of one name among 300 others: the 300 are saved, and the name is left out with its count", async () => {
+    const orgId = await clubHolding([]);
+    const lines = [...Array.from({ length: 24 }, (_, i) => `${TOM},${8001 + i}`), ...Array.from({ length: 300 }, (_, i) => `zz-Golfer ${i},${9001 + i}`)];
+    const r = await importCsvMembers(file("name,handicap id", lines));
+    expect([r.imported, r.leftOut]).toEqual([300, [{ name: TOM, lines: 24 }]]);
+    expect(await prisma.member.count({ where: { organizationId: orgId, name: TOM } })).toBe(0);
+    expect(await prisma.member.count({ where: { organizationId: orgId } })).toBe(300);
+  });
+
   it("what is sent is a list of letters and not a text: refused in words", async () => {
     const orgId = await clubHolding([FATHER]);
     const r = await importCsvMembers([..."name\nzz-Ann Moss"] as unknown as string);
@@ -526,7 +536,7 @@ describe("RN-21 the same file sent again adds nobody", () => {
   it("a member named to be checked is not named again: nothing is filled in the second time", async () => {
     await clubHolding([{ name: TOM, email: FATHER.email, index: 12.4 }]);
     const again = file("name,member number", [`${TOM},101`]);
-    expect(toCheck(await importCsvMembers(again))).toEqual([`${TOM}: 101 added`]);
+    expect(toCheck(await importCsvMembers(again))).toEqual([`${TOM}: member number 101 added`]);
     expect(toCheck(await importCsvMembers(again))).toEqual([]);
   });
 
@@ -538,7 +548,72 @@ describe("RN-21 the same file sent again adds nobody", () => {
   });
 });
 
+describe("a member found by his name only: the whole sentence, and what is held after it", () => {
+  const LEE: Held = { name: "zz-Lee Reed", email: "zz-lee@example.invalid", phone: "+1 555 0100", index: 9 };
+  const ANN: Held = { name: "zz-Ann Moss", email: "zz-ann@example.invalid", index: 18 };
+  const TOM_HELD: Held = { name: TOM, email: FATHER.email, index: 12.4 };
+  const HEADER = "name,phone,member number,handicap id";
+  const TOMS = `${TOM},,205,`;
+  const LEES = "zz-Lee Reed,+1 555 0142,,";
+  const ANNS = "zz-Ann Moss,+1 555 0123,,9001";
+  const said = async (lines: string[]) => inOneLine(checkTheNameSay((await importCsvMembers(file(HEADER, lines))).checkTheName));
+  const phones = async (orgId: string) =>
+    Object.fromEntries((await prisma.member.findMany({ where: { organizationId: orgId }, select: { name: true, phone: true } })).map((m) => [m.name, m.phone]));
+
+  it("W-1 a first member number is called one", async () => {
+    const orgId = await clubHolding([TOM_HELD]);
+    expect(await said([TOMS])).toBe(`Found by name only: ${TOM} (member number 205 added). If that is the wrong ${TOM}, correct it in Members.`);
+    expect(await membersOf(orgId)).toEqual(asHeld({ ...TOM_HELD, number: "205" }));
+  });
+
+  it("W-2 another phone is written, and the one it replaced is in the sentence", async () => {
+    const orgId = await clubHolding([LEE]);
+    expect(await said([LEES])).toBe("Found by name only: zz-Lee Reed (phone changed, was +1 555 0100). If that is the wrong zz-Lee Reed, correct it in Members.");
+    expect(await phones(orgId)).toEqual({ "zz-Lee Reed": "+1 555 0142" });
+  });
+
+  it("W-3 three of them in one file are named in the file's order, whichever that is", async () => {
+    const filled = [`${TOM} (member number 205 added)`, "zz-Ann Moss (handicap ID 9001 and phone added)", "zz-Lee Reed (phone changed, was +1 555 0100)"];
+    for (const [i, lines] of orders([TOMS, ANNS, LEES]).entries()) {
+      const orgId = await clubHolding([TOM_HELD, LEE, ANN]);
+      const names = i === 0 ? filled : [...filled].reverse();
+      expect(await said(lines)).toBe(`3 members were found by name only: ${names.join(", ")}. If one is the wrong person, correct it in Members.`);
+      expect(await phones(orgId)).toEqual({ [TOM]: "", "zz-Lee Reed": "+1 555 0142", "zz-Ann Moss": "+1 555 0123" });
+    }
+  });
+});
+
 describe("what a saved line may and may not write", () => {
+  const DETAILS = { phone: true, homeClub: true, gender: true, preferredTee: true, notes: true } as const;
+  const detailsOf = (orgId: string, name: string) => prisma.member.findFirstOrThrow({ where: { organizationId: orgId, name }, select: DETAILS });
+
+  it("N/A in the phone, home club, gender, preferred tee and notes cells is a blank: his stand, and none is stored on somebody new", async () => {
+    const orgId = await clubHolding([FATHER]);
+    const his = { phone: "+1 555 0100", homeClub: "zz Hill GC", gender: "M", preferredTee: "White", notes: "needs a buggy" };
+    await prisma.member.updateMany({ where: { organizationId: orgId }, data: his });
+    const r = await importCsvMembers(file("name,handicap id,phone,home club,gender,preferred tee,notes", [`${TOM},7001,N/A,none,n/a,-,N/A`, "zz-Ann Moss,,1.23E+11,N/A,none,-,TBC"]));
+    expect(answered(r)).toEqual({ ...NOTHING_SAID, added: 1, updated: 0 });
+    expect(await detailsOf(orgId, TOM)).toEqual(his);
+    expect(await detailsOf(orgId, "zz-Ann Moss")).toEqual({ phone: "", homeClub: "", gender: "", preferredTee: "", notes: "" });
+  });
+
+  it("control: a cell that says something is stored, over a phone, a home club, a gender and a tee we have", async () => {
+    const orgId = await clubHolding([FATHER]);
+    await prisma.member.updateMany({ where: { organizationId: orgId }, data: { phone: "+1 555 0100", homeClub: "zz Hill GC", gender: "", preferredTee: "White" } });
+    const r = await importCsvMembers(file("name,handicap id,phone,home club,gender,preferred tee", [`${TOM},7001,+1 555 0142,zz Dale GC,M,Yellow`]));
+    expect(answered(r)).toEqual({ ...NOTHING_SAID, added: 0, updated: 1 });
+    expect(await detailsOf(orgId, TOM)).toEqual({ phone: "+1 555 0142", homeClub: "zz Dale GC", gender: "M", preferredTee: "Yellow", notes: "" });
+  });
+
+  it("N-1 and N-2 a file's notes go on a member who has none, and never over notes typed by hand", async () => {
+    const orgId = await clubHolding([{ name: "zz-Ann Moss", index: 18 }, { name: "zz-Lee Reed", index: 9 }]);
+    await prisma.member.updateMany({ where: { organizationId: orgId, name: "zz-Ann Moss" }, data: { notes: "needs a buggy" } });
+    const r = await importCsvMembers(file("name,notes", ["zz-Ann Moss,Full member", "zz-Lee Reed,Full member"]));
+    expect([r.updated, r.skippedDuplicates]).toEqual([1, 1]);
+    expect((await detailsOf(orgId, "zz-Ann Moss")).notes).toBe("needs a buggy");
+    expect((await detailsOf(orgId, "zz-Lee Reed")).notes).toBe("Full member");
+  });
+
   it("two new people of different names on one address: the first line gets it, and the other is said", async () => {
     const ann = "zz-Ann Hale,zz-hales@example.invalid,15.2";
     const pat = "zz-Pat Hale,zz-hales@example.invalid,24.0";

@@ -126,15 +126,15 @@ describe("a member known by the name alone, who has an email the line does not g
     expect(checked({ memberNumber: "101", ghin: "7001" }, { ...withEmail, ghin: "7001" })).toEqual([false]);
   });
 
-  it("what was filled in is said: the first number, ID and phone, or another phone", () => {
+  it("what was filled in is said: the first number, ID and phone, or another phone and the one it replaced", () => {
     const none = { memberNumber: "", ghin: "", phone: "" };
-    expect(filledIn({ memberNumber: "205", ghin: "", phone: "" }, none)).toEqual(["205 added"]);
+    expect(filledIn({ memberNumber: "205", ghin: "", phone: "" }, none)).toEqual(["member number 205 added"]);
     expect(filledIn({ memberNumber: "", ghin: "7001", phone: "" }, none)).toEqual(["handicap ID 7001 added"]);
-    expect(filledIn({ memberNumber: "205", ghin: "7001", phone: "+1 555 0100" }, none)).toEqual(["205, handicap ID 7001 and phone added"]);
+    expect(filledIn({ memberNumber: "205", ghin: "7001", phone: "+1 555 0100" }, none)).toEqual(["member number 205, handicap ID 7001 and phone added"]);
     const his = { memberNumber: "101", ghin: "7001", phone: "+1 555 0100" };
     expect(filledIn({ memberNumber: "101", ghin: "7001", phone: "1-555-0100" }, his)).toEqual([]);
     expect(filledIn(none, his)).toEqual([]);
-    expect(filledIn({ memberNumber: "205", ghin: "", phone: "+1 555 0111" }, { ...his, memberNumber: "" })).toEqual(["205 added", "phone changed"]);
+    expect(filledIn({ memberNumber: "205", ghin: "", phone: "+1 555 0111" }, { ...his, memberNumber: "" })).toEqual(["member number 205 added", "phone changed, was +1 555 0100"]);
     // Too short for a phone, and the same as the one held: not a change.
     expect(filledIn({ ...none, phone: "555" }, { ...none, phone: "555" })).toEqual([]);
   });

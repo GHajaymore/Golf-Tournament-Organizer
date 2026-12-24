@@ -10,6 +10,7 @@ import {
   emailCell,
   handicapIdCell,
   memberNumberCell,
+  saidCell,
   MAX_CSV_BYTES,
   MAX_CSV_ROWS,
 } from "@/lib/csv";
@@ -83,6 +84,15 @@ describe("the cells that say who a row is, read one way by every importer (Golf,
     expect(t.rows.map((r) => emailCell(t, r))).toEqual(["tom@example.invalid", "", "lee@@example"]);
     expect(t.rows.map((r) => handicapIdCell(t, r))).toEqual(["", "007001", ""]);
     expect(t.rows.map((r) => memberNumberCell(t, r))).toEqual(["", "0042", ""]);
+  });
+
+  it("so they are in the phone, home club, gender, preferred tee and notes cells, where a spreadsheet's 1.23E+11 is one too", () => {
+    const more = table("Name,Phone,Mobile,Home club,Gender,Preferred tee,Notes\nTom,N/A,+1 555 0100,none,n/a,-,TBC\nAnn,1.23E+11,,zz Hill GC,F,Red,needs a buggy");
+    const fields = ["phone", "homeClub", "gender", "preferredTee", "notes"];
+    expect(more.rows.map((r) => fields.map((f) => saidCell(more, r, f)))).toEqual([
+      ["+1 555 0100", "", "", "", ""],
+      ["", "zz Hill GC", "F", "Red", "needs a buggy"],
+    ]);
   });
 
   it("control: a file with none of those columns gives a blank for each", () => {
