@@ -209,7 +209,7 @@ const LIBRARY: Array<{ name: string; kind: "add" | "change"; run: (c: string, t:
       }),
   },
   { name: "checkCourseAgainstSource", kind: "add", run: (c) => actions.checkCourseAgainstSource(c) },
-  { name: "applySourceCard", kind: "change", run: (c) => actions.applySourceCard(c) },
+  { name: "applySourceCard", kind: "change", run: (c) => actions.applySourceCard(c, "ask", { saw: { pars: PARS, strokeIndex: SI } }) },
 ];
 
 const GATE_WORDS = /Only a Commissioner or Admin|Only the tournament's organizer|Not authenticated|Organizer access required|Staff access required/;

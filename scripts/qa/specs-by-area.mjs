@@ -471,6 +471,12 @@ export const FULL_ONLY = [
   "e2e/event-setup-calm.spec.ts",
   // A press lands on the event its screen shows, or on none (two tabs, an event deleted elsewhere); the event's days are kept as picked and its round moves with them.
   "e2e/right-event-right-dates.spec.ts",
+  // D19-UNTOUCHED-BOX hard cases (22 Dec 2026, to the Golf Product Lead's ruling): a box nobody typed in never puts an old figure over another tab's, a figure typed over one nobody saw is refused once, a lost answer resent is Saved (prizes, a member's index, the event's course and days, entry terms).
+  "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  // #1895 hard cases (23 Dec 2026): a decision stored and its answer lost, the first choice put back, is the organizer's own change, not another screen's (Event setup's format, Players & scoring's tee policy).
+  "e2e/a-lost-save-put-back-is-the-organizers-own.spec.ts",
+  // D19-UNTOUCHED-BOX, the second read (23 Dec 2026): after a look-again refusal the box nobody typed in shows the club's figure and only the typed part travels (Money's expense, the tees, the course card); a split chip's press is sent; a rename sends no par, an edit no round, description or category nobody touched.
+  "e2e/an-untouched-box-takes-the-clubs-figure-after-a-refusal.spec.ts",
   // W4: a player in two live events taps an alert about the one that is not open: that one opens, or they are told they are not in it; holes not yet sent stay.
   "e2e/alert-opens-its-event.spec.ts",
   // A set-up press that fails (no signal, the answer lost, signed out, the event deleted) says so beside it and keeps what was typed; Create twice makes one event.

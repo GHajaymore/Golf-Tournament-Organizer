@@ -260,6 +260,8 @@ describe("editing a club course that rounds were scored on", () => {
 });
 
 describe("taking the directory's card", () => {
+  /** What Check source compared: the club's card as `venue` stores it (Take the directory's card says what it saw, Two more 1). */
+  const COMPARED = { saw: { pars: JSON.parse(PAR_4S) as number[], strokeIndex: JSON.parse(SI) as number[] } };
   /**
    * THE SECOND DOOR. `applySourceCard` overwrites the same pars and stroke
    * index from the course directory, so it re-scores the same rounds. A rule
@@ -275,14 +277,14 @@ describe("taking the directory's card", () => {
       data: { sourceUrl: `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}` },
     });
 
-    const first = await applySourceCard(courseId);
+    const first = await applySourceCard(courseId, "ask", COMPARED);
     expect(first).toMatchObject({ ok: false, needsConfirm: true, cards: 1 });
     expect(
       (await prisma.course.findUniqueOrThrow({ where: { id: courseId } })).pars,
       "refused and took the card anyway",
     ).toBe(PAR_4S);
 
-    expect(await applySourceCard(courseId, "keep-history")).toMatchObject({ ok: true });
+    expect(await applySourceCard(courseId, "keep-history", COMPARED)).toMatchObject({ ok: true });
     expect((await prisma.course.findUniqueOrThrow({ where: { id: courseId } })).pars).toBe(PAR_WITH_A_FIVE);
     expect((await cardOf(eventId)).pars[3], "the finished round kept its card").toBe(4);
   });
@@ -293,7 +295,7 @@ describe("taking the directory's card", () => {
       where: { id: courseId },
       data: { sourceUrl: `https://api.opengolfapi.org/api/v1/courses/${DIRECTORY_ID}` },
     });
-    expect(await applySourceCard(courseId)).toMatchObject({ ok: true });
+    expect(await applySourceCard(courseId, "ask", COMPARED)).toMatchObject({ ok: true });
     expect((await prisma.course.findUniqueOrThrow({ where: { id: courseId } })).pars).toBe(PAR_WITH_A_FIVE);
   });
 });

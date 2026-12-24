@@ -425,6 +425,11 @@ export default async function EventPage({
             playerCountMode: e.playerCountMode, manualPlayerCount: e.manualPlayerCount,
             courseMode: e.courseMode, courseId: e.courseId ?? inheritedVenue?.id ?? "",
           }}
+          // What the club holds of each decision, as stored (D19-UNTOUCHED-BOX): a press says what it saw of these.
+          stored={{
+            course: e.course, courseId: e.courseId ?? "", courseMode: e.courseMode, card: { pars: e.customPars, strokeIndex: e.customStrokeIndex },
+            startOn: e.startOn, endOn: e.endOn, format: e.format, playerCountMode: e.playerCountMode,
+          }}
           playersCount={state.confirmed.length}
           // The id travels now. It was dropped here, which is the whole reason
           // the tournament's venue was the one thing in the app picked by
