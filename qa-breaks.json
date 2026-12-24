@@ -1,0 +1,227 @@
+[
+  {
+    "what": "walk, flights: the take-back press records her again instead",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "onConfirm={() => run(takeBackWinnerWithoutAMatch, \"Not taken back\")}",
+    "to": "onConfirm={() => run(lone.flight ? recordWinnerWithoutAMatch : takeBackWinnerWithoutAMatch, \"Not taken back\")}",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "a division into flights"
+  },
+  {
+    "what": "walk, Two flights by number: the Bracket has no note and no press",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "lone: who.isStaff && mode === \"split\" ? loneFlightsOf(state) : [],",
+    "to": "lone: who.isStaff && mode === \"plate\" ? loneFlightsOf(state) : [],",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "Two flights by number"
+  },
+  {
+    "what": "walk: a refused press says nothing where it was made",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "if (!res.ok) setError(res.error ?? \"Couldn't save that.\");",
+    "to": "if (!res.ok) setError(\"\");",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "Two flights by number"
+  },
+  {
+    "what": "walk: the dashboard counts a match for a flight of one nobody has recorded",
+    "file": "src/app/(app)/dashboard/page.tsx",
+    "from": "(lonePlayerIn(view) ? \"no match\" : plural(",
+    "to": "(lonePlayerIn(view) && view.champion ? \"no match\" : plural(",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "a division into flights"
+  },
+  {
+    "what": "the line and the button drawn for a player. Red: the first browser test, a player on the Bracket",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "          {isStaff && <DrawNotChecked owed={owed} />}",
+    "to": "          <DrawNotChecked owed={owed} />",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "the line and the button drawn on a completed tournament. Red: the second browser test",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "const owed = state.event.status !== \"completed\" && ",
+    "to": "const owed = ",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "the line left after a successful check. Red: both browser tests",
+    "file": "src/components/DrawNotChecked.tsx",
+    "from": "const asks = owed !== null && owed !== answer?.to;",
+    "to": "const asks = owed !== null || answer !== null;",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "the button's press asks without `again`. Red: the first browser test, pressed again",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "keepPublishedDraw(tx, eventId, { again: true })",
+    "to": "keepPublishedDraw(tx, eventId, { again: false })",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ],
+    "project": "phone"
+  },
+  {
+    "what": "a busy check answered as if the draw had been asked. Red: the unit test of the press, and the browser test's busy step",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (busy) return { ok: false, error: DRAW_CHECK_BUSY_WORDS };",
+    "to": "  if (busy && asked === \"drawn\") return { ok: false, error: DRAW_CHECK_BUSY_WORDS };",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ],
+    "project": "phone"
+  },
+  {
+    "what": "G4: the read no longer takes who the cut took out from the stored mark, so nobody is said to be out after the write",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const ids = [...new Set([...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));",
+    "to": "const ids = [...new Set([...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G4: who the cut took out of a flight is never said",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": ".filter((f) => f.names.length > 0)",
+    "to": ".filter((f) => f.names.length > 99)",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G4: the close that would publish the draw goes through with somebody who made the cut in no flight",
+    "file": "src/app/actions/tournament.ts",
+    "from": "            if (inNoFlight) return { ok: false, error: inNoFlight };",
+    "to": "            if (inNoFlight && !inNoFlight) return { ok: false, error: inNoFlight };",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G4: Divide again is not offered after the cut changed the division (re-anchored at the join)",
+    "file": "src/components/BracketFlights.tsx",
+    "from": "const divideAgain = canChange && cutMovedTheDivision && again.press === \"divide\";",
+    "to": "const divideAgain = canChange && !cutMovedTheDivision && again.press === \"divide\";",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts"
+  },
+  {
+    "what": "9: Score entry keeps the words on the card, whose key changes with the save, and not in the list (after the page is drawn again)",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "<ReportAnswered words={report} />",
+    "to": "<ReportAnswered words={own} />",
+    "also": [
+      {
+        "from": "  const [how, setHow] = useState<How>(\"played\");",
+        "to": "  const [how, setHow] = useState<How>(\"played\");\n  const [own, setOwn] = useState<string>(report ? \"\" : \"\");"
+      },
+      {
+        "from": "      onAnswer(r.report ?? \"\");",
+        "to": "      onAnswer(r.report ?? \"\");\n      setOwn(r.report ?? \"\");"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "small-phone",
+    "grep": "a result recorded while a report waits says what the report said"
+  },
+  {
+    "what": "report: Approve on the Bracket does not say what it showed",
+    "file": "src/components/BracketReports.tsx",
+    "from": "approveBracketReport(r.key, reportShown(r))",
+    "to": "approveBracketReport(r.key)",
+    "unit": [
+      "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "a report replaced after the page was loaded"
+  },
+  {
+    "what": "disagree: Score entry's card does not say it",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "{tie.report.other && <span",
+    "to": "{tie.report.other && tie.report.other.by === \"\" && <span",
+    "unit": [
+      "src/lib/__tests__/knockout-ties-on-score-entry.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "disagree: the Bracket's list does not say it",
+    "file": "src/components/BracketReports.tsx",
+    "from": "{r.other && <div",
+    "to": "{r.other && r.other.by === \"\" && <div",
+    "unit": [
+      "src/lib/__tests__/knockout-ties-on-score-entry.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "disagree: the Bracket's page does not hand it to the list",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "other: others.get(r.key) }",
+    "to": "other: others.get(`${r.key}zz`) }",
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "disagree: Score entry's page does not hand it to the card",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": "other: others.get(r.key) }",
+    "to": "other: others.get(`${r.key}zz`) }",
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "two desks: a first result is recorded without asking what is in (the browser's two pages)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "asThePageShowed(tieStands(m), input.pressed)",
+    "to": "asThePageShowed({ ...tieStands(m), now: \"\" }, input.pressed)",
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two pages open on one tie"
+  },
+  {
+    "what": "beyond the nine, B6 point 1: the draw does not say what its box showed, so every margin typed is told that the page is out of date (the browser row)",
+    "file": "src/components/BracketClient.tsx",
+    "from": "{ saw: saw((result) => ({ result })) }",
+    "to": "{ saw: [saw((result) => ({ result }))].at(1) }",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ],
+    "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+    "project": "desktop",
+    "grep": "a knockout's margin, typed in a box just drawn"
+  }
+]
