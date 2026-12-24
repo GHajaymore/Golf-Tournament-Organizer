@@ -35,6 +35,8 @@ export const ABSENT_PAIR_RULE_CHANGED: Cause = "the league changed what happens 
 export const SCORE_CORRECTED: Cause = "a score was corrected";
 export const CARD_REOPENED: Cause = "a scorecard was reopened";
 export const TIE_TAKEN_BACK: Cause = "a knockout result was taken back";
+/** The only player of a flight recorded as its winner (24 Dec 2026): 1st goes from nobody to her, and nobody else's place moves. */
+export const LONE_WINNER_RECORDED: Cause = "a flight's winner was recorded without a match";
 /** He has no result in the competition (Rule 1.3c), so a prize given on the old order may belong to the next. */
 export const PLAYER_DISQUALIFIED: Cause = "a player was disqualified";
 export const PLAYER_REINSTATED: Cause = "a player was reinstated";

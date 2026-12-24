@@ -101,6 +101,23 @@ export function prizeLineOf(category: string, flights: readonly string[], rounds
   };
 }
 
+/** Words that say 1st, and words that say another place, or part of the golf and not the whole of it. */
+const SAYS_FIRST = /\b(winners?|1st|first|champions?)\b/i;
+const SAYS_ANOTHER = /\brunners?\b|\b(2nd|3rd|[4-9]th|second|third|fourth)\b|\b(9|nine|round|day|week|session)\b/i;
+
+/**
+ * The prize for 1ST PLACE itself (Golf, 24 Dec 2026): the tournament's ("Winner", `flight` null) or one flight's ("Flight B — Winner").
+ * Null for every other line: one for a round, for gross or for net, for another place, and one whose words do not say. The flight's
+ * own name is not read as one of the words: "First flight — Runner-up" is no prize for 1st.
+ */
+export function firstPlaceLineOf(category: string, flights: readonly string[], rounds: readonly string[]): { flight: string | null } | null {
+  const { flight, round, basis } = prizeLineOf(category, flights, rounds);
+  if (round !== null || basis !== null) return null;
+  const at = flight === null ? -1 : flightNamedAt(category, flight);
+  const words = flight === null ? category : `${category.slice(0, at)} ${category.slice(at + flight.trim().length)}`;
+  return SAYS_FIRST.test(words) && !SAYS_ANOTHER.test(words) ? { flight } : null;
+}
+
 /** These players first, then everybody else with no place, so the list never loses a name. */
 function thenTheRest(first: readonly PrizePerson[], everybody: readonly PrizePerson[]): PrizePerson[] {
   const listed = new Set(first.map((p) => p.id));

@@ -25,7 +25,12 @@ import {
   type TieNamed,
 } from "@/lib/domain/bracket";
 import { dividedAgainAs, parseFlightPlan, planWithoutLeavers, serializeFlightPlan } from "@/lib/domain/bracket-flights";
-import { loneFlightWords, loneHasLeftRefusal } from "@/lib/domain/flight-of-one";
+import { LONE_WINNER_RECORDED } from "@/lib/domain/confirm-again";
+import { flightLabel } from "@/lib/domain/flight-label";
+import { loneFlightWords, loneHasLeftRefusal, type LoneFlight } from "@/lib/domain/flight-of-one";
+import { leagueOf } from "@/lib/domain/league-of";
+import { firstPlaceLineOf } from "@/lib/domain/prize-line";
+import { roundOrWeekLabel } from "@/lib/domain/round-label";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -38,6 +43,7 @@ import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
 import { inNoFlightRefusal } from "@/lib/domain/who-may-be-drawn";
 import { flightEntrants } from "./bracket-flights-props";
+import { actorName, takeBackFirstPrizes } from "./confirm-again";
 import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
@@ -331,11 +337,13 @@ export type LoneWinnerUnderLock = { ok: true; flight: string; player: string } |
  * a colleague moving her out, or pressing the same, waits for it or is judged first. Refused: over; not a flight, or not one that
  * holds her and nobody else; she has left; recorded already; or a round before the knockout is open, when the cut may still put
  * somebody in with her. The row is a result like any other, on the one tie of her flight, and names her and nobody (`players`).
+ * A prize for a 1st place that is hers from now, and that somebody else was given before, is asked again with it.
  *
  * Not a server action: it trusts its caller to have asked who may. No day of play is marked, because nobody played.
  */
 export async function recordLoneWinnerUnderLock(input: { eventId: string; key: string; playerId: string }): Promise<LoneWinnerUnderLock> {
   const { eventId, key, playerId } = input;
+  const actor = await actorName();
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx): Promise<LoneWinnerUnderLock> => {
@@ -356,10 +364,24 @@ export async function recordLoneWinnerUnderLock(input: { eventId: string; key: s
         if (open) return { ok: false, error: `${open} is open again, so this draw may still change. Close ${open} first, then record the result.` };
         await writeTheDrawDown(tx, eventId, state, "result");
         await writeBracketWinner(tx, { eventId, key, winnerId: playerId, result: undefined, players: sidesWritten([playerId, ""]) });
+        await takeBackFirstPrizes(tx, eventId, { winner: playerId, for1st: prizesFor1stNow(state, lone), cause: LONE_WINNER_RECORDED, actor });
         return { ok: true, flight: lone.flight, player: lone.player };
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );
+}
+
+/** Which prize lines are for a 1st that the record gives her: her own flight's, always, and the tournament's where hers is the first flight still drawn. */
+function prizesFor1stNow(state: EventState, lone: LoneFlight): (category: string) => boolean {
+  const draws = bracketDraws(state.brackets);
+  const theFields = state.groups.length > 1 ? state.groups.map((g, i) => flightLabel(g.name, i)) : [];
+  const flights = [...draws.map((d) => d.label), ...theFields];
+  const rounds = state.stages.filter((s) => isPlayingRound(s.type)).map((s) => roundOrWeekLabel(state.stages, s.id, leagueOf(state.event)));
+  const inTheFirst = lone.key === `${draws[0].view.kind}-0-0`;
+  return (category) => {
+    const line = firstPlaceLineOf(category, flights, rounds);
+    return line !== null && (line.flight === null ? inTheFirst : line.flight.toLowerCase() === lone.flight.toLowerCase());
+  };
 }
 
 /** The first playing round before the knockout that is open, as the draw's sentences name it, or "". */
