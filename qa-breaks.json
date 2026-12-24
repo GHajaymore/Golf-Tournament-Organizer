@@ -1,0 +1,32 @@
+[
+  {
+    "what": "before the draw is published a flight does not close up over a player who has gone, so the only one left is not seen to be alone (both safeguards off)",
+    "file": "src/lib/services/tournament.ts",
+    "from": "drawStands ? flightPlayers(b.playerIds, i).map(inTheDraw) :",
+    "to": "b.playerIds.length > 0 ? flightPlayers(b.playerIds, i).map(inTheDraw) :",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "const flightPlan = storedPlan && !drawStands ? planWithoutLeavers(",
+        "to": "const flightPlan = storedPlan && !drawStands && storedPlan.brackets.length === 0 ? planWithoutLeavers("
+      }
+    ]
+  },
+  {
+    "what": "H30b: a line that has a winner is said to have gone with the flight (both safeguards off)",
+    "file": "src/lib/services/prize-lines-follow-a-flight.ts",
+    "from": "const open = its.filter((p) => p.winnerId === null);",
+    "to": "const open = its.filter((p) => p.winnerId === null || p.winnerId !== \"\");",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one-her-prizes-and-the-news.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "if (count > 0) going.push(p);",
+        "to": "if (count >= 0) going.push(p);"
+      }
+    ]
+  }
+]
