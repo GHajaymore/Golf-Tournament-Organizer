@@ -90,6 +90,13 @@ describe("rounds by tier (item A)", () => {
     expect(roundPlan(["src/lib/domain/scorecard-parse.ts"]).rounds).toBe(1);
   });
 
+  it("the knockout's finishing places keep THREE rounds: prizes and season points are paid on them", () => {
+    const p = roundPlan(["src/lib/domain/bracket.ts"]);
+    expect([p.rounds, p.countries, p.nightly, p.arithmetic]).toEqual([3, "all", true, ["src/lib/domain/bracket.ts"]]);
+    // CONTROL: its neighbour that only names the draw's boards places nobody.
+    expect(roundPlan(["src/lib/domain/bracket-board-words.ts"]).arithmetic).toEqual([]);
+  });
+
   it("every arithmetic file exists and is core — a rename cannot quietly drop it to one round", () => {
     for (const file of ARITHMETIC) {
       expect(existsSync(at(file)), file).toBe(true);
@@ -485,6 +492,8 @@ describe("the machine is not the app (item D)", () => {
     expect(infraReason({ id: "x", setup: "success", build: "success", browser: "failure", run: "skipped" })).toMatch(/browser/);
     expect(infraReason({ id: "x", setup: "success", build: "failure", browser: "skipped", run: "skipped" })).toMatch(/build/);
     expect(infraReason({ id: "x", setup: "failure", build: "skipped", browser: "skipped", run: "skipped" })).toMatch(/dependencies/);
+    // Its image was refused, so no step ran and none failed (run 51477021106, 24 Dec 2026).
+    expect(infraReason({ id: "x", setup: "skipped", build: "skipped", browser: "skipped", run: "skipped" })).toMatch(/before its tests began/);
     // CONTROLS: a round that ran and failed is the app's, whatever its exit.
     expect(infraReason({ id: "x", setup: "success", build: "success", browser: "success", run: "failure" })).toBeNull();
     expect(infraReason({ id: "x", setup: "success", build: "success", browser: "skipped", run: "failure" })).toBeNull();

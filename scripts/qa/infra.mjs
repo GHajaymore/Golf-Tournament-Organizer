@@ -20,10 +20,16 @@
  * because each of those has been the app before:
  *
  *   the runner was lost, or the job ran out of time before it wrote a result
+ *   an image the part runs in or beside was refused (its browsers' or its database's), so no step ran
  *   checking out, installing the dependencies or migrating the throwaway database
  *   taking the round's one build from the artifacts
  *   installing the browser (apt and the browser download)
  *   a registry that could not be asked (the libraries layer's exit 2)
+ *
+ * So a PLANNED part that wrote no result is the machine's, with one exception: its tests began and FAILED. That
+ * is left for a person to read, because re-running it until it passes would hide what stopped it. (A layer left out
+ * on purpose is another thing: its part reports, and says so.) On 24 Dec 2026 a registry refused one part's image:
+ * every step was skipped, none had "failed", and the round read CLEAN, BUT NOT ALL OVER, which nobody re-runs.
  *
  * Each part job writes `job-status.json` with the outcome of those steps
  * (round.yml, "Say what ran"); `infraReason` reads it.
@@ -47,5 +53,8 @@ export function infraReason(status) {
   }
   // Every infrastructure step went through and the round itself was cut off by the job's own limit.
   if (status.run === "cancelled") return "the job ran out of time before the round wrote its result";
-  return null;
+  // Its tests began and failed: what stopped them may be the app, so a person reads it.
+  if (status.run === "failure") return null;
+  if (status.run === "success") return "it ran to the end and its result was lost on the way";
+  return "its machine stopped before its tests began (an image it needs was refused, or the checkout failed)";
 }

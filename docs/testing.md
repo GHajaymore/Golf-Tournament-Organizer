@@ -432,8 +432,10 @@ that way and never rounded up. (A layer the KIND of round leaves to the nightly 
 "left out": the summary names it, and where it runs.)
 
 **INCOMPLETE — re-run** is the fourth verdict: no finding, but a part the MACHINE never ran — the
-runner lost, the dependencies or the throwaway database not set up, the build not downloaded, the
-browser not installed, a registry not reached (`scripts/qa/infra.mjs`, which says why only those).
+runner lost, its container or database image refused, the dependencies or the throwaway database not
+set up, the build not downloaded, the browser not installed, a registry not reached
+(`scripts/qa/infra.mjs`, which says why only those). A planned part that wrote no result is the
+machine's unless its tests had begun and failed: that one is read by a person.
 It is evidence about nothing, so it is neither clean nor not clean, `qa:status` will not record it,
 and the waiter re-runs it. A crashed browser, a timed-out test and a server that would not start
 are NOT the machine: each has been the app before.

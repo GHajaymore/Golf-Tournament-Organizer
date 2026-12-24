@@ -967,6 +967,7 @@ export const ARITHMETIC = [
   "src/lib/services/skins-holes.ts",
   // Who is first, what a side's rounds add up to, which tees a course is played from, and which cup matches count (14 Dec 2026).
   "src/lib/domain/first-place.ts",
+  "src/lib/domain/bracket.ts", // the finishing places of a knockout, which prizes and season points are paid on (24 Dec 2026)
   "src/lib/domain/title-match.ts",
   "src/lib/services/prize-field.ts",
   "src/lib/services/honours.ts",
