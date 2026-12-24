@@ -33,6 +33,10 @@ import type { TestSequencer, Vitest, TestSpecification } from "vitest/node";
 import base from "./vitest.config";
 
 export const CANNOT_RUN_IN_THE_SANDBOX = [
+  // Added 2026-12-23. It parses the TEXT of the modules the nightly cuts into shares (`round-allowance.ts`), for where one
+  // function ends and the next begins, and the sandbox's copy is instrumented. It runs no module under mutation, so
+  // leaving it out can kill no mutant falsely.
+  "src/lib/__tests__/the-mutation-parts-are-cut-between-functions.test.ts",
   // Added 2026-12-14. It reads the TEXT of `domain/skins-pot.ts` for a wait or the database. A source guard: what the
   // function answers is run by the pots' own tests, so leaving it out can kill no mutant falsely.
   "src/lib/__tests__/the-pots-nine-holes-question-waits-for-nothing.test.ts",
