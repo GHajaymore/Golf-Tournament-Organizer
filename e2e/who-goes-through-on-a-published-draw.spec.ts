@@ -3,6 +3,7 @@ import { test, expect, closeAll } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { defaultClubZone } from "./club-zone";
 import { openCorrectionFor } from "./committee-correction";
+import { RoundsScreen } from "./console/rounds";
 import { live } from "./live";
 import { overflowing, pageSidewaysPx } from "./overflow";
 import { NAMES, addDays, centre, dayIn, dropClub, gotoStages, makeClub, makeEvent, memberSession, openRound, prisma, saidBeside, signIn, signInWith } from "./rounds-fixture";
@@ -27,11 +28,12 @@ import { NAMES, addDays, centre, dayIn, dropClub, gotoStages, makeClub, makeEven
  *   a tie is won     Top 4 to Top 8 is REFUSED where the press was, the screen goes back to Top 4, and the draw has not moved
  *   it is taken back the same press is taken again
  *
- * THE SCREENS IT SPEAKS ON: the knockout's card on today's Rounds & formats, and the Bracket, which says what the draw is made on.
- * Widths are the projects': 320 (small-phone), 393 (phone) and 1280 (desktop). The player whose opponent changes reads it on the
- * Board, and anybody with the public link reads the new ties.
+ * THE THREE SCREENS IT SPEAKS ON, each in both tests or one: the knockout's card on Rounds & formats (the first test), the Draw line of
+ * the redesigned Rounds & formats (the second, reached at its building address), and the Bracket, which says what the draw is made on
+ * (both). Widths are the projects': 320 (small-phone), 393 (phone) and 1280 (desktop). In the first test the player whose opponent
+ * changes reads it on the Board, and anybody with the public link reads the new ties.
  *
- * Golf's cases on real rows: `who-goes-through-once-a-tie-has-a-result.audit.test.ts`. The club is `zz-goes-through-*`, with
+ * Golf's cases on real rows: `who-goes-through-once-a-tie-has-a-result.audit.test.ts`. Each test has its own club (`zz-goes-through-*`),
  * invented names, deleted in `finally`. Saves go through the app, so the service worker is blocked.
  */
 /** Places in `NAMES` (and so in the order of entry), lowest handicap first, and the handicaps. */
@@ -299,4 +301,64 @@ test("Top 4 becomes Top 8 on the knockout's card: the organizer, the player and 
     await closeAll(organizer, player, anybody);
     await dropClub(mark);
   }
+});
+
+test.describe("@redesign the Draw line of Rounds & formats, with the draw out", () => {
+  /** THE REDESIGNED ROUNDS & FORMATS: the Draw line, its box and its Save in the dock. */
+  function theDrawLine(desk: Page, testInfo: TestInfo): WhereItIsPressed {
+    const rounds = new RoundsScreen(desk);
+    const choose = async (top: number, from: number) => {
+      await rounds.open();
+      await expect(rounds.row("draw"), "the number on the screen is not the one stored").toContainText(`The top ${from}`);
+      const box = (await rounds.change("draw")).getByLabel("How many go through", { exact: true });
+      await expect(box).toHaveValue(String(from));
+      await box.fill(String(top));
+      await andItsAnswer(desk, () => rounds.save("Save the draw").click());
+      return box;
+    };
+    return {
+      takes: async (top, when) => {
+        await choose(top, top === 8 ? 4 : 8);
+        await expect(rounds.said(), `${when}: the answer is not on the card`).toHaveText(`The draw is saved. ${CHANGED}`, { timeout: 20_000 });
+        await expect(rounds.row("draw"), `${when}: the line does not show the new number`).toContainText(`The top ${top}`);
+        // What decides the draw is the Bracket's own sentence: Round 1 was scored by hand, so by handicap, never "the standings".
+        await expect(rounds.row("draw"), `${when}: the Draw line does not say what the Bracket says decides the draw`).toContainText(MADE_ON.replace(/\.$/, ""));
+        await expect(rounds.row("draw"), `${when}: the Draw line still says the standings decide it`).not.toContainText("standings");
+        await allOnTheScreen(rounds.said(), `${when}, the answer on the new card`);
+        await nothingRunsOffTheSide(desk, `${when}, the new Rounds & formats`);
+        await keepPicture(desk, testInfo, `new card ${when}`);
+        await rounds.reload();
+        await expect(rounds.row("draw"), `${when}: a fresh load does not show the new number`).toContainText(`The top ${top}`);
+      },
+      refuses: async (top, stands, when) => {
+        const box = await choose(top, stands);
+        await expect(rounds.refusal(), `${when}: who goes through was changed though a tie has a result`).toContainText(REFUSED, { timeout: 20_000 });
+        await allOnTheScreen(rounds.refusal(), `${when}, the refusal over the Save`);
+        await nothingRunsOffTheSide(desk, `${when}, the new Rounds & formats`);
+        await keepPicture(desk, testInfo, `new card ${when}`);
+        // What was chosen waits in the open line; let go of, the line says what the club holds.
+        await expect(box).toHaveValue(String(top));
+        await rounds.dock().getByRole("button", { name: "Cancel", exact: true }).click();
+        await expect(rounds.row("draw"), `${when}: the refused number is still on the line`).toContainText(`The top ${stands}`);
+      },
+    };
+  }
+
+  test("Top 4 becomes Top 8 on the Draw line: the answer is read there, and a result refuses it", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(300_000);
+    const mark = `zz-goes-through-line-${testInfo.project.name}`;
+    const errors: string[] = [];
+    const organizer = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block" });
+    try {
+      const t = await topFourIsOut(mark);
+      await signIn(organizer, baseURL!, t.club, t.eventId);
+      const desk = await organizer.newPage();
+      watchPageErrors(desk, errors, "organizer");
+      await theWalk(desk, testInfo, t.eventId, theDrawLine(desk, testInfo), async () => {});
+      expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(organizer);
+      await dropClub(mark);
+    }
+  });
 });

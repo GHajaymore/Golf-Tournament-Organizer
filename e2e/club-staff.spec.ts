@@ -219,7 +219,7 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await mine().locator("label.seg-opt", { hasText: /^\s*Admin\s*$/ }).click();
     await expect(mine(), "the only Commissioner is not warned that this will be refused").toContainText("This is the only Commissioner — promote someone else first, or this will be refused.");
     await mine().getByRole("button", { name: /^Yes — make / }).click();
-    const kept = desk.getByText("This is the only Commissioner — make someone else a Commissioner first.");
+    const kept = desk.getByText("This is the only Commissioner — make somebody else a Commissioner first.");
     await expect(kept, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
     await expect(kept, "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
     expect((await seat())?.role, "the only Commissioner was moved down").toBe("owner");
@@ -227,7 +227,7 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await settings();
     await mine().getByTitle("Remove from organization").click();
     await mine().getByRole("button", { name: "Remove them" }).click();
-    const stays = desk.getByText("This is the only Commissioner — make someone else a Commissioner before removing them.");
+    const stays = desk.getByText("This is the only Commissioner — make somebody else a Commissioner before removing them.");
     await expect(stays, "removing the only Commissioner is not refused in words").toBeVisible({ timeout: 20_000 });
     await expect(stays, "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
     expect((await seat())?.role, "the only Commissioner was removed").toBe("owner");
@@ -291,7 +291,7 @@ test.describe("@redesign", () => {
       await mine.locator("label.seg-opt", { hasText: /^\s*Admin\s*$/ }).click();
       await expect(mine, "the only Commissioner is not warned that this will be refused").toContainText("This is the only Commissioner — promote someone else first, or this will be refused.");
       await mine.getByRole("button", { name: /^Yes — make / }).click();
-      const kept = page.getByText("This is the only Commissioner — make someone else a Commissioner first.");
+      const kept = page.getByText("This is the only Commissioner — make somebody else a Commissioner first.");
       await expect(kept, "the refusal is not said in words").toBeVisible({ timeout: 20_000 });
       await expect(kept, "the refusal is printed where the person who pressed cannot see it").toBeInViewport();
       expect((await prisma.organizationMember.findUniqueOrThrow({ where: { organizationId_userId: { organizationId: club.orgId, userId: club.userId } } })).role, "the only Commissioner was moved down").toBe("owner");

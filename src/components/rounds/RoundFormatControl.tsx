@@ -157,7 +157,9 @@ export function RoundFormatControl({ ctx, removeWarningHere = true }: { ctx: Rou
               <b style={{ color: "var(--color-danger)" }}>
                 <Icon name="warning-circle" /> This round cannot be scored as set.
               </b>
-              <div className="text-muted" style={{ marginTop: 4 }}>{shapeProblem.message}</div>
+              <div className="text-muted" style={{ marginTop: 4 }}>
+                {shapeProblem.onCard ? `${shapeProblem.message} ${shapeProblem.onCard}` : shapeProblem.message}
+              </div>
             </div>
           )}
 

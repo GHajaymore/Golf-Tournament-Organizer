@@ -29,6 +29,7 @@ import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/li
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
 import { drawnAsSeen, sidesRead, sidesWritten, type Sides } from "@/lib/domain/drawn-as-seen";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
+import { pairsDrawRefusal } from "@/lib/domain/round-shape";
 import { outOfDateWords } from "@/lib/domain/card-write";
 import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
@@ -234,9 +235,9 @@ export async function tieAsSeenUnderLock(tx: Prisma.TransactionClient, input: { 
  * THE ONE WRITE OF A FIRST KNOCKOUT RESULT ON A TIE (n14, design section 5.1, 23 Dec 2026). The draw's press, the To
  * play list and an approved report all come through here, on a transaction whose first act was `lockEventFirst`, so a
  * close or a corrected card that would make the draw again waits for it, or it waits for them and is judged on what
- * they left. In order: the tie at the place; both players known (`tieNotReady`); the two the page drew (`seen`) still
- * in it; the winner one of them; no result landed while this waited. Then the draw is written down (as the first result
- * always has), the row with the tie it names, and a player's report of that tie is answered.
+ * they left. In order: the tie at the place; not a pairs knockout still unpublished (`pairsDrawRefusal`); both players
+ * known (`tieNotReady`); the two the page drew (`seen`) still in it; the winner one of them; no result landed while this
+ * waited. Then the draw is written down (as the first result always has), the row with the tie it names, and a player's report of that tie is answered.
  *
  * Not a server action: it trusts its caller to have asked who may. The day of play, the record and the screens are
  * told after the commit.
@@ -249,7 +250,7 @@ export async function tieWriteUnderLock(
   const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
   if (!state || !tie) return { ok: false, error: TIE_GONE_WORDS };
   const m = tie.match;
-  const notReady = tieNotReady(m);
+  const notReady = pairsDrawRefusal(state) ?? tieNotReady(m);
   if (notReady) return { ok: false, error: notReady };
   if (!tieHolds(m, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(m)) };
   if (input.winnerId !== m.a.playerId && input.winnerId !== m.b.playerId) return { ok: false, error: "The winner of a tie is one of the two players in it." };

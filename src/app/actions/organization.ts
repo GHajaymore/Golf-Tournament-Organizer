@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
-import { mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
+import { LAST_ADMIN_LEAVING, LAST_ADMIN_OWN_ROW, mayChangeMembership, type MembershipVerdict } from "@/lib/domain/membership-rule";
 import { prisma } from "@/lib/db";
 import { sendStaffInviteEmail } from "@/lib/email";
 import { isCurrencyCode } from "@/lib/domain/money-format";
@@ -86,8 +86,10 @@ type Tx = Parameters<Parameters<typeof prisma.$transaction>[0]>[0];
 /**
  * THE MEMBERSHIP RULE, ASKED INSIDE THE TRANSACTION THAT WRITES
  * (`domain/membership-rule.ts`). The caller's own role and the Commissioner
- * count are read through `tx`, so two Commissioners demoting each other at
- * once cannot leave a club with none (the transaction is serializable).
+ * and Admin counts are read through `tx`, so two Commissioners demoting each
+ * other at once cannot leave a club with none, nor two Admins of a club with
+ * no Commissioner leave it with nobody (the transaction is serializable).
+ * `targetIsActor`: the person pressing is the one it would change.
  */
 async function askMembershipRule(
   tx: Tx,
@@ -95,11 +97,13 @@ async function askMembershipRule(
   actorEmail: string | null,
   targetCurrentRole: string | null,
   targetNewRole: string | null,
+  targetIsActor: boolean,
 ): Promise<MembershipVerdict> {
   const actor = actorEmail
     ? await tx.organizationMember.findFirst({ where: { organizationId, user: { email: actorEmail } }, select: { role: true } })
     : null;
   const commissionerCount = await tx.organizationMember.count({ where: { organizationId, role: "owner" } });
+  const adminCount = await tx.organizationMember.count({ where: { organizationId, role: "admin" } });
   const verdict = mayChangeMembership({
     // No membership at all is the ownerless hatch (a club with nobody): the
     // caller got here as an event Admin, so they hold Admin level.
@@ -107,6 +111,8 @@ async function askMembershipRule(
     targetCurrentRole,
     targetNewRole,
     commissionerCount,
+    adminCount,
+    targetIsActor,
   });
   return verdict;
 }
@@ -125,6 +131,9 @@ async function serially<T>(run: (tx: Tx) => Promise<T>): Promise<T | { ok: false
 }
 
 const runsTheClub = (role: string | null | undefined) => role === "owner" || role === "admin";
+
+/** Whether two addresses are one person's: the person pressing and the row they press on. */
+const sameAddress = (a: string | null | undefined, b: string | null | undefined) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
  * THE EVENT SEATS THAT GO WITH A CLUB SEAT, in the transaction that takes it away (`endStaffAccess`). An event left with no
@@ -204,7 +213,7 @@ export async function addOrganizationMember(email: string, name: string, roleInp
    * is being made, or has no name on it yet — somebody entered by email alone
    * — and never to replace one.
    */
-  const early = await prisma.$transaction((tx) => askMembershipRule(tx, org.organizationId, adderEarly?.email ?? null, null, role));
+  const early = await prisma.$transaction((tx) => askMembershipRule(tx, org.organizationId, adderEarly?.email ?? null, null, role, false));
   if (!early.ok && role === "owner") return { ok: false, error: early.reason };
   const typedName = String(name ?? "").trim();
   const known = await prisma.user.findUnique({ where: { email: cleanEmail }, select: { id: true, name: true } });
@@ -244,11 +253,16 @@ export async function addOrganizationMember(email: string, name: string, roleInp
    */
   const adder = await getSession();
   const verdict = await serially(async (tx) => {
-    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? null, role);
+    // The person's role is re-read here: the one read above is outside the write, and only says whether this is new.
+    const fresh = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId: org.organizationId, userId: user.id } },
+      select: { role: true },
+    });
+    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, fresh?.role ?? null, role, sameAddress(adder?.email, cleanEmail));
     if (!v.ok) return v;
     // Adding somebody already on the list with a lesser role is making them a Member by another door.
     const ended =
-      runsTheClub(existingMembership?.role) && !runsTheClub(role)
+      runsTheClub(fresh?.role) && !runsTheClub(role)
         ? await endSeatsWith(tx, org.organizationId, cleanEmail, adder, `was made a ${orgRoleName(role)} of the club`)
         : NOTHING_ENDED;
     if (!ended.ok) return ended;
@@ -325,7 +339,7 @@ export async function setOrganizationMemberRole(memberId: string, role: string):
     // The target's role is re-read here: the one read above is outside the write.
     const fresh = await tx.organizationMember.findFirst({ where: { id: memberId, organizationId: org.organizationId }, select: { role: true } });
     if (!fresh) return { ok: false as const, reason: "Staff member not found." };
-    const v = await askMembershipRule(tx, org.organizationId, actor?.email ?? null, fresh.role, next);
+    const v = await askMembershipRule(tx, org.organizationId, actor?.email ?? null, fresh.role, next, sameAddress(actor?.email, member.user.email));
     if (!v.ok) return v;
     // No longer running the club is no longer running its events, in the same press.
     const ended =
@@ -356,7 +370,7 @@ export async function removeOrganizationMember(memberId: string): Promise<OrgRes
   const verdict = await serially(async (tx) => {
     const fresh = await tx.organizationMember.findFirst({ where: { id: memberId, organizationId: org.organizationId }, select: { role: true } });
     if (!fresh) return { ok: false as const, reason: "Staff member not found." };
-    const v = await askMembershipRule(tx, org.organizationId, actor?.email ?? null, fresh.role, null);
+    const v = await askMembershipRule(tx, org.organizationId, actor?.email ?? null, fresh.role, null, sameAddress(actor?.email, member.user.email));
     if (!v.ok) return v;
     const ended = await endSeatsWith(tx, org.organizationId, member.user.email, actor, "was removed from the club");
     if (!ended.ok) return ended;
@@ -949,10 +963,18 @@ export async function leaveOrganization(organizationId: unknown, heirMemberId?: 
   if (!mine) return { ok: false, error: "You are not on that club's staff." };
 
   // The same rule as removing anybody, asked inside the transaction that deletes.
+  let roleWhenLeaving: string = mine.role;
   const left = await serially(async (tx) => {
-    // Somebody who is not a Commissioner may always leave; only the LAST Commissioner is kept.
-    const v: MembershipVerdict = mine.role === "owner"
-      ? await askMembershipRule(tx, organizationId, session.email, mine.role, null)
+    // The leaver's role is re-read here: the one read above is outside the write.
+    const fresh = await tx.organizationMember.findUnique({
+      where: { organizationId_userId: { organizationId, userId: session.userId } },
+      select: { id: true, role: true },
+    });
+    if (!fresh) return { ok: false as const, reason: "You are not on that club's staff." };
+    roleWhenLeaving = fresh.role;
+    // A Member or Guest may always leave; only the LAST Commissioner is kept, and the last Admin of a club with none.
+    const v: MembershipVerdict = runsTheClub(fresh.role)
+      ? await askMembershipRule(tx, organizationId, session.email, fresh.role, null, true)
       : { ok: true };
     if (!v.ok) return v;
     const { alone } = await seatsHeldAt(organizationId, session.email, tx);
@@ -966,15 +988,17 @@ export async function leaveOrganization(organizationId: unknown, heirMemberId?: 
       heir = { email: chosen.email, name: chosen.name };
     }
     await endStaffAccess(tx, organizationId, session.email, { heir, actor: session.name || session.email, because: "left the club" });
-    await tx.organizationMember.delete({ where: { id: mine.id } });
+    await tx.organizationMember.delete({ where: { id: fresh.id } });
     return { ok: true as const };
   });
   if (!left.ok) {
     return {
       ok: false,
-      error: mine.role === "owner" && left.reason.startsWith("This is the only")
+      error: roleWhenLeaving === "owner" && left.reason.startsWith("This is the only")
         ? "You are this club's only Commissioner — make somebody else a Commissioner first."
-        : left.reason,
+        : left.reason === LAST_ADMIN_OWN_ROW
+          ? LAST_ADMIN_LEAVING
+          : left.reason,
     };
   }
   revalidatePath("/", "layout");

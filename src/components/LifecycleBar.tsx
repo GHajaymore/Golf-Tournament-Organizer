@@ -453,7 +453,8 @@ export function LifecycleBar({
           <p role="note" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
             <Icon name="warning-circle" style={{ color: "var(--color-danger)" }} />{" "}
             <span style={{ fontWeight: 600 }}>
-              {closesOn ? `Completed. Kept read-only until ${closesOn}, then deleted.` : "Completed. Kept read-only for now, then deleted."}
+              {/* The DELETION day, said as one (Golf Product Lead, 22 Dec 2026): "until" left the day to be guessed. */}
+              {closesOn ? `Completed and read-only. Deleted on ${closesOn}.` : "Completed and read-only, then deleted."}
             </span>{" "}
             Save the <Link href="/reports/final">final report</Link> to keep a copy. {keepOffer}{" "}
             <Link href="/organization#plan">Upgrade to keep it</Link>

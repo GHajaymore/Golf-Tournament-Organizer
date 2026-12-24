@@ -99,8 +99,17 @@ export function clubDay(timeZone: string | null | undefined, at: Date = new Date
  */
 export function endOfClubDay(timeZone: string | null | undefined, at: Date = new Date()): Date {
   const [y, m, d] = clubToday(timeZone, at).split("-").map(Number);
-  if (!isTimeZone(timeZone)) return new Date(y, m - 1, d + 1, 0, 0, 0, 0);
-  const wantedMinutes = Date.UTC(y, m - 1, d + 1) / 60_000;
+  return midnightAtClub(timeZone, y, m, d + 1);
+}
+
+/**
+ * Midnight at the club that begins the calendar day y-m-d (a `d` past the month's end rolls on, as `Date.UTC` does).
+ * Found by asking the club's wall clock what it reads at the London midnight of that day, and moving the guess by the
+ * difference — twice, for the one night a year the offset changes between the two readings.
+ */
+function midnightAtClub(timeZone: string | null | undefined, y: number, m: number, d: number): Date {
+  if (!isTimeZone(timeZone)) return new Date(y, m - 1, d, 0, 0, 0, 0);
+  const wantedMinutes = Date.UTC(y, m - 1, d) / 60_000;
   let guess = new Date(wantedMinutes * 60_000);
   for (let i = 0; i < 2; i++) {
     const f = fieldsAt(guess, timeZone);
@@ -109,6 +118,17 @@ export function endOfClubDay(timeZone: string | null | undefined, at: Date = new
     guess = new Date(guess.getTime() + (wantedMinutes - readMinutes) * 60_000);
   }
   return guess;
+}
+
+/**
+ * THE INSTANT A CLUB'S CALENDAR DAY BEGINS — `day` (yyyy-mm-dd) as the club's own midnight, for a thing that is kept
+ * "for the whole of" a day and goes once the next has begun at the club (the free plan's deletion day, Golf Product Lead
+ * 22 Dec 2026). An INSTANT, so it may be stored and compared with the server's clock; the DAY is the club's. A club that
+ * has not said where it is keeps this machine's clock, as `clubToday` does.
+ */
+export function clubDayBegins(timeZone: string | null | undefined, day: string): Date {
+  const [y, m, d] = day.split("-").map(Number);
+  return midnightAtClub(timeZone, y, m, d);
 }
 
 /**

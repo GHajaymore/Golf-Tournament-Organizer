@@ -541,7 +541,7 @@ export default async function PlayTodayPage() {
       </h1>
 
       {/**
-       * A casual round is deleted about a day after it is set up, and the whole
+       * A casual round is deleted once nobody has scored on it for about a day, and the whole
        * justification for that being acceptable is that the people it belongs
        * to are told before it happens. `canKeep` follows `keepRound`'s own
        * guard, which is staff: a player is told the remedy they actually have,

@@ -56,6 +56,8 @@ export function launchFactsFrom(f: LaunchSource): LaunchFacts {
     missingCards: f.missingCards,
     // The stages step's own fact — the same rule (`roundShapeMismatch`).
     unscorable: f.rounds.filter((r) => !r.scorable).map((r) => r.label),
+    // Which of those are pairs knockouts, so Publish names the reason (product ruling, 22 Dec 2026).
+    pairsKnockouts: f.rounds.filter((r) => !r.scorable && r.pairsKnockout).map((r) => r.label),
     // The sides step's own fact. Not in a cup: a cup's pairs are its lineups.
     noSides: !!f.teams?.needed && !f.cup && f.teams.sides === 0,
     // The cup step's own fact: how many teams a cup has, when it is one.
