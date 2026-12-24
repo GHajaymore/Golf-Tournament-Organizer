@@ -44,6 +44,8 @@ const club = vi.hoisted(() => {
     meanwhile: null as null | { holes: ("A" | "B" | "H" | null)[]; mark: string },
     /** Who concedes as each next Final result is on its way, by player id: the club answers as `landedMeanwhile` does. */
     concedes: [] as string[],
+    /** Whose concession stands at the club, by player id: a result then meets it as it does at the door (`concessionStands`). */
+    conceded: "",
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -81,6 +83,7 @@ vi.mock("@/app/actions/tournament", async () => {
   const { RESULT_STANDS_MEANWHILE } = await import("@/lib/domain/match-started-from");
   const { clubClears, clubRow, clubTakesCard, clubTakesHoles, clubTakesResult } = await import("./stand-in-match-club");
   const { heldAs } = await import("@/lib/domain/entry-under");
+  const { concessionStands } = await import("@/lib/domain/concession-stands");
   const names = { a: "Ann Zz", b: "Ben Yy" };
   club.otherEvent = OTHER_EVENT_DIGEST;
   const { at } = club;
@@ -90,9 +93,14 @@ vi.mock("@/app/actions/tournament", async () => {
       at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
     applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, concession?: string) =>
       at("result", [id, winner, margin, nines, from, concession], () => {
-        const by = club.concedes.shift();
+        const here = club.conceded.startsWith(id) ? club.conceded : "";
+        const standing = here === "" ? "none" : concessionStands({ row: { forfeitedBy: here, absentSide: "" }, by: "staff", drew: concession, cup: false });
+        const by = club.concedes.shift() ?? (standing === "stands" ? here : undefined);
         const held = club.held[id];
-        if (by === undefined) return clubTakesResult(held, marginToHoles(winner, margin, 4), nines, from);
+        if (by === undefined) {
+          if (standing === "may-go") club.conceded = "";
+          return clubTakesResult(held, marginToHoles(winner, margin, 4), nines, from);
+        }
         const error = `Not saved. This match has been entered somewhere else since you opened it: ${by === `${id}a` ? names.a : names.b} conceded. Reload to see it. If that is wrong, enter the result again.`;
         return { ok: false, error, changed: { holes: held.holes, result: true, conceded: true }, match: { ...heldAs(clubRow(held)), forfeitedBy: by } };
       }),
@@ -174,6 +182,12 @@ const open = async (kept: "hole-results" | "match-result" | "gross-cards", ...ma
   await wait();
 };
 
+/** The page drawn again where it stands, as any save of this desk makes it: nothing is loaded again, and what was typed is still on it. */
+const drawnAgain = async (kept: "hole-results" | "match-result" | "gross-cards", ...matches: EntryMatch[]) => {
+  phone.show(<ScoreEntryClient pars={[4, 4, 4, 4]} strokeIndex={[1, 2, 3, 4]} matches={matches} venues={TWO_COURSES} format="Match Play" isStaff scoreInput={kept} />);
+  await wait();
+};
+
 const thereIs = (name: string) => phone.box.all().some((x) => x.nodeName === "BUTTON" && x.textContent.trim() === name);
 const namesIt = () => /press Save them now/i.test(phone.text());
 /** The holes as the screen shows them pressed. */
@@ -203,7 +217,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [], meanwhile: null, concedes: [] });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [], meanwhile: null, concedes: [], conceded: "" });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -773,6 +787,14 @@ describe("a Final result on the desk", () => {
       expect([thereIs(SAVE), namesIt()], "a result nobody said yes to is waiting to go").toEqual([false, false]);
     });
 
+    it.each([
+      ["a concession, as one", { forfeitedBy: "m1a" }, "Conceded by Ann."],
+      ["a pair that did not turn up, which conceded nothing", { forfeitedBy: "m1a", absentSide: "m1a" }, "Ann did not turn up."],
+    ])("under the card the desk is told of %s", async (_what, over, says) => {
+      await open("match-result", theMatch("m1", over));
+      expect(phone.text().match(/Conceded by Ann[.]|Ann did not turn up[.]/g)).toEqual([says]);
+    });
+
     it("yes: it goes again, over the holes the club said it holds, naming who conceded, and is saved", async () => {
       await open("match-result", theMatch("m1"));
       club.held.m1.holes = ["B", n, n, n];
@@ -795,6 +817,53 @@ describe("a Final result on the desk", () => {
       await apply();
       expect(asked).toEqual([]);
       expect(sent("result").map((a) => a[5])).toEqual([drew]);
+      heldAsResult("m1", TWO_AND_ONE);
+    });
+
+    /*
+     * TYPED BEFORE THE CONCESSION, AND SENT AFTER IT (24 Dec 2026, second pass). The result was typed on a page that drew no concession,
+     * and its save was lost. The page is drawn again where it stands, by any other save of this desk, and now draws one. "Save them
+     * now" sends what was typed before: it is no word about a concession that came after it, so the desk is asked, by name.
+     */
+    const typedThenConceded = async () => {
+      await open("match-result", theMatch("m1"));
+      says("nosignal");
+      await apply();
+      expect(thereIs(SAVE), "STAGING: the result is waiting").toBe(true);
+      club.conceded = "m1a";
+      await drawnAgain("match-result", theMatch("m1", { forfeitedBy: "m1a" }));
+      expect(thereIs(SAVE), "STAGING: the page drawn again has kept what was typed").toBe(true);
+    };
+
+    it.each([
+      { said: "no", answer: false, conceded: "m1a", holes: [n, n, n, n] as HoleResult[] },
+      { said: "yes", answer: true, conceded: "", holes: TWO_AND_ONE },
+    ])("a result waiting to go, and the page drawn again with a concession on it: Save them now asks about it by name first, and $said is what is done", async ({ answer, conceded, holes }) => {
+      await typedThenConceded();
+      answers = [answer];
+      await press(SAVE);
+      expect(asked, "the concession was taken off with nobody asked").toEqual([ASKED]);
+      expect({ conceded: club.conceded, holes: club.held.m1.holes }).toEqual({ conceded, holes });
+      if (!answer) expect(phone.text()).toContain(TOLD);
+      expect(sent("holes"), "a result was sent as holes").toEqual([]);
+    });
+
+    it("CONTROL: Apply result pressed by hand on that same page is a word about what it draws: nothing is asked, and the concession comes off", async () => {
+      await typedThenConceded();
+      await apply();
+      expect(asked).toEqual([]);
+      expect(sent("result").at(-1)?.[5]).toBe("m1a");
+      expect(club.conceded).toBe("");
+      heldAsResult("m1", TWO_AND_ONE);
+    });
+
+    it("CONTROL: drawn again with nobody conceding, Save them now asks nothing, and the result goes in", async () => {
+      await open("match-result", theMatch("m1"));
+      says("nosignal");
+      await apply();
+      await drawnAgain("match-result", theMatch("m1"));
+      await press(SAVE);
+      expect(asked).toEqual([]);
       heldAsResult("m1", TWO_AND_ONE);
     });
 

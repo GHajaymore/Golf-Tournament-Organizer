@@ -68,7 +68,7 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
 const { prisma } = await import("@/lib/db");
-const { applyMatchResult, clearMatch, forfeitMatch, importScores, keepMyMatchResult } = await import("@/app/actions/tournament");
+const { applyMatchResult, clearMatch, forfeitMatch, importScores, keepMyMatchHoles, keepMyMatchResult } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { matchCardFor } = await import("@/lib/services/match-card");
 const { recentChanges } = await import("@/lib/services/recent-changes");
@@ -567,6 +567,40 @@ describe("the desk, and a concession recorded before the press", () => {
     expect((await answered(() => clearMatch(matchId, undefined, [UNDER_WAY], ""))).ok, "a Clear that names no concession").toBe(false);
     expect(await DESK.twoAndOne([UNDER_WAY], "")).toMatchObject({ ok: false, changed: { conceded: true } });
     expect(await row()).toEqual(left);
+  });
+
+  /*
+   * HALVED, THEN CONCEDED, THEN A HOLE TAPPED AND TAKEN OFF (24 Dec 2026, second pass). A match won on its card cannot be conceded, so
+   * the typed result under a concession is a halved one, as before a play-off that is not on the card. An organizer keeps it on a phone
+   * whose page draws the concession. The 2nd is tapped, its answer is lost, and it is taken off: the phone sends Halved back by itself,
+   * and says that nothing was drawn, because only a person's press of a result says what its page drew. That the phone does say so is
+   * `a-concession-stands-on-the-phone.test.tsx`; here is what the club does with it, on real rows.
+   */
+  it("an organizer's phone, a halved match that zz-Ann conceded, the 2nd tapped and taken off: her concession stands, and no line says it was replaced", async () => {
+    atTheDesk();
+    expect(await applyMatchResult(matchId, "H", "", null, [UNDER_WAY]), "STAGING: Halved goes in").toMatchObject({ ok: true });
+    const halved = JSON.parse((await row()).holes) as Won[];
+    expect(halved, "STAGING").toEqual(LEVEL);
+    await theOrganizerRecords("ann");
+    const tapped = won(null, "B");
+    expect(await answered(() => keepMyMatchHoles(matchId, tapped, halved)), "the 2nd, tapped").toMatchObject({ ok: true });
+    const left = await row();
+    expect([left.forfeitedBy, left.holes, left.resultOnly], "a hole won takes no concession off").toEqual([p.ann, JSON.stringify(tapped), ""]);
+    const goesBack = (drew: string) => answered(() => keepMyMatchResult(matchId, "H", "", null, [halved, tapped], undefined, undefined, drew));
+
+    const byItself = await goesBack("");
+    expect(byItself).toMatchObject({ ok: false, error: STAFF_TOLD.replace("zz-Bea conceded", "zz-Ann conceded") });
+    expect(byItself.changed, "a phone would ask about a result nobody pressed").toBeUndefined();
+    expect(sendFate(byItself), "with no mark the phone sends it again by itself").toBe("forgotten");
+    expect(await row(), "nothing is written over the concession").toEqual(left);
+    expect(await replacedOnTheRecord()).toEqual([]);
+    expect((await matchCardFor({ match: await row() })).match.concededBy, "the page opened again says who conceded").toEqual({ side: "A", absent: false });
+
+    // CONTROL: what the phone used to say of that page. It is a yes, and a yes is a person's.
+    expect(await goesBack(p.ann), "CONTROL: the same result pressed by hand, on that page").toMatchObject({ ok: true });
+    const now = await row();
+    expect([now.forfeitedBy, now.holes]).toEqual(["", JSON.stringify(LEVEL)]);
+    expect(await replacedOnTheRecord()).toHaveLength(1);
   });
 
   it("a pair that did not turn up, on a page that did not draw it: the match has changed, and nothing is written; on one that did, it is taken off", async () => {
