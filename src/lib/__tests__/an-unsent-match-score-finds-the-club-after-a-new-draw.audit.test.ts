@@ -2,6 +2,8 @@ import "dotenv/config";
 import { isValidElement, type ReactElement } from "react";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { outOfDateWords } from "@/lib/domain/card-write";
+import { LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 
 /**
  * AN UNSENT SCORE FOR A MATCH THE PAGE NO LONGER DRAWS, ON REAL ROWS (Test Engineer, 23 Dec 2026, before the build).
@@ -41,8 +43,8 @@ vi.mock("@/lib/play-auth", async (original) => ({ ...(await original<object>()),
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/page-helpers", async (original) => ({ ...(await original<object>()), requirePlayingViewer: async () => ({ ...session, guest: null }) }));
 
-const { createSingleMatch, keepMyMatchHoles, keepMyMatchCard } = await import("@/app/actions/tournament");
-const { savePlayMatchHoles, savePlayMatchCard } = await import("@/app/actions/play");
+const { createSingleMatch, keepMyMatchHoles, keepMyMatchCard, keepMyMatchResult } = await import("@/app/actions/tournament");
+const { savePlayMatchHoles, savePlayMatchCard, savePlayMatchResult } = await import("@/app/actions/play");
 const { default: MyMatchPage } = await import("@/app/(player)/me/match/page");
 const { default: PlayPage } = await import("@/app/play/page");
 const { KeptCards } = await import("@/components/KeptCards");
@@ -427,6 +429,72 @@ describe("which matches each page says are Bea's (RED on the base: neither page 
     expect(mineOf(await playPage(), "code"), "a card this phone is keeping would be sent behind its back").toEqual([...pool.matches].sort());
     await prisma.scoringKeeper.update({ where: { id: keeper.id }, data: { playerId: w.ids.cat, epoch: 2 } });
     expect(mineOf(await playPage(), "code"), "another phone keeps the group now").toEqual([pool.matches[0]]);
+  });
+});
+
+/**
+ * A CUP LINEUP NOT ANNOUNCED YET IS NOT SHOWN. By hand: a cup's singles, Ann v Bea, picked and not announced. Until it is, every
+ * door that takes a player's score gives the one sentence, whatever pair the copy says. Once it is announced the doors go on as
+ * before: the match as it is drawn is taken, and a pair it never had is "out of date". So they do for the organizer, and for any
+ * match that is not a cup's.
+ */
+describe("a cup lineup not announced: one answer, whatever pair the copy says", () => {
+  type Pair = [string, string];
+  type At = { matchId: string; stageId: string };
+  const madeAt = (w: Final, at: At) => `${w.eventId}|${at.stageId}`;
+  const DOORS: Array<{ door: string; keptBy: "holes" | "cards"; marks: string[]; send: (w: Final, at: At, seen: Pair) => Promise<Answer> }> = [
+    { door: "My match, tapped", keptBy: "holes", marks: [], send: (w, at, seen) => keepMyMatchHoles(at.matchId, ONE_WON, NONE, seen, w.eventId) as Promise<Answer> },
+    { door: "My match, strokes", keptBy: "cards", marks: [], send: (w, at, seen) => keepMyMatchCard(at.matchId, TWO_SCORES, BLANK, seen, w.eventId) as Promise<Answer> },
+    { door: "My match, a final result", keptBy: "holes", marks: [], send: (w, at, seen) => keepMyMatchResult(at.matchId, "A", "3&2", null, [NONE], seen, w.eventId) as Promise<Answer> },
+    { door: "the round code, tapped", keptBy: "holes", marks: ["wait: later"], send: (w, at, seen) => savePlayMatchHoles(at.matchId, ONE_WON, { readHoles: NONE, seen, madeIn: madeAt(w, at) }) as Promise<Answer> },
+    { door: "the round code, strokes", keptBy: "cards", marks: ["wait: later"], send: (w, at, seen) => savePlayMatchCard(at.matchId, TWO_SCORES, { read: BLANK, seen, madeIn: madeAt(w, at) }) as Promise<Answer> },
+    { door: "the round code, a final result", keptBy: "holes", marks: [], send: (w, at, seen) => savePlayMatchResult(at.matchId, "A", "3&2", { readHoles: NONE, seen, madeIn: madeAt(w, at) }) as Promise<Answer> },
+  ];
+  /** Bea's match with Ann in another round of the tournament, and Bea on the phone at both doors. */
+  const beasMatch = async (type: string, keptBy: "holes" | "cards") => {
+    const w = await final();
+    const { stageId, matches } = await w.round(type, false, [[w.ids.ann, w.ids.bea]], keptBy);
+    asBea();
+    w.beaAtTheCode(stageId);
+    const drawn: Pair = [w.ids.ann, w.ids.bea];
+    const turned: Pair = [w.ids.bea, w.ids.ann];
+    const another: Pair = [w.ids.cat, w.ids.bea];
+    return { w, at: { matchId: matches[0], stageId }, drawn, turned, another };
+  };
+  const nothingOn = async (matchId: string) => {
+    const row = await prisma.match.findUniqueOrThrow({ where: { id: matchId } });
+    expect(JSON.parse(row.holes), "a hole was written by a save that was refused").toEqual(NONE);
+    const cards = await prisma.matchScorecard.findMany({ where: { matchId }, select: { strokes: true } });
+    expect(cards.filter((c) => (JSON.parse(c.strokes) as unknown[]).some((v) => v !== null)), "a stroke was written by a save that was refused").toEqual([]);
+  };
+
+  it.each(DOORS)("$door: the same whole answer for the pair as drawn, turned round, and with another opponent; no club line, nothing on the match. Announced: another opponent is out of date, and the match as drawn is taken", async ({ keptBy, marks, send }) => {
+    const { w, at, drawn, turned, another } = await beasMatch("Team Session", keptBy);
+    const answer = await send(w, at, drawn);
+    expect(answer).toMatchObject({ ok: false, error: LINEUP_HIDDEN });
+    expect(marksOn(answer)).toEqual(marks);
+    expect(await send(w, at, turned), "the pair turned round is answered another way").toEqual(answer);
+    expect(await send(w, at, another), "another opponent is answered another way").toEqual(answer);
+    expect(await clubLines(w)).toEqual([]);
+    await nothingOn(at.matchId);
+
+    await prisma.stage.update({ where: { id: at.stageId }, data: { lineupPublished: true } });
+    expect(await send(w, at, another), "CONTROL: announced, a pair the match never had").toMatchObject({ ok: false, error: outOfDateWords("match") });
+    await nothingOn(at.matchId);
+    expect(await send(w, at, drawn), "CONTROL: announced, the match as it is drawn").toMatchObject({ ok: true });
+  });
+
+  it.each(DOORS)("$door, CONTROL, green before the cure: a match that is not a cup's has no lineup to announce, so a pair it never had is out of date", async ({ keptBy, send }) => {
+    const { w, at, another } = await beasMatch("Round Robin", keptBy);
+    expect(await send(w, at, another)).toMatchObject({ ok: false, error: outOfDateWords("match") });
+    await nothingOn(at.matchId);
+  });
+
+  it("CONTROL, green before the cure: the organizer, who sees the lineup, is told the page is out of date", async () => {
+    const { w, at, another } = await beasMatch("Team Session", "holes");
+    asStaff();
+    expect(await keepMyMatchHoles(at.matchId, ONE_WON, NONE, another, w.eventId)).toMatchObject({ ok: false, error: outOfDateWords("match") });
+    await nothingOn(at.matchId);
   });
 });
 
