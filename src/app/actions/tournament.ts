@@ -3099,13 +3099,13 @@ async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<str
  * card. Launch's own question (`roundCardLines`), asked of the round as it would be. A draft may be made net first and given its card
  * after: publishing stops it. A casual round is told at score entry. Null: it may go net.
  */
-async function cannotGoNet(eventId: string, stageId: string, scoringBasis: string): Promise<string | null> {
+async function cannotGoNet(eventId: string, stageId: string, value: string): Promise<string | null> {
   const [event, stage] = await Promise.all([
     prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
     prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { courseId: true, format: true, scoringBasis: true } }),
   ]);
   if (!event || !stage || stage.scoringBasis !== "gross" || !isLaunched(event.status) || isMatch(event.shape)) return null;
-  const line = (await roundCardLines(eventId, { stageId, courseId: stage.courseId, format: stage.format, scoringBasis })).find((l) => l.stageId === stageId);
+  const line = (await roundCardLines(eventId, { stageId, courseId: stage.courseId, format: stage.format, scoringBasis: value })).find((l) => l.stageId === stageId);
   return line?.status === "missing" ? staysGrossRefusal(line, line.itself === "missing") : null;
 }
 
