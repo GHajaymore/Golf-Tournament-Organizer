@@ -310,8 +310,9 @@ describe("(g) random with a fixed rng is a permutation: nobody lost or doubled",
 describe("(h) PROBE: divisions are cut on whatever figure Player.handicap holds", () => {
   // The pure rule sorts the number it is handed. What the draw hands it:
   //  - services/regroup.ts (the draw the organizer presses) hands the player's
-  //    COURSE HANDICAP in WHOLE STROKES for the round's tee (`courseHandicapMap`
-  //    `.get`), falling back to the stored INDEX where a player has no rated tee;
+  //    EXACT COURSE HANDICAP off the FIRST PLAYING ROUND's tees (`divisionFigure`
+  //    of `divisionHandicaps`, ruling 3, since 22 Dec 2026), which is the stored
+  //    INDEX where a player has no rated tee;
   //  - the cut and the round-robin cut pass the stored index (`p.handicap`);
   //  - the foursome maker passes whatever its `players` carry.
   // So one field can be cut one way on the draw and another on the cut, and on

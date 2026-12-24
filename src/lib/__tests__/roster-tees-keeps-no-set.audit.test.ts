@@ -20,7 +20,7 @@ import { randomBytes } from "node:crypto";
  *   Zed 5.0, Kit 28.6, Wes 36.0 name no set: 5, 29, 36, the index as it is.
  *
  * WHAT IS READ, AND WHERE. The three roster screens named by the ruling take their figure from two builders: flights made by
- * handicap (`regroup.ts`, the Generate flights press on Flights & groups) and the event-wide map of `loadEventState`
+ * handicap (`divisionHandicaps`, the Generate flights press on Flights & groups) and the event-wide map of `loadEventState`
  * (`tournament.ts`, `teesForRoster` + `rosterTeeId`), the state Registration and Flights & groups are drawn from. That map is
  * read as `strokeHandicapPartsFor(player, <no round>)`: a round the state does not hold is answered by the event-wide map
  * (`strokeHandicapPartsResolver`), at 100% with no par strokes, so `courseExact` is the roster's exact figure.
@@ -206,5 +206,17 @@ describe("the roster screens, a tournament that keeps no set: a named set on its
      */
     const flights = await drawn(t);
     expect([flights("Golfer", "Zed"), flights("Kit", "Wes"), flights("Golfer", "Wes")], "drawn on 28").toEqual([true, true, false]);
+  });
+
+  it("flights made by handicap, Kit 24.0: 20.6 put on Blue is drawn below him (27.8752, with Wes), never above him on his bare index", async () => {
+    // Round 1 names no course, so its own cards are on the index; the flights are the roster's figure (ruling 23 Dec).
+    const t = await weekend("own", [["Zed", 5.0], ["Golfer", 20.6], ["Kit", 24.0], ["Wes", 36.0]]);
+    // The step before: nobody on a set, 5 / 20.6 / 24 / 36: the golfer is drawn with Zed.
+    const first = await drawn(t);
+    expect([first("Golfer", "Zed"), first("Kit", "Wes")], "the fixture: on the index the golfer is above Kit").toEqual([true, true]);
+    expect(await setPlayerTee(t.player.Golfer, t.blue)).toEqual({ ok: true });
+    // 5 / 24 / 27.8752 / 36: Kit goes up with Zed, the golfer down with Wes.
+    const again = await drawn(t);
+    expect([again("Kit", "Zed"), again("Golfer", "Wes")], "drawn on Blue's 27.8752, not on 20.6").toEqual([true, true]);
   });
 });

@@ -435,7 +435,7 @@ export const GUIDE_STEPS: GuideSection[] = [
       {
         kind: "steps",
         items: [
-          "Pick a rule: **Balanced skills**, **Handicap divisions**, **Spread by handicap**, **By seeding**, **Random** or **Manual**.",
+          "Pick a rule: **Balanced skills**, **Handicap divisions**, **Spread by handicap**, **By seeding**, **Random** or **Manual**. The first three put the field in order by each player's Course Handicap off the tees they play in the first round, at that round's course, to the decimal: players on different tees are compared by the strokes they receive, and a tournament over two courses is ordered off the first round's.",
           "Pick **Flight size**: Auto, Set flights or Players / flight. Handicap divisions on Auto follow club convention — one division under 16 players, two under 32, three from 32.",
           "Press [[Generate flights]]. If matches have been scored, or one was conceded, it is refused and names the round: clear that round's scores on Score entry first. If matches are drawn and none is played, you are asked first, with how many it removes and makes again. A round of pairs keeps its matches, and a round that waits for a cut is drawn again on **Tee times & draw**. A flight you had renamed takes its plain name back (**Flight A**, **Flight B**), and its prize lines take it too, which the screen tells you. A prize that already has a winner keeps its name, and a line with no dash between the flight's name and the prize, such as “Seniors best net”, may be left as you typed it: check the names on **Prizes**.",
           "Only **Manual** lets you drag players between flights and name captains.",

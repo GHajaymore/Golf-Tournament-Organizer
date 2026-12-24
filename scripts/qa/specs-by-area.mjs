@@ -592,6 +592,8 @@ export const FULL_ONLY = [
   // A save whose answer is lost is never called Saved or Not saved: a prize amount, a casual handicap, a knockout result, the Entry terms (QA gate of #1850).
   "e2e/a-lost-answer-is-never-called-saved.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+  // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
+  "e2e/prize-lines-by-the-result.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",
@@ -623,6 +625,8 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-server.spec.ts",
   // The same, PRESSED on two phones (2026-11-05, phase 2): keep, follow, take over, a stale phone refused in words, hand back, the other side confirms, a dispute held off the board.
   "e2e/scoring-by-group-phones.spec.ts",
+  // QA's scoring-group gate, case D (20 Dec 2026): a confirmed match re-scored on a corrected card waits again, and a course left for later gives its strokes.
+  "e2e/scoring-group-follow-walks.spec.ts",
   // The committee expert, first test (12 Dec 2026): the desk corrects a hole while a phone is still sending, both orders, on the group scorer's partner card and a player's own card.
   "e2e/expert-committee-first.spec.ts",
   "e2e/seasons.spec.ts",
