@@ -30,7 +30,7 @@ import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
-import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
+import { endingWithTheDrawn, hasLeftName, stakeKeptName, takeOutWords, winGoesTooWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
 import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { TickIn } from "./TickIn";
 import { useSaveQueue } from "./useSaveQueue";
@@ -158,23 +158,28 @@ export interface SideGameView {
 }
 
 /**
- * SOMEBODY WHOSE STAKE IS IN AND WHO IS NOT IN THE LIST: left, or in another group now. A chip like the others, and pressed it asks
- * first, because no screen can put them back. The wrapper keeps the question together among the other chips and lets a long name
- * wrap on a narrow phone.
+ * A NAME IN A POT THAT ASKS BEFORE IT GOES OUT. A chip like the others, for a press that takes more than the tap shows: somebody no
+ * screen can put back, or a contest's winner, whose win goes with the stake. The wrapper keeps the question together among the other
+ * chips and lets a long name wrap on a narrow phone.
  */
-function StakeKeptChip({ who, winGoesToo = false, disabled, onTakeOut }: { who: StakeKept; winGoesToo?: boolean; disabled: boolean; onTakeOut: () => void }) {
+function AskFirstChip({ name, note, disabled, onTakeOut }: { name: string; note: string; disabled: boolean; onTakeOut: () => void }) {
   return (
     <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6, minWidth: 0, overflowWrap: "anywhere" }}>
       <ConfirmButton
-        rest={(ask) => <PersonChip name={stakeKeptName(who)} on tone="in" disabled={disabled} onClick={ask} />}
+        rest={(ask) => <PersonChip name={name} on tone="in" disabled={disabled} onClick={ask} />}
         icon="x"
         confirmLabel="Take out of the pot"
-        note={takeOutWords(who, winGoesToo)}
+        note={note}
         disabled={disabled}
         onConfirm={onTakeOut}
       />
     </span>
   );
+}
+
+/** Somebody whose stake is in and who is not in the list: left, or in another group now. */
+function StakeKeptChip({ who, winGoesToo = false, ...press }: { who: StakeKept; winGoesToo?: boolean; disabled: boolean; onTakeOut: () => void }) {
+  return <AskFirstChip name={stakeKeptName(who)} note={takeOutWords(who, winGoesToo)} {...press} />;
 }
 
 /** What a chip in a pot sends through: the pot's own list for a side game, and who has won it beside it for a contest. */
@@ -292,16 +297,10 @@ function ContestCard({
         <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
           {field.map((p) => {
             const on = entered.has(p.id);
-            return (
-              <PersonChip
-                key={p.id}
-                name={p.name}
-                on={on}
-                tone="in"
-                disabled={pending}
-                onClick={() => togglePot("contest", c.id, c.entryMode, p.id, on, c.entrantIds, setContestEntrants, asSeen)}
-              />
-            );
+            const press = () => togglePot("contest", c.id, c.entryMode, p.id, on, c.entrantIds, setContestEntrants, asSeen);
+            // The winner, still in the field: the same press takes the win, so the same question comes first.
+            if (on && won.has(p.id)) return <AskFirstChip key={p.id} name={p.name} note={winGoesTooWords(p.name)} disabled={pending} onTakeOut={press} />;
+            return <PersonChip key={p.id} name={p.name} on={on} tone="in" disabled={pending} onClick={press} />;
           })}
           {/* The win goes with them, in both kinds of pot (`setContestEntrants`, `setPotExcluded`). */}
           {(c.stakesKept ?? []).map((p) => (

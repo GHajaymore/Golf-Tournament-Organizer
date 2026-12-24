@@ -447,6 +447,7 @@ describe("the skins card", () => {
     await drawnWith();
     expect.soft(card.text()).toContain(WHAT_THE_PRESS_DOES);
     expect(JSON.stringify(GUIDE_STEPS)).toContain(GUIDE_WHO_PAID);
+    expect(JSON.stringify(GUIDE_STEPS)).toContain("taking the named winner out of the pot takes the win off too, and the screen asks you first.");
   });
 
   it("CONTROL a save the club took closes the list, and every name is sent once", async () => {
