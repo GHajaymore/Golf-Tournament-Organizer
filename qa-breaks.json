@@ -1,0 +1,68 @@
+[
+  {
+    "what": "F5a Save event predicts the typed card dropped on every move: after a lost rename the organizer's own name is refused as another screen's (both F5 lost rows red, the twin green)",
+    "lands": "with the build: the form's asStored course (:687 at f9d28e584), the first call of typedCardIsKept in the file; re-anchor if the builder computes it once",
+    "file": "src/components/EventSetupClient.tsx",
+    "from": "typedCardIsKept(",
+    "nth": 1,
+    "to": "Date.now() < 0 && typedCardIsKept(",
+    "unit": [
+      "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+    ]
+  },
+  {
+    "what": "FX8 the same figure sent twice is refused, not Saved (rule 4)",
+    "file": "src/lib/domain/seen-figure.ts",
+    "from": "    if (differ.length === 0) continue; // rule 4: the club holds it already",
+    "to": "    if (differ.length < 0) continue; // rule 4: the club holds it already",
+    "audit": [
+      "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused-controls.audit.test.ts",
+      "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RB2c a refusal naming the figure held leaves every older figure seen as well, on a box: refused naming 46, a third screen puts 44 back, and 50 typed goes over it (RL-5)",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "    sawUnsettled.current.delete(row);\n    keep(row, answeredChanged(now(row), held, shownFor(row)));",
+    "to": "    sawUnsettled.current.set(row, [held, ...list]);\n    keep(row, { ...answeredChanged(now(row), held, shownFor(row)), notSaved: { value: typed, words: \"\", unsure: false } });",
+    "unit": [
+      "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+    ]
+  },
+  {
+    "what": "TE4 (review 5, after the fix) the prize amount is judged without what the person saw: an amount changed elsewhere is written over",
+    "file": "src/app/actions/tournament.ts",
+    "from": "pressAsSeen(PRIZE_FACTS, held, { ...patch, saw: data?.saw })",
+    "to": "pressAsSeen(PRIZE_FACTS, held, { ...patch })",
+    "audit": [
+      "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+    ]
+  },
+  {
+    "what": "TE9 (Golf 23 Dec section 3, after the fix) a lock refusal moves what the press saw: after the Reopen the 25 goes as seen over the 40, and is stored (U6b)",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "      unsettled();\n      return keep(row, answeredNo(now(row), answer.error ?? \"That didn't save.\"));",
+    "to": "      sawUnsettled.current.set(row, [known]);\n      return keep(row, answeredNo(now(row), answer.error ?? \"That didn't save.\"));",
+    "unit": [
+      "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx"
+    ]
+  },
+  {
+    "what": "FX30 (review 7, U7) a resend asking for Members as well is answered Saved while Members still holds the old figure",
+    "file": "src/app/actions/player-index.ts",
+    "from": "    const membersHoldIt = !input?.alsoMember || (",
+    "to": "    const membersHoldIt = Boolean(input) || !input?.alsoMember || (",
+    "audit": [
+      "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+    ]
+  },
+  {
+    "what": "LA1b (Entry terms, browser) the same: the CI red of #1895, 48 stored and lost, 44 put back refused as 'Changed to 48 places on another screen'",
+    "file": "src/components/EntryTermsCard.tsx",
+    "from": "{ sent: Object.fromEntries(Object.entries(typedNow).filter(([fact]) => mine(fact))), shown:",
+    "to": "{ sent: {}, shown:",
+    "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+    "project": "desktop",
+    "grep": "the Entry terms form stored, and its answer lost"
+  }
+]
