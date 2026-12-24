@@ -142,8 +142,7 @@ function concededMeanwhile(input: {
     const error = `Not saved. This match has been entered somewhere else since you opened it: ${gave} conceded. Reload to see it. If that is wrong, enter the result again.`;
     return { answer: { ok: false, error, changed: { holes: holesIn(row.holes), result: true, conceded: true } }, line: null };
   }
-  const typed = resolveMatch(writing.holes);
-  const result = typed.winner === "A" || typed.winner === "B" ? `${typed.winner === "A" ? names.a : names.b} won ${typed.resultText}` : "halved";
+  const result = typedInWords(writing.holes, names);
   return {
     answer: {
       ok: false,
@@ -151,6 +150,25 @@ function concededMeanwhile(input: {
     },
     line: `${names.a} v ${names.b}: a result sent from ${phoneOf}'s phone (${result}) was not taken, because the match had been conceded.`,
   };
+}
+
+/** A typed result as Recent changes says it: "Ann won 2&1". */
+function typedInWords(holes: HoleResult[], names: { a: string; b: string }): string {
+  const typed = resolveMatch(holes);
+  return typed.winner === "A" || typed.winner === "B" ? `${typed.winner === "A" ? names.a : names.b} won ${typed.resultText}` : "halved";
+}
+
+/** Recent changes, once: the Committee was asked, and put a typed result in place of the concession `match` was read with. */
+export async function concessionReplaced(
+  match: { id: string; eventId: string; forfeitedBy: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string },
+  holes: HoleResult[],
+  by: string,
+): Promise<void> {
+  const side = sideThatConceded(match);
+  if (side === null) return;
+  const names = await matchSideNames(match);
+  const line = `${names.a} v ${names.b}: ${side === "A" ? names.a : names.b}'s concession was replaced by ${typedInWords(holes, names)}, entered by ${by}.`;
+  await logAudit(match.eventId, "match.forfeit.undo", line, { matchId: match.id, actor: by });
 }
 
 /**

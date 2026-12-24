@@ -8,6 +8,7 @@ import {
   deriveNetHoles,
   matchStrokesGiven,
   matchStandingText,
+  sideThatConceded,
 } from "@/lib/domain/match";
 import { parseStrokesTranscript } from "@/lib/domain/stroke";
 import type { HoleResult } from "@/lib/domain/types";
@@ -21,6 +22,7 @@ import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
+import { resultOverWords } from "@/lib/domain/result-over-holes";
 import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
@@ -1200,7 +1202,28 @@ function EntryScreen({
     const { winner: by, margin: score } = result;
     // Who won each nine, only where a Nassau asks, and never of a halve.
     const sent = m.asksNines && by !== "H" ? result.nines ?? NO_NINES : null;
-    save(async () => heard(await applyMatchResult(id, by, score, sent, from, seenOf(m))), { id, part: "result", match: { sent: match, press } }, (answer) => {
+    /**
+     * CONCEDED WHILE THIS RESULT WAS ON ITS WAY (Golf Product Lead, 24 Dec 2026): nothing was written, and the desk is asked, as a
+     * phone is about holes (`MatchKeeper`). Only a yes sends it again, and it says which concession it is for: another recorded
+     * while the question was open is asked about in its turn. After a no the screen says what stands. Holes or a result entered
+     * elsewhere are not asked about here: this screen draws what the club holds, and says so.
+     */
+    const enter = async () => {
+      let started = from;
+      let replaces: string | undefined;
+      for (;;) {
+        held = undefined;
+        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), replaces));
+        const over = res.changed;
+        const gave = over?.conceded ? sideThatConceded({ forfeitedBy: res.match?.forfeitedBy, playerAId: m.aId, playerBId: m.bId }) : null;
+        if (!over || gave === null) return res;
+        const words = resultOverWords(over, `${gave === "A" ? m.aName : m.bName} conceded`, resultSaid(m, result));
+        if (!window.confirm(words.ask)) return { ...res, error: words.kept };
+        started = [over.holes];
+        replaces = res.match?.forfeitedBy;
+      }
+    };
+    save(enter, { id, part: "result", match: { sent: match, press } }, (answer) => {
       answered(answer);
       // What the Nassau now holds, in its own line's words (QS2).
       if (sent && answer === "saved") setSaveNote(savedWithNinesWords(sent));

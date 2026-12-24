@@ -280,7 +280,7 @@ import {
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "@/lib/domain/result-only";
-import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
+import { concessionReplaced, finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { isLeaguePointsSystem, LEAGUE_CUT_REFUSAL } from "@/lib/domain/league-meeting";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
@@ -4356,6 +4356,8 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
+  /** A yes to "Replace that?": who the question said had conceded, by side id. No other press says it. */
+  replaces?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
@@ -4414,6 +4416,14 @@ export async function applyMatchResult(
    */
   const player = session.role === "player";
   const phoneOf = player ? session.name : null;
+  // A YES TAKES OFF THE CONCESSION ITS QUESTION NAMED, and no other (Golf Product Lead, 24 Dec 2026): one recorded in its place
+  // while the question was open is asked about by its own name, and nothing is written.
+  const named = clears && !player && typeof replaces === "string" ? replaces : "";
+  if (named !== "" && named !== match.forfeitedBy) {
+    const since = await landedMeanwhile({ match: { ...match, forfeitedBy: named }, total, writing: written, startedFrom, clears, phoneOf });
+    if (since?.gone) throw await notInOpenEvent(eventId, "match");
+    if (since) return since;
+  }
   const stood = await resultsUnderAwards(eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: match.forfeitedBy } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
@@ -4427,6 +4437,7 @@ export async function applyMatchResult(
     if (meanwhile) return meanwhile;
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
+  if (named !== "") await concessionReplaced(match, written.holes, session.name);
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   const draw = await drawAgainIfClosed(eventId, match.stageId);
