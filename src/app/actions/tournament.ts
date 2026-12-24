@@ -4170,7 +4170,14 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  /**
+   * THE TWO PLACES A PAGE OF THE CHANGES THIS ONE IS JOINED ONTO SENDS ITS OWN ARGUMENTS IN (the concession it drew, and whether
+   * the result was pressed). Arguments arrive by position, so `from` goes after them, last: in either of these places such a
+   * page's concession would be read as an order. Nothing here reads them.
+   */
+  concession?: unknown,
+  unpressed?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
@@ -4344,7 +4351,10 @@ export async function keepMyMatchResult(
   /** The two sides the page drew, and where the press was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  /** Held for the concession the page drew and whether the result was pressed, as at `applyMatchResult`: nothing here reads them. */
+  concession?: unknown,
+  unpressed?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
@@ -4352,7 +4362,7 @@ export async function keepMyMatchResult(
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, from);
+    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession, unpressed, from);
   } catch (err) {
     unstable_rethrow(err);
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
@@ -4628,7 +4638,9 @@ export async function clearMatch(
   startedFrom?: HoleResult[][],
   concession?: string,
   strokes?: StrokesSeen,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  /** Held for what the page showed, which a page of the changes this one is joined onto sends here: nothing here reads it. */
+  showed?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
 ): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch } & OrderAnswer> {
   const { eventId, session, settings } = await requireScoreEntry();

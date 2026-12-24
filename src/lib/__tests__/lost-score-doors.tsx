@@ -182,7 +182,7 @@ vi.mock("@/app/actions/tournament", () => {
   return {
     readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: async () => (club.signed.push("signed in"), { ok: true }), disputeScorecard: unused,
     confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
-    clearMatch: async (id: string, _seen?: unknown, _from?: unknown, _concession?: unknown, _strokes?: unknown, order?: SaveFrom) => {
+    clearMatch: async (id: string, _seen?: unknown, _from?: unknown, _concession?: unknown, _strokes?: unknown, _showed?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card: [], clear: true, id, order });
       return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },

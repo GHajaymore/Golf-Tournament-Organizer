@@ -182,15 +182,15 @@ describe.each([
     const match = await aMatch(r);
     const tapped = onTheThird<HoleResult>(r, "A");
     expect(await saveMatchHoles(match, tapped, undefined, blank(r), undefined, tap(r, PAGE, 2)), "CONTROL: the tap is in").toMatchObject({ ok: true });
-    const late = await clearMatch(match, undefined, [tapped], "", undefined, whole(r, 1));
+    const late = await clearMatch(match, undefined, [tapped], "", undefined, undefined, whole(r, 1));
     expect([late.ok, late.notIn]).toEqual([true, [named]]);
   });
 
   it("a Final result landing after a later one names holes of this card and no other (applyMatchResult)", async () => {
     const r = open(kind, "taps");
     const match = await aMatch(r);
-    expect(await applyMatchResult(match, "B", "2&1", null, [blank(r)], undefined, whole(r, 2)), "CONTROL: the newer one is in").toMatchObject({ ok: true });
-    const late = await applyMatchResult(match, "A", "3&2", null, [blank(r)], undefined, whole(r, 1));
+    expect(await applyMatchResult(match, "B", "2&1", null, [blank(r)], undefined, undefined, undefined, whole(r, 2)), "CONTROL: the newer one is in").toMatchObject({ ok: true });
+    const late = await applyMatchResult(match, "A", "3&2", null, [blank(r)], undefined, undefined, undefined, whole(r, 1));
     const holes = late.notIn ?? [];
     expect([late.ok, holes.length > 0]).toEqual([true, true]);
     expect(holes.filter((h) => h < first || h >= first + r.holes), "numbers that are no hole of this card").toEqual([]);

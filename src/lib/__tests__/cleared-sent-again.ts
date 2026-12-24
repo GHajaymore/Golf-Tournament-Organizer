@@ -234,7 +234,7 @@ export async function clearTheMatch(matchId: string) {
   const shown = { A: [] as Strokes[], B: [] as Strokes[] };
   for (const card of cards) shown[card.slot === "B" ? "B" : "A"].push(JSON.parse(card.strokes) as Strokes);
   const press = pressesOnACard<string>({ holes: HOLES, writeNo, same: (a, b) => a === b, page: openPage() }).whole();
-  return clearMatch(matchId, undefined, [JSON.parse(holes) as HoleResult[]], "", shown, press);
+  return clearMatch(matchId, undefined, [JSON.parse(holes) as HoleResult[]], "", shown, undefined, press);
 }
 /** Clear scores by the organizer, on the whole round or on the players ticked: on a live tournament that is a committee correction. */
 export async function clearTheRound(stageId: string, playerIds: string[] = []) {
