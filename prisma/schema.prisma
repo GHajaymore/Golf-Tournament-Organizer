@@ -2898,7 +2898,7 @@ model TeamScorecard {
   pickedUp String @default("[]")
   /// Moved on by every write that changes the card (A079). Left out of a read that does not name it; a page may be told it (lib/db.ts).
   writeNo  Int    @default(0)
-  /// Which press put each hole there (A079), as `Match.sends`.
+  /// Which press put each hole there (A079): JSON, as `Match.sends`.
   sends    String @default("")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
@@ -2945,7 +2945,7 @@ model Scorecard {
   strokes  String @default("[]")
   /// Moved on by every write that changes the card (A079). Left out of a read that does not name it; a page may be told it (lib/db.ts).
   writeNo  Int    @default(0)
-  /// Which press put each hole there (A079), as `Match.sends`.
+  /// Which press put each hole there (A079): JSON, as `Match.sends`.
   sends    String @default("")
 
   /**
@@ -3124,7 +3124,7 @@ model MatchScorecard {
   strokes String @default("[]")
   /// Moved on by every write of the card (A075), as `Match.writeNo` is by a result.
   writeNo Int    @default(0)
-  /// Which press put each hole there (A079), as `Match.sends`.
+  /// Which press put each hole there (A079): JSON, as `Match.sends`.
   sends   String @default("")
 
   event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)

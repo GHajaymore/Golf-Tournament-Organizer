@@ -398,6 +398,12 @@ const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object"
 
 const NO_NUMBERS = (what: string): JsonRule => ({ kind: "no-ids", why: `${what}: numbers / words, no row id` });
 
+/**
+ * Per hole a write number and what it wrote; per page a key and its last press on each hole. The key is made of who sent it (a user's
+ * or a player's id, or an address), but only as a short digest (`pageOf`, services/save-order.ts): it is compared, and leads to no row.
+ */
+const PRESSES: JsonRule = { kind: "no-ids", why: "domain/save-order.ts: write numbers, hole figures and press numbers, and a page's key, which is a digest of who sent it and not an id" };
+
 const JSON_COLUMNS: Record<string, JsonRule> = {
   "Match.attestedBy": {
     kind: "points",
@@ -492,6 +498,10 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
   "MatchScorecard.strokes": NO_NUMBERS("gross strokes per hole"),
   "TeamScorecard.strokes": NO_NUMBERS("gross strokes per hole"),
   "TeamScorecard.pickedUp": NO_NUMBERS("booleans per hole"),
+  "Match.sends": PRESSES,
+  "MatchScorecard.sends": PRESSES,
+  "Scorecard.sends": PRESSES,
+  "TeamScorecard.sends": PRESSES,
 };
 
 /**
