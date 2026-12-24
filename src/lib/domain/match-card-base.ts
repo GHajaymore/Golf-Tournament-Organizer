@@ -1,4 +1,4 @@
-import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames } from "@/lib/domain/card-write";
+import { adoptStored, differsOnlyWhereUntouched, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames } from "@/lib/domain/card-write";
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { namesRead, type KeptAs } from "@/lib/domain/pending-card";
@@ -228,23 +228,6 @@ export function matchCardQuestion(input: { shown: MatchCardCells; base: CardCell
 /** These holes as this screen draws them, having read `theirs`: what goes to the queue next. */
 export function matchCardOver(cells: readonly CardCell[], theirs: readonly CardCell[]): QueuedMatchCard<CardCell> {
   return { strokes: [...cells], read: cells.map((_, i) => theirs[i] ?? null) };
-}
-
-/**
- * A SAVE THAT LANDED WITH ANOTHER PHONE'S HOLES. Every hole where the stored card differs from what was sent is
- * one this phone did not change against its read: those are the other phone's, the server kept them, and the save
- * is done. A difference on a hole this phone DID change is a real refusal.
- */
-export function differsOnlyWhereUntouched(
-  sent: readonly AnyHole[],
-  read: readonly AnyHole[],
-  stored: readonly AnyHole[],
-): boolean {
-  const n = Math.max(sent.length, read.length, stored.length);
-  for (let i = 0; i < n; i += 1) {
-    if (!sameHole(stored[i], sent[i]) && !sameHole(sent[i], read[i])) return false;
-  }
-  return true;
 }
 
 /** The card as the server held it, fitted to the round. */

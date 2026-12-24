@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { useStateHere } from "./useStateHere";
-import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
+import { differsOnlyWhereUntouched, takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import {
   asideForgotten,
   asideHoles,
@@ -29,7 +29,6 @@ import {
   type ClubCard,
   type Unheard,
 } from "@/lib/domain/club-card";
-import { differsOnlyWhereUntouched } from "@/lib/domain/match-card-base";
 import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, pendingKey, stillAsked, unansweredKey, type SendOutcome } from "@/lib/domain/pending-card";
 

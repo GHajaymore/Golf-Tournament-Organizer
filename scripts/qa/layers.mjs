@@ -1166,7 +1166,7 @@ export const TIER_RULES = [
   ["core", ["src/lib/domain/first-place.ts", "src/lib/domain/title-match.ts", "src/lib/services/prize-field.ts", "src/lib/services/honours.ts", "src/lib/services/side-finish.ts", "src/lib/services/pair-totals.ts", "src/lib/services/cup-lineup.ts", "src/lib/domain/standard-tees.ts"]],
   // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
   // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
-  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
+  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/domain/course-name.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];
