@@ -180,7 +180,9 @@ export const BRACKET_MODES: Array<{ key: BracketMode; label: string; blurb: stri
   // professional and tournament director on the review panel): the first round is the first round
   // of the main draw, and on the same screen a stroke round can be the qualifier.
   { key: "plate", label: "Main + plate", blurb: "Lose in the first round and you go into the plate, a knockout of its own. Everyone starts with a shot at the main prize." },
-  { key: "flights", label: "Several flights", blurb: "A big field divided into brackets before a ball is struck — by handicap, by your flights, or at random. Each flight is its own knockout." },
+  // Not "before a ball is struck" (the Golf Professional, G3, 22 Dec 2026): after a qualifying round the field is divided once it
+  // is in, and each flight is seeded by it. Before the knockout only from entry is that true, so the line says neither.
+  { key: "flights", label: "Several flights", blurb: "A big field divided into brackets — by handicap, by your flights, by qualifying score, or at random. Each flight is its own knockout." },
 ];
 
 export function isBracketMode(v: string): v is BracketMode {
@@ -670,12 +672,16 @@ export function setAsideWords(asked: DrawAsked, reported: readonly TieNamed[]): 
  */
 export const DRAW_NOT_CHECKED_WORDS = "The knockout draw could not be checked just now. Save this card again to check it.";
 
-/** Who changed the score: the Committee or a signed-in member, or somebody at the round code, as their round was being closed. */
-export type ScoreCameFrom = "desk" | "round code";
+/**
+ * What the question is about: a score changed by the Committee or a signed-in member; one from somebody at the round code, as their
+ * round was being closed; or a cut into the round, set, moved or made again.
+ */
+export type DrawAskedOver = "desk" | "round code" | "cut";
 
 /** The same on the record: whose score it was about, and the one check that cannot be missed (`askTheOwedDraw`; Golf Product Lead, 23 Dec 2026). */
-export function drawNotCheckedLine(round: string, from: ScoreCameFrom): string {
-  const after = from === "desk" ? `a card in ${round} was corrected` : `a card for ${round} came in as the round was being closed`;
+export function drawNotCheckedLine(round: string, from: DrawAskedOver): string {
+  const after =
+    from === "cut" ? `the cut into ${round} was changed` : from === "desk" ? `a card in ${round} was corrected` : `a card for ${round} came in as the round was being closed`;
   return `The knockout draw could not be checked after ${after}. It is checked before the next knockout result is recorded.`;
 }
 
@@ -697,6 +703,11 @@ export function cardAsRoundClosedLine(round: string, asked: DrawAsked, said: str
  */
 export const DRAW_OWED_WORDS = "The draw has not been checked against the latest scores.";
 export const CHECK_THE_DRAW = "Check the draw";
+/**
+ * A cut set, moved or made again while the tournament was busy (review of 24 Dec 2026, F3): the cut is saved, and the draw is owed the same
+ * check, so the same press is named. There is no card to save again here, and the round is not to be opened for it.
+ */
+export const DRAW_NOT_CHECKED_AFTER_A_CUT = `The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press ${CHECK_THE_DRAW} there.`;
 export const DRAW_STANDS_WORDS = "The draw stands.";
 export const DRAW_CHECK_BUSY_WORDS = "Not saved: this tournament was busy. Nothing was changed. Try again.";
 

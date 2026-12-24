@@ -25,6 +25,8 @@ let session: { eventId: string; email: string; viewRole: string; name: string; r
 vi.mock("@/lib/auth", () => ({ getSession: async () => session }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {} }));
 
+import { NOT_IN_OPEN_EVENT_WORDS } from "@/lib/domain/score-refusal";
+
 const { saveScorecards, saveTeamScorecards } = await import("@/app/actions/tournament");
 
 const ids = { a: "", c: "", stageA: "", stageC: "", ann: "", bea: "", stranger: "", teamC: "" };
@@ -120,7 +122,7 @@ describe("cards saved together", () => {
 
   it("refuses a team from another tournament, and writes nothing", async () => {
     const res = await saveTeamScorecards([{ teamId: ids.teamC, playerId: "", matchId: "", strokes: NINE }]);
-    expect(res).toEqual([{ ok: false, error: "That team isn't in this tournament." }]);
+    expect(res).toEqual([{ ok: false, error: NOT_IN_OPEN_EVENT_WORDS.side }]);
     expect(await prisma.teamScorecard.findFirst({ where: { teamId: ids.teamC } })).toBeNull();
   });
 

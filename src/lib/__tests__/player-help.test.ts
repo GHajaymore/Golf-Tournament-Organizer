@@ -47,6 +47,8 @@ const LABEL_SOURCE: Record<string, string> = {
   "Keep mine": "src/components/CardConflict.tsx",
   // A card the club did not take, kept on the phone (23 Dec 2026).
   "Remove from this phone": "src/components/KeptCards.tsx",
+  // A match hole the club refused (19 Dec 2026): the button and the sentence that names it are one constant.
+  "Try saving again": "src/lib/domain/score-refusal.ts",
   // A guest's player link (J39/J40): /p and the guest's shell draw these from the link's one words module.
   "Open my card": "src/lib/domain/player-link.ts",
   "Forget me on this phone": "src/lib/domain/player-link.ts",

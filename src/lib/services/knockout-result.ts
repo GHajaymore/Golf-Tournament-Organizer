@@ -7,6 +7,7 @@ import {
   cardAsRoundClosedLine,
   DRAW_CHECK_BUSY_WORDS,
   DRAW_MADE_WORDS,
+  DRAW_NOT_CHECKED_AFTER_A_CUT,
   DRAW_NOT_CHECKED_WORDS,
   DRAW_STANDS_WORDS,
   drawAskedWords,
@@ -27,10 +28,10 @@ import {
   tieNotReady,
   type BracketMatch,
   type DrawAsked,
-  type ScoreCameFrom,
+  type DrawAskedOver,
   type TieNamed,
 } from "@/lib/domain/bracket";
-import { parseFlightPlan } from "@/lib/domain/bracket-flights";
+import { dividedAgainAs, parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -41,6 +42,9 @@ import { pairsDrawRefusal } from "@/lib/domain/round-shape";
 import { outOfDateWords } from "@/lib/domain/card-write";
 import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
+import { inNoFlightRefusal } from "@/lib/domain/who-may-be-drawn";
+import { flightEntrants } from "./bracket-flights-props";
+import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
@@ -194,12 +198,16 @@ function tieInTheDrawBefore(state: EventState, key: string): Sides | null {
  *
  * A draw scored by hand keeps the setting it was made with (`drawMadeWith`); one written down here for the first time is made with
  * the one in use.
+ *
+ * A DIVISION INTO FLIGHTS is written down as the page drew it too (G4): less anybody the cut as it now stands leaves out.
+ * From this row on the flight stands as it is stored, so a name still stored there would come back into a draw being played.
  */
 async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report"): Promise<void> {
   const stored = state.event.bracketDraw;
+  if (parseFlightPlan(stored)) return divisionFollowsTheCut(tx, eventId);
   if (stored && by === "report") return;
   const unplayed = (await knockoutHasBeenPlayed(tx, eventId)).results === 0;
-  if (stored && !(unplayed && !parseFlightPlan(stored))) return;
+  if (stored && !unplayed) return;
   if (state.qualifiers.length === 0) return;
   const setting = drawMadeWith(stored) ?? (state.scoredByHand?.decides && !stored ? settingInUse(state.event) : null);
   await tx.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id), setting) } });
@@ -470,7 +478,10 @@ export async function askTheDrawAgain(eventId: string): Promise<DrawAsked> {
   return (await askAgainUnderLock(eventId, false)).asked;
 }
 
-/** The same, and where `say`, what it answered in words (`whatTheDrawAnswered`), read on that transaction. `busy`: it was never asked. */
+/**
+ * The same, and where `say`, what it answered in words (`whatTheDrawAnswered`), read on that transaction. `busy`: it was not asked
+ * at all, because the tournament stayed busy.
+ */
 async function askAgainUnderLock(eventId: string, say: boolean): Promise<{ asked: DrawAsked; said: string; busy: boolean }> {
   const told = await refusedIfBusy(
     () =>
@@ -602,6 +613,8 @@ export async function keepPublishedDraw(db: Prisma.TransactionClient, eventId: s
     where: { id: eventId },
     select: { status: true, bracketMode: true, bracketDraw: true, bracketDrawWas: true, qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true },
   });
+  // A division is the organizer's to make again, but what is written down follows the cut wherever the draw is asked again (G4).
+  if (event?.bracketMode === "flights" && opts.again) await divisionFollowsTheCut(db, eventId);
   if (!event || (event.bracketDraw && !opts.again)) return "unasked";
   const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
   // Not flights, nor one not published yet; and a straight knockout, once written down, stands.
@@ -659,6 +672,35 @@ async function writeTheDraw(db: Prisma.TransactionClient, eventId: string, was: 
   const replaced = was.bracketDraw && !sameTies ? was.bracketDraw : was.bracketDrawWas;
   await db.event.update({ where: { id: eventId }, data: { bracketDraw, bracketDrawWas: replaced } });
   if (sameTies) await db.event.update({ where: { id: eventId }, data: { bracketDrawWas: replaced } });
+}
+
+/**
+ * THE DRAW IS NOT PUBLISHED WHILE SOMEBODY WHO MADE THE CUT IS IN NO FLIGHT (the Golf Professional's ruling G4, 22 Dec 2026).
+ * A cut made again after the field was divided lets in a player nobody has seeded: putting him in, or dividing the field again,
+ * is the organizer's, so the close that would publish the draw is refused, in words, until he has a place. A draw already out
+ * is not held: the close that publishes it again is the Committee correcting it. Asked by the close before it writes, on its
+ * own transaction; "" where it may go on.
+ *
+ * NOR ONCE A TIE HAS BEEN PLAYED (review of 24 Dec 2026, F1), whatever round is open again: the flights are fixed then, so a place by
+ * hand and a division are both refused, and a round held here could not be closed until a played result was taken back.
+ *
+ * IT ASKS OF THE CUT IN FORCE, NOT OF THE CUT THIS CLOSE IS ABOUT TO MAKE (F4), and that is meant. While the round a cut is taken on is
+ * open that cut is in force for nobody (`cutField`, "made"), so before the press nobody can be told who it lets in, and dividing again
+ * would divide on no cut at all: a refusal would ask for what cannot be done yet. With the round into closed already, the players had
+ * their draw when it was closed, so this is the Committee correcting a draw and publishing it again (ruling 7e), and the flights
+ * panel says so with the press that puts it right (`cutMadeAgainWords`).
+ */
+export async function closingLeavesSomebodyInNoFlight(tx: Prisma.TransactionClient, eventId: string, closingId: string): Promise<string> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
+  if (!event || event.bracketMode !== "flights" || !parseFlightPlan(event.bracketDraw)) return "";
+  if (playedAtAll(await knockoutHasBeenPlayed(tx, eventId))) return "";
+  const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+  const asClosed = stages.map((s) => (s.id === closingId && !s.closedAt ? { ...s, closedAt: new Date() } : s));
+  if (drawIsPublished(event, stages) || !drawIsPublished(event, asClosed)) return "";
+  const state = await loadEventStateUncached(eventId, undefined, tx);
+  if (!state?.flights || !state.cutMadeBeforeTheKnockout || state.flights.unplaced.length === 0) return "";
+  const refused = inNoFlightRefusal(state.flights.unplaced.map((p) => p.name), dividedAgainAs(state.flights.plan, flightEntrants(state)));
+  return refused;
 }
 
 /**
@@ -818,7 +860,7 @@ const ROUND_CODE_PHONE = "A phone at the round code";
  * `from` the round code, the press is a player's in a round that was open to them as they pressed: counted, and the Committee is
  * told on the record whatever the draw answered (Golf Product Lead, 23 Dec 2026). It answers "": a player is told nothing of it.
  */
-export async function drawAgainIfClosed(eventId: string, stageId: string, from: ScoreCameFrom = "desk"): Promise<string> {
+export async function drawAgainIfClosed(eventId: string, stageId: string, from: DrawAskedOver = "desk"): Promise<string> {
   if (!(await roundIsClosed(eventId, stageId))) return "";
   await prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { drawOwedAt: new Date() } });
   const { asked, said, busy } = await askAgainUnderLock(eventId, true);
@@ -827,7 +869,7 @@ export async function drawAgainIfClosed(eventId: string, stageId: string, from: 
     // A tournament with no draw the scores decide is told of none. The line waits for whoever holds the event, 15 s at most.
     if (!(await scoresDecideItsDraw(eventId))) return "";
     await told(drawNotCheckedLine(await roundWordsFor(eventId, stageId), from));
-    return from === "desk" ? DRAW_NOT_CHECKED_WORDS : "";
+    return from === "desk" ? DRAW_NOT_CHECKED_WORDS : from === "cut" ? DRAW_NOT_CHECKED_AFTER_A_CUT : "";
   }
   if (from === "round code") {
     if (asked !== "unasked") await told(cardAsRoundClosedLine(await roundWordsFor(eventId, stageId), asked, said));
@@ -835,6 +877,16 @@ export async function drawAgainIfClosed(eventId: string, stageId: string, from: 
   }
   if (said) await told(said);
   return said;
+}
+
+/**
+ * THE SAME, AFTER A CUT WAS SET, MOVED OR MADE AGAIN BY A STAFF PRESS (the cut's Save, drawing the round after a round robin, a round
+ * deleted; review of 24 Dec 2026, F3). `stageId` is the round the cut is into, which is the one marked. The cut is saved whether or not
+ * the draw could be asked, and a cut player would stay on the players' draw with nobody told. So a draw that could not be asked is owed
+ * a check like any other: the person is told, the Bracket says so with **Check the draw**, and no result is recorded on it first.
+ */
+export async function drawAgainAfterACut(eventId: string, stageId: string): Promise<string> {
+  return drawAgainIfClosed(eventId, stageId, "cut");
 }
 
 /**

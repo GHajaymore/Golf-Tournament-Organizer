@@ -93,7 +93,7 @@ afterAll(async () => {
 describe("a casual card", () => {
   it("refuses a signature from the console or the player's card", async () => {
     asHost(casual);
-    await expect(certifyScorecard(casual.stage, casual.player)).rejects.toThrow(NO_SIGNING_REFUSAL);
+    expect(await certifyScorecard(casual.stage, casual.player)).toEqual({ ok: false, error: NO_SIGNING_REFUSAL });
     expect(await status(casual)).toBe("entered");
   });
 
@@ -106,7 +106,7 @@ describe("a casual card", () => {
 
   it("refuses a dispute — nobody accepts the card, so nobody can be asked not to", async () => {
     asHost(casual);
-    await expect(disputeScorecard(casual.stage, casual.player)).rejects.toThrow(NO_SIGNING_REFUSAL);
+    expect(await disputeScorecard(casual.stage, casual.player)).toEqual({ ok: false, error: NO_SIGNING_REFUSAL });
     expect(await status(casual)).toBe("entered");
   });
 });

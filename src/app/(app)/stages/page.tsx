@@ -18,6 +18,7 @@ import type { ComponentProps } from "react";
 import { StagesClient } from "@/components/StagesClient";
 import { RoundsCard, type CupSettingsView, type RoundsCardExtras } from "@/components/rounds/RoundsCard";
 import { ChoosePlayedCourse } from "@/components/rounds/ChoosePlayedCourse";
+import { RemovedSaid } from "@/components/rounds/RemovedSaid";
 import { roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { coursesToChoose } from "@/lib/services/round-course-put-right";
 import { screensShownFor, keepingPreview } from "@/lib/services/screens-shown";
@@ -710,7 +711,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
     return (
       <>
         {playedCourse}
-        <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+        <RemovedSaid>
+          <RoundsCard key={session.eventId} {...roundsProps} {...cardExtras} />
+        </RemovedSaid>
       </>
     );
   }
@@ -904,7 +907,9 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
             })),
         ]}
       />
-      <StagesClient {...roundsProps} />
+      <RemovedSaid>
+        <StagesClient {...roundsProps} />
+      </RemovedSaid>
       {/* ONE COMPETITION OR A SEASON (B152-c): the saved answer, shown once it changes the result (`standingsOverMatters`),
           and changed here under the `rounds` scope (`setStandingsOver`). */}
       {standingsShown && (

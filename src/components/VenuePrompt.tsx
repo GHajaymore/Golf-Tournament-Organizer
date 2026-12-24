@@ -2,7 +2,7 @@
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { useClubDistanceWords } from "@/components/DistanceUnitProvider";
-import { useEffect, useId, useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { nameMatchVenue } from "@/app/actions/courses";
 import {
   matchCourse,
@@ -167,14 +167,21 @@ export function VenuePrompt({
    * scoring agree. Reset rather than kept: a tee id belongs to one course, and
    * carrying it across a course change would send a set that is not there —
    * which the action refuses, correctly, on a screen that looked answered.
+   *
+   * The SAME course drawn again (any save refreshes the page, and its list of courses is a new one) keeps the set chosen:
+   * it went back to the default in front of somebody about to press "Use this course" (19 Dec 2026).
    */
+  const teesOf = useRef<string | null>(null);
   useEffect(() => {
+    const sameCourse = teesOf.current === (settledCourse?.id ?? null);
+    teesOf.current = settledCourse?.id ?? null;
     // `defaultTeeFor`, not `knownTees[0]` — the domain's answer to "which set
     // when nobody chose", which prefers a RATED one. An unrated set produces
     // no course-handicap conversion at all, so defaulting to it would quietly
     // offer the reader the one choice that scores nothing. It is also exactly
     // what `teeForPlay` falls back to, so the control and the scoring agree.
-    setTeeId(defaultTeeFor(settledCourse?.id ?? null, knownTees)?.id ?? "");
+    const usual = defaultTeeFor(settledCourse?.id ?? null, knownTees)?.id ?? "";
+    setTeeId((was) => (sameCourse && (was === "" || knownTees.some((t) => t.id === was)) ? was : usual));
   }, [knownTees, settledCourse]);
   const isNew = found?.kind === "new";
   /** Whether the screen may claim a saved card. See `exactCardClaim`. */

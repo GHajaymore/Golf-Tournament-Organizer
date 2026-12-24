@@ -20,7 +20,7 @@ vi.mock("@/lib/auth", async (orig) => ({
   getSession: async () => ({ userId: "u", name: "zz Sec", email: "sec@example.invalid", role: "admin", eventId: "e", organizationId: "o" }),
 }));
 
-const { approveTieReportUnderLock, askTheDrawAgain, checkTheOwedDraw, drawAgainIfClosed, fileTieReportUnderLock, recordTieUnderLock } = await import("@/lib/services/knockout-result");
+const { approveTieReportUnderLock, askTheDrawAgain, checkTheOwedDraw, drawAgainAfterACut, drawAgainIfClosed, fileTieReportUnderLock, recordTieUnderLock } = await import("@/lib/services/knockout-result");
 
 type Row = Record<string, unknown>;
 const PARS = new Array<number>(18).fill(4);
@@ -101,6 +101,31 @@ describe("a draw owed a question", () => {
       expect(lines()).toEqual([]);
       fake.hooks.onLock = null;
     }
+  });
+
+  it("a cut changed while it is busy: owed the same check, told in its own words, and the press they name answers for it", async () => {
+    published();
+    fifthIsFirst();
+    busy();
+    expect(await drawAgainAfterACut("e", "s0")).toBe(
+      "The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press Check the draw there.",
+    );
+    expect([drawn(), medal().drawOwedAt]).toEqual([OLD, expect.any(Date)]);
+    expect(lines()).toEqual(["zz Sec: The knockout draw could not be checked after the cut into Round 1 was changed. It is checked before the next knockout result is recorded."]);
+    fake.hooks.onLock = null;
+    expect(await checkTheOwedDraw("e")).toEqual({ ok: true, said: "The draw has changed. Look at the Bracket and tell the players." });
+    expect([drawn(), medal().drawOwedAt]).toEqual([NEW, null]);
+  });
+
+  it("a cut into flights, or into a round still open, while it is busy: no words, for there is no press to name", async () => {
+    published({ bracketMode: "flights" });
+    busy();
+    expect(await drawAgainAfterACut("e", "s0")).toBe("");
+    expect(lines()).toEqual([]);
+    medal().closedAt = null;
+    medal().drawOwedAt = null;
+    expect(await drawAgainAfterACut("e", "s0")).toBe("");
+    expect(medal().drawOwedAt, "an open round is owed nothing: its close asks").toBeNull();
   });
 
   it("an open round asks nothing, marks nothing, and takes no lock on the event", async () => {

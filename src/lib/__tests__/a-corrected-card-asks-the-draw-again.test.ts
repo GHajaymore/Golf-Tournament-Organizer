@@ -12,7 +12,7 @@ import { readSource } from "./source";
  */
 const WRITES =
   /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
-const ASKS = /\bdrawAgain(IfClosed)?\(/;
+const ASKS = /\bdrawAgain(IfClosed|AfterACut)?\(/;
 const TAKES_BACK = /\btakeBackAwards(With|IfChanged)?\(/;
 
 
@@ -57,7 +57,7 @@ function insideATransaction(src: string): string[] {
     let inside = held;
     if (ts.isCallExpression(node)) {
       const name = ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text : ts.isIdentifier(node.expression) ? node.expression.text : "";
-      if (held && name === "drawAgainIfClosed") found.push(node.getText(sf));
+      if (held && ["drawAgainIfClosed", "drawAgainAfterACut"].includes(name)) found.push(node.getText(sf));
       inside ||= ["$transaction", "takeBackAwardsWith", "whileSidesStand"].includes(name);
     }
     ts.forEachChild(node, (child) => walk(child, inside));
@@ -248,10 +248,10 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     const takesOff = [...services, ...Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src))].filter((f) => /drawOwedAt: null\b/.test(f.body)).map((f) => f.name);
     expect(takesOff).toEqual(["keepPublishedDraw"]);
     // Nobody hands it a transaction, and nobody calls it inside one.
-    const callers = ["src/app/actions", "src/lib/services"].flatMap((dir) => Object.entries(read(dir)).filter(([, src]) => /\bdrawAgainIfClosed\(/.test(src)));
+    const callers = ["src/app/actions", "src/lib/services"].flatMap((dir) => Object.entries(read(dir)).filter(([, src]) => /\bdrawAgain(IfClosed|AfterACut)\(/.test(src)));
     expect(callers.length, "CONTROL: the callers are found").toBeGreaterThan(5);
     for (const [file, src] of callers) expect(insideATransaction(src), `${file}: called inside a transaction`).toEqual([]);
-    expect(insideATransaction("await prisma.$transaction(async (tx) => {\n  await tx.x();\n  await drawAgainIfClosed(e, s);\n});"), "CONTROL: one inside is seen").toHaveLength(1);
+    expect(insideATransaction("await prisma.$transaction(async (tx) => {\n  await tx.x();\n  await drawAgainIfClosed(e, s);\n  await drawAgainAfterACut(e, s);\n});"), "CONTROL: both are seen inside one").toHaveLength(2);
   });
 
   it("a match's venue corrected asks, through the one write behind both its doors", () => {

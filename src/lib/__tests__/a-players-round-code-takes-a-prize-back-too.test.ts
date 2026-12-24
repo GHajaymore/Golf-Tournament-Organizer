@@ -157,6 +157,15 @@ describe("a result typed over a concession from a round code", () => {
     expect(await P.savePlayMatchResult("m", "A", "3&2", { readHoles: READ })).toMatchObject({ ok: false, changed: { holes: card, result: true } });
     expect(only("Match").forfeitedBy).toBe("bea");
   });
+  it("a hole of her own that landed over a typed result and was taken off: naming both, the result goes back; naming one, she is asked", async () => {
+    const typed = marginToHoles("A", "3&2", 18);
+    const one = holes("B");
+    single({ holes: JSON.stringify(one), resultOnly: resultOnlyColumn(typed, NO_NINES) });
+    expect(await P.savePlayMatchResult("m", "A", "3&2", { startedFrom: [typed] })).toMatchObject({ ok: false, changed: { holes: one, result: false } });
+    expect(only("Match").holes).toBe(JSON.stringify(one));
+    expect(await P.savePlayMatchResult("m", "A", "3&2", { startedFrom: [typed, one] })).toMatchObject({ ok: true });
+    expect(only("Match").holes).toBe(JSON.stringify(typed));
+  });
   const TAPS: Array<[string, { readHoles: typeof READ } | undefined]> = [["from a phone that says what it read", { readHoles: READ }], ["from an older page", undefined]];
   it.each(TAPS)("a hole tapped before the concession and sent after it, %s: the hole is kept and the concession stands", async (_, opts) => {
     const settled = new Date("2026-06-06T15:00:00Z");

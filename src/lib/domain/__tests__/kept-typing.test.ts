@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { twoAnswers, type CardCell } from "../card-write";
+import { memoryFound, memoryKept } from "../club-card";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readKeptTyping, typedKey } from "../kept-typing";
+import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
 import { pendingKey } from "../pending-card";
 
 const n = null;
@@ -64,6 +65,38 @@ describe("what is typed and not at the club", () => {
     expect(putBack<CardCell>({ cells: [5, n], read: [n, n] }, [5, 3], 2)).toBeNull();
   });
 
+  it("a hole put back to what the club last said is still waiting where a save with its answer lost carried something else", () => {
+    /** The figures sent for each hole and not answered for, in turn. */
+    const unheard = (holes: Record<number, CardCell[]>) => memoryFound<CardCell>(Object.entries(holes).map(([hole, values]) => [Number(hole), values]));
+    // The club said blank. A 5 on the 2nd was sent, its answer lost, and taken off again: the club may hold the 5.
+    expect(readInDoubt<CardCell>([4, n, n], [4, n, n], unheard({ 1: [5] }))).toEqual([4, 5, n]);
+    // Two lost: 5, then 6. Nothing lost, or lost with this very score in it: the club's own word.
+    expect(readInDoubt<CardCell>([n], [n], unheard({ 0: [5, 6] }))).toEqual([6]);
+    expect(readInDoubt<CardCell>([n], [n], unheard({ 0: [5, n] }))).toEqual([5]);
+    expect(readInDoubt<CardCell>([4, 3], [4, 3], unheard({ 0: [4], 1: [3] }))).toEqual([4, 3]);
+    expect(readInDoubt<CardCell>([4, 3], [4, 3], unheard({}))).toEqual([4, 3]);
+    // A hole already different from the club's word is waiting whatever was sent, read as the club said it.
+    expect(readInDoubt<CardCell>([6], [4], unheard({ 0: [5] }))).toEqual([4]);
+  });
+
+  /** QA's ruling of 20 Dec 2026, item 4. Worked by hand: what a person would say of the hole when the page is opened again. */
+  it("the copy brings back every score sent and not heard of, and one that says nothing of them is an older page's", () => {
+    const kept = readKeptTyping('{"cells":[4],"read":[4],"unheard":[[0,[5,6]]]}');
+    expect(memoryKept<CardCell>(kept!.unheard!)).toEqual([[0, [5, 6]]]);
+    expect(readKeptTyping('{"cells":[4],"read":[4],"unheard":[]}')!.unheard!.size, "nothing had been sent").toBe(0);
+    expect(readKeptTyping('{"cells":[4],"read":[4]}')!.unheard).toBeUndefined();
+  });
+  it.each<{ what: string; cells: CardCell[]; unheard: CardCell[]; stored: CardCell[]; back: ReturnType<typeof putBack<CardCell>> }>([
+    { what: "put back to the 4 after a 5 unheard, and the 5 landed", cells: [4], unheard: [5], stored: [5], back: { cells: [4], read: [4], holes: [0] } },
+    { what: "the same, and the 5 has not landed: no hole is put back, and the card still waits", cells: [4], unheard: [5], stored: [4], back: { cells: [4], read: [4], holes: [] } },
+    { what: "put back to the 4 with nothing ever sent, and the club still has it: nothing to put back", cells: [4], unheard: [], stored: [4], back: null },
+    { what: "put back to the 4 with nothing ever sent, and somebody else scored a 7: theirs", cells: [4], unheard: [], stored: [7], back: null },
+    { what: "a 5 sent and unheard, and it landed: nothing to put back", cells: [5], unheard: [5], stored: [5], back: null },
+    { what: "a 5 typed and never sent", cells: [5], unheard: [], stored: [4], back: { cells: [5], read: [4], holes: [0] } },
+  ])("$what", ({ cells, unheard, stored, back }) => {
+    expect(putBack<CardCell>({ cells, read: [4], unheard: memoryFound<CardCell>(unheard.length > 0 ? [[0, unheard]] : []) }, stored, 1)).toEqual(back);
+  });
+
   it("lives apart from the copy a phone sends by itself, and a damaged one is nothing kept", () => {
     expect(typedKey("r", "ann")).not.toBe(pendingKey("r", "ann"));
     expect(readKeptTyping(null)).toBeNull();
@@ -75,6 +108,9 @@ describe("what is typed and not at the club", () => {
   it("is said plainly: whose, how many, where, and what to press", () => {
     expect(notSavedWords([{ name: "Ann", holes: 1 }, { name: "Ben", holes: 2 }, { name: "Cy", holes: 0 }], true, "Press Save.")).toBe(
       "Not saved yet: Ann (1 hole), Ben (2 holes). Kept on this device only. Press Save.",
+    );
+    expect(notSavedWords([{ name: "Ann v Ben", holes: 3, what: "the final result" }], true, "Press Save."), "a result is not a number of holes").toBe(
+      "Not saved yet: Ann v Ben (the final result). Kept on this device only. Press Save.",
     );
     expect(notSavedWords([{ name: "Ann", holes: 1 }], false, "")).toMatch(/cannot keep them, so do not close this page first/);
     expect(notSavedWords([{ name: "Ann", holes: 0 }], true, "Press Save.")).toBe("");

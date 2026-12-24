@@ -58,6 +58,7 @@ import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
+import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn } from "@/lib/domain/who-may-be-drawn";
 import {
   survivorCount,
   survivors,
@@ -8657,6 +8658,79 @@ describe("matrix: a draw that changes under a report, or under a press", () => {
       expect(wrong).toEqual([]);
       // CONTROL: the cell met both answers. Two players: the only change is which side each is on, so the tie always holds.
       expect(n === 2 ? refused === 0 && taken > 0 : refused > 0, `${n} players: taken ${taken}, refused ${refused}`).toBe(true);
+    });
+  }
+});
+
+/**
+ * NOBODY WHO MISSED A CUT THAT WAS MADE IS DRAWN (the Golf Professional's rulings of 20 Dec 2026, section 2, and 22 Dec, G2
+ * to G4; `whoMayBeDrawn`, the one answer). Every field size, a cut made or only set into each round before the knockout, in
+ * every combination, and one into a round after it. Worked here by another route than the code's: each player's count of
+ * the cuts made before the knockout that left him in, against the count of those cuts. Invariants, against the ruling:
+ *  - a player left out by any cut made before the knockout is never drawable, and the draw is never made up with him;
+ *  - a player in every such cut is drawable, whether or not he has played (a walkover is not a reason to drop him);
+ *  - a cut set and never made, and a cut into a round after the knockout, put nobody out;
+ *  - the words say the draw is short exactly where fewer can be drawn than the number, with the figures that are so;
+ *  - a flight with a result keeps everybody; any other only ever loses players, and loses exactly the ones a cut left out.
+ */
+describe("matrix: a player who missed a cut that was made is never drawn", () => {
+  const ROUNDS = [
+    { id: "r1", position: 0, type: "Stroke Play Round" },
+    { id: "r2", position: 1, type: "Stroke Play Round" },
+    { id: "r3", position: 2, type: "Round Robin" },
+    { id: "ko", position: 3, type: "Bracket Stage" },
+    { id: "after", position: 4, type: "Stroke Play Round" },
+  ];
+  const INTO = ["r2", "r3", "after"];
+  for (const n of FIELD_SIZES) {
+    it(`${n} players: drawable is exactly who made every cut made before the knockout`, () => {
+      const wrong: string[] = [];
+      const ids = field(n).map((p) => p.id);
+      const random = seededRandom(dealSeed(`cut-drawn-${n}`, 1));
+      // 0 no cut, 1 set and never made, 2 made: into r2, r3 and the round after the knockout.
+      for (let shape = 0; shape < 27; shape += 1) {
+        const kinds = [shape % 3, Math.floor(shape / 3) % 3, Math.floor(shape / 9) % 3];
+        const fields = new Map<string, Set<string> | null>();
+        for (const [i, round] of INTO.entries()) fields.set(round, kinds[i] === 2 ? new Set(ids.filter(() => random() < 0.6)) : null);
+        const cutMadeInto = (id: string) => fields.get(id) ?? null;
+        const madeBefore = INTO.slice(0, 2).filter((r) => fields.get(r));
+        const shown = `${n} players, cuts ${kinds.join("")}`;
+        const drawable = whoMayBeDrawn(ids, [...ROUNDS].reverse(), cutMadeInto);
+        for (const id of ids) {
+          const leftIn = madeBefore.filter((r) => fields.get(r)!.has(id)).length;
+          if ((leftIn === madeBefore.length) !== drawable.has(id)) wrong.push(`${shown}: ${id} drawable ${drawable.has(id)}, in ${leftIn} of ${madeBefore.length} cuts`);
+        }
+        if ([...drawable].some((id) => !ids.includes(id))) wrong.push(`${shown}: somebody drawn who is not in the field`);
+        if (aCutWasMadeBeforeTheKnockout(ROUNDS, cutMadeInto) !== madeBefore.length > 0) wrong.push(`${shown}: a cut was made before the knockout, or not`);
+        // With no knockout nobody is out, whatever was cut.
+        if (whoMayBeDrawn(ids, ROUNDS.filter((r) => r.id !== "ko"), cutMadeInto).size !== n) wrong.push(`${shown}: no knockout, and somebody is out`);
+
+        // The words, overall and in two flights: short exactly where fewer are left than the number.
+        const half = Math.ceil(n / 2);
+        for (const places of [1, 2, 4, 6, 8]) {
+          const left = drawable.size;
+          const [said] = drawIsShortWords([{ flight: null, places, left }]);
+          if ((said !== undefined) !== left < places) wrong.push(`${shown}, top ${places}: short words ${said ?? "none"} with ${left} left`);
+          if (said && left > 0 && !said.includes(`the draw has ${left} and not ${places}.`)) wrong.push(`${shown}, top ${places}: ${said}`);
+          const lines = [ids.slice(0, half), ids.slice(half)].map((f, i) => ({ flight: `F${i}`, places, left: f.filter((id) => drawable.has(id)).length }));
+          const flightWords = drawIsShortWords(lines);
+          if (flightWords.length !== lines.filter((l) => l.left < l.places).length) wrong.push(`${shown}, top ${places} of each: ${flightWords.length} flight sentences`);
+          if (flightWords.some((w) => !/can still be drawn/.test(w))) wrong.push(`${shown}: a flight sentence without "can still be drawn"`);
+        }
+
+        // A division into two flights, the first with a result in it.
+        const brackets = [{ playerIds: ids.slice(0, half) }, { playerIds: ids.slice(half) }];
+        const withResults: string[][] = [[], ["winners-0-0"]];
+        for (const resultKeys of withResults) {
+          const now = flightsAsTheCutStands(brackets, resultKeys, ROUNDS, cutMadeInto);
+          now.forEach((kept, i) => {
+            const was = brackets[i].playerIds;
+            const want = resultKeys.length > 0 && i === 0 ? was : was.filter((id) => drawable.has(id));
+            if (kept.join() !== want.join()) wrong.push(`${shown}, flight ${i}${resultKeys.length ? " (a result in flight 0)" : ""}: ${kept.join()} not ${want.join()}`);
+          });
+        }
+      }
+      expect(wrong).toEqual([]);
     });
   }
 });

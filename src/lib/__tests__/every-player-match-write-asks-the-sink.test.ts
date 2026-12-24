@@ -225,6 +225,6 @@ describe("the sink holds the close and the sign-off", () => {
 
   it("assertRoundOpen and the sink share ONE sentence (no second copy)", () => {
     const write = readSource("src/lib/services/scorecard-write.ts");
-    expect(write.match(/no more scores can be entered for it/g)?.length).toBe(1);
+    expect(write.match(/has closed this round, so nothing was saved/g)?.length).toBe(1);
   });
 });
