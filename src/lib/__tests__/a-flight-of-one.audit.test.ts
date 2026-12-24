@@ -45,6 +45,7 @@ import { BracketFlights } from "@/components/BracketFlights";
 import { BracketView } from "@/components/boards/BracketView";
 import { STAND_IN_MARK } from "@/lib/domain/attendance";
 import { PRIZE_CONFIRM_AGAIN, takenBackFrom, TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
+import { emptyFlightWords } from "@/lib/domain/flight-of-one";
 import { bracketDraws, myTie, myTieLine } from "@/lib/domain/my-tie";
 import * as ruleDates from "@/lib/domain/rule-dates";
 import { seriesStandings } from "@/lib/domain/series";
@@ -809,6 +810,85 @@ describe("M2: a prize given once play is over, and then she is recorded", () => 
     await statusOf(t, "Dee", "withdrawn");
     expect((await record(t, 0)).ok).toBe(false);
     expect({ held: await held(t), asked: await askedAgain(t) }).toEqual({ held: { Winner: "Eve" }, asked: [] });
+  });
+});
+
+/**
+ * B1 (24 Dec 2026): A DRAW THAT IS STILL WAITING FOR ITS PLAYERS IS NOT A FLIGHT OF ONE. "Two flights" by number is the arrangement every
+ * tournament starts with, and its halves are cut from whoever holds a qualifying place at the moment: with three cards in out of eight it
+ * is two and one, and the third of them was told she had no match, beside a press that made her the winner of a flight nobody had been
+ * drawn into. A flight of one is one that will never hold anybody else: its draw is out, and nobody is level for the last place in it.
+ */
+describe("B1: Two flights by number, and the qualifying is not settled", () => {
+  const card = (t: Club, who: string, over18: number) =>
+    prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.medalId, playerId: t.id[who], strokes: JSON.stringify(over(over18)), status: "approved" } });
+  /** What is said of the one player shown in Flight B: to the secretary, by Flight B's own draw, on his own line, and by the door. */
+  const saidOf = async (t: Club, who: string) => {
+    const state = await stateOf(t);
+    const staff = await page(t, true);
+    const hers = myTie(bracketDraws(state.brackets), t.id[who]);
+    return {
+      staff: [NO_MATCH, "as the winner"].filter((words) => staff.includes(words)),
+      draw: short(emptyFlightWords({ label: "Flight B", view: state.brackets.consolation }, { hasLeft: [], staff: false })),
+      his: hers ? myTieLine(hers).includes("no match to play") : false,
+      door: (await record(t, 1, who)).ok,
+      results: await results(t),
+    };
+  };
+  const NO_MATCH = "there is no match to play";
+  const NOTHING = { staff: [], draw: "", his: false, door: false, results: [] };
+  const TOLD = { staff: [NO_MATCH, "as the winner"], draw: "Cal is the only player in Flight B. No match to play.", his: true };
+  const inB = async (t: Club) => (await stateOf(t)).brackets.consolation.rounds[0].matches.flatMap((m) => [m.a, m.b]).flatMap((s) => (s.playerId ? [short(s.name)] : []));
+
+  it("three cards of eight are in: nobody is told that Cal has no match, and nobody can record him; with every card in, there are four in each flight", async () => {
+    const t = await tournament({ mode: "split", field: [...OTHER_FOUR, ...FOUR], open: true });
+    const later = ["Gus", ...FOUR];
+    await prisma.scorecard.deleteMany({ where: { eventId: t.eventId, playerId: { in: later.map((w) => t.id[w]) } } });
+    expect(await inB(t), "SET-UP: he is the only one in Flight B so far").toEqual(["Cal"]);
+    expect(await saidOf(t, "Cal")).toEqual(NOTHING);
+    for (const [at, w] of later.entries()) await card(t, w, at + 3);
+    const close: Answer = await setRoundClosed(t.medalId, true, true);
+    taken(close, "SET-UP: the medal closes");
+    expect(close.said ?? "").not.toContain(NO_MATCH);
+    expect((await inB(t)).sort()).toEqual([...FOUR]);
+    expect(await saidOf(t, "Hal")).toEqual(NOTHING);
+  });
+
+  it("two are level for the last place, so nobody knows which of them it is: neither is told he has no match; once it is settled, the one with the place is", async () => {
+    const t = await tournament({ mode: "split", field: [...OTHER_FOUR], open: true });
+    await prisma.event.update({ where: { id: t.eventId }, data: { qualifyOverall: 3 } });
+    const same = async (who: string, over18: number) => {
+      await prisma.player.update({ where: { id: t.id[who] }, data: { handicap: 3 } });
+      await prisma.scorecard.updateMany({ where: { eventId: t.eventId, playerId: t.id[who] }, data: { strokes: JSON.stringify(over(over18)) } });
+    };
+    await same("Cal", 2);
+    await same("Gus", 2);
+    const close: Answer = await setRoundClosed(t.medalId, true, true);
+    taken(close, "SET-UP: the medal closes");
+    expect((await bracketViewFor(await stateOf(t), { isStaff: true })).levelAtLine.map((g) => g.map(short).sort()), "SET-UP: they are level").toEqual([["Cal", "Gus"]]);
+    expect(close.said ?? "", "the close says nothing of a flight of one").not.toContain(NO_MATCH);
+    const [shown] = await inB(t);
+    expect(await saidOf(t, shown)).toEqual(NOTHING);
+    await same("Gus", 5);
+    expect(await inB(t), "SET-UP: the last place is Cal's").toEqual(["Cal"]);
+    expect(await saidOf(t, "Cal")).toMatchObject({ ...TOLD, door: true });
+  });
+
+  it("CONTROL three qualify and the medal is closed by its press: the third is told, and the medal opened again takes nothing back", async () => {
+    const t = await tournament({ mode: "split", field: ["Ann", "Ben", "Cal"], open: true });
+    expect(await saidOf(t, "Cal"), "the medal is still open").toEqual(NOTHING);
+    const close: Answer = await setRoundClosed(t.medalId, true, true);
+    expect(short(close.said ?? "")).toContain("Flight B has one player, Cal, so there is no match to play.");
+    taken(await setRoundClosed(t.medalId, false), "SET-UP: the medal opens again");
+    expect(await saidOf(t, "Cal")).toEqual({ ...TOLD, door: false, results: [] });
+  });
+
+  it("a plate whose main draw has one card in so far: he is not told he has no match", async () => {
+    const t = await tournament({ mode: "plate", field: [...OTHER_FOUR], open: true });
+    await prisma.scorecard.deleteMany({ where: { eventId: t.eventId, playerId: { in: ["Ben", "Cal", "Gus"].map((w) => t.id[w]) } } });
+    const hers = myTie(bracketDraws((await stateOf(t)).brackets), t.id.Ann);
+    expect(hers, "SET-UP: he is in the draw").not.toBeNull();
+    expect(myTieLine(hers!)).not.toContain("no match to play");
   });
 });
 
