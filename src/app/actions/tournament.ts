@@ -289,7 +289,7 @@ import { isSupportedLocale, formatDayRange, resolveLocale } from "@/lib/domain/l
 import { isCurrencyCode } from "@/lib/domain/money-format";
 import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
-import { forgetTableCutsFrom } from "@/lib/services/cut-record";
+import { divisionFollowsTheCut, forgetTableCutsFrom } from "@/lib/services/cut-record";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { matchStartsFor } from "@/lib/services/match-start";
@@ -2486,6 +2486,8 @@ export async function generateNextRound(
     }
     return { ok: false as const, error: "That round can't be generated." };
   }
+  // The cut on a round robin's table is made by this press, so a draw already published is asked again (22 Dec 2026).
+  await drawAgainIfClosed(eventId, stageId);
   await refresh();
   return { ok: true as const };
 }
@@ -2794,8 +2796,11 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
   if (!set.ok) return set;
   const said = (await recordCutOwed(eventId, set.owed)) || set.stays;
   if (set.stays) await logAudit(eventId, "cut-applied", set.stays, { matchId: stageId });
+  // Set, moved or taken off a round already finished, it changes who may be drawn: a published draw is asked again, as by a card.
+  const drawSays = await drawAgainIfClosed(eventId, stageId);
   await refresh();
-  return said ? { ok: true, said } : { ok: true };
+  const told = [said, drawSays].filter(Boolean).join(" ");
+  return told ? { ok: true, said: told } : { ok: true };
 }
 
 /** The record of a cut that was owed: what was made, or what holds it. Returns the words for the person who pressed, "" when it was made. */
@@ -3842,6 +3847,12 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
     await logAudit(eventId, "Round deleted", words);
     // A cut left owing and held goes to Recent changes; this round's card is gone from the screen, and Home asks for the cut.
     await recordCutOwed(eventId, owed);
+    // And where its going made that cut, a published draw is asked again: nobody the cut leaves out stays in it (22 Dec 2026).
+    if ((owed as CutOwed | null)?.cut) {
+      const after = await prisma.stage.findMany({ where: { eventId, position: { gt: owned.position } }, orderBy: { position: "asc" }, select: { id: true, type: true } });
+      const into = after.find((s) => isPlayingRound(s.type));
+      if (into) await drawAgainIfClosed(eventId, into.id);
+    }
   }
   await followFlightDefault(eventId, flightsBefore);
   await refresh();
@@ -7842,6 +7853,8 @@ async function keepFlights(eventId: string, result: FlightPlanResult, said: (pla
         const refused = await drawHeldUnderLock(tx, eventId, "flights", KNOCKOUT_HAS_RESULTS);
         if (refused) return { ok: false as const, error: refused };
         await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
+        // The flights were worked out before this lock: a cut made again meanwhile still takes out who it leaves out (G4).
+        await divisionFollowsTheCut(tx, eventId);
         return { ok: true as const };
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
@@ -7864,7 +7877,11 @@ async function keepDivision(eventId: string, data: { bracketDraw: string; bracke
     const stopped = await drawHeldUnderLock(tx, eventId, held, KNOCKOUT_HAS_RESULTS);
     if (stopped) return { ok: false as const, error: stopped };
     const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);
-    if (!("ok" in prizes)) await tx.event.update({ where: { id: eventId }, data });
+    if (!("ok" in prizes)) {
+      await tx.event.update({ where: { id: eventId }, data });
+      // As in `keepFlights`: the division was worked out before this lock, and a cut made again meanwhile decides.
+      await divisionFollowsTheCut(tx, eventId);
+    }
     return prizes;
   });
 }
@@ -9968,6 +9985,7 @@ export async function setRoundClosed(
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const which = await roundWordsFor(eventId, stage.id);
   const actor = await actorName();
+  const { closingLeavesSomebodyInNoFlight } = await import("@/lib/services/knockout-result");
 
   /**
    * ONE TRANSACTION, THE EVENT LOCKED FIRST, EVERY CHECK ASKED INSIDE IT (T1, 11 Dec 2026). The mark was one bare write
@@ -10009,6 +10027,9 @@ export async function setRoundClosed(
             // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one flag, one sentence.
             const asks = [ask, check && "ask" in check ? check.ask : ask && "Finish the round and make the cut anyway?"].filter(Boolean).join(" ");
             if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };
+            // The close that would publish a knockout in flights waits for everybody who made the cut to have a flight (G4).
+            const inNoFlight = await closingLeavesSomebodyInNoFlight(tx, eventId, stage.id);
+            if (inNoFlight) return { ok: false, error: inNoFlight };
           }
 
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.

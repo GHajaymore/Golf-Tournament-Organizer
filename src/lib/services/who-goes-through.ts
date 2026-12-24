@@ -7,6 +7,7 @@ import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { FLIGHTS_STAY_RECORD, flightsStayWords, WHO_GOES_THROUGH_REFUSAL, whoGoesThroughRecord } from "@/lib/domain/who-goes-through";
 import { isStraightKnockout } from "@/lib/stage-types";
 import { drawHeldUnderLock, keepPublishedDraw, whatTheDrawAnswered } from "./knockout-result";
+import { loadEventStateUncached } from "./tournament";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { refuseIfCompleted } from "./tournament-status";
 
@@ -80,10 +81,13 @@ export async function saveWhoGoesThrough(
           const stored = await tx.event.update({ where: { id: eventId }, data: sent, select: { bracketMode: true, bracketDraw: true } });
           if (!change) return { ok: true as const, said: "" };
           const told = await tellTheDraw(eventId, stored, by.flightsOn, tx);
-          if (!told) return { ok: true as const, said: "" };
+          // Where players were cut, why the draw holds fewer than the number just set (ruling, 20 Dec 2026): said at the press.
+          const cutSet = (await tx.stage.count({ where: { eventId, cutEnabled: true } })) > 0;
+          const short = cutSet ? ((await loadEventStateUncached(eventId, undefined, tx))?.drawIsShort ?? []) : [];
+          if (!told) return { ok: true as const, said: short.join(" ") };
           const detail = [whoGoesThroughRecord(change.now, change.was), told.record].filter(Boolean).join(" ");
           await tx.auditLog.create({ data: { eventId, matchId: null, actor: by.actor, action: "knockout.arrangement", detail } });
-          return { ok: true as const, said: told.said };
+          return { ok: true as const, said: [told.said, ...short].filter(Boolean).join(" ") };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),

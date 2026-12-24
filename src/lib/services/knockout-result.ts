@@ -34,6 +34,8 @@ import { pairsDrawRefusal } from "@/lib/domain/round-shape";
 import { outOfDateWords } from "@/lib/domain/card-write";
 import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
+import { inNoFlightRefusal } from "@/lib/domain/who-may-be-drawn";
+import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
@@ -187,12 +189,16 @@ function tieInTheDrawBefore(state: EventState, key: string): Sides | null {
  *
  * A draw scored by hand keeps the setting it was made with (`drawMadeWith`); one written down here for the first time is made with
  * the one in use.
+ *
+ * A DIVISION INTO FLIGHTS is written down as the page drew it too (G4): less anybody the cut as it now stands leaves out.
+ * From this row on the flight stands as it is stored, so a name still stored there would come back into a draw being played.
  */
 async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report"): Promise<void> {
   const stored = state.event.bracketDraw;
+  if (parseFlightPlan(stored)) return divisionFollowsTheCut(tx, eventId);
   if (stored && by === "report") return;
   const unplayed = (await knockoutHasBeenPlayed(tx, eventId)).results === 0;
-  if (stored && !(unplayed && !parseFlightPlan(stored))) return;
+  if (stored && !unplayed) return;
   if (state.qualifiers.length === 0) return;
   const setting = drawMadeWith(stored) ?? (state.scoredByHand?.decides && !stored ? settingInUse(state.event) : null);
   await tx.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id), setting) } });
@@ -553,6 +559,8 @@ export async function keepPublishedDraw(db: Prisma.TransactionClient, eventId: s
     where: { id: eventId },
     select: { status: true, bracketMode: true, bracketDraw: true, bracketDrawWas: true, qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true },
   });
+  // A division is the organizer's to make again, but what is written down follows the cut wherever the draw is asked again (G4).
+  if (event?.bracketMode === "flights" && opts.again) await divisionFollowsTheCut(db, eventId);
   if (!event || event.bracketMode === "flights" || (event.bracketDraw && !opts.again)) return "unasked";
   const stages = await db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
   if (!drawIsPublished(event, stages)) return "unasked";
@@ -611,6 +619,25 @@ async function writeTheDraw(db: Prisma.TransactionClient, eventId: string, was: 
   const replaced = was.bracketDraw && !sameTies ? was.bracketDraw : was.bracketDrawWas;
   await db.event.update({ where: { id: eventId }, data: { bracketDraw, bracketDrawWas: replaced } });
   if (sameTies) await db.event.update({ where: { id: eventId }, data: { bracketDrawWas: replaced } });
+}
+
+/**
+ * THE DRAW IS NOT PUBLISHED WHILE SOMEBODY WHO MADE THE CUT IS IN NO FLIGHT (the Golf Professional's ruling G4, 22 Dec 2026).
+ * A cut made again after the field was divided lets in a player nobody has seeded: putting him in, or dividing the field again,
+ * is the organizer's, so the close that would publish the draw is refused, in words, until he has a place. A draw already out
+ * is not held: the close that publishes it again is the Committee correcting it. Asked by the close before it writes, on its
+ * own transaction; "" where it may go on.
+ */
+export async function closingLeavesSomebodyInNoFlight(tx: Prisma.TransactionClient, eventId: string, closingId: string): Promise<string> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
+  if (!event || event.bracketMode !== "flights" || !parseFlightPlan(event.bracketDraw)) return "";
+  const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+  const asClosed = stages.map((s) => (s.id === closingId && !s.closedAt ? { ...s, closedAt: new Date() } : s));
+  if (drawIsPublished(event, stages) || !drawIsPublished(event, asClosed)) return "";
+  const state = await loadEventStateUncached(eventId, undefined, tx);
+  const unplaced = state?.cutMadeBeforeTheKnockout ? (state.flights?.unplaced ?? []) : [];
+  const refused = unplaced.length > 0 ? inNoFlightRefusal(unplaced.map((p) => p.name)) : "";
+  return refused;
 }
 
 /**
