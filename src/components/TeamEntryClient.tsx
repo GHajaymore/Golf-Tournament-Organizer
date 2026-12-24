@@ -227,12 +227,13 @@ export function TeamEntryClient({
     const now = cellsIn(latest.current, key);
     const cells = next(now);
     if (cells.every((v, h) => v === now[h])) return;
-    latest.current = {
-      draft: { ...latest.current.draft, [key]: cells.map((v) => (typeof v === "number" ? v : null)) },
-      picks: { ...latest.current.picks, [key]: cells.map((v) => v === "P") },
-    };
-    setDraft((d) => ({ ...d, [key]: latest.current.draft[key] }));
-    setPicks((p) => ({ ...p, [key]: latest.current.picks[key] }));
+    // Worked out here and not inside the setters: those run at the next render, and by then `latest` may hold the screen as it
+    // was. A second card put back when the page opened came back blank that way, and its copy was then taken off the device.
+    const strokes = cells.map((v) => (typeof v === "number" ? v : null));
+    const up = cells.map((v) => v === "P");
+    latest.current = { draft: { ...latest.current.draft, [key]: strokes }, picks: { ...latest.current.picks, [key]: up } };
+    setDraft((d) => ({ ...d, [key]: strokes }));
+    setPicks((p) => ({ ...p, [key]: up }));
   };
   /** A refused save: whose card, and what the server holds now. Nothing was written. */
   const [conflict, setConflict] = useState<{ key: string; theirs: CardCell[] } | null>(null);

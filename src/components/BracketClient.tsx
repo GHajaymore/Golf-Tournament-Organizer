@@ -515,8 +515,8 @@ export function BracketDrawing({
                 <li key={p.id}>
                   <button
                     type="button"
-                    className="btn btn-sm"
-                    style={{ minHeight: 44 }}
+                    className="btn btn-name"
+                    style={{ minHeight: 48 }}
                     onClick={() => {
                       setQuery("");
                       go({ section: sectionOfPlayer(view, sections, p.id) ?? "whole", p: p.id });

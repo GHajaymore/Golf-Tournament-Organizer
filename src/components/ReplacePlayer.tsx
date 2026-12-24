@@ -175,7 +175,7 @@ export function ReplacePlayer({
       )}
       {error && <p className="form-error" role="alert" style={{ margin: 0 }}>{error}</p>}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        <button type="button" className="btn btn-primary" style={{ minHeight: 44 }} disabled={!ready} onClick={press}>
+        <button type="button" className="btn btn-name btn-primary" style={{ minHeight: 48 }} disabled={!ready} onClick={press}>
           {pending ? "Replacing…" : `Replace ${player.name}`}
         </button>
         <button type="button" className="btn btn-secondary" style={{ minHeight: 44 }} disabled={pending} onClick={() => { setOpen(false); setError(""); }}>

@@ -51,7 +51,7 @@ export function DisqualifiedInDrawAdvice({ rows, card = false }: { rows: Disqual
       ))}
       {round && !asking && (
         <div>
-          <button type="button" className="btn btn-secondary touch-target" disabled={pending} onClick={() => press(open)}>
+          <button type="button" className="btn btn-name btn-secondary touch-target" disabled={pending} onClick={() => press(open)}>
             <Icon name={open ? "check-circle" : "arrow-counter-clockwise"} /> {open ? `Close ${round.name}` : `Reopen ${round.name}`}
           </button>
         </div>

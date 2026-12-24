@@ -383,7 +383,7 @@ function TapCard(props: MatchKeeperProps) {
               Your other matches:
             </span>
             {props.otherMatches.map((o) => (
-              <a key={o.href} href={o.href} className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44 }}>
+              <a key={o.href} href={o.href} className="btn btn-name btn-secondary" style={{ fontSize: 13, minHeight: 48 }}>
                 {o.label}
               </a>
             ))}

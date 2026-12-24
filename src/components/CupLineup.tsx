@@ -212,6 +212,7 @@ function SessionLineup({
                       label={`${team.name} concede`}
                       title={`Record ${team.name} conceding ${m.a.join(" & ")} v ${m.b.join(" & ")}`}
                       confirmLabel={`${team.name} conceded`}
+                      saysAName
                       note="A full point to the other team."
                       disabled={pending}
                       onConfirm={() => run(() => forfeitMatch(m.id, side === "A" ? m.aSideId : m.bSideId))}

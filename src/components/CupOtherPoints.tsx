@@ -89,6 +89,9 @@ export function CupOtherPoints({
                     onConfirm={() => run(() => removeCupPoint(p.id), undefined, p.id)}
                     label="Remove"
                     confirmLabel={`Remove ${p.label}`}
+                    saysAName
+                    // The icon button's 34px square would squeeze "Remove", which may wrap now, to single letters.
+                    style={{ width: "auto", height: "auto" }}
                     title={`Remove ${p.label} from the cup`}
                     disabled={shut}
                   />

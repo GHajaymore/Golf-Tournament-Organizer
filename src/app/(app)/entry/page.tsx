@@ -5,7 +5,7 @@ import { roundHandicapsFor } from "@/lib/services/round-handicap";
 import { paymentsRecorded } from "@/lib/services/money-in-the-confirm";
 import { completionLockFor, scopeLockFor } from "@/lib/services/tournament-status";
 import { lockRefusalWords } from "@/lib/domain/tournament-status";
-import { roundLabel, roundOrWeekLabel } from "@/lib/domain/round-label";
+import { roundKicker, roundLabel, roundOrWeekLabel } from "@/lib/domain/round-label";
 import { leagueOf } from "@/lib/domain/league-of";
 import { playedOnBy, clubCourses } from "@/lib/services/courses";
 import { pickedCardNote } from "@/lib/domain/picked-card";
@@ -850,7 +850,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           // its number first on a day with several rounds, which may share both.
           round={[
             state.dayRounds.length > 0 ? roundLabel(state.stages, activeStage.id) : "",
-            activeStage.type === TEAM_SESSION ? activeStage.description.trim() : "",
+            activeStage.type === TEAM_SESSION ? roundKicker(activeStage.description, "") : "",
             activeStage.format,
           ]
             .filter(Boolean)

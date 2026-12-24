@@ -207,8 +207,8 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
               <button
                 key={p.id}
                 type="button"
-                className="btn btn-primary"
-                style={{ ...BIG, minWidth: 0, overflowWrap: "anywhere" }}
+                className="btn btn-name btn-primary"
+                style={BIG}
                 disabled={pending}
                 onClick={() => record(p.id)}
               >
@@ -298,8 +298,8 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                 <button
                   key={side}
                   type="button"
-                  className="btn btn-primary"
-                  style={{ ...BIG, minWidth: 0, overflowWrap: "anywhere" }}
+                  className="btn btn-name btn-primary"
+                  style={BIG}
                   disabled={pending}
                   onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN), `Play-off for third: ${who.name} is third.`)}
                 >

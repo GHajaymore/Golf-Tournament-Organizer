@@ -62,7 +62,7 @@ export function CutHeldCard({ feederName, nextName, owed, says, at }: {
       </p>
       <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{says}</p>
       <div>
-        <Link href={`/entry?round=${encodeURIComponent(at.id)}`} className="btn btn-primary" style={{ minHeight: 44 }}>
+        <Link href={`/entry?round=${encodeURIComponent(at.id)}`} className="btn btn-name btn-primary" style={{ minHeight: 48 }}>
           Open {at.name} on Score entry <Icon name="arrow-right" />
         </Link>
       </div>

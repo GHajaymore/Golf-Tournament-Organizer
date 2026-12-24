@@ -184,7 +184,7 @@ import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFor
 import { changeCupFormat, changeRoundHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
 import { matchKeptBy, keptByScoreInput } from "@/lib/domain/match-kept-by";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
-import { roundLabel, roundKicker } from "@/lib/domain/round-label";
+import { roundLabel, roundKicker, roundInWords } from "@/lib/domain/round-label";
 import { withdrawEntry, launchedForWithdrawal } from "@/lib/services/playing-history";
 // Launch, Complete, Reopen, play and closing a round ask the state machine (PR 4).
 import { roundCloseCheck, statusRequestOf } from "@/lib/domain/tournament-status";
@@ -6935,7 +6935,7 @@ export async function setEventStatus(
         eventId,
         "round-closed",
         `Completing the tournament closed ${open
-          .map((st) => st.description || roundLabel(all, st.id))
+          .map((st) => roundInWords(all, st.id))
           .join(", ")}. Anybody without a complete card for a closed round no longer holds a place on a stroke board.`,
       );
     }
@@ -9711,19 +9711,10 @@ export async function setRoundClosed(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { id: true, description: true, position: true },
+    select: { id: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
-  const which =
-    stage.description ||
-    roundLabel(
-      await prisma.stage.findMany({
-        where: { eventId },
-        orderBy: { position: "asc" },
-        select: { id: true, type: true, position: true },
-      }),
-      stage.id,
-    );
+  const which = await roundWordsFor(eventId, stage.id);
   const actor = await actorName();
 
   /**

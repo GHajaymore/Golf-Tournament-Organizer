@@ -637,6 +637,8 @@ export const FULL_ONLY = [
   "e2e/expert-player.spec.ts",
   // A062 slice 1 (QA gate 1 of #1721): a Best Ball member's score saved on Score entry lands, shows on reload, and begins only that side.
   "e2e/best-ball-card-saves.spec.ts",
+  // N-C2C (23 Dec 2026): two sides' cards typed with no signal both come back when the page is opened again, and each reaches the club once.
+  "e2e/kept-side-cards-come-back.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
