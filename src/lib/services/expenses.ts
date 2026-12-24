@@ -349,6 +349,12 @@ export interface RoundFinality {
    * casual round, where nobody signs. The screen names the round for what it waits on when every hole is in.
    */
   cardsToReturn: number;
+  /**
+   * Every hole is in, and the round's money waits only for the committee to CLOSE it: a side's stroke-play card is held,
+   * and nobody can return one before then (`PlayerStrokes.bySide`; Golf Product Lead, 24 Dec 2026). For the words only:
+   * `cardsToReturn` holds the money, and counts these cards too. False while a card is still to come.
+   */
+  waitsForTheClose: boolean;
 }
 
 /**
@@ -366,8 +372,11 @@ export function nassauStagesIn(
 export function roundMoneyFinality(input: {
   stageId: string;
   holeCount: number;
-  /** `returned` REQUIRED (`PlayerStrokes.returned`): a card only written down holds the money (`cardHoldsTheMoney`). */
-  cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean; returned: boolean }>;
+  /**
+   * `returned` REQUIRED (`PlayerStrokes.returned`): a card only written down holds the money (`cardHoldsTheMoney`).
+   * `bySide` REQUIRED (`PlayerStrokes.bySide`): a side's stroke-play card, which only the close returns.
+   */
+  cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean; returned: boolean; bySide: boolean }>;
   /**
    * The round's cards are signed at all (`signsCards(event.shape)`): false on a casual round, where every hole in is final.
    * REQUIRED, so no caller can leave the returned-card rule out, or put it on a round nobody signs.
@@ -565,8 +574,12 @@ export function roundMoneyFinality(input: {
    * AND EVERY CARD IS RETURNED (WA-2b, 6 Dec 2026; Golf Product Lead, 22 Dec 2026, Q2 and Q3). A card only written down
    * can still change, so "every hole is in" does not settle the round until it is signed or approved: the one rule
    * (`cardHoldsTheMoney`), which a casual round is exempt from. The close and completion release it, below, as before.
+   * A side's stroke-play card is never returned before then, so its round's money waits for the close itself.
    */
-  const cardsToReturn = forStage.filter((c) => cardHoldsTheMoney({ returned: c.returned, cardsSigned: input.cardsSigned })).length;
+  const toReturn = forStage.filter((c) => cardHoldsTheMoney({ returned: c.returned, cardsSigned: input.cardsSigned }));
+  const cardsToReturn = toReturn.length;
+  const waitsForTheClose =
+    !input.roundClosed && !input.eventCompleted && fieldIn && holesReturned >= holeCount && toReturn.some((c) => c.bySide);
 
   return {
     holesReturned,
@@ -575,6 +588,7 @@ export function roundMoneyFinality(input: {
     matchesOver,
     ninesWaiting,
     cardsToReturn,
+    waitsForTheClose,
     final:
       (ninesWaiting === 0 || input.eventCompleted) &&
       roundMoneyIsFinal({
@@ -1985,6 +1999,11 @@ export interface RoundMoneyRow {
    * absent reads as none.
    */
   cardsToReturn?: number;
+  /**
+   * Every hole is in and a side's stroke-play card waits for the close (`RoundFinality.waitsForTheClose`), so the round is
+   * named "(every hole in, final when the round is closed)". REQUIRED: said wrongly, a club waits for cards nobody can return.
+   */
+  waitsForTheClose: boolean;
   holesReturned: number;
   holeCount: number;
   /**
@@ -2351,7 +2370,7 @@ export async function roundMoneyFor(
     // total.
     const gn = await gameNets(eventId, stage.id, gameLens);
     for (const id of gn.heldPots) heldPots.add(id);
-    const { holesReturned, matchesTotal, matchesOver, ninesWaiting, cardsToReturn } = finality;
+    const { holesReturned, matchesTotal, matchesOver, ninesWaiting, cardsToReturn, waitsForTheClose } = finality;
     // Nor is the round's card final over a pot held for a dispute.
     const final = finality.final && !gn.heldForDispute;
     const nets = final ? asOne(gn.nets) : [];
@@ -2389,6 +2408,7 @@ export async function roundMoneyFor(
       matchesOver,
       ninesWaiting,
       cardsToReturn,
+      waitsForTheClose,
       sharedBall: sharedBallRound(stage.format),
       settledSoFarCents,
       settledSoFarFrom: settled.map((s) => s.game),
