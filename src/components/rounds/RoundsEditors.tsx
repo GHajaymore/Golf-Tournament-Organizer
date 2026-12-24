@@ -157,7 +157,7 @@ export function RoundEditor({ stage, draft, onChange, doors, venues, today, publ
       ) : (
         <>
           <FormatSelect id={`${fid}-format`} label="Format" type={stage.type} value={draft.format} current={draft.format} onPick={(format) => onChange({ ...draft, format })} />
-          {mismatch && <p className="cr-ask">{mismatch.message}</p>}
+          {mismatch && <p className="cr-ask">{mismatch.onCard ? `${mismatch.message} ${mismatch.onCard}` : mismatch.message}</p>}
           {doors !== null && doors.holes !== null ? <Note>{doors.holes}</Note> : <Holes name={`${fid}-holes`} value={draft.holes} onPick={(holes) => onChange({ ...draft, holes })} />}
         </>
       )}

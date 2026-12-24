@@ -23,6 +23,7 @@ import { cardPickUps, pickUpFigure, pointsTableOf } from "@/lib/domain/card-poin
 import { figureOf, figuresOf, holedIn, holeWords, keptCard, marksOf, pickedUpAt, type KeptHole } from "@/lib/domain/phone-card";
 import { notAtTheClub, notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
+import { goneRoundKey, isRoundGoneAnswer, ROUND_GONE_EVENT, type GoneRound } from "@/lib/domain/round-gone";
 import { useKeptTyping } from "./useKeptTyping";
 import { NotSavedYet } from "./NotSavedYet";
 import { Icon } from "./Icon";
@@ -317,9 +318,18 @@ export function StrokePlayEntry({
    * knowing the rule exists.
    */
   const [saved, setSaved] = useState<SavedNote | null>(null);
+  /**
+   * THE CLUB SAID THIS ROUND WAS DELETED (`round-gone.ts`; Golf Product Lead, 22 Dec 2026): final. Nothing is sent again,
+   * nothing is called Saved, and the card goes to the phone's own keeping (`RoundGoneOnPhone`), which shows it until Done.
+   * A ref as well as state: a send already queued behind the one that was answered asks it before it goes.
+   */
+  const [gone, setGone] = useState(false);
+  const goneRef = useRef(false);
 
   // Still true? `visibleSaveNote` carries the whole reason.
   const saveNote = visibleSaveNote(saved, JSON.stringify(cards), playerId);
+  // "Saved." is not said while a card on this screen is not: the rest of the note is (what the save did to a knockout's draw).
+  const saidNote = notSaved.length > 0 && saveNote.startsWith("Saved.") ? saveNote.slice("Saved.".length).trim() : saveNote;
 
   const player = players.find((p) => p.id === playerId);
   const kept = useMemo<KeptHole[]>(() => cards[playerId] ?? new Array(holes).fill(null), [cards, playerId, holes]);
@@ -437,6 +447,8 @@ export function StrokePlayEntry({
        * failure, which has no useful message of its own.
        */
       const failed: Array<{ id: string; why: string }> = [];
+      // What the last of them did to a knockout's draw, where one was corrected in a closed round.
+      let draw = "";
       // The cards as they stand once the server's answers are in: the note is true of THESE.
       const after: Record<string, KeptHole[]> = { ...cards };
       for (const id of targets.filter((id) => !locked.includes(id))) {
@@ -447,6 +459,7 @@ export function StrokePlayEntry({
           const res = await saveScorecard(stageId, id, figuresOf(sent), undefined, figuresOf(read), { pickUps: marksOf(sent), readPickUps: marksOf(read) });
           if (res.ok) {
             setConflict((asked) => (asked?.id === id ? null : asked));
+            if (res.said) draw = res.said;
             const stored = keptCard(res.stored, res.storedPickUps, holes);
             after[id] = heardStored(id, sent, stored);
             // What the record holds now: where a later Locked refusal puts this card back to.
@@ -473,16 +486,17 @@ export function StrokePlayEntry({
         }
       }
       const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
+      const note = failed.length
+        ? `${failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ")}${
+            targets.length - locked.length - failed.length > 0
+              ? ` The other ${targets.length - locked.length - failed.length === 1 ? "card" : "cards"} saved.`
+              : ""
+          }`
+        : locked.length
+        ? lockedSaveNote(locked.map(named), targets.length - locked.length, !!readOnlyBecause)
+        : "Saved.";
       setSaved({
-        text: failed.length
-          ? `${failed.map((f) => `${named(f.id)}: ${f.why}`).join(" ")}${
-              targets.length - locked.length - failed.length > 0
-                ? ` The other ${targets.length - locked.length - failed.length === 1 ? "card" : "cards"} saved.`
-                : ""
-            }`
-          : locked.length
-          ? lockedSaveNote(locked.map(named), targets.length - locked.length, !!readOnlyBecause)
-          : "Saved.",
+        text: draw ? `${note} ${draw}` : note,
         // What was actually sent, and who was on screen when it was.
         cards: JSON.stringify(after),
         playerId,
@@ -534,8 +548,26 @@ export function StrokePlayEntry({
    * card on the screen: a tap made while the save was going is on it and not sent, and "Saved." was said over it (12 Dec 2026).
    */
   const storedBy = useRef<Record<string, KeptHole[]>>({});
+  /** The card as this phone holds it, kept for the round the club deleted, and the card that says so told at once. */
+  const keepGone = (snapshot: Record<string, KeptHole[]>) => {
+    goneRef.current = true;
+    setGone(true);
+    const kept: GoneRound = {
+      stageId,
+      players: cardPlayers.map((p) => ({ name: p.name, scores: figuresOf(snapshot[p.id] ?? []) })),
+      pars: pars.slice(0, holes),
+      firstHole,
+    };
+    try {
+      window.localStorage.setItem(goneRoundKey(stageId), JSON.stringify(kept));
+    } catch {
+      /* the store would not take it: the words are still said where the card was */
+    }
+    window.dispatchEvent(new Event(ROUND_GONE_EVENT));
+  };
   const sendChanged = () => {
     const run = inFlight.current.then(async () => {
+      if (goneRef.current) return [];
       const snapshot = latestCards.current;
       const ids = changedIn(snapshot);
       if (ids.length === 0) return [];
@@ -554,6 +586,11 @@ export function StrokePlayEntry({
             readPickUps: marksOf(readOf(id)),
           })),
         );
+        // The round is gone at the club: final, and said once, by the card that keeps it, never as a card that failed.
+        if (results.some((r) => !r.ok && isRoundGoneAnswer(r.error))) {
+          keepGone(snapshot);
+          return [];
+        }
         const failed: Array<{ id: string; why: string }> = [];
         for (const r of results) {
           if (r.ok) {
@@ -585,7 +622,7 @@ export function StrokePlayEntry({
     if (casual) void sendChanged();
   });
   useEffect(() => {
-    if (!casual || pending) return;
+    if (!casual || pending || gone) return;
     const now = JSON.stringify(cards);
     if (refused.current === now) return;
     if (changedIn(cards).length === 0) return;
@@ -593,6 +630,8 @@ export function StrokePlayEntry({
       startTransition(async () => {
         storedBy.current = {};
         const failed = await sendChanged();
+        // Answered "deleted": nothing was saved, so nothing may say Saved.
+        if (goneRef.current) return;
         const after = cardsAtTheClub(cards, storedBy.current);
         refused.current = failed.length ? after : "";
         const named = (id: string) => players.find((p) => p.id === id)?.name ?? "A card";
@@ -606,7 +645,7 @@ export function StrokePlayEntry({
     return () => window.clearTimeout(timer);
     // `retry` re-arms it after a refusal; the rest is what it reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [casual, cards, pending, retry]);
+  }, [casual, cards, pending, retry, gone]);
   const autoFailed = casual && !pending && refused.current !== "" && refused.current === JSON.stringify(cards);
 
   const toggleListen = () => {
@@ -646,6 +685,9 @@ export function StrokePlayEntry({
     setListening(true);
     setListenHint("Listening…");
   };
+
+  // The card is the phone's now (`RoundGoneOnPhone`, above every screen): the pad would offer scoring a round that is gone.
+  if (gone) return null;
 
   if (!player) {
     return (
@@ -985,11 +1027,10 @@ export function StrokePlayEntry({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--color-divider)", flexWrap: "wrap", gap: 8 }}>
         <span className="text-muted" style={{ fontSize: 13 }}>
           {progressLine(card, holes)}
-          {/* "Saved." is not said while anything on this screen is not. */}
-          {saveNote && !(saveNote === "Saved." && notSaved.length > 0) && (
+          {saidNote && (
             <>
               {" · "}
-              <span role="status" aria-live="polite">{saveNote}</span>
+              <span role="status" aria-live="polite">{saidNote}</span>
             </>
           )}
         </span>

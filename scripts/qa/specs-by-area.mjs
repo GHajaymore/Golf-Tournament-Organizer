@@ -95,6 +95,10 @@ export const AREAS = {
       "e2e/a-knockout-is-not-over-until-the-final.spec.ts",
       // G1 addendum (13 Dec 2026): a qualifier disqualified for his card, the round closed again, the next player in.
       "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
+      // 20 Dec 2026: the knockout's day arrives, and a medal card is corrected on it: the pairings on both screens.
+      "e2e/the-knockout-draw-stays.spec.ts",
+      // 20 Dec 2026: how many go through is changed once the draw is out: the answer on three screens, and the refusal.
+      "e2e/who-goes-through-on-a-published-draw.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -356,7 +360,7 @@ export const AREAS = {
     // Its pure rules (`domain/setup-questions.ts`) and its writer (`createTournament` in actions/tournament.ts)
     // are shared ground, read by the create action, so a change there is a full round.
     paths: ["src/app/new/", "src/components/SetupQuestions.tsx"],
-    specs: ["e2e/setup-questions.spec.ts"],
+    specs: ["e2e/setup-questions.spec.ts", "e2e/a-knockout-is-for-single-players.spec.ts"],
     scenarios: [],
     // The first day is the club's next Saturday, counted on the club's clock.
     dateSensitive: true,
@@ -385,6 +389,11 @@ export const FULL_ONLY = [
   "e2e/the-bar-first-response.spec.ts",
   // P17: a future round's tee time is shown to the entered player (the player's Today: shared ground).
   "e2e/a-future-rounds-tee-time-is-shown.spec.ts",
+  // Hard cases before the cure (22 Dec): P1 a free club is told its closing day on its own calendar; P2 a casual round
+  // scored late keeps its day; D19-LAST-ADMIN the only Admin of a club with no Commissioner is kept (plans, play, club staff: shared ground).
+  "e2e/a-free-event-names-its-closing-day.spec.ts",
+  "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+  "e2e/a-clubs-last-admin-is-kept.spec.ts",
   // J39/J40 PR 1: a guest takes full part by a personal player link, no email and no app (access and sign-in: shared ground).
   "e2e/a-guest-takes-full-part.spec.ts",
   // J39/J40 PR 2: a guest in messages and notices, by who-key (messaging and push: shared ground).
@@ -628,6 +637,8 @@ export const FULL_ONLY = [
   "e2e/seo.spec.ts",
   "e2e/setup-checklist-outlives-the-field.spec.ts",
   "e2e/shared-costs.spec.ts",
+  // D19-BILL-SPLIT hard cases (22 Dec 2026): a bill split by percent is split as typed, refused in words when it is not 100%.
+  "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts",
   "e2e/side-bet-named-winner.spec.ts",
   "e2e/side-game-renamed.spec.ts",
   "e2e/sides-and-splits.spec.ts",
@@ -641,6 +652,8 @@ export const FULL_ONLY = [
   "e2e/expert-player.spec.ts",
   // A062 slice 1 (QA gate 1 of #1721): a Best Ball member's score saved on Score entry lands, shows on reload, and begins only that side.
   "e2e/best-ball-card-saves.spec.ts",
+  // N-C2C (23 Dec 2026): two sides' cards typed with no signal both come back when the page is opened again, and each reaches the club once.
+  "e2e/kept-side-cards-come-back.spec.ts",
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
   "e2e/staff-kept-cards.spec.ts",

@@ -27,7 +27,8 @@ const THREES = new Array(18).fill(3);
 async function annWonIt(data: Parameters<typeof club.event>[0] = {}) {
   const e = await club.event(data);
   const stageId = await e.stage();
-  for (const w of WHO) await e.card(stageId, e.id[w], w === "Ann" ? THREES : LEVEL);
+  // Signed (D19-MONEY-RETURNED): an open round's pot pays on returned cards, and the payment is what this file asks about.
+  for (const w of WHO) await e.card(stageId, e.id[w], w === "Ann" ? THREES : LEVEL, { status: "certified" });
   await prisma.skinsPot.create({
     data: { eventId: e.eventId, stageId, net: false, scope: "full", groupKey: "Our four", buyInCents: 1000, entrants: { create: WHO.map((w) => ({ playerId: e.id[w], confirmed: true })) } },
   });

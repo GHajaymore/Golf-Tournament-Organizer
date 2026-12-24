@@ -135,7 +135,7 @@ describe("the pair that does not come to the tee", () => {
       const state = (await loadEventState("e"))!;
       const home = state.progressOf(state.stages.find((s) => s.id === "s2")!);
       const sheet = (await weekViewFor("e", "s2"))!.sides.map((s) => s.matches!.in);
-      const money = roundMoneyFinality({ stageId: "s2", holeCount: 9, cards: [], matches: state.matches, eventCompleted: false });
+      const money = roundMoneyFinality({ cardsSigned: true, stageId: "s2", holeCount: 9, cards: [], matches: state.matches, eventCompleted: false });
       return {
         home: [home.certified, home.total],
         sheet: [sheet.filter((x) => x === true).length, sheet.filter((x) => x !== null).length],

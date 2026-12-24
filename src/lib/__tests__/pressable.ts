@@ -58,6 +58,8 @@ class FakeNode {
   removeEventListener() {}
   select() { this.selected += 1; }
   focus() { this.ownerDocument.activeElement = this; }
+  /** Nothing is laid out here, so there is nowhere to scroll to (`bringIntoView`). */
+  scrollIntoView() {}
   /** Enough of a selector for "where does the keyboard go": `tag`, `tag[type="radio"]` and `:checked` on either, separated by commas. */
   querySelector(list: string): FakeNode | null {
     const wanted = list.split(",").map((s) => /^([a-z]+)(?:\[type="([a-z]+)"\])?(:checked)?$/.exec(s.trim()) ?? refuseSelector(s));

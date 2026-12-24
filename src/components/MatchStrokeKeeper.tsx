@@ -223,7 +223,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
       {props.otherMatches && props.otherMatches.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 12 }}>
           {props.otherMatches.map((o) => (
-            <a key={o.href} href={o.href} className="btn btn-secondary">
+            <a key={o.href} href={o.href} className="btn btn-name btn-secondary">
               {o.label}
             </a>
           ))}

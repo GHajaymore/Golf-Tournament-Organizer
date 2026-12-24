@@ -192,6 +192,26 @@ export function roundCodeName(
 }
 
 /**
+ * A round's description where it is a NAME, at any length; the fallback where it is blank or a sentence.
+ *
+ * THE FULL STOP TELLS THEM APART, NOT THE LENGTH (23 Dec 2026). Every round added on Rounds & formats carries its type's own
+ * sentence here, and every sentence the app writes into this field ends in a full stop; a person's name for a round does not
+ * (`nameCupSession` takes a closing one off before it saves). So "Saturday morning foursomes" is said whole in a sentence,
+ * where there is room for it. A label slot has less room: ask `roundKicker` there.
+ */
+export function roundNameInWords(description: string | null | undefined, fallback: string): string {
+  const text = (description ?? "").trim();
+  if (!text || /[.!?]$/.test(text)) return fallback;
+  return text;
+}
+
+/** The round as a sentence names it: its own name, or "Round 2", or "a round" for one that has gone. Hand it EVERY stage, as `roundLabel`. */
+export function roundInWords(stages: readonly (NumberedStage & { description?: string | null })[], stageId: string): string {
+  const stage = stages.find((s) => s.id === stageId);
+  return roundNameInWords(stage?.description, roundLabel(stages, stageId) || "a round");
+}
+
+/**
  * The longest a round's own description may be and still work as a KICKER.
  *
  * A kicker is the small, upper-cased, letter-spaced line above a heading. It
@@ -221,14 +241,12 @@ const KICKER_MAX = 24;
  * it was reciting the round's blurb.
  *
  * Two tests, and the punctuation one is the sharper: a label does not end in a
- * full stop. The length cap catches the description that rambles without ever
+ * full stop. That one is `roundNameInWords`, asked first. The length cap is the
+ * slot's own: it catches the description that rambles without ever
  * reaching one. Where the description fails both, the caller's own fallback —
  * "Round 3", the stage type — takes over, which is what the slot was built for.
  */
 export function roundKicker(description: string | null | undefined, fallback: string): string {
-  const text = (description ?? "").trim();
-  if (!text) return fallback;
-  if (/[.!?]$/.test(text)) return fallback;
-  if (text.length > KICKER_MAX) return fallback;
-  return text;
+  const name = roundNameInWords(description, "");
+  return name && name.length <= KICKER_MAX ? name : fallback;
 }

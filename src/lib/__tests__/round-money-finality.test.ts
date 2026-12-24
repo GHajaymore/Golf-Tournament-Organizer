@@ -30,6 +30,8 @@ const HOLES_18 = 18;
 const card = (stageId: string, strokes: (number | null)[]) => ({
   stageId,
   strokes: JSON.stringify(strokes),
+  // Signed: what is asked here is the holes, and an entered card would hold the money for another reason (`cardHoldsTheMoney`).
+  returned: true,
 });
 const full = Array.from({ length: 18 }, () => 4);
 const half = [...Array.from({ length: 9 }, () => 4), ...Array.from({ length: 9 }, () => null)];
@@ -73,6 +75,7 @@ const startedMatch = (stageId: string) => ({
 describe("a match round that DOES have cards", () => {
   it("is NOT settled by the cards while a match is still out", () => {
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       // Eighteen holes of card, which is exactly what five finished matches
@@ -94,6 +97,7 @@ describe("a match round that DOES have cards", () => {
      * this whole file was written for, reintroduced by its own fix.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", full), card("s1", full)],
@@ -112,6 +116,7 @@ describe("a match round that DOES have cards", () => {
      * in the app from ever settling.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", full)],
@@ -130,6 +135,7 @@ describe("a match round with no cards at all", () => {
      * loss round has no cards to count.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -148,6 +154,7 @@ describe("a match round with no cards at all", () => {
      * released early. This is the seeded demo's exact shape — 47 of 48 done.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -166,6 +173,7 @@ describe("a match round with no cards at all", () => {
      * the reason the pots' copy omitted the question in the first place.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -177,6 +185,7 @@ describe("a match round with no cards at all", () => {
 
   it("counts a forfeit as over, because it is", () => {
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -190,6 +199,7 @@ describe("a match round with no cards at all", () => {
 describe("a stroke round, which has no fixtures", () => {
   it("is final when every hole is in", () => {
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", full)],
@@ -202,6 +212,7 @@ describe("a stroke round, which has no fixtures", () => {
 
   it("is not final on a partial card", () => {
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", half)],
@@ -225,6 +236,7 @@ describe("a stroke round, which has no fixtures", () => {
      * the one-player fixture CLAUDE.md warns cannot fail.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", full), card("s1", half)],
@@ -239,6 +251,7 @@ describe("a stroke round, which has no fixtures", () => {
     // Otherwise the stricter rule above would trade paying early for never
     // paying: the player walked off on the 9th and is not coming back.
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [
@@ -255,6 +268,7 @@ describe("a stroke round, which has no fixtures", () => {
   it("still holds the pot for a player who is PLAYING and not finished", () => {
     // The control for the one above: same cards, both still in the field.
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [
@@ -271,6 +285,7 @@ describe("a stroke round, which has no fixtures", () => {
   it("is NOT final while a complete card is disputed", () => {
     // Eighteen holes on both cards, so only the dispute can hold it open.
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", full), { ...card("s1", full), disputed: true }],
@@ -282,6 +297,7 @@ describe("a stroke round, which has no fixtures", () => {
 
   it("is final once every card is complete", () => {
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s1", full), card("s1", full), card("s1", full)],
@@ -298,6 +314,7 @@ describe("a stroke round, which has no fixtures", () => {
      * round nobody has started would settle its pot immediately.
      */
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -313,6 +330,7 @@ describe("what the two readers now share", () => {
     // Both call sites pass every card and every match in the tournament, so a
     // round that filtered loosely would settle on another round's results.
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [card("s2", full)],
@@ -328,6 +346,7 @@ describe("what the two readers now share", () => {
     // The escape hatch for a day abandoned to weather: a club has to be able
     // to close an event and settle what was played.
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -341,6 +360,7 @@ describe("what the two readers now share", () => {
     // Reading a parse error as a finished match would settle money on a row
     // nobody can read.
     const r = roundMoneyFinality({
+      cardsSigned: true,
       stageId: "s1",
       holeCount: HOLES_18,
       cards: [],
@@ -369,7 +389,7 @@ describe("a round carrying a Nassau", () => {
   const twelve = H("AAAAAHHHHAAA------"); // overall 8&6, back nine 3 up with 6 to play
   const eighteen = H("AAAAAHHHHAAABBBBBB"); // Bea takes the back 3 up
   const round = (holes: string, nassau: boolean) =>
-    roundMoneyFinality({ stageId: "s1", holeCount: HOLES_18, cards: [], matches: [{ stageId: "s1", holes, startHole: 1, scoreStatus: "pending" }], eventCompleted: false, nassau });
+    roundMoneyFinality({ cardsSigned: true, stageId: "s1", holeCount: HOLES_18, cards: [], matches: [{ stageId: "s1", holes, startHole: 1, scoreStatus: "pending" }], eventCompleted: false, nassau });
 
   it("is not final while the back nine is still being played for", () => {
     expect(round(twelve, true).final).toBe(false);
@@ -391,7 +411,7 @@ describe("a round carrying a Nassau", () => {
  */
 describe("a round with a match in dispute", () => {
   const round = (second: object, more: object = {}) =>
-    roundMoneyFinality({ stageId: "s1", holeCount: HOLES_18, cards: [], matches: [wonMatch("s1"), { ...wonMatch("s1"), ...second }], eventCompleted: false, ...more });
+    roundMoneyFinality({ cardsSigned: true, stageId: "s1", holeCount: HOLES_18, cards: [], matches: [wonMatch("s1"), { ...wonMatch("s1"), ...second }], eventCompleted: false, ...more });
 
   it("is not final, whether the match was played out or conceded", () => {
     expect(round({ startHole: 1, scoreStatus: "disputed" })).toMatchObject({ final: false, matchesOver: 1, matchesTotal: 2 });

@@ -2,7 +2,11 @@
  "note": "Seconds per spec file per Playwright project, summed from list-reporter logs. Refresh: scripts/qa/spec-durations-refresh.mjs",
  "projects": {
   "phone": {
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
    "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 0,
+   "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts": 80,
+   "e2e/a-clubs-last-admin-is-kept.spec.ts": 25,
+   "e2e/a-free-event-names-its-closing-day.spec.ts": 60,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 2.3,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 60,
@@ -11,6 +15,7 @@
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 1,
    "e2e/a-guest-in-messages.spec.ts": 13.6,
    "e2e/a-guest-takes-full-part.spec.ts": 54.2,
+   "e2e/a-knockout-is-for-single-players.spec.ts": 20,
    "e2e/a-knockout-is-not-over-until-the-final.spec.ts": 18,
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 4.4,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 2,
@@ -132,6 +137,7 @@
    "e2e/intl-lines-in-club-settings.spec.ts": 11.7,
    "e2e/joining-a-club-refusals.spec.ts": 9.5,
    "e2e/joining-a-club.spec.ts": 4.3,
+   "e2e/kept-side-cards-come-back.spec.ts": 12,
    "e2e/kind-change-asks-about-money.spec.ts": 3.1,
    "e2e/kitty.spec.ts": 18.3,
    "e2e/knockout-flights-adjust.spec.ts": 10.9,
@@ -323,6 +329,7 @@
    "e2e/the-cup-lineup-has-one-door.spec.ts": 9,
    "e2e/the-cut-a-round-is-played-for.spec.ts": 2.6,
    "e2e/the-draw-prints.spec.ts": 11.4,
+   "e2e/the-knockout-draw-stays.spec.ts": 35,
    "e2e/the-next-round-is-for-those-who-play-it.spec.ts": 30,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 2.6,
    "e2e/the-phone-keeps-each-round-and-match.spec.ts": 45,
@@ -337,10 +344,15 @@
    "e2e/weekly-sign-up.spec.ts": 16.1,
    "e2e/weight.spec.ts": 12.3,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 5.7,
-   "e2e/where-a-match-is-played.spec.ts": 81.7
+   "e2e/where-a-match-is-played.spec.ts": 81.7,
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 25
   },
   "desktop": {
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 115,
    "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 720,
+   "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts": 0,
+   "e2e/a-clubs-last-admin-is-kept.spec.ts": 25,
+   "e2e/a-free-event-names-its-closing-day.spec.ts": 60,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 65,
@@ -349,6 +361,7 @@
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 2,
    "e2e/a-guest-in-messages.spec.ts": 13.1,
    "e2e/a-guest-takes-full-part.spec.ts": 52,
+   "e2e/a-knockout-is-for-single-players.spec.ts": 0,
    "e2e/a-knockout-is-not-over-until-the-final.spec.ts": 17.8,
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 3.9,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1.6,
@@ -470,6 +483,7 @@
    "e2e/intl-lines-in-club-settings.spec.ts": 12.3,
    "e2e/joining-a-club-refusals.spec.ts": 7.6,
    "e2e/joining-a-club.spec.ts": 3.7,
+   "e2e/kept-side-cards-come-back.spec.ts": 12,
    "e2e/kind-change-asks-about-money.spec.ts": 2.8,
    "e2e/kitty.spec.ts": 17.8,
    "e2e/knockout-flights-adjust.spec.ts": 8.5,
@@ -661,6 +675,7 @@
    "e2e/the-cup-lineup-has-one-door.spec.ts": 8,
    "e2e/the-cut-a-round-is-played-for.spec.ts": 2.4,
    "e2e/the-draw-prints.spec.ts": 8.6,
+   "e2e/the-knockout-draw-stays.spec.ts": 35,
    "e2e/the-next-round-is-for-those-who-play-it.spec.ts": 30,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 2.5,
    "e2e/the-phone-keeps-each-round-and-match.spec.ts": 45,
@@ -675,10 +690,15 @@
    "e2e/weekly-sign-up.spec.ts": 16,
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.2,
-   "e2e/where-a-match-is-played.spec.ts": 80.4
+   "e2e/where-a-match-is-played.spec.ts": 80.4,
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 25
   },
   "small-phone": {
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
    "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 0,
+   "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts": 0,
+   "e2e/a-clubs-last-admin-is-kept.spec.ts": 25,
+   "e2e/a-free-event-names-its-closing-day.spec.ts": 60,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.9,
    "e2e/a-disqualified-qualifier-and-the-draw.spec.ts": 15,
    "e2e/a-failed-press-keeps-the-screen.spec.ts": 0,
@@ -687,6 +707,7 @@
    "e2e/a-future-rounds-tee-time-is-shown.spec.ts": 1.5,
    "e2e/a-guest-in-messages.spec.ts": 12,
    "e2e/a-guest-takes-full-part.spec.ts": 54.5,
+   "e2e/a-knockout-is-for-single-players.spec.ts": 0,
    "e2e/a-knockout-is-not-over-until-the-final.spec.ts": 20.1,
    "e2e/a-lapsed-club-cannot-close-a-round.spec.ts": 2.4,
    "e2e/a-lapsed-club-is-read-only.spec.ts": 1.6,
@@ -808,6 +829,7 @@
    "e2e/intl-lines-in-club-settings.spec.ts": 0,
    "e2e/joining-a-club-refusals.spec.ts": 0,
    "e2e/joining-a-club.spec.ts": 4.5,
+   "e2e/kept-side-cards-come-back.spec.ts": 0,
    "e2e/kind-change-asks-about-money.spec.ts": 0,
    "e2e/kitty.spec.ts": 17.4,
    "e2e/knockout-flights-adjust.spec.ts": 11.1,
@@ -999,6 +1021,7 @@
    "e2e/the-cup-lineup-has-one-door.spec.ts": 0,
    "e2e/the-cut-a-round-is-played-for.spec.ts": 1.7,
    "e2e/the-draw-prints.spec.ts": 11.4,
+   "e2e/the-knockout-draw-stays.spec.ts": 35,
    "e2e/the-next-round-is-for-those-who-play-it.spec.ts": 0,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 2.9,
    "e2e/the-phone-keeps-each-round-and-match.spec.ts": 45,
@@ -1013,7 +1036,8 @@
    "e2e/weekly-sign-up.spec.ts": 0,
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.8,
-   "e2e/where-a-match-is-played.spec.ts": 0
+   "e2e/where-a-match-is-played.spec.ts": 0,
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 25
   }
  }
 }

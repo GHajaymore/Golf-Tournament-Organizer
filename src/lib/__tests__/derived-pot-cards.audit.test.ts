@@ -257,13 +257,13 @@ describe("a birdie pot on an ordinary stroke round", () => {
           eventId: round.eventId,
           stageId: round.stageId,
           playerId: round.ids.birdie,
-          strokes: BIRDIE_CARD,
+          strokes: BIRDIE_CARD, status: "certified",
         },
         {
           eventId: round.eventId,
           stageId: round.stageId,
           playerId: round.ids.steady,
-          strokes: PAR_CARD,
+          strokes: PAR_CARD, status: "certified",
         },
       ],
     });
@@ -294,13 +294,13 @@ describe("and a player's own card is never displaced by one stored elsewhere", (
           eventId: round.eventId,
           stageId: round.stageId,
           playerId: round.ids.birdie,
-          strokes: BIRDIE_CARD,
+          strokes: BIRDIE_CARD, status: "certified",
         },
         {
           eventId: round.eventId,
           stageId: round.stageId,
           playerId: round.ids.steady,
-          strokes: PAR_CARD,
+          strokes: PAR_CARD, status: "certified",
         },
       ],
     });

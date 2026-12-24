@@ -46,8 +46,12 @@ async function cleanup() {
   await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
 }
 
-async function card(w: Who, strokes: (number | null)[]) {
-  await prisma.scorecard.create({ data: { eventId, stageId, playerId: id[w], strokes: JSON.stringify(strokes), status: "entered" } });
+/**
+ * `status` is "entered" unless a test needs the card RETURNED: on a round whose cards are signed, an open round's money
+ * waits for every counting card to be returned (`cardHoldsTheMoney`, Golf Product Lead, 22 Dec 2026, D19-MONEY-RETURNED).
+ */
+async function card(w: Who, strokes: (number | null)[], status: "entered" | "certified" = "entered") {
+  await prisma.scorecard.create({ data: { eventId, stageId, playerId: id[w], strokes: JSON.stringify(strokes), status } });
 }
 /** Par on every hole, then the given holes (1-based) changed; null is no return. */
 const round = (change: Record<number, number | null> = {}) => PARS.map((p, i) => (i + 1 in change ? change[i + 1] : p));
@@ -165,14 +169,16 @@ describe("a Stableford pick-up", () => {
     expect(view?.holes.find((h) => h.hole === 1)?.playerId).toBe(id.ann);
   });
 
-  it("every card full on an OPEN round: the pot is final and already what the close pays", async () => {
+  it("every card full and returned on an OPEN round: the pot is final and already what the close pays", async () => {
     await prisma.stage.update({ where: { id: stageId }, data: { format: "Stableford", scoringBasis: "net" } });
     // Hole 1, par 4: Ann holes 7, the others pick up (6). Hole 2, par 5: Bea holes 4. The rest level.
     // One skin each of two won: $40 / 2 = $20, so Ann and Bea +$10, Cat and Dot -$10.
-    await card("ann", round({ 1: 7 }));
-    await card("bea", round({ 1: 6, 2: 4 }));
-    await card("cat", round({ 1: 6 }));
-    await card("dot", round({ 1: 6 }));
+    // Returned (signed): since 22 Dec an open round's pot also waits for returned cards (D19-MONEY-RETURNED); "open pays
+    // what the close pays" is kept once every counting card is returned, which is what this row pins.
+    await card("ann", round({ 1: 7 }), "certified");
+    await card("bea", round({ 1: 6, 2: 4 }), "certified");
+    await card("cat", round({ 1: 6 }), "certified");
+    await card("dot", round({ 1: 6 }), "certified");
     const cents = () => Promise.all(NAMES.map(async (w) => (await moneyFor(eventId, email(w))).gamesCents));
     const view = await skinsPotFor(eventId, stageId, false, "full", "");
     expect(view?.result?.provisional).toBe(false);

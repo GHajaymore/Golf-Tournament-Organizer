@@ -3,6 +3,9 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
 import { scoreFor, tileOf } from "./score-pad";
+import { makeClub, dropClub, makeEvent } from "./rounds-fixture";
+import { LONG_NAMES, overflowing, softlyInsideTheEdge } from "./overflow";
+import { live } from "./live";
 
 /**
  * ONE PHONE KEEPS THE GROUP'S CARD, PRESSED ON TWO PHONES (2026-11-05, sprint 2
@@ -527,3 +530,93 @@ test("a match kept on stroke cards: the scorer keeps both balls, picked by name"
   }
   expect(errors).toEqual([]);
 });
+
+/**
+ * THE SCORER'S NAMES, ON A SCREEN 320 WIDE (QA, 23 Dec 2026). Four play two singles matches in one tee group and one phone keeps
+ * both, so that phone says names on three kinds of button: the link to the other match ("A v B", both whole names), whose card is
+ * open where the matches are kept on cards, and who to hand the card to.
+ *
+ * TWICE OVER, BECAUSE AN ORDINARY PAIR IS AT THE EDGE: "Daniel Thornton v Michael Ashworth" is 34 characters, about what fits. So the
+ * link is measured with those two and then with two long names, softly, and A RED SAYS WHICH: "ordinary names" or "long names".
+ * The rest is measured with the long ones. Looked at and never saved. Its own club, dropped in the `finally`.
+ */
+for (const kept of ["cards", "holes"] as const) {
+  test(`the names on the scorer's phone stay on a screen 320 wide, matches kept ${kept === "cards" ? "on stroke cards" : "by tapping"}`, async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "small-phone", "one width is the question: 320");
+    test.setTimeout(150_000);
+    const mark = `zz-wide-scorer-${kept}`;
+    const club = await makeClub(mark);
+    const ctx = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    try {
+      const { event, stages, players, flights } = await makeEvent(club, "Winter Singles", {
+        status: "live",
+        stages: [{ type: "Single Match Stage", format: "Match Play", scoringBasis: "gross" }],
+        players: 4,
+        flights: 1,
+        event: { format: "match", playerAccess: "code", scoreEntryBy: "players", scoreEntryWindow: "during" },
+      });
+      const scorer = "Zz Orla Pentreath";
+      const nameAll = async (...names: string[]) => {
+        for (const [i, name] of names.entries()) await prisma.player.update({ where: { id: players[i].id }, data: { name } });
+      };
+      const ordinary = ["Daniel Thornton", "Michael Ashworth"];
+      await nameAll(scorer, "Zz Idris Farrow", ...ordinary);
+      const roundCode = code();
+      await prisma.stage.update({
+        where: { id: stages[0].id },
+        data: {
+          accessCode: roundCode,
+          // Match Play is kept on cards through "How scores are recorded" (`keptByScoreInput`), as above.
+          ...(kept === "cards" ? { scoreInput: "gross-cards" } : { matchKeptBy: "holes" }),
+          scoreKeeping: "group",
+          teeSheetPublished: true,
+          teeSheet: JSON.stringify({
+            savedAt: new Date().toISOString(),
+            startType: "tee",
+            groups: [{ name: "Group 1", startHole: 1, time: "8:00 AM", playerIds: players.map((p) => p.id) }],
+          }),
+        },
+      });
+      for (const [a, b] of [[0, 1], [2, 3]]) {
+        await prisma.match.create({
+          data: {
+            eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1,
+            playerAId: players[a].id, playerBId: players[b].id, holes: JSON.stringify(new Array(18).fill(null)),
+          },
+        });
+      }
+
+      const page = await ctx.newPage();
+      await page.setViewportSize({ width: 320, height: 568 });
+      await openRound(page, roundCode, scorer);
+      await expect(keeping(page)).toHaveAttribute("data-keeping", "keeper", { timeout: 30_000 });
+      const where = `the scorer's phone, matches kept ${kept === "cards" ? "on stroke cards" : "by tapping"}`;
+      const otherMatch = async (names: readonly string[], which: string) => {
+        const words = names.join(" v ");
+        await expect(page.locator("a.btn", { hasText: words }).filter({ visible: true }), `${where}: the other match in the group is not offered`).toHaveCount(1);
+        await softlyInsideTheEdge(page, words, `${where}, ${which}`);
+      };
+      await otherMatch(ordinary, "ordinary names");
+
+      // The one she plays has a long name too, for the buttons that say one person.
+      const opponent = "Zz Wilhelmina-Anastasia Thorncastle-Hargreave";
+      await nameAll(scorer, opponent, ...LONG_NAMES);
+      await page.goto(`/play?bust=${Date.now()}`);
+      await otherMatch(LONG_NAMES, "long names");
+      if (kept === "cards") {
+        await expect(page.getByRole("group", { name: "Whose card" }).getByRole("button")).toHaveText([scorer, opponent]);
+        await softlyInsideTheEdge(page, opponent, `${where}, whose card is open`, '[aria-label="Whose card"]');
+      }
+
+      const hand = keeping(page).getByRole("button", { name: "Hand the card to someone else" });
+      await live(hand);
+      await hand.click();
+      await expect(page.getByRole("group", { name: "Hand the card to" }).getByRole("button", { name: opponent })).toBeVisible();
+      await softlyInsideTheEdge(page, opponent, `${where}, who to hand the card to`, '[aria-label="Hand the card to"]');
+      expect(await overflowing(page), `${where}: something runs past the edge`).toEqual([]);
+    } finally {
+      await ctx.close();
+      await dropClub(mark);
+    }
+  });
+}

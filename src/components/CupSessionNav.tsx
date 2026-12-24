@@ -29,15 +29,17 @@ export function CupSessionNav({ sessions, current }: { sessions: CupSessionLink[
             key={s.id}
             href={`/entry?round=${encodeURIComponent(s.id)}`}
             aria-current={on ? "page" : undefined}
-            className="btn btn-secondary"
+            className="btn btn-name btn-secondary"
             style={{
               fontSize: 14,
               ...(on ? { color: "var(--color-accent-200)", borderColor: "var(--color-accent)", fontWeight: 600 } : {}),
             }}
           >
-            {s.name}
-            <span className="text-muted" style={{ fontWeight: 400 }}>
-              {" "}· {s.kind}
+            <span>
+              {s.name}
+              <span className="text-muted" style={{ fontWeight: 400 }}>
+                {" "}· {s.kind}
+              </span>
             </span>
           </Link>
         );

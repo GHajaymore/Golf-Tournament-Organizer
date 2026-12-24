@@ -3,6 +3,8 @@ import { clubToday } from "../domain/club-clock";
 import { teeSheetChangeAllowed, teeSheetChangeFactsOf, teeSheetChangedLine, teeSheetDoors, teeSheetWarnWords, toldCount, type TeeSheetChangeAsk, type TeeSheetDoors, type TeeSheetVerdict } from "../domain/tee-sheet-change";
 import type { TeeSheet } from "../domain/tee-sheet";
 import { logAudit } from "./action-shared";
+import { prisma } from "../db";
+import { peopleToKeepTheGameWith } from "../domain/pot-audience";
 import { zoneOfEvent } from "./club-clock";
 import { tournamentFactsFor } from "./tournament-facts";
 
@@ -39,12 +41,38 @@ export async function teeSheetDoorsFor(eventId: string, stageId: string): Promis
 export async function afterTeeSheetChange(
   eventId: string,
   verdict: TeeSheetVerdict | null,
-  round: { label: string },
+  /** The round's label, and which round, so its group games are kept with their people (`keepGroupGamesWithTheirPeople`). */
+  round: { label: string; stageId: string },
   sheets: { previous: TeeSheet | null; next: TeeSheet | null },
 ): Promise<string | null> {
+  await keepGroupGamesWithTheirPeople(eventId, round.stageId, sheets);
   if (!verdict || !verdict.ok || !verdict.warn) return null;
   const told = verdict.warn === "told" && sheets.next ? toldCount(sheets.previous, sheets.next) : 0;
   const detail = verdict.warn === "told" ? teeSheetChangedLine(round.label, told) : `${round.label ? `${round.label} tee` : "The tee"} sheet was hidden from players after publish.`;
   await logAudit(eventId, "tee-sheet.changed", detail);
   return teeSheetWarnWords(verdict.warn, told);
+}
+
+/**
+ * A REDRAW MOVES TEE TIMES, NEVER A GAME (D19-REDRAW-GAME; Golf Pro, 8 Dec 2026). Before a sheet saved over a group changes
+ * who is in it, each of the round's group games still read off the sheet is written down with the people it was agreed
+ * between (`SideGame.agreedWith`, the rule in `peopleToKeepTheGameWith`). Run by every writer of a sheet through
+ * `afterTeeSheetChange`, published or not, so Save, Put in group, Move and Replace all keep it. Somebody the redraw puts
+ * in the group is out until ticked in, and a no-show owes nothing unless his stake was recorded (`potMembership`).
+ */
+async function keepGroupGamesWithTheirPeople(
+  eventId: string,
+  stageId: string,
+  sheets: { previous: TeeSheet | null; next: TeeSheet | null },
+): Promise<void> {
+  if (!sheets.previous || !sheets.next || sheets.previous.groups.length === 0) return;
+  const games = await prisma.sideGame.findMany({
+    where: { eventId, stageId },
+    select: { id: true, groupKey: true, agreedWith: true },
+  });
+  for (const game of games) {
+    const keep = peopleToKeepTheGameWith(game, sheets);
+    // Null for the field's game and one already agreed: `agreedWith` is written once and never moved by a later sheet.
+    if (keep) await prisma.sideGame.update({ where: { id: game.id }, data: { agreedWith: keep } });
+  }
 }

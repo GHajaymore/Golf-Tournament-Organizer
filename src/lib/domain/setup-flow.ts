@@ -111,6 +111,12 @@ export interface SetupRound {
    */
   scorable: boolean;
   /**
+   * A knockout played by sides (`isPairsKnockout`, the pairs half of `roundShapeMismatch`): not `scorable` either,
+   * and Publish says why in its own words (product ruling, 22 Dec 2026). Set only when true, by `setupFactsOf`:
+   * it is the REASON a round is not scorable, never a second answer to whether it is.
+   */
+  pairsKnockout?: boolean;
+  /**
    * Whether this round's field is the survivors of a cut out of the round
    * before it.
    *

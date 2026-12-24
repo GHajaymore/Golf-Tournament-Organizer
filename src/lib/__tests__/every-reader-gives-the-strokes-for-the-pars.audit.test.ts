@@ -199,7 +199,7 @@ beforeAll(async () => {
   });
   player.eve = eve.id;
   await prisma.scorecard.create({
-    data: { eventId, stageId: round.medal, playerId: eve.id, strokes: JSON.stringify(new Array(18).fill(5)) },
+    data: { eventId, stageId: round.medal, playerId: eve.id, strokes: JSON.stringify(new Array(18).fill(5)), status: "certified" },
   });
 
   // A net skins pot on the medal with ONLY the two ladies in it.
@@ -215,7 +215,7 @@ beforeAll(async () => {
       eventId,
       stageId: round.medal,
       playerId,
-      strokes: JSON.stringify(new Array(18).fill(4)),
+      strokes: JSON.stringify(new Array(18).fill(4)), status: "certified",
     })),
   });
 });

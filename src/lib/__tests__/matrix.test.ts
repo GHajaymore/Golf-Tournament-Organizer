@@ -8400,6 +8400,125 @@ describe("matrix: a league week is drawn again one meeting at a time", () => {
   }
 });
 
+import { ninesTheCloseHalves, type MatchOfTheRound } from "@/lib/domain/nines-the-close-halves";
+
+/**
+ * P-NASSAU-ASK (Golf Product Lead, Q2 of 18 Dec 2026). Closing a round, or Make results final, halves a Nassau nine nobody
+ * finished, so it asks first; this is the count it says, over every combination of what rides on the round and how each
+ * match ended. The expectation is worked by hand from Rule 3.2a and the Nassau's three legs, card by card, never asked of
+ * the code: a match is counted when league Nassau points or a game with something staked ride on it, nobody conceded,
+ * it was not a Final result, and its overall match was won with a nine still undecided.
+ */
+describe("matrix: how many Nassau nines a close halves", () => {
+  // Holes 1-18 as played, A Ann's side, H halved, . not played; and whether a nine is left undecided, by hand.
+  const CARDS: ReadonlyArray<{ name: string; holes: string; start: number; open: boolean }> = [
+    { name: "5&4, back level with 4 to play", holes: "AAAAAHHHHHHHHH....", start: 1, open: true },
+    { name: "off the 10th, 5&4, front left", holes: "HHHHH....AAAAAHHHH", start: 10, open: true },
+    { name: "3&2, the back won 3&2 too", holes: "HHHHHHHHHAAAHHHH..", start: 1, open: false },
+    { name: "1 up on the last", holes: "AHHHHHHHHHHHHHHHHH", start: 1, open: false },
+    { name: "level after 14, not over", holes: "HHHHHHHHHHHHHH....", start: 1, open: false },
+  ];
+  const ENDINGS = ["played", "conceded", "final result"] as const;
+  const SHEET = JSON.stringify({ savedAt: "", startType: "tee", groups: [{ name: "Group 1", startHole: 1, time: "8:00", playerIds: ["a1", "b1"] }, { name: "Group 2", startHole: 1, time: "8:10", playerIds: ["a2", "b2"] }] });
+  const GAMES = {
+    none: [],
+    "field, staked": [{ groupKey: "", agreedWith: [], buyInCents: 500, stakeNote: "" }],
+    "field, for a pint": [{ groupKey: "", agreedWith: [], buyInCents: 0, stakeNote: "a pint" }],
+    "field, nothing staked": [{ groupKey: "", agreedWith: [], buyInCents: 0, stakeNote: "" }],
+    "Group 1's, staked": [{ groupKey: "Group 1", agreedWith: [], buyInCents: 500, stakeNote: "" }],
+    "Group 1's, agreed with group 2's people": [{ groupKey: "Group 1", agreedWith: ["a2", "b2"], buyInCents: 500, stakeNote: "" }],
+  } as const;
+  /** Which of the two matches (Group 1's, Group 2's) a game rides on, by hand. */
+  const RIDES: Record<keyof typeof GAMES, readonly [boolean, boolean]> = {
+    none: [false, false],
+    "field, staked": [true, true],
+    "field, for a pint": [true, true],
+    "field, nothing staked": [false, false],
+    "Group 1's, staked": [true, false],
+    "Group 1's, agreed with group 2's people": [false, true],
+  };
+  type M = MatchOfTheRound & { start: number };
+  for (const league of [false, true]) {
+    for (const [games, nassaus] of Object.entries(GAMES) as [keyof typeof GAMES, (typeof GAMES)[keyof typeof GAMES]][]) {
+      it(`${league ? "league Nassau points" : "no league points"}, ${games}: every card and ending, singles and sides`, () => {
+        const wrong: string[] = [];
+        for (const sides of [false, true]) {
+          for (const c1 of CARDS) for (const e1 of ENDINGS) for (const c2 of CARDS) for (const e2 of ENDINGS) {
+            const match = (n: 1 | 2, c: (typeof CARDS)[number], e: (typeof ENDINGS)[number]): M => {
+              const card = [...c.holes].map((h) => (h === "." ? null : h));
+              return {
+              playerAId: sides ? "" : `a${n}`,
+              playerBId: sides ? "" : `b${n}`,
+              teamAId: sides ? `ta${n}` : "",
+              teamBId: sides ? `tb${n}` : "",
+              holes: JSON.stringify(card),
+              // A Final result is its card as entered, with no nine given (`readResultOnly`): its nines wait, and no close halves them.
+              resultOnly: e === "final result" ? JSON.stringify({ card, front: null, back: null }) : "",
+              forfeitedBy: e === "conceded" ? (sides ? `tb${n}` : `b${n}`) : "",
+              start: c.start,
+              };
+            };
+            const members: Record<string, string[]> = { ta1: ["a1"], tb1: ["b1"], ta2: ["a2"], tb2: ["b2"] };
+            const got = ninesTheCloseHalves({
+              leagueNassau: league,
+              nassaus,
+              teeSheetJson: SHEET,
+              matches: [match(1, c1, e1), match(2, c2, e2)],
+              playersOf: (m) => (m.teamAId ? [...members[m.teamAId], ...members[m.teamBId]] : [m.playerAId, m.playerBId]),
+              startOf: (m) => m.start,
+            });
+            const counts = (rides: boolean, c: (typeof CARDS)[number], e: (typeof ENDINGS)[number]) => (league || rides) && e === "played" && c.open;
+            const want = Number(counts(RIDES[games][0], c1, e1)) + Number(counts(RIDES[games][1], c2, e2));
+            if (got !== want) wrong.push(`${sides ? "sides" : "singles"} ${c1.name}/${e1} + ${c2.name}/${e2}: ${got}, want ${want}`);
+          }
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
+  }
+});
+
+import { roundMoneyFinality } from "@/lib/services/expenses";
+
+/**
+ * D19-MONEY-RETURNED (Golf Pro WA-2b, 6 Dec; Golf Product Lead, Q2 of 22 Dec 2026). Before the close a stroke round's money is
+ * final only when every hole is in on every card AND every card is returned (signed, or approved); a casual round nobody
+ * signs is final once every hole is in; closing the round or completing the tournament makes it final whatever is left.
+ * Worked by hand over every mix of four cards' statuses and fill, never asked of the code.
+ */
+describe("matrix: a round's money waits for returned cards", () => {
+  const FULL = JSON.stringify(new Array(18).fill(4));
+  const SHORT = JSON.stringify([...new Array(17).fill(4), null]);
+  for (const cardsSigned of [true, false]) {
+    for (const closing of ["open", "closed", "completed"] as const) {
+      it(`${cardsSigned ? "cards are signed" : "a casual round"}, the round ${closing}: every mix of four cards`, () => {
+        const wrong: string[] = [];
+        for (let mix = 0; mix < 4 ** 4; mix += 1) {
+          // Each card: 0 full and returned, 1 full and only entered, 2 a hole short and returned, 3 a hole short and entered.
+          const kinds = [0, 1, 2, 3].map((i) => Math.floor(mix / 4 ** i) % 4);
+          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0 }));
+          const got = roundMoneyFinality({
+            stageId: "r1",
+            holeCount: 18,
+            cards,
+            cardsSigned,
+            matches: [],
+            eventCompleted: closing === "completed",
+            roundClosed: closing === "closed",
+          });
+          const everyHoleIn = kinds.every((k) => k < 2);
+          const everyCardReturned = kinds.every((k) => k % 2 === 0);
+          const want = closing !== "open" || (everyHoleIn && (!cardsSigned || everyCardReturned));
+          if (got.final !== want) wrong.push(`${kinds.join("")}: final ${got.final}, want ${want}`);
+          const toReturn = cardsSigned ? kinds.filter((k) => k % 2 === 1).length : 0;
+          if (got.cardsToReturn !== toReturn) wrong.push(`${kinds.join("")}: ${got.cardsToReturn} to return, want ${toReturn}`);
+        }
+        expect(wrong).toEqual([]);
+      });
+    }
+  }
+});
+
 /**
  * Round E, the tees (H13-10, H13-13, 22 Dec 2026). Every order the club's card lists its sets in, every choice the committee
  * makes (none, the men's set, either women's set), a man, a woman and somebody with no gender recorded, at two indexes. The

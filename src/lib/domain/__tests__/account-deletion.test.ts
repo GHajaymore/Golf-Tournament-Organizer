@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { accountDeletionRefusal } from "../account-deletion";
 
-const base = { email: "zz-me@example.invalid", typedEmail: "zz-me@example.invalid", soleOwnerOf: [] as string[] };
+const base = { email: "zz-me@example.invalid", typedEmail: "zz-me@example.invalid", soleOwnerOf: [] as string[], soleAdminOf: [] as string[] };
 
 describe("who may delete their own account", () => {
   it("anyone, typing their own email address", () => {
@@ -25,5 +25,21 @@ describe("who may delete their own account", () => {
     expect(accountDeletionRefusal({ ...base, soleOwnerOf: ["ZZ One", "ZZ Two"] })).toMatch(
       /only Commissioner of ZZ One, ZZ Two\. Give each of them another Commissioner/,
     );
+  });
+
+  // The Golf Product Lead's words, 22 Dec 2026, question 5.
+  it("never the only Admin of a club with no Commissioner, in the ruling's words", () => {
+    expect(accountDeletionRefusal({ ...base, soleAdminOf: ["ZZ Links Club"] })).toBe(
+      "You're the only Admin of ZZ Links Club, and it has no Commissioner. Make somebody a Commissioner of it in Staff & access first — otherwise nobody could run it.",
+    );
+    expect(accountDeletionRefusal({ ...base, soleAdminOf: ["ZZ One", "ZZ Two"] })).toBe(
+      "You're the only Admin of ZZ One, ZZ Two, and they have no Commissioner. Make somebody a Commissioner of each of them in Staff & access first — otherwise nobody could run them.",
+    );
+  });
+
+  it("the only Commissioner of one club and the only Admin of another: the Commissioner sentence first, then the Admin one", () => {
+    const said = accountDeletionRefusal({ ...base, soleOwnerOf: ["ZZ Heath"], soleAdminOf: ["ZZ Dunes"] }) ?? "";
+    expect(said.indexOf("only Commissioner of ZZ Heath"), said).toBe(11);
+    expect(said.indexOf("You're the only Admin of ZZ Dunes, and it has no Commissioner."), said).toBeGreaterThan(said.indexOf("otherwise nobody could run it."));
   });
 });

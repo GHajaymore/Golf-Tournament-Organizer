@@ -1,4 +1,6 @@
 import { keepsDataForever, PLANS, PAR_ROUND_WINDOW_DAYS, PAR_LIFESPAN_DAYS } from "../plans";
+import { clubDayBegins, clubToday } from "./club-clock";
+import { addDays } from "./round-dates";
 
 /**
  * DOES COMPLETING THIS TOURNAMENT DELETE IT?
@@ -66,23 +68,34 @@ export const LIFESPAN_DAYS = PAR_LIFESPAN_DAYS;
 const DAY = 24 * 3600 * 1000;
 
 /**
- * When the golf began, from what can be seen: the earliest round date that has
- * arrived, or the moment a result was first seen (`resultSeenAt`, the sweep's
- * own clock — no result table carries a timestamp). Null while neither has
- * happened: a tournament with nothing played has nothing to close.
+ * A calendar day moved by whole days — calendar arithmetic, never 24-hour blocks (a club's day can be 23 or 25 hours).
+ * The one calendar shift the app has (`addDays`, round-dates), never a day cut off an ISO timestamp.
  */
-export function golfBeganAt(
+const dayPlus = (day: string, days: number): string => addDays(day, days);
+
+/**
+ * THE CLUB'S DAY THE GOLF BEGAN, from what can be seen: the earliest round date
+ * whose day has come AT THE CLUB, or the club's day on which a result was first
+ * seen (`resultSeenAt`, the sweep's own clock — no result table carries a
+ * timestamp). Null while neither has happened: a tournament with nothing played
+ * has nothing to close.
+ *
+ * A DAY, and the club's (P1, 22 Dec 2026): it was midnight in London, so a club
+ * west of London lost its tournament while its fourteenth day was still running.
+ * The zone and the instant are REQUIRED: this decides what the sweep destroys.
+ */
+export function golfBeganOn(
   roundDates: readonly string[],
   resultSeenAt: Date | null,
-  now: Date = new Date(),
-): Date | null {
-  const dated = roundDates
-    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
-    .map((d) => new Date(`${d}T00:00:00Z`))
-    .filter((d) => d.getTime() <= now.getTime());
-  const candidates = [...dated, ...(resultSeenAt ? [resultSeenAt] : [])];
-  if (candidates.length === 0) return null;
-  return new Date(Math.min(...candidates.map((d) => d.getTime())));
+  timeZone: string | null | undefined,
+  now: Date,
+): string | null {
+  const today = clubToday(timeZone, now);
+  const days = [
+    ...roundDates.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= today),
+    ...(resultSeenAt ? [clubToday(timeZone, resultSeenAt)] : []),
+  ].sort();
+  return days[0] ?? null;
 }
 
 /**
@@ -100,8 +113,25 @@ export function holesEntered(json: string): boolean {
   }
 }
 
-export function closesAtFrom(began: Date): Date {
-  return new Date(began.getTime() + LIFESPAN_DAYS * DAY);
+/**
+ * When a tournament whose golf began on the club's day `beganOn` closes: once the club's day LIFESPAN_DAYS on has
+ * begun. Played first on day D, it is there for the whole of D+13 and goes at the club's midnight that begins D+14,
+ * the day the dashboard names ("it closes on D+14 and is deleted then").
+ */
+export function closesAtFrom(beganOn: string, timeZone: string | null | undefined): Date {
+  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));
+}
+
+/**
+ * THE INSTANT A STORED CLOSING MOMENT IS DELETED: the start of the club's day it names, read the same way for every
+ * row. A clock stamped by this file is already a club's midnight, and is its own answer. One stamped before 22 Dec 2026
+ * is an instant somewhere inside a day (midnight in London, or 15 x 24 hours after a press), and is read as the club's
+ * day AFTER the one it fell in — never earlier than it was stored, so the cure only ever keeps a tournament longer.
+ * Asked by the sweep (what it deletes) and by every sentence naming the day (what the club is told), so the two cannot
+ * name different days.
+ */
+export function parDeletionBegins(closesAt: Date, timeZone: string | null | undefined): Date {
+  return clubDayBegins(timeZone, dayPlus(clubToday(timeZone, new Date(closesAt.getTime() - 1)), 1));
 }
 
 /**
@@ -109,34 +139,40 @@ export function closesAtFrom(began: Date): Date {
  * 15 days"). It used to be deleted the moment it was completed — at prize-giving, with the link
  * the members had just been sent and the settle-up of who owes whom going with it.
  *
- * Completing stamps `closesAt` this many days on, and the daily sweep deletes on that date, as it
- * already does for the 14-day lifespan. Read-only meanwhile: a completed tournament is closed.
+ * Completing stamps `closesAt`, and the daily sweep deletes on that date, as it already does for the
+ * 14-day lifespan. Read-only meanwhile: a completed tournament is closed.
+ *
+ * FIFTEEN WHOLE CLUB DAYS (Golf Product Lead, 22 Dec 2026): completed on the club's day C, it is kept
+ * through the whole of C+15 and deleted on C+16, the day the screen names. Fifteen times 24 hours from
+ * the press took up to a day off the promise for a club completing in the evening west of London.
  */
 export const KEPT_AFTER_COMPLETE_DAYS = 15;
 
 /**
- * When a Par tournament completed `now` closes: fifteen days on, and never earlier than a clock
- * already running (`existing`, the 14-day lifespan).
+ * When a Par tournament completed at the instant `now` closes: the club's midnight that begins the day
+ * KEPT_AFTER_COMPLETE_DAYS + 1 after the club's day of completing, and never earlier than a clock
+ * already running (`existing`, the 14-day lifespan). The zone and the instant are REQUIRED.
  *
  * It needs no cap because it happens once: a completed Par tournament is READ-ONLY and cannot be
  * reopened (`reopenRefusal`) — a first draft capped it instead, and its own test showed that
  * reopening and completing again still bought fifteen days each time.
  */
-export function closesAtOnComplete(existing: Date | null | undefined, now: Date = new Date()): Date {
-  const fifteen = new Date(now.getTime() + KEPT_AFTER_COMPLETE_DAYS * DAY);
+export function closesAtOnComplete(existing: Date | null | undefined, timeZone: string | null | undefined, now: Date): Date {
+  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 1));
   if (!existing) return fifteen;
   return fifteen.getTime() > new Date(existing).getTime() ? fifteen : new Date(existing);
 }
 
 /**
  * Why a completed tournament cannot be reopened, or null when it can. On the Par terms it is kept
- * read-only until it is deleted; reopening it would be a way round the fifteen days.
+ * read-only until it is deleted; reopening it would be a way round the fifteen days. The sentence names
+ * the DAY IT IS DELETED ("deleted on"), so "until" never has to be guessed (Golf Product Lead, 22 Dec 2026).
  */
-export function reopenRefusal(input: CloseTermsInput, closesOnInWords: string | null): string | null {
+export function reopenRefusal(input: CloseTermsInput, deletedOnInWords: string | null): string | null {
   if (!wipesOnClose(input)) return null;
   // The day comes worded already, in the club's own way (`formatDay`): this file has no locale.
-  const when = closesOnInWords ? ` until ${closesOnInWords}` : "";
-  return `This tournament is completed and kept read-only${when}, then deleted. Move to a paid plan to reopen it or keep it.`;
+  const deleted = deletedOnInWords ? `is deleted on ${deletedOnInWords}` : "is then deleted";
+  return `This tournament is completed and read-only, and ${deleted}. Move to a paid plan to reopen it or keep it.`;
 }
 
 /** A calendar day as a count of days, or null for an empty or unreadable one. */

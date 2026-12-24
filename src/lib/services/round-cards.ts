@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { everyFigureHoled } from "../domain/pick-up-mark";
+import { isReturnedStatus } from "../domain/cards-returned";
 import { matchResultStored } from "../domain/committee-figure";
 import { redrawRefusal } from "../domain/tournament-status";
 import { roundOrWeekLabel } from "../domain/round-label";
@@ -168,6 +169,14 @@ export type PlayerStrokes = {
    */
   readonly pickUpMarks: string | null;
   /**
+   * THE CARD IS RETURNED (Rule 3.3b; WA-2b, 6 Dec 2026; Golf Product Lead, 22 Dec 2026, Q2): a stroke `Scorecard` that is
+   * `certified` or `approved` (`isReturnedStatus`). One only `entered` is written down and can still change, so before the
+   * round is closed it holds the money (`cardHoldsTheMoney`). A match's or a side's card carries no status and nobody signs
+   * it, so it is returned as it is in, as it always was: a round with fixtures is decided by them (`cardsCanSettle`).
+   * REQUIRED, so every reader of these strokes can ask it.
+   */
+  readonly returned: boolean;
+  /**
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
    *
@@ -270,7 +279,7 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
 
   const seen = new Set<string>();
   const out: PlayerStrokes[] = [];
-  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean) => {
+  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean, returned: boolean) => {
     // An empty id is not a player. It is what a team fixture stores, and a
     // strokes list keyed on "" is a junk row every later reader then has to
     // reason about — cheaper to refuse it here than to explain it there.
@@ -278,14 +287,15 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
     const key = `${stage}:${playerId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ playerId, stageId: stage, strokes, pickUpMarks, ...(held ? { disputed: true as const } : {}) });
+    out.push({ playerId, stageId: stage, strokes, pickUpMarks, returned, ...(held ? { disputed: true as const } : {}) });
   };
 
   for (const c of stroke) {
-    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status));
+    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status), isReturnedStatus(c.status));
   }
+  // A match's and a side's card carry no status: nobody signs them (`PlayerStrokes.returned`).
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus));
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus), true);
   }
   // A team card may name its match or only its side and round.
   const held = disputes.filter((m) => heldFromBoard(m.scoreStatus));
@@ -293,7 +303,7 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
     const inDispute = held.some((m) =>
       c.matchId ? m.id === c.matchId : m.stageId === c.stageId && (m.teamAId === c.teamId || m.teamBId === c.teamId),
     );
-    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute);
+    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, true);
   }
 
   /**

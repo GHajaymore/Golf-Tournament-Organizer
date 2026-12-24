@@ -263,3 +263,49 @@ test("every section of a screen shown in tabs clears the touch minimum", async (
   expect(tabbed, "Club settings was not found as a screen in tabs — not signed in?").toContain("/organization");
   expect(faults, `sub-44px targets in a section behind a tab:\n${faults.join("\n")}`).toEqual([]);
 });
+
+/**
+ * A BUTTON THAT SAYS A NAME, ON ONE LINE, LOOKS LIKE ANY OTHER (QA, 23 Dec 2026). `btn-name` lets a long name wrap, and most names are
+ * short: so with a short one it has to be the same button, as wide, with its words in the same place. At a desk the same height
+ * too, and so has a `btn-block`, which shares the rule; under a finger it is 48px tall, 4 more than the rest, by design. Drawn for
+ * the test side by side on the app's own page with the app's own stylesheet, measured, and taken away again.
+ *
+ * WHAT IT CANNOT SEE: a height a button writes on itself, which is the same at a desk as under a finger.
+ */
+test("a button that says a short name looks like any other button", async ({ page }) => {
+  await page.goto("/dashboard");
+  await expect(page.locator("main .btn").first(), "the dashboard has drawn no button").toBeVisible();
+  const drawn = await page.evaluate(() => {
+    const row = document.createElement("div");
+    row.style.cssText = "display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px";
+    document.querySelector("main")!.append(row);
+    const look = (cls: string, icon: boolean) => {
+      const b = document.createElement("button");
+      b.className = `btn btn-secondary ${cls}`;
+      b.innerHTML = `${icon ? '<svg width="1em" height="1em"></svg>' : ""} Zz Ann Ash`;
+      row.append(b);
+      const box = b.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(b.lastChild!);
+      const words = range.getBoundingClientRect();
+      return { tall: box.height, wide: box.width, wordsIn: words.left - box.left, wordsDown: (words.top + words.bottom) / 2 - (box.top + box.bottom) / 2 };
+    };
+    const all = {
+      plain: look("", false), name: look("btn-name", false),
+      plainWithIcon: look("", true), nameWithIcon: look("btn-name", true),
+      block: look("btn-block", false).tall,
+      finger: matchMedia("(pointer: coarse)").matches,
+    };
+    row.remove();
+    return all;
+  });
+  const { plain, name, plainWithIcon, nameWithIcon, block, finger } = drawn;
+  expect(plain.tall, "CONTROL: the stylesheet has not dressed the plain button").toBeGreaterThanOrEqual(finger ? 44 : 34);
+  const tall = finger ? 48 : plain.tall;
+  // Within a pixel, which is the browser's own rounding: what is different, by its name.
+  const differs = (is: typeof plain, want: typeof plain) =>
+    (Object.keys(want) as (keyof typeof plain)[]).filter((k) => Math.abs(is[k] - want[k]) > 1).map((k) => `${k}: ${is[k]}px, not ${want[k]}px`);
+  expect(differs(name, { ...plain, tall }), "with no icon").toEqual([]);
+  expect(differs(nameWithIcon, { ...plainWithIcon, tall }), "beside an icon").toEqual([]);
+  expect(Math.abs(block - plain.tall), `a block button on one line is ${block}px tall, any other ${plain.tall}px`).toBeLessThanOrEqual(1);
+});

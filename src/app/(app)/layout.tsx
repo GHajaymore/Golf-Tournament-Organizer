@@ -67,6 +67,7 @@ import { myPlayerIds } from "@/lib/services/me";
 import { isMatch } from "@/lib/tournament-shape";
 import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { organizationsForOrganizer } from "@/lib/services/organization";
+import { RoundGoneOnPhone } from "@/components/RoundGoneOnPhone";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   await throwWhenTheTestAsks();
@@ -409,6 +410,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* A lapsed club's tournament is a read-only archive: said on every
               screen, before anything is pressed (`domain/club-archive.ts`). */}
           <ArchiveBanner sentence={archived} resubscribe={session.role === "admin"} />
+          {/* A quick round deleted under a phone that was scoring it: the phone keeps the card, said so, until Done. */}
+          <RoundGoneOnPhone />
           {paymentDue && (
             <p role="alert" style={{ margin: "0 0 14px", fontSize: 14, lineHeight: 1.5, color: "var(--color-danger)" }}>
               {paymentDue} <Link href="/organization#plan">Go to Your plan</Link>

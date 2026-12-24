@@ -23,6 +23,13 @@
 
 import { takeInStored } from "@/lib/domain/card-write";
 import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
+
+/**
+ * The score pad's words for a round the sweep deleted before this phone's score arrived (`round-gone.ts`): the card
+ * queue's own, so the line the queue says and the pad's heading cannot drift apart.
+ */
+export { ROUND_DELETED_HEADING, ROUND_DELETED_LINE };
 
 /** How long a queued card may sit before the wording stops being reassuring. */
 export const NAG_AFTER_MS = 120_000;
@@ -255,6 +262,11 @@ export interface PendingState {
    * the holes waiting are in this tab's memory and nowhere else.
    */
   unkept?: boolean;
+  /**
+   * The club answered that the round was DELETED (`round-gone.ts`): final. Nothing will ever take these holes, so
+   * nothing is sent again, no clock runs, and they stay on the phone, shown, until the person presses Done.
+   */
+  gone?: boolean;
 }
 
 export type SyncTone = "idle" | "working" | "queued" | "warn";
@@ -271,6 +283,10 @@ export interface SyncStatus {
 }
 
 export function syncStatus(s: PendingState): SyncStatus {
+  if (s.gone) {
+    // First: final, whatever else is true. The holes are on this phone, and nothing will take them anywhere.
+    return { tone: "warn", label: `${ROUND_DELETED_HEADING} ${ROUND_DELETED_LINE}`, safeToLeave: true };
+  }
   if (s.held) {
     /**
      * Checked FIRST, and it must never read as saved.
@@ -407,7 +423,10 @@ export function shouldRetry(s: {
    * seconds for the length of a round.
    */
   holding?: boolean;
+  /** The club said the round was deleted: final, so sending again could only be refused again (`round-gone.ts`). */
+  gone?: boolean;
 }): boolean {
+  if (s.gone) return false;
   if (s.held) return false;
   if (s.holding) return false;
   if (!s.queued || s.sending) return false;
@@ -447,7 +466,9 @@ export function shouldRetry(s: {
  * have the timer stopping and starting for a second at a time; these three are
  * the states a card SITS in.
  */
-export function shouldPoll(s: { queued: boolean; held?: boolean; holding?: boolean }): boolean {
+export function shouldPoll(s: { queued: boolean; held?: boolean; holding?: boolean; gone?: boolean }): boolean {
+  // A deleted round's card SITS until Done: nothing on it can change by waiting.
+  if (s.gone) return false;
   if (s.held) return false;
   if (s.holding) return false;
   return s.queued;

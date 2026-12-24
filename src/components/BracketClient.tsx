@@ -209,7 +209,7 @@ export function BracketDrawing({
   seeds?: Record<string, number>;
   /**
    * Whether the draw was SEEDED at all (the panel: "seed numbers shown only when
-   * the draw was actually seeded"). False while it is the entry order because
+   * the draw was actually seeded"). False while it is by handicap because
    * nothing before it has been played, and for a plate (`drawsSeeded`).
    */
   seeded: boolean;
@@ -526,8 +526,8 @@ export function BracketDrawing({
                 <li key={p.id}>
                   <button
                     type="button"
-                    className="btn btn-sm"
-                    style={{ minHeight: 44 }}
+                    className="btn btn-name"
+                    style={{ minHeight: 48 }}
                     onClick={() => {
                       setQuery("");
                       go({ section: sectionOfPlayer(view, sections, p.id) ?? "whole", p: p.id });
@@ -790,7 +790,7 @@ export function BracketClient({
   straight = false,
   draws,
   awaitingFlights = false,
-  notYetPlayed = false,
+  madeOn = "Seeded from qualification.",
   seeds,
   seeded,
   playBy,
@@ -809,12 +809,12 @@ export function BracketClient({
    * drawing is all there is.
    */
   toPlay?: ReactNode;
-  /** Nothing in the rounds before the draw has been played: it is the entry order for now. */
-  notYetPlayed?: boolean;
+  /** What a qualified draw is made on, in a sentence (`qualifiedDrawWords`). Not read for a straight knockout or for flights. */
+  madeOn?: string;
   seeds?: Record<string, number>;
   /**
    * Which draws were SEEDED, in list order (`drawsSeeded`): one that was not —
-   * the entry order before qualifying, a plate filled from the losers — shows no
+   * by handicap before qualifying, a plate filled from the losers — shows no
    * seed numbers. Required, so a new caller cannot forget to ask.
    */
   seeded: boolean[];
@@ -866,9 +866,7 @@ export function BracketClient({
       : "Each flight is its own knockout, seeded in order."
     : straight
       ? "The whole field, seeded in order."
-      : notYetPlayed
-        ? "Nothing before the draw has been played, so it is in entry order for now."
-        : "Seeded from qualification.";
+      : madeOn;
   // Which draw is on screen, by its place in the list.
   const [tab, setTab] = useState(0);
   /**

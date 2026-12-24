@@ -346,7 +346,7 @@ export function EventSwitcher({
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
             <span className="card-kicker">Quick rounds</span>
             <span className="text-muted" style={{ fontSize: 13 }}>
-              Temporary — deleted about a day after they&rsquo;re set up
+              Temporary — each is deleted once nobody has scored on it for about a day
             </span>
           </div>
           <div style={{ display: "grid", gap: 6, marginTop: 6 }}>

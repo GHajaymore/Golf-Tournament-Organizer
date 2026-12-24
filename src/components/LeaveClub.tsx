@@ -122,6 +122,7 @@ export function LeaveClub({
                 onConfirm={() => leave(c.organizationId)}
                 label="Leave this club"
                 confirmLabel={`Leave ${c.name}`}
+                saysAName
                 title={`Come off the list at ${c.name}`}
                 icon="sign-out"
                 className="btn btn-secondary"

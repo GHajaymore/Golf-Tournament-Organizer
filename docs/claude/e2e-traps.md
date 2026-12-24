@@ -268,6 +268,8 @@ writes and look again after (`redesign-specs-press.test.ts`).
 
 A spec that opens a committee correction (`makeCommitteeCorrection`) near the club's midnight loses it: the real action ends it at `endOfClubDay`, and CI's club has no zone, so that is 00:00 UTC. The rounds lock came back mid-test (PR 1202, `team-allowance.spec.ts`: Save on "Scores that count" read disabled for 300 s). `makeCommitteeCorrection` now pushes any zz correction with under 10 minutes left out by 6 h (`correctionEndKeptOpen`); a spec that writes its own correction uses `openCorrectionFor`. Held by `fixture-correction-crosses-midnight.test.ts`.
 
+The same midnight takes a day of play away. A `score-day` line makes the event Live until 00:00 at the club and no longer: `play-suspended.spec.ts` wrote it once at 23:59 and opened the tee sheet at 00:00:07, which read Between rounds with no Suspend play (PR 1874's CI, 24 Dec 2026). A spec that says "played today" writes `dayOfPlayLines` (`e2e/day-of-play.ts`): one open round has today, a second has the club's next day. Held by `fixture-day-of-play-crosses-midnight.test.ts`.
+
 ## Never `networkidle`
 
 Never `page.waitForLoadState("networkidle")`: the service worker (sw.js) keeps the network busy, so it never settles (four CI failures on 23 Nov 2026). Wait on a visible element or `expect(page).toHaveURL(...)`. Held by `no-networkidle.test.ts`: none in a `@redesign` block, and a ratchet (`NETWORKIDLE_CAP`) on the rest.

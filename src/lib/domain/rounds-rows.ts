@@ -386,10 +386,14 @@ export function tableFace(order: readonly string[], standard: readonly string[],
 /**
  * THE SHAPE OF THE KNOCKOUT, WHO GOES IN AND HOW THEY ARE SEEDED. The standard is the arrangement every new event is made with
  * (`newEventDefaults`): One bracket. An older event on Two flights reads as changed from it, and it is.
+ *
+ * HOW A QUALIFIED DRAW IS SEEDED IS THE BRACKET'S OWN SENTENCE, `madeOn` (`drawMadeOn`, bracket-view.ts), never a second copy here (QA, 20
+ * Dec 2026): "seeded from the standings" was said where a round scored by hand puts the players in by handicap, lowest first.
  */
-export function drawFace(x: { mode: string; label: string; first: boolean; qualify: { mode: string; perFlight: number; overall: number } }): Face {
+export function drawFace(x: { mode: string; label: string; first: boolean; qualify: { mode: string; perFlight: number; overall: number }; madeOn: string }): Face {
   const who = x.qualify.mode === "overall" ? `The top ${x.qualify.overall}` : `The top ${x.qualify.perFlight} of each flight`;
-  return face({ value: x.mode, answer: x.label, detail: x.first ? "Everyone goes in, seeded in the order of the field" : `${held(who)}, seeded from the standings`, dflt: { value: newEventDefaults().bracketMode, source: "standard" } });
+  const detail = x.first ? "Everyone goes in, seeded in the order of the field" : `${held(who)} go through. ${x.madeOn.replace(/\.$/, "")}`;
+  return face({ value: x.mode, answer: x.label, detail, dflt: { value: newEventDefaults().bracketMode, source: "standard" } });
 }
 
 /** Points carried from a round into the next. Nothing asked yet says so: until it is chosen the next round starts fresh. */
@@ -643,6 +647,7 @@ export const ROUND_WORDS = {
   /** A lost answer to adding a round: pressed again it could be added twice. */
   addedOrNot: "We don't know if that was added. Reload the page and look before adding it again.",
   notSaved: "That didn't save.",
+  partSaved: "Only part of this was saved.",
   /** After a lost answer, where what is chosen would send nothing: the round to choose, or why it cannot be chosen. */
   doubtElsewhere: (label: string) => `${label} may not have saved. Choose ${label} under “Which rounds?”, then press Save.`,
   doubtFixed: (label: string) => `${label} may not have saved, and it can't be changed here now. Reload the page to see what is stored.`,
