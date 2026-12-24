@@ -8,6 +8,7 @@ import {
   drawAskedWords,
   drawBrackets,
   drawIsPublished,
+  drawTakesMorePlayers,
   drawMadeWith,
   drawNotCheckedWords,
   drawnByHandicapWords,
@@ -28,9 +29,7 @@ import { dividedAgainAs, parseFlightPlan, planWithoutLeavers, serializeFlightPla
 import { LONE_WINNER_RECORDED } from "@/lib/domain/confirm-again";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { loneFlightWords, loneHasLeftRefusal, type LoneFlight } from "@/lib/domain/flight-of-one";
-import { leagueOf } from "@/lib/domain/league-of";
 import { firstPlaceLineOf } from "@/lib/domain/prize-line";
-import { roundOrWeekLabel } from "@/lib/domain/round-label";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -389,11 +388,12 @@ export async function recordLoneWinnerUnderLock(input: { eventId: string; key: s
 function prizesFor1stNow(state: EventState, lone: LoneFlight): (category: string) => boolean {
   const draws = bracketDraws(state.brackets);
   const theFields = state.groups.length > 1 ? state.groups.map((g, i) => flightLabel(g.name, i)) : [];
-  const flights = [...draws.map((d) => d.label), ...theFields];
-  const rounds = state.stages.filter((s) => isPlayingRound(s.type)).map((s) => roundOrWeekLabel(state.stages, s.id, leagueOf(state.event)));
+  // A flight that has gone is still in the plan by its name, so its line is read as its own and never as the tournament's.
+  const inThePlan = state.flights?.plan.brackets.map((b) => b.name) ?? [];
+  const flights = [...draws.map((d) => d.label), ...inThePlan, ...theFields];
   const inTheFirst = lone.key === `${draws[0].view.kind}-0-0`;
   return (category) => {
-    const line = firstPlaceLineOf(category, flights, rounds);
+    const line = firstPlaceLineOf(category, flights);
     return line !== null && (line.flight === null ? inTheFirst : line.flight.toLowerCase() === lone.flight.toLowerCase());
   };
 }
@@ -408,7 +408,7 @@ function roundOpenBeforeTheKnockout(state: EventState): { id: string; words: str
 /**
  * WHAT THE CLOSE OF A ROUND SAYS OF A FLIGHT LEFT WITH ONE PLAYER (ruling of 24 Dec 2026): the cut it made may have left her alone, and
  * the secretary is told there and then what may be done. "" for a round that is not before the knockout, and where the flights are
- * by number, until the draw is out: with a round still to close, nobody is in either flight yet. Read after the close has committed.
+ * by number, while a round before the knockout is still open: nobody is in either flight yet. Read after the close has committed.
  */
 export async function loneFlightsSaid(eventId: string, stageId: string): Promise<string> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true } });
@@ -416,7 +416,7 @@ export async function loneFlightsSaid(eventId: string, stageId: string): Promise
   const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
   const closed = stages.findIndex((s) => s.id === stageId);
   if (closed < 0 || closed > stages.findIndex((s) => isKnockoutRound(s.type))) return "";
-  if (event.bracketMode === "split" && !drawIsPublished(event, stages)) return "";
+  if (event.bracketMode === "split" && drawTakesMorePlayers(event, stages)) return "";
   const state = await loadEventStateUncached(eventId);
   if (!state) return "";
   return loneFlightsOf(state)

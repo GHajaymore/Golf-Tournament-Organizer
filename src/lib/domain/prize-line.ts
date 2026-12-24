@@ -102,21 +102,25 @@ export function prizeLineOf(category: string, flights: readonly string[], rounds
   };
 }
 
-/** Words that say 1st, and words that say another place, or part of the golf and not the whole of it. */
-const SAYS_FIRST = /\b(winners?|1st|first|champions?)\b/i;
-const SAYS_ANOTHER = /\brunners?\b|\b(2nd|3rd|[4-9]th|second|third|fourth)\b|\b(9|nine|round|day|week|session)\b/i;
+/** The words that say 1st, and the words that may stand beside them and still say nothing else. */
+const SAYS_FIRST = new Set(["winner", "winners", "1st", "first", "champion", "champions"]);
+const SAYS_NO_MORE = new Set(["overall", "place", "prize", "the", "of", "for", "tournament", "event", "trophy", "cup", "title", "flight", "club"]);
 
 /**
  * The prize for 1ST PLACE itself (Golf, 24 Dec 2026): the tournament's ("Winner", `flight` null) or one flight's ("Flight B — Winner").
- * Null for every other line: one for a round, for gross or for net, for another place, and one whose words do not say. The flight's
- * own name is not read as one of the words: "First flight — Runner-up" is no prize for 1st.
+ * Null for every other line. The flight's own name comes out first, because it may be one of the words ("First flight", "Championship").
+ *
+ * A WORD THAT IS NOT ON THE LIST MEANS "LEAVE IT". The one caller takes the prize from whoever holds it, and a club writes what it likes:
+ * "Ladies winner", "Nearest the line winner", the winner of a flight that has gone. A list of the words that say something else is
+ * never finished, and each one missing takes a prize from its winner. One left too long is seen on Prizes, and a person puts it right.
  */
-export function firstPlaceLineOf(category: string, flights: readonly string[], rounds: readonly string[]): { flight: string | null } | null {
-  const { flight, round, basis } = prizeLineOf(category, flights, rounds);
-  if (round !== null || basis !== null) return null;
+export function firstPlaceLineOf(category: string, flights: readonly string[]): { flight: string | null } | null {
+  const { flight } = prizeLineOf(category, flights, []);
   const at = flight === null ? -1 : flightNamedAt(category, flight);
   const words = flight === null ? category : `${category.slice(0, at)} ${category.slice(at + flight.trim().length)}`;
-  return SAYS_FIRST.test(words) && !SAYS_ANOTHER.test(words) ? { flight } : null;
+  const each: string[] = words.toLowerCase().replace(/['’]/g, "").match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+  const saysNothingElse = each.every((w) => SAYS_FIRST.has(w) || SAYS_NO_MORE.has(w));
+  return saysNothingElse && each.some((w) => SAYS_FIRST.has(w)) ? { flight } : null;
 }
 
 /** These players first, then everybody else with no place, so the list never loses a name. */

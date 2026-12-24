@@ -71,9 +71,9 @@ export interface BracketView {
    */
   titleVacant?: true;
   /**
-   * One player so far, in a draw that is not out yet, or whose last place two are level for: somebody may still be drawn with them, so
-   * this is not a flight of one (`lonePlayerIn`; 24 Dec 2026). Set by `loadEventState`, for the draws cut from whoever holds a qualifying
-   * place at the moment. A division into flights is written down, so its flights never carry it.
+   * One player so far, in a draw that takes more (`drawTakesMorePlayers`), or whose last place two are level for: somebody may still be
+   * drawn with them, so this is not a flight of one (`lonePlayerIn`; 24 Dec 2026). Set by `loadEventState`, for the draws cut from whoever
+   * holds a qualifying place at the moment. A division into flights is written down, so its flights never carry it.
    */
   waitsForPlayers?: true;
   /**
@@ -552,6 +552,23 @@ export function drawIsPublished(
   const at = stages.findIndex((s) => isKnockoutRound(s.type));
   if (at < 0 || !isLaunched(event.status)) return false;
   return stages.slice(0, at).every((s) => !isPlayingRound(s.type) || s.closedAt !== null);
+}
+
+/**
+ * WHETHER SOMEBODY MAY STILL COME INTO A DRAW THAT IS NOT WRITTEN DOWN (24 Dec 2026): a round before the knockout is open, so its cards
+ * decide who is in; or no round is played before it and it is not launched, so entries do. Not the same question as `drawIsPublished`:
+ * with every round before it closed the field is settled, launched or not. Two level for the last place are the caller's to ask of.
+ */
+export function drawTakesMorePlayers(
+  event: { status: string },
+  /** Every stage, in order. */
+  stages: ReadonlyArray<{ type: string; closedAt: Date | string | null }>,
+): boolean {
+  const at = stages.findIndex((s) => isKnockoutRound(s.type));
+  // No knockout, so no draw that is ever settled.
+  if (at < 0) return true;
+  const before = stages.slice(0, at).filter((s) => isPlayingRound(s.type));
+  return before.length > 0 ? before.some((s) => s.closedAt === null) : !isLaunched(event.status);
 }
 
 /**

@@ -126,7 +126,8 @@ export async function carryPrizeLines(tx: LockDb, eventId: string, made: Flights
  *
  * A prize somebody HAS won stays, with its winner and its amount. So does every line where the tournament's own flights hold one of that
  * name: from now it is read as that flight's (`prizeFieldFor`), and which was meant is not the app's to guess. So does a line in the
- * club's own words, as when a flight is renamed. Completed while this waited its turn, the list is left as it was.
+ * club's own words, as when a flight is renamed, and one given other words since it was read here: Prizes saves a line without waiting
+ * for this lock (`updatePrize`). Completed while this waited its turn, the list is left as it was.
  */
 export async function takeOffLinesOfFlightsGone(tx: LockDb, eventId: string, before: FlightPlan, next: FlightPlan, actor: string): Promise<string> {
   const gone = before.brackets.flatMap((b, i) => (b.playerIds.length > 0 && next.brackets[i]?.playerIds.length === 0 ? [b.name] : []));
@@ -142,15 +143,17 @@ export async function takeOffLinesOfFlightsGone(tx: LockDb, eventId: string, bef
     const mayGo = (p: { category: string }) => !theFields && prizeLineRenamed(p.category, labels, flight, flight, PRIZE_CATEGORY_MAX) !== null;
     return { flight, given: its.filter((p) => p.winnerId !== null), going: open.filter(mayGo), staying: open.filter((p) => !mayGo(p)), theFields };
   });
-  const going = found.flatMap((f) => f.going);
-  if (going.length > 0) {
-    if (await refuseIfCompleted(eventId, "money", "change the flights", tx)) return "";
-    await tx.prize.deleteMany({ where: { eventId, id: { in: going.map((p) => p.id) }, winnerId: null } });
-    await tx.auditLog.createMany({ data: going.map((p) => ({ eventId, actor, action: "prize.remove", detail: prizeRemovedWords(p.category, p.amount) })) });
+  const mayAllGo = found.flatMap((f) => f.going);
+  if (mayAllGo.length > 0 && (await refuseIfCompleted(eventId, "money", "change the flights", tx))) return "";
+  const going: typeof mayAllGo = [];
+  for (const p of mayAllGo) {
+    const { count } = await tx.prize.deleteMany({ where: { eventId, id: p.id, category: p.category, winnerId: null } });
+    if (count > 0) going.push(p);
   }
+  if (going.length > 0) await tx.auditLog.createMany({ data: going.map((p) => ({ eventId, actor, action: "prize.remove", detail: prizeRemovedWords(p.category, p.amount) })) });
   const typed = (lines: ReadonlyArray<{ category: string }>) => lines.map((p) => p.category);
   return found
-    .map((f) => prizeLinesGoneSaid({ flight: f.flight, gone: typed(f.going), given: typed(f.given), ownFlights: f.theFields ? typed(f.staying) : [], left: f.theFields ? [] : typed(f.staying) }))
+    .map((f) => prizeLinesGoneSaid({ flight: f.flight, gone: typed(f.going.filter((p) => going.includes(p))), given: typed(f.given), ownFlights: f.theFields ? typed(f.staying) : [], left: f.theFields ? [] : typed(f.staying) }))
     .filter(Boolean)
     .join(" ");
 }

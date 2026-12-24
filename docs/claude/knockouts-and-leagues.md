@@ -52,11 +52,13 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
   - `loneFlightsOf` (`services/lone-flights.ts`) is the one answer to "which flights hold one"; a plate and one bracket never do.
     Every sentence is in `domain/flight-of-one.ts`. **A draw still waiting for its players is not one**: `split` is cut from whoever holds
     a qualifying place now, so with three cards in of eight Flight B holds one player and byes. `lonePlayerIn` answers nobody while the
-    draw `waitsForPlayers`.
+    draw `waitsForPlayers`: a round before the knockout is open, or there is none and it is not launched (`drawTakesMorePlayers`), or two are
+    level for the last place. Whether the players have been SHOWN the draw is another question (`drawIsPublished`).
   - A player leaving takes a short flight with them only before the draw was ever published: `drawWasEverPublished`
     (`services/flights-fixed.ts`), asked by the page and by every write, and a round opened again does not make it unpublished.
-  - Recording her asks again the prizes for 1st that SOMEBODY ELSE holds, and no others (`takeBackFirstPrizes`; hers stands, a skill
-    prize stands). Taking her back asks every award again (`takeBackAwards`).
+  - Recording her asks again the prizes for 1st that SOMEBODY ELSE holds, and no others (`takeBackFirstPrizes`; hers stands). Which lines
+    are for 1st is `firstPlaceLineOf`: a word it does not know ("Ladies winner", "Nearest the line winner") means the line is LEFT, so add a
+    word to its list only where the line can mean nothing but 1st. Taking her back asks every award again (`takeBackAwards`).
   - A flight that goes takes its prize lines with it when the division is WRITTEN without it (`takeOffLinesOfFlightsGone`), never at the
     withdrawal: a line with a winner stays, and so does one the tournament's own flight of that name would claim. The press says so.
   - Completed with only her record and no tie played, the knockout was abandoned, and the rounds before it decide.

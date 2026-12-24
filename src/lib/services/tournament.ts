@@ -113,6 +113,7 @@ import {
   plateField,
   playersInDraw,
   drawIsPublished,
+  drawTakesMorePlayers,
   knockoutPlacesRuleFor,
   vacateTitle,
   flightKind,
@@ -3788,12 +3789,13 @@ export async function loadEventStateUncached(
   for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, ruledOut);
   /**
    * ONE PLAYER SO FAR IS NOT A FLIGHT OF ONE (24 Dec 2026). Until it is written down, a draw is cut from whoever holds a qualifying place
-   * at the moment: three cards in of eight, and Flight B holds one. While the draw is not out, or two are level for its last place, somebody
-   * may still be drawn with her, and the view says so (`waitsForPlayers`). A division into flights is written down, so it never waits.
+   * at the moment: three cards in of eight, and Flight B holds one. While a round before the knockout is open (or, with none before it, until
+   * the launch), or two are level for its last place, somebody may still be drawn with her, and the view says so (`waitsForPlayers`). A
+   * division into flights is written down, so it never waits.
    */
   const drawMayStillGrow =
     mode !== "flights" && drawnIds === null && bracketWinners.length === 0 &&
-    (!drawStands ||
+    (drawTakesMorePlayers(event, stages) ||
       (bracketIdx > 0 && !scoredByHand?.decides &&
         levelAtEachLine({ event, groups, qualifiesOnCards, qualifyingStandings: qualifyingOrder, qualifyingOverall, qualifyingGroups }).some((l) => l.length > 1)));
   const waiting = (view: BracketView): BracketView => (drawMayStillGrow && lonePlayerIn(view) ? { ...view, waitsForPlayers: true } : view);

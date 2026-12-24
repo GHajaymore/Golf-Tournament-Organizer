@@ -39,7 +39,7 @@ import { BracketClient } from "@/components/BracketClient";
 import { BracketFlights } from "@/components/BracketFlights";
 import { BracketPrint } from "@/components/BracketPrint";
 import { TheDraw } from "@/components/TheDraw";
-import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, flightKind, plateField, vacateTitle, type BracketView } from "@/lib/domain/bracket";
+import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, drawTakesMorePlayers, flightKind, plateField, vacateTitle, type BracketView } from "@/lib/domain/bracket";
 import { parseFlightPlan, planWithPlayerAdded, planWithPlayerMoved, serializeFlightPlan, type FlightPlan } from "@/lib/domain/bracket-flights";
 import type { LoneChoices } from "@/lib/domain/flight-of-one";
 import { myTieCard } from "@/lib/domain/knockout-play-by";
@@ -118,6 +118,22 @@ describe("Two flights by number: half the qualifiers each, so two make 1 and 1 a
     expect(halves(["Ann", "Ben"], {}, {}), "CONTROL: nobody is placed by the app").toEqual([]);
     expect(halves(["Ann", "Ben"], {}, { "consolation-0-0": "ben" }), "Flight A's 1st is kept for Ann").toEqual(["2 Ben"]);
     expect(halves(["Ann", "Ben"], { "winners-0-0": "ann" }, { "consolation-0-0": "ben" })).toEqual(["1 Ann", "2 Ben"]);
+  });
+
+  // Who is in it: the cards of the rounds before it, until the last of them is closed; and where there is none, the entries, until the launch.
+  const CLOSED = "2026-12-24T12:00:00.000Z";
+  const FIELDS: Array<{ what: string; rounds: Array<string | null>; status: string; more: boolean }> = [
+    { what: "its medal is open, launched", rounds: [null], status: "live", more: true },
+    { what: "its medal is open, not launched", rounds: [null], status: "draft", more: true },
+    { what: "the first of two rounds is still open", rounds: [null, CLOSED], status: "live", more: true },
+    { what: "its medal is closed, launched", rounds: [CLOSED], status: "live", more: false },
+    { what: "its medal is closed, not launched", rounds: [CLOSED], status: "draft", more: false },
+    { what: "no round before it, not launched", rounds: [], status: "draft", more: true },
+    { what: "no round before it, launched", rounds: [], status: "live", more: false },
+  ];
+  it.each(FIELDS)("somebody may still come into the draw: $what: $more", ({ rounds, status, more }) => {
+    const before = rounds.map((closedAt) => ({ type: "Stroke Play Round", closedAt }));
+    expect(drawTakesMorePlayers({ status }, [...before, { type: "Bracket Stage", closedAt: null }])).toBe(more);
   });
 
   it("CONTROL two and one: the Final's two, and the one of Flight B only when recorded", () => {
@@ -303,7 +319,7 @@ describe("the words", () => {
  * a word the app does not know leaves the line with whoever holds it. Read by hand: the flight's name out first, then every word left.
  */
 describe("a prize line for 1st says so, and says nothing else", () => {
-  const forFirst = (line: string, flights: string[]) => firstPlaceLineOf(line, flights, []);
+  const forFirst = (line: string, flights: string[]) => firstPlaceLineOf(line, flights);
   const AB = ["Flight A", "Flight B"];
 
   it.each(["Winner", "1st place", "First prize", "Overall champion", "Club champion", "Tournament winner", "Winner's trophy", "Champion of the event"])("the tournament's own: %s", (line) => {

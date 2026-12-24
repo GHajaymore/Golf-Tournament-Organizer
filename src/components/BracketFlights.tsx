@@ -4,7 +4,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
 import { flightsNote, type DividedAgain, type FlightCriterion } from "@/lib/domain/bracket-flights";
-import { loneChoices, type LoneChoices } from "@/lib/domain/flight-of-one";
+import type { LoneChoices } from "@/lib/domain/flight-of-one";
 import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
@@ -357,8 +357,8 @@ export function BracketFlights({
       )}
       {/* A flight that holds one player: she has no match to play, and what the committee may do about it. */}
       {staff &&
-        flights.flatMap(({ name, key, players, recorded = false, left = false, choices = loneChoices("flights", fixed) }) =>
-          key && players.length === 1
+        flights.flatMap(({ name, key, players, recorded = false, left = false, choices }) =>
+          key && choices
             ? [
                 <LoneFlightNote
                   key={key}

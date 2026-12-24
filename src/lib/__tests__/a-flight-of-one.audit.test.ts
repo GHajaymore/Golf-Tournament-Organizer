@@ -819,7 +819,8 @@ describe("M2: a prize given once play is over, and then she is recorded", () => 
  * B1 (24 Dec 2026): A DRAW THAT IS STILL WAITING FOR ITS PLAYERS IS NOT A FLIGHT OF ONE. "Two flights" by number is the arrangement every
  * tournament starts with, and its halves are cut from whoever holds a qualifying place at the moment: with three cards in out of eight it
  * is two and one, and the third of them was told she had no match, beside a press that made her the winner of a flight nobody had been
- * drawn into. A flight of one is one that will never hold anybody else: its draw is out, and nobody is level for the last place in it.
+ * drawn into. A flight of one is one that will never hold anybody else: the rounds before it are closed (or, with none, it is launched),
+ * and nobody is level for the last place in it.
  */
 describe("B1: Two flights by number, and the qualifying is not settled", () => {
   const card = (t: Club, who: string, over18: number) =>
