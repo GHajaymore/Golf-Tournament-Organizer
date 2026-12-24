@@ -540,7 +540,8 @@ function EntryScreen({
    *
    * IT STANDS WHILE THAT MATCH IS THE ONE OPEN AND THE CLUB'S COPY OF IT IS BLANK (Golf Product Lead, 24 Dec 2026): scores typed do not
    * put it away, for the match has no result still. Four things do: the club's match has a hole or a result again, whoever entered
-   * it; a hole tapped, a result or this desk's own Clear on it (`happened`); a press on another match (`pressStarts`); a reload.
+   * it, a concession included; a hole tapped, a result or this desk's own Clear on it (`happened`); a press on another match
+   * (`pressStarts`); a reload. A concession taken back does not bring it back: she was told once.
    */
   const [clearedOff, setClearedOff] = useState<string[]>([]);
   const offNoMore = (id: string) => setClearedOff((prev) => prev.filter((one) => one !== id));
@@ -955,8 +956,8 @@ function EntryScreen({
     if (outstanding.current === 0) {
       failures.current.clear();
       setOfTheDraw([]);
-      // She has left any other match, and was told. One found while a save is still out has not been said yet, so it is not dropped then.
-      setClearedOff((prev) => prev.filter((id) => id === selectedId));
+      // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.
+      setClearedOff((prev) => prev.filter((id) => id === active?.id));
     }
     outstanding.current += 1;
     setNoteAt(at);
@@ -1384,7 +1385,8 @@ function EntryScreen({
         // Recording one settles the match; undoing restores whatever the card
         // already said, and a card still being played has nothing signed off.
         if (playerId || !resolution.complete) setStatus(id, "pending");
-        if (playerId) offNoMore(id);
+        // Either way: a concession is a result, and one taken back is no news to somebody who was told.
+        offNoMore(id);
       } catch (err) {
         failedBecause(id, err);
       } finally {
@@ -1458,7 +1460,8 @@ function EntryScreen({
     );
   };
 
-  const resultsOff = matches.filter((m) => clearedOff.includes(m.id));
+  // Not one that is settled with no hole on it, as the page was last drawn: a change of course draws it again, and its answer does not say so.
+  const resultsOff = matches.filter((m) => clearedOff.includes(m.id) && !m.forfeitedBy && !m.absentSide);
   const resultsOffWords = resultsOff.map((m) => (m.id === active.id ? RESULT_TAKEN_OFF : `${versusOf(m)}: ${RESULT_TAKEN_OFF}`)).join(" ");
   /**
    * WHAT A FAILED SAVE SAYS, WORKED OUT AS IT IS DRAWN (19 Dec 2026). Written when the save failed, it went on saying "press
@@ -1492,18 +1495,26 @@ function EntryScreen({
     };
     return reasonsNotSaved(failed.map((f) => ({ who: whose(f), why: failedWords(f) }))).join(" ");
   };
-  /** "Saved" is said of the whole screen, so never while something on it is still waiting. What a save did to the draw is said all the same: that card is in. */
+  /**
+   * "Saved" is said of the whole screen, so never while something on it is still waiting, or a result has been taken off (said under this
+   * line, which may then have nothing in it). What a save did to the draw is said all the same: that card is in.
+   */
   const savedWords = (): string => {
     if (notSaved.length === 0 && !resultsOffWords) return drawNote ? `${saveNote || "Saved."} ${drawNote}` : saveNote || "Saved";
     const done = saveNote.startsWith("Saved. ") ? saveNote.slice("Saved. ".length) : saveNote;
-    return [done, resultsOffWords, notSaved.length > 0 && "Something on this screen is still not saved.", drawNote].filter(Boolean).join(" ");
+    return [done, notSaved.length > 0 && "Something on this screen is still not saved.", drawNote].filter(Boolean).join(" ");
   };
 
   /**
    * What the last write did. A failure has to be loud: the number is on screen
    * but not in the database, and the person entering it has no other way to
    * tell. Drawn where the press was — see `noteAt`.
+   *
+   * THE CARD UNDER IT STAYS WHERE IT IS WHILE SHE TYPES (24 Dec 2026). A result that was taken off is said in a block of its own, for
+   * as long as it is true, a save on its way included; and the line that says Saving or Saved is one line high with nothing in it.
+   * They took turns in one place, four lines and one, and the boxes went up and down at every figure.
    */
+  const lineWords = saveState === "failed" ? [notTakenWords() || CANNOT_TELL_WHY, drawNote].filter(Boolean).join(" ") : saveState === "saved" ? savedWords() : "";
   const statusLine =
     saveState === "idle" ? null : (
       <>
@@ -1522,12 +1533,21 @@ function EntryScreen({
                 : "var(--color-neutral-500)",
         }}
       >
-        {saveState === "saving" && (<><Icon name="circle-notch" /> Saving…</>)}
-        {/* `saveNote` on success too, not only on failure: a signed
-            card that still needs other players is a SUCCESS that is
-            not a confirmation, and "Saved" alone would read as one. */}
-        {saveState === "saved" && (<><Icon name={notSaved.length === 0 && !resultsOffWords ? "check" : "info"} /> {savedWords()}</>)}
-        {saveState === "failed" && (<><Icon name="warning-circle" /> {[notTakenWords() || CANNOT_TELL_WHY, resultsOffWords, drawNote].filter(Boolean).join(" ")}</>)}
+        <div style={{ lineHeight: 1.55, minHeight: "1.55em" }}>
+          {saveState === "saving" && (<><Icon name="circle-notch" /> Saving…</>)}
+          {/* `saveNote` on success too, not only on failure: a signed
+              card that still needs other players is a SUCCESS that is
+              not a confirmation, and "Saved" alone would read as one. */}
+          {saveState === "saved" && lineWords && (<><Icon name={notSaved.length === 0 && !resultsOffWords ? "check" : "info"} /> {lineWords}</>)}
+          {saveState === "failed" && (<><Icon name="warning-circle" /> {lineWords}</>)}
+          {/* Read as one sentence after another: "Not saved. The result shown here…". */}
+          {resultsOffWords && " "}
+        </div>
+        {resultsOffWords && (
+          <div style={{ lineHeight: 1.55, color: saveState === "failed" ? undefined : "var(--color-text)" }}>
+            <Icon name="info" /> {resultsOffWords}
+          </div>
+        )}
       </div>
       {saveState === "failed" && openAs && failed.some((f) => f.raw === openAs.note) && (
         <div style={{ marginTop: 8, minWidth: 0 }}>
