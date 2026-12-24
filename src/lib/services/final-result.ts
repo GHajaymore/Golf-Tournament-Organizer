@@ -1,8 +1,11 @@
 import "server-only";
 import { prisma } from "@/lib/db";
+import { logAudit } from "@/lib/services/action-shared";
 import { matchSideNames } from "@/lib/services/side-names";
 import { nassauStagesIn } from "@/lib/services/expenses";
-import { marginRefusal, marginToHoles } from "@/lib/domain/match";
+import { ROW_HELD, heldAs, type HeldMatch } from "@/lib/domain/entry-under";
+import { marginRefusal, marginToHoles, resolveMatch, sideThatConceded } from "@/lib/domain/match";
+import { holesIn } from "@/lib/domain/match-started-from";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import {
   NO_NINES,
@@ -69,25 +72,85 @@ export async function finalResultWrite(input: {
   return { ok: true, holes, resultOnly: resultOnlyColumn(holes, nines), nines };
 }
 
+/** A result whose write changed nothing: `match` where the answer carries it, and `gone` where the event holds it no more. */
+type Landed = ResultSaved & { gone?: true; match?: HeldMatch };
+
 /**
  * A result whose write found the row changed since it was read: what another phone put there meanwhile, to be asked about,
- * or the same result already stored. Null where the holes are as they were, so it was the sign-off that stopped it. `gone`:
+ * or the same result already stored. Null where the row is as it was read, so it was the sign-off that stopped it. `gone`:
  * the event holds the match no more, whatever the page said it started from.
+ *
+ * THE CONCESSION IS ASKED ABOUT FIRST (24 Dec 2026), and of every page, the ones that do not say what they started from too.
+ * It leaves the holes as they were, so by the holes alone it was taken for a sign-off. One recorded since the read stands
+ * (`concededMeanwhile`); one taken back since is a match changed elsewhere, unless this same result is there already.
  */
-export async function landedMeanwhile(
-  matchId: string,
-  eventId: string,
-  total: number,
-  writing: { holes: HoleResult[]; resultOnly: string },
-  startedFrom: unknown,
-  /** This door's save takes a concession off (`clearsConcession`). */
-  clears = false,
-): Promise<(ResultSaved & { gone?: true }) | null> {
-  const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
+export async function landedMeanwhile(input: {
+  /** The match as the door read it. */
+  match: { id: string; eventId: string; forfeitedBy: string };
+  total: number;
+  writing: { holes: HoleResult[]; resultOnly: string };
+  startedFrom: unknown;
+  /** This door's save takes a concession off (`clearsConcession`), so its write asked for the one it read. Never in a cup. */
+  clears: boolean;
+  /** The player whose phone sent it, by name. Null: the Committee's own press, at the desk or on a phone. */
+  phoneOf: string | null;
+}): Promise<Landed | null> {
+  const { match, total, writing, startedFrom, clears, phoneOf } = input;
+  const { id: matchId, eventId } = match;
+  const row = await prisma.match.findFirst({
+    where: { id: matchId, eventId },
+    select: { ...ROW_HELD, eventId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
+  });
   if (!row) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, gone: true };
-  if (startedFrom === undefined) return null;
+  const moved = clears && row.forfeitedBy !== match.forfeitedBy;
+  const elsewhere = (): Landed => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(row) });
+  if (moved && row.forfeitedBy !== "") {
+    const names = await matchSideNames(row);
+    const told = concededMeanwhile({ row, names, writing, phoneOf });
+    // A league's pair that did not turn up is stored in the same column, and nobody conceded: its match has changed.
+    if (!told) return elsewhere();
+    if (told.line) await logAudit(eventId, "match.result-not-taken", told.line, { matchId, actor: phoneOf ?? undefined });
+    return { ...told.answer, match: heldAs(row) };
+  }
+  if (startedFrom === undefined) return moved ? elsewhere() : null;
   const over = resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
-  return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
+  if (over === "already") return { ok: true };
+  if (over !== "write") return refusedOver(over);
+  return moved ? elsewhere() : null;
+}
+
+/**
+ * A CONCESSION RECORDED WHILE A TYPED RESULT WAS ON ITS WAY STANDS (Golf Product Lead, 24 Dec 2026). It ended the match when it
+ * was made and cannot be withdrawn (Rule 3.2b), so a result sent by somebody whose screen never showed it is no result of that
+ * match. Nothing is written. Only a press that saw the concession takes it off, which is how a wrong one is put right.
+ *
+ * A PLAYER is told who conceded and who won, and is never asked whether to replace it: so no `changed`, which is what makes a
+ * phone ask. `line` is for the Committee, in Recent changes. THE COMMITTEE is told the same at its own press, and may replace
+ * it: `changed` says over a result, never over so many holes.
+ */
+function concededMeanwhile(input: {
+  row: { holes: string; forfeitedBy: string; absentSide: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string };
+  names: { a: string; b: string };
+  writing: { holes: HoleResult[] };
+  phoneOf: string | null;
+}): { answer: ResultSaved; line: string | null } | null {
+  const { row, names, writing, phoneOf } = input;
+  const side = row.absentSide === "" ? sideThatConceded(row) : null;
+  if (side === null) return null;
+  const [gave, won] = side === "A" ? [names.a, names.b] : [names.b, names.a];
+  if (phoneOf === null) {
+    const error = `Not saved. This match has been entered somewhere else since you opened it: ${gave} conceded. Reload to see it. If that is wrong, enter the result again.`;
+    return { answer: { ok: false, error, changed: { holes: holesIn(row.holes), result: true, conceded: true } }, line: null };
+  }
+  const typed = resolveMatch(writing.holes);
+  const result = typed.winner === "A" || typed.winner === "B" ? `${typed.winner === "A" ? names.a : names.b} won ${typed.resultText}` : "halved";
+  return {
+    answer: {
+      ok: false,
+      error: `Not saved. The organizer recorded that ${gave} conceded this match while you were saving, so ${won} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
+    },
+    line: `${names.a} v ${names.b}: a result sent from ${phoneOf}'s phone (${result}) was not taken, because the match had been conceded.`,
+  };
 }
 
 /**

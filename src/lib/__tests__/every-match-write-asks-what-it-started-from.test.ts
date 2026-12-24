@@ -16,8 +16,8 @@ const ROOT = process.cwd();
 
 /** Writers that do not use `asRead`: `file: function`, how many writes it has, and what holds each. */
 const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
-  "src/app/actions/play.ts: savePlayMatchResult": { writes: 1, why: "a typed result asks `resultOver` of the holes and the mark, loses to a sign-off in the write, and says what landed (`landedMeanwhile`)" },
-  "src/app/actions/tournament.ts: applyMatchResult": { writes: 1, why: "the same question at the desk (`resultOver`, `landedMeanwhile`)" },
+  "src/app/actions/play.ts: savePlayMatchResult": { writes: 1, why: "a typed result asks `resultOver` of the holes and the mark, loses in the write to a sign-off and to a concession it had not read, and says what landed (`landedMeanwhile`)" },
+  "src/app/actions/tournament.ts: applyMatchResult": { writes: 1, why: "the same questions at the desk (`resultOver`, `landedMeanwhile`), where staff may record over a sign-off" },
   "src/lib/services/tapped-holes-write.ts: writeTappedHoles": { writes: 1, why: "its own compare: the holes, the concession and no sign-off, after a Final result is refused by `readResultOnly`" },
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "its own compare: the holes, the concession and who was absent, as read" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "only a match nobody turned up for, compared on the holes, the concession and who was absent" },

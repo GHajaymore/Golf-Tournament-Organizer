@@ -23,7 +23,7 @@ import { cardRefusal } from "@/lib/domain/scorecard-parse";
 import { clubCardToStore } from "@/lib/domain/club-course-card";
 import { prizeStructure, prizeStructureLines } from "@/lib/domain/prize-structures";
 import { looksLikeSkillPrize, onePrizeRefusal, onePrizeTickRefusal, type PrizeHolding } from "@/lib/domain/one-prize";
-import { EVENT_BUSY_REFUSAL, enteredCardCount, lockEventFirst, redrawBusy, redrawMatchSides, redrawRefusalFor, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
+import { EVENT_BUSY_REFUSAL, enteredCardCount, goOnIfBusy, lockEventFirst, redrawBusy, redrawMatchSides, redrawRefusalFor, refusedIfBusy, reportBusy } from "@/lib/services/round-cards";
 import type { Prisma } from "@prisma/client";
 import { oneCardPerSide, sideTakesPickUps, teamEntryChoices, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { prisma } from "@/lib/db";
@@ -4408,17 +4408,21 @@ export async function applyMatchResult(
    * changes, and the refusal is said in words (`keepMyMatchResult` returns it
    * beside the press). Staff may still record over a signed-off result — a
    * committee's decision — as before.
+   *
+   * AND ONLY OVER THE CONCESSION IT READ (24 Dec 2026), at the desk too: a concession leaves the holes as they were, so one
+   * recorded in between was wiped with nobody told. Only a press that saw it takes it off. Not in a cup, where none does.
    */
   const player = session.role === "player";
+  const phoneOf = player ? session.name : null;
   const stood = await resultsUnderAwards(eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
+    where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: match.forfeitedBy } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   const again = savedResult.count === 0 ? await forThisDraw(press) : null;
   if (again && !again.ok) return again;
   if (savedResult.count === 0) {
-    const meanwhile = await landedMeanwhile(matchId, eventId, total, written, startedFrom, clears);
+    const meanwhile = await landedMeanwhile({ match, total, writing: written, startedFrom, clears, phoneOf });
     if (meanwhile?.gone) throw await notInOpenEvent(eventId, "match");
     if (meanwhile) return meanwhile;
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
@@ -4507,7 +4511,10 @@ export async function keepMyMatchResult(
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen);
+    const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen);
+    // An organizer keeping a match on a phone: its card words the question from the holes, which do not say who conceded. So it
+    // is not asked. The answer's own words say it, and pressing again replaces it.
+    return saved.changed?.conceded ? { ...saved, changed: undefined } : saved;
   } catch (err) {
     unstable_rethrow(err);
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
@@ -4842,7 +4849,9 @@ export async function clearMatch(
     const again = await forThisDraw(press);
     return again.ok ? { ok: false, error: gone.error, match: await heldMatch(matchId) } : again;
   }
-  await handicapsFollowAgain(eventId, match.stageId);
+  // The match IS cleared by now, so a wait here that ran out is let go: the line, the draw's ask and the answer all follow. The
+  // round's handicaps then stay as they were fixed until its next card or Clear asks again.
+  await goOnIfBusy(() => handicapsFollowAgain(eventId, match.stageId));
   // Erasing a card is not a smaller act than entering one, and every other
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
   // row since it was written.

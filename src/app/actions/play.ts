@@ -646,10 +646,13 @@ export async function savePlayMatchResult(
    * write asks again, and loses to it: nothing is changed, and the player is
    * told in words beside the press that the result has been signed off and an
    * organizer has to reopen it.
+   *
+   * AND THE CONCESSION IT READ (24 Dec 2026), which leaves the holes as they were: one recorded in between stands, whatever
+   * the page said it started from. Not in a cup, where a result takes none off.
    */
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), scoreStatus: { not: "confirmed" }, ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
+    where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), scoreStatus: { not: "confirmed" }, ...(clears ? { forfeitedBy: match.forfeitedBy } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: {
       ...STAMPED,
       holes: JSON.stringify(holes),
@@ -674,7 +677,7 @@ export async function savePlayMatchResult(
   });
   const told = savedResult.count === 0 ? await drawnAgainAtTheCode(session, matchId, entered) : null;
   if (told) return told;
-  if (savedResult.count === 0) return (await landedMeanwhile(matchId, session.eventId, total, written, startedFrom, clears)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  if (savedResult.count === 0) return (await landedMeanwhile({ match, total, writing: written, startedFrom, clears, phoneOf: session.playerName })) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await markScoreDay(session.eventId, match.stageId);
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
