@@ -38,8 +38,8 @@ import type { HoleResult } from "@/lib/domain";
  *
  * WHAT THE RULE WILL BE TOLD. Main's saves carry no press number; the rule's do. Every save below therefore already says
  * which page made it, that page's last press on each hole, and how much of the card's writing the page had taken in
- * (`From`), counted by hand. The doors ignore it today. The builder hands it on inside the doors' own `send`, `other` and
- * `clear`, the only places a save leaves this file; the steps and the right answers do not change. A row whose save is one
+ * (`From`), counted by hand. Since 24 Dec 2026 the doors take it: it is handed on (`posted`) inside the doors' own `send`,
+ * `other` and `clear`, the only places a save leaves this file; the steps and the right answers did not change. A row whose save is one
  * the rule's phone sends and main's does not ("the hole put back is still sent", line B) says so in its comment.
  *
  * "Two saves arriving out of order" is two calls in the order the club receives them; the one sent first is called
@@ -91,6 +91,27 @@ interface From {
   heard: number;
 }
 const by = (page: string, presses: Record<number, number>, heard = 0): From => ({ page, presses, heard });
+
+/** One row's pages are its own: the tapped match is one database row for the whole file, and remembers the pages it has heard. */
+let row = 0;
+/** The tapped match's write number as the row laid it out: read at the row's first `givenHoles`, for the later ones are the committee's. */
+let laidAt: number | null = null;
+beforeEach(() => {
+  row += 1;
+  laidAt = null;
+});
+/**
+ * `From` as a phone posts it (`domain/save-order.ts`). `writeNo` is the card's number now and `laid` the one it was laid out with: a
+ * page has taken in the writes it heard and never a number the card has not had. (The committee's write here is one to the row
+ * itself, which moves no number.)
+ */
+const posted = (from: From, holes: number, writeNo: number, laid: number) => ({
+  p: `${from.page.toLowerCase().replace(/[^a-z0-9]/g, "")}x${String(row).padStart(4, "0")}`,
+  seen: Math.min(laid + from.heard, writeNo),
+  n: Array.from({ length: holes }, (_, i) => from.presses[i + 1] ?? null),
+});
+/** For a card: `given` lays out a new row each time, so it starts at 0. */
+const cardSays = async (from: From, held: Promise<{ writeNo: number } | null>) => posted(from, 18, (await held)?.writeNo ?? 0, 0);
 
 /** What a door answers, read one way: taken or not, the club's card where it was not, and the holes it names (`notIn`). */
 interface Answer {
@@ -228,9 +249,11 @@ const strokeRow = {
   held: async () => JSON.parse((await prisma.scorecard.findFirstOrThrow({ where: { stageId: ids.stroke, playerId: ids.ann } })).strokes) as Card,
   committee: (card: Card) => prisma.scorecard.updateMany({ where: { stageId: ids.stroke, playerId: ids.ann }, data: { strokes: JSON.stringify(card) } }),
 };
-const deskStroke = async (card: Card, read: Card): Promise<Answer> => {
+const strokeSays = (from: From) =>
+  cardSays(from, prisma.scorecard.findUnique({ where: { stageId_playerId: { stageId: ids.stroke, playerId: ids.ann } }, select: { writeNo: true } }));
+const deskStroke = async (card: Card, read: Card, from: From): Promise<Answer> => {
   asDesk();
-  const res = await saveScorecard(ids.stroke, ids.ann, card, undefined, read);
+  const res = await saveScorecard(ids.stroke, ids.ann, card, undefined, read, { from: await strokeSays(from) });
   return { ok: res.ok, club: res.ok ? undefined : res.conflict.strokes, notIn: notInOf(res) };
 };
 
@@ -242,9 +265,12 @@ const matchCardRow = {
   held: async () => JSON.parse((await prisma.matchScorecard.findUniqueOrThrow({ where: { matchId_slot: { matchId: ids.cardMatch, slot: "A" } } })).strokes) as Card,
   committee: (card: Card) => prisma.matchScorecard.updateMany({ where: { matchId: ids.cardMatch, slot: "A" }, data: { strokes: JSON.stringify(card) } }),
 };
-const deskMatchCard = async (card: Card, read: Card): Promise<Answer> => {
+const matchCardSays = (from: From) =>
+  cardSays(from, prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: ids.cardMatch, slot: "A" } }, select: { writeNo: true } }));
+/** The last row of this file sends no order: it asks what the door does without one. */
+const deskMatchCard = async (card: Card, read: Card, from?: From): Promise<Answer> => {
   asDesk();
-  const res = await saveMatchScorecard(ids.cardMatch, "A", card, read);
+  const res = await saveMatchScorecard(ids.cardMatch, "A", card, read, undefined, undefined, undefined, from && (await matchCardSays(from)));
   return { ok: res.ok, club: res.ok ? undefined : res.theirs, notIn: notInOf(res) };
 };
 
@@ -258,9 +284,10 @@ const sideCardRow = {
   held: async () => JSON.parse((await prisma.teamScorecard.findFirstOrThrow({ where: { matchId: ids.sideMatch, playerId: ids.ann } })).strokes) as Card,
   committee: (card: Card) => prisma.teamScorecard.updateMany({ where: { matchId: ids.sideMatch, playerId: ids.ann }, data: { strokes: JSON.stringify(card) } }),
 };
-const deskSideCard = async (card: Card, read: Card): Promise<Answer> => {
+const deskSideCard = async (card: Card, read: Card, from: From): Promise<Answer> => {
   asDesk();
-  const res = await saveTeamScorecard(ids.annsSide, ids.ann, ids.sideMatch, card, undefined, read);
+  const says = await cardSays(from, prisma.teamScorecard.findFirst({ where: { matchId: ids.sideMatch, playerId: ids.ann }, select: { writeNo: true } }));
+  const res = await saveTeamScorecard(ids.annsSide, ids.ann, ids.sideMatch, card, undefined, read, says);
   return { ok: res.ok, club: res.theirs?.map((c) => (typeof c === "number" ? c : null)), notIn: notInOf(res) };
 };
 
@@ -271,9 +298,9 @@ const CARD_DOORS: CardDoor[] = [
     who: "Ann",
     whole: false,
     ...strokeRow,
-    send: async (card, read) => {
+    send: async (card, read, from) => {
       asAnnsPhone(ids.stroke);
-      const res = await savePlayCard(card, { read });
+      const res = await savePlayCard(card, { read, from: await strokeSays(from) });
       return { ok: res.ok, club: res.ok ? undefined : res.card, notIn: notInOf(res) };
     },
     other: deskStroke,
@@ -284,9 +311,9 @@ const CARD_DOORS: CardDoor[] = [
     who: "Ann",
     whole: true,
     ...strokeRow,
-    send: async (card, read) => {
+    send: async (card, read, from) => {
       asDesk();
-      const res = await saveScorecard(ids.stroke, ids.ann, card, cardRevision(read));
+      const res = await saveScorecard(ids.stroke, ids.ann, card, cardRevision(read), undefined, { from: await strokeSays(from) });
       return { ok: res.ok, club: res.ok ? undefined : res.conflict.strokes, notIn: notInOf(res) };
     },
     other: deskStroke,
@@ -297,9 +324,9 @@ const CARD_DOORS: CardDoor[] = [
     who: "Ann",
     whole: false,
     ...matchCardRow,
-    send: async (card, read) => {
+    send: async (card, read, from) => {
       asAnnsPhone(ids.cards);
-      const res = await savePlayMatchCard(ids.cardMatch, card, { read });
+      const res = await savePlayMatchCard(ids.cardMatch, card, { read, from: await matchCardSays(from) });
       return { ok: res.ok, club: res.ok ? undefined : res.card, notIn: notInOf(res) };
     },
     other: deskMatchCard,
@@ -461,11 +488,16 @@ const clubHoles = async () => {
 };
 const holesAre = (s: string) => s.padEnd(tapHoles, "-");
 async function givenHoles(holes: HoleResult[]) {
-  await prisma.match.update({
+  const laid = await prisma.match.update({
     where: { id: ids.match },
     data: { holes: JSON.stringify(holes), resultOnly: "", forfeitedBy: "", scoredAt: null, scoreStatus: "pending", confirmedById: null, confirmedBy: "" },
   });
+  laidAt ??= laid.writeNo;
 }
+const tapsSay = async (from: From) => {
+  const { writeNo } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { writeNo: true } });
+  return posted(from, tapHoles, writeNo, laidAt ?? writeNo);
+};
 /** What a tapped door answers: taken or not, and the holes it names (`notIn`). */
 type TapAnswer = { ok: boolean; notIn: readonly number[] | undefined };
 
@@ -480,16 +512,16 @@ interface TapDoor {
 /** A tap card's save, as `MatchKeeper` sends it: the holes it holds and the holes it last heard the club hold. */
 const tapCard: TapDoor = {
   name: "the tap card (a match kept by tapping, a player's phone)",
-  send: async (holes, starts) => {
-    const res = await saveMatchHoles(ids.match, holes, undefined, starts[0]);
+  send: async (holes, starts, from) => {
+    const res = await saveMatchHoles(ids.match, holes, undefined, starts[0], undefined, await tapsSay(from));
     return { ok: res.ok, notIn: notInOf(res) };
   },
 };
 /** Score entry's tapped match names every card it may have STARTED FROM (`startingCards`, ScoreEntryClient). */
 const deskTapCard: TapDoor = {
   name: "Score entry's tapped match (the desk)",
-  send: async (holes, starts) => {
-    const res = await saveMatchHoles(ids.match, holes, starts);
+  send: async (holes, starts, from) => {
+    const res = await saveMatchHoles(ids.match, holes, starts, undefined, undefined, await tapsSay(from));
     return { ok: res.ok, notIn: notInOf(res) };
   },
 };
@@ -587,8 +619,20 @@ for (const door of [tapCard, deskTapCard]) {
 
 /* ── Score entry's tapped match, and its Clear ────────────────────────────────────────────────────────────────────── */
 
-/** The desk presses Clear, and the club runs it. The rule's Clear says which page pressed it and when; main's says nothing. */
-const clear = (matchId: string) => clearMatch(matchId);
+/**
+ * The desk presses Clear, and the club runs it. It names what is on the match (`unnamedByClear`), as Score entry's does, and says
+ * which page pressed it and when: "page 1", its first press, on every hole.
+ */
+const clear = async (matchId: string) => {
+  const { holes, writeNo } = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true, writeNo: true } });
+  const onIt = await prisma.matchScorecard.findMany({ where: { matchId }, select: { slot: true, strokes: true } });
+  const shown = JSON.parse(holes) as HoleResult[];
+  const strokes = { A: [] as Card[], B: [] as Card[] };
+  for (const one of onIt) strokes[one.slot === "B" ? "B" : "A"].push(JSON.parse(one.strokes) as Card);
+  const first = Object.fromEntries(shown.map((_, i) => [i + 1, 1]));
+  const { ok, error } = await clearMatch(matchId, undefined, [shown], "", strokes, posted(by("page 1", first), shown.length, writeNo, writeNo));
+  return ok ? { ok } : { ok, error };
+};
 
 /**
  * The cards the desk names (`deskTapCard`) after Clear with its answer lost: the blank card is "unknown"

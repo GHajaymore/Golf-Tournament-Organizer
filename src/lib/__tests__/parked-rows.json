@@ -2,48 +2,6 @@
   "a-late-save-goes-over-nothing-newer.test.ts": [
     {
       "piece": "Part 2",
-      "under": "a newer save overtakes an older one: 'a match tapped on a phone (writeTappe…'",
-      "rows": [
-        "EXPECTED RED TODAY: the newest score to arrive stands, in every order (today 4, then 5, then 4 ends on 5 where the 5 arrives last)"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a newer save overtakes an older one: 'a stroke card that says what it read …'",
-      "rows": [
-        "EXPECTED RED TODAY: the newest score to arrive stands, in every order (today 4, then 5, then 4 ends on 5 where the 5 arrives last)"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a newer save overtakes an older one: 'a stroke card that names its revision…'",
-      "rows": [
-        "EXPECTED RED TODAY: the newest score to arrive stands, in every order (today 4, then 5, then 4 ends on 5 where the 5 arrives last)"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "a newer save overtakes an older one: 'Score entry\\'s tapped match, by the c…'",
-      "rows": [
-        "EXPECTED RED TODAY: the newest score to arrive stands, in every order (today 4, then 5, then 4 ends on 5 where the 5 arrives last)"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "no answer is heard, and the saves arrive in the order typed: 'a match tapped on a phone (writeTappe…'",
-      "rows": [
-        "EXPECTED RED TODAY: the newest score to arrive stands (today changing it back to what it was is read as no change, and 5 is kept)"
-      ]
-    },
-    {
-      "piece": "Part 2",
-      "under": "no answer is heard, and the saves arrive in the order typed: 'a stroke card that says what it read …'",
-      "rows": [
-        "EXPECTED RED TODAY: the newest score to arrive stands (today changing it back to what it was is read as no change, and 5 is kept)"
-      ]
-    },
-    {
-      "piece": "Part 2",
       "under": "the row is busy, and the save fails every time it is tried",
       "rows": [
         "case 18 (Part 2) NEW: 'a match tapped on a phone': the answer is \"Not saved\", and never that somebody changed it elsewhere",

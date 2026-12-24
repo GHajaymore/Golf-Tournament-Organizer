@@ -54,6 +54,7 @@ const SAYS_UNDER_ELSEWHERE: Record<string, { writes: number; why: string; says?:
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 1, why: "the nine a match follows: where it is played" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played" },
   "src/app/actions/courses.ts: setEventCourses": { writes: 1, why: "where it is played: the course has left the tournament" },
+  "src/lib/services/save-order.ts: keepThePress": { writes: 1, why: "which press was taken, beside a match that holds what it says already: nothing of the match moves (`domain/save-order.ts`)" },
 };
 
 const WRITE = /\b[A-Za-z_$][\w$]*\.match\.(?:update|updateMany|updateManyAndReturn|upsert)\s*\(/g;
