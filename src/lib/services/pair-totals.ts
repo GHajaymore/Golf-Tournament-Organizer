@@ -1,6 +1,6 @@
 import "server-only";
 import type { EventState } from "./tournament";
-import { playingStages } from "./tournament";
+import { playingStages, roundWaitsFor } from "./tournament";
 import { teamStandingsWithCards } from "./teams";
 import { boardKindForRound } from "../stage-types";
 import { compareTeamRows, figureOnBasis, weekBasis, type WeekBasis } from "../domain/week-basis";
@@ -71,6 +71,10 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
     facts: readPlayoffs(state.event.firstPlacePlayoffs),
   });
   if (!rows.some((r) => r.played > 0)) return null;
+  // A total holds no round whose scores cannot be worked out: its own words, and nobody placed.
+  const waits = rounds.map((r) => roundWaitsFor(state, r)).find((words) => words !== null);
+  const labels = rounds.map((r) => `R${roundNumber(state.stages, r.id)}`);
+  if (waits) return { basis, none: waits, firstPlace: null, labels, rows: rows.map((r) => ({ ...r, place: null })) };
   const season = state.event.standingsOver === "season" || keepsASeason(state.event);
   const played = perRound.filter((r) => r.rows.some((row) => row.memberIds.length > 0) && (!r.returned || r.rows.some((row) => row.played > 0))).map((r) => r.holes);
   const none = !rows.every((r) => r.noTotal !== null)
@@ -80,5 +84,5 @@ export async function eventPairTotals(state: EventState): Promise<EventPairTotal
       : rows.some((r) => r.noTotal === DRAWN_AGAIN)
         ? noTotalDrawnAgain(played)
         : noPairHasATotal(played);
-  return { basis, none, firstPlace, labels: rounds.map((r) => `R${roundNumber(state.stages, r.id)}`), rows };
+  return { basis, none, firstPlace, labels, rows };
 }

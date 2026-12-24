@@ -9,7 +9,7 @@ import type { EventPhase } from "../domain/event-next";
 import { eventNextFor } from "./event-next";
 import { todayForEvent } from "./club-clock";
 import { boardPhaseOf } from "../domain/board-word";
-import { boardIsStableford, boardKindOf, decidedBy, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
+import { boardIsStableford, boardKindOf, boardWaitsFor, decidedBy, loadEventState, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, cutLineNote, settingsOf, titleMatch, withBoardRound } from "./tournament";
 import { OVERALL_VIEW } from "../domain/overall-rounds";
 import { cupRounds, leaderboardRounds } from "../domain/leaderboard-rounds";
 import { boardFactsOf, type BoardViewFacts } from "../domain/default-board-is";
@@ -94,6 +94,8 @@ export interface LiveBoardView {
    *  value, not the absence of the first. */
   teamBasis: WeekBasis;
   holeCount: number;
+  /** What stands in place of the table where its scores cannot be worked out (`boardWaitsFor`), or "" where the table is drawn. */
+  waits: string;
   /** One sentence explaining where the cut line falls, or "" for none. */
   cutNote: string;
   /** Which rounds the total is over and which have a result of their own, or "" where every round is scored one way. */
@@ -324,6 +326,8 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
    */
   const kind = boardKindOf(state);
   const teamRound = kind === "team" && !!activeStage;
+  // Asked once: where it speaks, no table is read, so none can reach the page, the picture or the report.
+  const waits = boardWaitsFor(state) ?? "";
   const holeCount = holesPlayed(activeStage?.holes);
   /**
    * THE CARD THIS ROUND IS PLAYED ON — the round's own course, then the
@@ -341,7 +345,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
    */
   const liveCourse = state.strokeCourseFor(activeStage?.id ?? "");
 
-  const teamRows = teamRound
+  const teamRows = teamRound && !waits
     ? await teamStandings(
         eventId,
         activeStage!.id,
@@ -375,11 +379,11 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
 
   const skinsNet = activeStage ? activeStage.scoringBasis !== "gross" : true;
   const skins =
-    kind === "skins" && activeStage
+    kind === "skins" && activeStage && !waits
       ? await skinsBoard(eventId, activeStage.id, holeCount, skinsNet, liveCourse.holeDifficulty)
       : null;
   const nassau = kind === "nassau" && activeStage ? await nassauBoard(eventId, activeStage.id) : null;
-  const modStableford = kind === "modified-stableford" ? await modifiedStablefordOn(state) : null;
+  const modStableford = kind === "modified-stableford" && !waits ? await modifiedStablefordOn(state) : null;
 
   /**
    * The board's rows, marked with who a weekly league says is not coming.
@@ -552,7 +556,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
           [soleVenueCourse(event)?.name, soleVenueCourse(event)?.city].filter(Boolean).join(", "),
     rows,
     teamRows,
-    pairTotals: teamRound ? await eventPairTotals(state) : null,
+    pairTotals: teamRound && !waits ? await eventPairTotals(state) : null,
     teamMatchRows,
     pointsSystem,
     skins,
@@ -568,6 +572,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
     // Cached WITH the rows, deliberately: it describes this exact standing,
     // and a note cached apart from the board it explains would eventually be
     // describing a different one.
+    waits,
     cutNote: cutLineNote(state) ?? "",
     totalNote: await totalNoteOf(state),
     noResult: decidedBy(loaded) === "nothing",
@@ -644,7 +649,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 17; // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14). 16: `rows[].flightPlace`, and no places while nobody is first (2026-12-14). 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 18; // 18: `waits` (2026-12-24). 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14). 16: `rows[].flightPlace`, and no places while nobody is first (2026-12-14). 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

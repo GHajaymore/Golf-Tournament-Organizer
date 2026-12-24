@@ -36,7 +36,8 @@ import { notInItWords, signsCards } from "@/lib/tournament-shape";
 import { boardKindForRound, isStraightKnockout } from "@/lib/stage-types";
 import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { nextHoleToPlay } from "@/lib/domain/next-hole";
-import { afterItsFinal, standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, boardWaitsFor, roundWaitsFor, standingRows } from "@/lib/services/tournament";
+import { BoardWaits } from "@/components/BoardWaits";
 import { totalNoteOf } from "@/lib/services/side-finish";
 import { canSeeLeaderboard, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -252,6 +253,8 @@ export default async function PlayTodayPage() {
   // Once a final is over, the table it decided, as the Board tab opens (`afterItsFinal`).
   const leadersFrom = afterItsFinal(state);
   const boardStage = leadersFrom.boardStage;
+  /** What stands where the leaders would, for the people who may see them. A side's own card says it of the side's round. */
+  const leadersWait = boardShown && boardKindOf(leadersFrom) !== "team" ? boardWaitsFor(leadersFrom) : null;
   /**
    * THREE gates now. `boardKind(undefined)` is "standard", so a tournament
    * with NO ROUND passed the second one and this screen hung a leaders table
@@ -328,7 +331,8 @@ export default async function PlayTodayPage() {
    * opinion. Sides level on the night AND on countback share a place; a side
    * with no card has none at all.
    */
-  const myPlace = mySide && roundStage && boardShown ? (sidesThisRound[myIdx]?.place ?? null) : null;
+  const sideWaits = mySide && roundStage ? roundWaitsFor(state, roundStage) : null;
+  const myPlace = mySide && roundStage && boardShown && !sideWaits ? (sidesThisRound[myIdx]?.place ?? null) : null;
 
   /**
    * ONE SCREEN, THEN MORE (Ajay, 2026-10-06). Today answers the moment — the
@@ -488,7 +492,7 @@ export default async function PlayTodayPage() {
    */
   const moreParts = [
     !groupOnScreen && groupCard ? "Your group" : "",
-    !leadersOnScreen && leaders.length > 0 ? "Leaders" : "",
+    !leadersOnScreen && (leaders.length > 0 || leadersWait) ? "Leaders" : "",
     availabilityShown && !availabilityOnScreen ? "Your rounds" : "",
     playWith ? "Playing partners" : "",
   ].filter(Boolean);
@@ -821,7 +825,9 @@ export default async function PlayTodayPage() {
                   {/* Asked of the board's own answer (`TeamStanding.cardIn`), never counted here: a best-two
                       side a ball short at the last read "Round complete" on its players' phones. And a side with
                       no score for the round is told so, with no figures that are not a score. */}
-                  {mySide.noScore ? (
+                  {sideWaits ? (
+                    sideWaits
+                  ) : mySide.noScore ? (
                     SIDE_HAS_NO_SCORE
                   ) : (
                     <>
@@ -1113,6 +1119,11 @@ export default async function PlayTodayPage() {
        * On the screen for somebody with no card of their own; a player with a
        * card reads one position line here and the table under More.
        */}
+      {leadersOnScreen && leadersWait && (
+        <div style={{ marginTop: 12 }}>
+          <BoardWaits words={leadersWait} />
+        </div>
+      )}
       {leadersOnScreen && leaders.length > 0 && (
         <ScoreboardLeaders
           rows={leaders}
@@ -1237,6 +1248,7 @@ export default async function PlayTodayPage() {
         </summary>
         <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: 10 }}>
           {!groupOnScreen && groupCard}
+          {!leadersOnScreen && leadersWait && <BoardWaits words={leadersWait} />}
           {!leadersOnScreen && leaders.length > 0 && (
             <ScoreboardLeaders
               rows={leaders}

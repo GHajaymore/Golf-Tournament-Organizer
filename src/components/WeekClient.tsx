@@ -14,6 +14,7 @@ import { Icon } from "./Icon";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { OWN_RESULT } from "@/lib/domain/overall-rounds";
 import { TotalNote } from "./TotalNote";
+import { BoardWaits } from "./BoardWaits";
 import {
   SkinsStandingsTable,
   NassauMatches,
@@ -450,6 +451,7 @@ export function WeekClient({ view, canManageMoney, carry }: { view: WeekView; ca
               used to be the only thing deciding whether the screen rendered at
               all, so a played match night was blanked entirely, season table
               and skins with it. */}
+          {view.waits && <BoardWaits words={view.waits} />}
           {view.hasScoreTable && (
           <Section
             kicker="The night"

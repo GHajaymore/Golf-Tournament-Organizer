@@ -38,6 +38,7 @@ import { PublicContests } from "@/components/PublicContests";
 import { playStatusOf } from "@/lib/domain/play-status";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { isMatch } from "@/lib/tournament-shape";
+import { BoardWaits } from "@/components/BoardWaits";
 
 /**
  * THE BOARD, DRAWN ONCE (2026-11-05) — for the two doors that open it.
@@ -320,6 +321,8 @@ export async function PublicBoard({
           )
         ) : board.manualFormat ? (
           <PublicManualNotice />
+        ) : board.waits ? (
+          <BoardWaits words={board.waits} />
         ) : board.kind === "team-match" ? (
           /* A round robin of team matches is decided on the matches, not on
              the cards — see `boardKindForRound`. The console board makes the

@@ -33,6 +33,7 @@ export function ReportsClient({
   totalNote = "",
   extraCsv = [],
   plainCsv = null,
+  waits = false,
   board,
   scored = true,
   hasBracket = true,
@@ -95,6 +96,8 @@ export function ReportsClient({
    * reasoning as the bracket sheet and the blank scorecards below.
    */
   plainCsv?: { label: string; desc: string; filename: string; rows: string[][] } | null;
+  /** The round's scores cannot be worked out yet (`boardWaitsFor`): `board` says why, and there are no standings to export. */
+  waits?: boolean;
   /** The board to print, when it isn't the ordinary player standings. */
   board?: React.ReactNode;
   /**
@@ -239,7 +242,7 @@ export function ReportsClient({
   // round exports sides; a skins round exports skins; a manual round exports
   // no result at all, because the app does not know one.
   const standingsCsv =
-    scored && extraCsv.length === 0
+    scored && !waits && extraCsv.length === 0
       ? [
           casual
             ? { label: "The round", desc: "Every player, ranked, with their score.", icon: "ph ph-table", action: fullStandings, kind: "csv" }

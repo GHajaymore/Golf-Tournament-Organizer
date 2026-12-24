@@ -131,7 +131,7 @@ export async function CasualRoundScreen({
               rows={standing.rows}
               compact
               rankedOn={standing.rankedOn}
-              emptyNote="Nothing to rank here yet — it fills in as the holes are scored."
+              emptyNote={standing.waits ?? "Nothing to rank here yet — it fills in as the holes are scored."}
             />
           )}
         </section>

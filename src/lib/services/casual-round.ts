@@ -2,7 +2,7 @@ import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
 import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import type { HoleResult } from "@/lib/domain/types";
-import { boardIsStableford, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, boardWaitsFor, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { usesStandardBoard, boardKind } from "@/lib/formats";
 import { modifiedStablefordOn, type ModStablefordRow } from "@/lib/services/points-standings";
 import type { StandingRow } from "@/components/LeaderboardTable";
@@ -45,6 +45,8 @@ export interface CasualStanding {
   matchLine: string;
   /** A Modified Stableford round, ranked on points. Null otherwise. */
   points: ModStablefordRow[] | null;
+  /** What stands in place of the table where the round's scores cannot be worked out (`boardWaitsFor`). */
+  waits?: string | null;
   /** Everything else: the ordinary board's rows. */
   rows: StandingRow[];
   isStroke: boolean;
@@ -119,8 +121,9 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
    * to rank here yet" over two finished cards while the leaderboard had them
    * on 20 and 17. Found by the casual-round e2e spec on its first run.
    */
+  const waits = isMatchRound ? null : boardWaitsFor(state);
   const points =
-    stage && boardKind(stage.format) === "modified-stableford"
+    stage && !waits && boardKind(stage.format) === "modified-stableford"
       ? await modifiedStablefordOn(state)
       : null;
 
@@ -131,6 +134,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
     basis: isMatchRound ? "Holes won" : points ? "Modified Stableford points" : "Gross, net and to-par",
     matchLine: line,
     points,
+    waits,
     rows: usesStandardBoard(state.boardStage?.format) ? standingRows(state).slice(0, 8) : [],
     isStroke: state.boardIsStroke,
     isStableford: boardIsStableford(state),

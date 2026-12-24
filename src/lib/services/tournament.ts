@@ -29,6 +29,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
+import { boardWaitsWords, givesNoStrokes } from "../domain/board-without-an-index";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { flightsAsOf } from "../domain/flights-then";
@@ -825,6 +826,11 @@ export interface EventState {
    * screen the tie appears on. Display only; nothing branches on it.
    */
   strokeUnitLabel: string;
+  /**
+   * WHY THIS TABLE HAS NO PLACES YET, in the words shown where it would be, or null: a round in it was scored off a card with no stroke
+   * index (`boardWaitsWords`). Nobody in it is ranked then. A screen asks `boardWaitsFor`, which speaks for every kind of board.
+   */
+  boardWaits?: string | null;
   strokeRounds: DbStage[];
   /** `strokeRounds` less any rained off (`roundsOfTheCompetition`): what decides whether a round is a leg of a total. */
   competitionRounds: DbStage[];
@@ -869,7 +875,7 @@ export interface EventState {
    * and pars and stroke indexes for all eighteen. A player owed 9 strokes over
    * nine got 5, because only holes whose 18-hole index was <= 9 drew one.
    */
-  strokeCourseFor: (stageId: string) => { pars: number[]; holeDifficulty: number[] };
+  strokeCourseFor: (stageId: string) => { pars: number[]; holeDifficulty: number[]; name?: string };
   /**
    * THE STROKE INDEX A MATCH'S TOUGHEST HOLES ARE RANKED ON — the card it was
    * played on (match venue, then its round's, then the tournament's, on the
@@ -1293,6 +1299,7 @@ export type StrokeTable = Pick<
   | "didNotStartStandings"
   | "strokeUnit"
   | "strokeUnitLabel"
+  | "boardWaits"
   | "strokeRounds"
   | "competitionRounds"
   | "countbackRounds"
@@ -2350,7 +2357,7 @@ export async function loadEventStateUncached(
    * round of a two-course tournament was scored against round one's par and
    * stroke index. Resolved once per round rather than per card.
    */
-  const roundCards = new Map<string, { pars: number[]; holeDifficulty: number[] }>();
+  const roundCards = new Map<string, { pars: number[]; holeDifficulty: number[]; name: string }>();
   const courseFor = (stageId: string) => {
     const cached = roundCards.get(stageId);
     if (cached) return cached;
@@ -2361,7 +2368,8 @@ export async function loadEventStateUncached(
     // eighteen-hole card carry stroke indexes scattered through 1..18, and
     // allocating off those gives the wrong holes.
     const applied = roundCard(stage, event, roundCourse);
-    const value = { pars: applied.pars, holeDifficulty: applied.strokeIndex };
+    // The course as the club calls it, without "(back nine)".
+    const value = { pars: applied.pars, holeDifficulty: applied.strokeIndex, name: roundCard(null, event, roundCourse).name };
     roundCards.set(stageId, value);
     return value;
   };
@@ -2757,6 +2765,10 @@ export async function loadEventStateUncached(
     return roundKicker(st?.description, roundLabel(stages, id) || "a round");
   };
 
+  // At the sink, as money and a round scored by hand are, so that no screen, print, season or cut can show a place off it.
+  const offNoIndex = rankingBasis === "gross" ? undefined : strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex(event, s, courseFor(s.id)));
+  const boardWaits = offNoIndex ? boardWaitsWords({ round: nameOfRound(offNoIndex.id), course: courseFor(offNoIndex.id).name, points: stableford }) : null;
+
   /**
    * WHO AN APPLIED CUT LEFT OUT, by the round they were cut after.
    *
@@ -2936,7 +2948,7 @@ export async function loadEventStateUncached(
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
   const byFigure: StrokeStanding[] = cardsField
     .map(standingOf)
-    .map((s) => (basis !== "stableford" && s.noStrokeTotal ? { ...s, ranked: false } : s))
+    .map((s) => ((boardWaits && basis !== "gross") || (basis !== "stableford" && s.noStrokeTotal) ? { ...s, ranked: false } : s))
     .sort((x, y) => {
       // Unranked rows go to the bottom, together — a player who returned no
       // card and a player whose card stopped short are both on the sheet
@@ -3044,7 +3056,7 @@ export async function loadEventStateUncached(
     const ids = new Set(placed.map((s) => s.player.id));
     return [...ahead, ...placed, ...rows.filter((r) => !ids.has(r.player.id) && !ahead.includes(r))];
   };
-  const strokeStandings = behindTheCut(orderOn(rankingBasis));
+  const strokeStandings = boardWaits ? orderOn(rankingBasis) : behindTheCut(orderOn(rankingBasis));
   const strokeOrders = new Map<RankingBasis, StrokeStanding[]>([[rankingBasis, strokeStandings]]);
   const strokeStandingsOn = (basis: "gross" | "net"): StrokeStanding[] => {
     let rows = strokeOrders.get(basis);
@@ -3072,6 +3084,7 @@ export async function loadEventStateUncached(
     didNotStartStandings,
     strokeUnit,
     strokeUnitLabel,
+    boardWaits,
     strokeRounds,
     competitionRounds,
     countbackRounds: cbRounds,
@@ -4737,6 +4750,38 @@ export function boardIsStableford(state: EventState): boolean {
   return state.strokeRankingBasis === "stableford";
 }
 
+/** A round that gives strokes, on a card with none to give. A tournament that is over, or archived, stays as it was published. */
+function scoredOffNoIndex(
+  event: { status: string; archivedAt?: Date | null },
+  round: { scoringBasis: string | null },
+  card: { pars: number[]; holeDifficulty: number[] },
+): boolean {
+  if (event.status === "completed" || event.archivedAt != null || round.scoringBasis === "gross") return false;
+  return givesNoStrokes({ pars: card.pars, strokeIndex: card.holeDifficulty });
+}
+
+/** ONE ROUND'S OWN WORDS, or null: its scores are in and cannot be worked out. A round of matches, a Nassau and one scored by hand rank no scores. */
+export function roundWaitsFor(state: EventState, round: DbStage): string | null {
+  const kind = boardKindForRound(round.format, round.type);
+  const ofScores = kind === "team" || kind === "skins" || ((kind === "standard" || kind === "modified-stableford") && roundIsStroke(round.type, round.format));
+  if (!ofScores || !state.roundsWithResults?.has(round.id)) return null;
+  const card = state.strokeCourseFor(round.id);
+  if (!scoredOffNoIndex(state.event, round, card)) return null;
+  const name = roundKicker(round.description, roundLabel(state.stages, round.id) || "This round");
+  return boardWaitsWords({ round: name, course: card.name ?? "", points: isStablefordRound(round.scoringBasis, round.format) });
+}
+
+/**
+ * WHAT STANDS IN PLACE OF THE BOARD, or null where the board is drawn: a Stableford or net round scored off a card with no stroke index
+ * (golf ruling, 24 Dec 2026). The one answer every board, print, television and export asks, whatever kind of board it is: a table of
+ * cards says it of itself (`boardWaits`), and a side's or a skins board is asked of its round.
+ */
+export function boardWaitsFor(state: EventState): string | null {
+  if (!state.boardStage || !state.boardIsStroke) return null;
+  const kind = boardKindOf(state);
+  return kind === "standard" || kind === "modified-stableford" ? (state.boardWaits ?? null) : roundWaitsFor(state, state.boardStage);
+}
+
 /** The board's rows: the field, then WD, then DQ. Every board and screen reads this one. */
 export function standingRows(state: EventState): StandingRow[] {
   return boardRows(state, false);
@@ -4756,6 +4801,8 @@ export function resultsSheetRows(state: EventState): StandingRow[] {
 
 function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   if (isManualFormat(state.activeStage?.format ?? "")) return [];
+  // Nor a row off a card with no stroke index: what stands in its place is `boardWaitsFor`'s.
+  if (state.boardIsStroke && state.boardWaits) return [];
 
   /**
    * THE ROW CARRIES THE TO-PAR OF THE FIGURE THE BOARD IS RANKED ON.

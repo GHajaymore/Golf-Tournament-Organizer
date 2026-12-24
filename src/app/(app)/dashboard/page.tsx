@@ -18,7 +18,7 @@ import { missedTheCut } from "@/lib/domain/ranked-score";
 import { publishSayingsFor } from "@/lib/services/launch-shell";
 import { canSeeLeaderboard, canEnterScores, allowsAutoConfirm, STANDINGS_HELD } from "@/lib/tournament-settings";
 import { showBracket, bracketBadge } from "@/lib/bracket-visibility";
-import { afterItsFinal, flightPlacesOf, flightTable, standingRows } from "@/lib/services/tournament";
+import { afterItsFinal, boardWaitsFor, flightPlacesOf, flightTable, standingRows } from "@/lib/services/tournament";
 import { firstPlacesOf, totalNoteOf } from "@/lib/services/side-finish";
 import { usesStandardBoard } from "@/lib/formats";
 import { pts, shortName, distinctLabels, plural } from "@/lib/format";
@@ -247,7 +247,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
             // gross, so this card disagreed with the leaderboard above it.
             figure: s.cutScore
               ? missedTheCut(s.cutScore)
-              : s.thru > 0
+              : s.thru > 0 && !flightsOn.boardWaits
                 ? stablefordBoard
                   ? `${s.points} pts`
                   : s.parKnown
@@ -685,6 +685,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // printed every player on 0-0-0 (see `straightKnockout`).
   const rows =
     usesStandardBoard(leaders.boardStage?.format) && !straightKnockout ? standingRows(leaders).slice(0, 8) : [];
+  /** Why there are none where the round's scores cannot be worked out: more holes would not fill the card in. */
+  const waits = boardWaitsFor(leaders);
   const advancingIds = litAsAdvancing(state);
 
   // With no knockout to qualify into, the field advances by a per-round cut
@@ -1350,6 +1352,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                   emptyNote={
                     straightKnockout
                       ? `This is a knockout, so the standings are the draw — who is still in and who plays whom is on the ${screenName("/bracket")}.`
+                      : waits
+                      ? waits
                       : teamRound
                       ? `This round is played in sides, so the standings rank the sides — they're on the ${screenName("/leaderboard")} and in ${screenName("/reports")}.`
                       : /* A HAND-SCORED ROUND'S BOARD NEVER FILLS IN. "The
