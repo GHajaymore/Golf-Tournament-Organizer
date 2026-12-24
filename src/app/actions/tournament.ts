@@ -141,6 +141,7 @@ import {
   handicapsFollowAgain,
   roundHandicapRows,
   roundHasReturnedCard,
+  SIDE_WRITE_TRANSACTION,
 } from "@/lib/services/round-handicap";
 import { cardOfRow, scoreWrite, sideStartsAgain, sidesLeftWithoutACardStartAgain, type ScoreDb } from "@/lib/services/side-in-round";
 import {
@@ -3140,19 +3141,30 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
    */
   const changed = !!current && current.scoringBasis !== value && !isStablefordFormat(current.format);
   const term = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
-  // The rounds rule's own refusal is said first, and nobody is asked a question whose yes would be refused.
   const net = { format: current?.format ?? "", scoringBasis: value };
-  const cardless =
-    changed && value !== "gross" && !("refused" in term)
-      ? await cardStopsTheChange(prisma, { eventId, stageId, to: net, asksAnOrganizer: await pressedByAnAssistant() })
-      : null;
-  if (cardless) return { ok: false, error: cardless };
+  const asksAnOrganizer = await pressedByAnAssistant();
+  /**
+   * THE COURSE CARD IS ASKED UNDER THE EVENT'S LOCK, WITH THE WRITE, as the round's own Save asks it (`saveRound`): another desk may be
+   * moving the round to a course with no index at that moment. The rounds rule's own refusal is said first, and nobody is asked a
+   * question whose yes would be refused, so where it asks one nothing is written here.
+   */
+  const stopped =
+    "refused" in term
+      ? null
+      : await refusedIfBusy<{ ok: false; error: string } | null>(
+          () =>
+            prisma.$transaction(async (tx) => {
+              await lockEventFirst(tx, eventId);
+              const cardless = changed && value !== "gross" ? await cardStopsTheChange(tx, { eventId, stageId, to: net, asksAnOrganizer }) : null;
+              if (cardless) return { ok: false, error: cardless };
+              if ("go" in term) await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { scoringBasis: value } });
+              return null;
+            }, SIDE_WRITE_TRANSACTION),
+          EVENT_BUSY_REFUSAL,
+        );
+  if (stopped) return stopped;
   if ("refused" in term) return term.refused;
   if ("asked" in term) return term.asked;
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { scoringBasis: value },
-  });
   await afterTermChange(eventId, term.go, `${await roundWordsFor(eventId, stageId)}: scored on ${current?.scoringBasis || "net"} → ${value}`);
   await refresh();
   return { ok: true as const };
@@ -3435,15 +3447,26 @@ export async function setStageFormat(
   // (`roundAsFormat`): a medal's 95 is not 95% of a foursomes pair's combined handicaps.
   const as = before ? roundAsFormat(before, value) : null;
   const data = as ?? { format: value };
+  const asksAnOrganizer = await pressedByAnAssistant();
   if (before && isCupSession(before) && before.format !== value) {
-    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer: await pressedByAnAssistant() });
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer });
     if (asked) return asked;
   } else {
-    // A published round is not made one its course card cannot score. A cup session is asked the same on its own transaction.
-    const to = before && { format: value, scoringBasis: as?.scoringBasis ?? before.scoringBasis };
-    const cardless = to && (await cardStopsTheChange(prisma, { eventId, stageId, to, asksAnOrganizer: await pressedByAnAssistant() }));
-    if (cardless) return { ok: false as const, error: cardless };
-    await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });
+    // A published round is not made one its course card cannot score: asked under the event's lock, with the write, as the round's own
+    // Save asks it (`saveRound`) and a cup session's format does above.
+    const to = as && { ...before, ...as };
+    const stopped = await refusedIfBusy<{ ok: false; error: string } | null>(
+      () =>
+        prisma.$transaction(async (tx) => {
+          await lockEventFirst(tx, eventId);
+          const cardless = to && (await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer }));
+          if (cardless) return { ok: false, error: cardless };
+          await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
+          return null;
+        }, SIDE_WRITE_TRANSACTION),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (stopped) return stopped;
   }
   await followFlightDefault(eventId, flightsBefore);
   // The re-draw, said where the press was: what the new format needs drawn.

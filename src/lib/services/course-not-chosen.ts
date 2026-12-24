@@ -416,10 +416,7 @@ async function withNoCard(stage: TheRoundAndItsCards, matchId: string | null, db
   let course: string | null = itself;
   let scored: boolean;
   if (filedOnMatches(stage.type, stage.format)) {
-    const matches = await db.match.findMany({
-      where: { eventId, stageId },
-      select: { id: true, courseId: true, holes: true, matchScorecards: { select: { strokes: true } } },
-    });
+    const matches = await db.match.findMany({ where: { eventId, stageId }, select: { id: true, courseId: true } });
     const lacks = (m: { courseId: string | null }): string | null => {
       const own = attached.find((c) => c.id === m.courseId);
       return own ? (usableFor(stage)(cardSourceOf(own)) ? null : own.name) : itself;
@@ -427,7 +424,13 @@ async function withNoCard(stage: TheRoundAndItsCards, matchId: string | null, db
     const asked = matchId === null ? matches : matches.filter((m) => m.id === matchId);
     if (asked.length > 0) course = asked.map(lacks).find((name) => name !== null) ?? null;
     if (course === null) return null;
-    scored = (await playedOf(db, matchId === null ? matches : matches.filter((m) => lacks(m) !== null))).length > 0;
+    // Whether scoring has begun is read only now: this is asked by every match card saved, and hardly any round is short of its card.
+    const short = matches.filter((m) => matchId === null || lacks(m) !== null).map((m) => m.id);
+    const scores = await db.match.findMany({
+      where: { eventId, stageId, id: { in: short } },
+      select: { id: true, holes: true, matchScorecards: { select: { strokes: true } } },
+    });
+    scored = (await playedOf(db, scores)).length > 0;
   } else {
     if (course === null) return null;
     scored = await aCardHasAStroke(eventId, stageId, db);

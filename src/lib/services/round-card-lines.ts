@@ -168,6 +168,11 @@ export interface RoundWritten {
  *   A draft may be changed first and given its card after: publishing stops it. A casual round is told at Score entry.
  *   The way back is always taken: what needs less of the card has nothing missing.
  *
+ * ONCE PUBLISHED, A FORMAT IS TAKEN ONLY IF THE ROUND CAN BE SCORED IN IT AFTERWARDS (golf ruling, 24 Dec 2026, fifteenth sheet, 4). A round
+ * already short of its card that is moved SIDEWAYS, Stableford to Modified Stableford or Four-Ball to Foursomes, is refused as well: the
+ * press would leave her a round nobody can score, and the card is the way out of both. The scoring press is let through sideways, net to
+ * points or back: it is the same strokes on the same holes.
+ *
  * Said after the rounds rule's own refusal and BEFORE any question: nobody is asked to confirm what would then be refused.
  */
 export async function cardStopsTheChange(

@@ -511,16 +511,21 @@ describe("a round already short of its card, and the scoring press", () => {
   });
 
   /**
-   * RED today, and a question for the Golf Product Lead. The ruling takes "Stableford to gross Stroke Play on pars", the change that
-   * cures the round. A Stableford is stored net, a new format keeps that, and so the press lands on NET Stroke Play and is refused;
-   * Gross cannot be chosen first, because points are always net. No press a secretary has reaches the cure.
+   * The Golf Product Lead's addendum of 24 Dec 2026 (A1), rewritten from the row that asked. A Stableford is stored net, and a new format
+   * keeps that, so the press lands on NET Stroke Play, which this card cannot score either: refused, in item 4's words, and the card is the
+   * way through. She is never switched to gross silently: that is another competition. By 22 Jan the round's own Save carries Net or Gross
+   * with the format, and Gross is then taken.
    */
-  it("L2. the change that cures it: a Stableford on pars alone can be made a gross medal", async () => {
+  it.each(EACH_DOOR)("L2. a Stableford on pars alone made Stroke Play, by %s: refused, never made gross silently, and gross alone cannot be chosen", async (door) => {
     const t = await tournament("pars", STABLEFORD);
-    await press(() => setStageFormat(t.stageId, "Stroke Play"));
+    const before = await settings(t.stageId);
+    expect(await press(() => DOORS[door](t.stageId, "Stroke Play"))).toEqual({
+      ok: false,
+      error: `${stays(t, "Stableford")} Add the card in the course library on Event details, then change the format again.`,
+    });
+    // Points are always net, so this press is taken and changes nothing.
     await press(() => setStageScoringBasis(t.stageId, "gross"));
-    expect(await settings(t.stageId)).toMatchObject({ format: "Stroke Play", scoringBasis: "gross" });
-    expect(await roundsMissingCards(t.eventId)).toEqual([]);
+    expect(await settings(t.stageId)).toEqual(before);
   });
 
   /** GREEN today. */
