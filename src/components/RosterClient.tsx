@@ -17,6 +17,17 @@ import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { pressFailure } from "@/lib/domain/shown-event";
 import {
+  IMPORT_NOT_HEARD,
+  NEW_NUMBERS_WAY_OUT,
+  TELL_TWO_APART,
+  emailNotSavedSay,
+  linesLeftOutSay,
+  mayBeNewNumbers,
+  notAddedSay,
+  type NameLines,
+} from "@/lib/domain/left-out-words";
+import { NamesSaid } from "./NamesSaid";
+import {
   addMember,
   updateMember,
   setMemberStatus,
@@ -154,6 +165,8 @@ export function RosterClient({
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [importResult, setImportResult] = useState<MemberImportResult | null>(null);
+  /** Who the last "Add … to the roster" could not add, beside its notice. */
+  const [notAdded, setNotAdded] = useState<NameLines[]>([]);
   const [query, setQuery] = useState("");
   const [showInactive, setShowInactive] = useState(false);
   /** all | in this tournament | not in it. Not everyone plays every event. */
@@ -191,6 +204,7 @@ export function RosterClient({
    */
   const run = (fn: Parameters<typeof runAction>[0], after?: () => void) => {
     setNotice("");
+    setNotAdded([]);
     return runAction(fn, after);
   };
   const summary = fieldRosterSummary(fieldSize, unlinkedCount);
@@ -298,7 +312,7 @@ export function RosterClient({
       try {
         setImportResult(await importCsvMembers(text));
       } catch (e) {
-        setError(pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."));
+        setError(pressFailure(e, IMPORT_NOT_HEARD));
       }
     });
     // Cleared so re-picking the same file after a correction still fires
@@ -332,8 +346,11 @@ export function RosterClient({
         setNotice(
           r.added > 0
             ? `${r.added} added to the roster from the field.`
-            : "Everyone in the field was already on the roster — the entries are linked to them now.",
+            : r.notAdded.length > 0
+              ? ""
+              : "Everyone in the field was already on the roster — the entries are linked to them now.",
         );
+        setNotAdded(r.notAdded);
       }
       return r;
     });
@@ -500,6 +517,11 @@ export function RosterClient({
         <p style={{ fontSize: 13, margin: "0 0 12px", color: "var(--color-accent-200)" }}>
           <Icon name="check-circle" /> {notice}
         </p>
+      )}
+      {notAdded.length > 0 && (
+        <div role="status" style={{ margin: "0 0 12px" }}>
+          <NamesSaid say={notAddedSay(notAdded)} />
+        </div>
       )}
 
       {/* ── Add / edit form ─────────────────────────────────────────────── */}
@@ -1062,6 +1084,7 @@ export function ImportSummary({
   onDismiss: () => void;
 }) {
   const bad = !!result.error;
+  const leftOut = result.leftOut.length > 0;
   const parts = [
     result.imported > 0 ? `${result.imported} added` : "",
     result.updated > 0 ? `${result.updated} updated` : "",
@@ -1086,15 +1109,21 @@ export function ImportSummary({
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${bad ? "var(--color-danger)" : "var(--color-accent-2)"} 30%, transparent)`,
       }}
     >
-      <Icon name={bad ? "ph ph-warning-circle" : "ph ph-check-circle"}
+      <Icon name={bad || leftOut ? "ph ph-warning-circle" : "ph ph-check-circle"}
         style={{ fontSize: 15, marginTop: 1, flex: "none" }}
       />
-      <div style={{ flex: 1 }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
         {bad ? (
           result.error
         ) : (
           <>
-            <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
+            {(parts.length > 0 || !leftOut) && (
+              <span>{parts.length ? parts.join(" · ") : "Nothing to import — every row was already on the roster."}</span>
+            )}
+            {leftOut && <NamesSaid say={linesLeftOutSay(result.leftOut)} />}
+            {result.sameNameTwice && <div style={{ fontSize: 13, marginTop: 4 }}>{TELL_TWO_APART}</div>}
+            {mayBeNewNumbers(result.leftOut) && <div style={{ fontSize: 13, marginTop: 4 }}>{NEW_NUMBERS_WAY_OUT}</div>}
+            {result.emailNotSaved.length > 0 && <NamesSaid say={emailNotSavedSay(result.emailNotSaved)} />}
             {result.nineReplaced > 0 && (
               <div style={{ fontSize: 13, marginTop: 4 }}>
                 {`${result.nineReplaced} had a nine-hole index and now ${result.nineReplaced === 1 ? "has" : "have"} an 18-hole one, because the file does not say 9 or 18.`}

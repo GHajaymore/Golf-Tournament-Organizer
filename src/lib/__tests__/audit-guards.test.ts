@@ -455,9 +455,15 @@ describe("roster CSV import", () => {
     expect(body).toMatch(/figure === null\s*\?\s*\{\}/);
   });
 
-  it("keeps its in-file index current so one file can't duplicate a person", () => {
-    expect(body).toMatch(/byEmail\.set\(/);
-    expect(body).toMatch(/byName\.set\(/);
+  it("judges the whole file before it writes, on the members read once, so one file can't duplicate a person", () => {
+    // It kept two maps current as it wrote, and the last line of a name won (`roster-import.audit.test.ts` and RN-5 press it now).
+    const act = body.slice(0, body.indexOf("export async function updateMember"));
+    expect(act.length).toBeLessThan(body.length);
+    const judged = act.indexOf("judgeMemberFile(");
+    expect(judged).toBeGreaterThan(0);
+    for (const write of ["prisma.member.update(", "prisma.member.create("]) expect(act.indexOf(write), write).toBeGreaterThan(judged);
+    // And no question of the database for each line: one reading, whatever the length of the file.
+    expect(act.match(/prisma\.\w+\.(find|count|aggregate|groupBy)\w*\(/g)).toEqual(["prisma.member.findMany("]);
   });
 
   it("shares one parser with the entry-list importer", () => {

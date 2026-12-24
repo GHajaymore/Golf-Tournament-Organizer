@@ -10,6 +10,9 @@ import { syncPlayerAccount } from "@/lib/services/player-access";
 import { upsertMember, entryContactNeeds } from "@/lib/services/roster";
 import { codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { MEMBER, isGuest } from "@/lib/domain/entry-standing";
+import { idKey, numberKey } from "@/lib/domain/entry-member";
+import { judgeMemberFile, type FileLine } from "@/lib/domain/member-import";
+import { tallyNames, type NameLines } from "@/lib/domain/left-out-words";
 import { unlinkedPlayers } from "@/lib/domain/roster-link";
 import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap-record";
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
@@ -22,7 +25,7 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
-import { parseCsv, hasNameColumn, nameFrom, cell, splitCsvLine, splitCsvRecords } from "@/lib/csv";
+import { parseCsv, hasNameColumn, nameFrom, cell, lineAsWritten, splitCsvLine, splitCsvRecords } from "@/lib/csv";
 import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
@@ -202,6 +205,12 @@ export interface MemberImportResult {
   unknownColumns: string[];
   /** Members who had a nine-hole index and now have an 18-hole one only because the file does not say 9 or 18. */
   nineReplaced: number;
+  /** The names left out because the app is not sure who they are, in the file's order. Nothing was changed or added for them. */
+  leftOut: NameLines[];
+  /** One of them is on two lines, or on two members: a handicap ID on each would tell them apart. */
+  sameNameTwice: boolean;
+  /** Who was saved without the email on their line, because another member has it. */
+  emailNotSaved: NameLines[];
   // There was a `missingMobile` count here, said at the import because Par
   // made every entrant give a mobile. Since 2026-10-21 (decisions review A7)
   // no plan does: a tournament asks only when its organizer turns it on, and a
@@ -227,13 +236,19 @@ export interface MemberImportResult {
  * Rows already on the roster are updated rather than skipped, so re-uploading
  * a corrected export is the natural way to bulk-edit handicaps — which is how
  * a club actually keeps this current, once a month when the new indexes land.
- * A row is "already on the roster" by email when it has one, and by name when
- * it doesn't; matching a nameless row on nothing would create a duplicate on
- * every upload.
+ *
+ * WHO A ROW IS, IS `judgeMemberFile`'S ANSWER (Golf, 24 Dec 2026), for the whole
+ * file before anything is written. It was the email alone, or the name alone
+ * with the last row winning: a father took his son's handicap, and somebody on
+ * a family's address renamed the member who held it. A row that is not surely
+ * one member, or surely somebody new, is left out and named. And a name, an
+ * email, a member number or a handicap ID already on a member is never replaced.
+ *
+ * The members are read once, however long the file is.
  */
 export async function importCsvMembers(csv: string): Promise<MemberImportResult> {
   const { organizationId } = await requireRosterOrg();
-  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
+  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [] };
 
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
@@ -254,11 +269,9 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
-    select: { id: true, name: true, email: true, handicap: true, handicapType: true, handicapSource: true },
+    select: { id: true, name: true, email: true, ghin: true, memberNumber: true, handicap: true, handicapType: true, handicapSource: true, status: true },
   });
-  const heldById = new Map(existing.map((m) => [m.id, heldIndex(m)]));
-  const byEmail = new Map(existing.filter((m) => m.email).map((m) => [m.email.toLowerCase(), m.id]));
-  const byName = new Map(existing.map((m) => [m.name.trim().toLowerCase(), m.id]));
+  const memberById = new Map(existing.map((m) => [m.id, m]));
 
   let imported = 0;
   let updated = 0;
@@ -266,6 +279,8 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   let skippedInvalid = 0;
   let nineReplaced = 0;
 
+  // READ FIRST, the whole file: who a line is depends on the other lines of that name.
+  const lines: Array<FileLine & { data: ReturnType<typeof cleanMemberData> }> = [];
   for (const row of table.rows) {
     const name = nameFrom(table, row);
     if (!name) {
@@ -273,9 +288,10 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       continue;
     }
     const email = cell(table, row, "email").toLowerCase();
+    let refused = false;
     if (email && !EMAIL_RE.test(email)) {
       skippedInvalid += 1;
-      continue;
+      refused = true;
     }
 
     // Not parseFloat: it reads "+2.4" as 2.4, and a plus handicap is 2.4
@@ -289,26 +305,41 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     // "9" or a column that literally says 9 holes is a nine-hole index; a cell that says anything else is an
     // eighteen's; a blank one, or no column, says nothing (`kindOfFigure` below).
     const said = saidHandicapType(cell(table, row, "handicapType"));
+    const ghin = cell(table, row, "ghin");
+    const memberNumber = cell(table, row, "memberNumber");
     const data = cleanMemberData({
       name,
       email,
       phone: cell(table, row, "phone"),
-      ghin: cell(table, row, "ghin"),
+      // "N/A" and "0" say there is none, and are stored as none.
+      ghin: idKey(ghin) ? ghin : "",
       homeClub: cell(table, row, "homeClub"),
       gender: cell(table, row, "gender"),
       preferredTee: cell(table, row, "preferredTee"),
-      memberNumber: cell(table, row, "memberNumber"),
+      memberNumber: numberKey(memberNumber) ? memberNumber : "",
       notes: cell(table, row, "notes"),
     });
+    lines.push({ name, email, ghin, memberNumber, figure, said, written: lineAsWritten(row), refused, data });
+  }
 
-    const existingId = email ? byEmail.get(email) : byName.get(name.trim().toLowerCase());
+  const judged = judgeMemberFile(lines, existing);
 
-    if (existingId) {
+  for (const [i, { figure, said, data }] of lines.entries()) {
+    const who = judged.lines[i];
+    if (who.is !== "member" && who.is !== "new") continue;
+    // The address on the line, or "" where another member has it.
+    data.email = who.email;
+
+    if (who.is === "member") {
+      const ours = memberById.get(who.id);
+      if (!ours) continue;
+      const held = heldIndex(ours);
+      // Ours stand: a blank one of these is filled in, and one that is there is never replaced.
+      const filled = { name: true, email: ours.email.trim() !== "", ghin: idKey(ours.ghin) !== "", memberNumber: numberKey(ours.memberNumber) !== "" };
       // Don't overwrite a stored value with a blank cell — a narrower export
       // would otherwise wipe phone numbers and GHIN numbers off the roster.
-      const held = heldById.get(existingId) ?? null;
       const patch = {
-        ...Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "")),
+        ...Object.fromEntries(Object.entries(data).filter(([k, v]) => v !== "" && !filled[k as keyof typeof filled])),
         // Only when the cell actually held a readable handicap: a blank one
         // must not write a 0 over a stored index, and neither must "n/a".
         // And the figure never without its kind: 14.2 imported over a nine-hole
@@ -316,30 +347,24 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
         // figure says nothing about the index on file, and changes nothing.
         ...(figure === null
           ? {}
-          : storedIndex(figure, kindOfFigure(figure, said, held), held?.handicapSource === "ghin" ? "ghin" : "manual")),
+          : storedIndex(figure, kindOfFigure(figure, said, held), held.handicapSource === "ghin" ? "ghin" : "manual")),
       };
       if (Object.keys(patch).length === 0) {
         skippedDuplicates += 1;
         continue;
       }
-      const now = await prisma.member.update({ where: { id: existingId }, data: patch });
+      const now = await prisma.member.update({ where: { id: ours.id }, data: patch });
       // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
-      if (said === null && held?.handicapSource !== "none" && held?.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
-      heldById.set(existingId, heldIndex(now));
+      if (said === null && held.handicapSource !== "none" && held.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
       updated += 1;
       continue;
     }
 
     // "none" where the cell was blank or unreadable, so the roster shows an
     // unknown index as unknown rather than as a scratch golfer.
-    const created = await prisma.member.create({
+    await prisma.member.create({
       data: { ...data, ...storedIndex(figure, said ?? "18", "manual"), organizationId },
     });
-    heldById.set(created.id, heldIndex(created));
-    // Keep the in-memory index current so two rows for the same person in one
-    // file update each other rather than creating a duplicate.
-    if (data.email) byEmail.set(data.email, created.id);
-    byName.set(data.name.trim().toLowerCase(), created.id);
     imported += 1;
   }
 
@@ -351,6 +376,9 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     skippedInvalid,
     unknownColumns,
     nineReplaced,
+    leftOut: judged.leftOut,
+    sameNameTwice: judged.sameNameTwice,
+    emailNotSaved: judged.emailNotSaved,
   };
 }
 
@@ -492,6 +520,8 @@ export async function addFieldToRoster(): Promise<{
   ok: boolean;
   added: number;
   linked: number;
+  /** Who was not added, because the app cannot tell which member they are (`whoIsEntering`). Nobody was changed for them. */
+  notAdded: NameLines[];
   error?: string;
 }> {
   const { organizationId, eventId } = await requireRosterOrg();
@@ -511,13 +541,18 @@ export async function addFieldToRoster(): Promise<{
   const todo = unlinkedPlayers(players, members);
   let added = 0;
   let linked = 0;
+  const notAdded: string[] = [];
 
   for (const p of todo) {
     // A guest in the field gets a row of their own, never a namesake member's.
     const memberId = await upsertMember(organizationId, { ...p, guest: isGuest(p) }, "staff");
     // A player with no name has nothing to become a member of; upsertMember
-    // says so by returning null rather than creating an anonymous row.
-    if (!memberId) continue;
+    // says so by returning null rather than creating an anonymous row. It says
+    // the same of a name it is not sure of, and that one is named.
+    if (!memberId) {
+      if (p.name.trim()) notAdded.push(p.name.trim());
+      continue;
+    }
     if (!members.some((m) => m.id === memberId)) added += 1;
     // Scoped to the event: a player id from this query cannot belong to
     // another tournament, and the where clause says so anyway.
@@ -528,7 +563,7 @@ export async function addFieldToRoster(): Promise<{
   // AWAITED: left floating, the board's revalidateTag ran after the action had answered, inside
   // the re-render of /roster, and Next refused it as an unhandled rejection (2026-10-21).
   if (linked > 0) await refresh();
-  return { ok: true, added, linked };
+  return { ok: true, added, linked, notAdded: tallyNames(notAdded) };
 }
 
 export interface AddToEventResult extends RosterResult {

@@ -191,6 +191,16 @@ export function cell(table: CsvTable, row: string[], field: string): string {
 }
 
 /**
+ * A row as it is written, to know the same row twice: word for word, capitals, the spaces around a cell and the empty columns at the
+ * end aside. Asked by both importers.
+ */
+export function lineAsWritten(row: string[]): string {
+  const cells = row.map((c) => c.trim().toLowerCase());
+  while (cells.length > 0 && cells[cells.length - 1] === "") cells.pop();
+  return JSON.stringify(cells);
+}
+
+/**
  * What the row's own member-or-guest column says, or null when the file says
  * nothing readable (no such column, a blank, a word like "Social"). A
  * "Member or guest" column is read before a "Guest" yes/no column.

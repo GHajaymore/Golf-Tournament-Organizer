@@ -129,12 +129,12 @@ describe("the public door (the entry link): by the proved address only, never by
   });
 });
 
-describe("the words a refusal says (Golf, 22 Dec)", () => {
+describe("the words a refusal says (Golf, 22 Dec, reworded 24 Dec, 4c)", () => {
   it("a name already in the field: what to give, and to whom", () => {
     expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "" })).toBe(
-      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add his handicap ID or member number and press Add again.",
+      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID and press Add again.",
     );
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "" })).toMatch(/first give the one entered his handicap ID or member number/);
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "" })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
   });
 
   it("a handicap ID another member holds: the namesake is named as such, anybody else is not named", () => {

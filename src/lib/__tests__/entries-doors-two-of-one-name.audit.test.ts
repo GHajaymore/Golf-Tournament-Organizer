@@ -216,11 +216,11 @@ describe("Add player: the father is already in the field", () => {
   it("a name with nothing else is refused, with the way out in words, and nothing is written", async () => {
     const wrong: string[] = [];
     const cases: Array<{ entered: string; ghin: string; wayOut: string }> = [
-      { entered: "the father, with his handicap ID", ghin: "7001", wayOut: "If this is a different Tom Hale, add his handicap ID or member number and press Add again." },
+      { entered: "the father, with his handicap ID", ghin: "7001", wayOut: "If this is a different Tom Hale, add a handicap ID and press Add again." },
       {
         entered: "a Tom Hale with no ID or number",
         ghin: "",
-        wayOut: "first give the one entered his handicap ID or member number (Edit, on Entries), then add this one with his.",
+        wayOut: "first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.",
       },
     ];
     for (const c of cases) {

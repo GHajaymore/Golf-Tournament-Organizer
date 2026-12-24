@@ -1,4 +1,4 @@
-import { cell, nameFrom, standingCell, type CsvTable } from "../csv";
+import { cell, lineAsWritten, nameFrom, standingCell, type CsvTable } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
 import { personKey, sameEntrant, type EntrantKeys } from "./entry-member";
@@ -40,7 +40,8 @@ export interface SignupRowPlan {
   check: StandingCheck | null;
   /** The roster member a "roster-name" check matched, as the roster spells them. */
   rosterName: string;
-  skip: "invalid" | "duplicate" | null;
+  /** "same-name": nothing tells it apart from an earlier row of that name, and it is not that row written twice (Golf, 24 Dec, 4c). */
+  skip: "invalid" | "duplicate" | "same-name" | null;
   /** What goes on the entry: "" for a guest, whose email is never put where a sign-in reads it. */
   entryEmail: string;
   /** A guest row that carried an email: imported without it. */
@@ -94,6 +95,7 @@ export function planCsvSignups(
   const held = new Map<string, number>();
   for (const n of facts.rosterNames) held.set(personKey(n), (held.get(personKey(n)) ?? 0) + 1);
   const earlierLines: Array<{ keys: EntrantKeys; written: string }> = [];
+  const writtenBefore = new Set<string>();
 
   return table.rows.map((cols, row) => {
     const name = nameFrom(table, cols);
@@ -102,7 +104,9 @@ export function planCsvSignups(
     const memberNumber = cell(table, cols, "memberNumber").trim();
     const nameKey = name.trim().toLowerCase();
     const keys: EntrantKeys = { name, ghin: handicapId, memberNumber };
-    const written = cols.map((c) => c.trim().toLowerCase()).join("\u0000");
+    const written = lineAsWritten(cols);
+    const twiceWritten = writtenBefore.has(written);
+    writtenBefore.add(written);
     const rosterName = roster.get(nameKey) ?? "";
     const chosen = choices[row] ?? null;
     const fallback = defaultStanding({
@@ -138,11 +142,12 @@ export function planCsvSignups(
     const keyHit = entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey);
     // On the name, only somebody nothing tells apart: in the field, or an earlier line (two of the name held: word for word).
     const twoHeld = (held.get(personKey(name)) ?? 0) > 1;
+    const inField = !!entryEmail || enteredByName.some((e) => sameEntrant(keys, e));
     const sameAsOne =
-      !!entryEmail ||
-      enteredByName.some((e) => sameEntrant(keys, e)) ||
+      inField ||
       earlierLines.some((l) => sameEntrant(keys, l.keys) && (!twoHeld || l.written === written));
-    if (keyHit && sameAsOne) return { ...plan, skip: "duplicate" };
+    // A father and son with nothing to tell them apart is not a row written twice: it is named, with what to do.
+    if (keyHit && sameAsOne) return { ...plan, skip: inField || twiceWritten ? "duplicate" : "same-name" };
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
     if (standing === MEMBER && facts.needsPhone && !looksLikePhone(cell(table, cols, "phone"))) {
       return { ...plan, skip: "invalid" };

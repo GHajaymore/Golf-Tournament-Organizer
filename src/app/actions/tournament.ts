@@ -152,6 +152,7 @@ import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
+import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
 import { HANDICAP_ID_MAX, heldIdWords, idKey, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
@@ -1027,7 +1028,9 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     : reserve
       ? reserveWords(clean)
       : lateEntryWords(event.status, clean, status, verdict.ok ? verdict.warn : null, flightName);
-  const said = [late, codesOn ? CODES_TURNED_ON : ""].filter(Boolean).join(" ");
+  // Golf, 24 Dec, 4c: entered, and filed under nobody because nothing settles who it is. A guest has no member to be linked to.
+  const noMember = !guest && memberId === null ? inOneLine(noMemberSay([{ name: clean, lines: 1 }])) : "";
+  const said = [late, codesOn ? CODES_TURNED_ON : "", noMember].filter(Boolean).join(" ");
   return { ok: true, said: said || undefined };
 }
 
@@ -1578,6 +1581,10 @@ export interface CsvImportResult {
   guests?: number;
   /** Guest rows whose file carried an email, imported without it. */
   emailsDropped?: number;
+  /** Entered with no link to Members, because the app cannot tell which member they are. Absent when there are none. */
+  notLinked?: NameLines[];
+  /** Rows left out because nothing tells them apart from another row of that name in the file. Absent when there are none. */
+  sameName?: NameLines[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1591,7 +1598,7 @@ export interface CsvPreviewRow {
   standing: EntryStanding;
   check: StandingCheck | null;
   rosterName: string;
-  skip: "invalid" | "duplicate" | null;
+  skip: SignupRowPlan["skip"];
   emailDropped: boolean;
 }
 
@@ -1743,6 +1750,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   let emailsDropped = 0;
   const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
+  const sameName = tallyNames(plan.filter((p) => p.skip === "same-name").map((p) => p.name));
 
   // Only the members the club still holds on a nine-hole index: usually nobody.
   const nineHoleMembers = new Map(
@@ -1876,12 +1884,16 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   }
 
   await refresh();
+  // Golf, 24 Dec, 4c: filed under nobody, and it says so. A guest has no member to be linked to.
+  const notLinked = tallyNames(lines.filter((l) => !l.guest && l.memberId === null).map((l) => l.name));
   return {
     imported,
     skippedDuplicates,
     skippedInvalid,
     members,
     guests,
+    ...(notLinked.length ? { notLinked } : {}),
+    ...(sameName.length ? { sameName } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
   };

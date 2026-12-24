@@ -3,6 +3,7 @@ import { useRef, useState, useTransition } from "react";
 import Link from "@/components/RoomLink";
 import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster";
 import { csvSizeRefusal } from "@/lib/csv";
+import { IMPORT_NOT_HEARD } from "@/lib/domain/left-out-words";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { ImportSummary } from "./RosterClient";
 import { Icon } from "./Icon";
@@ -28,7 +29,7 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
     // Over the body limit the request never reaches the server, so this is the
     // only place it can be explained (the same rule as the Members screen).
     const tooBig = csvSizeRefusal(file.size);
-    const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0 };
+    const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [] };
     if (tooBig) {
       setResult({ ...empty, error: tooBig });
     } else {
@@ -38,7 +39,7 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
           // The action revalidates the whole layout, so the new names are on the screen it returns to.
           setResult(await importCsvMembers(text));
         } catch (e) {
-          setResult({ ...empty, error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added.") });
+          setResult({ ...empty, error: pressFailure(e, IMPORT_NOT_HEARD) });
         }
       });
     }

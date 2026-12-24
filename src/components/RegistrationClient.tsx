@@ -13,7 +13,6 @@ import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
 import { addSignup, removeSignup, removeSignups, updateSignup, importCsvSignups, previewCsvSignups, setInviteMessage, placeInFlight, type CsvImportResult, type CsvPreviewRow } from "@/app/actions/tournament";
 import {
   CHECK_WORDS,
-  CODES_TURNED_ON,
   CSV_STANDING_GUIDE,
   CSV_TEMPLATE_HEADER,
   ENTRY_STANDINGS,
@@ -61,9 +60,17 @@ import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
 import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/typed-limits";
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
+import { EntryListAnswer } from "@/components/EntryListAnswer";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
+
+/** Why a row of the file will not be entered, in the preview. */
+const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
+  duplicate: "Already in the field: skipped",
+  invalid: "Skipped: no name, a broken email or no mobile",
+  "same-name": "Left out: nothing tells it apart from another row of that name",
+};
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
 const noSubscription = () => () => {};
@@ -1782,23 +1789,7 @@ export function RegistrationClient({
               anything is added. Rows with no name or a broken email are skipped, and so is a row whose email (or, with
               no email, whose name) is already in the field.
             </MoreInfo>
-            {importResult && (
-              importResult.error ? (
-                <p style={{ fontSize: 13, margin: "8px 0 0", color: "var(--color-danger)" }}>
-                  <Icon name="warning-circle" /> {importResult.error}
-                </p>
-              ) : (
-                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0" }} role="status">
-                  <Icon name="check-circle" style={{ color: "var(--color-accent-2-200)" }} /> Imported {importResult.imported}
-                  {importResult.members !== undefined && importResult.guests !== undefined
-                    ? ` (${importResult.members} ${importResult.members === 1 ? "member" : "members"}, ${importResult.guests} ${importResult.guests === 1 ? "guest" : "guests"})`
-                    : ""}
-                  {importResult.skippedDuplicates > 0 ? `, skipped ${importResult.skippedDuplicates} duplicate${importResult.skippedDuplicates === 1 ? "" : "s"}` : ""}
-                  {importResult.skippedInvalid > 0 ? `, skipped ${importResult.skippedInvalid} invalid row${importResult.skippedInvalid === 1 ? "" : "s"}` : ""}.
-                  {importResult.codesTurnedOn ? ` ${CODES_TURNED_ON}` : ""}
-                </p>
-              )
-            )}
+            {importResult && <EntryListAnswer result={importResult} />}
           </div>
         </div>
         </div>
@@ -1851,7 +1842,7 @@ export function RegistrationClient({
                         <td>
                           {r.skip ? (
                             <span className="text-muted">
-                              {r.skip === "duplicate" ? "Already in the field: skipped" : "Skipped: no name, a broken email or no mobile"}
+                              {SKIPPED_WORDS[r.skip]}
                             </span>
                           ) : (
                             <>
