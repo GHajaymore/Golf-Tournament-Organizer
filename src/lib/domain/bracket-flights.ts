@@ -562,7 +562,7 @@ export function planHolding(plan: FlightPlan, playerIds: readonly (readonly stri
 /**
  * The plan with the flights that players LEAVING before the draw was published have left short (ruling of 24 Dec 2026): a flight
  * that now holds one player still in the field is a flight of one, and one that holds none has gone. A flight with two or more
- * still to play is left exactly as it stands, and so is every flight nobody has left.
+ * still to play is left exactly as it stands, whoever has left it still in it, and so is every flight nobody has left.
  *
  * `stillIn` is everybody still in the field. Not asked once the draw stands: from then a player who leaves keeps the place, and
  * the tie is a walkover.

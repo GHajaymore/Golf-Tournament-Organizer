@@ -47,7 +47,7 @@ import { actorName, takeBackFirstPrizes } from "./confirm-again";
 import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
-import { drawWasEverPublished } from "./flights-fixed";
+import { drawWasEverPublished, roundsOnceClosed } from "./flights-fixed";
 import { loneFlightsOf } from "./lone-flights";
 import { takeOffLinesOfFlightsGone } from "./prize-lines-follow-a-flight";
 import { refuseScoreWriteIfCompleted } from "./tournament-status";
@@ -204,8 +204,9 @@ function tieInTheDrawBefore(state: EventState, key: string): Sides | null {
  * the one in use.
  *
  * A DIVISION INTO FLIGHTS is written down as the page drew it too (G4): less anybody the cut as it now stands leaves out, and
- * less anybody who left a flight short before the draw was published (`leaversOutOfTheFlights`). From this row on the flight
- * stands as it is stored, so a name still stored there would come back into a draw being played.
+ * less whoever left before the draw was published out of a flight that is short because of it (`leaversOutOfTheFlights`): one that now
+ * holds one player, or nobody. From this row on the flight stands as it is stored, so a name still stored there would come back into a
+ * draw being played. A flight with two or more still to play is written as it stands, and whoever has left it is a walkover.
  */
 async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report", actor: string): Promise<void> {
   const stored = state.event.bracketDraw;
@@ -370,7 +371,11 @@ export async function recordLoneWinnerUnderLock(input: { eventId: string; key: s
         if (m.winnerId) return { ok: false, error: "That tie already has a result. Change it on the draw." };
         if (lone.left) return { ok: false, error: loneHasLeftRefusal(lone.flight, lone.player) };
         const open = roundOpenBeforeTheKnockout(state);
-        if (open) return { ok: false, error: `${open} is open again, so this draw may still change. Close ${open} first, then record the result.` };
+        if (open) {
+          // A flat draw written down was published by the close; a division was made before it, so for that the record is asked.
+          const again = parseBracketDraw(state.event.bracketDraw) !== null || (await roundsOnceClosed(eventId, tx)).has(open.id);
+          return { ok: false, error: `${open.words} is ${again ? "open again" : "not closed yet"}, so this draw may still change. Close ${open.words} first, then record the result.` };
+        }
         await writeTheDrawDown(tx, eventId, state, "result", actor);
         await writeBracketWinner(tx, { eventId, key, winnerId: playerId, result: undefined, players: sidesWritten([playerId, ""]) });
         await takeBackFirstPrizes(tx, eventId, { winner: playerId, for1st: prizesFor1stNow(state, lone), cause: LONE_WINNER_RECORDED, actor });
@@ -393,11 +398,11 @@ function prizesFor1stNow(state: EventState, lone: LoneFlight): (category: string
   };
 }
 
-/** The first playing round before the knockout that is open, as the draw's sentences name it, or "". */
-function roundOpenBeforeTheKnockout(state: EventState): string {
+/** The first playing round before the knockout that is open, with the words the draw's sentences name it by, or null. */
+function roundOpenBeforeTheKnockout(state: EventState): { id: string; words: string } | null {
   const at = state.stages.findIndex((s) => isKnockoutRound(s.type));
   const open = state.stages.slice(0, Math.max(at, 0)).find((s) => isPlayingRound(s.type) && !s.closedAt);
-  return open ? roundInTheDrawsWords(state, open.id) : "";
+  return open ? { id: open.id, words: roundInTheDrawsWords(state, open.id) } : null;
 }
 
 /**

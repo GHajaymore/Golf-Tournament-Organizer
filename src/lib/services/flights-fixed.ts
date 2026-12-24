@@ -4,7 +4,7 @@ import { drawIsPublished } from "../domain/bracket";
 import { isLaunched } from "../domain/lifecycle-state";
 
 /** The rounds the record says were closed at some time, and when last marked, by id: a re-opened one had published its draw. */
-async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): Promise<Map<string, Date>> {
+export async function roundsOnceClosed(eventId: string, db: Prisma.TransactionClient): Promise<Map<string, Date>> {
   const lines = await db.auditLog.findMany({ where: { eventId, action: "round-closed", matchId: { not: null } }, select: { matchId: true, createdAt: true } });
   return new Map(lines.map((l) => [l.matchId ?? "", l.createdAt]));
 }

@@ -25,10 +25,10 @@ export function LoneFlightNote({ lone, choices, finished }: { lone: LoneFlight; 
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const { flight, player } = lone;
-  const run = (press: (key: string, playerId: string) => Promise<{ ok: boolean; error?: string }>) => {
+  const run = (press: (key: string, playerId: string) => Promise<{ ok: boolean; error?: string }>, not: string) => {
     setError("");
     startTransition(async () => {
-      const res = await inWords(() => press(lone.key, lone.playerId), { not: "Not recorded", nothingTyped: true });
+      const res = await inWords(() => press(lone.key, lone.playerId), { not, nothingTyped: true });
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
     });
   };
@@ -45,7 +45,7 @@ export function LoneFlightNote({ lone, choices, finished }: { lone: LoneFlight; 
           {lone.recorded ? (
             <ConfirmButton
               key="take-back"
-              onConfirm={() => run(takeBackWinnerWithoutAMatch)}
+              onConfirm={() => run(takeBackWinnerWithoutAMatch, "Not taken back")}
               label={takeBackPress(player)}
               title={takeBackPress(player)}
               confirmLabel={takeBackPress(player)}
@@ -58,7 +58,7 @@ export function LoneFlightNote({ lone, choices, finished }: { lone: LoneFlight; 
           ) : (
             <ConfirmButton
               key="record"
-              onConfirm={() => run(recordWinnerWithoutAMatch)}
+              onConfirm={() => run(recordWinnerWithoutAMatch, "Not recorded")}
               label={recordPress(player)}
               title={recordPress(player)}
               confirmLabel={recordPress(player)}
