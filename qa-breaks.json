@@ -1,0 +1,576 @@
+[
+  {
+    "what": "#1877 R1 the card's answer after Save is left where it falls, at the top of the card (today's fault)",
+    "file": "src/components/room/RoomCard.tsx",
+    "from": "    return bringIntoView(status.current);",
+    "to": "    return void (bringIntoView && status.current);",
+    "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+    "project": "phone",
+    "grep": "@redesign",
+    "unit": [
+      "src/lib/__tests__/a-room-brings-its-answer-into-view.test.tsx"
+    ]
+  },
+  {
+    "what": "#1877 R2 the same fault on the 320 phone",
+    "file": "src/components/room/RoomCard.tsx",
+    "from": "    return bringIntoView(status.current);",
+    "to": "    return void (bringIntoView && status.current);",
+    "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+    "project": "small-phone",
+    "grep": "@redesign"
+  },
+  {
+    "what": "#1877 R3 the words are brought into view BEFORE the row's Change takes the keyboard back, so its scroll carries them away again (the ref pattern)",
+    "file": "src/components/room/RoomCard.tsx",
+    "from": "  useEffect(() => {\n    if (!said || open !== null) return;",
+    "to": "  useLayoutEffect(() => {\n    if (!said || open !== null) return;",
+    "also": [
+      {
+        "from": "useEffect, useId, useMemo,",
+        "to": "useEffect, useId, useLayoutEffect, useMemo,"
+      }
+    ],
+    "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+    "project": "small-phone",
+    "grep": "@redesign"
+  },
+  {
+    "what": "#1877 R4 an answer landing while another line is open moves the page away from the person's open line",
+    "file": "src/components/room/RoomCard.tsx",
+    "from": "    if (!said || open !== null) return;",
+    "to": "    if (!said) return;",
+    "unit": [
+      "src/lib/__tests__/a-room-brings-its-answer-into-view.test.tsx"
+    ]
+  },
+  {
+    "what": "#1877 R5 the same words said again ('Use the standard' twice) are not brought into view the second time",
+    "file": "src/components/room/RoomCard.tsx",
+    "from": "setCard((s) => ({ ...s, said: words, lost: false, told: s.told + 1 })), []);",
+    "to": "setCard((s) => ({ ...s, said: words, lost: false, told: s.told })), []);",
+    "unit": [
+      "src/lib/__tests__/a-room-brings-its-answer-into-view.test.tsx"
+    ]
+  },
+  {
+    "what": "#1877 W1 the Draw line says 'seeded from the standings' again where Round 1 was scored by hand",
+    "file": "src/lib/domain/rounds-rows.ts",
+    "from": "`${held(who)} go through. ${x.madeOn.replace(/\\.$/, \"\")}`",
+    "to": "`${held(who)}, seeded from the standings${x.madeOn && \"\"}`",
+    "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+    "project": "phone",
+    "grep": "@redesign",
+    "unit": [
+      "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts",
+      "src/lib/__tests__/rounds-rows.test.ts"
+    ]
+  },
+  {
+    "what": "#1877 W2 the Rounds page words the draw itself (always 'Seeded from qualification.') instead of asking the Bracket's sentence",
+    "file": "src/app/(app)/stages/page.tsx",
+    "from": "          drawMadeOn: drawMadeOn(state),",
+    "to": "          drawMadeOn: drawMadeOn && \"Seeded from qualification.\",",
+    "spec": "e2e/who-goes-through-on-a-published-draw.spec.ts",
+    "project": "phone",
+    "grep": "@redesign",
+    "unit": [
+      "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P1 the ruled sentence drifts by one word (the rule still refuses, the words are not the ruled ones)",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "Pairs knockouts are not ready yet: the draw could put two partners",
+    "to": "Pairs knockouts are not ready: the draw could put two partners",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P2 the rule is asked of every head-to-head round, not only the Bracket (a member-guest round robin refused)",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "to": "return isHeadToHead(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts",
+      "src/lib/domain/__tests__/round-shape.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P3 the rule refuses every format on a Bracket, singles Match Play too",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "to": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 0;",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P4 the rule is only Four-Ball, by name: Foursomes, Greensomes, Scramble on a Bracket pass again",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1;",
+    "to": "return isKnockoutRound(type) && (lookupFormat(format)?.sideSize ?? 1) > 1 && lookupFormat(format)?.name === \"Four-Ball\";",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P5 the set-up questions offer In pairs for a knockout again",
+    "file": "src/lib/domain/setup-questions.ts",
+    "from": "if (running === \"knockout\") return [SIDES.own];",
+    "to": "if (running === \"knockout\") return [SIDES.own, SIDES.pairs];",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ],
+    "spec": "e2e/a-knockout-is-for-single-players.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "#1875 P6 the set-up refusal says something else: a hand-sent pairs knockout is refused in the wrong words",
+    "file": "src/lib/domain/setup-questions.ts",
+    "from": "A knockout is for single players for now.",
+    "to": "A knockout is for single players.",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P7 the knockout choice no longer says pairs are not ready",
+    "file": "src/lib/domain/setup-questions.ts",
+    "from": "lose and you are out. Pairs knockouts are not ready yet.",
+    "to": "lose and you are out.",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ],
+    "spec": "e2e/a-knockout-is-for-single-players.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "#1875 P8 the round card's own instruction is dropped (the sentence stays, the way out goes)",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "Change this round to Match Play before you publish.",
+    "to": "Change this round before you publish.",
+    "spec": "e2e/a-knockout-is-for-single-players.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "#1875 P9 the guide loses its knockout line",
+    "file": "src/lib/guide-steps.ts",
+    "from": "Pairs knockouts are not ready yet, so the app will not set one up",
+    "to": "Pairs knockouts are coming, so the app will not set one up",
+    "unit": [
+      "src/lib/domain/__tests__/a-knockout-is-for-single-players.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P10 a described set-up stores a Bracket in Foursomes again (the proposal's check asks the wrong way round)",
+    "file": "src/app/actions/setup-suggest.ts",
+    "from": "checked.rounds.some((r) => isPairsKnockout(r.type, r.format))",
+    "to": "checked.rounds.some((r) => isPairsKnockout(r.format, r.type))",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P11 Publish still refuses a pairs knockout but no longer says why (the general sentence instead of the ruled words)",
+    "file": "src/lib/domain/phase-gate.ts",
+    "from": "if (pairs.length > 0) {",
+    "to": "if (pairs.length > 99) {",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P12 the setup facts stop marking a pairs knockout, so Publish names no reason",
+    "file": "src/lib/domain/tournament-status.ts",
+    "from": "...(isPairsKnockout(r.type, r.format) ? { pairsKnockout: true } : {}),",
+    "to": "...(isPairsKnockout(r.format, r.type) ? { pairsKnockout: true } : {}),",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P13 the draw's own press no longer asks (re-aimed at the join: a first result is refused under the lock as well, so this is a CHANGED result): the other player pressed on an unpublished pairs knockout's held result is recorded",
+    "file": "src/app/actions/tournament.ts",
+    "from": "(pairsDrawRefusal(state!) ?? tieNotReady(tie.match))",
+    "to": "((state!.stages.length < 0 ? pairsDrawRefusal(state!) : null) ?? tieNotReady(tie.match))",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P14 the one write of a first result, under the lock, no longer asks: To play records a tie on an unpublished pairs knockout and freezes its draw",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "pairsDrawRefusal(state) ?? tieNotReady(m)",
+    "to": "(state.stages.length < 0 ? pairsDrawRefusal(state) : null) ?? tieNotReady(m)",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P15 the backstop touches a pairs knockout published before the ruling: its results are refused too",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "return !isLaunched(state.event.status) && state.stages.some(",
+    "to": "return typeof isLaunched(state.event.status) === \"boolean\" && state.stages.some(",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P16 the backstop asks the wrong way round (format as type): no knockout round is ever a pairs knockout, so nothing is refused",
+    "file": "src/lib/domain/round-shape.ts",
+    "from": "state.stages.some((s) => isPairsKnockout(s.type, s.format)) ? PAIRS_KNOCKOUT_REFUSAL : null;",
+    "to": "state.stages.some((s) => isPairsKnockout(s.format, s.type)) ? PAIRS_KNOCKOUT_REFUSAL : null;",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1875 P17 taking a result back on an unpublished pairs knockout is refused as well (new at the join)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "const notReady = existing?.winnerId === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));",
+    "to": "const notReady = pairsDrawRefusal(state!) ?? tieNotReady(tie.match);",
+    "audit": [
+      "src/lib/__tests__/a-pairs-knockout-is-refused-at-every-door.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 cure: a free tournament's lifespan read at midnight in London again (a club west of London loses its fourteenth day)",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));",
+    "to": "  return clubDayBegins(timeZone && \"UTC\", dayPlus(beganOn, LIFESPAN_DAYS));",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 cure: completing keeps it 15 x 24 hours from the press again, not through the whole of the club's C+15",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 1));",
+    "to": "  const fifteen = new Date(now.getTime() + KEPT_AFTER_COMPLETE_DAYS * 86_400_000 + 0 * Number(!!timeZone));",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 cure: the day a result was first seen is read in London, not at the club (caught by close-terms.test.ts 'dates a result first seen by the 03:00Z sweep on the CLUB's day': New York's 29 Sep becomes the 30th, its close 04:00Z 13 Oct becomes 14 Oct)",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "    ...(resultSeenAt ? [clubToday(timeZone, resultSeenAt)] : []),",
+    "to": "    ...(resultSeenAt ? [clubToday(\"UTC\", resultSeenAt)] : []),",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 cure: a clock stamped before the cure (mid-day) is read as its stored instant, not the start of the club's next day (it goes up to a day early)",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(clubToday(timeZone, new Date(closesAt.getTime() - 1)), 1));",
+    "to": "  return new Date(closesAt.getTime() + 0 * Number(!!timeZone));",
+    "unit": [
+      "src/lib/domain/__tests__/close-terms.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 cure: the completed tournament's home no longer names the day it is deleted",
+    "file": "src/components/LifecycleBar.tsx",
+    "from": "              {closesOn ? `Completed and read-only. Deleted on ${closesOn}.` : \"Completed and read-only, then deleted.\"}",
+    "to": "              {closesOn ? `Completed and read-only until ${closesOn}.` : \"Completed and read-only, then deleted.\"}",
+    "unit": [
+      "src/lib/__tests__/render.test.tsx"
+    ],
+    "spec": "e2e/a-free-event-names-its-closing-day.spec.ts"
+  },
+  {
+    "what": "#1886 P2 cure: a score reaching the console's doors no longer buys a casual round its day (R1, R3, R5)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (event.expiresAt) await scoreReachedTheRound(event.id, new Date());",
+    "to": "  if (event.expiresAt && !event.expiresAt) await scoreReachedTheRound(event.id, new Date());",
+    "unit": [
+      "src/lib/__tests__/every-door-that-scores-a-casual-round-buys-its-day.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored.audit.test.ts"
+    ],
+    "spec": "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "#1886 P2 cure: a late save shortens a casual round's day instead of only ever moving it on",
+    "file": "src/lib/services/casual-day.ts",
+    "from": "  await prisma.event.updateMany({ where: { id: eventId, expiresAt: { not: null, lt: until } }, data: { expiresAt: until } });",
+    "to": "  await prisma.event.updateMany({ where: { id: eventId, expiresAt: { not: null } }, data: { expiresAt: until } });",
+    "audit": [
+      "src/lib/__tests__/a-score-buys-a-casual-round-its-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 cure: a score gives a TOURNAMENT an expiry (the sweep could then delete it)",
+    "file": "src/lib/services/casual-day.ts",
+    "from": "  await prisma.event.updateMany({ where: { id: eventId, expiresAt: { not: null, lt: until } }, data: { expiresAt: until } });",
+    "to": "  await prisma.event.updateMany({ where: { id: eventId }, data: { expiresAt: until } });",
+    "audit": [
+      "src/lib/__tests__/a-score-buys-a-casual-round-its-day.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 cure: a round code's card (savePlayCard) no longer buys the round its day",
+    "file": "src/app/actions/play.ts",
+    "from": "  await scoreReachedTheRound(session.eventId, new Date());",
+    "nth": 3,
+    "to": "  void session.eventId;",
+    "unit": [
+      "src/lib/__tests__/every-door-that-scores-a-casual-round-buys-its-day.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 cure: CSV import no longer buys a casual round its day",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await scoreReachedTheRound(eventId, new Date());",
+    "nth": 1,
+    "to": "  void eventId;",
+    "unit": [
+      "src/lib/__tests__/every-door-that-scores-a-casual-round-buys-its-day.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 cure: a match hole saved on a swept round throws again (R4)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (await roundSweptUnder(\"match\", matchId)) return { ok: false, error: ROUND_DELETED_LINE };",
+    "to": "  if ((await roundSweptUnder(\"match\", matchId)) && matchId === \"\") return { ok: false, error: ROUND_DELETED_LINE };",
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 cure: a card saved on a swept round throws again (R4, P2-S2)",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (await roundSweptUnder(\"stage\", stageId)) {",
+    "to": "  if ((await roundSweptUnder(\"stage\", stageId)) && stageId === \"\") {",
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored.audit.test.ts"
+    ],
+    "spec": "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "#1886 P2 cure: an entry answered 'round deleted' is retried again (PC)",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "  if (s.gone) return false;",
+    "nth": 1,
+    "to": "  if (s.gone) return s.gone;",
+    "unit": [
+      "src/lib/domain/__tests__/pending-card-round-deleted.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 cure: Done leaves the deleted round's scores in the phone's store",
+    "file": "src/components/RoundGoneOnPhone.tsx",
+    "from": "    for (const key of keys) window.localStorage.removeItem(key);",
+    "to": "    for (const key of keys) void key;",
+    "spec": "e2e/a-casual-round-scored-late-keeps-its-day.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "#1886 P2 cure: the casual round says its day runs from set-up again (W1)",
+    "file": "src/lib/domain/round-expiry.ts",
+    "from": "  return `This round is temporary — it's deleted once nobody has scored on it for about a day. ${remedy}`;",
+    "to": "  return `This round is temporary — it's deleted about a day after it was set up. ${remedy}`;",
+    "unit": [
+      "src/lib/__tests__/a-casual-round-says-its-day-runs-from-the-last-score.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure: the Admin count is not asked (the last Admin of a club with no Commissioner gets out: D1-D4)",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  return input.adminCount <= 1;",
+    "to": "  return input.adminCount <= 0;",
+    "unit": [
+      "src/lib/domain/__tests__/membership-rule.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure (Dc-G8): Admins are counted even when the club has a Commissioner",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  if (input.commissionerCount > 0) return false;",
+    "to": "  if (input.commissionerCount > 99) return false;",
+    "unit": [
+      "src/lib/domain/__tests__/membership-rule.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure: the refusal speaks to somebody else as 'you', and to the presser as 'this'",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "    return { ok: false, reason: targetIsActor ? LAST_ADMIN_OWN_ROW : LAST_ADMIN_OTHER };",
+    "to": "    return { ok: false, reason: targetIsActor ? LAST_ADMIN_OTHER : LAST_ADMIN_OWN_ROW };",
+    "unit": [
+      "src/lib/domain/__tests__/membership-rule.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure: Leave asks the rule only of a Commissioner again (D3, D5)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    const v: MembershipVerdict = runsTheClub(fresh.role)",
+    "to": "    const v: MembershipVerdict = fresh.role === \"owner\"",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure: deleting an account asks only about the clubs one is Commissioner of (D4, D6)",
+    "file": "src/lib/services/account-deletion.ts",
+    "from": "    where: { userId, role: { in: [\"owner\", \"admin\"] } },",
+    "to": "    where: { userId, role: { in: [\"owner\"] } },",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure: the Admin count is read outside the transaction that writes (a race: caught when the presses overlap; the guard catches the read itself)",
+    "file": "src/app/actions/organization.ts",
+    "from": "  const adminCount = await tx.organizationMember.count({ where: { organizationId, role: \"admin\" } });",
+    "to": "  const adminCount = await prisma.organizationMember.count({ where: { organizationId, role: \"admin\" } });",
+    "unit": [
+      "src/lib/__tests__/transactions-stay-on-their-own-connection.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 cure (D-S): the last Admin's Member choice is greyed instead of refused in words at the press",
+    "file": "src/components/OrganizationAccess.tsx",
+    "from": "      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: 2, targetIsActor: false });",
+    "to": "      commissionerCount: ownerCount === 0 ? 0 : Math.max(ownerCount, 2), adminCount: staff.filter((p) => p.orgRole === \"admin\").length, targetIsActor: false });",
+    "spec": "e2e/a-clubs-last-admin-is-kept.spec.ts"
+  },
+  {
+    "what": "#1886 P1 controls, re-pointed at the cure's lines (the Test Engineer's from-lines are gone): a free tournament is kept one day past its fourteen",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));",
+    "to": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS + 1));",
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 controls, re-pointed: a free tournament is removed a whole day early everywhere",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS));",
+    "to": "  return clubDayBegins(timeZone, dayPlus(beganOn, LIFESPAN_DAYS - 1));",
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P1 controls G6, G7, re-pointed: a COMPLETED free tournament is kept a day longer, into C+17",
+    "file": "src/lib/domain/close-terms.ts",
+    "from": "  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 1));",
+    "to": "  const fifteen = clubDayBegins(timeZone, dayPlus(clubToday(timeZone, now), KEPT_AFTER_COMPLETE_DAYS + 2));",
+    "audit": [
+      "src/lib/__tests__/a-free-event-keeps-its-last-day-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D8 (two presses land together): Add staff answers for the person as they were when the Admin pressed, not as they are when it writes (the club's only Admin is made a Member)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, ",
+    "to": "    const v = await askMembershipRule(tx, org.organizationId, adder?.email ?? null, existingMembership?.role ?? ",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-an-admin-when-two-presses-land-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D9 (two presses land together): Leave decides whether to ask the rule from the leaver as they were when they pressed (a Member made the only Admin meanwhile gets out)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    const v: MembershipVerdict = runsTheClub(",
+    "to": "    const v: MembershipVerdict = runsTheClub(mine.role) && runsTheClub(",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-an-admin-when-two-presses-land-together.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 P2 controls: the casual-round sweep never deletes (a round outlives its day; a late score finds the round still there)",
+    "file": "src/lib/services/round-sweep.ts",
+    "from": "  return (await purgeEvents({ id, expiresAt: { not: null, lte: now } })) > 0;",
+    "to": "  return (await purgeEvents({ id: \"\", expiresAt: { not: null, lte: now } })) > 0;",
+    "audit": [
+      "src/lib/__tests__/a-casual-round-is-kept-while-it-is-scored-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 controls: a club Admin may no longer change anybody's role, their own included",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  if (!actorIsCommissioner && actorRole !== \"admin\") {",
+    "to": "  if (!actorIsCommissioner) {",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 controls: the only Admin of a club with no Commissioner can no longer appoint one (the way out is shut)",
+    "file": "src/lib/domain/membership-rule.ts",
+    "from": "  if (touchesCommissioner && !actorIsCommissioner && !ownerless) {",
+    "to": "  if (touchesCommissioner && !actorIsCommissioner && (!ownerless || ownerless)) {",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 controls G2, G4, G8: leaving a club fails for everybody (G8: the only Admin of a club WITH a Commissioner can no longer leave)",
+    "file": "src/app/actions/organization.ts",
+    "from": "    await tx.organizationMember.delete({ where: { id: fresh.id } });",
+    "to": "    await tx.organizationMember.delete({ where: { id: \"\" } });",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 controls G3, G8: deleting an account fails for everybody (G8: the only Admin of a club WITH a Commissioner can no longer delete their account)",
+    "file": "src/lib/services/account-deletion.ts",
+    "from": "        await tx.user.delete({ where: { id: userId } });",
+    "to": "        await tx.user.delete({ where: { id: \"\" } });",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  },
+  {
+    "what": "#1886 D19 controls: staff changes no longer run Serializable, so two at once can both go through (a race: caught only when the presses overlap)",
+    "file": "src/app/actions/organization.ts",
+    "from": "const SERIALIZABLE = { isolationLevel: \"Serializable\" as const };",
+    "to": "const SERIALIZABLE = { isolationLevel: \"ReadCommitted\" as const };",
+    "audit": [
+      "src/lib/__tests__/a-club-keeps-somebody-to-run-it-controls.audit.test.ts"
+    ]
+  }
+]
