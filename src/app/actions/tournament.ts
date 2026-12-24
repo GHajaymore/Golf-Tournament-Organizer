@@ -5575,7 +5575,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
 
   // The page showed a winner: taken back where the same one is named, changed where the other is. The line for the record is written
   // from the result as it is read under the lock; "" where nothing was written.
-  const line = { action: "", detail: "" };
+  const line = { action: "", detail: "", soAlready: false };
   const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
     // A result its winner has played on from is not changed or taken back here:
     // the later result would leave the draw without a word (cut 3, 2026-11-14).
@@ -5583,7 +5583,10 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
     const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides, pressed: { press: "winner", winnerId, showed: shown } });
     if (!asSeen.ok) return { ok: false, error: asSeen.error };
     // Answered below, as yes: ended here, so that no award is taken back for a press that changes nothing.
-    if (asSeen.does === "in already") return { ok: false, error: "" };
+    if (asSeen.does === "in already") {
+      line.soAlready = true;
+      return { ok: false, error: "" };
+    }
     const round = tieRoundWords(asSeen.state, key);
     const m = asSeen.tie.match;
     const was = `${resultLine(round, m)}${marginWords(asSeen.margin)}`;
@@ -5604,7 +5607,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
     // on the tie once it is free again is not taken off with it.
     await tx.bracketReport.deleteMany({ where: { eventId, key } });
   });
-  if (!back.ok && back.error) return back;
+  if (!back.ok && !line.soAlready) return back;
   if (line.action) {
     if (line.action === "knockout.result") await markKnockoutScoreDay(eventId);
     await logAudit(eventId, line.action, line.detail);
