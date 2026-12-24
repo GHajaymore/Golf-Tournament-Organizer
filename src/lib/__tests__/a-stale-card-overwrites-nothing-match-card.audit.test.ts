@@ -238,8 +238,8 @@ describe("the phone sends what it read (wiring)", () => {
     expect(calls.length, "the one place that calls it").toBe(1);
     expect(calls[0]).toMatch(/\bread\b/);
     // Both the single card and each ball of the group's scorer go through that one call, with the keeper's read.
-    expect(src).toMatch(/keepMatchCard\(matchId, strokes, read, seen, madeIn\)/);
-    expect(src).toMatch(/keepMatchCard\(matchId, strokes, read, seen, madeIn, \{ playerId: b\.id \}\)/);
+    expect(src).toMatch(/keepMatchCard\(matchId, strokes, read, seen, madeIn, from\)/);
+    expect(src).toMatch(/keepMatchCard\(matchId, strokes, read, seen, madeIn, from, \{ playerId: b\.id \}\)/);
     // The phone no longer keeps a second idea of the server's card: the keeper's is the only one.
     expect(src).not.toMatch(/matchRead/);
   });
