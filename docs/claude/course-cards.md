@@ -138,6 +138,9 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
 - A round CHANGED after publishing is asked it too (24 Dec 2026): a new format, or gross made net, that the card cannot score is refused
   (`cardStopsTheChange`), and so is the first card of strokes (`courseNotChosenRefusal`). A round already scored off such a card shows words in
   place of its points or net scores (`boardWaitsFor`), and the answer **Keep** is not offered when its card is saved: there is no old card to keep.
+- Nothing is made up from the noughts once the tournament is completed either (24 Dec 2026, the fifteenth sheet): **Make results final** asks first and
+  names the round and the course; after the yes nobody is placed, and the words stay. An index saved later gives such a tournament its result, completed or
+  not (`howItIsKept`). One completed before 12 Dec 2026 stays as it was published. Net skins wait for the index, or for the card (`docs/claude/money.md`).
 - Test: `a-format-that-needs-a-card-its-course-lacks.audit.test.ts`, `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
   defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
@@ -231,7 +234,8 @@ is now the one write of a course's pars and index on a course already held, from
   the tournament plays one typed for it, the typed card stays. The course's empty card used to be written over that typed one. A round
   still to play is given the course by name (`roundsToPlayOn`), so it is played on the corrected card wherever that is a whole one.
 - It is not offered, and is refused if it is sent, where it cannot be done: a round or a match played there away from the
-  tournament's own course (it carries no card), or a round scored with no card at all (there is none to keep). The question names
+  tournament's own course (it carries no card), or a round scored with no card at all (there is none to keep),
+  or on a card with no stroke index where the round gives strokes or a net skins pot with a stake waits on it. The question names
   each tournament under its own reason. Gross match play with no side game worked off the card needs no card and stops nothing.
 - The question is asked again when the card is written, with every tournament at the course locked: one scored during the press is
   asked about before the card under it changes, and nothing is kept for the others until it is answered.

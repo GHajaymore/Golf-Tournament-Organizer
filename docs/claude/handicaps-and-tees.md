@@ -287,6 +287,7 @@ silent, and Replace on the tee sheet printed "no index (gross only)" over a play
   net on any round; both price the player through the board's chain. So the rule takes a REQUIRED `netGame`
   (this player is in a net side game in the round: `netSideGamesFor`, through `potMembership`), and a
   no-index player in a net pot on a gross round is asked, listed and correctable like one in a net round.
+  A net pot also needs the round's course to hold a stroke index, which low net does not (24 Dec 2026, `docs/claude/money.md`).
   The words never call that round "scored net" ("plays a net side game in Round 1"). A Nassau rides on the
   round's match, so it is net only in a round scored net.
 - **Every door stores a blank as `"none"`**, and `no-index-every-door.audit.test.ts` presses each one (the

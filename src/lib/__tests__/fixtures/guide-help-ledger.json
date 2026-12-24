@@ -45,7 +45,7 @@
 {"k":"guide:create:steps:see your tournament shows here is your tournament","t":"see your tournament shows here is your tournament — change anything: the name, the rounds and their days, the ","w":40},
 {"k":"guide:create:steps:check the scorecard: pick the course and the","t":"check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y","w":157},
 {"k":"guide:create:steps:card wrong or missing something? fix the card","t":"card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and","w":317},
-{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":323},
+{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":367},
 {"k":"guide:create:steps:confirm, then create the draft. the tournament is","t":"confirm, then create the draft. the tournament is made as a draft, so nothing is published and nobody is invit","w":30},
 {"k":"guide:create:tip:left for you, on purpose: the entries, flights","t":"left for you, on purpose: the entries, flights (divided once the field is in), the tee sheet (drawn once entri","w":48},
 {"k":"guide:create:tip:a hole the round's card has no par","t":"a hole the round's card has no par for scores no stableford points, and on a round played off handicap a hole ","w":152},
@@ -356,7 +356,7 @@
 {"k":"guide:money:where:set up → prizes & payouts (the same","t":"set up → prizes & payouts (the same screen you set money up on in part 5, before launch)","w":19},
 {"k":"guide:money:tip:how money works and the prize list are","t":"how money works and the prize list are set up before you launch, in part 5. this part is what you do with them","w":36},
 {"k":"guide:money:h:prizes","t":"prizes","w":1},
-{"k":"guide:money:steps:once results are in, pick each prize's winner","t":"once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros","w":299},
+{"k":"guide:money:steps:once results are in, pick each prize's winner","t":"once results are in, pick each prize's winner — the list shows finishing places to help. a prize for best gros","w":342},
 {"k":"guide:money:steps:how a tie on the leaderboard is decided.","t":"how a tie on the leaderboard is decided. players level on a stroke round are separated on the last nine holes,","w":274},
 {"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":137},
 {"k":"guide:money:h:skins","t":"skins","w":1},
@@ -1284,7 +1284,7 @@
 {"k":"guide:launch:steps:no tee sheet yet? you can still publish.","t":"no tee sheet yet? you can still publish. nobody has a tee time until a sheet is saved and published, and home ","w":52},
 {"k":"guide:launch:steps:pressed it in the wrong tab? the box","t":"pressed it in the wrong tab? the box names the tournament. if you have opened another one since, the press is ","w":32},
 {"k":"guide:launch:warn:the press is refused, with the reason under","t":"the press is refused, with the reason under the button and a link to the screen that puts it right, when the t","w":121},
-{"k":"guide:finish:steps:make results final. on home press make results","t":"make results final. on home press make results final and confirm. if a round has no scores it asks first: comp","w":157},
+{"k":"guide:finish:steps:make results final. on home press make results","t":"make results final. on home press make results final and confirm. if a round has no scores it asks first: comp","w":231},
 {"k":"guide:finish:steps:reopen the results to correct something. on home","t":"reopen the results to correct something. on home press reopen tournament and confirm. the boards stop reading ","w":231},
 {"k":"guide:faq:faq:“locked because the tournament is live”:answer:the tournament has been published. every setup screen's ~b4f16bcaf9","t":"the tournament has been published. every setup screen's banner names the part that is locked and why, and a pr","w":97},
 {"k":"guide:faq:faq:why was i asked for a code when i signed in?:answer:club staff signing in on a browser tourneyhq ~66b4128fd7","t":"club staff signing in on a browser tourneyhq has not seen before (a new laptop, a new phone, or after clearing","w":90},
@@ -1449,5 +1449,8 @@
 {"k":"help:money:your group already has that game?","t":"your group already has that game? change it on side games.","w":11},
 {"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~92b5d845c2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":277},
 {"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~eb5b5e54f2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":333},
-{"k":"help:card:its course has no card yet?","t":"its course has no card yet? do the same.","w":9}
+{"k":"help:card:its course has no card yet?","t":"its course has no card yet? do the same.","w":9},
+{"k":"guide:money:list:net skins need a stroke index. a skin","t":"net skins need a stroke index. a skin is won on a hole, so somebody must be able to say where the strokes fall","w":140},
+{"k":"help:uncarded:no stroke index on the whole","t":"no stroke index on the whole card? then nobody has points or a net place yet.","w":16},
+{"k":"help:money:net skins need the course's stroke","t":"net skins need the course's stroke index. until it is added, nobody owes anything on them.","w":16}
 ]

@@ -273,7 +273,11 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **A Stableford or net board worked with no strokes given shows words and no points** (24 Dec 2026, the same sheet, 3b): the table is
   made with nobody ranked (`boardWaits` on `EventState`, from `givesNoStrokes` in `domain/board-without-an-index.ts`), so every reader of a place
   gets none; what stands in its place is `boardWaitsFor` for the board on show and `roundWaitsFor` for one round, drawn by `BoardWaits`.
-  Not a gross table, nor a tournament that is over: that one stays as it was published.
+  Not a gross table, nor a tournament completed before the day the rule began (`completedBefore`, `BOARDS_NEED_AN_INDEX_FROM`): that one stays as
+  it was published. Make results final asks first (`tournamentFacts`, the words `completingWithoutAnIndex`), and the prize list and a Best net line say why nobody has a place.
+- **Net skins need a stroke index; low net does not** (24 Dec 2026, the fifteenth sheet, 2): `whyNoStrokes` in `domain/board-without-an-index.ts`
+  is asked at the sink. `skinsPotFor` works no net pot there (`SkinsPotView.notWorkedOut`), `gameNets` hands on why and pays nothing, and
+  `netSkinsRefusal` refuses one being started or given a buy-in. Low net is the gross less the whole playing handicap, on a full card. Every sentence is in that one file.
 - **A round scored with no course is put right by one writer** (19 Dec 2026): `chooseTheCourseItWasPlayedOn` in
   `services/round-course-put-right.ts`, behind `chooseCoursePlayed`. One plan is made for the question and made again for the press,
   and only the plan that was seen is written. Which rounds those are is `courseStanding` (`domain/round-without-a-course.ts`), its
