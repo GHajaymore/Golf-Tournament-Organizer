@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { cardAnswered, cardSent, cardToSend, clubHolds, type ClubCard } from "@/lib/domain/club-card";
 import type { KeptCell } from "@/lib/domain/kept-typing";
 import type { HoleResult } from "@/lib/domain/types";
+import { asShown } from "./as-shown";
 import { parkedRows } from "./parked-rows";
 
 /**
@@ -289,7 +290,7 @@ async function standing(arena: Arena, holes: HoleResult[], cards?: { mine: Score
   await prisma.teamScorecard.deleteMany({ where: { matchId: arena.matchId } });
   await prisma.match.update({
     where: { id: arena.matchId },
-    data: { holes: JSON.stringify(holes), resultOnly: "", forfeitedBy: "", attestedBy: "[]", scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: "", enteredById: "", scoredAt: null },
+    data: { holes: JSON.stringify(holes), resultOnly: "", under: "", forfeitedBy: "", attestedBy: "[]", scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: "", enteredById: "", scoredAt: null },
   });
   if (!cards) return;
   for (const slot of ["A", "B"]) {
@@ -314,9 +315,21 @@ async function myCard(arena: Arena): Promise<Score[]> {
       : await prisma.teamScorecard.findFirst({ where: { matchId: arena.matchId, teamId: arena.sideA } });
   return row ? (JSON.parse(row.strokes) as Score[]) : NO_CARD;
 }
+/** Another phone, with the match as it stands on its screen, clears it: a Clear names what it takes off. */
 async function cleared(arena: Arena) {
   staffOf(arena.eventId);
-  expect(await desk.clearMatch(arena.matchId), "CONTROL: the match was cleared").toMatchObject({ ok: true });
+  if ((await prisma.teamScorecard.count({ where: { matchId: arena.matchId } })) > 0) {
+    // Between sides, once a card is in, that is the organizer's Clear scores: set-up, so back to draft for the press (as case 23c).
+    await prisma.event.update({ where: { id: arena.eventId }, data: { status: "draft", launchedAt: null } });
+    const wiped = await desk.clearRoundScores(arena.stageId);
+    await prisma.event.update({ where: { id: arena.eventId }, data: { status: "live", launchedAt: new Date() } });
+    expect(wiped, "CONTROL: the round was cleared").toMatchObject({ ok: true });
+  } else {
+    const cardsOn = async (slot: "A" | "B") => (await prisma.matchScorecard.findMany({ where: { matchId: arena.matchId, slot } })).map((c) => JSON.parse(c.strokes) as Score[]);
+    const shown = { A: await cardsOn("A"), B: await cardsOn("B") };
+    expect(await desk.clearMatch(arena.matchId, undefined, [await holesOf(arena)], "", shown), "CONTROL: the match was cleared").toMatchObject({ ok: true });
+  }
+  expect(await holesOf(arena), "CONTROL: nothing is left on it").toEqual(NO_HOLES);
 }
 async function aPrizeFor(eventId: string, winnerId: string) {
   return (await prisma.prize.create({ data: { eventId, category: "Winner", winnerId } })).id;
@@ -832,7 +845,7 @@ describe("a signed card, and a save the club already has", () => {
       phone.enter(1, ANN_3_AND_2[0]);
       expect((await phone.save(tap(singles))).ok).toBe(true);
       staffOf(singles.eventId);
-      expect(await desk.confirmMatch(singles.matchId), "CONTROL: confirmed").toMatchObject({ ok: true });
+      expect(await desk.confirmMatch(singles.matchId, await asShown(singles.matchId)), "CONTROL: confirmed").toMatchObject({ ok: true });
       const confirmed = await matchRow(singles);
       expect(confirmed.scoreStatus, "CONTROL: confirmed").toBe("confirmed");
       await tap(singles)(late);

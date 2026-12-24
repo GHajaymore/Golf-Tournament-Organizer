@@ -11,7 +11,7 @@ import { readSource } from "./source";
  * written is red here until it asks (`drawAgainIfClosed`) or is named below with the fact that makes it not need to.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
 const ASKS = /\bdrawAgain(IfClosed|AfterACut)?\(/;
 const TAKES_BACK = /\btakeBackAwards(With|IfChanged)?\(/;
 
@@ -30,13 +30,14 @@ const functionsOf = (file: string, src: string): Fn[] => {
 const calls = (body: string): Set<string> => new Set([...body.matchAll(/(?<![.\w]|function )(\w+)\(/g)].map((m) => m[1]));
 /** A stored result changed: holes, strokes or a concession put over a row that is already there. */
 function writesAResult(body: string): boolean {
-  return [...body.matchAll(/\b\w+\.(?:match|matchScorecard|teamScorecard|scorecard)\.(?:upsert|update|updateMany)\(/g)].some((m) => {
+  return [...body.matchAll(/\b\w+\.(?:match|matchScorecard|teamScorecard|scorecard)\.(?:upsert|update|updateMany|updateManyAndReturn)\(/g)].some((m) => {
     let depth = 1;
     let i = m.index! + m[0].length;
     const from = i;
     for (; i < body.length && depth > 0; i += 1) depth += body[i] === "(" ? 1 : body[i] === ")" ? -1 : 0;
     // Its data named elsewhere (`data`, `data: written`) is not read here, so it counts.
-    return /\b(holes|strokes|forfeitedBy)\s*[:,]/.test(body.slice(from, i)) || /\bdata(?::\s*[^\s{]|\s*[,}])/.test(body.slice(from, i));
+    // So does a write held to the result it read (`asRead`), whose columns are named in that one place.
+    return /\b(holes|strokes|forfeitedBy)\s*[:,]/.test(body.slice(from, i)) || /\.\.\.asRead\(/.test(body.slice(from, i)) || /\bdata(?::\s*[^\s{]|\s*[,}])/.test(body.slice(from, i));
   });
 }
 /** The services a result is written through: those that write one, and those that call them. */

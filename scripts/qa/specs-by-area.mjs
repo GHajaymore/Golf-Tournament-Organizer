@@ -679,6 +679,8 @@ export const FULL_ONLY = [
   "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
   // 20 Dec 2026, rows B1 to B3: the same by round code (a reload, then signed), on a tapped match (confirmed at the desk), and after a second save that never arrived.
   "e2e/a-score-put-back-after-a-lost-answer.spec.ts",
+  // 19 Dec 2026: two phones on one match: a hole, a stroke, a Clear, a Confirm, a Dispute and a list approved from a screen that never saw the result change nothing and name it; a player's stroke kept with no signal, sent over the desk's result.
+  "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
   "e2e/another-event-open-while-scoring.spec.ts",
   "e2e/staff-kept-cards.spec.ts",

@@ -221,6 +221,8 @@ describe("the same code once the organizer lets players score", () => {
     // Rule 3.2a(3): five up with four to play is over, and the four are never
     // played. "Every hole filled" refused this card as half a round and never
     // stamped it scored — the console's path called the same card finished.
+    // On a match nobody has scored: the test above leaves a Final result here, and holes that never saw one do not replace it.
+    await prisma.match.update({ where: { id: matchId }, data: { holes: EMPTY, resultOnly: "", scoredAt: null, enteredById: "" } });
     await prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "after" } });
     try {
       const closed = [...new Array(5).fill("A"), ...new Array(9).fill("H"), null, null, null, null] as Array<"A" | "B" | "H" | null>;
@@ -229,7 +231,7 @@ describe("the same code once the organizer lets players score", () => {
       expect(m.scoredAt, "a decided match is a scored one").not.toBeNull();
       // CONTROL: five up with five to play is not over, and is still half a round.
       const live = [...new Array(5).fill("A"), ...new Array(8).fill("H"), null, null, null, null, null] as Array<"A" | "B" | "H" | null>;
-      expect((await savePlayMatchHoles(matchId, live)).ok).toBe(false);
+      expect(await savePlayMatchHoles(matchId, live)).toMatchObject({ ok: false, error: "Enter the full round, then submit it." });
     } finally {
       await prisma.event.update({ where: { id: eventId }, data: { scoreEntryWindow: "during" } });
     }

@@ -37,8 +37,8 @@ const DOORS: Record<string, string> = {
   "src/components/TeamEntryClient.tsx": "cardToSend",
 };
 const KEEPERS = ["src/components/MatchKeeper.tsx", "src/components/MatchStrokeKeeper.tsx"];
-/** Where a card may be compared hole by hole outside the rule: what is said to be unsaved, and a tapped card found on the device. */
-const COMPARE = ["src/components/ScoreEntryClient.tsx", "src/components/useKeptTyping.ts"];
+/** Where a card may be compared hole by hole outside the rule: a tapped card found on the device. What is said to be unsaved asks `waitsOnTheClub`. */
+const COMPARE = ["src/components/ScoreEntryClient.tsx"];
 
 /** The saves that answer a failed write instead of throwing it. The rest throw, which a screen already reads as "it may be in". */
 const MAY_HOLD = ["savePlayCard", "savePlayMatchCard", "saveScorecards", "saveTeamScorecards", "keepMyMatchHoles", "keepMyMatchCard"];

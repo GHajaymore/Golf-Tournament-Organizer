@@ -252,7 +252,8 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     expect(await rows(eventId)).toEqual(before);
 
     // The way out, by the play-off card's Change result (`clearMatch`): then the semi-final can be put right.
-    expect(await clearMatch(made.id, [made.playerAId, made.playerBId], made.playerBId)).toEqual({ ok: true });
+    // It names all its card shows: who conceded, and so who won.
+    expect(await clearMatch(made.id, [made.playerAId, made.playerBId], undefined, made.playerAId, undefined, made.playerBId)).toMatchObject({ ok: true, match: { forfeitedBy: "" } });
     expect((await undoTieResult({ key: second.key, players: pairOf(second), showed: second.b.playerId! })).ok).toBe(true);
   });
 
@@ -260,29 +261,45 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     const { eventId, first, second, playoff } = await withPlayoff();
     const made = (await playoff())!;
     const pair = [made.playerAId, made.playerBId];
+    const nameOf = (id: string) => (id === first.b.playerId ? first.b.name : second.a.name);
     const beat = (winner: string) => (winner === first.b.playerId ? `${first.b.name} beat ${second.a.name}` : `${second.a.name} beat ${first.b.name}`);
     const stored = () => prisma.match.findUniqueOrThrow({ where: { id: made.id }, select: { forfeitedBy: true } });
     const cleared = () => prisma.auditLog.count({ where: { eventId, action: "match.clear" } });
+    /** What every answer carries beside its words: the match as the club holds it, for the screen to show. */
+    const held = expect.objectContaining({ forfeitedBy: made.playerBId });
     // Drawn with side A conceding, so side B won; since then a colleague has put it right: side B conceded, and A won.
     await prisma.match.update({ where: { id: made.id }, data: { forfeitedBy: made.playerBId } });
-    expect(await clearMatch(made.id, pair, made.playerBId)).toEqual({
+    expect(await clearMatch(made.id, pair, undefined, made.playerAId, undefined, made.playerBId)).toEqual({
       ok: false,
+      match: held,
       error: `That result has changed since this page was loaded: ${beat(made.playerAId)}, so nothing was taken back. Reload to see the draw as it is.`,
     });
-    expect(await clearMatch(made.id, pair)).toEqual({ ok: false, error: "This page is out of date, so nothing was recorded. Reload it to see the draw as it is." });
+    const OUT_OF_DATE = "This page is out of date, so nothing was recorded. Reload it to see the draw as it is.";
+    expect(await clearMatch(made.id, pair)).toEqual({ ok: false, error: OUT_OF_DATE, match: held });
+    expect(await clearMatch(made.id, pair, undefined, made.playerBId), "who conceded is said, and not who won").toEqual({ ok: false, error: OUT_OF_DATE, match: held });
+    // And the other half: who won is said and is so, and the concession it was won by is not said.
+    expect(await clearMatch(made.id, pair, undefined, undefined, undefined, made.playerAId)).toEqual({
+      ok: false,
+      error: `This match has a result you have not seen: ${nameOf(made.playerAId)} won by concession. Nothing was cleared. Reload to see it, then clear it if that is right.`,
+      match: held,
+    });
     expect(await stored(), "the colleague's result was cleared").toEqual({ forfeitedBy: made.playerBId });
     expect(await cleared()).toBe(0);
     // CONTROL: the card that shows it clears it, once.
-    expect(await clearMatch(made.id, pair, made.playerAId)).toEqual({ ok: true });
-    expect(await clearMatch(made.id, pair, made.playerAId)).toEqual({ ok: false, error: "That tie has no result to take back." });
+    const none = expect.objectContaining({ forfeitedBy: "" });
+    expect(await clearMatch(made.id, pair, undefined, made.playerBId, undefined, made.playerAId)).toEqual({ ok: true, match: none });
+    expect(await clearMatch(made.id, pair, undefined, made.playerBId, undefined, made.playerAId)).toEqual({ ok: false, error: "That tie has no result to take back.", match: none });
     expect([await stored(), await cleared()]).toEqual([{ forfeitedBy: "" }, 1]);
   });
 
   it("an unplayed play-off follows a CHANGED semi-final, and is taken down when a semi-final is taken back", async () => {
     const { eventId, stageId, first, second, playoff } = await withPlayoff();
+    // What was kept under scores on it is another two players' (domain/entry-under.ts).
+    await prisma.match.update({ where: { id: (await playoff())!.id }, data: { under: "{}" } });
     // Semi-final 1 changed on the draw: 4 beats 1, so the play-off is 1 v 2.
     expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!], first.a.playerId!)).ok).toBe(true);
     const redrawn = (await playoff())!;
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: redrawn.id }, select: { under: true } })).under).toBe("");
     expect([redrawn.playerAId, redrawn.playerBId].sort()).toEqual([first.a.playerId!, second.a.playerId!].sort());
     // Taken back on Score entry: no beaten semi-finalist from it, so no play-off.
     expect((await undoTieResult({ key: second.key, players: pairOf(second), showed: second.b.playerId! })).ok).toBe(true);

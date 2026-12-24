@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { asShown } from "./as-shown";
 
 /**
  * A PRESS WRITES THE ONE ROW IT NAMES, IN ITS OWN CLUB (24 Dec 2026). Real rows, through the doors the screens press.
@@ -223,14 +224,14 @@ describe("a player's own", () => {
     const before = await matchesNow();
     for (const who of ["Idony", "Barnaby"]) {
       session = asPlayer(who);
-      await press(() => disputeMatch(both(match[0], match[1])));
+      await press(async () => disputeMatch(both(match[0], match[1]), await asShown(match[0])));
       expect(await matchesNow(), `${who} disputed a match they did not play in`).toEqual(before);
     }
   });
 
   it("CONTROL: a player still disputes the match they played, and no other", async () => {
     session = asPlayer("Idony");
-    expect(await disputeMatch(match[0])).toMatchObject({ ok: true });
+    expect(await disputeMatch(match[0], await asShown(match[0]))).toMatchObject({ ok: true });
     const now = Object.fromEntries((await matchesNow()).map((m) => [m.id, m.scoreStatus]));
     expect(now).toEqual({ [match[0]]: "disputed", [match[1]]: "pending" });
   });

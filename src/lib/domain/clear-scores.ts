@@ -14,6 +14,10 @@
  */
 export const noResult = (holes: number) => ({
   holes: JSON.stringify(new Array(holes).fill(null)),
+  // What the result was goes with it, or the same holes tapped again would be read as the old cards' (domain/result-only.ts).
+  resultOnly: "",
+  // Nor does an entry kept under its scores come back after a clear (domain/entry-under.ts).
+  under: "",
   forfeitedBy: "",
   // Who did not turn up went with the result it was recorded as (domain/absent-pair.ts).
   absentSide: "",

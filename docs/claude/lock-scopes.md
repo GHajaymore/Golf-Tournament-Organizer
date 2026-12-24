@@ -143,7 +143,7 @@ In a browser it is the spec's second test, on an OPEN round: on a closed one the
 `drawLeagueWeek`, `generateTeamMatches` and `autoDrawTeams` re-ask the redraw rule inside their transaction through ONE function,
 `redrawRefusalUnderLock` (`services/round-cards.ts`), which first locks `FOR UPDATE`, in this order, **Event, Team (the round's sides),
 Match, MatchScorecard, TeamScorecard**, each `ORDER BY id`, with `SET LOCAL lock_timeout = '3s'`. A hole tap takes no lock and gains no
-statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then the Match in share before its own row
+statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event in share and then holds the Match before its own row
 (since 23 Dec 2026, the section on n13 below). So a tap in flight is waited for and seen (the redraw is refused in words), and one
 arriving later waits and finds its row gone (told, never silently lost). Keep the order: another order can deadlock two redraws. The premise is that every other writer is ONE statement; a new writer
 that locks Match and then Team or Event in a multi-statement transaction breaks it (a deadlock or lock timeout is told as
@@ -254,12 +254,14 @@ what:
   inside `takeBackAwardsWith`, which does). If a draw is in flight it waits on the match's row lock, checks its WHERE again on the new row, and matches 0: the door then asks
   `refuseIfDrawnAgain` for the words;
 - **a stroke card** has no pair of its own, so it is written in a short transaction that takes the event `FOR KEY SHARE` and
-  then the match `FOR SHARE`, reads the row again with `asDrawn`, and then writes the card (`services/match-side-card.ts`, the
+  then the match `FOR UPDATE`, reads the row again with `asDrawn`, and then writes the card (`services/match-side-card.ts`, the
   one writer: the desk, a phone and a file of results). **Event first, though the card asks for nothing on it:** a side's first
   card is an INSERT, and its foreign key takes the event `FOR KEY SHARE` by itself. Taken after the match, that met a draw
   the wrong way round (the draw holds the event and waits for the match; the card holds the match and waits for the event), and
-  the database ended one of the two. Two cards share both rows and never wait for each other; a card waits for a press that
-  called `lockEventFirst`, and then finds the match as that press left it. A wait that runs out (P2028), or a card the database
+  the database ended one of the two. Two sides' cards of ONE match take turns, each judged on what the other stored (what becomes of an entered result,
+  `ruleOnTheCard`): held in share first and for update after, each would wait for the other to let go. Cards of different matches
+  share the event and never wait for each other. A card waits for a press that called `lockEventFirst`, and then finds the match
+  as that press left it. A wait that runs out (P2028), or a card the database
   ended (40P01), is answered at a player's two doors (`savePlayMatchCard`, `keepMyMatchCard`) in the busy sentence and with NO card,
   so the phone keeps its copy and sends it again: both doors return what they catch, and a returned message is not hidden in
   production as a thrown one is. The order itself is held by `event-lock-is-taken-first.test.ts`;

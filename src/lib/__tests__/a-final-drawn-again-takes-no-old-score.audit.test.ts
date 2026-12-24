@@ -128,7 +128,7 @@ const cardSeen = keepMyMatchCard as unknown as (matchId: string, strokes: Cell[]
 const deskCardSeen = saveMatchScorecard as unknown as (matchId: string, slot: "A" | "B", strokes: Cell[], read: undefined, seen: string[]) => Promise<Answer>;
 const deskResultSeen = applyMatchResult as unknown as (matchId: string, w: "A" | "B" | "H", margin: string, nines: null, from: Won[][], seen: string[]) => Promise<Answer>;
 const forfeitSeen = forfeitMatch as unknown as (matchId: string, forfeitedBy: string, seen: string[]) => Promise<Answer>;
-const clearSeen = clearMatch as unknown as (matchId: string, seen: string[]) => Promise<Answer>;
+const clearSeen = clearMatch as unknown as (matchId: string, seen: string[], from?: Won[][], concession?: string, cards?: { A: Cell[][]; B: Cell[][] }) => Promise<Answer>;
 /** Staff's press **Got it** on the notice (design section 3, 3-d). Not on main: the row says so, it does not crash. */
 async function dismissOldPairNotice(stageId: string): Promise<Answer> {
   const door = (tournamentDoors as unknown as Record<string, unknown>).dismissOldPairNotice;
@@ -1622,7 +1622,9 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       when: (model, op, args) => model === "Match" && op === "updateMany" && writes(dataOf(args), "holes"),
       run: async () => {
         asStaff();
-        const presses = start(async () => [await answered(() => clearSeen(w.oldId, [w.ids.ann, w.ids.bea])), await w.drawAgain()]);
+        // Read just now: no hole decided yet, and both cards. A Clear takes off only what its own screen shows.
+        const read = { A: [strokes(5, 4, 5)], B: [strokes(4, 4, 4)] };
+        const presses = start(async () => [await answered(() => clearSeen(w.oldId, [w.ids.ann, w.ids.bea], [NONE], "", read)), await w.drawAgain()]);
         other.presses = presses;
         await letItRun(presses, "Clear, then Draw again");
         asPlayer("ann");

@@ -18,7 +18,8 @@ import { readSource } from "./source";
  *     changes.
  *
  * Since 13 Dec 2026 the write is also conditional on the holes it was asked over, so a lost write may be another phone's
- * hole: that is put to the person (`landedMeanwhile`), and anything else is still the sign-off.
+ * hole: that is put to the person (`landedMeanwhile`), and anything else is still the sign-off. Since 24 Dec 2026 it may be
+ * a concession too, which is told by name (`a-concession-and-a-typed-result-meet.audit.test.ts`, on real rows).
  *
  * Read from source (comments stripped) because the race is between two requests and cannot be staged in a unit
  * test; the behaviour on a real row belongs to the audit config. The control is `saveMatchHoles`, which already held.
@@ -63,7 +64,8 @@ describe("a player's Final result write is conditional on the result not being s
   it("the control: saveMatchHoles, which closed this gap first, still holds it and the check sees it", () => {
     const fn = body("src/app/actions/tournament.ts", "saveMatchHoles");
     expect(fn).toMatch(/prisma\.match\.updateMany\(/);
-    expect(fn).toMatch(/scoreStatus:\s*\{\s*not:\s*"confirmed"\s*\}/);
+    // Since 19 Dec 2026 it asks for the whole row as it was read, its sign-off included (`asRead`), whoever sends it.
+    expect(fn).toMatch(/where: \{ id: matchId, eventId, \.\.\.asDrawn\(drawn\.seen, owner\), \.\.\.asRead\(owner\) \}/);
     expect(fn).toMatch(/throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
   });
 });

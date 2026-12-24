@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -82,7 +83,7 @@ afterAll(async () => {
 describe("the player who lost, disputing a result", () => {
   it("is refused once it has auto-confirmed, and the result stands", async () => {
     const id = await aMatch(new Date(Date.now() - 2 * 24 * 60 * 60 * 1000));
-    const res = await disputeMatch(id);
+    const res = await disputeMatch(id, await asShown(id));
     expect(res.ok, "a result two days unchallenged is confirmed").toBe(false);
     expect(res.error).toMatch(/confirmed/);
     expect((await prisma.match.findUniqueOrThrow({ where: { id } })).scoreStatus).toBe("pending");
@@ -90,7 +91,7 @@ describe("the player who lost, disputing a result", () => {
 
   it("CONTROL: may still dispute it an hour after it went in", async () => {
     const id = await aMatch(new Date(Date.now() - 60 * 60 * 1000));
-    expect((await disputeMatch(id)).ok).toBe(true);
+    expect((await disputeMatch(id, await asShown(id))).ok).toBe(true);
     expect((await prisma.match.findUniqueOrThrow({ where: { id } })).scoreStatus).toBe("disputed");
   });
 });

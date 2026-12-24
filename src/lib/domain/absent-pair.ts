@@ -147,12 +147,20 @@ export function absenceOf(m: StoredAbsence & { teamAId: string; teamBId: string 
 }
 
 /**
+ * THE LEAGUE HALVED IT BECAUSE A PAIR DID NOT COME. It is stored as a Final result and is nobody's: the pair that plays after all
+ * puts its strokes in over it (decision of 19 Dec 2026), and what those write takes the absence off (`clearsConcession`).
+ */
+export function halvedByAbsence(m: StoredAbsence & { teamAId: string; teamBId: string }): boolean {
+  const absence = absenceOf(m);
+  return absence !== null && absence.who !== "both" && absence.answer === "halve";
+}
+
+/**
  * Somebody has put a hole on it, so the match was started: a result recorded over it would wipe what was played. The
  * halves of a match halved by absence are the league's answer and nobody's hole.
  */
 export function holesWerePlayed(m: StoredAbsence & { teamAId: string; teamBId: string }): boolean {
-  const absence = absenceOf(m);
-  return !nothingOn(m.holes) && !(absence !== null && absence.who !== "both" && absence.answer === "halve");
+  return !nothingOn(m.holes) && !halvedByAbsence(m);
 }
 
 /** What is written on the match, whole, over `weekHoles` holes. `absent` is the side's id, or `BOTH_ABSENT`. */
@@ -160,9 +168,9 @@ export function absenceWritten(
   absent: string,
   answer: AbsentPairAnswer,
   weekHoles: number,
-): { absentSide: string; forfeitedBy: string; holes: string; resultOnly: string } {
+): { absentSide: string; forfeitedBy: string; holes: string; resultOnly: string; under: string } {
   const blank = JSON.stringify(new Array<HoleResult>(weekHoles).fill(null));
-  const nothing = { absentSide: absent, forfeitedBy: "", holes: blank, resultOnly: "" };
+  const nothing = { absentSide: absent, forfeitedBy: "", holes: blank, resultOnly: "", under: "" };
   if (absent === BOTH_ABSENT || answer === "later") return nothing;
   if (answer === "loses") return { ...nothing, forfeitedBy: absent };
   const halved = new Array<HoleResult>(weekHoles).fill("H");

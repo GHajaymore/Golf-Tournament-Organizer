@@ -389,6 +389,21 @@ export async function refusedIfBusy<T>(
 }
 
 /**
+ * WHAT FOLLOWS A CARD ALREADY STORED, WHERE IT COULD WAIT NO LONGER (QA, 20 Dec 2026): the save goes on. A Best Ball round's freeze
+ * takes a lock of its own after the card is in; when that wait ran out, the player read the database's words and the match was
+ * never worked from the card the club held. The next card in the round asks for the freeze again. ONLY busy is let go, and it is
+ * recorded (`reportBusy`); any other fault is thrown as it was. For a step a later save repeats, never for the card itself.
+ */
+export async function goOnIfBusy(follows: () => Promise<unknown>): Promise<void> {
+  try {
+    await follows();
+  } catch (e) {
+    if (!redrawBusy(e)) throw e;
+    reportBusy(e);
+  }
+}
+
+/**
  * A transaction that TIMED OUT (P2028), or a statement that did (57014), may be slow rather than contended (a large field written one
  * match at a time), and would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or
  * deadlock is the ordinary busy and is not logged.
@@ -442,8 +457,8 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  *
  *   Event -> Team (this round's sides) -> Match -> MatchScorecard -> TeamScorecard, each `ORDER BY id`.
  *
- * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then
- * the Match in share before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
+ * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event in share
+ * and then holds the Match before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
  * flight is waited for and then SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
  * never silently lost). Do not change the order: another order risks a deadlock with a second redraw.
  * `SET LOCAL lock_timeout` is transaction-scoped, so it is safe on a pooled connection.
@@ -488,7 +503,8 @@ export async function redrawMatchSides(tx: LockDb, input: { eventId: string; mat
   const drawnFrom = JSON.stringify([...readDrawnFrom(match.drawnFrom), { a, b, at: new Date().toISOString() }]);
   // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
   await tx.matchScorecard.deleteMany({ where: { matchId } });
-  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom } });
+  // An entry kept under scores was the old pair's (`domain/entry-under.ts`).
+  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom, under: "" } });
   return "drawn";
 }
 

@@ -1,6 +1,7 @@
 import { tieNotReady, type BracketMatch, type BracketView } from "./bracket";
 import { marginWords } from "./my-tie";
 import { storedMatchIsOver, resolveMatch } from "./match";
+import type { StrokesSeen } from "./match-started-from";
 import { playsOffForThird } from "./third-place";
 import type { HoleResult } from "./types";
 
@@ -192,6 +193,22 @@ export interface ThirdPlaceCard {
   state: "to-play" | "under-way" | "decided";
   /** The winner on a decided play-off; "" when halved or not decided. */
   winnerId: string;
+  /** Its card as it was drawn, where it has one: "Clear the result" names it, so a result nobody here saw is never cleared. */
+  stands?: HoleResult[];
+  /** Who conceded it, where somebody did: the card says nothing of that, so "Clear the result" names it as well. */
+  concededBy?: string;
+  /** Both players' stroke cards as they were drawn, for the same press. Only Score entry reads them: it is the screen that clears. */
+  strokes?: StrokesSeen;
+}
+
+/** The card a match holds, for the press that takes it off. */
+function cardOf(holes: string): HoleResult[] {
+  try {
+    const raw: unknown = JSON.parse(holes);
+    return Array.isArray(raw) ? (raw as HoleResult[]) : [];
+  } catch {
+    return [];
+  }
 }
 
 export function thirdPlaceCard(
@@ -205,7 +222,7 @@ export function thirdPlaceCard(
   const a = { id: p.playerAId, name: nameOf(p.playerAId) };
   const b = { id: p.playerBId, name: nameOf(p.playerBId) };
   if (!fact.played) return { matchId: p.id, a, b, state: "to-play", winnerId: "" };
-  if (!fact.decided) return { matchId: p.id, a, b, state: "under-way", winnerId: "" };
+  if (!fact.decided) return { matchId: p.id, a, b, state: "under-way", winnerId: "", stands: cardOf(p.holes) };
   let winnerId = "";
   if (p.forfeitedBy) winnerId = p.forfeitedBy === p.playerAId ? p.playerBId : p.forfeitedBy === p.playerBId ? p.playerAId : "";
   else {
@@ -216,7 +233,7 @@ export function thirdPlaceCard(
       winnerId = "";
     }
   }
-  return { matchId: p.id, a, b, state: "decided", winnerId };
+  return { matchId: p.id, a, b, state: "decided", winnerId, stands: cardOf(p.holes), ...(p.forfeitedBy ? { concededBy: p.forfeitedBy } : {}) };
 }
 
 /**
