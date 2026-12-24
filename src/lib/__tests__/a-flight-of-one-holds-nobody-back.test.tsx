@@ -326,7 +326,7 @@ describe("a prize line for 1st says so, and says nothing else", () => {
     expect(forFirst(line, AB)).toEqual({ flight: null });
   });
 
-  it.each(["Flight B — Winner", "Flight B - 1st prize", "Champion (Flight B)", "flight b: first place"])("Flight B's: %s", (line) => {
+  it.each(["Flight B — Winner", "Winner in Flight B", "Flight B - 1st prize", "Champion (Flight B)", "flight b: first place"])("Flight B's: %s", (line) => {
     expect(forFirst(line, AB)).toEqual({ flight: "Flight B" });
   });
 

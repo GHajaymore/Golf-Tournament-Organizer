@@ -104,7 +104,7 @@ export function prizeLineOf(category: string, flights: readonly string[], rounds
 
 /** The words that say 1st, and the words that may stand beside them and still say nothing else. */
 const SAYS_FIRST = new Set(["winner", "winners", "1st", "first", "champion", "champions"]);
-const SAYS_NO_MORE = new Set(["overall", "place", "prize", "the", "of", "for", "tournament", "event", "trophy", "cup", "title", "flight", "club"]);
+const SAYS_NO_MORE = new Set(["overall", "place", "prize", "the", "of", "for", "in", "tournament", "event", "trophy", "cup", "title", "flight", "club"]);
 
 /**
  * The prize for 1ST PLACE itself (Golf, 24 Dec 2026): the tournament's ("Winner", `flight` null) or one flight's ("Flight B — Winner").
