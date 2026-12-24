@@ -38,7 +38,8 @@ describe("the one day", () => {
    */
   it("except a league's round, which begins later, on a day the guide names once", () => {
     const at = dates.ROUND_ROBIN_MOVES_ON_FROM;
-    expect(dates.ROUND_ROBIN_MOVES_ON_DAY.endsWith("T00:00:00Z")).toBe(true);
+    expect(dates.RULES_CORRECTED_AGAIN_ON.endsWith("T00:00:00Z")).toBe(true);
+    expect(at.getTime()).toBe(Date.parse(dates.RULES_CORRECTED_AGAIN_ON));
     expect(at.getTime()).toBeGreaterThan(Date.parse("2026-12-24T00:00:00Z"));
     expect(named.filter((d) => d === inTheGuide(at))).toEqual([inTheGuide(at)]);
   });
