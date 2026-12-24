@@ -126,6 +126,10 @@ async function pairs(holds: Holds, scoringBasis: "net" | "stableford") {
   await club.close(stageId);
   return day;
 }
+const complete = (day: Day, yes = false) =>
+  yes ? completeAnyway((words) => setEventStatus(day.eventId, "completed", false, words)) : setEventStatus(day.eventId, "completed");
+const stored = (day: Day) => prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true, completedAt: true } });
+const stateOf = async (day: Day) => (await loadEventState(day.eventId))!;
 /** Where a pairs event names its winners: the season, the club's honours board, and the first places a play-off is asked about. */
 async function pairsPlacedIn(day: Day) {
   const { organizationId } = await prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { organizationId: true } });
@@ -139,10 +143,6 @@ async function pairsPlacedIn(day: Day) {
   };
 }
 
-const complete = (day: Day, yes = false) =>
-  yes ? completeAnyway((words) => setEventStatus(day.eventId, "completed", false, words)) : setEventStatus(day.eventId, "completed");
-const stored = (day: Day) => prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true, completedAt: true } });
-const stateOf = async (day: Day) => (await loadEventState(day.eventId))!;
 /** The question the page's own box shows, before anything is pressed. */
 const asked = async (day: Day) => (await tournamentStatusNow(day.eventId))!.status.asks.complete;
 const table = async (day: Day, round = 0) =>
