@@ -3,7 +3,8 @@ import { cache } from "react";
 import { prisma } from "../db";
 import type { Session } from "../auth";
 import { accessibleEvents } from "./access";
-import { organizationAccess } from "./org-access";
+import { organizationAccessFor } from "./org-access";
+import { clubOfEvent } from "./event-club";
 import { loadEventState } from "./tournament";
 import { todayForEvent, zoneOfEvent } from "./club-clock";
 import { clubToday } from "../domain/club-clock";
@@ -20,6 +21,8 @@ import { playersNeedingFigure, type NeedsStrokesRound } from "./committee-figure
 import { tournamentStatusFor } from "./tournament-status";
 import { eventNextFor, eventNextForMany } from "./event-next";
 import { copiedCourse, copyCourseNote, type CourseToday } from "../domain/copied-course";
+import { copySeasonsFor } from "./copy-season";
+import { homeSeasonWords, type CopySeasonAsk } from "../domain/season-entry";
 
 /**
  * THE SECRETARY'S HOME — what's next for every tournament of the open
@@ -54,17 +57,20 @@ export interface SecretaryHome {
    * panel then names no flights (a cup's dashboard never does). `courseNote`: what the copy plays when the source's own card was kept
    * (`copyCourseNote`): an older card the course has since replaced, or a course no longer in the club's courses; "" otherwise.
    */
-  copyable: { id: string; name: string; startOn: string; isCup: boolean; courseNote: string }[];
+  copyable: { id: string; name: string; startOn: string; isCup: boolean; courseNote: string; season?: CopySeasonAsk }[];
+  /** What the open tournament counts for, or that it counts for no season while one could take it; "" otherwise. */
+  season: string;
   /** Today at the club, `yyyy-mm-dd` — the earliest day a copy may be given. */
   today: string;
 }
 
 export async function secretaryHomeFor(session: Session): Promise<SecretaryHome> {
   const today = await todayForEvent(session.eventId);
-  const open = await prisma.event.findUnique({ where: { id: session.eventId }, select: { organizationId: true } });
-  if (!open) return { jobs: [], mayAct: false, copyable: [], today };
+  // The draw's one reading of the tournament and its club (`event-club.ts`), so nothing below asks for either again.
+  const open = await clubOfEvent(session.eventId);
+  if (!open) return { jobs: [], mayAct: false, copyable: [], season: "", today };
 
-  const [reach, club] = await Promise.all([accessibleEvents(session.email), organizationAccess(session)]);
+  const [reach, club] = await Promise.all([accessibleEvents(session.email), organizationAccessFor(session.email, open.organizationId, session.role)]);
   const staffOf = new Map(reach.filter((r) => r.role === "admin" || r.role === "assistant").map((r) => [r.eventId, r.role]));
   const mayAct = !!club?.canEdit;
 
@@ -95,6 +101,9 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
       fromCourseId: true,
       customPars: true,
       customStrokeIndex: true,
+      organizationId: true,
+      seriesId: true,
+      shape: true,
       stages: { orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true, playedOn: true } },
     },
     orderBy: { createdAt: "desc" },
@@ -107,6 +116,9 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
     const rows = await prisma.course.findMany({ where: { id: { in: keptFrom }, organizationId: open.organizationId }, select: { id: true, name: true, pars: true, strokeIndex: true } });
     for (const c of rows) coursesToday.set(c.id, c);
   }
+  // What "Counts for <Season>?" is asked with, for each one and for the open tournament's own line.
+  const seasons = mayAct ? await copySeasonsFor(events.map((e) => ({ ...e, organization: open.organization }))) : new Map<string, CopySeasonAsk>();
+  const season = homeSeasonWords(seasons.get(session.eventId), events.find((e) => e.id === session.eventId)?.startOn ?? "");
   const copyable = mayAct
     ? events
         .filter((e) => staffOf.get(e.id) === "admin" && !e.archivedAt)
@@ -119,6 +131,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
           startOn: e.startOn,
           isCup: e.stages.some((s) => s.type === TEAM_SESSION),
           courseNote: copyCourseNote(e.name, copiedCourse(e, coursesToday.get(e.fromCourseId) ?? null)),
+          season: seasons.get(e.id),
         }))
     : [];
 
@@ -143,7 +156,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
   const owes = new Set(owing.map((r) => r.eventId));
 
   const listed = [...running, ...finished.filter((e) => share.has(e.id) || owes.has(e.id))];
-  if (listed.length === 0) return { jobs: [], mayAct, copyable, today };
+  if (listed.length === 0) return { jobs: [], mayAct, copyable, season, today };
 
   // The open event is the one the head and the card have already asked (`eventNextFor`, request-cached), so it is not read twice.
   const batch = await eventNextForMany(listed.filter((e) => e.id !== session.eventId).map((e) => e.id), today, share);
@@ -172,7 +185,7 @@ export async function secretaryHomeFor(session: Session): Promise<SecretaryHome>
       due: lineDue(next, { today, startOn: e.startOn, entriesClose: parseDeadlineIso(e.regDeadline), nextRoundDay, completedOn: completedOn.get(e.id) ?? "" }),
     });
   }
-  return { jobs: whatsNext({ events: lines }), mayAct, copyable, today };
+  return { jobs: whatsNext({ events: lines }), mayAct, copyable, season, today };
 }
 
 type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;

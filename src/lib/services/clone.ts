@@ -227,7 +227,7 @@ export const NOT_CLONED_EVENT_FIELDS: Record<string, string> = {
   closesAt:
     "a Par tournament's own closing day, stamped when ITS golf began; a copy has played nothing, and inheriting the date would have the sweep delete a tournament that never started",
   seriesId:
-    "copying last season's Spring Medal to run this season's would silently enter the new tournament into the old order of merit — a corrupted league table nobody would trace back to a copy. Joining a season is one click; joining the wrong one is a bug",
+    "copying last season's Spring Medal to run this season's would silently enter the new tournament into the old order of merit — a corrupted league table nobody would trace back to a copy. So it is ASKED, where the copy is made (domain/season-entry.ts): the copy counts for the season somebody chose, or for none",
   completedAt:
     "the copy has not finished — and inheriting it would start the retention clock in the past, making a brand-new tournament immediately eligible for deletion",
   shareToken:

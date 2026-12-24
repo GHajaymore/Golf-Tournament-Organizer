@@ -72,6 +72,8 @@
    "e2e/console-sweep-assistant.spec.ts": 0,
    "e2e/console-sweep.spec.ts": 0,
    "e2e/contest-sponsor.spec.ts": 11.4,
+
+   "e2e/copy-asks-its-season.spec.ts": 35,
    "e2e/country-words.spec.ts": 10.9,
    "e2e/course-cards-and-venues.spec.ts": 25.4,
    "e2e/course-lookup-on-event.spec.ts": 6.2,
@@ -414,6 +416,8 @@
    "e2e/console-sweep-assistant.spec.ts": 0,
    "e2e/console-sweep.spec.ts": 0,
    "e2e/contest-sponsor.spec.ts": 10.4,
+
+   "e2e/copy-asks-its-season.spec.ts": 35,
    "e2e/country-words.spec.ts": 8.5,
    "e2e/course-cards-and-venues.spec.ts": 25.8,
    "e2e/course-lookup-on-event.spec.ts": 7.9,
@@ -756,6 +760,8 @@
    "e2e/console-sweep-assistant.spec.ts": 45.3,
    "e2e/console-sweep.spec.ts": 128.9,
    "e2e/contest-sponsor.spec.ts": 4.3,
+
+   "e2e/copy-asks-its-season.spec.ts": 35,
    "e2e/country-words.spec.ts": 0,
    "e2e/course-cards-and-venues.spec.ts": 0,
    "e2e/course-lookup-on-event.spec.ts": 0,

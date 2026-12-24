@@ -95,6 +95,8 @@ export function SeasonPicker({ startsOn, endsOn }: { startsOn: string; endsOn: s
       <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0", lineHeight: 1.5 }}>
         {!start && !end
           ? "The calendar year. Tournaments group as 2026, 2027, and so on."
+          : !start
+            ? "Pick the first day too. Until then your season is the calendar year."
           : seasonWraps(window)
             ? `Crosses the new year, so this season is written ${example}.`
             : `Tournaments starting in this window group as ${example}.`}{" "}

@@ -53,7 +53,7 @@
 {"k":"guide:create:where:club → tournaments","t":"club → tournaments","w":3},
 {"k":"guide:create:steps:type a name under create a new tournament.","t":"type a name under create a new tournament.","w":8},
 {"k":"guide:create:steps:choose how is it played? — a single","t":"choose how is it played? — a single round, a series of rounds, or a knockout.","w":16},
-{"k":"guide:create:steps:choose start from: a template, or one of","t":"choose start from: a template, or one of your past tournaments to copy (settings carry over, scores never do).","w":47},
+{"k":"guide:create:steps:choose start from: a template, or one of","t":"choose start from: a template, or one of your past tournaments to copy (settings carry over, scores never do).","w":64},
 {"k":"guide:create:steps:press create tournament. a new tournament opens on","t":"press create tournament. a new tournament opens on entries, ready for open entries; the dashboard is one press","w":28},
 {"k":"guide:create:h:copy last event","t":"copy last event","w":3},
 {"k":"guide:create:where:dashboard → copy last event (the club's commissioner","t":"dashboard → copy last event (the club's commissioner and admins)","w":10},
@@ -1173,7 +1173,7 @@
 {"k":"guide:day:where:home → what's next","t":"home → what's next","w":4},
 {"k":"guide:day:list:pace of play on home shows each group's","t":"pace of play on home shows each group's thru and due in, and names groups running behind. the times are the cl","w":35},
 {"k":"guide:special:steps:seasons & honours adds tournaments up across a","t":"seasons & honours adds tournaments up across a season; the {honoursboard} keeps your champions (birdie plan an","w":18},
-{"k":"guide:special:steps:to set one up: on seasons & honours,","t":"to set one up: on seasons & honours, name it and press start a season. then, with each tournament that counts ","w":42},
+{"k":"guide:special:steps:to set one up: on seasons & honours,","t":"to set one up: on seasons & honours, name it and press start a season. then, with each tournament that counts ","w":55},
 {"k":"guide:money:where:set up → prizes & side games (the","t":"set up → prizes & side games (the same screen you set money up on in part 5, before launch)","w":21},
 {"k":"guide:finish:steps:export from results: export csv for standings and","t":"export from results: export csv for standings and flight results (or the format's own sheet), who turned out, ","w":32},
 {"k":"guide:finish:steps:home's status card has one button, the job","t":"home's status card has one button, the job in front of you: approve entries first when somebody is waiting to ","w":257},
@@ -1434,5 +1434,6 @@
 {"k":"guide:faq:faq:“… were changed on another screen. look again before saving.”","t":"“… were changed on another screen. Look again before saving.”","w":10},
 {"k":"guide:faq:faq:“… were changed on another screen. look again before saving.”:answer:somebody else saved part of the same thing ~3077266af1","t":"somebody else saved part of the same thing while your screen was open: a course's pars or stroke indexes, say,","w":159},
 {"k":"guide:start:tip:if a member's mobile number changes, they tick","t":"if a member's mobile number changes, they tick also text me again in their messages.","w":15},
-{"k":"help:messages:if your mobile number changes, tick","t":"if your mobile number changes, tick “also text me” again.","w":10}
+{"k":"help:messages:if your mobile number changes, tick","t":"if your mobile number changes, tick “also text me” again.","w":10},
+{"k":"guide:create:steps:counts for a season? once the first day","t":"counts for a season? once the first day is picked, if a season of your club's could take the copy on that day,","w":186}
 ]
