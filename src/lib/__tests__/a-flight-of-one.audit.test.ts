@@ -999,6 +999,17 @@ describe("prizes: a skill prize, a line won already, and a flight said to be the
     expect(await held(t)).toEqual({ Winner: "nobody", ...Object.fromEntries(skill.map((category) => [category, "Hal"])) });
   });
 
+  // "First" is the flight's name here and no place in it: only the line that says winner is for 1st.
+  it("she is recorded in a flight called First flight: a line of it whose words do not say the place stands", async () => {
+    const t = await tournament({ flights: [ONE, FOUR], names: ["First flight", "Second flight"] });
+    await plays(t, 1, FOUR);
+    const lines = ["First flight — Winner", "First flight — The committee's choice"];
+    await offered(t, lines);
+    for (const category of lines) await give(t, category, "Hal");
+    taken(await record(t, 0), "she is recorded");
+    expect(await held(t)).toEqual({ [lines[0]]: "nobody", [lines[1]]: "Hal" });
+  });
+
   // The measured prize is given once the one Final is in, and that result is then taken back, so the flights may be changed again.
   it("her flight goes, and the tournament has its own of that name: a line with a winner is said once, as won, and only the other as the tournament's own", async () => {
     const t = await tournament({ flights: [["Ann", "Ben"], ONE] });
