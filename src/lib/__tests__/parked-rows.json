@@ -197,15 +197,6 @@
       "rows": [
         "case 41 (Part 2) NEW: the same save twice at once: written once, the same answer to both"
       ]
-    },
-    {
-      "piece": "round E",
-      "under": "the screen shows one match and the same row now holds another",
-      "rows": [
-        "case 51 (round E) RED: Ann v Ben saved from the old screen, hole by hole: refused in words, nothing on Cal v Dee",
-        "case 51 (round E) RED: Ann v Ben saved from the old screen, a final result: refused in words, nothing on Cal v Dee",
-        "case 51 (round E) RED: Ann v Ben saved from the old screen, a side's stroke card: refused in words, nothing on Cal v Dee"
-      ]
     }
   ],
   "a-persons-last-word-stands.test.tsx": [
