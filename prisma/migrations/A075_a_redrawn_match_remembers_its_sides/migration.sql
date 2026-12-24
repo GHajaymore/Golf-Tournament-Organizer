@@ -81,13 +81,21 @@ CREATE TRIGGER "match_remembers_its_sides"
   FOR EACH ROW EXECUTE FUNCTION "tq_match_remembers_its_sides"();
 
 -- Trigger 2: a stroke card written on a match drawn again, by a write that does not move the card's "writeNo" on, is
--- refused, SQLSTATE TQ013. It shares the match's row lock first, so it waits for a redraw in flight and reads what it left.
+-- refused, SQLSTATE TQ013. It shares the match's row lock, so it waits for a redraw in flight and reads what it left.
+--
+-- THE EVENT BEFORE THE MATCH, for a card that is new. Its foreign key takes the event FOR KEY SHARE whatever the writer
+-- does, but only after this has run. A writer that had not taken the event itself (the build before this one, in the
+-- minutes of a deploy) then held the match and waited for the event, while a clear or a redraw held the event and waited
+-- for the match, and the database ended one of the two (40P01): it was the card. Taken here first, it waits holding nothing.
 CREATE OR REPLACE FUNCTION "tq_match_card_says_its_pair"() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
   was TEXT;
   said BOOLEAN;
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    PERFORM 1 FROM "Event" e WHERE e.id = NEW."eventId" FOR KEY SHARE;
+  END IF;
   SELECT m."drawnFrom" INTO was FROM "Match" m WHERE m.id = NEW."matchId" FOR SHARE;
   IF TG_OP = 'INSERT' THEN
     said := COALESCE(NEW."writeNo", 0) > 0;
