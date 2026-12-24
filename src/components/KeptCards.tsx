@@ -47,7 +47,7 @@ function Block({ heading, lines, good = false, children }: { heading: string; li
         margin: "12px 0",
         padding: "10px 12px",
         borderRadius: "var(--radius-md)",
-        background: `color-mix(in srgb, var(${good ? "--color-accent" : "--color-warning"}) 14%, transparent)`,
+        background: `color-mix(in srgb, ${good ? "var(--color-accent)" : "var(--color-warning)"} 14%, transparent)`,
       }}
     >
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.4, fontWeight: 700 }}>
