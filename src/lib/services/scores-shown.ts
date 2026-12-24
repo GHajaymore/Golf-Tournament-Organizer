@@ -128,11 +128,11 @@ export interface StoredCards {
  * What a page hands its Clear scores, of the rounds it draws one for. `matches` and `stored`: THE ROWS THE PAGE'S STATE WAS READ WITH,
  * so a score is marked as the page has it (the layout around the page may have read them long before). A card the page reads for
  * itself it reads AFTER them: one saved in between is not marked, drawn or not, and a clear of it is refused. Only the play-off
- * holes, which the state does not carry, are read here.
+ * holes, which the state does not carry, are read here, and only where there can be one (`playoffs`: `EventState.mayHavePlayoffHoles`).
  */
 export async function scoresShownByRound(
   eventId: string,
-  { rounds, matches }: { rounds: readonly string[]; matches: readonly MarkedMatch[] },
+  { rounds, playoffs, matches }: { rounds: readonly string[]; playoffs: boolean; matches: readonly MarkedMatch[] },
   stored: StoredCards,
 ): Promise<ScoresShown> {
   const inThem = <T extends { stageId: string }>(rows: readonly T[]): T[] => rows.filter((r) => rounds.includes(r.stageId));
@@ -147,7 +147,7 @@ export async function scoresShownByRound(
     ...sideCardMarks(inThem(stored.sideCards)),
     ...matchMarks(inThem(matches)),
     ...matchCardMarks(inThem(matchCards)),
-    ...(await playoffMarks({ eventId, stageId: { in: [...rounds] }, overrode: false }, prisma)),
+    ...(playoffs ? await playoffMarks({ eventId, stageId: { in: [...rounds] }, overrode: false }, prisma) : []),
   ];
   const shown: Record<string, string[]> = {};
   for (const { stageId, mark } of all) (shown[stageId] ??= []).push(mark);

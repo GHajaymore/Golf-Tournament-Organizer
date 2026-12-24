@@ -146,6 +146,7 @@ import { byHandicapThenEntry, qualifiedByHand } from "../domain/draw-seeding";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
 import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
+import { playoffHolesCanBe } from "../domain/league-playoff";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { flightLabel } from "../domain/flight-label";
@@ -571,6 +572,8 @@ export interface EventState {
     sideCards: Pick<TeamScorecard, "id" | "stageId" | "teamId" | "playerId" | "strokes" | "pickedUp">[];
     matchCards: MatchScorecard[];
   };
+  /** Whether a league's play-off hole can be recorded here (`playoffHolesCanBe`). Optional for the same reason: left out, one can. */
+  mayHavePlayoffHoles?: boolean;
   /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
@@ -4018,6 +4021,7 @@ export async function loadEventStateUncached(
     matches,
     // `storedCards`, never `scorecards`: a "who qualified" reading rewrites the status in those.
     scoreRows: { cards: storedCards, sideCards: teamCards, matchCards },
+    mayHavePlayoffHoles: playoffHolesCanBe(event.leaguePoints, teamSides),
     /**
      * Every table a round's result can live in, ONE rule — `roundsWithResultsFrom`,
      * which the state machine's reader (`tournamentFactsFor`'s `hasResult`) calls
