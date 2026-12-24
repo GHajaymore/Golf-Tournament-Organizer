@@ -27,6 +27,7 @@ import {
   readDataUrl,
   MAX_DATA_URL_BYTES,
 } from "@/lib/domain/image-upload";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * Read a photographed scorecard into proposed scores.
@@ -106,6 +107,8 @@ export async function readScorecardPhoto(
   playerId: string,
   dataUrl: string,
 ): Promise<CardPhotoResult> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const { eventId, who } = await requireStaff();
 
   // The round and the player must both be this tournament's. Narrowed in the
@@ -216,6 +219,7 @@ export async function readGroupCardPhoto(
   playerIds: string[],
   dataUrl: string,
 ): Promise<GroupPhotoResult> {
+  stageId = oneId(stageId) ?? "";
   const { eventId, who } = await requireStaff();
 
   const stage = await prisma.stage.findFirst({

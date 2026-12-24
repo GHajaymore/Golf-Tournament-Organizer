@@ -17,7 +17,14 @@ which honours `JOB_SCREENS` (`/registration`, `/foursomes`, `/stages`, `/entry`,
 **Copy last event** is `cloneEvent` given a first day: `copiedCalendar` moves the entry window and the
 rounds by the same distance against the club's own today, side games come across as games with nobody
 in them (`CLONED_CONTEST_FIELDS` and its two siblings in `clone.ts`), and the copy is made only by the
-club's Commissioner or an Admin (`organizationAccessFor`). **The journeys are MEASURED and RATCHETED**
+club's Commissioner or an Admin (`organizationAccessFor`). **It asks "Counts for <Season>?"** (journey
+decision 10a, 19 Dec 2026): the season is never carried over silently, because the copy used to count for nothing and
+nobody was told. The rule is `domain/season-entry.ts`, asked by all four doors to a copy (`useCopySeason`) and again by
+`cloneEvent`; the original's own answer is chosen first, so it costs no press, and Home says "Counts for …" or "Counts
+for no season." while a season could take the open tournament. **A club that never saved its season dates is asked, not
+told** (product ruling, 20 Dec 2026): there a day in another year chooses nothing and refuses nothing, because the
+calendar year is only a guess at a winter league's January. Two seasons of one name are told apart there by their
+own days (`tellApart`, through `copySeasonsFor`). **The journeys are MEASURED and RATCHETED**
 (row 0b, 14 Nov): seven walks at a person's pace — sign-up to an entry link, a first event somebody can
 PLAY (held under ten minutes), copy last event, a member's and a guest's first hole, a signed-out member,
 a whole card on one bar — print one `JOURNEY {…}` line each, and fail CI over OR under their ceilings in

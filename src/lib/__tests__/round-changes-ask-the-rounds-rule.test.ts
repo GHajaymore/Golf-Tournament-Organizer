@@ -80,7 +80,7 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
    */
   it("setEventDefaultTee asks the rule across every round it still reaches before it writes, and re-freezes nothing", () => {
     const b = body(COURSES, "setEventDefaultTee");
-    expect(b).toMatch(/const \{ keeps, excused, said, noSet \} = await roundsThatKeepTheirTees\(eventId, teeId\);/);
+    expect(b).toMatch(/const \{ keeps, excused, said, noSet, rounds: roundsRead \} = await roundsThatKeepTheirTees\(eventId, teeId\);/);
     // Where the tournament keeps no set ("Keeps no set", 23 Dec) the set goes on the rounds at its course: that write is after the rule too.
     expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.indexOf("putTheSetOnItsRounds("));
     expect(b).toMatch(

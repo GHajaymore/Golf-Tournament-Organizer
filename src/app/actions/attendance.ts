@@ -9,6 +9,7 @@ import { boardChanged } from "@/lib/services/board-refresh";
 import { settingsOf } from "@/lib/services/tournament";
 import { myPlayerIds } from "@/lib/services/me";
 import { playerMayChange, playersAnswer, tracksPerRound, type AttendanceMode } from "@/lib/domain/attendance";
+import { oneId } from "@/lib/domain/one-id";
 import { isIsoDate } from "@/lib/deadline";
 import { clubDayForEvent } from "@/lib/services/club-clock";
 
@@ -90,6 +91,8 @@ export async function setAttendance(
   playerId: string,
   status: string,
 ): Promise<AttendanceResult> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const press = await sessionOrRefusal();
   if ("refused" in press) return { ok: false, error: press.refused };
   const { session } = press;
@@ -181,6 +184,7 @@ export async function setAttendance(
  * deadline the answer is the organizer's to change.
  */
 export async function setOwnAttendance(stageId: string, status: string): Promise<AttendanceResult> {
+  stageId = oneId(stageId) ?? "";
   const session = await getSession();
   if (!session) return { ok: false, error: "Not signed in." };
   if (status !== "in" && status !== "out") return { ok: false, error: "In or out — nothing else." };
@@ -243,6 +247,7 @@ export async function setOwnAttendance(stageId: string, status: string): Promise
  * restructuring.
  */
 export async function setStageOptDeadline(stageId: string, date: string): Promise<AttendanceResult> {
+  stageId = oneId(stageId) ?? "";
   const session = await staffSessionOrRefusal();
   if ("refused" in session) return { ok: false, error: session.refused };
   const clean = date.trim();
@@ -270,6 +275,7 @@ export async function setFlightCaptain(
   playerId: string | null,
   role: "captain" | "vice" = "captain",
 ): Promise<AttendanceResult> {
+  groupId = oneId(groupId) ?? "";
   const session = await requireStaffSession();
 
   // A flight, not a match carrier: a carrier has no players, so it can have no
@@ -281,6 +287,7 @@ export async function setFlightCaptain(
   if (!group) return { ok: false, error: "Flight not found." };
 
   if (playerId !== null) {
+    playerId = oneId(playerId) ?? "";
     const member = await prisma.player.findFirst({
       where: { id: playerId, eventId: session.eventId, groupId },
       select: { id: true },

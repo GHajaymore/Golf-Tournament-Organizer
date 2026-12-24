@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import * as rf from "./rounds-fixture";
 import { PrizesScreen } from "./console/prizes";
+import { live } from "./live";
 
 /**
  * A SKINS POT: A PLAYER ASKS IN, THE ORGANIZER TAKES THE MONEY, OTHERS ARE
@@ -113,9 +114,13 @@ test("a player asks into the skins, the organizer takes the money, two more are 
     // ── the organizer takes the money ───────────────────────────────────────
     pot = await card();
     await expect(pot, "an empty pot is shown with somebody in it").toContainText(/In the pot — 0 players/i);
-    const take = pot.getByRole("button", { name: /— take \$5\.00$/ });
-    await expect(take, "the organizer is not shown who asked to join").toHaveCount(1);
-    await take.click();
+    // Golf, 23 Dec ("Piece D: four more" 2): "Tick in <Name>", no stake on the control, and the card says what a tick does.
+    await expect(pot).toContainText("Asked to join (1)");
+    await expect(pot).toContainText("They are not in the game until you tick them in.");
+    await expect(pot, "the skins card still speaks of taking money").not.toContainText(/— take|hand it over/);
+    const tickIn = pot.getByRole("button", { name: /^Tick in / });
+    await expect(tickIn, "the organizer is not shown who asked to join").toHaveCount(1);
+    await tickIn.click();
     await expect.poll(paid, { timeout: 20_000, message: "taking the money did not put the player in the pot" }).toBe(1);
     pot = await card();
     await expect(pot).toContainText(/In the pot — 1 player(?!s)/i);
@@ -198,6 +203,108 @@ test.describe("@redesign", () => {
       await page.reload();
       await expect(screen.skinsCard().getByLabel(/^Buy-in \(/), "the stake did not survive a reload").toHaveValue(/^5(\.00)?$/);
     } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
+   * THE ROUND CHANGED FROM THE KEYBOARD (code review of 24 Dec 2026, C2). The picker stands inside the card, and the card is drawn new
+   * for each round, so nothing typed for one is left on the next. The gross and the net game are two cards with a picker each: the one
+   * she used has the keyboard on the round she came to, so the next arrow key works too, and the other card does not take it.
+   */
+  test("a round changed with the arrow keys leaves the keyboard on that card's own round picker", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "a keyboard is a laptop's");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = "zz-skins-arrow-keys";
+    const club = await rf.makeClub(mark);
+    try {
+      const { event, stages } = await rf.makeEvent(club, "Spring Medal", { stages: [{}, {}], players: 4 });
+      await rf.prisma.skinsPot.createMany({
+        data: stages.flatMap((s) => [false, true].map((net) => ({ eventId: event.id, stageId: s.id, net, scope: "full", buyInCents: 1000 }))),
+      });
+      await rf.signIn(context, baseURL!, club, event.id);
+      const screen = new PrizesScreen(page);
+      await screen.open(stages[0].id);
+      const pickers = page.locator(".card", { has: page.getByLabel(/^Buy-in \(/) }).getByRole("combobox", { name: "Round", exact: true });
+      await expect(pickers, "the page has not two skins cards, each with its round picker").toHaveCount(2);
+      // Hers is the second: a page that gave the keyboard to every card's picker would leave it on the first.
+      const [other, hers] = [pickers.nth(0), pickers.nth(1)];
+      await live(hers, "the round picker");
+      await expect(hers).toHaveValue(stages[0].id);
+      await hers.focus();
+      await page.keyboard.press("ArrowDown");
+      await expect(hers, "the arrow key did not bring Round 2").toHaveValue(stages[1].id, { timeout: 20_000 });
+      await expect(other, "the other card is not on Round 2").toHaveValue(stages[1].id);
+      await expect(hers, "the round changed and the keyboard is not on the picker that changed it").toBeFocused();
+      // And the next press of the same hand works.
+      await page.keyboard.press("ArrowUp");
+      await expect(hers, "the second arrow key went nowhere").toHaveValue(stages[0].id, { timeout: 20_000 });
+      await expect(hers).toBeFocused();
+    } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
+   * TWO DESKS TAKING STAKES (row 58; the Golf Product Lead's ruling of 24 Dec 2026, 1a). The second desk's page was drawn before the
+   * first desk took somebody's money. Its save puts in the one name ticked there and leaves everybody else as the club holds them;
+   * then the card shows who is in as the club holds it, the other desk's name too (PT-1 and PT-7). The rest of the cases are at the
+   * doors (`a-tick-in-a-pot-changes-only-who-was-ticked`) and on the cards (`a-pot-says-who-its-page-showed`); this is the one walk
+   * from a page to the club and back, on one device: nothing here is about the size of a screen.
+   */
+  test("two desks tick different players into one skins pot, one from an older page: both have paid, and both are in", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the desk is a laptop");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    const mark = "zz-skins-two-desks";
+    const club = await rf.makeClub(mark);
+    const one = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+    const two = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+      const { event, stages, players } = await rf.makeEvent(club, "Spring Medal", { stages: [{}], players: 4 });
+      const [paidFirst, atDeskOne, atDeskTwo] = players;
+      const { id: potId } = await rf.prisma.skinsPot.create({
+        data: { eventId: event.id, stageId: stages[0].id, net: false, scope: "full", buyInCents: 1000, entrants: { create: [{ playerId: paidFirst.id }] } },
+        select: { id: true },
+      });
+      const whoIsIn = async () => (await rf.prisma.skinsEntry.findMany({ where: { potId, confirmed: true }, select: { playerId: true } })).map((r) => r.playerId).sort();
+      const desk = async (context: typeof one) => {
+        await rf.signIn(context, baseURL!, club, event.id);
+        const page = await context.newPage();
+        watchPageErrors(page, errors);
+        const screen = new PrizesScreen(page);
+        await screen.open(stages[0].id);
+        const pot = screen.skinsCard();
+        await expect(pot).toContainText(/In the pot — 1 player(?!s)/i);
+        await live(pot.getByRole("button", { name: "Change", exact: true }), "the skins card");
+        return pot;
+      };
+      const tickIn = async (pot: Awaited<ReturnType<typeof desk>>, name: string) => {
+        await pot.getByRole("button", { name: "Change", exact: true }).click();
+        // The tick is drawn by its label (the box itself is not on screen), so the label is what a finger presses.
+        await pot.locator("label.radio", { hasText: name }).click();
+        await expect(pot.getByRole("checkbox", { name })).toBeChecked();
+        await pot.getByRole("button", { name: "Save who paid in" }).click();
+      };
+      const potOne = await desk(one);
+      const potTwo = await desk(two);
+
+      await tickIn(potOne, atDeskOne.name);
+      await expect(potOne, "the first desk's own save did not come back to its card").toContainText(/In the pot — 2 players/i, { timeout: 20_000 });
+      await expect(potTwo, "CONTROL: the second desk's page is no longer the older one, so this walk proves nothing").toContainText(/In the pot — 1 player(?!s)/i);
+
+      await tickIn(potTwo, atDeskTwo.name);
+      await expect.poll(async () => (await whoIsIn()).includes(atDeskTwo.id), { timeout: 20_000, message: "the second desk's tick was not stored" }).toBe(true);
+      expect(await whoIsIn(), "a player who paid at the first desk was taken out by a tick on somebody else").toEqual([paidFirst.id, atDeskOne.id, atDeskTwo.id].sort());
+      await expect(potTwo, "the card does not show who is in as the club holds it").toContainText(/In the pot — 3 players/i, { timeout: 20_000 });
+      await potTwo.getByRole("button", { name: "Change", exact: true }).click();
+      await expect(potTwo.getByRole("checkbox", { name: atDeskOne.name }), "the list opened on this desk's old ticks").toBeChecked();
+    } finally {
+      await closeAll(one, two);
       await rf.dropClub(mark);
     }
     expect(errors, errors.join("\n")).toEqual([]);

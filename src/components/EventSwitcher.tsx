@@ -8,6 +8,8 @@ import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape"
 import { Icon } from "./Icon";
 import { CopyThisEvent } from "./create/CopyThisEvent";
 import { CopyDayFields } from "./CopyDayFields";
+import { CopySeasonField, useCopySeason } from "./CopySeasonField";
+import type { CopySeasonAsk } from "@/lib/domain/season-entry";
 import { useOrgProfile } from "./OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
@@ -54,6 +56,8 @@ export interface EventRow {
    * and "#2" where they are shared too (`tellApart`). Empty when its name is its own.
    */
   toldApart?: string;
+  /** The seasons its copy could count for; undefined when there is nothing to ask, and always said. */
+  season: CopySeasonAsk | undefined;
 }
 
 /** Said where the bin is pressed by somebody who may not delete (`deleteEvent`'s one refusal). */
@@ -189,6 +193,7 @@ export function EventSwitcher({
   const copyFrom = copyable.find((e) => e.id === copiedEventId(source));
   const [startOn, setStartOn] = useState("");
   const [endOn, setEndOn] = useState("");
+  const season = useCopySeason(copyFrom?.season, copyFrom?.id ?? "", startOn);
   /**
    * WHOSE GOLF THE LIST SHOULD LEAD WITH — see `startFromGroups`.
    *
@@ -203,7 +208,7 @@ export function EventSwitcher({
     ? `Copies the settings, rounds, courses and side games from ${copyFrom.name || "that tournament"} — never its players, scores, money or access codes. Its entry window and rounds move with the day you pick, and everything stays editable.`
     : templateFor(source).blurb + " Every setting stays editable afterwards.";
 
-  const ready = !(!name.trim() || (!copyFrom && !shape) || (!!copyFrom && !startOn));
+  const ready = !(!name.trim() || (!copyFrom && !shape) || (!!copyFrom && (!startOn || !!season.missing)));
   /** Create, from the button or from Enter in the name box (not the Enter that only finishes an accented or Japanese word). */
   const create = () => {
     if (pending || !ready) return;
@@ -213,7 +218,7 @@ export function EventSwitcher({
       const res = await inWords(
         async (): Promise<{ ok: boolean; error?: string }> =>
           copyId
-            ? await cloneEvent(copyId, name, { startOn, endOn })
+            ? await cloneEvent(copyId, name, { startOn, endOn, countsFor: season.countsFor })
             : ((await createEvent(name, source, shape, undefined, organizationId || undefined)) ?? { ok: true }),
         { not: "Not created", anyEventOpen: true, ...(copyId ? { event: copyId } : {}) },
       );
@@ -261,7 +266,7 @@ export function EventSwitcher({
                       {e.toldApart || e.dates || "No dates set"}
                     </div>
                     {/* With the one create drawn, each tournament its organizer may copy carries its own Copy press (R5b). */}
-                    {createSlot && e.isOrganizer && <CopyThisEvent eventId={e.id} eventName={e.name} />}
+                    {createSlot && e.isOrganizer && <CopyThisEvent eventId={e.id} eventName={e.name} seasons={e.season} />}
                     {whyId === e.id && (
                       // Information, not an error (the panel, 30 Oct): said politely, in the muted style.
                       <div className="text-muted" role="status" style={{ fontSize: 13, fontWeight: 400, marginTop: 4 }}>
@@ -456,6 +461,7 @@ export function EventSwitcher({
         {/* A COPY IS GIVEN ITS FIRST DAY, as "Copy last event" gives one — one rule
             for every door to a copy (`CopyDayFields`, setup audit item 8). */}
         {copyFrom && <CopyDayFields startOn={startOn} endOn={endOn} onStartOn={setStartOn} onEndOn={setEndOn} />}
+        {copyFrom && <CopySeasonField season={season} disabled={pending} />}
         {/* WHOSE, when this person runs more than one outfit.
 
             A copy keeps its source's organization, so the question only
@@ -511,7 +517,7 @@ export function EventSwitcher({
           {!name.trim()
             ? "Name it first."
             : copyFrom
-              ? "Pick the day it is played — the entry window and rounds move with it."
+              ? (startOn && season.missing) || "Pick the day it is played — the entry window and rounds move with it."
               : "Say how it's played — that decides what the rest of setup asks."}
         </p>
       )}

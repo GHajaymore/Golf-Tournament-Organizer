@@ -32,6 +32,7 @@ import { anyNotStarted, roundFieldFor } from "./round-field";
 import { loadEventState } from "./tournament";
 import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
+import { stakesKept, type StakeKept } from "../domain/who-is-in";
 
 /**
  * A week's skins pot, resolved into money.
@@ -61,6 +62,8 @@ export interface SkinsPotView {
    * leaves whoever holds it personally short the difference.
    */
   readonly entrantIds: readonly string[];
+  /** The ones among them who are not in `field` below (left, or not in this group now): the picker gives them a box too. */
+  readonly stakesKept: readonly StakeKept[];
   /**
    * Asked to join and not yet paid. Listed so somebody in the bet can see the
    * request and take the money — an ask nobody is shown is an ask that was
@@ -82,6 +85,12 @@ export interface SkinsPotView {
    * "some holes have no score yet". Never on a closed round, nor a casual one (nobody signs a casual card).
    */
   readonly cardsNotReturned: boolean;
+  /**
+   * The same wait on a round of SIDES' stroke-play cards (`PlayerStrokes.bySide`; Golf Product Lead, 24 Dec 2026): every
+   * hole is in, and nobody can return a side's card, so the pot is final when the round is closed and the screen says
+   * that. Never together with `cardsNotReturned`.
+   */
+  readonly finalAtTheClose: boolean;
   readonly transfers: readonly Transfer[];
   readonly nameById: Readonly<Record<string, string>>;
   /** Per-hole detail, so the working is visible rather than asserted. */
@@ -627,17 +636,20 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
    * so the pot is provisional until it is signed or approved, or the round is closed (which releases it, as above). A
    * card the leaver rule drops is no card and waits for nothing. A casual round is exempt: nobody signs its cards, so
    * there every hole in is final, as the 11 Dec rule has it. "Open pays what the close pays" still holds: once every
-   * counting card is returned, this is the pot the close would pay.
+   * counting card is returned, this is the pot the close would pay. A side's stroke-play card is returned by the close
+   * alone (`PlayerStrokes.bySide`), so a pot on one, the club's or a group's, waits for it.
    */
-  const returnedBy = new Map(cards.map((c) => [c.playerId, c.returned]));
+  const cardBy = new Map(cards.map((c) => [c.playerId, c]));
   const cardsSigned = signsCards(event.shape);
-  const cardsNotReturned =
-    !roundClosed &&
-    inPot.some(
-      (p) =>
-        countedCard(p).slice(from, to).some((s) => s != null) &&
-        cardHoldsTheMoney({ returned: returnedBy.get(p.id) ?? false, cardsSigned }),
-    );
+  const holdingThePot = roundClosed
+    ? []
+    : inPot.filter(
+        (p) =>
+          countedCard(p).slice(from, to).some((s) => s != null) &&
+          cardHoldsTheMoney({ returned: cardBy.get(p.id)?.returned ?? false, cardsSigned }),
+      );
+  const waitsOnCards = holdingThePot.length > 0;
+  const waitsOnASide = holdingThePot.some((p) => cardBy.get(p.id)?.bySide === true);
 
   /**
    * EVERY HOLE IS ANSWERED (11 Dec 2026): the round is closed, or every entrant has recorded every hole. A recorded
@@ -664,7 +676,7 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
 
   const result =
     inPot.length > 0
-      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute || cardsNotReturned)
+      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute || waitsOnCards)
       : null;
 
   return {
@@ -676,12 +688,14 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
     // So the card can stop asking "which holes" of a round that has only nine.
     roundHoles: stage.holes,
     entrantIds,
+    stakesKept: stakesKept(entrantIds, offered.map((p) => p.id), players),
     pendingIds,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
     inDispute: !!result && inDispute,
     // Only when that is ALL it waits on: a hole really blank, or a dispute, is said in its own words.
-    cardsNotReturned: !!result && !inDispute && unplayed === 0 && cardsNotReturned,
+    cardsNotReturned: !!result && !inDispute && unplayed === 0 && waitsOnCards && !waitsOnASide,
+    finalAtTheClose: !!result && !inDispute && unplayed === 0 && waitsOnASide,
     // No settle-up list while the pot can still change. A skin carries, so one
     // unplayed hole can move the whole pot — a "X pays Y £Z" list offered before
     // every hole is in invites a handover that the last group then overturns

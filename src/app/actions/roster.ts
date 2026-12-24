@@ -17,7 +17,7 @@ import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
 import { isWoman } from "@/lib/domain/handicap";
 import { indexChangedMeanwhile, keptSentence, lookAgain, savedKeeping, type SeenFact } from "@/lib/domain/seen-figure";
-import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
+import { movedInBetween, pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL, NAMED_BY_THE_COMMITTEE, SHARED_TITLE } from "@/lib/domain/honours";
@@ -31,6 +31,7 @@ import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
 import { textChoiceAfter, textChoiceGivenBackOn, textChoiceStands, type MemberContact } from "@/lib/domain/sms";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * Club roster management.
@@ -461,10 +462,9 @@ function memberRefusal(fact: string, m: MemberHeld): string {
   const w = memberWords(fact, m);
   return lookAgain(w.subject, w.now);
 }
-/** Not the stored row any more: the guarded write found nothing to write. */
-const MOVED_IN_BETWEEN = (e: unknown) => !!e && typeof e === "object" && (e as { code?: unknown }).code === "P2025";
 
 export async function updateMember(memberId: string, input: Partial<MemberInput> & { saw?: Record<string, unknown> }): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
@@ -565,7 +565,7 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
         data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, "staff") },
       });
     } catch (e) {
-      if (!MOVED_IN_BETWEEN(e)) throw e;
+      if (!movedInBetween(e)) throw e;
       const now = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
       const again = now ? pressAsSeen(MEMBER_FACTS, memberFacts(now), input) : null;
       await refresh();
@@ -592,6 +592,7 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
  * members drop out of "add to tournament" but stay in history.
  */
 export async function setMemberStatus(memberId: string, status: string): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
@@ -612,6 +613,7 @@ export async function setMemberStatus(memberId: string, status: string): Promise
  * deleting would leave finished events with unattributable results.
  */
 export async function deleteMember(memberId: string): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({
     where: { id: memberId, organizationId },
@@ -893,6 +895,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
 export async function memberHandicapSuggestion(
   memberId: string,
 ): Promise<{ ok: boolean; error?: string; record?: MemberRecord }> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   // Narrowed here, where the id arrives, and not only inside the service. The
   // service scopes too, but an action that reads as if it trusts a caller's
@@ -930,6 +933,7 @@ export async function memberHandicapSuggestion(
 export async function acceptClubHandicap(
   memberId: string,
 ): Promise<{ ok: boolean; error?: string; handicap?: number }> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   // The same narrowing as above, and it matters more here: this one writes.
   const member = await prisma.member.findFirst({

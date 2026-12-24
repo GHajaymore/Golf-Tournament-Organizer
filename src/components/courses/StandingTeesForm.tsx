@@ -2,7 +2,10 @@
 import { useId, useState, useTransition } from "react";
 import { setStandingTees } from "@/app/actions/standard-tees";
 import { standardTeesFor, standingChoices, womensLine } from "@/lib/domain/standard-tees";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import type { StandingCourse } from "@/lib/services/standing-tees";
+import { SeenLine } from "@/components/SeenLine";
+import { useForgetWhenRedrawn, useSeenFigures } from "@/components/useStoredFacts";
 
 /**
  * ONE COURSE'S STANDING TEES: the men's (or open) set to choose, and the women's set the card gives, shown.
@@ -20,12 +23,16 @@ export function StandingTeesForm({ course, canEdit }: { course: StandingCourse; 
   const chosen = standing.state === "set" ? standing.tee : null;
   // A set that stopped being usable says why. "Nobody has said yet" is what the box itself reads.
   const why = standing.state === "ask" && standing.why !== "not-said" ? standing.said : "";
+  /** What the box shows of the club's: a set, or "Not chosen yet", which a stored set that cannot be used also reads. */
+  const shows = chosen?.id ?? null;
+  const seen = useSeenFigures();
+  useForgetWhenRedrawn(seen, { teeId: shows });
 
   const choose = (teeId: string) => {
     setRefusal("");
     setKept(false);
     startTransition(async () => {
-      const res = await setStandingTees(course.id, teeId || null);
+      const res = await seen.press({ sent: { teeId: teeId || null }, shown: { teeId: shows } }, (saw) => setStandingTees(course.id, teeId || null, { saw }));
       if (res.ok) setKept(true);
       else setRefusal(res.error ?? "That could not be saved.");
     });
@@ -44,7 +51,7 @@ export function StandingTeesForm({ course, canEdit }: { course: StandingCourse; 
         <select
           id={`${fid}-tees`}
           className="input"
-          value={chosen?.id ?? ""}
+          value={shows ?? ""}
           disabled={pending}
           aria-describedby={`${fid}-women`}
           onChange={(e) => choose(e.target.value)}
@@ -70,11 +77,14 @@ export function StandingTeesForm({ course, canEdit }: { course: StandingCourse; 
           {womensLine(course)}.
         </p>
       )}
-      {refusal && (
+      {/* A set chosen on another screen is information, never an alert. */}
+      {saysChangedElsewhere(refusal) ? (
+        <SeenLine words={refusal} />
+      ) : refusal ? (
         <p className="form-error" role="alert" style={{ margin: "4px 0 0" }}>
           {refusal}
         </p>
-      )}
+      ) : null}
       {kept && !pending && !refusal && (
         <p role="status" className="text-muted" style={{ fontSize: 14, margin: "4px 0 0" }}>
           Saved. New events here start from {chosen ? `the ${chosen.name} tees` : "no set: the create asks"}.

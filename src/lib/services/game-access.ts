@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { sessionOrRefusal } from "@/lib/services/shown-event";
 import { parseTeeSheet } from "../domain/tee-sheet";
 import { archiveRefusalFor } from "./club-archive";
+import type { ScopeLock } from "../domain/tournament-status";
 
 /**
  * Who may run WHICH game — the one reader for every player-money pot.
@@ -76,9 +77,26 @@ export type PotAccess =
        */
       playerId: string | null;
     }
-  | { ok: false; error: string };
+  | PotRefusal;
 
-const no = (error: string): PotAccess => ({ ok: false, error });
+/**
+ * WHOSE THE NAME IS, when it is not the caller's (piece D: the start form's two sentences are said at the door too). A tee-sheet
+ * group he is not in, or a name other people's games hold. Carried beside the sentence so a door can say the start form's words
+ * without reading them back out of this one.
+ */
+export type NameNotHis = "a-group-not-his" | "not-in-it";
+
+/** A refusal: in words, and, where it came from the lock or the name, which (`lock`, `whose`). */
+export type PotRefusal = { ok: false; error: string; lock?: ScopeLock; whose?: NameNotHis };
+
+/**
+ * WHAT A DOOR ASKS BETWEEN WHO IS PRESSING AND WHOSE THE NAME IS (the Principal Engineer's "one press" design, section 2; Golf,
+ * "Gaps decided" (c)): the lock, then whether the press is clear. Asked only of somebody this gate has shown is staff or a confirmed
+ * player of the event in his own session, and never of anything he sent, so it tells an outsider nothing about any game.
+ */
+export type BeforeTheName = (eventId: string) => Promise<PotRefusal | null>;
+
+const no = (error: string, whose?: NameNotHis): PotRefusal => ({ ok: false, error, ...(whose ? { whose } : {}) });
 const yes = (eventId: string, playerId: string | null, isStaff = false): PotAccess => ({
   ok: true,
   eventId,
@@ -92,7 +110,15 @@ async function stageInEvent(eventId: string, stageId: string): Promise<boolean> 
   return !!stage && stage.eventId === eventId;
 }
 
-export async function requirePotAccess(stageId: string, groupKey: string): Promise<PotAccess> {
+export async function requirePotAccess(
+  stageId: string,
+  groupKey: string,
+  /**
+   * `first`: what the two money doors ask between who is pressing and whose the name is (`BeforeTheName`). Every other door asks
+   * nothing there, as before.
+   */
+  opts: { first?: BeforeTheName } = {},
+): Promise<PotAccess> {
   const press = await sessionOrRefusal();
   if ("refused" in press) return no(press.refused);
   const { session } = press;
@@ -105,7 +131,11 @@ export async function requirePotAccess(stageId: string, groupKey: string): Promi
   // club's read-only archive (2026-10-21), and the refusal said in words.
   const archived = await archiveRefusalFor(eventId, isStaff ? "organizer" : "player");
   if (archived) return no(archived);
-  if (isStaff) return yes(eventId, null, true);
+  if (isStaff) {
+    const staffFirst = await opts.first?.(eventId);
+    if (staffFirst) return staffFirst;
+    return yes(eventId, null, true);
+  }
 
   const key = (groupKey ?? "").trim();
   if (!key) return no("Only an organizer or assistant can run the field's pot");
@@ -118,6 +148,10 @@ export async function requirePotAccess(stageId: string, groupKey: string): Promi
     select: { id: true },
   });
   if (!me) return no("Only a player in that group can run its game");
+
+  // A confirmed player of this event, pressing a name: the lock and the press are asked now, before anything of the name is read.
+  const before = await opts.first?.(eventId);
+  if (before) return before;
 
   if (key.length > AD_HOC_NAME_MAX) {
     return no(`Keep the name under ${AD_HOC_NAME_MAX} characters`);
@@ -189,7 +223,7 @@ export async function requirePotAccess(stageId: string, groupKey: string): Promi
   const group = sheet?.groups.find((g) => g.name === key);
   if (group) {
     if (group.playerIds.includes(me.id)) return yes(eventId, me.id);
-    return no("Only somebody in that group can run its game");
+    return no("Only somebody in that group can run its game", "a-group-not-his");
   }
 
   /**
@@ -208,5 +242,5 @@ export async function requirePotAccess(stageId: string, groupKey: string): Promi
    */
   if (entrants.size === 0) return yes(eventId, me.id);
 
-  return no("Only somebody in this game can change it");
+  return no("Only somebody in this game can change it", "not-in-it");
 }

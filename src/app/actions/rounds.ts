@@ -11,6 +11,7 @@ import { cleanIsoDate } from "@/lib/domain/round-dates";
 import type { RoundChangeSent } from "@/lib/domain/round-draft";
 import { roundShapeMismatch } from "@/lib/domain/round-shape";
 import { holesPlayed } from "@/lib/domain/handicap";
+import { oneId } from "@/lib/domain/one-id";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
@@ -81,6 +82,7 @@ class NotSaved extends Error {
  * back as a question, with nothing written: `agreed` is the number of matches the yes was for.
  */
 export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?: number): Promise<SaveRoundAnswer> {
+  stageId = oneId(stageId) ?? "";
   let eventId: string;
   try {
     eventId = await requireStaffEvent();

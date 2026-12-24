@@ -409,7 +409,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
       db.matchScorecard.findMany({ where: inEvents, select: { eventId: true, matchId: true, slot: true, strokes: true } }),
       db.bracketWinner.groupBy({ by: ["eventId"], where: inEvents, _count: true }),
       // The last time a score went onto a card of each round: whether golf is being played today (`playDayOf`).
-      lastScoredAt(found),
+      lastScoredAt(found, db),
       // The launch gate's card fact, from the same reader the launch action refuses on.
       // Not asked for the step alone (`tournamentStepsFor`): a missing card holds launch, it never moves a step.
       opts.setupChecks

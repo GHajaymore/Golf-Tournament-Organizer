@@ -571,6 +571,10 @@ Player row in the app and allows exactly one to set tees.
   woman on the tournament's rating while the board had her on her own.
 - What was left out on purpose is in `docs/deferred-register.md`.
 
+- **The entry file's Tee column is level three, through the same writer** (E2, Golf Product Lead, 22 Dec 2026): the
+  secretary sees each row's set on Check the list, and Import moves the player through `setPlayerTee` itself, matched by
+  `matchFileTee` against the Tees box's own list (`fileTeesFor`); a blank never reaches for the member's record.
+
 - **No starting point stores one set for the whole field** (14 Dec 2026): every template stores `own`, so a woman is priced off
   the women's set (Rule 6.1). "One" is a choice the organizer makes for one event; an event that stores it keeps it.
 - **A rated women's set beats an unrated one** (`ladiesTeeOn`, `isRatedSet`, 14 Dec 2026): not rated is stored as 0, which read as

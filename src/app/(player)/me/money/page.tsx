@@ -161,24 +161,27 @@ export default async function MoneyPage() {
    * one he is not shown is still refused, by the server, as a name.
    */
   const games = await gamesShownTo(session, session.eventId, bettable?.teeSheet ?? "", (state?.confirmed ?? []).map((p) => p.id));
+  // The named games on this round HE IS SHOWN, read once: the names they hold (`taken`) and the people under each (`under`).
+  const shownSkins = bettable
+    ? (
+        await prisma.skinsPot.findMany({
+          where: { stageId: bettable.id, groupKey: { not: "" } },
+          select: { groupKey: true, entrants: { select: { playerId: true } } },
+        })
+      ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId) }))
+    : [];
+  const shownSide = bettable
+    ? (
+        await prisma.sideGame.findMany({
+          where: { stageId: bettable.id, groupKey: { not: "" } },
+          select: { groupKey: true, kind: true, entryMode: true, entrants: { select: { playerId: true } } },
+        })
+      ).filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId) }))
+    : [];
   const taken = bettable
     ? [
-        ...(
-          await prisma.skinsPot.findMany({
-            where: { stageId: bettable.id, groupKey: { not: "" } },
-            select: { groupKey: true, entrants: { select: { playerId: true } } },
-          })
-        )
-          .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: "opt-in", entrantIds: r.entrants.map((e) => e.playerId) }))
-          .map((r) => ({ name: r.groupKey, kind: "skins" })),
-        ...(
-          await prisma.sideGame.findMany({
-            where: { stageId: bettable.id, groupKey: { not: "" } },
-            select: { groupKey: true, kind: true, entryMode: true, entrants: { select: { playerId: true } } },
-          })
-        )
-          .filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode, entrantIds: r.entrants.map((e) => e.playerId) }))
-          .map((r) => ({ name: r.groupKey, kind: r.kind })),
+        ...shownSkins.map((r) => ({ name: r.groupKey, kind: "skins" })),
+        ...shownSide.map((r) => ({ name: r.groupKey, kind: r.kind })),
         /**
          * AND EVERY TEE-SHEET GROUP NAME, reserved across all games.
          *
@@ -204,6 +207,15 @@ export default async function MoneyPage() {
     .filter((p) => !madeTheCut || madeTheCut.has(p.id))
     .map((p) => ({ id: p.id, name: p.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  /**
+   * THE PEOPLE UNDER EACH NAME HE IS SHOWN, by store (piece D, the design's A2): who he may tick into a game he starts under that
+   * name, because their own row there is their word. Only games he is shown (the reads above), and only people in `field`.
+   */
+  const inField = new Set(field.map((p) => p.id));
+  const under = [
+    ...shownSkins.map((r) => ({ name: r.groupKey, store: "skins" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+    ...shownSide.map((r) => ({ name: r.groupKey, store: "side" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+  ];
 
   /** A round with this player's stake in it, still being played. */
   const liveStake = rounds.stake.cents > 0 && rounds.rounds.some((r) => !r.final);
@@ -212,7 +224,8 @@ export default async function MoneyPage() {
   // Said before it is started, where there is more than one it could be for.
   const betRound = bettable && playing.length > 1 ? roundLabel(state?.stages ?? [], bettable.id) : "";
   const sideBet =
-    bettable && field.length > 1 ? (
+    // A player with no entry of his own could not be in a game he starts: no form for him.
+    bettable && field.length > 1 && rounds.playerId ? (
       <>
         <ScopeLockBanner locks={moneyLock.locks} isAdmin={false} />
         {betRound && <p className="text-muted" style={{ fontSize: 13, margin: "12px 0 -8px" }}>For {betRound}</p>}
@@ -226,6 +239,9 @@ export default async function MoneyPage() {
           // been published. Before that they get the field, which is what this
           // screen showed anyway for a round with no sheet at all.
           groups={publishedSheet?.groups ?? []}
+          asPlayer
+          playerId={rounds.playerId}
+          under={under}
         />
       </>
     ) : null;

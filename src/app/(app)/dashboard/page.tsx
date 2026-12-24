@@ -962,6 +962,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           for somebody who may (`canEdit`). */}
       {home && <WhatsNext jobs={home.jobs} mayAct={home.mayAct} openEventId={session.eventId} />}
 
+      {/* WHAT IT COUNTS FOR (journey decision 10a): a medal in no season is missing from the table and nothing said so. */}
+      {home?.mayAct && home.season && (
+        <p className="text-muted" data-counts-for="" style={{ fontSize: 13, margin: "0 0 16px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
+          {home.season} <Link href="/series">Seasons &amp; honours</Link>
+        </p>
+      )}
+
       {/* THE ORGANIZER GETS THE SHEET IN ONE LINE (Ajay, 2026-10-05). Every
           group and every name was drawn above the heading — one group on the
           demo, thirty on a club medal of 120, several phone screens before

@@ -175,7 +175,8 @@ export const CSV_STANDING_GUIDE =
   "With no email, a row is a guest unless it has a handicap ID or matches a member.";
 
 /** The template a club downloads and fills in. Header only: an example row is a player somebody forgets to delete. */
-export const CSV_TEMPLATE_HEADER = "name,email,handicap,handicap id,member or guest";
+// "tee" is optional: the set each player plays, shown on Check the list before Import (E2, 22 Dec 2026).
+export const CSV_TEMPLATE_HEADER = "name,email,handicap,handicap id,member or guest,tee";
 
 /** A check flag in the preview. */
 export const CHECK_WORDS: Record<StandingCheck, string> = {

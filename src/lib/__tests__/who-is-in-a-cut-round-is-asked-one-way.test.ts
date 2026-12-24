@@ -53,6 +53,7 @@ describe("who is in a round a cut was made into", () => {
     "lib/services/expenses.ts": "whose money a group's game is",
     "lib/services/skins-pot.ts": "whose money a group's game is",
     "lib/services/game-access.ts": "who may run a group's game",
+    "lib/services/game-people.ts": "whether a game's name is a group's, for who a start may name",
     "lib/domain/match-start.ts": "the hole a match went off",
     "lib/services/teams.ts": "the hole a match went off",
     "lib/domain/tee-sheet.ts": "the parser",

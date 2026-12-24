@@ -1,5 +1,6 @@
 "use server";
 import { revalidatePath } from "next/cache";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { assertEventWritable } from "@/lib/services/club-archive";
@@ -8,7 +9,9 @@ import { fieldRefusal } from "@/lib/services/field-change";
 import { roundLabel } from "@/lib/domain/round-label";
 import { isPlayingRound } from "@/lib/stage-types";
 import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
-import { indexChangedMeanwhile } from "@/lib/domain/seen-figure";
+import { heldIsSeen, indexChangedMeanwhile, type Saw, type SeenFact } from "@/lib/domain/seen-figure";
+import { seenOf } from "@/lib/services/seen-press";
+import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { eighteenHoleFigure, indexKind, storedIndex, type IndexKind } from "@/lib/domain/stored-index";
 import { handicapPolicyOf, mayEditHandicapByHand } from "@/lib/domain/handicap-policy";
 import { roundHasReturnedCard } from "@/lib/services/round-handicap";
@@ -22,6 +25,7 @@ import {
   type IndexChangePlan,
   type IndexChangeRound,
 } from "@/lib/domain/index-change";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * ONE DOOR TO A PLAYER'S HANDICAP INDEX, FROM A TOURNAMENT (2026-10-16).
@@ -155,6 +159,7 @@ export interface IndexChangeView {
 
 /** What changing this player's index would move — read when the editor opens. */
 export async function indexChangeFacts(playerId: string): Promise<IndexChangeView> {
+  playerId = oneId(playerId) ?? "";
   const { eventId, admin } = await requireStaffEvent();
   // Narrowed here, where the id arrives, as well as inside `factsFor` — an action
   // that reads as if it trusts a caller's row id is one somebody later copies.
@@ -184,22 +189,37 @@ export interface IndexChangeInput {
    * giving a Handicap Index, which is an eighteen-hole figure.
    */
   kind: IndexKind;
-  /** The figure the screen showed — refused if somebody has changed it since. */
-  expectedFrom: number;
+  /**
+   * WHAT THE SCREEN SHOWED: a record `{ handicap, handicapType }`, or after an answer that never came a list of them, the newest
+   * first. The club holding any ONE of them, whole, is what this person saw; anything else is refused. A press that says neither
+   * this nor `expectedFrom` is refused: this door never stores a figure over one nobody says they saw.
+   */
+  saw?: Saw;
+  /** The same as one figure, for a screen that says only one — refused if somebody has changed it since. */
+  expectedFrom?: number;
   /**
    * And the kind it showed. The round's box opened on 13.6 for a nine-hole 6.8; somebody then set 18h on Entries,
    * because 6.8 was the 18-hole index all along; the figure had not moved, so Save went through and stored 13.6.
    */
-  expectedKind: IndexKind;
+  expectedKind?: IndexKind;
   alsoMember: boolean;
   /** Why, for the history. Required for the member record (Rule 7.1: an adjustment is recorded). */
   reason: string;
+}
+
+/** The figure and its kind are one decision (R4): a nine-hole 12.4 is 24.8 over eighteen. */
+const THE_INDEX: SeenFact = { name: "index", parts: ["handicap", "handicapType"], decides: true };
+/** Both parts said, by the list or by the one figure; else nothing. */
+function indexSeen(input: IndexChangeInput): ReturnType<typeof seenOf> {
+  const seen = seenOf(input) ?? [{ handicap: input?.expectedFrom, handicapType: input?.expectedKind }];
+  return seen[0]?.handicap == null || seen[0]?.handicapType == null ? undefined : seen;
 }
 
 export async function setPlayerIndex(
   playerId: string,
   input: IndexChangeInput,
 ): Promise<{ ok: boolean; error?: string; said?: string; plan?: IndexChangePlan; changed?: { handicap: number; handicapType: IndexKind } }> {
+  playerId = oneId(playerId) ?? "";
   const { eventId, admin, actor } = await requireStaffEvent();
   // A completed event's field is as it finished (REOPEN); a live one stays open to a committee's change.
   const closed = await fieldRefusal(eventId, "index");
@@ -212,16 +232,22 @@ export async function setPlayerIndex(
 
   const f = await factsFor(eventId, playerId, admin);
   if (!f) return { ok: false, error: "That player isn't in this tournament." };
-  if (Number(input?.expectedFrom) !== f.from || input?.expectedKind !== f.fromKind) {
-    /**
-     * THE SAME FIGURE SENT AGAIN IS SAVED, NEVER REFUSED (D19-UNTOUCHED-BOX, rule 4; N1): a press whose answer was lost, though the
-     * club stored it, is sent again over the figure the screen still shows. The club already holds what it asks for, so there is
-     * nothing to refuse and nothing to write.
-     */
-    // Asked "and on Members" as well, it is Saved only when Members holds it too (review of 23 Dec, item 7): otherwise the entry's
-    // figure moved meanwhile, and the press is refused like any other, so the next one, over the figure now shown, reaches Members.
-    const membersHoldIt = !input?.alsoMember || (!!f.member && f.member.handicap === index && f.member.handicapType === kind);
-    if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== "none" && membersHoldIt) return { ok: true };
+  const plan = planIndexChange(f.rounds);
+  /**
+   * THE SAME FIGURE SENT AGAIN IS SAVED, NEVER REFUSED, AND WRITES NOTHING (D19-UNTOUCHED-BOX, rule 4; N1), asked BEFORE what was
+   * seen: a press whose answer was lost, though the club stored it, has "seen" its own figure, and went on to write a second history
+   * line, or a second committee adjustment on the member's record. It is told what is held, because it was told nothing before.
+   */
+  // Asked "and on Members" as well, it is Saved only when Members holds it too (review of 23 Dec, item 7): otherwise a press that saw
+  // the entry's figure goes on and reaches Members, and one that did not is refused like any other. And never for somebody who may not
+  // change Members: the answer says "and on Members", so that press goes on to its refusal, whatever Members holds.
+  const membersHoldIt = !input?.alsoMember || (!f.memberRefusal && !!f.member && f.member.handicap === index && f.member.handicapType === kind);
+  if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== "none" && membersHoldIt) {
+    revalidatePath("/", "layout"); // the answer that was lost would have drawn the row again
+    return { ok: true, plan, said: indexChangeDone({ name: f.name, to: index, toKind: kind, plan, alsoMember: !!input?.alsoMember }) };
+  }
+  const seen = indexSeen(input);
+  if (!seen || !heldIsSeen(THE_INDEX, { handicap: f.from, handicapType: f.fromKind }, seen)) {
     const now = indexLabel({ handicap: f.from, handicapType: f.fromKind, handicapSource: f.stored.handicapSource });
     // The row is drawn again with the figure AND the kind held (Golf, "Two more, 23 Dec", 2), and the answer carries both (N6).
     revalidatePath("/", "layout");
@@ -239,11 +265,16 @@ export async function setPlayerIndex(
     if (kind === "9") return { ok: false, error: nineHolePushRefusal(f.name) };
     if (!reason) return { ok: false, error: "Say why, for the member's record — for example “Committee adjustment after the club championship”." };
   }
-  const plan = planIndexChange(f.rounds);
   const memberFrom = f.member?.handicap ?? null;
   const [was, to] = [indexLabel({ handicap: f.from, handicapType: f.fromKind }), indexLabel({ handicap: index, handicapType: kind })];
 
-  const stale = await prisma.$transaction(async (tx) => {
+  /**
+   * THE EVENT FIRST, AS EVERY OTHER STAFF PRESS TAKES IT (`lockEventFirst`). The history line waits for the Event row, so this press
+   * held the player and wanted the tournament while a draw held the tournament and wanted the player: both were thrown out. A
+   * tournament somebody else is changing is said in words, with nothing written.
+   */
+  const stale = await refusedIfBusy(() => prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<boolean> => {
+    await lockEventFirst(tx, eventId);
     const p = await tx.player.updateMany({
       where: { id: playerId, eventId, handicap: f.from, handicapType: f.stored.handicapType },
       data: storedIndex(index, kind, source),
@@ -265,10 +296,11 @@ export async function setPlayerIndex(
       data: { eventId, actor, action: alsoMember ? "Committee adjustment (Rule 7.1)" : "Index changed", detail: what },
     });
     return false;
-  }).catch((e: unknown) => {
+  }, { maxWait: 5_000, timeout: 15_000 }).catch((e: unknown) => {
     if (e instanceof Error && e.message === "STALE_MEMBER") return "member" as const;
     throw e;
-  });
+  }), EVENT_BUSY_REFUSAL);
+  if (typeof stale === "object") return stale;
   // Moved between the read and the write: nothing written, and the row drawn again so it shows what is held (Golf, "Two more", 2).
   if (stale === true) {
     revalidatePath("/", "layout");

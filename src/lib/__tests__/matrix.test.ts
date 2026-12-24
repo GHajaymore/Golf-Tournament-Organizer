@@ -8573,7 +8573,7 @@ describe("matrix: a round's money waits for returned cards", () => {
         for (let mix = 0; mix < 4 ** 4; mix += 1) {
           // Each card: 0 full and returned, 1 full and only entered, 2 a hole short and returned, 3 a hole short and entered.
           const kinds = [0, 1, 2, 3].map((i) => Math.floor(mix / 4 ** i) % 4);
-          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0 }));
+          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0, bySide: false }));
           const got = roundMoneyFinality({
             stageId: "r1",
             holeCount: 18,
@@ -8589,9 +8589,46 @@ describe("matrix: a round's money waits for returned cards", () => {
           if (got.final !== want) wrong.push(`${kinds.join("")}: final ${got.final}, want ${want}`);
           const toReturn = cardsSigned ? kinds.filter((k) => k % 2 === 1).length : 0;
           if (got.cardsToReturn !== toReturn) wrong.push(`${kinds.join("")}: ${got.cardsToReturn} to return, want ${toReturn}`);
+          // A single player's card can be returned before the close, so his round never says it waits for the close.
+          if (got.waitsForTheClose) wrong.push(`${kinds.join("")}: said to wait for the close`);
         }
         expect(wrong).toEqual([]);
       });
+    }
+  }
+
+  /**
+   * A SIDE'S STROKE-PLAY CARD (Golf Product Lead, 24 Dec 2026): returned by the close or the completion and by nothing else,
+   * so an open signed round of them is never final, however full. The words follow: "final when the round is closed" is true
+   * only once every hole of every card the round is owed is in. Every mix of four cards full or a hole short, with the
+   * field in and with two more players still to come.
+   */
+  for (const cardsSigned of [true, false]) {
+    for (const closing of ["open", "closed", "completed"] as const) {
+      for (const owed of [4, 6]) {
+        it(`a side's four cards, ${cardsSigned ? "signed" : "casual"}, ${closing}, ${owed} players in the round: every mix`, () => {
+          const wrong: string[] = [];
+          for (let mix = 0; mix < 2 ** 4; mix += 1) {
+            const full = [0, 1, 2, 3].map((i) => Math.floor(mix / 2 ** i) % 2 === 0);
+            const got = roundMoneyFinality({
+              stageId: "r1",
+              holeCount: 18,
+              cards: full.map((f, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: f ? FULL : SHORT, returned: false, bySide: true })),
+              cardsSigned,
+              matches: [],
+              eventCompleted: closing === "completed",
+              expectedCards: owed,
+              roundClosed: closing === "closed",
+            });
+            const everyHoleIn = full.every(Boolean) && owed === 4;
+            const want = closing !== "open" || (!cardsSigned && everyHoleIn);
+            if (got.final !== want) wrong.push(`${full.join()}: final ${got.final}, want ${want}`);
+            const wait = closing === "open" && cardsSigned && everyHoleIn;
+            if (got.waitsForTheClose !== wait) wrong.push(`${full.join()}: waits for the close ${got.waitsForTheClose}, want ${wait}`);
+          }
+          expect(wrong).toEqual([]);
+        });
+      }
     }
   }
 });

@@ -5,6 +5,9 @@ import { cloneEvent } from "@/app/actions/tournament";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { Icon } from "./Icon";
 import { CopyDayFields } from "./CopyDayFields";
+import { CopySeasonField, useCopySeason } from "./CopySeasonField";
+import { inWords } from "@/lib/press-in-words";
+import type { CopySeasonAsk } from "@/lib/domain/season-entry";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import { COPY_WORDS } from "@/lib/domain/copied-course";
 
@@ -28,7 +31,7 @@ export function CopyLastEvent({
   today,
 }: {
   /** `courseNote`: which card the copy plays when it is not the source's (`copyCourseNote`), or "". */
-  copyable: { id: string; name: string; startOn: string; isCup?: boolean; courseNote?: string }[];
+  copyable: { id: string; name: string; startOn: string; isCup?: boolean; courseNote?: string; season?: CopySeasonAsk }[];
   /** Today at the club — the earliest day the copy may be given. */
   today: string;
 }) {
@@ -43,9 +46,10 @@ export function CopyLastEvent({
   const [endOn, setEndOn] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
+  const season = useCopySeason(source?.season, source?.id ?? "", startOn);
   if (!source) return null;
 
-  const missing = !name.trim() ? "Name the copy first." : !startOn ? "Pick the day it is played." : "";
+  const missing = !name.trim() ? "Name the copy first." : !startOn ? "Pick the day it is played." : season.missing;
 
   return (
     // Copying MAKES a new tournament and never changes this one, so it stays usable on an
@@ -97,6 +101,7 @@ export function CopyLastEvent({
           />
         </div>
         <CopyDayFields startOn={startOn} endOn={endOn} onStartOn={setStartOn} onEndOn={setEndOn} today={today} />
+        <CopySeasonField season={season} disabled={pending} />
       </div>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button
@@ -107,7 +112,12 @@ export function CopyLastEvent({
           onClick={() => {
             setError("");
             startTransition(async () => {
-              const res = await cloneEvent(source.id, name, { startOn, endOn });
+              // An answer that never came back keeps the form and what was chosen, and says the copy may have been made.
+              const res = await inWords(() => cloneEvent(source.id, name, { startOn, endOn, countsFor: season.countsFor }), {
+                not: "Not copied",
+                event: source.id,
+                anyEventOpen: true,
+              });
               if (!res.ok) {
                 setError(res.error ?? "The copy could not be made.");
                 return;

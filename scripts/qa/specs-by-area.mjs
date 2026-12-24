@@ -568,8 +568,12 @@ export const FULL_ONLY = [
   "e2e/members-still-score-from-the-qr.spec.ts",
   // A player's /me/money shows a decided Nassau front nine live ("settled so far", one stake) while the back and overall are open (money: shared ground).
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
+  // A four-ball medal's pots wait for the secretary to close the round: a player types the last card, corrects it after a lost signal, and the money follows (money: shared ground).
+  "e2e/a-sides-money-waits-for-the-close.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
+  // D19-UNTOUCHED-BOX piece D (SB-L, SB-F4): a player's start over a game that arrived after her form was drawn says where to change it, as a link; a game she is not shown gives her form nothing.
+  "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
   // Lane N PR A with state machine PR 9a: no handicap index in a net round - the launch dialog names the player first (plain event, league).
   "e2e/no-index-warning-in-the-launch-dialog.spec.ts",
@@ -652,6 +656,8 @@ export const FULL_ONLY = [
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",
+  // A copy asks whether it counts for the club's season (19 Dec 2026), at 320, 393 and 1280 px.
+  "e2e/copy-asks-its-season.spec.ts",
   "e2e/secretary-first-event.spec.ts",
   "e2e/security.spec.ts",
   "e2e/seo.spec.ts",

@@ -12,6 +12,8 @@ import { NamesakeAsk } from "./create/NamesakeAsk";
 import { RetentionNotice } from "./create/RetentionNotice";
 import { Icon } from "./Icon";
 import { CopyDayFields } from "./CopyDayFields";
+import { CopySeasonField, useCopySeason } from "./CopySeasonField";
+import { inWords } from "@/lib/press-in-words";
 import { isOrgKind, orgProfile } from "@/lib/domain/org-profile";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
 import { landingAfterCreate } from "@/lib/domain/after-create";
@@ -188,6 +190,8 @@ export function CreateFirstTournament({
   const [startOn, setStartOn] = useState("");
   const [endOn, setEndOn] = useState("");
   const copyNeedsDay = !!copyFrom && !startOn;
+  const season = useCopySeason(copyFrom?.season, copyFrom?.id ?? "", startOn);
+  const copyNeedsSeason = !!copyFrom && !!season.missing;
 
   /**
    * THE PLAN OF THE ORGANIZATION THIS IS ACTUALLY FOR.
@@ -214,12 +218,16 @@ export function CreateFirstTournament({
   const submit = (confirmedClubName = false) => {
     // A COPY NEEDS NO SHAPE. It is played the way its source was, and asking
     // would let the two disagree — the same rule `EventSwitcher` states.
-    if (!name.trim() || (!copyFrom && !shape) || copyNeedsDay) return;
+    if (!name.trim() || (!copyFrom && !shape) || copyNeedsDay || copyNeedsSeason) return;
     startTransition(async () => {
       if (copyFrom) {
-        const copied = await cloneEvent(copyFrom.id, name, { startOn, endOn });
-        if (copied?.ok) router.push(keep(landingAfterCreate("copied")));
-        else setRefusal(copied?.error ?? "That could not be copied.");
+        const copied = await inWords(() => cloneEvent(copyFrom.id, name, { startOn, endOn, countsFor: season.countsFor }), {
+          not: "Not copied",
+          event: copyFrom.id,
+          anyEventOpen: true,
+        });
+        if (copied.ok) router.push(keep(landingAfterCreate("copied")));
+        else setRefusal(copied.error ?? "That could not be copied.");
         return;
       }
       /**
@@ -441,6 +449,7 @@ export function CreateFirstTournament({
         {copyFrom && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginTop: 10 }}>
             <CopyDayFields startOn={startOn} endOn={endOn} onStartOn={setStartOn} onEndOn={setEndOn} />
+            <CopySeasonField season={season} disabled={pending} />
           </div>
         )}
       </div>
@@ -525,7 +534,7 @@ export function CreateFirstTournament({
           secretary who reads email on Sunday must not be able to stop them. */}
       {sameName && <NamesakeAsk fid={fid} orgName={orgName} pending={pending} startTransition={startTransition} />}
 
-      <div style={{ display: "flex", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
         <button
           type="button"
           className="btn btn-primary"
@@ -535,6 +544,7 @@ export function CreateFirstTournament({
             /* A copy needs no shape: it is played the way its source was. */
             (!copyFrom && !shape) ||
             copyNeedsDay ||
+            copyNeedsSeason ||
             (clubNameRequired && !orgName.trim()) ||
             /* Steps with their own screen — the member list, today. Not
                answerable here, so the button waits rather than pretending. */
@@ -566,7 +576,7 @@ export function CreateFirstTournament({
           screen as a new society secretary — with a name and a shape chosen
           and the club still unnamed, the button was dead and said nothing. */}
       {!pending &&
-        (!name.trim() || (!copyFrom && !shape) || copyNeedsDay || (clubNameRequired && !orgName.trim())) &&
+        (!name.trim() || (!copyFrom && !shape) || copyNeedsDay || copyNeedsSeason || (clubNameRequired && !orgName.trim())) &&
         elsewhere.length === 0 && (
           <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
             {!name.trim()
@@ -577,7 +587,9 @@ export function CreateFirstTournament({
                 ? "Say how it's played — that decides what the rest of setup asks."
                 : copyNeedsDay
                   ? "Pick the day it is played — the entry window and rounds move with it."
-                  : `Name your ${outfit.noun} above — it is set once, for every tournament you will ever run.`}
+                  : copyNeedsSeason
+                    ? season.missing
+                    : `Name your ${outfit.noun} above — it is set once, for every tournament you will ever run.`}
           </p>
         )}
 

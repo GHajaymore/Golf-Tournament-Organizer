@@ -30,6 +30,27 @@ export interface RoundWithoutCard {
   course: string;
   /** The tournament has more than one course and no course of its own, and this round names none: what it needs is a choice, not a card. */
   unchosen?: boolean;
+  /** Said of the round's MATCHES and not of the round: these stand at courses of their own that have no card (L1, 24 Dec 2026). */
+  matches?: readonly MatchesAtNoCard[];
+}
+
+/** The matches of one round that stand at one course they cannot be scored at, as the sentences below are told of them. */
+export interface MatchesAtNoCard {
+  course: string;
+  count: number;
+  /** "zz-Pat v zz-Quin" where one match stands there and both its sides are known. "" otherwise. */
+  named: string;
+}
+
+/**
+ * What the matches of these rounds owe, in the few words a set-up step has: read after "has" or "have", and after "so" (the Golf Product
+ * Lead, 24 Dec 2026, ninth sheet, 3). "No card to score against", for a net match is held too where the course has pars and no stroke index.
+ */
+export function matchesOwe(rounds: readonly RoundWithoutCard[]): { what: string; so: string } {
+  const count = rounds.flatMap((r) => r.matches ?? []).reduce((sum, at) => sum + at.count, 0);
+  return count === 1
+    ? { what: "a match at a course with no card to score against", so: "that match cannot be scored" }
+    : { what: "matches at a course with no card to score against", so: "those matches cannot be scored" };
 }
 
 /** A course row, reduced to what this question reads. */
@@ -56,6 +77,17 @@ const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!
  */
 export function asksItsMatches({ round, roundVenue, eventCard, openCourse }: { round: ScoringShape; roundVenue: CardSource | null; eventCard: CardSource | null; openCourse: boolean }): boolean {
   return needsCourseData([round]) && !openCourse && roundVenue === null && !usableFor(round)(eventCard);
+}
+
+/**
+ * WHICH OF A ROUND'S MATCHES STAND AT A COURSE THAT CANNOT SCORE THEM (L1 and L2, 24 Dec 2026), whatever card the tournament has. A
+ * net match's strokes fall by the stroke index of the course it is PLAYED at (Rules of Handicapping, 6.2 and Appendix E); left at one
+ * with none it was scored on the tournament's card, a course nobody in it played. A match that names no course has the round's answer
+ * and is not asked here, and one with a result needs no card: its result stands.
+ */
+export function matchesWithNoCard<M extends { venue: CardSource | null; hasResult: boolean }>(round: ScoringShape, matches: readonly M[]): M[] {
+  if (!needsCourseData([round])) return [];
+  return matches.filter((m) => m.venue !== null && !m.hasResult && !usableFor(round)(m.venue));
 }
 
 export function roundCardStatus(input: {
@@ -109,10 +141,38 @@ export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard, 
   return `${label} stays where it is: ${course || "the tournament's own course"} has no course card its format can score against — par and stroke index. Add the card in the course library on Event details, then choose the course again.`;
 }
 
-/** The sentence launch refuses with, naming every round that stops it. */
+/** The way out for a match at a course with no card: its card, or another course for the match. Said once, whatever stands before it. */
+const CARD_OR_ANOTHER_COURSE = "Add the card in the course library on Event details, or press Change for this match on Score entry and choose another course, then";
+const HAS_NO_CARD = "has no course card with par and stroke index";
+const standAt = (at: MatchesAtNoCard, inRound = ""): string =>
+  at.count === 1 ? `${at.named || "A match"}${inRound} is at ${at.course}` : `${at.count} matches${inRound} are at ${at.course}`;
+
+/** The matches that stop a launch, each course in a sentence of its own. Never "Round 1 at that course": the round is not there. */
+function matchCoursesRefusal(all: readonly RoundWithoutCard[]): string | null {
+  const each = all.flatMap((r) => (r.matches ?? []).map((at) => `${standAt(at, ` in ${r.label}`)}, which ${HAS_NO_CARD}, and this round is scored with them.`));
+  return each.length === 0 ? null : `${each.join(" ")} ${CARD_OR_ANOTHER_COURSE} publish.`;
+}
+
+/** Everything about course cards that stops a launch, in one answer: the rounds' own first, then their matches'. */
+export function launchCardsRefusal(all: readonly RoundWithoutCard[]): string | null {
+  return [missingCardsRefusal(all), matchCoursesRefusal(all)].filter(Boolean).join(" ") || null;
+}
+
+/**
+ * A PUBLISHED GROSS ROUND IS NOT MADE NET WHERE IT CANNOT BE SCORED NET (L2). `itself`: the round's own course is what has no card, and
+ * that is said first, because no match of it can be put right before. Otherwise its matches are at courses of their own.
+ */
+export function staysGrossRefusal({ label, course, unchosen, matches = [] }: RoundWithoutCard, itself: boolean): string {
+  const again = "then change the scoring again.";
+  if (itself && unchosen) return `${label} stays gross: the tournament has more than one course, so choose this round's by name, ${again}`;
+  if (itself) return `${label} stays gross: ${course || "the tournament's own course"} ${HAS_NO_CARD}. Add the card in the course library on Event details, ${again}`;
+  return `${label} stays gross: ${matches.map((at) => `${standAt(at)}, which ${HAS_NO_CARD}.`).join(" ")} ${CARD_OR_ANOTHER_COURSE} change the scoring again.`;
+}
+
+/** The sentence launch refuses with, naming every round that stops it. Its matches' own courses are `launchCardsRefusal`'s to add. */
 export function missingCardsRefusal(all: readonly RoundWithoutCard[]): string | null {
   const unchosen = all.filter((r) => r.unchosen);
-  const rounds = all.filter((r) => !r.unchosen);
+  const rounds = all.filter((r) => !r.unchosen && !r.matches);
   const listed = (names: string[]) => (names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`);
   const choose =
     unchosen.length === 0
@@ -130,7 +190,7 @@ export function missingCardsRefusal(all: readonly RoundWithoutCard[]): string | 
  * with no course CHOSEN is put right on the screen the notice is on, and nothing is missing from the library.
  */
 export function missingCardsNotice(all: readonly RoundWithoutCard[]): { title: string; words: string; library: boolean } | null {
-  const words = missingCardsRefusal(all);
+  const words = launchCardsRefusal(all);
   if (words === null) return null;
   const unchosen = all.some((r) => r.unchosen);
   const library = all.some((r) => !r.unchosen);

@@ -32,6 +32,7 @@ const card = (stageId: string, strokes: (number | null)[]) => ({
   strokes: JSON.stringify(strokes),
   // Signed: what is asked here is the holes, and an entered card would hold the money for another reason (`cardHoldsTheMoney`).
   returned: true,
+  bySide: false,
 });
 const full = Array.from({ length: 18 }, () => 4);
 const half = [...Array.from({ length: 9 }, () => 4), ...Array.from({ length: 9 }, () => null)];

@@ -33,6 +33,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { Icon } from "@/components/Icon";
 import { sinceWords } from "@/lib/domain/since";
 import { tellApart } from "@/lib/domain/tournament-name";
+import { copySeasonsFor } from "@/lib/services/copy-season";
 import { DELETED_COOKIE, OPEN_EVENT_DELETED_LINE } from "@/lib/domain/deleted-words";
 import { DeletedNotice } from "@/components/DeletedNotice";
 
@@ -50,7 +51,7 @@ export default async function ChooseTournamentPage({
   const access = await accessibleEvents(session.email);
   const events = await prisma.event.findMany({
     where: { id: { in: access.map((a) => a.eventId) } },
-    include: { _count: { select: { players: true } }, organization: { select: { name: true, kind: true, country: true, communityNoun: true, golfTerms: true, timeZone: true, locale: true } } },
+    include: { _count: { select: { players: true } }, organization: { select: { name: true, kind: true, country: true, communityNoun: true, golfTerms: true, timeZone: true, locale: true, seasonStartsOn: true, seasonEndsOn: true } } },
     orderBy: { createdAt: "desc" },
   });
   // Two of one name — only completed ones may share it — are told apart by their date (`tellApart`).
@@ -125,6 +126,8 @@ export default async function ChooseTournamentPage({
    */
   const lastOpen = accounts.length === 0 ? verify((await cookies()).get("ng_active_event")?.value) : null;
   const gone = lastOpen ? !(await prisma.event.findUnique({ where: { id: lastOpen }, select: { id: true } })) : false;
+  /** What "Counts for <Season>?" is asked with, for each one this person may copy. */
+  const seasons = await copySeasonsFor(accounts.filter((a) => a.role === "admin").map((a) => a.event));
   const greeting = chooseGreeting({ tournaments: accounts.length, lastOpenRemoved: gone, clubName: club?.name ?? null });
 
   return (
@@ -226,14 +229,17 @@ export default async function ChooseTournamentPage({
                   // with `space-between` distributing it vertically and
                   // `textAlign: left` overruled by `alignItems: center`.
                   flexDirection: "row",
+                  // At 320px a long word in the name and two tags were wider than the phone, and the page scrolled
+                  // sideways: the tags go under the name instead.
+                  flexWrap: "wrap",
                   alignItems: "center",
                   justifyContent: "space-between",
-                  gap: 16,
+                  gap: "8px 16px",
                   cursor: "pointer",
                   border: "1px solid var(--color-divider)",
                 }}
               >
-                <div>
+                <div style={{ flex: "1 1 120px", maxWidth: "100%", overflowWrap: "break-word" }}>
                   <div style={{ fontFamily: "var(--font-heading)", fontWeight: 500, fontSize: 17 }}>
                     {a.event.name || "Untitled tournament"}
                   </div>
@@ -249,7 +255,7 @@ export default async function ChooseTournamentPage({
                       : ""}
                   </div>
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none", marginLeft: "auto" }}>
                   {/* Makes inherited access legible: "why can I see this?"
                       The sentence that answered it was in a `title`, so on a
                       phone the tag said "via club" and nothing else — and it
@@ -396,7 +402,7 @@ export default async function ChooseTournamentPage({
              the tournament somebody repeats is nearly always the last one. */
           copyable={accounts
             .filter((a) => a.role === "admin" && !isMatch(a.event.shape))
-            .map((a) => ({ id: a.event.id, name: a.event.name, toldApart: toldApart.get(a.event.id) ?? "" }))}
+            .map((a) => ({ id: a.event.id, name: a.event.name, toldApart: toldApart.get(a.event.id) ?? "", season: seasons.get(a.event.id) }))}
           /* Only asked when there is more than one — see the prop. Each one
              carries its own plan, so the retention warning follows the pick. */
           organizations={await organizationsForOrganizer(session.email)}
