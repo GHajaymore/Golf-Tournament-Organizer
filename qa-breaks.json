@@ -1,0 +1,84 @@
+[
+  {
+    "what": "walk, flights: the take-back press records her again instead",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "onConfirm={() => run(takeBackWinnerWithoutAMatch, \"Not taken back\")}",
+    "to": "onConfirm={() => run(lone.flight ? recordWinnerWithoutAMatch : takeBackWinnerWithoutAMatch, \"Not taken back\")}",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "a division into flights"
+  },
+  {
+    "what": "walk, Two flights by number: the Bracket has no note and no press",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "lone: who.isStaff && mode === \"split\" ? loneFlightsOf(state) : [],",
+    "to": "lone: who.isStaff && mode === \"plate\" ? loneFlightsOf(state) : [],",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "Two flights by number"
+  },
+  {
+    "what": "walk: a refused press says nothing where it was made",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "if (!res.ok) setError(res.error ?? \"Couldn't save that.\");",
+    "to": "if (!res.ok) setError(\"\");",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "Two flights by number"
+  },
+  {
+    "what": "walk: the dashboard counts a match for a flight of one nobody has recorded",
+    "file": "src/app/(app)/dashboard/page.tsx",
+    "from": "(lonePlayerIn(view) ? \"no match\" : plural(",
+    "to": "(lonePlayerIn(view) && view.champion ? \"no match\" : plural(",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "a division into flights"
+  },
+  {
+    "what": "the line and the button drawn for a player. Red: the first browser test, a player on the Bracket",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "          {isStaff && <DrawNotChecked owed={owed} />}",
+    "to": "          <DrawNotChecked owed={owed} />",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "the line and the button drawn on a completed tournament. Red: the second browser test",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "const owed = state.event.status !== \"completed\" && ",
+    "to": "const owed = ",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "the line left after a successful check. Red: both browser tests",
+    "file": "src/components/DrawNotChecked.tsx",
+    "from": "const asks = owed !== null && owed !== answer?.to;",
+    "to": "const asks = [owed, answer].some((x) => x !== null);",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "the button's press asks without `again`. Red: the first browser test, pressed again",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "keepPublishedDraw(tx, eventId, { again: true })",
+    "to": "keepPublishedDraw(tx, eventId, { again: false })",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ],
+    "project": "phone"
+  },
+  {
+    "what": "a busy check answered as if the draw had been asked. Red: the unit test of the press, and the browser test's busy step",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (busy) return { ok: false, error: DRAW_CHECK_BUSY_WORDS };",
+    "to": "  if (busy && asked === \"drawn\") return { ok: false, error: DRAW_CHECK_BUSY_WORDS };",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ],
+    "project": "phone"
+  }
+]
