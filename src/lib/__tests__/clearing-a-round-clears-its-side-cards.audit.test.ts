@@ -50,7 +50,7 @@ vi.mock("@/lib/services/side-in-round", async (importOriginal) => {
   };
 });
 
-const { clearRoundScores } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { freezeRoundHandicaps } = await import("@/lib/services/round-handicap");
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");

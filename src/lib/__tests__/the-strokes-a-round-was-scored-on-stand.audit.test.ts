@@ -29,6 +29,7 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => signedIn, setActiveEvent:
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const desk = await import("@/app/actions/tournament");
+const { clearAsShown } = await import("./clear-as-shown");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { FROZEN_HANDICAP_REFUSAL } = await import("@/lib/domain/round-handicap");
 
@@ -245,7 +246,7 @@ describe("the strokes a round was scored on", () => {
       if (whole) {
         // Clearing a round is set-up, which a started tournament locks: put back to draft for the press, then started again.
         await prisma.event.update({ where: { id: eventId }, data: { status: "draft", launchedAt: null } });
-        expect(await desk.clearRoundScores(stageId), "CONTROL: the round was cleared").toMatchObject({ ok: true });
+        expect(await clearAsShown(stageId), "CONTROL: the round was cleared").toMatchObject({ ok: true });
         await prisma.event.update({ where: { id: eventId }, data: { status: "live", launchedAt: new Date() } });
       } else {
         expect((await desk.saveScorecard(stageId, idOf("cal"), NO_CARD, undefined, ONE_HOLE)).ok, "CONTROL: the score was taken off").toBe(true);

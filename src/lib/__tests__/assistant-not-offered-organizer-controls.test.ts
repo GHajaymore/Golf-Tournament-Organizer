@@ -39,11 +39,12 @@ describe("organizer-only controls are gated on the organizer", () => {
 
   it("clearing a round's scores (clearRoundScores)", () => {
     const src = readSource("src", "components", "EntryModes.tsx");
-    expect(src).toMatch(/\{isAdmin && !casual && !clearing && !bracket && !completedBecause && \(/);
+    expect(src).toMatch(/\{isAdmin && !casual && !clearing && clears && !completedBecause && \(/);
     expect(src).not.toMatch(/isStaff && !casual && !clearing/);
     // A team round's own Score entry (N4, 11 Dec 2026): the organizer's flag, never the staff one.
     const page = readSource("src", "app", "(app)", "entry", "page.tsx");
-    expect(page).toMatch(/\{session\.viewRole === "admin" && !completedWords && teams\.length > 0 && \(\s*<TeamClearScores/);
+    expect(page).toMatch(/const clears = offersClearScores\([^;]*\) && session\.viewRole === "admin" && !completedWords && teams\.length > 0;/);
+    expect(page).toMatch(/\{clears && \(\s*<TeamClearScores/);
     expect(page).not.toMatch(/isStaff[^(]*\(\s*<TeamClearScores/);
   });
 

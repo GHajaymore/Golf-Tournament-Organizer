@@ -53,6 +53,7 @@ vi.mock("@/lib/services/match-from-cards", async (original) => {
 });
 
 const desk = await import("@/app/actions/tournament");
+const { clearAsShown } = await import("./clear-as-shown");
 const play = await import("@/app/actions/play");
 const { marginToHoles } = await import("@/lib/domain/match");
 const { readResultOnly } = await import("@/lib/domain/result-only");
@@ -321,7 +322,7 @@ async function cleared(arena: Arena) {
   if ((await prisma.teamScorecard.count({ where: { matchId: arena.matchId } })) > 0) {
     // Between sides, once a card is in, that is the organizer's Clear scores: set-up, so back to draft for the press (as case 23c).
     await prisma.event.update({ where: { id: arena.eventId }, data: { status: "draft", launchedAt: null } });
-    const wiped = await desk.clearRoundScores(arena.stageId);
+    const wiped = await clearAsShown(arena.stageId);
     await prisma.event.update({ where: { id: arena.eventId }, data: { status: "live", launchedAt: new Date() } });
     expect(wiped, "CONTROL: the round was cleared").toMatchObject({ ok: true });
   } else {
@@ -781,7 +782,7 @@ describe("the figure the club holds came from somewhere else since", () => {
     // Clearing a round is set-up, which a started tournament locks: put back to draft for the press, then started again.
     await prisma.event.update({ where: { id: medal.eventId }, data: { status: "draft", launchedAt: null } });
     staffOf(medal.eventId);
-    const wiped = await desk.clearRoundScores(medal.stageId);
+    const wiped = await clearAsShown(medal.stageId);
     await prisma.event.update({ where: { id: medal.eventId }, data: { status: "live", launchedAt: new Date() } });
     expect(wiped, "CONTROL: the round was cleared").toMatchObject({ ok: true });
     expect(await prisma.scorecard.count({ where: { stageId: medal.stageId } })).toBe(0);

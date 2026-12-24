@@ -102,8 +102,9 @@ vi.mock("@/lib/db", async () => {
 
 const { deleteClubCourse, setStageCourse } = await import("@/app/actions/courses");
 const { addCupMatch, createCupTeams, publishCupLineup, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { applyMatchResult, clearRoundScores, saveCustomCourse, saveEvent, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setRoundClosed } =
+const { applyMatchResult, saveCustomCourse, saveEvent, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setRoundClosed } =
   await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { loadEventState } = await import("../services/tournament");
 const { roundToPutRight } = await import("../services/course-not-chosen");
 const { recentChanges } = await import("../services/recent-changes");

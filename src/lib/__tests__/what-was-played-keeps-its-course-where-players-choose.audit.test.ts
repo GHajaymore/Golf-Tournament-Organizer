@@ -36,7 +36,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session.current, setActiv
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
-const { clearMatch, clearRoundScores, saveEvent, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { clearMatch, saveEvent, saveMatchScorecard, saveScorecard } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { playedOnCourse } = await import("../services/course-played");
 const { freezeRoundHandicaps } = await import("../services/round-handicap");
 const { teamsByMatch } = await import("../services/teams");

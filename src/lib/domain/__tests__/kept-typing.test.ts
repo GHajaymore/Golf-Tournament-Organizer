@@ -3,7 +3,7 @@ import { twoAnswers, type CardCell } from "../card-write";
 import { memoryFound, memoryKept } from "../club-card";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
-import { keptCopy, leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, sinceTheClear, typedKey, waitsOnTheClub } from "../kept-typing";
+import { clubSinceWords, keptCopy, leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, sinceTheClear, typedKey, waitsOnTheClub } from "../kept-typing";
 import { pendingKey } from "../pending-card";
 
 const n = null;
@@ -49,6 +49,22 @@ describe("matchCardQuestion: the same, on a match card", () => {
     expect([asked.mine, asked.theirs]).toEqual([[5, "P", 4], ["P", "P", 4]]);
     expect(asked.keep).toEqual({ strokes: [5, "P", 4], read: ["P", "P", n] });
     expect(asked.take).toEqual({ strokes: ["P", "P", 4], read: ["P", "P", n] });
+  });
+});
+
+/** The typed score is on the card, so the club's is said beside it: the only place this screen shows it. */
+describe("clubSinceWords: the club's score under one put back as typed", () => {
+  it("names each hole the club has changed since, with what it holds there now, and no other", () => {
+    // Typed here: 5 on the 1st over a blank, 4 on the 2nd over a 3, 6 on the 3rd over a blank. The club since: 6 on the 1st, the 3 still, the 3rd picked up.
+    const stored: CardCell[] = [6, 3, "P"];
+    const back = putBack<CardCell>({ cells: [5, 4, 6], read: [n, 3, n] }, stored, 3)!;
+    expect(back.cells).toEqual([5, 4, 6]);
+    // A back nine: the course's own numbers.
+    expect(clubSinceWords("Ann", back, stored, 10)).toBe("Ann: the club now holds another score than the one typed here (hole 10: 6, hole 12: picked up).");
+  });
+  it("a score the club has taken away is said as blank; nothing changed since, nothing said", () => {
+    expect(clubSinceWords("Ann", putBack<CardCell>({ cells: [5], read: [4] }, [n], 1)!, [n], 1)).toContain("(hole 1: blank)");
+    expect(clubSinceWords("Ann", putBack<CardCell>({ cells: [5], read: [4] }, [4], 1)!, [4], 1)).toBe("");
   });
 });
 

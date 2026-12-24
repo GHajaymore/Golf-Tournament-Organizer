@@ -93,7 +93,8 @@ vi.mock("next/headers", () => ({
 }));
 
 const { nameMatchVenue, saveClubCourse, setEventCourses, setEventDefaultTee, setMatchCourse, setStageCourse } = await import("@/app/actions/courses");
-const { addStage, clearRoundScores, publishToPlayers, regenGroups, setTournamentDates } = await import("@/app/actions/tournament");
+const { addStage, publishToPlayers, regenGroups, setTournamentDates } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { setStageAllowance } = await import("@/app/actions/teams");
 const { setupRailFor, tournamentStatusNow } = await import("@/lib/services/tournament-status");
 const { markOf: fieldMarkOf } = await import("@/lib/domain/setup-field");

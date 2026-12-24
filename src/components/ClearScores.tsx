@@ -7,6 +7,7 @@ import {
   keptWords,
   paymentsLine,
   playoffsLine,
+  resultsUnderLine,
   selectionLines,
   sideCardsLine,
   type ClearSide,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/domain/clear-scores";
 import { CorrectionButton } from "./CommitteeCorrection";
 import { Icon } from "./Icon";
+import { inWords } from "@/lib/press-in-words";
 import { useCaughtUp } from "./useAction";
 
 /**
@@ -32,11 +34,16 @@ import { useCaughtUp } from "./useAction";
  * ticked names: how many side cards a whole round holds, and which side's one
  * card or which match a ticked player takes with him (`domain/clear-scores.ts`,
  * the words the server refuses in too).
+ *
+ * The press names the scores the screen was opened with (`scoresShown`, 19 Dec 2026), and the server takes no other: one saved
+ * since, here or on another phone, stays. The cards on an open page do not change with it, so the way on is the page opened again,
+ * with the score on it: the panel says so and has the button.
  */
 export function ClearScores({
   stageId,
   roundLabel,
   players,
+  scoresShown,
   onClose,
   locked = false,
   sideCards = 0,
@@ -46,10 +53,14 @@ export function ClearScores({
   payments = 0,
   sides = [],
   matches = [],
+  inSides,
+  resultsUnder,
 }: {
   stageId: string;
   roundLabel: string;
   players: Array<{ id: string; name: string }>;
+  /** The marks of this round's scores as the screen's cards show them: as it was OPENED, never a later redraw's (`scoresShownByRound`). */
+  scoresShown: readonly string[];
   /** Setup is locked, which `clearRoundScores` refuses. */
   locked?: boolean;
   /** Closes the panel; the entry screen owns whether it is shown. */
@@ -65,23 +76,32 @@ export function ClearScores({
   /** A team round's sides and matches: what a ticked player's side takes with him. */
   sides?: ClearSide[];
   matches?: ClearTeamMatch[];
+  /** The round is played in sides: a player's own card in it is on no screen, and the confirm says it. */
+  inSides: boolean;
+  /** For each match holding a result entered before the scores now on it, the players whose tick clears that match (`resultsUnderLine`). */
+  resultsUnder: readonly (readonly string[])[];
 }) {
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [confirming, setConfirming] = useState(false);
+  // As they stood when the question was asked.
+  const [askedOver, setAskedOver] = useState<readonly string[]>([]);
   // What went (cards, and league play-off results apart) and the committee decisions kept, as the server counted them.
   const [done, setDone] = useState<{ cards: number; playoffs: number; kept: number } | null>(null);
   const [error, setError] = useState("");
+  // The club holds a score this page does not show. Pressing again here would be refused again.
+  const [outOfDate, setOutOfDate] = useState(false);
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
 
   const all = picked.size === 0;
   const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "this player";
   // What the confirm says beyond the names ticked: a whole round's side cards and league play-off results, or
-  // a selection's sides and matches (a selection leaves a play-off result alone).
+  // a selection's sides and matches (a selection leaves a play-off result alone). Either way, a result kept under scores.
+  const under = all ? resultsUnder : resultsUnder.filter((ids) => ids.some((id) => picked.has(id)));
   const goesToo = (all
-    ? [sideCardsLine(sideCards, playerCards), playoffsLine(playoffs, committeeDecisions)].filter((l): l is string => l !== null)
+    ? [sideCardsLine(sideCards, playerCards, inSides), playoffsLine(playoffs, committeeDecisions)].filter((l): l is string => l !== null)
     : selectionLines([...picked], nameOf, sides, matches)
-  ).concat(paymentsLine(payments) ?? []);
+  ).concat(resultsUnderLine(under.length) ?? [], paymentsLine(payments) ?? []);
   const toggle = (id: string) =>
     setPicked((prev) => {
       const next = new Set(prev);
@@ -90,12 +110,24 @@ export function ClearScores({
       return next;
     });
 
+  /** A page load, at this round: the cards keep what they were opened with through anything less. Typing not saved is kept (`useKeptTyping`). */
+  const openAgain = () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set("round", stageId);
+    url.hash = "";
+    window.location.assign(url.toString());
+  };
+
   const run = () => {
     setError("");
+    setOutOfDate(false);
     startTransition(async () => {
-      const res = caughtUp(await clearRoundScores(stageId, [...picked]));
+      const res = await inWords(async () => caughtUp(await clearRoundScores(stageId, [...picked], askedOver)), { not: "Not cleared", nothingTyped: true });
       if (!res.ok) {
         setError(res.error ?? "Couldn't clear those scores.");
+        // Changed since, or perhaps cleared already: either way the question is asked again, over what is there now.
+        if ("failed" in res || res.changed) setConfirming(false);
+        setOutOfDate(!("failed" in res) && res.changed === true);
         return;
       }
       const gone = res.playoffs ?? 0;
@@ -181,6 +213,11 @@ export function ClearScores({
           <Icon name="warning-circle" /> {error}
         </p>
       )}
+      {outOfDate && (
+        <button type="button" className="btn btn-secondary" style={{ fontSize: 13, minHeight: 44, alignSelf: "flex-start" }} onClick={openAgain}>
+          <Icon name="arrows-clockwise" /> Open this page again
+        </button>
+      )}
       {done !== null && (
         <p style={{ fontSize: 13, margin: 0, color: "var(--color-accent-2-200)" }}>
           <Icon name="check" /> {[clearedWords(done.cards, done.playoffs), keptWords(done.kept)].filter(Boolean).join(" ")}
@@ -246,6 +283,9 @@ export function ClearScores({
           disabled={pending || players.length === 0}
           onClick={() => {
             setDone(null);
+            setError("");
+            setOutOfDate(false);
+            setAskedOver(scoresShown);
             setConfirming(true);
           }}
         >

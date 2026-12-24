@@ -13,6 +13,8 @@ import { RoundVenue } from "@/components/RoundVenue";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
+import type { ScoresShown } from "@/lib/domain/clear-scores";
+import { listOffersClearScores } from "@/lib/domain/clear-scores-offered";
 import type { VoiceContext } from "@/lib/domain/voice-query";
 import type { VenueCourse } from "./VenuePrompt";
 import type { PickedCardNote } from "@/lib/domain/picked-card";
@@ -67,6 +69,11 @@ export interface EntryRound {
    * field" or spreadsheet import — both are ways to write cards it ignores.
    */
   cup?: boolean;
+  /**
+   * Played in pairs or teams (`needsTeams`). Its cards are its sides', on a screen of its own (`/entry?round=`); this one, a card for
+   * each player, offers the way there. REQUIRED: a round drawn here without it loses sides' cards nobody saw to Clear scores.
+   */
+  inSides: boolean;
   matches: EntryMatch[];
   netMode: boolean;
   /** The committee's override for how this round's scores are recorded, or ""
@@ -159,6 +166,7 @@ export function EntryModes({
   absentByStage = {},
   casual = false,
   setupLocked = false,
+  scoresShown,
   paymentsRecorded = 0,
   completedBecause = "",
   sessionNav = null,
@@ -241,6 +249,8 @@ export function EntryModes({
   venueIsHome?: boolean;
   /** Setup is locked — clearing a round's scores is refused until it is unlocked. */
   setupLocked?: boolean;
+  /** The marks of each round's scores, for its Clear scores, as they stood when this screen opened: a round not named here is not cleared. */
+  scoresShown: ScoresShown;
   /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
   paymentsRecorded?: number;
   /** The tournament is COMPLETED (WA-7: `completionLockFor(eventId, "rounds")`): the sentence that says why, "" while it is live. Import and Clear go; the card is read-only. */
@@ -248,6 +258,12 @@ export function EntryModes({
 }) {
   const [importing, setImporting] = useState(false);
   const [clearing, setClearing] = useState(false);
+  /**
+   * THE SCORES CLEAR MAY TAKE ARE THE ONES THIS SCREEN WAS OPENED WITH (19 Dec 2026). The cards below keep the scores they opened
+   * with, while a redraw (a save here, a refused clear) hands this screen the marks of scores no card shows. Handed on, those
+   * let the next Clear take a score nobody here had seen. Older marks only ever refuse, and the panel then opens the page again.
+   */
+  const [opened] = useState(scoresShown);
   const [roundIdx, setRoundIdx] = useState(activeIndex);
   const round = rounds[roundIdx] ?? rounds[0];
   /**
@@ -291,6 +307,15 @@ export function EntryModes({
    */
   const bracket = !!round?.bracket;
   const cupRound = !!round?.cup;
+  /**
+   * A ROUND PLAYED IN SIDES IS SCORED ON ITS OWN SCREEN (QA's gate, 19 Dec 2026). Chosen in the list it was drawn as each player's own
+   * card, blank, whatever its sides had scored: a score typed here went where no board reads it, and Clear scores took the sides'
+   * cards unseen. So it has one way on, as the knockout has, and nothing here writes to it. A knockout in pairs is the knockout first.
+   */
+  const inSides = !!round?.inSides && !bracket;
+  // The button and the open panel both: left open over a knockout or a round in sides chosen in the list, the panel would take cards this
+  // screen does not draw.
+  const clears = listOffersClearScores({ sides: !!round?.inSides, knockout: bracket });
 
   /**
    * A TOURNAMENT WITH NO ROUNDS YET, WHICH IS EVERY TOURNAMENT FOR ITS FIRST
@@ -364,7 +389,7 @@ export function EntryModes({
                 people the toggle only ever offers the wrong one of the two,
                 under a label ("Whole field") describing a field they do not
                 have. */}
-            {!casual && !bracket && !cupRound && (
+            {!casual && !bracket && !inSides && !cupRound && (
               <div className="seg" role="radiogroup" aria-label="How to enter the scores">
                 <label className="seg-opt">
                   <input type="radio" name="entrytop" checked={mode === "match"} onChange={() => setMode("match")} />
@@ -384,7 +409,7 @@ export function EntryModes({
                 destructive control beside the card they are filling in as
                 they play. A wrong score on a quick round is fixed by typing
                 over it, which is the only correction two people need. */}
-            {isStaff && !casual && !bracket && !cupRound && !completedBecause && (
+            {isStaff && !casual && !bracket && !inSides && !cupRound && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -397,7 +422,7 @@ export function EntryModes({
             {/* ORGANIZER ONLY, as `clearRoundScores` is — it deletes results.
                 Gated on staff, it was a button an assistant pressed to a
                 refusal. */}
-            {isAdmin && !casual && !clearing && !bracket && !completedBecause && (
+            {isAdmin && !casual && !clearing && clears && !completedBecause && (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -420,7 +445,7 @@ export function EntryModes({
         </div>
       )}
 
-      {clearing && isAdmin && (
+      {clearing && isAdmin && clears && (
         <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ClearScores
             key={round.stageId}
@@ -429,12 +454,15 @@ export function EntryModes({
             players={players.map((p) => ({ id: p.id, name: p.name }))}
             onClose={() => setClearing(false)}
             locked={setupLocked}
+            scoresShown={opened[round.stageId] ?? []}
             payments={paymentsRecorded}
+            inSides={inSides}
+            resultsUnder={round.matches.filter((m) => !!m.kept).map((m) => [m.aId, m.bId])}
           />
         </div>
       )}
 
-      {importing && isStaff && (
+      {importing && isStaff && !bracket && !inSides && (
         <div className="entry-after-card" style={{ marginBottom: 16 }}>
           <ScoreImport
             stageId={round.stageId}
@@ -580,6 +608,16 @@ export function EntryModes({
             <Icon name="tree-structure" /> {isStaff && round.ties ? "See the whole draw" : `Open the ${screenName("/bracket")}`}
           </Link>
         </div>
+      ) : inSides ? (
+        <div className="card elev-sm" style={{ gap: 10 }}>
+          <span className="card-title" style={{ fontSize: 15 }}>{round.label} is played in pairs or teams</span>
+          <p className="text-muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6, maxWidth: "62ch" }}>
+            Its scores are kept by side, on a screen of their own.
+          </p>
+          <Link href={`/entry?round=${encodeURIComponent(round.stageId)}`} className="btn btn-primary" style={{ alignSelf: "flex-start", minHeight: 48 }}>
+            Open the scores for {round.label}
+          </Link>
+        </div>
       ) : mode === "match" ? (
         <DistanceUnitProvider unit={round.card.distanceUnit}>
         <ScoreEntryClient
@@ -665,7 +703,7 @@ export function EntryModes({
        * no second party here to accept anything — the card is already final
        * where it stands.
        */}
-      {mode === "stroke" && isStaff && !casual && !bracket && (
+      {mode === "stroke" && isStaff && !casual && !bracket && !inSides && (
         <RoundApproval
           stageId={round.stroke.stageId}
           isAdmin={isAdmin}
