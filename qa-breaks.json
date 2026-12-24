@@ -1,0 +1,54 @@
+[
+  {
+    "what": "unsent 24. Stroke: Save sends only the card on the screen again (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "only === undefined ? waits(id) || (onScreen.includes(id) &&",
+    "to": "only === undefined ? onScreen.includes(id) && (waits(id) ||",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "unsent 25. Stroke: room for one question, the last refused takes the place of the first (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "[...asked, { id, theirs }]));\n  /** The cards as they are on screen now",
+    "to": "[{ id, theirs }]));\n  /** The cards as they are on screen now",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "unsent 26. Stroke: Keep mine sends the player on the screen, not the one named (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "} else saveCards({ ...cards, [id]: mine }, id);",
+    "to": "} else saveCards({ ...cards, [id]: mine }, playerId);",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "unsent 45. Completed while open: the scores put back are not said (browser)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : \"\";",
+    "to": "const words = typed && typed.holes.length > 0 && id === \"\" ? finalWords(id, typed) : \"\";",
+    "spec": "e2e/a-score-left-unsent-is-sent-by-the-press.spec.ts",
+    "project": "phone"
+  },
+  {
+    "what": "F21: the hole reached the club first, and nobody is told",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "if (resultGone && res.theirs.every((h) => h === null)) resultIsOff(",
+    "to": "if (resultGone && res.theirs.length < 0) resultIsOff(",
+    "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F31: two desk pages: the old result goes back as a press when the hole is taken off",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "{ is: \"tap\", hole: index, value }), true);",
+    "to": "{ is: \"tap\", hole: index, value }), false);",
+    "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+    "project": "phone",
+    "grep": "one desk page clears a result"
+  }
+]
