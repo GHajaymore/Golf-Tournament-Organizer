@@ -1,4 +1,4 @@
-import { lonePlayerIn, type BracketMode, type BracketView } from "./bracket";
+import { lonePlayerIn, playersInDraw, type BracketMode, type BracketView } from "./bracket";
 
 /**
  * A FLIGHT THAT HOLDS ONE PLAYER, IN WORDS (the Golf Product Lead's rulings of 24 Dec 2026; the one home of every sentence).
@@ -61,6 +61,9 @@ const loneDrawWords = (flight: string, player: string): string => `${player} is 
 export const loneOwnWords = (flight: string): string =>
   `You are the only player in ${flightInWords(flight)}, so you have no match to play. The club will tell you what happens next.`;
 
+/** The same once the Committee has recorded her (Golf, 24 Dec 2026): never "Champion", which would say she beat a flight. */
+export const loneWonOwnWords = (flight: string): string => `You won ${flightInWords(flight)} without a match.`;
+
 /** She has left the tournament since: what the staff read on the panel and the draw, and what the players read. */
 export const loneHasLeftWords = (flight: string, player: string): string =>
   `${player} was the only player in ${flightInWords(flight)} and has left the tournament. ${flightInWordsFirst(flight)} has no winner.`;
@@ -74,6 +77,9 @@ export const flightHasGone = (flight: string): string =>
 
 /** The arrangements whose draws are flights: a plate is not one, and neither is the only bracket. */
 export const inFlights = (mode: BracketMode): boolean => mode === "flights" || mode === "split";
+
+/** Whether a knockout's draws hold flights to speak of: one player in the whole of it is in no flight, and has nobody to be moved to. */
+export const holdFlights = (draws: ReadonlyArray<{ view: BracketView }>): boolean => draws.reduce((n, d) => n + playersInDraw(d.view), 0) >= 2;
 
 /** What a drawing is told where its draw is a flight: who has left the tournament, and whether the reader is staff. */
 export interface FlightDrawn {

@@ -1,5 +1,5 @@
-import { isBracketMode, knockoutProgress, playersInDraw, type BracketMode } from "@/lib/domain/bracket";
-import { inFlights, loneChoices, loneFlightIn, whoHasLeft, type LoneChoices, type LoneFlight } from "@/lib/domain/flight-of-one";
+import { isBracketMode, knockoutProgress, type BracketMode } from "@/lib/domain/bracket";
+import { holdFlights, inFlights, loneChoices, loneFlightIn, whoHasLeft, type LoneChoices, type LoneFlight } from "@/lib/domain/flight-of-one";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import type { EventState } from "./tournament";
 
@@ -11,7 +11,7 @@ import type { EventState } from "./tournament";
 export function loneFlightsOf(state: EventState): Array<{ lone: LoneFlight; choices: LoneChoices }> {
   const mode: BracketMode = isBracketMode(state.event.bracketMode) ? state.event.bracketMode : "split";
   const draws = bracketDraws(state.brackets);
-  if (!inFlights(mode) || draws.reduce((n, d) => n + playersInDraw(d.view), 0) < 2) return [];
+  if (!inFlights(mode) || !holdFlights(draws)) return [];
   const hasLeft = whoHasLeft(draws, state.players);
   const alone = draws.flatMap((d) => loneFlightIn(d, hasLeft) ?? []);
   // The first result fixes who is in which flight, a flight of one's among them, so from then a move is no longer one of the choices.

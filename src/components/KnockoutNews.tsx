@@ -4,10 +4,16 @@ import type { PlayBy } from "@/lib/domain/knockout-play-by";
  * WHAT THE CLUB'S PUBLIC BOARD OPENS ON FOR A KNOCKOUT (the panel, 2026-10-23):
  * the latest results, then who is still in and what is still to play — each
  * round with its play-by date, "Overdue" written out — then the drawing.
+ *
+ * STILL TO PLAY STAYS UNTIL NOTHING IS (Golf, 24 Dec 2026): a flight that has its winner has said nothing of the others, and the only player
+ * of a flight may be recorded the day the draw is out. A tournament that is completed has nothing still to play, whatever was not played.
  */
 export function KnockoutNews({
   news,
+  completed,
 }: {
+  /** The tournament is completed, asked of the tournament itself and never of the news. */
+  completed: boolean;
   news: {
     latest: Array<{ key: string; line: string }>;
     stillIn: number;
@@ -17,6 +23,7 @@ export function KnockoutNews({
   };
 }) {
   const ties = news.toPlay.reduce((n, g) => n + g.ties.length, 0);
+  const stillToPlay = !completed && (ties > 0 || news.waiting > 0 || news.champions.length === 0);
   const h2 = { fontFamily: "var(--font-heading)", fontSize: 18, margin: 0 } as const;
   const list = { listStyle: "none", margin: "6px 0 0", padding: 0, display: "grid", gap: 4, fontSize: 14.5, lineHeight: 1.45 } as const;
   return (
@@ -50,7 +57,7 @@ export function KnockoutNews({
           </ul>
         )}
       </section>
-      {news.champions.length === 0 && (
+      {stillToPlay && (
         <section aria-labelledby="ko-still">
           <h2 id="ko-still" style={h2}>
             Still to play
