@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import type { HoleResult } from "@/lib/domain/types";
@@ -132,7 +133,7 @@ describe("a phone that hands in the whole match", () => {
     await savePlayMatchHoles(ids.match, WON, { readHoles: NONE });
     play = { ...play!, playerId: ids.b, playerName: `${TAG} b` };
     await prisma.stage.update({ where: { id: ids.stage }, data: { scoreKeeping: "group" } });
-    const said = await confirmPlayMatch(ids.match);
+    const said = await confirmPlayMatch(ids.match, await asShown(ids.match));
     expect(said.ok, said.ok ? "" : said.error).toBe(true);
     const state = (await loadEventStateUncached(ids.event))!;
     const line = (await roundOutcomesFor(state)).map((r) => r.outcome).find((r) => r.kind === "match");

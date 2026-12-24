@@ -19,6 +19,7 @@ import {
   type KeepingRole,
 } from "@/lib/domain/keeping-words";
 import type { DrawnFor } from "@/lib/domain/card-drawn-for";
+import type { SeenResult } from "@/lib/domain/match-started-from";
 import type { HoleResult } from "@/lib/domain/types";
 import type { KeptMatch } from "@/lib/services/match-card";
 
@@ -369,6 +370,9 @@ export type EndCheckView =
       inMatch: boolean;
       /** The other side agreed; the committee still approves. */
       agreed: boolean;
+      /** The result in words, so what is confirmed is what is read; and the same as the page read it, which the press sends. */
+      result: string;
+      seen: SeenResult;
     }
   | {
       kind: "card";
@@ -443,7 +447,7 @@ export function EndCheckPanel({ check }: { check: EndCheckView }) {
           <div role="group" aria-label="Dispute the result" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <p style={{ margin: 0, fontSize: 15 }}>Tell the committee this result isn&rsquo;t right? It stays off the leaderboard until they settle it.</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => disputePlayMatch(check.matchId), "disputed")}>
+              <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => disputePlayMatch(check.matchId, check.seen), "disputed")}>
                 Yes, it&rsquo;s not right
               </button>
               <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(false)}>
@@ -453,9 +457,10 @@ export function EndCheckPanel({ check }: { check: EndCheckView }) {
           </div>
         ) : (
           <>
+            <p style={{ margin: 0, fontSize: 16, fontWeight: 600, lineHeight: 1.5 }} data-check="result">{check.result}</p>
             <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>Is this the result you agree on?</p>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => confirmPlayMatch(check.matchId), "confirmed")}>
+              <button type="button" className="btn btn-primary" style={{ minHeight: 48 }} disabled={pending} onClick={() => run(() => confirmPlayMatch(check.matchId, check.seen), "confirmed")}>
                 <Icon name="check" /> Confirm the result
               </button>
               <button type="button" className="btn btn-secondary" style={{ minHeight: 48 }} disabled={pending} onClick={() => setAsking(true)}>

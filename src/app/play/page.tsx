@@ -12,6 +12,7 @@ import { playerEntryRefusal, roundScoring, ORGANIZER_KEEPS_THIS_ROUND } from "@/
 import { keeperFor, groupTitleFor } from "@/lib/services/group-keeping";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { matchIsOver } from "@/lib/domain/match";
+import { standingInWords } from "@/lib/domain/match-started-from";
 import { sidesAgree, matchSidesOf, endCheckRule } from "@/lib/services/attestation";
 import type { GroupKeepingView, EndCheckView } from "@/components/PlayGroupKeeping";
 import type { GroupPartner } from "@/components/GroupScoring";
@@ -21,6 +22,7 @@ import { brandForEvent, formattingForEvent, golfTermsForEvent } from "@/lib/serv
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { matchCardFor, matchStrokeCardFor } from "@/lib/services/match-card";
 import { matchStartsFor } from "@/lib/services/match-start";
+import type { HoleResult } from "@/lib/domain/types";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { PlayClient } from "@/components/PlayClient";
@@ -617,22 +619,26 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
    * author, `sidesAgree` under the check's rule — so the buttons offered are
    * the ones the actions will take.
    */
-  let matchHoles: unknown = [];
+  let matchHoles: HoleResult[] = [];
   try {
-    matchHoles = JSON.parse(match.holes || "[]");
+    const stored: unknown = JSON.parse(match.holes || "[]");
+    matchHoles = Array.isArray(stored) ? (stored as HoleResult[]) : [];
   } catch {
     matchHoles = [];
   }
+  const wentOff = checkOn ? (await matchStartsFor(event.id))(match).startHole : 1;
   const status = effectiveScoreStatus(match, allowsAutoConfirm(settings));
   const matchCheck: EndCheckView | undefined = checkOn
     ? {
         kind: "match",
         matchId: match.id,
-        over: matchIsOver(Array.isArray(matchHoles) ? matchHoles : [], (await matchStartsFor(event.id))(match).startHole),
+        over: matchIsOver(matchHoles, wentOff),
         status: status === "disputed" ? "disputed" : status === "pending" ? "pending" : "confirmed",
         author: match.enteredById !== "" && match.enteredById === session.playerId,
         inMatch: drawn.some((d) => d.id === match.id),
         agreed: sidesAgree(await matchSidesOf(match), match, endCheckRule(settings.attestBy)),
+        result: standingInWords(match, wentOff, { a: card.match.aName, b: card.match.bName }) ?? "",
+        seen: { card: matchHoles, forfeitedBy: match.forfeitedBy },
       }
     : undefined;
 

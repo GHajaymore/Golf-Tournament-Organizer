@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { findFormat } from "@/lib/formats";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { sidesOfRound } from "@/lib/round-allowance";
+import { whileSidesStand } from "@/lib/services/round-cards";
 import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
@@ -54,6 +55,11 @@ export type ScoredBy = {
   playerIds: readonly string[];
   card: Card;
   before: (db: ScoreDb) => Promise<Card | null>;
+  /**
+   * The card is one of a match's: what the match keeps, or the entry put back, is written with it or not at all
+   * (`ruleOnTheCard`), so the write runs in a transaction in every format.
+   */
+  overAMatch?: boolean;
 };
 
 /** Whether a round's format is one whose sides are stamped (Best Ball). Every other format pays nothing. */
@@ -115,8 +121,8 @@ async function oneSaveASide(tx: Prisma.TransactionClient, eventId: string, stage
 /**
  * THE ONE WRAP OF EVERY CARD WRITE (`Scorecard`, `TeamScorecard`).
  *
- * Not Best Ball: `write(prisma)` and return — no transaction. Every argument is required, so a
- * caller cannot ask without saying the round's format.
+ * Not Best Ball: `write(prisma)` and return — no transaction, unless the card is a match's (`overAMatch`). Every argument is
+ * required, so a caller cannot ask without saying the round's format.
  *
  * THE DAY IS MARKED HERE TOO (N-NOTCLOSED, 11 Dec 2026): the round's first hole saved on a club day says the round is being played that day
  * (`markScoreDay`). Only until it is marked is the stored card read first, so a card merely sent again marks nothing; every later hole of
@@ -144,10 +150,13 @@ export async function scoreWrite<T>(
   write: (db: ScoreDb) => Promise<{ landed: boolean; result: T }>,
 ): Promise<T> {
   if (!stampsSides(round.format)) {
-    if (scoreDayMarked(round.id)) return (await write(prisma)).result;
-    const before = await scored.before(prisma);
-    const done = await write(prisma);
-    if (done.landed && savesAHole(before, scored.card)) await markScoreDay(eventId, round.id);
+    const unmarked = !scoreDayMarked(round.id);
+    const save = async (db: ScoreDb) => {
+      const before = unmarked ? await scored.before(db) : null;
+      return { before, done: await write(db) };
+    };
+    const { before, done } = scored.overAMatch ? await whileSidesStand(eventId, save) : await save(prisma);
+    if (unmarked && done.landed && savesAHole(before, scored.card)) await markScoreDay(eventId, round.id);
     return done.result;
   }
   let saved = false;

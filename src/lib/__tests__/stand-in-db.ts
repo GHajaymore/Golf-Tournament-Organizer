@@ -8,7 +8,8 @@ import { readFileSync } from "node:fs";
  * constraint or cascade: what depends on one belongs in an audit test. A transaction
  * that throws puts every row back, and knows nothing of two running at once.
  * `hooks.failing` names a write that throws ("match.update"); `hooks.onLock` runs
- * when a transaction takes its lock, which is what somebody else did while it waited.
+ * when a transaction takes a lock, which is what somebody else did while it waited, and
+ * is told which lock: the statement, with "?" for each value.
  * An operation it does not know throws, and says which.
  */
 export function standInDb() {
@@ -125,7 +126,7 @@ export function standInDb() {
     if (a.take != null) rows = rows.slice(0, a.take);
     return rows.map((r) => shape(model, r, a));
   }
-  const hooks: { failing: string; onLock: (() => void) | null } = { failing: "", onLock: null };
+  const hooks: { failing: string; onLock: ((sql: string) => void) | null } = { failing: "", onLock: null };
   /** Every row as it was, put back into the same objects, which a test may be holding. */
   const snapshot = () => {
     const was = Object.entries(db).map(([m, rows]) => [m, rows.map((r) => [r, { ...r }] as const)] as const);
@@ -176,7 +177,7 @@ export function standInDb() {
           throw e;
         }
       };
-      if (p === "$queryRaw") return async () => { hooks.onLock?.(); return []; };
+      if (p === "$queryRaw") return async (sql: readonly string[]) => { hooks.onLock?.(sql.join("?")); return []; };
       if (["$executeRaw", "$executeRawUnsafe"].includes(p)) return async () => [];
       const model = Object.keys(models).find((m) => m[0].toLowerCase() + m.slice(1) === p);
       if (!model) throw new Error(`stand-in: prisma.${String(p)}`);

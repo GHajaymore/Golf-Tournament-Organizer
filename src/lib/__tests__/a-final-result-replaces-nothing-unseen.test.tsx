@@ -4,7 +4,7 @@ import { MatchKeeper } from "@/components/MatchKeeper";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { marginToHoles } from "@/lib/domain/match";
 import { NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
-import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
+import { NO_NINES, resultOnlyColumn, workedFromCardsColumn } from "@/lib/domain/result-only";
 import { refusedOver, resultOver, resultOverWords, seenAtThePress } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
@@ -205,6 +205,14 @@ describe("what a result may write over", () => {
     const again = (startedFrom: unknown) => resultOver({ row, total: 6, writing: same, startedFrom, undoesConcession: true });
     expect(again([same.holes])).toBe("write");
     expect(again([BLANK])).toEqual({ holes: same.holes, result: true });
+  });
+  // Three up after three of six, and the 4th halved: three up with two to play, 3&2 (Rule 3.2a(3)). Nobody typed it: the two
+  // stroke cards made it, so what the person has not seen is four holes, and not "a result entered somewhere else".
+  it("over a match its stroke cards finished, the person is asked about its holes, never about a Final result", () => {
+    const threeAndTwo: HoleResult[] = ["A", "A", "A", "H", n, n];
+    expect(over(threeAndTwo, [BLANK], workedFromCardsColumn(threeAndTwo))).toEqual({ holes: threeAndTwo, result: false });
+    // CONTROL: the same holes under a Final result's mark are a result.
+    expect(over(threeAndTwo, [BLANK], resultOnlyColumn(threeAndTwo, NO_NINES))).toEqual({ holes: threeAndTwo, result: true });
   });
   it("a page from before this, which says nothing, is taken as it was", () => {
     expect(over(["A", n, n, n, n, n], undefined)).toBe("write");

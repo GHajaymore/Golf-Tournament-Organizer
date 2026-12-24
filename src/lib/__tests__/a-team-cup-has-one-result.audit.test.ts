@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { asListed } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -120,7 +121,7 @@ async function playCup(label: string, results: Array<"A" | "B" | "H">, holderTea
     expect(await saveMatchHoles(m.id, card(stored), undefined, undefined, sides), `match ${i + 1} is scored`).toMatchObject({ ok: true });
   }
   // The committee signs the results off, as Score entry asks before finishing.
-  expect(await confirmMatches(matches.map((m) => m.id)), "signing the results off").toMatchObject({ ok: true, confirmed: results.length });
+  expect(await confirmMatches(await asListed(...matches.map((m) => m.id))), "signing the results off").toMatchObject({ ok: true, confirmed: results.length });
   expect(await setEventStatus(eventId, "completed"), "completing the cup").toEqual({ ok: true });
   return { eventId, seriesId: series.id, oak: oak.id, elm: elm.id };
 }

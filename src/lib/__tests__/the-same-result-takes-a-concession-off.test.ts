@@ -31,21 +31,21 @@ const card = marginToHoles("A", "3&2", 18);
 const again = () => applyMatchResult("m", "A", "3&2", null, [card]);
 const match = (forfeitedBy: string) => ({
   id: "m", eventId: "e", stageId: "s", playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "", holes: JSON.stringify(card),
-  resultOnly: resultOnlyColumn(card, NO_NINES), forfeitedBy, scoreStatus: "pending", attestedBy: '["ben"]',
+  resultOnly: resultOnlyColumn(card, NO_NINES), forfeitedBy, under: "", absentSide: "", enteredBy: "", enteredById: "", scoreStatus: "pending", attestedBy: '["ben"]',
 });
 beforeEach(() => Object.assign(held, { type: "Round Robin", writes: 0, match: match("ben") }));
 
 it("the concession comes off, and the result is as typed", async () => {
-  expect(await again()).toEqual({ ok: true });
+  expect(await again()).toMatchObject({ ok: true });
   expect(held.match).toMatchObject({ forfeitedBy: "", holes: JSON.stringify(card) });
 });
 it("CONTROL: with no concession it is already there, so nothing is written and the other side's signature stands", async () => {
   held.match = match("");
-  expect(await again()).toEqual({ ok: true });
+  expect(await again()).toMatchObject({ ok: true });
   expect([held.writes, held.match.attestedBy]).toEqual([0, '["ben"]']);
 });
 it("in a cup the concession is the organizer's to undo, so a result typed again changes nothing there", async () => {
   held.type = "Team Session";
-  expect(await again()).toEqual({ ok: true });
+  expect(await again()).toMatchObject({ ok: true });
   expect([held.writes, held.match.forfeitedBy]).toEqual([0, "ben"]);
 });

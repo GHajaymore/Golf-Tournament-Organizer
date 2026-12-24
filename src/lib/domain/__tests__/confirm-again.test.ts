@@ -133,5 +133,5 @@ it("both lines have a heading in Recent changes", () => {
 });
 
 it("a match with no result holds no hole, no concession and nobody's word for it (Rule 3.2b)", () => {
-  expect(noResult(9)).toEqual({ holes: JSON.stringify(new Array(9).fill(null)), forfeitedBy: "", absentSide: "", scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "", attestedBy: "[]" });
+  expect(noResult(9)).toEqual({ holes: JSON.stringify(new Array(9).fill(null)), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "", attestedBy: "[]", under: "" });
 });

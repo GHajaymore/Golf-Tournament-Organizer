@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -100,7 +101,8 @@ beforeAll(async () => {
   Object.assign(away, a);
   const group = await prisma.group.create({ data: { eventId: away.event, name: `${TAG} g`, position: 0 }, select: { id: true } });
   const match = await prisma.match.create({
-    data: { eventId: away.event, stageId: a.stage, groupId: group.id, round: 1, playerAId: a.players[0], playerBId: a.players[1] },
+    // Finished, so it has a result to dispute: a match still being played has none (`disputeMatch`).
+    data: { eventId: away.event, stageId: a.stage, groupId: group.id, round: 1, playerAId: a.players[0], playerBId: a.players[1], holes: JSON.stringify(new Array(18).fill("A")) },
     select: { id: true },
   });
   away.match = match.id;
@@ -204,7 +206,7 @@ describe("disputing or reopening a match", () => {
   it("writes nothing when the match is not in the caller's tournament", async () => {
     // The home club's Commissioner, pointing at the away club's match.
     await as(home.admin, home.event);
-    await disputeMatch(away.match);
+    await disputeMatch(away.match, await asShown(away.match));
     await reopenMatch(away.match);
     expect(await lines(home.event), "the audit log records a dispute of a match this tournament does not have").toBe(0);
     expect(await lines(away.event)).toBe(0);
@@ -214,7 +216,7 @@ describe("disputing or reopening a match", () => {
 
   it("CONTROL: the match's own organizer disputes it, and it is on the record", async () => {
     await as(away.admin, away.event);
-    await disputeMatch(away.match);
+    await disputeMatch(away.match, await asShown(away.match));
     expect((await prisma.match.findUnique({ where: { id: away.match }, select: { scoreStatus: true } }))?.scoreStatus).toBe("disputed");
     expect(await prisma.auditLog.count({ where: { eventId: away.event, action: "dispute", matchId: away.match } })).toBe(1);
     await reopenMatch(away.match);
@@ -317,7 +319,7 @@ describe("who may dispute a match", () => {
   it("refuses an entrant who is not in the match", async () => {
     await set("pending");
     await as(users.outsider, away.event);
-    const result = await disputeMatch(away.match);
+    const result = await disputeMatch(away.match, await asShown(away.match));
     expect(result).toEqual({ ok: false, error: "Only the players in a match, or the committee, can dispute its result." });
     expect(await status(), "somebody outside the match changed its result's standing").toBe("pending");
   });
@@ -325,14 +327,14 @@ describe("who may dispute a match", () => {
   it("CONTROL: a player in the match disputes it", async () => {
     await set("pending");
     await as(users.inIt, away.event);
-    expect(await disputeMatch(away.match)).toEqual({ ok: true });
+    expect(await disputeMatch(away.match, await asShown(away.match))).toEqual({ ok: true });
     expect(await status()).toBe("disputed");
   });
 
   it("a player does not un-confirm a result the committee has confirmed", async () => {
     await set("confirmed");
     await as(users.inIt, away.event);
-    const result = await disputeMatch(away.match);
+    const result = await disputeMatch(away.match, await asShown(away.match));
     expect(result.ok).toBe(false);
     expect(result.error).toMatch(/has been confirmed/);
     expect(await status()).toBe("confirmed");
@@ -341,7 +343,7 @@ describe("who may dispute a match", () => {
   it("CONTROL: the committee may dispute any match of its tournament", async () => {
     await set("pending");
     await as(away.admin, away.event);
-    expect(await disputeMatch(away.match)).toEqual({ ok: true });
+    expect(await disputeMatch(away.match, await asShown(away.match))).toEqual({ ok: true });
     expect(await status()).toBe("disputed");
     await set("pending");
   });

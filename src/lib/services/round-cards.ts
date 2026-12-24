@@ -386,6 +386,21 @@ export async function refusedIfBusy<T>(
 }
 
 /**
+ * WHAT FOLLOWS A CARD ALREADY STORED, WHERE IT COULD WAIT NO LONGER (QA, 20 Dec 2026): the save goes on. A Best Ball round's freeze
+ * takes a lock of its own after the card is in; when that wait ran out, the player read the database's words and the match was
+ * never worked from the card the club held. The next card in the round asks for the freeze again. ONLY busy is let go, and it is
+ * recorded (`reportBusy`); any other fault is thrown as it was. For a step a later save repeats, never for the card itself.
+ */
+export async function goOnIfBusy(follows: () => Promise<unknown>): Promise<void> {
+  try {
+    await follows();
+  } catch (e) {
+    if (!redrawBusy(e)) throw e;
+    reportBusy(e);
+  }
+}
+
+/**
  * A transaction that TIMED OUT (P2028) may be slow rather than contended (a large field written one match at a time), and
  * would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or deadlock is the
  * ordinary busy and is not logged.

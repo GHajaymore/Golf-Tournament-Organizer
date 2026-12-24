@@ -77,7 +77,7 @@ function rowsFor(stage: Row, match: Row, idx: Record<string, number>) {
     event: [{ id: "e", status: "live", completedAt: null, createdAt: new Date("2026-12-12T12:00:00Z"), organizationId: "o", course: "zz Home", city: "", courseId: "home", courseRef: home, courses: [], customPars: "", customYards: "", customStrokeIndex: "", defaultTeeId: "hw", teePolicy: "own", settings: "{}", playKind: "", leaguePoints: "", attendanceMode: "everyone" }],
     tee: [tee("hw", home, 70.3, 124, 71, 0), tee("aw", away, 73.6, 138, 72, 1)],
     stage: [{ id: "s", eventId: "e", holes: 18, nine: "full", courseId: null, teeId: null, type: "Round Robin", scoringBasis: "net", format: "Foursomes", handicapAllowance: 0, allowanceWeights: [], countBest: 0, scoreInput: "", teeSheet: "", ...stage }],
-    match: [{ id: "m", eventId: "e", stageId: "s", playerAId: "", playerBId: "", teamAId: "TA", teamBId: "TB", holes: "[]", forfeitedBy: "", courseId: null, teeId: null, courseKept: false, nine: "", resultOnly: "", scoreStatus: "", scoredAt: null, ...match }],
+    match: [{ id: "m", eventId: "e", stageId: "s", playerAId: "", playerBId: "", teamAId: "TA", teamBId: "TB", holes: "[]", forfeitedBy: "", courseId: null, teeId: null, courseKept: false, nine: "", resultOnly: "", under: "", absentSide: "", enteredBy: "", enteredById: "", scoreStatus: "", scoredAt: null, ...match }],
     player: players,
     group: [], roundHandicap: [],
     team: [{ id: "TA", name: "zz A", eventId: "e", stageId: "s", seed: 1 }, { id: "TB", name: "zz B", eventId: "e", stageId: "s", seed: 2 }],
