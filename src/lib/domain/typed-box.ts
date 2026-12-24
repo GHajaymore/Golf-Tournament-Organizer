@@ -103,7 +103,7 @@ export function withoutWords<V>(box: TypedBox<V>): TypedBox<V> {
  * one caller. What is typed is the form's own until then, so a form is started from what the club is known to hold.
  */
 
-/** What the club is known to hold: what it last said yes to, else what the screen says. */
+/** What the club is known to hold: what it last said yes to, else what the screen says. A box left sends it too, where its door asks. */
 export function boxKnown<V>(box: TypedBox<V>, stored: V): V {
   return box.held ? box.held.value : stored;
 }

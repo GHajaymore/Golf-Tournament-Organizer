@@ -18,7 +18,7 @@ describe("a prize amount is compared with what was last sent", () => {
     expect(amountBox, "the box decides for itself by the stored figure, which may be old").not.toMatch(/[=<>]=+\s*p\.amount|p\.amount\s*[=!<>]=/);
     expect(src.match(/updatePrize\(/g), "an amount is sent by another way than the shared one").toHaveLength(1);
     expect(shared).toMatch(
-      /const left = boxLeft\(now\(row\), typed, shownFor\(row\)\);\s*keep\(row, left\.box, saidAfterPress\);\s*if \(left\.send\) queue\.run\(queue\.tag\(row, \(\) => save\(row, send\)\)\);/,
+      /const left = boxLeft\(now\(row\), typed, shownFor\(row\)\);\s*keep\(row, left\.box, saidAfterPress\);\s*const over = shownFor\(row\);\s*if \(left\.send\) queue\.run\(queue\.tag\(row, \(\) => save\(row, \(\) => send\(/,
     );
   });
   it("a refused box goes back to what the row holds now: the amount on its way, else the stored one", () => {

@@ -285,7 +285,7 @@ describe("the winner changes while somebody is at the tie's box", () => {
     expect(box(second) === el && el.ownerDocument.activeElement === el, "the box was taken from under the person").toBe(true);
     expect([el.value, alerts()]).toEqual(["1 u", []]);
     await leaveWith("1 up", second);
-    expect(club.sent).toEqual([["margin", second.key, "1 up", second.a.playerId]]);
+    expect(club.sent).toEqual([["margin", second.key, "1 up", second.a.playerId, ""]]);
   });
 
   it("the winner changed while another draw was looked at: the box starts from what is stored for the new one", async () => {
@@ -294,7 +294,7 @@ describe("the winner changes while somebody is at the tie's box", () => {
     await choose(0);
     expect([box().value, alerts()]).toEqual(["", []]);
     await leaveWith("2 up");
-    expect(club.sent).toEqual([["margin", first.key, "2 up", first.b.playerId]]);
+    expect(club.sent).toEqual([["margin", first.key, "2 up", first.b.playerId, ""]]);
   });
 
   it("the margin was on its way when the winner changed: refused, it is said though its box is gone; stored, there is nothing to say", async () => {
@@ -325,7 +325,7 @@ describe("a tie whose winner was just pressed", () => {
     expect([box().disabled, box().value, beside(), alerts()]).toEqual([false, "", "", []]);
     expect([box(second) === other, other.value]).toEqual([true, "1 up"]);
     await leaveWith("2 up");
-    expect(club.sent).toEqual([["winner", first.key, first.b.playerId, `${first.a.playerId} v ${first.b.playerId}`], ["margin", first.key, "2 up", first.b.playerId]]);
+    expect(club.sent).toEqual([["winner", first.key, first.b.playerId, `${first.a.playerId} v ${first.b.playerId}`], ["margin", first.key, "2 up", first.b.playerId, ""]]);
   });
 
   it("taken back by the same press: shut the same way, and then there is no box", async () => {
@@ -384,7 +384,7 @@ describe("a tie whose winner was just pressed", () => {
 describe("a margin belongs to the winner it was typed for", () => {
   it("is sent with that winner, so the club can refuse it for another one", async () => {
     await leaveWith("2&1");
-    expect(club.sent).toEqual([["margin", first.key, "2&1", first.a.playerId]]);
+    expect(club.sent).toEqual([["margin", first.key, "2&1", first.a.playerId, "3&2"]]);
   });
 
   it("another winner starts from the margin stored for them, never the one typed for the first", async () => {
@@ -458,6 +458,16 @@ describe("a margin says which margin its box showed", () => {
     expect(box().value, "CONTROL: the colleague's margin is in the box").toBe("4&3");
     await leaveWith("1 up");
     expect(over().at(-1)).toEqual(["1 up", "4&3"]);
+  });
+
+  it("the winner changes while a second one waits its turn: it still says what it was typed over, and the club asks the winner first", async () => {
+    await leaveWith("2&1");
+    await leaveWith("1 up");
+    await show(B, {});
+    await answer({ ok: true });
+    const last = club.sent.at(-1)!;
+    expect(last.slice(0, 4)).toEqual(["margin", first.key, "1 up", first.a.playerId]);
+    expect(["2&1", "3&2"], "not said, it would be refused as a page out of date, which this is not").toContain(last[4]);
   });
 
   it("M11. the answer was lost, so nobody knows whether 2&1 is in: the next one says what it knew, 3&2, and the club's refusal is read beside its tie", async () => {

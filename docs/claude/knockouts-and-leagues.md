@@ -614,6 +614,11 @@ changes, and the presser reads who beat whom. A press for the winner already in 
 second press of a name is a take-back only on a page that shows that name; never read which press it is off the result
 that happens to be in. A page loaded before `showed` was sent is out of date.
 
+**A margin is for the margin its box showed (24 Dec 2026).** `setBracketResult` is told the margin the box showed as well as
+the winner beside it: the winner is asked first, then a margin that is in already is a yes that writes nothing, then the
+margin shown has to be the one that is in, or it is refused and the words say what is in. What a box showed follows the
+desk's OWN saves (`boxKnown` as the save goes, in `useTypedBoxes`), or its own correction would be refused as a colleague's.
+
 **The report a page showed (24 Dec 2026).** A tie holds ONE report and a second is written over it, so the desk read Ann's
 3&2, pressed Approve, and Dee's 1 up was recorded. Approve and Turn down send the report their page showed (`reportShown`:
 who reported, who won, the margin as the row holds it) and are taken only while that is the one that waits

@@ -55,7 +55,7 @@ describe("what the page showed, what is in, and the press", () => {
     let met = 0;
     for (const now of [NOBODY, ANN, DEE]) {
       for (const showed of [NOBODY, ANN, DEE]) {
-        for (const pressed of [drew(ANN, showed), drew(DEE, showed), list(showed), undo(showed), { press: "margin", showed } as const]) {
+        for (const pressed of [drew(ANN, showed), drew(DEE, showed), list(showed), undo(showed), { press: "margin", showed, margin: "", typed: "3&2" } as const]) {
           const does = resultAsShown(now, pressed);
           met += 1;
           if (does === "change" || does === "take back") expect([now, showed], JSON.stringify(pressed)).toEqual([now || ANN, now]);
@@ -70,7 +70,7 @@ describe("what the page showed, what is in, and the press", () => {
   });
 
   it("a margin is one player's win: kept for the winner the page showed while he is the winner, and for nobody else", () => {
-    const margin = (showed: string): PressedAs => ({ press: "margin", showed });
+    const margin = (showed: string): PressedAs => ({ press: "margin", showed, margin: "", typed: "3&2" });
     expect(asThePageShowed(stands(ANN), margin(ANN))).toEqual({ ok: true, does: "change" });
     const not = { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
     for (const [now, showed] of [[DEE, ANN], [NOBODY, ANN], [ANN, NOBODY], [NOBODY, NOBODY]]) expect(asThePageShowed(stands(now), margin(showed)), `${now}/${showed}`).toEqual(not);

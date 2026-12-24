@@ -5671,29 +5671,37 @@ async function drawAgainAfterACut(eventId: string, stageId: string): Promise<str
  * The margin of a tie's result ("3&2"), for the winner the screen shows. It answers yes only when a row was written: the screen believes
  * a yes and says "Saved" (`useTypedBoxes`). The winner is asked under the event's lock, by the check every press on a tie asks
  * (`asThePageShowed`), because a margin is one player's win: typed for a winner since changed or taken back, it would be a false result.
+ *
+ * `showed`: the margin its box showed, "" for none (24 Dec 2026). One typed at a desk whose box did not show what is in would put it over
+ * a colleague's unread, so it is refused; the one that is in, typed again, is a yes that writes nothing.
  */
-export async function setBracketResult(key: string, result: string, winnerId: string): Promise<{ ok: boolean; error?: string }> {
+export async function setBracketResult(key: string, result: string, winnerId: string, showed?: string): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   // Strings, whatever a request sends: an object here would be a filter of its own. A winner it cannot read is nobody's, and a margin
   // beside nobody is refused below.
-  const [tie, showed] = [String(key), cleanShowed(winnerId) ?? ""];
+  const [tie, winner] = [String(key), cleanShowed(winnerId) ?? ""];
+  const shown = cleanShowed(showed);
+  if (shown === null) return { ok: false, error: outOfDateWords("press") };
   const now = cleanMargin(result);
   const { tieRoundWords, tieStands } = await import("@/lib/services/knockout-result");
   const kept = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: true; round: string; was: string } | { ok: false; error: string }> => {
+        async (tx): Promise<{ ok: true; round: string; was: string; changed: boolean } | { ok: false; error: string }> => {
           await lockEventFirst(tx, eventId);
           const state = await loadEventStateUncached(eventId, undefined, tx);
           const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;
-          const asked = asThePageShowed(m ? tieStands(m) : { now: "", stands: "" }, { press: "margin", showed });
+          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
+          // As its box draws it, or a margin with a space beside it could never be the one a page showed.
+          const was = cleanMargin(before?.result);
+          const asked = asThePageShowed({ ...(m ? tieStands(m) : { now: "", stands: "" }), margin: was }, { press: "margin", showed: winner, margin: shown, typed: now });
           if (!asked.ok) return asked;
-          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: showed }, select: { result: true } });
-          await tx.bracketWinner.updateMany({ where: { eventId, key: tie, winnerId: showed }, data: { result: now } });
+          const changed = asked.does === "change";
+          if (changed) await tx.bracketWinner.updateMany({ where: { eventId, key: tie, winnerId: winner }, data: { result: now } });
           const round = state ? tieRoundWords(state, tie) : "";
-          return { ok: true, round: round || "A knockout tie", was: before?.result ?? "" };
+          return { ok: true, round: round || "A knockout tie", was, changed };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -5702,7 +5710,7 @@ export async function setBracketResult(key: string, result: string, winnerId: st
   if (!kept.ok) return { ok: false, error: kept.error };
   // A margin is part of the result, so changing it is on the record too (review of
   // #1143, F2): who, when, and from what to what. Nothing changed, nothing written.
-  if (kept.was !== now) {
+  if (kept.changed) {
     // Worded "was … now …": the sweeps that read source take `from "…"` for an import.
     await logAudit(eventId, "knockout.margin", `${kept.round}: the result's margin was ${kept.was || "none"}, now ${now || "none"}, changed on the draw`);
   }

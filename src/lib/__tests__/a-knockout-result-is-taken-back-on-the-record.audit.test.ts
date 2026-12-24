@@ -203,8 +203,8 @@ describe("a margin belongs to its winner", () => {
     expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!], first.a.playerId!)).ok).toBe(true);
     expect(await rows(eventId)).toEqual([{ key: first.key, winnerId: first.b.playerId, result: "" }]);
 
-    expect(await setBracketResult(first.key, "2 up", first.b.playerId!)).toEqual({ ok: true });
-    expect(await setBracketResult(first.key, "2 up", first.b.playerId!)).toEqual({ ok: true }); // the same again writes nothing
+    expect(await setBracketResult(first.key, "2 up", first.b.playerId!, "")).toEqual({ ok: true });
+    expect(await setBracketResult(first.key, "2 up", first.b.playerId!, "2 up")).toEqual({ ok: true }); // the same again writes nothing
     const lines = await prisma.auditLog.findMany({ where: { eventId, action: "knockout.margin" }, select: { actor: true, detail: true } });
     expect(lines).toEqual([{ actor: `${TAG} Secretary`, detail: "Semi-finals: the result's margin was none, now 2 up, changed on the draw" }]);
   });
@@ -214,12 +214,12 @@ describe("a margin belongs to its winner", () => {
     const [first] = view.rounds[0].matches;
     const refused = { ok: false, error: expect.stringContaining("changed or taken back after this page was drawn") };
     // Nobody has won it: there is no row to write on.
-    expect(await setBracketResult(first.key, "3&2", first.a.playerId!)).toEqual(refused);
+    expect(await setBracketResult(first.key, "3&2", first.a.playerId!, "")).toEqual(refused);
     await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.b.playerId!, how: "played", margin: "1 up", showed: "" });
     // "B beat A 3&2" would be a false result: 3&2 was typed for A.
-    expect(await setBracketResult(first.key, "3&2", first.a.playerId!)).toEqual(refused);
+    expect(await setBracketResult(first.key, "3&2", first.a.playerId!, "")).toEqual(refused);
     // Not a name at all, which a request can send: never read as "any winner".
-    expect(await setBracketResult(first.key, "3&2", { not: "" } as unknown as string)).toEqual(refused);
+    expect(await setBracketResult(first.key, "3&2", { not: "" } as unknown as string, "1 up")).toEqual(refused);
     expect(await rows(eventId)).toEqual([{ key: first.key, winnerId: first.b.playerId, result: "1 up" }]);
     expect(await prisma.auditLog.count({ where: { eventId, action: "knockout.margin" } })).toBe(0);
   });

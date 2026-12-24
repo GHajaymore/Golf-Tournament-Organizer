@@ -124,8 +124,8 @@ function pairsNotSent(files: readonly Code[]): { met: Record<PairDoor, number>; 
   return { met, found };
 }
 
-/** Where each press on a tie says what its page showed (who had won it, or the report that waits): an argument, or a field of its one argument. */
-const SHOWED_AT: Record<string, number | "field"> = { setBracketWinner: 3, recordTieResult: "field", undoTieResult: "field", approveBracketReport: 1, rejectBracketReport: 1 };
+/** Where each press on a tie says what its page showed (who had won it, the report that waits, or the margin in its box): an argument, or a field of its one argument. */
+const SHOWED_AT: Record<string, number | "field"> = { setBracketWinner: 3, recordTieResult: "field", undoTieResult: "field", approveBracketReport: 1, rejectBracketReport: 1, setBracketResult: 3 };
 
 function winnersNotSent(files: readonly Code[]): { met: string[]; found: string[] } {
   const met: string[] = [];
@@ -333,11 +333,13 @@ describe("the knockout's doors ask under the event's lock (n14, design section 6
     expect(find("await undoTieResult({ key, players: [a, b] });")).toBe(1);
     expect(find("await approveBracketReport(tie.key);")).toBe(1);
     expect(find("await rejectBracketReport(tie.key, undefined);")).toBe(1);
+    expect(find('await setBracketResult(m.key, typed, m.winnerId ?? "");')).toBe(1);
     // And lets through what is right.
     expect(find('await setBracketWinner(key, winner, [a, b], m.winnerId ?? "");')).toBe(0);
     expect(find('await recordTieResult({ key, players: [a, b], winnerId, how: "played", showed: "" });')).toBe(0);
     expect(find("await undoTieResult({ key, players: [a, b], showed });")).toBe(0);
     expect(find("await approveBracketReport(tie.key, reportShown(tie.report));")).toBe(0);
+    expect(find('await setBracketResult(m.key, typed, m.winnerId ?? "", known);')).toBe(0);
   });
 
   it("1. CONTROL: sees a call with no pair, one with nothing for it, one of one player, and the door handed on as a value", () => {

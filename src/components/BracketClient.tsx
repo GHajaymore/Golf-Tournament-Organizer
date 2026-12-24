@@ -127,8 +127,9 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
       const typed = marginIn(el);
       const read = notKept(m);
       saidAfterPress(() => answered(read));
-      const sent = boxes.leave(row, typed, async () => {
-        const res = await setBracketResult(m.key, typed, m.winnerId ?? "");
+      // With the margin it was typed over, so that the club can refuse one put over a colleague's.
+      const sent = boxes.leave(row, typed, async (known) => {
+        const res = await setBracketResult(m.key, typed, m.winnerId ?? "", known);
         if (res?.ok) setSavedRow(row);
         return res;
       });

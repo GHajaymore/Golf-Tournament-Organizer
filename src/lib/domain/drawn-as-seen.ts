@@ -16,6 +16,7 @@
  *
  * Pure. Every door and page asks it; `drawn-as-seen-and-its-words.test.ts` holds it to a table worked by hand.
  */
+import { marginWords } from "./my-tie";
 
 /** Two sides in slot order [A, B]: team ids on a match of sides, else player ids. */
 export type Sides = readonly [string, string];
@@ -146,15 +147,19 @@ export function cleanShowed(raw: unknown): string | null {
  *              taken back; so a second press of the SAME winner takes nothing back unless the page showed that winner;
  *   first      a result with how it was won: the To play list, Score entry's list, a report approved. Only ever a tie's first;
  *   take back  Undo and Change result, a lone winner's record taken back, and the play-off for third's Clear the result;
- *   margin     typed beside the winner the page showed.
+ *   margin     typed beside the winner the page showed, over the margin its box showed ("" for none). A margin has no first and second
+ *              press: the one a desk replaces has to be the one it could read (fourteenth sheet, section 2).
  */
-export type PressedAs = { press: "winner"; winnerId: string; showed: string } | { press: "first" | "take back" | "margin"; showed: string };
+export type PressedAs =
+  | { press: "winner"; winnerId: string; showed: string }
+  | { press: "first" | "take back"; showed: string }
+  | { press: "margin"; showed: string; margin: string; typed: string };
 
 /** What a press that is taken does: "in already" is answered yes and writes nothing. */
 export type TieDoes = "record" | "change" | "take back" | "in already";
 type TieRefused = "has a result" | "has changed" | "was taken back" | "nothing to take back" | "margin not kept";
 
-/** THE TABLE of the ruling. `now`: who has won as the tie stands under the event's lock, or "". */
+/** THE TABLE of the ruling. `now`: who has won as the tie stands under the event's lock, or "". Of a margin, the winner's half of it. */
 export function resultAsShown(now: string, pressed: PressedAs): TieDoes | TieRefused {
   const { showed } = pressed;
   if (pressed.press === "margin") return now !== "" && now === showed ? "change" : "margin not kept";
@@ -184,10 +189,25 @@ function refusedWords(why: TieRefused, stands: string): string {
  * THE ONE CHECK, for every door: asked on the transaction that holds the event's lock, of the result read there. The answer is what the
  * press does, or why it is refused.
  */
-export function asThePageShowed(tie: { now: string; stands: string }, pressed: PressedAs): { ok: true; does: TieDoes } | { ok: false; error: string } {
+export function asThePageShowed(tie: Standing, pressed: PressedAs): AsShown {
   const does = resultAsShown(tie.now, pressed);
-  if (does === "record" || does === "change" || does === "take back" || does === "in already") return { ok: true, does };
-  return { ok: false, error: refusedWords(does, tie.stands) };
+  if (does !== "record" && does !== "change" && does !== "take back" && does !== "in already") return { ok: false, error: refusedWords(does, tie.stands) };
+  return pressed.press === "margin" ? marginAsShown({ stands: tie.stands, margin: tie.margin ?? "" }, pressed) : { ok: true, does };
+}
+
+/** A tie as it stands under the event's lock: who has won, or "", and "Ann beat Dee"; and of a margin's press, the margin that is in. */
+type Standing = { now: string; stands: string; margin?: string };
+type AsShown = { ok: true; does: TieDoes } | { ok: false; error: string };
+
+/**
+ * The margin's half, once the winner is the one the page showed. The margin that is in, typed again, is a yes that writes nothing;
+ * otherwise the box has to have shown the margin that is in.
+ */
+function marginAsShown(tie: { stands: string; margin: string }, { margin: showed, typed }: { margin: string; typed: string }): AsShown {
+  if (typed === tie.margin) return { ok: true, does: "in already" };
+  if (showed === tie.margin) return { ok: true, does: "change" };
+  const why = tie.margin === "" ? "was taken off since this page was loaded" : `has changed since this page was loaded: ${tie.stands}${marginWords(tie.margin)}`;
+  return { ok: false, error: `That tie's margin ${why}, so ${typed === "" ? "it was not taken off" : `${typed} was not kept`}. Reload the draw and type it again if it needs changing.` };
 }
 
 /* ── A PLAYER'S REPORT THAT WAITS (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1) ─────────────────────────────

@@ -8,6 +8,7 @@ import {
   answeredNo,
   answeredYes,
   answerLost,
+  boxKnown,
   boxLeft,
   boxPutBack,
   boxShows,
@@ -52,8 +53,12 @@ export interface TypedBoxesOf<V> {
 export interface TypedBoxes<V> {
   /** The `ref` of a box of this row. */
   box: (row: string) => (el: HTMLInputElement | null) => void | (() => void);
-  /** The box was left with this in it: it is sent, in its turn, unless the club is known to hold it. True when it is sent. */
-  leave: (row: string, typed: V, send: () => Promise<Answer>) => boolean;
+  /**
+   * The box was left with this in it: it is sent, in its turn, unless the club is known to hold it. True when it is sent. `known`: what
+   * the club is known to hold as this one GOES, for a door that asks which figure this one was typed over: this row's own last yes, or
+   * what the screen says, so a second one left behind the first is over the first, and one behind a refusal is not.
+   */
+  leave: (row: string, typed: V, send: (known: V) => Promise<Answer>) => boolean;
   /** The box was left with something it does not take: it goes back to what the row holds, which is the answer. */
   putBack: (row: string, el: HTMLInputElement) => V;
   /** The words that say this row is not saved, or null. */
@@ -180,7 +185,9 @@ export function useTypedBoxes<V extends string | number>(
     leave: (row, typed, send) => {
       const left = boxLeft(now(row), typed, shownFor(row));
       keep(row, left.box, saidAfterPress);
-      if (left.send) queue.run(queue.tag(row, () => save(row, send)));
+      // The row may leave the screen while this one waits its turn: it was typed over what the screen said then.
+      const over = shownFor(row);
+      if (left.send) queue.run(queue.tag(row, () => save(row, () => send(boxKnown(now(row), onScreen.current.has(row) ? shownFor(row) : over)))));
       return left.send;
     },
     putBack: (row, el) => {
