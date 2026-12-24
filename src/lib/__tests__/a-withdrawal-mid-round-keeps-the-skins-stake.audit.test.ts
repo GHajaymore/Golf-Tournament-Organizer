@@ -6,24 +6,27 @@ import { randomBytes } from "node:crypto";
 /**
  * A PLAYER WITHDRAWS WITH PART OF A CARD, IN A SKINS POT OF FOUR AT 10.00, pressed as the organizer presses it.
  *
- * Worked by hand. Gross skins, so no handicap comes into it. Everybody is level par but for five holes:
+ * Dan plays holes 1 to 6 and walks in. He returns no card for the round, so no hole of his is compared with anybody's, and
+ * his 10.00 stays in the pot (`aLeaversCardCounts`; the Golf Product Lead, 22 Dec 2026, Q1).
  *
- *   hole  1   Cat 3 and Dan 3, par 4   tied, carries
+ * Worked by hand. Gross skins, so no handicap comes into it. The other three are level par but for three holes:
+ *
+ *   hole  1   Cat 3, par 4             Cat wins one: Dan's 3 there is off a card he never returned
  *   hole  2   all in par               tied, carries
- *   hole  3   Ann 2, par 3             Ann wins three skins: holes 1, 2 and 3
+ *   hole  3   Ann 2, par 3             Ann wins two skins: holes 2 and 3
  *   hole  4   Bea 3, par 4             Bea wins one
  *   holes 5 to 18                      tied, nobody's
  *
- * Dan plays holes 1 to 6 and walks in. The pot is 4 x 10.00 = 40.00, over the four skins won: 10.00 a skin.
+ * The pot is 4 x 10.00 = 40.00, over the four skins won: 10.00 a skin.
  *
  *           won    put in   net
- *   Ann   30.00    10.00   +20.00
+ *   Ann   20.00    10.00   +10.00
  *   Bea   10.00    10.00     0.00
- *   Cat    0.00    10.00   -10.00
+ *   Cat   10.00    10.00     0.00
  *   Dan    0.00    10.00   -10.00        40.00 in, 40.00 out, the nets sum to nothing
  *
- * Refused by the same figures: his stake handed back (30.00 over four skins is 7.50 each: Ann 22.50, Bea 7.50), and his
- * holes left out (Cat wins the 1st alone, so 1, 2 and 1 skins: 10.00, 20.00, 10.00).
+ * Refused by the same figures: his stake handed back (30.00 over four skins is 7.50 each: Ann 15.00, Bea 7.50, Cat 7.50),
+ * and his holes counted (the 1st is tied and carries, so 3, 1 and 0 skins: 30.00, 10.00, 0.00).
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-withdrawal-mid-round-keeps-the-skins-stake.audit.test.ts
  */
@@ -123,7 +126,7 @@ async function ledger(): Promise<Record<Who, number>> {
   return out;
 }
 
-it("no amount is said until the round is closed, and then his 10.00 is in the pot and his holes count", async () => {
+it("no amount is said until the round is closed, and then his 10.00 is in the pot and his holes are not compared", async () => {
   expect(await saveSkinsPot(t.round, { buyInCents: 1000, net: false, scope: "full", ...NOTHING_SEEN })).toMatchObject({ ok: true });
   expect(await setSkinsEntrants(t.round, false, "full", NAMES.map((who) => t.player[who]))).toEqual({ ok: true });
 
@@ -152,9 +155,9 @@ it("no amount is said until the round is closed, and then his 10.00 is in the po
       return [who, [share?.skins, share?.wonCents, share?.netCents]];
     }),
   );
-  expect(shares, "skins, won, net").toEqual({ Ann: [3, 3000, 2000], Bea: [1, 1000, 0], Cat: [0, 0, -1000], Dan: [0, 0, -1000] });
+  expect(shares, "skins, won, net").toEqual({ Ann: [2, 2000, 1000], Bea: [1, 1000, 0], Cat: [1, 1000, 0], Dan: [0, 0, -1000] });
 
   const nets = await ledger();
-  expect(nets, "the money screen").toEqual({ Ann: 2000, Bea: 0, Cat: -1000, Dan: -1000 });
+  expect(nets, "the money screen").toEqual({ Ann: 1000, Bea: 0, Cat: 0, Dan: -1000 });
   expect(NAMES.reduce((sum, who) => sum + nets[who], 0), "the nets sum to nothing").toBe(0);
 });
