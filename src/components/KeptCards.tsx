@@ -3,16 +3,14 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 import { onKeptChange, usePendingCard } from "./usePendingCard";
-import { keptCardWords, type AnyHole, type CardCell } from "@/lib/domain/card-write";
+import type { AnyHole, CardCell } from "@/lib/domain/card-write";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
-import { notSentYetWords, savedAfterAllWords, strandedCopiesFor, type MatchesOnThePage, type NotSentYet, type StrandedMatchCopy } from "@/lib/domain/kept-copies";
+import { keptCardWords, keptCopiesFor, notSentYetWords, removeKept, savedAfterAllWords, strandedCopiesFor, type MatchesOnThePage, type NotSentYet, type StrandedMatchCopy } from "@/lib/domain/kept-copies";
 import { refusalOf, saidOnTheCopy, sendAsMade, type MatchCardSave, type MatchDoors, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import {
-  keptCopiesFor,
   keptCopy,
   refusalThrown,
-  removeKept,
   type KeptAs,
   type KeptCopy,
   type KeptReader,

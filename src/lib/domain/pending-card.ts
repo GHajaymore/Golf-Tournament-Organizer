@@ -23,7 +23,7 @@
 
 import { takeInStored, type KeptOnThePhone } from "@/lib/domain/card-write";
 import type { AsideHole } from "@/lib/domain/club-card";
-import { cleanSeen, type Sides } from "@/lib/domain/drawn-as-seen";
+import { cleanSeen } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
@@ -911,7 +911,7 @@ export function clubHeldKey(stageId: string, playerId: string): string {
  * one phone is used by several, so whose it is and which door kept it are written in the RECORD and every reader asks it.
  */
 
-const NOT_TAKEN = "tourneyhq:not-taken:";
+export const NOT_TAKEN = "tourneyhq:not-taken:";
 
 /** Where the cards the club did not take are kept, for one card of one round. A short list of `KeptCopy`. */
 export function notTakenKey(stageId: string, id: string): string {
@@ -973,7 +973,7 @@ export function namesRead(raw: unknown): readonly [string, string] | null {
 }
 
 /** An entry as it was written, or null for anything else found there: passed over, and never removed. */
-function readKept(entry: unknown): KeptCopy | null {
+export function readKept(entry: unknown): KeptCopy | null {
   if (!entry || typeof entry !== "object") return null;
   const kept = entry as Partial<KeptCopy>;
   const { by } = kept;
@@ -997,7 +997,7 @@ function readKept(entry: unknown): KeptCopy | null {
 }
 
 /** The list under one key, entries as found. Something there that is no list is one entry of it, so writing beside it loses nothing. */
-function entriesAt(raw: string | null): unknown[] {
+export function entriesAt(raw: string | null): unknown[] {
   if (raw === null || raw === "") return [];
   try {
     const found: unknown = JSON.parse(raw);
@@ -1008,7 +1008,7 @@ function entriesAt(raw: string | null): unknown[] {
 }
 
 /** The pair a record says it was for: by id on a copy, by name on the club's answer, which holds no copy. "" where it does not say. */
-function pairKept({ told, names, copy }: KeptCopy): string {
+export function pairKept({ told, names, copy }: KeptCopy): string {
   if (told) return names ? names.join("|") : "";
   const seen = cleanSeen((copy as { seen?: unknown } | null)?.seen);
   return seen === "bad" || seen === null ? "" : seen.join("|");
@@ -1018,7 +1018,7 @@ function pairKept({ told, names, copy }: KeptCopy): string {
  * The same card, stopped again: the same match, pair and kind, by the same door for the same person. The club's answer and a
  * card it does not have are never the same: one must not take the place of the only copy of the other's figures.
  */
-const sameCard = (a: KeptCopy, b: KeptCopy): boolean =>
+export const sameCard = (a: KeptCopy, b: KeptCopy): boolean =>
   a.told === b.told && a.matchId === b.matchId && a.kind === b.kind && a.by.door === b.by.door && a.by.playerId === b.by.playerId && pairKept(a) === pairKept(b);
 
 /**
@@ -1038,7 +1038,7 @@ export function keepNotTaken(store: Pick<Storage, "getItem" | "setItem">, key: s
  * MAY THIS PERSON SEE IT, the one rule for the list and for a card on screen. Not the same both ways, on purpose: the round
  * code opens only what its own round and name kept by code; somebody signed in opens whatever this phone kept as theirs.
  */
-function keptFor(reader: KeptReader, { by }: KeptCopy): boolean {
+export function keptFor(reader: KeptReader, { by }: KeptCopy): boolean {
   if (by.playerId !== reader.playerId || by.eventId !== reader.eventId) return false;
   return reader.door === "me" || (by.door === "code" && by.stageId === reader.stageId);
 }
@@ -1047,32 +1047,9 @@ function keptFor(reader: KeptReader, { by }: KeptCopy): boolean {
 const readerAt = (by: KeptCopy["by"]): KeptReader =>
   by.door === "me" ? { door: "me", eventId: by.eventId, playerId: by.playerId } : { door: "code", eventId: by.eventId, stageId: by.stageId, playerId: by.playerId };
 
-const newestFirst = (a: KeptCopy, b: KeptCopy): number => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
+export const newestFirst = (a: KeptCopy, b: KeptCopy): number => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0);
 
-/**
- * AT THE ROUND CODE THE ONLY COPY OF A CARD IS THE PHONE'S TOO, once the round's list no longer offers that match with that pair
- * (Golf, 24 Dec 2026, 5.2): the same condition as a copy still to be sent. Nobody opens that name again, so kept for its maker
- * alone it was on the phone and on no screen. The club's answer (`told`) is not: it was said to one person, and may say "you".
- * Nor is a card that says no pair: the list cannot be asked about it, so it stays its maker's.
- */
-const isThePhones = (reader: KeptReader, kept: KeptCopy, offered: OfferedMatches | null): boolean => {
-  const { told, by, matchId, copy } = kept;
-  return reader.door === "code" && !told && by.door === "code" && by.eventId === reader.eventId && by.stageId === reader.stageId && pairKept(kept) !== "" &&
-    offered !== null && !stillOffered(offered, matchId, (copy as { seen?: unknown } | null | undefined)?.seen);
-};
-
-/** THE ONE READER, newest first: what this phone kept for this person, whatever became of the match. Changes nothing. `offered`: the round's list, where the page has one. */
-export function keptCopiesFor(reader: KeptReader, store: KeptStore, offered: OfferedMatches | null = null): KeptCopy[] {
-  return keptKeys(store)
-    .flatMap((key) => entriesAt(store.getItem(key)))
-    .flatMap((entry) => {
-      const kept = readKept(entry);
-      return kept && (keptFor(reader, kept) || isThePhones(reader, kept, offered)) ? [kept] : [];
-    })
-    .sort(newestFirst);
-}
-
-/** The newest of them for the card on this screen, by the same rule; null for none. `raw` is what the store holds under its `notTakenKey`. */
+/** The newest of a person's kept copies (`keptCopiesFor`) for the card on this screen, by the same rule; null for none. `raw` is what the store holds under its `notTakenKey`. */
 export function keptForThisCard(raw: string | null, card: { by: KeptCopy["by"]; matchId: string; kind: KeptCopy["kind"] }): KeptCopy | null {
   const reader = readerAt(card.by);
   const mine = entriesAt(raw).flatMap((entry) => {
@@ -1080,20 +1057,6 @@ export function keptForThisCard(raw: string | null, card: { by: KeptCopy["by"]; 
     return kept && !kept.told && kept.matchId === card.matchId && kept.kind === card.kind && keptFor(reader, kept) ? [kept] : [];
   });
   return mine.sort(newestFirst)[0] ?? null;
-}
-
-/** THE ONE REMOVER: this record and no other. The key goes with its last entry. */
-export function removeKept(record: KeptCopy, store: KeptStore): void {
-  for (const key of keptKeys(store)) {
-    const entries = entriesAt(store.getItem(key));
-    const left = entries.filter((entry) => {
-      const kept = readKept(entry);
-      return !kept || !(sameCard(kept, record) && kept.at === record.at && kept.by.eventId === record.by.eventId && kept.by.stageId === record.by.stageId && kept.holder === record.holder);
-    });
-    if (left.length === entries.length) continue;
-    if (left.length === 0) store.removeItem(key);
-    else store.setItem(key, JSON.stringify(left));
-  }
 }
 
 /**
@@ -1120,24 +1083,6 @@ function everyHoleIsIn(copy: unknown, card: unknown): boolean {
   const has = cells((card as { strokes?: unknown } | null)?.strokes);
   const held = cells(strokes);
   return held.every((v, i) => (v ?? null) === (cells(read)[i] ?? null) || (v ?? null) === (has[i] ?? null));
-}
-
-/** Every key of the kind, listed before anything is taken away: removing one moves the rest along. */
-export function keysOf(kind: string, store: KeptStore): string[] {
-  return Array.from({ length: store.length }, (_, i) => store.key(i)).filter((key): key is string => key !== null && key.startsWith(kind));
-}
-function keptKeys(store: KeptStore): string[] {
-  return keysOf(NOT_TAKEN, store);
-}
-
-/** Every match of the round with its pair as it is drawn now, as the round code's page was handed it. */
-export type OfferedMatches = { matches: readonly { id: string; seen: Sides }[] };
-
-/** Whether the list holds this match with the pair the copy was made for: a match with a side to be decided has none, nor has its copy. */
-export function stillOffered(offered: OfferedMatches, matchId: string, seen: unknown): boolean {
-  const pair = cleanSeen(seen);
-  if (pair === "bad") return false;
-  return offered.matches.some((m) => m.id === matchId && (pair ? m.seen[0] === pair[0] && m.seen[1] === pair[1] : !m.seen[0] || !m.seen[1]));
 }
 
 /**

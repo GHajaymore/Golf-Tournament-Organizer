@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { forgetUnsent } from "@/components/usePlayKeeper";
+import * as keptCopies from "@/lib/domain/kept-copies";
 import * as pendingCard from "@/lib/domain/pending-card";
 import { pendingKey, RETRY_EVERY_MS } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain/types";
@@ -76,8 +77,8 @@ function notTakenKey(stageId: string, id: string): string {
 }
 /** ONE reader (Kept copies, section 3): `keptCopiesFor(reader, store)`, newest first. */
 function keptCopiesFor(reader: Reader, store: unknown): Array<{ matchId?: string; kind?: string; at?: string }> {
-  const read = (pendingCard as unknown as Record<string, unknown>).keptCopiesFor;
-  expect(typeof read, "pending-card.ts has no keptCopiesFor (Kept copies, section 3: ONE reader of the kept records)").toBe("function");
+  const read = (keptCopies as unknown as Record<string, unknown>).keptCopiesFor;
+  expect(typeof read, "kept-copies.ts has no keptCopiesFor (Kept copies, section 3: ONE reader of the kept records)").toBe("function");
   return (read as (r: Reader, s: unknown) => Array<{ matchId?: string; kind?: string; at?: string }>)(reader, store);
 }
 const KEPT_CARDS = join(process.cwd(), "src", "components", "KeptCards.tsx");

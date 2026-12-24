@@ -1,8 +1,114 @@
-import { cellsHeld, FOR, holesListed, paired, type AnyHole, type KeptOnThePhone } from "@/lib/domain/card-write";
-import { cleanMadeIn, madeHere } from "@/lib/domain/drawn-as-seen";
+import { FOR, holeSaid, holesListed, ON_ITS_CARD, paired, resultSaid, strokesSaid, type AnyHole, type CardCell, type HoleWon, type KeptOnThePhone, type PairNames } from "@/lib/domain/card-write";
+import { cleanMadeIn, cleanSeen, madeHere, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { saidOnTheCopy, type QueuedMatchCard } from "@/lib/domain/match-card-base";
-import { keysOf, PENDING, stillOffered, type KeptReader, type KeptStore, type OfferedMatches } from "@/lib/domain/pending-card";
+import {
+  entriesAt,
+  keptFor,
+  newestFirst,
+  NOT_TAKEN,
+  pairKept,
+  PENDING,
+  readKept,
+  sameCard,
+  type KeptCopy,
+  type KeptReader,
+  type KeptStore,
+} from "@/lib/domain/pending-card";
+
+/* ── WHAT ONLY THE LIST ON THE TWO MATCH PAGES READS (`KeptCards`): the copies this phone kept, and their words ─────────── */
+
+/**
+ * AT THE ROUND CODE THE ONLY COPY OF A CARD IS THE PHONE'S TOO, once the round's list no longer offers that match with that pair
+ * (Golf, 24 Dec 2026, 5.2): the same condition as a copy still to be sent. Nobody opens that name again, so kept for its maker
+ * alone it was on the phone and on no screen. The club's answer (`told`) is not: it was said to one person, and may say "you".
+ * Nor is a card that says no pair: the list cannot be asked about it, so it stays its maker's.
+ */
+const isThePhones = (reader: KeptReader, kept: KeptCopy, offered: OfferedMatches | null): boolean => {
+  const { told, by, matchId, copy } = kept;
+  return reader.door === "code" && !told && by.door === "code" && by.eventId === reader.eventId && by.stageId === reader.stageId && pairKept(kept) !== "" &&
+    offered !== null && !stillOffered(offered, matchId, (copy as { seen?: unknown } | null | undefined)?.seen);
+};
+
+/** THE ONE READER, newest first: what this phone kept for this person, whatever became of the match. Changes nothing. `offered`: the round's list, where the page has one. */
+export function keptCopiesFor(reader: KeptReader, store: KeptStore, offered: OfferedMatches | null = null): KeptCopy[] {
+  return keptKeys(store)
+    .flatMap((key) => entriesAt(store.getItem(key)))
+    .flatMap((entry) => {
+      const kept = readKept(entry);
+      return kept && (keptFor(reader, kept) || isThePhones(reader, kept, offered)) ? [kept] : [];
+    })
+    .sort(newestFirst);
+}
+
+/** THE ONE REMOVER: this record and no other. The key goes with its last entry. */
+export function removeKept(record: KeptCopy, store: KeptStore): void {
+  for (const key of keptKeys(store)) {
+    const entries = entriesAt(store.getItem(key));
+    const left = entries.filter((entry) => {
+      const kept = readKept(entry);
+      return !kept || !(sameCard(kept, record) && kept.at === record.at && kept.by.eventId === record.by.eventId && kept.by.stageId === record.by.stageId && kept.holder === record.holder);
+    });
+    if (left.length === entries.length) continue;
+    if (left.length === 0) store.removeItem(key);
+    else store.setItem(key, JSON.stringify(left));
+  }
+}
+
+/** Every key of the kind, listed before anything is taken away: removing one moves the rest along. */
+function keysOf(kind: string, store: KeptStore): string[] {
+  return Array.from({ length: store.length }, (_, i) => store.key(i)).filter((key): key is string => key !== null && key.startsWith(kind));
+}
+function keptKeys(store: KeptStore): string[] {
+  return keysOf(NOT_TAKEN, store);
+}
+
+/** Every match of the round with its pair as it is drawn now, as the round code's page was handed it. */
+export type OfferedMatches = { matches: readonly { id: string; seen: Sides }[] };
+
+/** Whether the list holds this match with the pair the copy was made for: a match with a side to be decided has none, nor has its copy. */
+function stillOffered(offered: OfferedMatches, matchId: string, seen: unknown): boolean {
+  const pair = cleanSeen(seen);
+  if (pair === "bad") return false;
+  return offered.matches.some((m) => m.id === matchId && (pair ? m.seen[0] === pair[0] && m.seen[1] === pair[1] : !m.seen[0] || !m.seen[1]));
+}
+
+/** That card in words, never as cells (cells invite a tap): whose match, and every hole, score or result it holds. */
+export function keptCardWords(kept: KeptOnThePhone): { match: string; held: string } {
+  const pair: PairNames | null = kept.names ? { a: kept.names[0], b: kept.names[1] } : null;
+  const match = pair ? `${paired(pair)}${kept.matchWord ? `, ${kept.matchWord}` : ""}` : "A match on this phone";
+  return { match, held: heldInWords(kept, pair) };
+}
+
+/** Who won, read off the device: a side, a half, or nothing it can say. */
+const wonOf = (v: unknown): HoleWon | null => (v === "A" || v === "B" || v === "H" ? v : null);
+
+/** The holes a copy holds and what they were read from. Tapped over a Final result the card was blank: what it read is the result, and no hole of it was cleared here. */
+function cellsHeld({ copy }: Pick<KeptOnThePhone, "copy">): { cells: unknown[]; read: unknown[] } {
+  // A copy from before a card travelled with its read is the bare list of its holes.
+  if (Array.isArray(copy)) return { cells: copy as unknown[], read: [] };
+  const { strokes, read, over } = (copy && typeof copy === "object" ? copy : {}) as { strokes?: unknown; read?: unknown; over?: unknown };
+  return { cells: Array.isArray(strokes) ? (strokes as unknown[]) : [], read: Array.isArray(read) && over !== true ? (read as unknown[]) : [] };
+}
+
+function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
+  const of = (kept.copy && typeof kept.copy === "object" ? kept.copy : {}) as Record<string, unknown>;
+  const sentence = (said: string): string => (said ? `${said.charAt(0).toUpperCase()}${said.slice(1)}.` : "");
+  if (kept.kind === "result") {
+    const winner = wonOf(of.winner);
+    return winner ? sentence(`result: ${resultSaid(winner, typeof of.margin === "string" ? of.margin : "", pair ?? ON_ITS_CARD)}`) : "";
+  }
+  const { cells, read } = cellsHeld(kept);
+  // Every hole it holds, not only the ones it changed: this is said where the club has no such match to hold the rest.
+  const holes = Array.from({ length: Math.max(cells.length, read.length) }, (_, i) => i).filter((i) => (cells[i] ?? null) !== null || (read[i] ?? null) !== null);
+  const at = (i: number): number => holeNumber(i, kept.firstHole ?? 1);
+  if (kept.kind === "holes") {
+    return sentence(holes.map((i) => holeSaid({ hole: at(i), won: wonOf(cells[i]) }, pair ?? ON_ITS_CARD)).join(", "));
+  }
+  const strokes = (v: unknown): CardCell => (typeof v === "number" || v === "P" ? v : null);
+  const said = holes.map((i) => strokesSaid({ hole: at(i), strokes: strokes(cells[i]) }));
+  return said.length ? `${pair && kept.holder ? `${kept.holder}'s scores` : "Scores"}, ${said.join(", ")}.` : "";
+}
 
 /* ── A COPY STILL TO BE SENT, FOR A MATCH THE PAGE DOES NOT DRAW (24 Dec 2026) ──────────────────────────────────────────
  *
