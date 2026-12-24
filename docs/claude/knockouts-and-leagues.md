@@ -50,7 +50,15 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
     `recordWinnerWithoutAMatch` / `takeBackWinnerWithoutAMatch`, on `recordLoneWinnerUnderLock`. Her row in `BracketWinner` names
     her and nobody (`players: "<id>|"`), and it is a result: it fixes the flights.
   - `loneFlightsOf` (`services/lone-flights.ts`) is the one answer to "which flights hold one"; a plate and one bracket never do.
-    Every sentence is in `domain/flight-of-one.ts`.
+    Every sentence is in `domain/flight-of-one.ts`. **A draw still waiting for its players is not one**: `split` is cut from whoever holds
+    a qualifying place now, so with three cards in of eight Flight B holds one player and byes. `lonePlayerIn` answers nobody while the
+    draw `waitsForPlayers`.
+  - A player leaving takes a short flight with them only before the draw was ever published: `drawWasEverPublished`
+    (`services/flights-fixed.ts`), asked by the page and by every write, and a round opened again does not make it unpublished.
+  - Recording her asks again the prizes for 1st that SOMEBODY ELSE holds, and no others (`takeBackFirstPrizes`; hers stands, a skill
+    prize stands). Taking her back asks every award again (`takeBackAwards`).
+  - A flight that goes takes its prize lines with it when the division is WRITTEN without it (`takeOffLinesOfFlightsGone`), never at the
+    withdrawal: a line with a winner stays, and so does one the tournament's own flight of that name would claim. The press says so.
   - Completed with only her record and no tie played, the knockout was abandoned, and the rounds before it decide.
   - All of it from `FLIGHT_OF_ONE_FROM` (25 January 2027), asked of the COMPLETION: a tournament read out before then keeps its places,
     its season points and its report. Rows: `a-flight-of-one-holds-nobody-back.test.tsx`, `a-flight-of-one.audit.test.ts`.
