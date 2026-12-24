@@ -153,7 +153,7 @@ import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, type CsvTable 
 import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
-import { HANDICAP_ID_MAX, heldIdWords, idKey, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
+import { HANDICAP_ID_MAX, heldIdWords, idKey, keepsHisPlace, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -246,7 +246,8 @@ import { organizationWasNamed } from "@/lib/org-naming";
 import { cleanMatchTiebreakers, OFFERED_MATCH_TIEBREAKS } from "@/lib/domain/match-tiebreak";
 import { isCutScope, cutTieRuleOf, cutTieDecisionsOf } from "@/lib/domain/cut";
 import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, noHolesWords, notScoresWords, type ScoreImportShape } from "@/lib/domain/score-import";
-import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
+import { upsertMember, memberGender, membersInTheEvent, organizationIdForEvent } from "@/lib/services/roster";
+import { membersAlreadyIn } from "@/lib/domain/roster-link";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
 import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
 import { entryIndex } from "@/lib/domain/lower-index";
@@ -735,6 +736,7 @@ interface EnteredSeen {
   status: string;
   email: string;
   ghin: string;
+  groupId: string | null;
   member: { ghin: string; memberNumber: string } | null;
 }
 
@@ -898,7 +900,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // the two apart (`sameEntrant`). A handicap ID or member number that differs from the one entered (his own, or his
   // member's) is another person, who enters: the son beside his father, withdrawn or not. The same ID is still refused.
   // And a withdrawn entry nothing is known of does not stop somebody with a handicap ID (`leavesTheNameFree`, 24 Dec).
-  const DUPLICATE_SEEN = { name: true, status: true, email: true, ghin: true, member: { select: { ghin: true, memberNumber: true } } } as const;
+  const DUPLICATE_SEEN = { name: true, status: true, email: true, ghin: true, groupId: true, member: { select: { ghin: true, memberNumber: true } } } as const;
   const findDuplicate = (db: Pick<typeof prisma, "player">) =>
     cleanEmail
       ? db.player.findFirst({
@@ -911,7 +913,24 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             select: DUPLICATE_SEEN,
           })
           .then((namesakes) => namesakes.find((p) => sameEntrant(entrant, enteredKeys(p)) && !leavesTheNameFree(entrant, enteredAs(p))) ?? null);
-  const duplicateRefusal = (duplicate: EnteredSeen): SignupResult => {
+  // The plan's field cap over the stored number, as `register` and `enter` do.
+  // A club moved down to Par keeps the unlimited field it set on a higher tier,
+  // and this confirmed an eleventh player past a ten-player cap (2026-09-30).
+  const capacity = await fieldLimitFor(event);
+  const unlimited = capacity <= 0; // 0 = open / unlimited field
+  const drawsMatches = verdict.ok && verdict.warn === "matches-drawn";
+  /** Asked only to word the refusal: could the one entered be withdrawn, this one added and he put back, and lose nothing by it? */
+  const losesNothing = async (entered: EnteredSeen): Promise<boolean> => {
+    // A round robin draws the new one's matches against who is in his flight NOW, and Put back draws none: the two would have no match.
+    if (drawsMatches && entered.groupId === flightId) return false;
+    const [inField, waiting, noneMovesIn] = await Promise.all([
+      prisma.player.count({ where: { eventId, status: "confirmed" } }),
+      prisma.player.count({ where: { eventId, status: "waitlisted" } }),
+      fieldRefusal(eventId, "add"),
+    ]);
+    return keepsHisPlace({ status: entered.status, limit: capacity, inField, waitingMovesIn: noneMovesIn ? 0 : waiting, reserve });
+  };
+  const duplicateRefusal = async (duplicate: EnteredSeen): Promise<SignupResult> => {
     const how = cleanEmail ? "with that email" : "under that name";
     return {
       ok: false,
@@ -927,17 +946,16 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             : cleanEmail
               ? `${duplicate.name} is already in the field ${how}.`
               : // The way out, in Golf's words: what tells a second person of the name apart.
-                namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), launchedForWithdrawal(event)),
+                namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), {
+                  guest,
+                  underWay: launchedForWithdrawal(event),
+                  keepsPlace: await losesNothing(duplicate),
+                }),
     };
   };
   const duplicate = await findDuplicate(prisma);
-  if (duplicate) return duplicateRefusal(duplicate);
+  if (duplicate) return await duplicateRefusal(duplicate);
 
-  // The plan's field cap over the stored number, as `register` and `enter` do.
-  // A club moved down to Par keeps the unlimited field it set on a higher tier,
-  // and this confirmed an eleventh player past a ten-player cap (2026-09-30).
-  const capacity = await fieldLimitFor(event);
-  const unlimited = capacity <= 0; // 0 = open / unlimited field
   // Entering someone in a tournament is also how they join the club roster —
   // so the club list is never a separate chore an organizer has to remember.
   const saidIndex = saidKind(input.handicapType);
@@ -949,6 +967,9 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     // Who they are on the members list is `whoIsEntering`'s (22 Dec): unsure, and the entry is filed under nobody.
     { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, ghin: cleanGhin, memberNumber: cleanNumber, guest },
     "staff",
+    prisma,
+    // Never the member somebody already in the event is filed under: added by an email beside his father, a son was written on him.
+    { taken: await membersInTheEvent(event.organizationId, eventId) },
   );
   const gender = await memberGender(memberId);
   // And the entry is the index the roster row was just asked to take: unsaid, the figure the member holds is what it is there.
@@ -989,7 +1010,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     });
     return { duplicate: null, status, id: created.id };
   });
-  if (placed.status === null) return duplicateRefusal(placed.duplicate);
+  if (placed.status === null) return await duplicateRefusal(placed.duplicate);
   const status = placed.status;
   let inFlight = !!flightId && status === "confirmed";
   let notDrawn = false;
@@ -1215,7 +1236,8 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
       // `setPlayerIndex`, which asks first (2026-10-16).
       "staff-details",
       prisma,
-      { known: player.memberId },
+      // An entry filed under nobody is never linked to a member another entry of the event has.
+      { known: player.memberId, taken: player.memberId ? undefined : await membersInTheEvent(organizationId, eventId, playerId) },
     );
     if (memberId && memberId !== player.memberId) {
       await prisma.player.update({ where: { id: playerId }, data: { memberId } });
@@ -1622,7 +1644,7 @@ async function readEntryList(
   event: { organizationId: string; requirePhone: boolean; id: string; shape: string },
   csv: unknown,
   rawChoices: unknown,
-): Promise<{ error: string } | { table: CsvTable; plan: SignupRowPlan[]; filedUnder: string[] }> {
+): Promise<{ error: string } | { table: CsvTable; plan: SignupRowPlan[]; filedUnder: Set<string> }> {
   if (typeof csv !== "string") return { error: "The file is empty." };
   /**
    * Parsed with the shared reader, the same one the roster import uses.
@@ -1670,7 +1692,7 @@ async function readEntryList(
       where: { eventId },
       select: { email: true, name: true, ghin: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
     }),
-    prisma.member.findMany({ where: { organizationId: event.organizationId }, select: { name: true } }),
+    prisma.member.findMany({ where: { organizationId: event.organizationId }, select: { id: true, name: true, email: true } }),
   ]);
   // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
   const existing = entered.map((p) => ({ email: p.email, ...enteredKeys(p) }));
@@ -1681,8 +1703,7 @@ async function readEntryList(
   );
   const oneName = tooManyOfOneName(plan);
   if (oneName) return { error: oneName };
-  const filedUnder = entered.map((p) => p.memberId).filter((id): id is string => !!id);
-  return { table, plan, filedUnder };
+  return { table, plan, filedUnder: membersAlreadyIn(entered, roster) };
 }
 
 /**

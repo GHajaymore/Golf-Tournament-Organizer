@@ -254,6 +254,36 @@ export function leavesTheNameFree(says: Pick<EntrantKeys, "ghin">, entered: Pick
 }
 
 /**
+ * WITHDRAWN, ONE MORE ENTERED, AND PUT BACK: WOULD THE ONE ENTERED HAVE HIS PLACE AGAIN (24 Dec 2026)? Put back takes what is free
+ * then. So not in a full field, where the new one is given his place and he waits; nor where somebody waiting is moved in while he is
+ * out. A reserve takes no place. And only a player in the field is kept as withdrawn: off the waiting list, the entry is gone.
+ */
+export function keepsHisPlace(f: {
+  status: string;
+  /** The field's limit; nought is an open field. */
+  limit: number;
+  /** In the field now, he among them. */
+  inField: number;
+  /** On the waiting list, where a place that opens is given to them. */
+  waitingMovesIn: number;
+  /** The new one goes on the waiting list on purpose. */
+  reserve: boolean;
+}): boolean {
+  if (f.status !== "confirmed") return false;
+  return f.limit <= 0 || f.inField + f.waitingMovesIn + (f.reserve ? 0 : 1) <= f.limit;
+}
+
+/** How things stand as the second of a name is added. */
+export interface AddingNow {
+  /** Added as a guest, whose form has no Email box: no sentence for one says email. */
+  guest: boolean;
+  /** Launched: there is no Remove, only Withdraw, and Put back. */
+  underWay: boolean;
+  /** The one entered can be taken out while this one is added and lose nothing (`keepsHisPlace`, and his matches in a round robin). */
+  keepsPlace: boolean;
+}
+
+/**
  * WHAT ADD PLAYER SAYS WHEN THE NAME IS ALREADY IN THE FIELD AND NOTHING TELLS THE TWO APART (Golf, 22 Dec, Q3; reworded 24 Dec,
  * 4c): a way out that can be followed. The one entered has a handicap ID: another on this one is another person. He has none: one
  * goes on him first, in Members, because Entries has no box for it.
@@ -263,25 +293,31 @@ export function leavesTheNameFree(says: Pick<EntrantKeys, "ghin">, entered: Pick
  *
  * And the one entered may be filed under nobody in Members (`inMembers` false: it was not clear which member he was, or his record
  * has gone). A handicap ID put on somebody in Members never reaches his entry, so he is not sent there. An email on the new one is
- * enough, because an entry with one is known by it; with no email, the two go in again, each with a handicap ID.
+ * enough, because an entry with one is known by it. With no email, before launch the two go in again, each with a handicap ID.
  *
- * `underWay`: once launched there is no Remove, only Withdraw, and that is the word. A withdrawn entry with an email still holds the
- * name (`leavesTheNameFree`), so there the second way out would end in a refusal, and it is not offered.
+ * UNDER WAY HE IS WITHDRAWN, THIS ONE ADDED WITH A HANDICAP ID, AND HE IS PUT BACK (Golf, 24 Dec, C3): his card, his flight and his
+ * stakes are on his own entry, which "add both" left behind. Said only where it costs him nothing (`keepsPlace`), and never where he
+ * is entered with an email, because a withdrawn entry with one still holds the name (`leavesTheNameFree`) and before launch one that
+ * is kept does too. There, a name that is not the same is what goes in, whoever is added.
  */
 export function namesakeInFieldWords(
   enteredName: string,
   typedName: string,
   entered: EnteredAs,
-  underWay: boolean,
+  now: AddingNow,
 ): string {
   const lead = `${enteredName} is already in the field under that name.`;
   if (idKey(entered.ghin)) return `${lead} If this is a different ${typedName}, add a handicap ID and press Add again.`;
   if (entered.inMembers) {
     return `${lead} If this is a different ${typedName}, first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
   }
-  const byEmail = `${lead} If this is a different ${typedName}, add their email and press Add again.`;
-  if (underWay && addressKey(entered.email)) return byEmail;
-  return `${byEmail} With no email, ${underWay ? "withdraw" : "remove"} the one already entered and add both, each with a handicap ID.`;
+  const outAndIn = now.underWay
+    ? "withdraw the one already entered, add this one with a handicap ID, then press Put back beside the first."
+    : "remove the one already entered and add both, each with a handicap ID.";
+  const canGoOut = now.keepsPlace && !addressKey(entered.email);
+  const noEmail = canGoOut ? outAndIn : "make this one's name different, such as with a middle initial, and press Add again.";
+  const different = `${lead} If this is a different ${typedName}, `;
+  return now.guest ? `${different}${noEmail}` : `${different}add their email and press Add again. With no email, ${noEmail}`;
 }
 
 /**

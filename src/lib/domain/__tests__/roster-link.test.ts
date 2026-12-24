@@ -52,10 +52,15 @@ describe("who in the field is on the roster", () => {
 });
 
 describe("the members who already have an entry, whom no second entry is filed under", () => {
+  const name = "Tom Halloran";
   it("by the link, and by the address where the entry has no link", () => {
-    const field = [p({ memberId: "m1", email: "" }), p({ id: "b", email: "SAM@example.invalid" }), p({ id: "c", email: "" })];
-    const members = [{ id: "m1", email: "" }, { id: "m2", email: "sam@example.invalid" }, { id: "m3", email: "" }, { id: "m4", email: "lee@example.invalid" }];
+    const field = [p({ memberId: "m1", email: "" }), p({ id: "b", name: "TOM  Halloran", email: "SAM@example.invalid" }), p({ id: "c", email: "" })];
+    const members = [{ id: "m1", name, email: "" }, { id: "m2", name, email: "sam@example.invalid" }, { id: "m3", name, email: "" }, { id: "m4", name, email: "lee@example.invalid" }];
     expect([...membersAlreadyIn(field, members)].sort()).toEqual(["m1", "m2"]);
+  });
+
+  it("not by an address a family shares: the entry of one is not the other's", () => {
+    expect([...membersAlreadyIn([p({ name: "Pat Halloran" })], [{ id: "m1", name, email: "tom@example.invalid" }])]).toEqual([]);
   });
 });
 

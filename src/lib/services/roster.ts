@@ -6,6 +6,7 @@ import { clubHandicapBody, homeBodyId } from "../domain/handicap-body";
 import { contactGap, type ContactNeeds } from "../domain/registration-intake";
 import { askedInEighteens, eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "../domain/stored-index";
 import { idKey, numberKey, whoIsEntering } from "../domain/entry-member";
+import { membersAlreadyIn } from "../domain/roster-link";
 import { phoneRequiredFor } from "../plans";
 
 /**
@@ -55,6 +56,15 @@ export async function organizationIdForEvent(eventId: string): Promise<string | 
   if (!eventId) return null;
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { organizationId: true } });
   return event?.organizationId ?? null;
+}
+
+/** The members of the club who already have an entry in this event (`membersAlreadyIn`): `upsertMember`'s `taken`. An edit leaves its own entry out. */
+export async function membersInTheEvent(organizationId: string, eventId: string, exceptPlayerId = ""): Promise<Set<string>> {
+  const [players, members] = await Promise.all([
+    prisma.player.findMany({ where: { eventId }, select: { id: true, name: true, memberId: true, email: true } }),
+    prisma.member.findMany({ where: { organizationId }, select: { id: true, name: true, email: true } }),
+  ]);
+  return membersAlreadyIn(players.filter((p) => p.id !== exceptPlayerId), members);
 }
 
 /**
@@ -263,8 +273,10 @@ export async function upsertMember(
   /** The client to write on: the shared one, or a transaction's, so a press that may be refused leaves nothing behind. */
   db: Prisma.TransactionClient = prisma,
   /**
-   * `known`: the member the entry is already filed under, which an edit keeps. `taken`: members this press has
-   * already filed an entry under (the entry list), never chosen twice.
+   * `known`: the member the entry is already filed under, which an edit keeps. `taken`: members who already have an
+   * entry in the event, or were given one earlier in this press, never chosen twice. Add player, Edit, the entry list and
+   * "Add to the roster" pass it. A guest is matched onto nobody, so his doors need none; and the entry link finds a member
+   * only by the address the entrant has proved, and writes no index on him.
    */
   pinned: { known?: string | null; taken?: ReadonlySet<string> } = {},
 ): Promise<string | null> {

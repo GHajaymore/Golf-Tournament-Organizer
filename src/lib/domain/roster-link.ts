@@ -17,6 +17,8 @@
  *   - anything created before the roster feature existed
  */
 
+import { personKey } from "./entry-member";
+
 export interface PlayerRef {
   id: string;
   name: string;
@@ -53,6 +55,17 @@ export function unlinkedPlayers<T extends PlayerRef>(players: T[], members: Memb
     const e = key(p.email);
     return !(e && emails.has(e));
   });
+}
+
+/**
+ * THE MEMBERS WHO ALREADY HAVE AN ENTRY among these players: by member id, or by their address under their own name. No second
+ * entry is ever filed under one of them (`whoIsEntering`'s `taken`): a father filed under his son's member has his index written on
+ * his son (24 Dec 2026). By an address alone it would be wrong the other way: on a family's one address, Pat's entry is not Tom's.
+ */
+export function membersAlreadyIn(players: readonly Omit<PlayerRef, "id">[], members: readonly (MemberRef & { name: string })[]): Set<string> {
+  const ids = new Set(players.map((p) => p.memberId).filter((id): id is string => !!id));
+  const themselves = new Set(players.filter((p) => key(p.email)).map((p) => `${key(p.email)} ${personKey(p.name)}`));
+  return new Set(members.filter((m) => ids.has(m.id) || themselves.has(`${key(m.email)} ${personKey(m.name)}`)).map((m) => m.id));
 }
 
 /** Where a roster member stands in the tournament currently open. */

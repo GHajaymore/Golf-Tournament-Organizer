@@ -532,6 +532,27 @@ describe("C2 a member who already has an entry in the event is never given a sec
     expect(await under(c)).toEqual([father, null]);
   });
 
+  it("the entry list, a son with an email beside that father: the same", async () => {
+    const c = await club(prisma, organizerId, "c2 list by email");
+    const father = await hold(prisma, c, { name: TOM, handicap: 12.4 });
+    await prisma.player.create({ data: { eventId: c.eventId, memberId: father, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" } });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const r = await importCsvSignups(csv("name,email,handicap", `${TOM},${at("c2-list")},20.5`));
+    expect([r.error, r.imported, r.notLinked]).toEqual([undefined, 1, [{ name: TOM, lines: 1 }]]);
+    expect(await member(prisma, father)).toMatchObject({ handicap: 12.4, email: "" });
+    expect(await under(c)).toEqual([father, null]);
+  });
+
+  it("control: Pat, entered on the family address Tom's member has, is not Tom: Tom, added by the name, is filed under his own record", async () => {
+    const c = await club(prisma, organizerId, "c2 family address");
+    const tom = await hold(prisma, c, { name: TOM, email: at("c2-family"), handicap: 12.4 });
+    await prisma.player.create({ data: { eventId: c.eventId, name: PAT, email: at("c2-family"), handicap: 18, seed: 1, status: "confirmed" } });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const r = await addSignup({ name: TOM, handicap: 12.0 });
+    expect(r.ok, r.error).toBe(true);
+    expect(await under(c)).toEqual([null, tom]);
+  });
+
   it("Edit of an entry filed under nobody: never linked to a member another entry has. Control: linked where the member has none", async () => {
     for (const fatherEntered of [true, false]) {
       const c = await club(prisma, organizerId, `c2 edit ${fatherEntered}`);

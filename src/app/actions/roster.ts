@@ -13,7 +13,7 @@ import { MEMBER, isGuest } from "@/lib/domain/entry-standing";
 import { idKey, numberKey } from "@/lib/domain/entry-member";
 import { filledIn, judgeMemberFile, type FileLine } from "@/lib/domain/member-import";
 import { tallyNames, type NameFilled, type NameLines } from "@/lib/domain/left-out-words";
-import { unlinkedPlayers } from "@/lib/domain/roster-link";
+import { membersAlreadyIn, unlinkedPlayers } from "@/lib/domain/roster-link";
 import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap-record";
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
@@ -564,17 +564,20 @@ export async function addFieldToRoster(): Promise<{
         handicap: true, handicapType: true, handicapSource: true, standing: true,
       },
     }),
-    prisma.member.findMany({ where: { organizationId }, select: { id: true, email: true } }),
+    prisma.member.findMany({ where: { organizationId }, select: { id: true, name: true, email: true } }),
   ]);
 
   const todo = unlinkedPlayers(players, members);
+  // Never onto a member who already has an entry in this event, as the entry list has it: he keeps his own index, and the
+  // entry is left as it is and named.
+  const taken = membersAlreadyIn(players, members);
   let added = 0;
   let linked = 0;
   const notAdded: string[] = [];
 
   for (const p of todo) {
     // A guest in the field gets a row of their own, never a namesake member's.
-    const memberId = await upsertMember(organizationId, { ...p, guest: isGuest(p) }, "staff");
+    const memberId = await upsertMember(organizationId, { ...p, guest: isGuest(p) }, "staff", prisma, { taken });
     // A player with no name has nothing to become a member of; upsertMember
     // says so by returning null rather than creating an anonymous row. It says
     // the same of a name it is not sure of, and that one is named.
@@ -582,6 +585,7 @@ export async function addFieldToRoster(): Promise<{
       if (p.name.trim()) notAdded.push(p.name.trim());
       continue;
     }
+    taken.add(memberId);
     if (!members.some((m) => m.id === memberId)) added += 1;
     // Scoped to the event: a player id from this query cannot belong to
     // another tournament, and the where clause says so anyway.
