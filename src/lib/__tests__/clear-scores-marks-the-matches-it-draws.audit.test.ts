@@ -409,6 +409,12 @@ describe("a round played in pairs", () => {
       expect(times, "read for a tournament that can have none").toBe(0);
     });
 
+    it("where the state the page was drawn from does not say, they are looked for", async () => {
+      await matchIn("Round Robin", "Four-Ball", "holes", firstHole("A"));
+      layout.read = { ...(await loadEventState(eventId)), mayHavePlayoffHoles: undefined };
+      expect((await looked()).times).toBe(1);
+    });
+
     it.each(["with the league on", "with its scoring never chosen, or switched off since"])("one recorded on a level meeting, %s: marked, and the page's own marks clear the round and it", async (league) => {
       await levelMeeting();
       if (league === "with the league on") expect(await setLeagueSettings({ ...LEAGUE, points: "match" })).toEqual({ ok: true });
