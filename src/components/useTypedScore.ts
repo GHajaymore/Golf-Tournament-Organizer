@@ -35,8 +35,8 @@ export function useTypedScore(box: string, shown: string) {
       const hear = (text: string, follows: boolean) => readTypedScore({ text, shown, follows, how });
       const follows = typed.current === asTyped(shown);
       let said = data === shown ? hear(shown, true) : hear(follows ? shown + data : data, follows);
-      // A keyboard that composes sends the whole word: a "12" after the 1 is a 12, and "112" is no score.
-      if (follows && said.kind === "nothing") said = hear(data, true);
+      // A keyboard that composes sends the whole word again: a "12" after the 1 is a 12. Only that: a 1 too many after an 11 is no 1.
+      if (follows && data.length > shown.length && data.startsWith(shown)) said = hear(data, true);
       if (said.kind === "score") typed.current = asTyped(String(said.strokes));
       return said;
     },
