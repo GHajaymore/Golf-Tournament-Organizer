@@ -1,0 +1,34 @@
+[
+  {
+    "what": "beyond the nine, B6 point 1: the draw does not say what its box showed, so every margin typed is told that the page is out of date (the browser row)",
+    "file": "src/components/BracketClient.tsx",
+    "from": "{ saw: saw((result) => ({ result })) }",
+    "to": "{ saw: [saw((result) => ({ result }))].at(1) }",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+    ],
+    "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+    "project": "desktop",
+    "grep": "a knockout's margin, typed in a box just drawn"
+  },
+  {
+    "what": "F21: the hole reached the club first, and nobody is told",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "if (resultGone && res.theirs.every((h) => h === null)) resultIsOff(",
+    "to": "if (resultGone && res.theirs.length < 0) resultIsOff(",
+    "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+    "project": "phone",
+    "unit": [
+      "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+    ]
+  },
+  {
+    "what": "F31: two desk pages: the old result goes back as a press when the hole is taken off",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "{ is: \"tap\", hole: index, value }), true);",
+    "to": "{ is: \"tap\", hole: index, value }), false);",
+    "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+    "project": "phone",
+    "grep": "one desk page clears a result"
+  }
+]
