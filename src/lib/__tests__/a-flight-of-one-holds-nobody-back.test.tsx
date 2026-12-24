@@ -37,7 +37,8 @@ vi.mock("@/app/actions/knockout-results", () => actions());
 import { BracketClient } from "@/components/BracketClient";
 import { BracketFlights } from "@/components/BracketFlights";
 import { BracketPrint } from "@/components/BracketPrint";
-import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, flightKind, plateField, type BracketView } from "@/lib/domain/bracket";
+import { TheDraw } from "@/components/TheDraw";
+import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, flightKind, plateField, vacateTitle, type BracketView } from "@/lib/domain/bracket";
 import { parseFlightPlan, planWithPlayerAdded, planWithPlayerMoved, serializeFlightPlan, type FlightPlan } from "@/lib/domain/bracket-flights";
 import { myTieCard } from "@/lib/domain/knockout-play-by";
 import { myTie, myTieLine } from "@/lib/domain/my-tie";
@@ -237,6 +238,44 @@ describe("the words", () => {
   it("CONTROL a player with a Final to play is told whom, by when, and what it is for", () => {
     const final = { label: "Flight B", view: flight(1, ["Dee", "Eve"]) };
     expect(cardOf([A, final], "dee")).toMatchObject({ line: "Final (Flight B) v zz-Eve", next: "Win, and you are the champion.", playBy: { iso: "2026-11-14", overdue: true } });
+  });
+
+  /**
+   * L4 of the review: once the committee has recorded her, no surface goes on saying she has no match. The words are the ruling's for
+   * a win recorded, the ones the panel says already.
+   */
+  describe("once she is recorded", () => {
+    const WON = "zz-Dee won Flight B without a match.";
+    const won = flight(1, ONE, { "0-0": "Dee" });
+    /** The secretary's draw, the printed sheet and the players' board, told who has left the tournament. */
+    const surfaces = (view: BracketView, hasLeft: string[]) => {
+      const reader = { hasLeft, staff: true };
+      return {
+        draw: text(renderToStaticMarkup(<BracketClient winners={view} consolation={A.view} draws={[{ label: "Flight B", view }, A]} seeded={[true, true]} hasLeft={hasLeft} staff readOnly />)),
+        sheet: text(renderToStaticMarkup(<BracketPrint view={view} results={{}} title="zz Cup: Flight B" printedOn="" seeded label="Flight B" flight={reader} />)),
+        board: text(renderToStaticMarkup(<TheDraw draws={[A, { label: "Flight B", view }].map((d) => ({ ...d, seeded: true, flight: { hasLeft, staff: false } }))} results={{}} />)),
+      };
+    };
+    const on = (shown: ReturnType<typeof surfaces>, words: string) => Object.fromEntries(Object.entries(shown).map(([where, said]) => [where, said.includes(words)]));
+    const [EVERYWHERE, NOWHERE] = [true, false].map((is) => ({ draw: is, sheet: is, board: is }));
+
+    it.each([
+      { and: "is still in the tournament", hasLeft: [] as string[] },
+      { and: "withdrew afterwards, which takes no win from her", hasLeft: ["dee"] },
+    ])("L4: the draw, the sheet and the board say she won, and not that she has no match: she $and", ({ hasLeft }) => {
+      const shown = surfaces(won, hasLeft);
+      expect({ won: on(shown, WON), alone: on(shown, "only player"), noMatch: on(shown, "No match to play") }).toEqual({ won: EVERYWHERE, alone: NOWHERE, noMatch: NOWHERE });
+    });
+
+    it("CONTROL recorded and then disqualified: staff read that she has left and the flight has no winner, players that it has no match, and nobody that she won", () => {
+      const shown = surfaces(vacateTitle(won, new Set(["dee"])), ["dee"]);
+      expect(on(shown, "zz-Dee was the only player in Flight B and has left the tournament. Flight B has no winner.")).toEqual({ draw: true, sheet: true, board: false });
+      expect({ players: shown.board.includes("No match to play in Flight B."), won: on(shown, WON) }).toEqual({ players: true, won: NOWHERE });
+    });
+
+    it("CONTROL nobody recorded: they say she has no match", () => {
+      expect(on(surfaces(B.view, []), ALONE)).toEqual(EVERYWHERE);
+    });
   });
 
   /** "The" before a name that ends in "flight"; none before "Flight B", nor before a name the club chose. */

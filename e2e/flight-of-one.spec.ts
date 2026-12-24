@@ -85,11 +85,13 @@ const results = (eventId: string) => prisma.bracketWinner.findMany({ where: { ev
 const onTheRecord = async (eventId: string) =>
   (await prisma.auditLog.findMany({ where: { eventId }, orderBy: { createdAt: "asc" }, select: { detail: true } })).map((l) => l.detail).filter((d) => d.includes("without a match"));
 
-/** Her own Board: the draw says why it is empty, before and after she is recorded; before, her own card says it too. No press on either. */
+/** Her own Board: the draw and her card say she has no match; once she is recorded the draw says she won, and that no more. No press on either. */
 async function herBoardSaysIt(phone: Page, when: "nobody recorded" | "recorded") {
   await phone.goto(`/me/board?bust=${Date.now()}`);
   const board = phone.getByRole("main");
-  await expect(board.getByText(THE_DRAW_SAYS, { exact: true }), `${when}: the players' draw does not say why it is empty`).toBeVisible({ timeout: 30_000 });
+  const [says, not] = when === "recorded" ? [RECORDED, THE_DRAW_SAYS] : [THE_DRAW_SAYS, RECORDED];
+  await expect(board.getByText(says, { exact: true }), `${when}: the players' draw does not say it`).toBeVisible({ timeout: 30_000 });
+  await expect(board.getByText(not, { exact: true }), `${when}: the players' draw says the other thing`).toHaveCount(0);
   if (when === "nobody recorded") await expect(board.getByText(SHE_READS, { exact: true }), "her own card does not say she has no match").toBeVisible();
   await expect(board.locator("button").filter({ hasText: /as the winner|Take back/ }), `${when}: a player is offered the secretary's press`).toHaveCount(0);
 }
