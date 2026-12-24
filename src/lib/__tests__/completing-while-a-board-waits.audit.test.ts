@@ -121,7 +121,7 @@ async function pairs(holds: Holds, scoringBasis: "net" | "stableford") {
     }
   };
   const bogeys = overPar(1);
-  await side(1, [["Ann", 0, bogeys.map((s, h) => (h === 0 ? s - 1 : s))], ["Ben", 9, bogeys]]);
+  await side(1, [["Ann", 0, bogeys.map((s, h) => (h === 0 ? s - 1 : s))], ["Ben", 0, bogeys]]);
   await side(2, [["Cal", 18, bogeys], ["Dot", 18, bogeys]]);
   await club.close(stageId);
   return day;
@@ -420,8 +420,9 @@ describe("after the yes, the words stay and nobody has a place", () => {
 
   /**
    * RED until cured (24 Dec 2026, found by reading the finished cure): the pairs' own places are read by the season and the honours
-   * board straight from their cards, and neither asked whether the round waits. Every screen said nobody had a place, and the wrong
-   * pair took the season points and the club's board.
+   * board straight from their cards, and neither asked whether the round waits. A pair given strokes has no place without an index
+   * already; a pair who BOTH play off scratch needs none, so they alone held one, and took the season points and the club's board from
+   * the pair the strokes make the winners. So Ann and Ben are both off scratch: with one stroke between them the row proves nothing.
    */
   it.each(["net", "stableford"] as const)("C2. a four-ball by pairs, %s: no season points, no champion offered, no play-off asked about", async (basis) => {
     const day = await pairs("pars", basis);
@@ -441,7 +442,7 @@ describe("after the yes, the words stay and nobody has a place", () => {
   it("CONTROL C2. completed before the day, the pair it published keeps the season and the board", async () => {
     const day = await pairs("pars", "net");
     await club.completedOn(day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 1_000));
-    expect(await pairsPlacedIn(day)).toMatchObject({ winners: ["Ann", "Ben"], season: 4, champion: expect.stringMatching(/Ann.*Ben/) });
+    expect(await pairsPlacedIn(day)).toMatchObject({ winners: ["Ann", "Ben"], season: 2, champion: expect.stringMatching(/Ann.*Ben/) });
   });
 
   /** RED: the sentence under the list. Naming a winner by hand is green today and has to stay. */
