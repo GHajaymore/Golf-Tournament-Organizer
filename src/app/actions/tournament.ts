@@ -131,7 +131,9 @@ import {
 import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
-import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { readSends, sendsAfter, sendsColumn } from "@/lib/domain/save-order";
+import { firstHoleOf, keepThePress, namedNotIn, pageOf, pressInOrder, writerOf } from "@/lib/services/save-order";
 import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
@@ -289,7 +291,7 @@ import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "
 import type { MatchEntryMode } from "@/lib/domain/match-entry";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
-import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
+import { changedSince, refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
@@ -3869,7 +3871,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
 
 
 /** What a match's taps are answered (`saveMatchHoles`): `match` is the match as the club holds it (`heldAs`). */
-type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; match?: HeldMatch } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch } | DrawnAgainRefusal;
+type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; match?: HeldMatch; notIn?: number[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
   matchId: string,
@@ -3879,6 +3881,8 @@ export async function saveMatchHoles(
   read?: HoleResult[],
   /** The two sides the page drew, in slot order (`sidesOf`). Whatever was posted: `forThisDraw` reads it. */
   seen?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
 ): Promise<MatchHolesAnswer> {
   // The round was deleted before these holes arrived: final, in the pad's words (`roundSweptUnder`).
   if (await roundSweptUnder("match", matchId)) return { ok: false, error: ROUND_DELETED_LINE };
@@ -3896,7 +3900,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { ...ROW_HELD, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
+  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { ...ROW_HELD, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw await notInOpenEvent(eventId, "match");
   const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
   if (noCourse) return { ok: false, error: noCourse };
@@ -3904,7 +3908,7 @@ export async function saveMatchHoles(
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
   if (keptOnCards) throw new ScoreRefused(keptOnCards);
   const roundHoles = holesPlayed(owner.stage?.holes);
-  const clean = cleanHoleResults(holes, roundHoles);
+  let clean = cleanHoleResults(holes, roundHoles);
   if (!clean) throw new ScoreRefused("Each hole is won by one side or halved. Check the card and save again.");
   const stood = await resultsUnderAwards(eventId, owner.stageId);
   if (read !== undefined) {
@@ -3919,6 +3923,7 @@ export async function saveMatchHoles(
       mayBePartial: mayReportPartialCard(settings, session.role),
       enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
       also: await clearsConcession(matchId),
+      order: { from, writer: writerOf(session) },
     });
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
@@ -3962,17 +3967,37 @@ export async function saveMatchHoles(
   }
   const stored = cardRevision(cleanHoleResults(storedRaw, roundHoles) ?? []);
   const sent = cardRevision(clean);
+  // The desk's save in its order (`domain/save-order.ts`), where it says one and which cards it started from.
+  const page = startedFrom === undefined ? null : pageOf({ from, writer: writerOf(session) }, roundHoles, matchId);
+  const was = storedHoles(owner.holes, roundHoles);
+  const kept = readSends(owner.sends, roundHoles);
+  let took: number[] = [];
+  let named: { notIn?: number[] } = {};
   if (startedFrom !== undefined) {
     // Validated at the boundary: one to MAX_STARTING_CARDS cards, each of the round's length.
-    const from = cleanStartingCards(startedFrom, roundHoles, MAX_STARTING_CARDS);
+    const cards = cleanStartingCards(startedFrom, roundHoles, MAX_STARTING_CARDS);
+    if (page && cards) {
+      const firstHole = owner.stage?.nine === "back" ? 10 : 1;
+      const readThis = cards.some((card) => cardRevision(card) === stored);
+      const judged = tapsInOrder({ page, writeNo: owner.writeNo, sends: kept, read: readThis ? was : null, sent: clean, stored: was, result: readResultOnly(owner) !== null, firstHole });
+      if (!judged.ok) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(owner) };
+      named = namedNotIn(matchId, judged.notIn, firstHole);
+      took = judged.took;
+      if (judged.wrote.length === 0) {
+        const pressed = sendsColumn(sendsAfter({ sends: kept, no: owner.writeNo, before: was, after: was, page, took, whole: false }));
+        if (took.length > 0 && !(await keepThePress({ ...owner, id: matchId, eventId }, pressed))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) };
+        return { ok: true, match: heldAs(owner), ...named };
+      }
+      clean = judged.card;
+    }
     // A card with no hole on it, over a Final result, takes nothing off it: there is nothing to refuse, whoever entered the result.
-    if (from && rulingOnTappedHoles(owner, JSON.stringify(clean), from, roundHoles).then === "leave") return { ok: true, match: heldAs(owner) };
-    if (!from || overwritesUnseenFromAll(from.map(cardRevision), stored, sent)) {
+    if (cards && rulingOnTappedHoles(owner, JSON.stringify(clean), cards, roundHoles).then === "leave") return { ok: true, match: heldAs(owner) };
+    if (!cards || (!page && overwritesUnseenFromAll(cards.map(cardRevision), stored, sent))) {
       return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(owner) };
     }
     // The card arriving IS the card stored: nothing to write, and nothing to
     // send back through approval — a replay must not undo a sign-off either.
-    if (sent === stored) return { ok: true, match: heldAs(owner) };
+    if (!page && sent === stored) return { ok: true, match: heldAs(owner) };
   } else {
     /**
      * A SAVE THAT DOES NOT SAY WHAT IT STARTED FROM DOES NOT UNDO A SIGN-OFF
@@ -4001,6 +4026,8 @@ export async function saveMatchHoles(
   if (ruling.then === "leave") return { ok: true, match: heldAs(owner) };
   const startOf = await matchStartsFor(eventId);
   const { startHole } = startOf(owner, clean);
+  const leaves = ruling.then === "back" ? storedHoles(ruling.entry.holes, roundHoles) : clean;
+  const sends = sendsColumn(sendsAfter({ sends: kept, no: owner.writeNo + 1, before: was, after: leaves, page, took, whole: false }));
   // Where the organizer wants finished cards only, a player can't dribble
   // holes onto the leaderboard as they play. Staff are never restricted this
   // way — they enter scores as groups come in.
@@ -4013,9 +4040,10 @@ export async function saveMatchHoles(
     // Over the row it compared, or over nothing: a hole, a result, a sign-off or a concession landing between that read
     // and this write is not overwritten (`match-started-from.ts`), whether or not the save said what it started from.
     // And only on the pair it was entered for (`asDrawn`): an entry kept from before a redraw is put back on nobody.
-    where: { id: matchId, eventId, ...asDrawn(drawn.seen, owner), ...asRead(owner) },
-    data: ruling.then === "back" ? { ...STAMPED, ...putBack(ruling.entry, new Date(), startOf({ ...owner, holes: ruling.entry.holes }).startHole) } : {
+    where: { id: matchId, eventId, ...asDrawn(drawn.seen, owner), ...asRead(owner), ...(page ? { sends: owner.sends } : {}) },
+    data: ruling.then === "back" ? { ...STAMPED, sends, ...putBack(ruling.entry, new Date(), startOf({ ...owner, holes: ruling.entry.holes }).startHole) } : {
       ...STAMPED,
+      sends,
       holes: JSON.stringify(clean),
       under: ruling.under,
       // A concession stands until the card is WON, so an organizer who conceded
@@ -4049,11 +4077,11 @@ export async function saveMatchHoles(
   await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
   await refresh(eventId);
-  return startedFrom === undefined ? { ok: true } : { ok: true, match: await heldMatch(matchId) };
+  return startedFrom === undefined ? { ok: true } : { ok: true, match: await heldMatch(matchId), ...named };
 }
 
 /** What a match's stroke card is answered: `match` as above; `theirs` the newer card, only where a card changed; `mayHold` where the card is in and a result stands over it. */
-type StrokesSaveAnswer = { ok: true; match?: HeldMatch } | { ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch };
+type StrokesSaveAnswer = { ok: true; match?: HeldMatch; notIn?: number[] } | { ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch };
 
 /** A stored JSON list, or an empty one where it cannot be read. */
 function parsedList(json: string): unknown[] {
@@ -4089,6 +4117,8 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
@@ -4098,7 +4128,7 @@ export async function applyMatchResult(
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) throw new ScoreRefused(scoresClosed);
-  const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
+  const match = await prisma.match.findFirst({ where: { id: matchId, eventId }, omit: { sends: false } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
   if (!match) throw await notInOpenEvent(eventId, "match");
   const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
@@ -4127,10 +4157,15 @@ export async function applyMatchResult(
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
+  // In its order (`domain/save-order.ts`): an older press than one that is in writes nothing, and one the match has moved on since is asked about.
+  const inOrder = pressInOrder({ page: pageOf({ from, writer: writerOf(session) }, total, matchId), match, no: match.writeNo + 1, stored: storedHoles(match.holes, total), after: written.holes, cards: [] });
+  if (inOrder.is === "older") return { ok: true, match: heldAs(match), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(match.stageId)) };
   if (over === "already") {
+    if (inOrder.pressed !== match.sends) await keepThePress(match, inOrder.pressed);
     await enteredAgain(match);
     return startedFrom === undefined ? { ok: true } : { ok: true, match: await heldMatch(matchId) };
   }
+  if (inOrder.is === "since") return { ...changedSince(match, total), match: heldAs(match) };
   if (over !== "write") return { ...refusedOver(over), match: heldAs(match) };
   /**
    * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
@@ -4145,7 +4180,7 @@ export async function applyMatchResult(
   const stood = await resultsUnderAwards(eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
-    data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+    data: { ...STAMPED, sends: inOrder.written, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   const again = savedResult.count === 0 ? await forThisDraw(press) : null;
   if (again && !again.ok) return again;
@@ -4188,11 +4223,13 @@ export async function keepMyMatchHoles(
   holes: HoleResult[],
   /** The holes this phone last heard the club hold: only what it changed against them is written (C2, 12 Dec 2026). */
   read?: HoleResult[],
-  /** The two sides this card was entered for, in slot order. This and the next are always the last arguments, so an older page goes on working. */
+  /** The two sides this card was entered for, in slot order. This and the next two are always the last arguments, so an older page goes on working. */
   seen?: unknown,
   /** Where the card was made, as its copy on the phone says (`madeInOf`): read by `noSuchMatchAnswer` alone. */
   madeIn?: unknown,
-): Promise<{ ok: boolean; error?: string; holes?: HoleResult[]; replaced?: HoleResult[] } & RefusalMarks> {
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
+): Promise<{ ok: boolean; error?: string; holes?: HoleResult[]; replaced?: HoleResult[]; notIn?: number[] } & RefusalMarks> {
   const { eventId, session } = await requireScoreEntry();
   try {
     // First, so somebody the match no longer holds is told why, and the club has what they entered (`forThisDraw`).
@@ -4200,7 +4237,7 @@ export async function keepMyMatchHoles(
     if (!drawn.ok) return drawn;
     // Inside the try: a closed round or a signed-off result is answered in words (B128).
     await assertOwnMatch(session, eventId, String(matchId));
-    const saved = await saveMatchHoles(String(matchId), holes, undefined, read, seen);
+    const saved = await saveMatchHoles(String(matchId), holes, undefined, read, seen, from);
     // Refused in words (the tournament completed, or two phones on one hole), or written with the match as it now stands.
     if (!saved.ok || saved.holes) return saved;
     // READ BACK, for the honest card: the phone's "Sent" is what the row now holds.
@@ -4233,13 +4270,15 @@ export async function keepMyMatchResult(
   /** The two sides the page drew, and where the press was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
   try {
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen);
+    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, from);
   } catch (err) {
     unstable_rethrow(err);
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
@@ -4269,7 +4308,9 @@ export async function keepMyMatchCard(
   /** The two sides this card was entered for, and where it was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
-): Promise<{ ok: boolean; error?: string; card?: (number | null)[]; cells?: CardCell[]; theirs?: CardCell[] } & RefusalMarks> {
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
+): Promise<{ ok: boolean; error?: string; card?: (number | null)[]; cells?: CardCell[]; theirs?: CardCell[]; notIn?: number[] } & RefusalMarks> {
   const { eventId, session } = await requireScoreEntry();
   let pair: Sides | null;
   try {
@@ -4302,11 +4343,11 @@ export async function keepMyMatchCard(
       const [first, second] = pair ?? sidesOf(match);
       const slot = mine.has(first) ? "A" : mine.has(second) ? "B" : null;
       if (!slot) return { ok: false, error: "You can only enter your own card." };
-      const res = await saveMatchScorecard(match.id, slot, strokes as (number | null)[], read as (number | null)[] | undefined, seen);
+      const res = await saveMatchScorecard(match.id, slot, strokes as (number | null)[], read as (number | null)[] | undefined, seen, undefined, undefined, from);
       if (!res.ok) return res;
       // READ BACK, for the honest card: the phone's "Sent" is what the row now holds.
       const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: match.id, slot } }, select: { strokes: true } });
-      return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount) };
+      return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount), ...(res.notIn ? { notIn: res.notIn } : {}) };
     }
     const member = await prisma.teamMember.findFirst({
       where: { playerId: { in: [...mine] }, teamId: { in: [match.teamAId, match.teamBId] } },
@@ -4316,7 +4357,7 @@ export async function keepMyMatchCard(
     const oneBall = !!stage && oneCardPerSide(stage.format, stage.scoreInput, stage.scoringBasis);
     const ballId = oneBall ? "" : member.playerId;
     const sent = sentCells(strokes);
-    const res = await saveTeamScorecard(member.teamId, ballId, match.id, sent.strokes as (number | null)[], sent.pickedUp, read);
+    const res = await saveTeamScorecard(member.teamId, ballId, match.id, sent.strokes as (number | null)[], sent.pickedUp, read, from);
     if (!res.ok) {
       const there = await prisma.match.findFirst({ where: { id: match.id, eventId }, select: { id: true } });
       return there ? { ok: false, error: res.error, theirs: res.theirs, ...(res.mayHold ? { mayHold: true as const } : {}) } : noMatchHere({ session, eventId, madeIn });
@@ -4325,7 +4366,7 @@ export async function keepMyMatchCard(
       where: { stageId: match.stageId, matchId: match.id, teamId: member.teamId, playerId: ballId },
       select: { strokes: true, pickedUp: true },
     });
-    return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount), cells: cellsOfRow(row, holeCount) };
+    return { ok: true, card: storedCard(row?.strokes ?? "[]", holeCount), cells: cellsOfRow(row, holeCount), ...(res.notIn ? { notIn: res.notIn } : {}) };
   } catch (err) {
     unstable_rethrow(err);
     if (err instanceof ClubNotTold) throw err;
@@ -4509,7 +4550,9 @@ export async function clearMatch(
   startedFrom?: HoleResult[][],
   concession?: string,
   strokes?: StrokesSeen,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch }> {
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch; notIn?: number[] }> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   const press = { eventId, session, matchId, seen, sent: { kind: "clear" }, from: "desk" } as const;
@@ -4536,23 +4579,37 @@ export async function clearMatch(
    * match's. A card left behind rebuilt the whole old match at the next stroke. One transaction, the Event locked
    * first, so the match is judged again on what stands now and no half of it is left.
    */
-  const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true } });
+  const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true, nine: true } });
   const actor = await actorName();
-  const gone = await refusedIfBusy(
+  const page = pageOf({ from, writer: writerOf(session) }, matchHoleCount(match.holes), matchId);
+  const gone = await refusedIfBusy<{ ok: boolean; error?: string; older?: number[] }>(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: boolean; error?: string }> => {
+        async (tx): Promise<{ ok: boolean; error?: string; older?: number[] }> => {
           await lockEventFirst(tx, eventId);
           const closedNow = await refuseScoreWriteIfCompleted(eventId, undefined, tx);
           if (closedNow) return { ok: false, error: closedNow };
-          const now = await tx.match.findFirst({ where: { id: matchId, eventId } });
+          const now = await tx.match.findFirst({ where: { id: matchId, eventId }, omit: { sends: false } });
           if (!now || now.scoreStatus === "confirmed") return { ok: false, error: signedOff };
           const length = matchHoleCount(now.holes);
           const cards = await cardsOnTheMatch(now, tx);
+          // One press on the whole match, in its order (`domain/save-order.ts`). Its number is above every card's it takes away,
+          // so a card begun after it never counts through a number one of them had.
+          const no = Math.max(now.writeNo, ...[...cards.players, ...cards.sides].map((card) => card.writeNo)) + 1;
+          const inOrder = pressInOrder({
+            page,
+            match: now,
+            no,
+            stored: storedHoles(now.holes, length),
+            after: new Array<HoleResult>(length).fill(null),
+            cards: [...cards.players, ...cards.sides].map((card) => readSends(card.sends, length)),
+          });
+          if (inOrder.is === "older") return { ok: true, older: inOrder.notIn };
           const unseen = await whyNotCleared(now, length, [...cards.players, ...cards.sides], { startedFrom, concession, strokes }, tx);
           if (unseen) return { ok: false, error: unseen };
+          if (inOrder.is === "since") return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
           // Asked again in the write itself: a sign-off or a result is one bare UPDATE, which waits for no Event lock.
-          const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, now), ...asRead(now) }, data: { ...noResult(length), ...STAMPED } });
+          const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, now), ...asRead(now) }, data: { ...noResult(length), ...STAMPED, writeNo: { increment: no - now.writeNo }, sends: inOrder.written } });
           if (cleared.count === 0) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
           await takeCardsOff(cards, tx);
           if (round && cards.sides.length > 0) {
@@ -4574,6 +4631,8 @@ export async function clearMatch(
     const again = await forThisDraw(press);
     return again.ok ? { ok: false, error: gone.error, match: await heldMatch(matchId) } : again;
   }
+  // An older press than one that is in: nothing was cleared, so nothing follows from it.
+  if (gone.older) return { ok: true, match: await heldMatch(matchId), ...namedNotIn(matchId, gone.older, round?.nine === "back" ? 10 : 1) };
   await handicapsFollowAgain(eventId, match.stageId);
   // Erasing a card is not a smaller act than entering one, and every other
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
@@ -4685,8 +4744,9 @@ export type { SaveCardResult };
  *   readPickUps  the marks that went with the card it read.
  *   typed        its numbers were typed off a card, so each one it changes is a score somebody holed.
  *   drawnFor     the round and player the card was drawn for (`domain/card-drawn-for.ts`): another one's is refused.
+ *   from         which page sends it, and which press on each hole is its last (`domain/save-order.ts`).
  */
-export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean; drawnFor?: DrawnFor };
+export type CardSays = { pickUps?: (boolean | null)[]; readPickUps?: (boolean | null)[]; typed?: boolean; drawnFor?: DrawnFor; from?: unknown };
 
 export async function saveScorecard(
   stageId: string,
@@ -4776,6 +4836,7 @@ export async function saveScorecard(
     pickUps: says?.pickUps,
     readPickUps: says?.readPickUps,
     ...(says?.typed === true ? { figuresAre: "holed" as const } : {}),
+    order: { from: says?.from, writer: writerOf(session) },
   });
   if (result.ok && correcting) {
     const [before, stage] = correcting;
@@ -4826,6 +4887,8 @@ export type SavedCardAnswer = {
   pickUps?: PickUpMark[];
   /** What this card did to a knockout's draw, for staff alone: `SaveCardResult`'s. */
   said?: string;
+  /** The holes whose press here is an older one than what the card holds: `SaveCardResult`'s. */
+  notIn?: number[];
 };
 
 /** The most cards one batch may carry — a casual round is eight at most. */
@@ -4875,11 +4938,11 @@ export async function saveScorecards(
         undefined,
         // What the screen read, when it says: only what it changed is written.
         card?.read === undefined ? undefined : Array.isArray(card.read) ? card.read : [],
-        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed },
+        { pickUps: card?.pickUps, readPickUps: card?.readPickUps, typed: card?.typed, from: card?.from },
       );
       out.push(
         r.ok
-          ? { playerId, ok: true, stored: r.stored, pickUps: r.storedPickUps, ...(r.said ? { said: r.said } : {}) }
+          ? { playerId, ok: true, stored: r.stored, pickUps: r.storedPickUps, ...(r.said ? { said: r.said } : {}), ...(r.notIn ? { notIn: r.notIn } : {}) }
           : {
               playerId,
               ok: false,
@@ -4913,6 +4976,8 @@ export async function saveMatchScorecard(
   startedFrom?: HoleResult[][],
   /** "The match shown stands over these scores": the card is stored and the match left, where `startedFrom` names what the club holds. */
   stands?: boolean,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
 ): Promise<StrokesSaveAnswer | DrawnAgainRefusal> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
@@ -4973,6 +5038,7 @@ export async function saveMatchScorecard(
     holes: holesPlayed(cardStage?.holes),
     firstHole: cardStage?.nine === "back" ? 10 : 1,
     over: { match, startedFrom, stands: stands === true },
+    order: { from, writer: writerOf(session) },
   });
   // Said where the press was, and nothing was written: with the newer card where that is why, and the match as the club holds it.
   if (!wrote.ok) {
@@ -4988,7 +5054,7 @@ export async function saveMatchScorecard(
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true, match: await heldMatch(matchId) };
+  return { ok: true, match: await heldMatch(matchId), ...(wrote.notIn ? { notIn: wrote.notIn } : {}) };
 }
 
 /**
@@ -5015,6 +5081,8 @@ export async function saveTeamScorecard(
   pickedUp?: boolean[],
   /** The card as this screen READ it, "P" where it showed a pick-up: only what changed is written (`writeTeamCard`). */
   readCard?: CardCell[],
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  from?: unknown,
 ): Promise<TeamSaveAnswer> {
   const { eventId, session, settings } = await requireScoreEntry();
   /**
@@ -5184,6 +5252,7 @@ export async function saveTeamScorecard(
     firstHole: stage.nine === "back" ? 10 : 1,
     // These cards cannot say which match they had seen, so a new score never goes over a result somebody entered.
     over: match && { match, startedFrom: undefined },
+    order: { from, writer: writerOf(session) },
   });
   // The match goes back, as the card does, to a screen that says what it read.
   const held = async (): Promise<Pick<TeamSaveAnswer, "match">> => (match && readCard !== undefined ? { match: await heldMatch(matchId) } : {});
@@ -5201,11 +5270,12 @@ export async function saveTeamScorecard(
   await drawAgainIfClosed(eventId, stageId);
   await refresh(eventId);
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
-  return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored, ...(await held()) };
+  const named = wrote.notIn ? { notIn: wrote.notIn } : {};
+  return readCard === undefined ? { ok: true, ...named } : { ok: true, stored: wrote.stored, ...named, ...(await held()) };
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). `match`: the match as the club holds it (`heldAs`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch };
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; notIn?: number[] };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,
@@ -5214,7 +5284,7 @@ type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?:
  * `saveTeamScorecard`, guards and all.
  */
 export async function saveTeamScorecards(
-  cards: Array<{ teamId: string; playerId: string; matchId: string; strokes: (number | null)[]; pickedUp?: boolean[]; read?: CardCell[] }>,
+  cards: Array<{ teamId: string; playerId: string; matchId: string; strokes: (number | null)[]; pickedUp?: boolean[]; read?: CardCell[]; from?: unknown }>,
 ): Promise<TeamSaveAnswer[]> {
   const { eventId, session } = await requireScoreEntry();
   if (!Array.isArray(cards) || cards.length > MAX_CARDS_IN_ONE_SAVE) {
@@ -5241,6 +5311,7 @@ export async function saveTeamScorecards(
           Array.isArray(c?.pickedUp) ? c.pickedUp : undefined,
           // As sent: one that is not a card is refused by the writer, never taken for a save that names none.
           c?.read,
+          c?.from,
         ),
       );
     } catch (e) {

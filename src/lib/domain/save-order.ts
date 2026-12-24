@@ -193,6 +193,9 @@ export function orderOfTheWhole(input: { page: Page; press: number; writeNo: num
   return since ? "since" : "next";
 }
 
+/** A page's one press, on every hole of the match: what `sendsAfter` is told of a Final result or a Clear. */
+export const onEveryHole = (page: Page, press: number, holes: number): Page => ({ ...page, n: new Array<number>(holes).fill(press) });
+
 /** Is what the whole match holds this page's own last press on it? Its next hole then starts from that, whatever it has heard since. */
 export function wholeIsOwn(input: { page: Page; sends: Sends; stored: readonly SavedCell[] }): boolean {
   const last = lastOf(input.sends, input.page);

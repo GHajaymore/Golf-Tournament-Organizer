@@ -14,8 +14,19 @@ import type { HoleResult } from "@/lib/domain/types";
 export type ResultOver = { holes: HoleResult[]; result: boolean };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
-export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver } & RefusalMarks;
+export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver; /** Taken with nothing written: a later press of that page is in, and these holes say something else (`domain/save-order.ts`). */ notIn?: number[] } & RefusalMarks;
 export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed });
+
+/** A row's holes; none where it holds no card. */
+function holesOf(row: { holes: string }, total: number): HoleResult[] {
+  let raw: unknown = [];
+  try {
+    raw = JSON.parse(row.holes);
+  } catch {
+    raw = [];
+  }
+  return cleanHoleResults(raw, total) ?? [];
+}
 
 /**
  *   "write"    nothing here the person has not seen, or a page from before this, which does not say
@@ -35,19 +46,19 @@ export function resultOver(input: {
 }): "write" | "already" | ResultOver {
   const { row, total, writing, startedFrom, undoesConcession = false } = input;
   if (startedFrom === undefined) return "write";
-  let raw: unknown = [];
-  try {
-    raw = JSON.parse(row.holes);
-  } catch {
-    raw = [];
-  }
-  const stored = cleanHoleResults(raw, total) ?? [];
+  const stored = holesOf(row, total);
   if (stored.every((h) => h === null)) return "write";
   const held = cardRevision(stored);
   if (!undoesConcession && held === cardRevision(writing.holes) && (row.resultOnly ?? "") === writing.resultOnly) return "already";
   const from = cleanStartingCards(startedFrom, total, MAX_STARTING_CARDS);
   if (from?.some((card) => cardRevision(card) === held)) return "write";
   return { holes: stored, result: readResultOnly(row) !== null };
+}
+
+/** The same refusal where the match has been written since the person looked, though it may hold what it held (`domain/save-order.ts`). Cleared since, there is nothing to replace: the words alone. */
+export function changedSince(row: { holes: string; resultOnly?: string | null }, total: number): ResultSaved {
+  const holes = holesOf(row, total);
+  return holes.every((h) => h === null) ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : refusedOver({ holes, result: readResultOnly(row) !== null });
 }
 
 /**

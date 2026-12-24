@@ -74,12 +74,16 @@ export function scoreOverConcession(input: { holes: HoleResult[]; startHole: num
   return { ...also, scoredAt: matchIsOver(holes, startHole) ? new Date() : null };
 }
 
-/** A tap card that says its order, judged (`judgeSave`): the card to write and the holes on it that move, or the refusal. */
-function tapsInOrder(input: {
+/**
+ * A tapped match whose save says its order, judged (`judgeSave`): the card to write and the holes on it that move, or the
+ * refusal. The phones' and the desk's (`saveMatchHoles`).
+ */
+export function tapsInOrder(input: {
   page: Page;
   writeNo: number;
   sends: Sends;
-  read: HoleResult[];
+  /** Null where the page read another match than this one, and cannot say which hole. */
+  read: HoleResult[] | null;
   sent: HoleResult[];
   stored: HoleResult[];
   /** The match holds a Final result: no hole of it was played, so its card is blank. */
@@ -87,12 +91,12 @@ function tapsInOrder(input: {
   firstHole: number;
 }): { ok: true; card: HoleResult[]; wrote: number[]; took: number[]; notIn: number[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] } {
   const { page, writeNo, sends, read, sent, stored, result, firstHole } = input;
-  const readsAsStored = stored.every((h, n) => h === read[n]);
+  const readsAsStored = read !== null && stored.every((h, n) => h === read[n]);
   // Entered from this very page: its card is blank whatever it has heard since.
   const ownResult = result && wholeIsOwn({ page, sends, stored });
   const under = result ? stored.map((): HoleResult => null) : stored;
   // A page that read a result shows a blank card, and has read none of the holes that have replaced it since.
-  const pageRead = result ? (ownResult || readsAsStored ? under : null) : isResultWrittenOut(read) && !readsAsStored ? null : read;
+  const pageRead = result ? (ownResult || readsAsStored ? under : null) : read !== null && isResultWrittenOut(read) && !readsAsStored ? null : read;
   const judged = judgeSave({ page: ownResult ? { ...page, seen: writeNo } : page, writeNo, sends, sent, stored: under, read: pageRead });
   if (judged.ok) {
     // A press on a result's blank card that puts nothing on it says nothing about the result, so none of it is kept.

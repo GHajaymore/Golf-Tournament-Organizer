@@ -3,7 +3,20 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { asRead, type MatchStands } from "@/lib/domain/match-started-from";
-import { cleanSaveFrom, readSends, sendsAfter, sendsColumn, sendsOfANewCard, type Page, type SavedCell, type Sends } from "@/lib/domain/save-order";
+import {
+  cleanSaveFrom,
+  laterPressIsIn,
+  onEveryHole,
+  orderOfTheWhole,
+  pressOnTheWhole,
+  readSends,
+  sendsAfter,
+  sendsColumn,
+  sendsOfANewCard,
+  type Page,
+  type SavedCell,
+  type Sends,
+} from "@/lib/domain/save-order";
 
 /**
  * THE PAGE A SAVE SAYS IT CAME FROM, read at the door (`domain/save-order.ts` holds the rule).
@@ -19,8 +32,11 @@ export interface SaidOrder {
   writer: string;
 }
 
-/** The signed-in person, as the writer of a page's saves. */
-export const writerOf = (session: { userId?: string; email: string }): string => (session.userId ? `user:${session.userId}` : `mail:${session.email.toLowerCase()}`);
+/** The signed-in person, or the guest a player link speaks for, as the writer of a page's saves. */
+export function writerOf(session: { userId: string; email: string; guest?: { playerId: string } | null }): string {
+  if (session.guest) return `player:${session.guest.playerId}`;
+  return session.userId ? `user:${session.userId}` : `mail:${session.email.toLowerCase()}`;
+}
 /** The player a round code's phone is keeping score as. */
 export const codeWriter = (session: { playerId: string }): string => `player:${session.playerId}`;
 
@@ -66,6 +82,52 @@ export const stampsOfTheFirst = (card: CardInOrder, after: readonly SavedCell[],
 export async function orderOfANewCard(db: Pick<typeof prisma, "match">, matchId: string, holes: number): Promise<{ writeNo: number; sends: Sends }> {
   const match = matchId ? await db.match.findUnique({ where: { id: matchId }, select: { writeNo: true, sends: true } }) : null;
   return { writeNo: match?.writeNo ?? 0, sends: sendsOfANewCard(readSends(match?.sends, holes)) };
+}
+
+/** One press on the whole match, a Final result or a Clear, in its order (`orderOfTheWhole`), and what is kept of it. */
+export interface PressOnTheWhole {
+  is: "older" | "since" | "next";
+  /** Older: the holes, by index, where the match says something else than this press does. */
+  notIn: number[];
+  /** `sends` once this press is written, as write `no`. */
+  written: string;
+  /** `sends` where the match holds this very thing already, and only the press is new. */
+  pressed: string;
+}
+export function pressInOrder(input: {
+  /** The save's page, or null: it says no order, and its door's own questions are all there is. */
+  page: Page | null;
+  match: { writeNo: number; sends: string };
+  /** The number the write will have. */
+  no: number;
+  /** The match's holes as they are, and as this press leaves them. */
+  stored: readonly SavedCell[];
+  after: readonly SavedCell[];
+  /** What is kept beside the stroke cards the press takes away with it: a later press of that page on one of them is later than this. */
+  cards: readonly Sends[];
+}): PressOnTheWhole {
+  const { page, match, no, stored, after, cards } = input;
+  const sends = readSends(match.sends, after.length);
+  const press = page === null ? null : pressOnTheWhole(page);
+  if (page === null || press === null) {
+    const written = sendsColumn(sendsAfter({ sends, no, before: stored, after, page: null, took: [], whole: true }));
+    return { is: "next", notIn: [], written, pressed: match.sends };
+  }
+  const whole = onEveryHole(page, press, after.length);
+  const took = after.map((_, i) => i);
+  const older = laterPressIsIn(cards, page, press);
+  return {
+    is: older ? "older" : orderOfTheWhole({ page, press, writeNo: match.writeNo, sends, stored }),
+    notIn: took.filter((i) => (stored[i] ?? null) !== (after[i] ?? null)),
+    written: sendsColumn(sendsAfter({ sends, no, before: stored, after, page: whole, took, whole: true })),
+    pressed: sendsColumn(sendsAfter({ sends, no: match.writeNo, before: stored, after: stored, page: whole, took, whole: false })),
+  };
+}
+
+/** The number of a round's first hole, for an answer that names one. */
+export async function firstHoleOf(stageId: string): Promise<number> {
+  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { nine: true } });
+  return stage?.nine === "back" ? 10 : 1;
 }
 
 /**

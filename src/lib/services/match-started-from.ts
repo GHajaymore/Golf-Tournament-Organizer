@@ -157,11 +157,11 @@ const standingOf = async (match: StandingMatch, db: Db = prisma): Promise<string
   standingInWords(match, (await matchStartsFor(match.eventId, db))(match).startHole, await matchSideNames(match, db));
 
 /** Every stroke card this match has, players' and sides', as a Clear reads them before it takes them off. */
-type CardOnIt = CardHeld & { id: string };
+type CardOnIt = CardHeld & { id: string; writeNo: number; sends: string };
 export async function cardsOnTheMatch(match: { id: string; eventId: string }, db: Db): Promise<{ players: CardOnIt[]; sides: CardOnIt[] }> {
   const where = { eventId: match.eventId, matchId: match.id };
-  const players = await db.matchScorecard.findMany({ where, select: { id: true, slot: true, strokes: true } });
-  const sides = await db.teamScorecard.findMany({ where, select: { id: true, strokes: true, pickedUp: true } });
+  const players = await db.matchScorecard.findMany({ where, select: { id: true, slot: true, strokes: true, writeNo: true, sends: true } });
+  const sides = await db.teamScorecard.findMany({ where, select: { id: true, strokes: true, pickedUp: true, writeNo: true, sends: true } });
   return { players: players.map((c) => ({ ...c, pickedUp: "[]" })), sides: sides.map((c) => ({ ...c, slot: "" })) };
 }
 

@@ -26,6 +26,7 @@ import { cleanHoleResults, cleanStrokes, strokeFault } from "@/lib/domain/score-
 import { matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { readSends } from "@/lib/domain/save-order";
 import { notTaken } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
@@ -34,6 +35,7 @@ import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut"
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
+import { codeWriter, firstHoleOf, keepThePress, namedNotIn, pageOf, pressInOrder, stampsOf } from "@/lib/services/save-order";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { HeldMatch } from "@/lib/domain/entry-under";
@@ -45,7 +47,7 @@ import { asDrawn, cleanSeen, STAMPED, type Sides } from "@/lib/domain/drawn-as-s
 import { markScoreDay } from "@/lib/services/score-day";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { drawnForAnother, type DrawnFor } from "@/lib/domain/card-drawn-for";
-import { refusedOver, resultOver, type ResultOver } from "@/lib/domain/result-over-holes";
+import { changedSince, refusedOver, resultOver, type ResultOver } from "@/lib/domain/result-over-holes";
 import { logAudit } from "@/lib/services/action-shared";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
@@ -122,6 +124,8 @@ export interface ClaimResult {
   open?: string;
   /** The match as the club holds it after a stroke card, with the entry kept under its scores (`domain/entry-under.ts`). */
   match?: HeldMatch;
+  /** Taken, but for these holes, by number: the press on each is an older one than what the card holds (`domain/save-order.ts`). */
+  notIn?: number[];
 }
 
 /**
@@ -174,6 +178,8 @@ export interface PlaySaveOptions {
   seen?: unknown;
   /** Where that card was made (`madeInOf`), as its copy on the phone says. Whatever was posted, read by `cleanMadeIn`. */
   madeIn?: unknown;
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted, read by `pageOf`. */
+  from?: unknown;
 }
 
 /** The epoch as sent, or undefined — a `"use server"` argument is whatever was posted. */
@@ -367,7 +373,7 @@ export async function savePlayMatchHoles(
   const [event, match] = await Promise.all([
     prisma.event.findUnique({ where: { id: session.eventId } }),
     // A match of this tournament and of the round this code opened, and no other.
-    prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId } }),
+    prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId }, omit: { sends: false } }),
   ]);
   if (!event) return { ok: false, error: "That match isn't in your round." };
   if (!match) return notInThisRound(session, opts);
@@ -448,6 +454,7 @@ export async function savePlayMatchHoles(
       mayBePartial: canPlayerSavePartial(settings),
       enteredBy: { name: session.playerName, playerId: session.playerId },
       also: concession,
+      order: { from: opts.from, writer: codeWriter(session) },
     });
     if (!wrote.ok) {
       const told = wrote.redrawn || wrote.gone ? await drawnAgainAtTheCode(session, matchId, entered) : null;
@@ -457,7 +464,7 @@ export async function savePlayMatchHoles(
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
     boardChanged(session.eventId);
     revalidatePath("/", "layout");
-    return { ok: true, holes: wrote.holes, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    return { ok: true, holes: wrote.holes, ...(wrote.notIn ? { notIn: wrote.notIn } : {}), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
 
   // An older page does not say what it had read, so it changes no Final result and nothing signed off. The same card sent
@@ -483,6 +490,8 @@ export async function savePlayMatchHoles(
     // A result, a sign-off or a concession recorded since the read is not written over: the page is told, and reads the match again.
     where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), ...asRead(match) },
     data: {
+      // It says no order: the holes it changed are stamped, and nobody's press with them.
+      ...stampsOf({ writeNo: match.writeNo, sends: readSends(match.sends, roundHoles), before: storedHoles(match.holes, roundHoles) }, clean, null, []),
       ...STAMPED,
       holes: JSON.stringify(clean),
       under: "",
@@ -564,7 +573,7 @@ export async function savePlayMatchResult(
   const [event, match] = await Promise.all([
     prisma.event.findUnique({ where: { id: session.eventId } }),
     // A match of this tournament and of the round this code opened, and no other.
-    prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId } }),
+    prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId }, omit: { sends: false } }),
   ]);
   if (!event) return { ok: false, error: "That match isn't in your round." };
   if (!match) return notInThisRound(session, opts);
@@ -629,10 +638,16 @@ export async function savePlayMatchResult(
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
+  // In its order, as at the desk (`applyMatchResult`).
+  const page = pageOf({ from: opts?.from, writer: codeWriter(session) }, total, matchId);
+  const inOrder = pressInOrder({ page, match, no: match.writeNo + 1, stored: storedHoles(match.holes, total), after: holes, cards: [] });
+  if (inOrder.is === "older") return { ok: true, ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(match.stageId)), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   if (over === "already") {
+    if (inOrder.pressed !== match.sends) await keepThePress(match, inOrder.pressed);
     await enteredAgain(match);
     return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
+  if (inOrder.is === "since") return changedSince(match, total);
   if (over !== "write") return refusedOver(over);
   /**
    * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
@@ -647,6 +662,7 @@ export async function savePlayMatchResult(
     where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), scoreStatus: { not: "confirmed" }, ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: {
       ...STAMPED,
+      sends: inOrder.written,
       holes: JSON.stringify(holes),
       resultOnly: written.resultOnly,
       under: "",
@@ -787,6 +803,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   const stood = await resultsUnderAwards(session.eventId, session.stageId);
   let stored: (number | null)[] = [];
   let marks: (boolean | null)[] = [];
+  let notIn: number[] | undefined;
   try {
     const result = await writeScorecard({
       eventId: session.eventId,
@@ -799,6 +816,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
       ...(opts?.read !== undefined ? { readCard: opts.read as (number | null)[] } : {}),
       pickUps: opts?.pickUps,
       readPickUps: opts?.readPickUps,
+      order: { from: opts?.from, writer: codeWriter(session) },
     });
     // Nothing to choose between: the words alone, and the card stays on the phone.
     if (!result.ok && result.refused) return { ok: false, error: result.refused };
@@ -809,6 +827,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     }
     stored = result.stored;
     marks = result.storedPickUps;
+    notIn = result.notIn;
   } catch (e) {
     // `writeScorecard` throws on an invalid payload, a partial card that is
     // not allowed and a locked card, exactly as it did inside the console
@@ -827,7 +846,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   // The card as the row holds it, so the phone's "Sent" is the record's word.
-  return { ok: true, card: stored, pickUps: marks, ...(kept.applies && kept.ok ? { epoch: kept.epoch } : {}) };
+  return { ok: true, card: stored, pickUps: marks, ...(notIn ? { notIn } : {}), ...(kept.applies && kept.ok ? { epoch: kept.epoch } : {}) };
 }
 
 /**
@@ -1003,6 +1022,8 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
   let stored: (number | null)[] = [];
   let cells: CardCell[] | undefined;
+  let notIn: number[] | undefined;
+  const order = { from: opts?.from, writer: codeWriter(session) };
   const kept = { ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   // This phone cannot say which result it had seen, so strokes never go over one somebody entered: an organizer clears it first.
   const over: OverAMatch = { match, startedFrom: undefined };
@@ -1020,6 +1041,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         holes: holeCount,
         firstHole: stage.nine === "back" ? 10 : 1,
         over,
+        order,
       });
       // Nothing was written: the card as it stands comes back where that is why, with the match as the club holds it.
       if (!wrote.ok) {
@@ -1027,6 +1049,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: wrote.theirs, theirs: wrote.theirs } : {}), match: await heldMatch(match.id) };
       }
       stored = wrote.stored;
+      notIn = wrote.notIn;
       // An entry the save left, or put back, is not worked over.
       const worked = wrote.then !== "work" || (await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId }, { over: wrote.over }));
       if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE, mayHold: true, match: await heldMatch(match.id) };
@@ -1047,10 +1070,12 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
         holes: holeCount,
         firstHole: stage.nine === "back" ? 10 : 1,
         over,
+        order,
       });
       // Nothing was written: the newer card comes back with the holes in words, and where a ball was picked up.
       if (!wrote.ok) return { ok: false, error: wrote.words, ...(wrote.theirs ? { card: strokesOfCells(wrote.theirs), theirs: wrote.theirs } : {}), match: await heldMatch(match.id) };
       cells = wrote.stored;
+      notIn = wrote.notIn;
       stored = strokesOfCells(cells);
       const worked = wrote.then !== "work" || (await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId }, { over: wrote.over }));
       if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE, mayHold: true, match: await heldMatch(match.id) };
@@ -1073,7 +1098,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   await logAudit(session.eventId, "score", "Card entered via round code", { matchId: match.id, actor: session.playerName });
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
-  return { ok: true, card: stored, ...(cells ? { cells } : {}), ...kept, match: await heldMatch(match.id) };
+  return { ok: true, card: stored, ...(cells ? { cells } : {}), ...(notIn ? { notIn } : {}), ...kept, match: await heldMatch(match.id) };
 }
 
 /* ── Who keeps the card, and who checks it (2026-11-04, sprint 2 part B) ── */
