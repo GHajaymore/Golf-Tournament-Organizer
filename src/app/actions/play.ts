@@ -112,7 +112,7 @@ export interface ClaimResult {
   changed?: ResultOver;
   /**
    * Refused, and the club holds every figure of it: the match was drawn again with other players after this was entered
-   * (`refuseIfDrawnAgain`). The phone may forget its copy, and must not send it again.
+   * (`refuseIfDrawnAgain`), or conceded as this was sent (`landedMeanwhile`). The phone may forget its copy, and must not send it again.
    */
   forGood?: true;
   /**
@@ -652,7 +652,7 @@ export async function savePlayMatchResult(
    */
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), scoreStatus: { not: "confirmed" }, ...(clears ? { forfeitedBy: match.forfeitedBy } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
+    where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), scoreStatus: { not: "confirmed" }, ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: {
       ...STAMPED,
       holes: JSON.stringify(holes),

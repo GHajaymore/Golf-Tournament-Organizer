@@ -18,6 +18,7 @@ import {
   type ResultOnly,
 } from "@/lib/domain/result-only";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
+import { clubHasEveryFigure, stoppedKept } from "@/lib/domain/card-write";
 import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -83,10 +84,16 @@ type Landed = ResultSaved & { gone?: true; match?: HeldMatch };
  * THE CONCESSION IS ASKED ABOUT FIRST (24 Dec 2026), and of every page, the ones that do not say what they started from too.
  * It leaves the holes as they were, so by the holes alone it was taken for a sign-off. One recorded since the read stands
  * (`concededMeanwhile`); one taken back since is a match changed elsewhere, unless this same result is there already.
+ *
+ * WHAT STANDS IS THE LAST WORD ON THE PHONE'S COPY (24 Dec 2026, sheet s, 1d). A phone keeps a refused result in its queue and
+ * sends it again after about 15 seconds. That send read the concession as one already there, and took it off with nobody
+ * pressing anything. So a refusal over a concession, or over a pair that did not turn up, says that no other try can change it:
+ * `clubHasEveryFigure` where the club has the player's result on its record, `stoppedKept` where it has none of it. Every other
+ * refusal here may go again: the write asks for the row, so what stands refuses the second send as it did the first.
  */
 export async function landedMeanwhile(input: {
   /** The match as the door read it. */
-  match: { id: string; eventId: string; forfeitedBy: string };
+  match: { id: string; eventId: string; forfeitedBy: string; absentSide: string };
   total: number;
   writing: { holes: HoleResult[]; resultOnly: string };
   startedFrom: unknown;
@@ -102,15 +109,20 @@ export async function landedMeanwhile(input: {
     select: { ...ROW_HELD, eventId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
   });
   if (!row) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, gone: true };
-  const moved = clears && row.forfeitedBy !== match.forfeitedBy;
+  const moved = clears && (row.forfeitedBy !== match.forfeitedBy || row.absentSide !== match.absentSide);
   const elsewhere = (): Landed => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(row) });
-  if (moved && row.forfeitedBy !== "") {
+  if (moved && (row.forfeitedBy !== "" || row.absentSide !== "")) {
     const names = await matchSideNames(row);
     const told = concededMeanwhile({ row, names, writing, phoneOf });
-    // A league's pair that did not turn up is stored in the same column, and nobody conceded: its match has changed.
-    if (!told) return elsewhere();
-    if (told.line) await logAudit(eventId, "match.result-not-taken", told.line, { matchId, actor: phoneOf ?? undefined });
-    return { ...told.answer, match: heldAs(row) };
+    // A league's pair that did not turn up, and nobody conceded: its match has changed. The club is told nothing of the result.
+    if (!told) return { ...elsewhere(), ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()) };
+    if (told.line === null) return { ...told.answer, match: heldAs(row) };
+    // Only once the line is there may the phone forget its copy. Never thrown: a phone with no answer would send it again.
+    const recorded = await logAudit(eventId, "match.result-not-taken", told.line, { matchId, actor: phoneOf ?? undefined }).then(
+      () => true,
+      () => false,
+    );
+    return { ...(recorded ? clubHasEveryFigure(told.answer) : stoppedKept(told.answer.error, new Date())), match: heldAs(row) };
   }
   if (startedFrom === undefined) return moved ? elsewhere() : null;
   const over = resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
@@ -133,7 +145,7 @@ function concededMeanwhile(input: {
   names: { a: string; b: string };
   writing: { holes: HoleResult[] };
   phoneOf: string | null;
-}): { answer: ResultSaved; line: string | null } | null {
+}): { answer: ResultSaved & { ok: false; error: string }; line: string | null } | null {
   const { row, names, writing, phoneOf } = input;
   const side = row.absentSide === "" ? sideThatConceded(row) : null;
   if (side === null) return null;
@@ -142,7 +154,8 @@ function concededMeanwhile(input: {
     const error = `Not saved. This match has been entered somewhere else since you opened it: ${gave} conceded. Reload to see it. If that is wrong, enter the result again.`;
     return { answer: { ok: false, error, changed: { holes: holesIn(row.holes), result: true, conceded: true } }, line: null };
   }
-  const typed = resolveMatch(writing.holes);
+  // A typed result is laid out from the 1st, whatever tee they went off, and is read from there.
+  const typed = resolveMatch(writing.holes, 1);
   const result = typed.winner === "A" || typed.winner === "B" ? `${typed.winner === "A" ? names.a : names.b} won ${typed.resultText}` : "halved";
   return {
     answer: {

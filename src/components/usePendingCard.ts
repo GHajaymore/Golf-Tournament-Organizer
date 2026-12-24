@@ -482,7 +482,8 @@ export function usePendingCard<T>({
         setRefused(false);
         setHeld(false);
         setStopped(true);
-        setRefusal(e.message);
+        // It is said after "Not saved" (`syncStatus`, `HoleSyncWords`), so a sentence that opens with those words does not say them twice.
+        setRefusal(e.message.replace(/^Not saved\. /, ""));
         return;
       }
       /**
