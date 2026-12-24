@@ -32,6 +32,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 const { importCsvSignups, previewCsvSignups } = await import("@/app/actions/tournament");
 const { setPlayerTee } = await import("@/app/actions/courses");
 const { handicapsForRound } = await import("@/lib/services/handicaps");
+const { divisionHandicaps } = await import("@/lib/services/division-handicap");
 
 const prisma = new PrismaClient();
 const TAG = "zz-entry-file-tee";
@@ -164,6 +165,50 @@ describe("the entry list imported from a file with a Tee column", () => {
     as(own);
     await bringIn(["Name,Email,Phone,Handicap", `${name("Eve")},${at("eve")},07700 900145,9`]);
     expect(await entry("eve")).toMatchObject({ preferredTee: "", teeId: null });
+  });
+});
+
+/** The Tee column where it meets the rest of the tournament (joined 23 Dec): the flights' order, and a round already scored. */
+describe("the file's tees, on a tournament with a round", () => {
+  /** A draft on the links under "own", its tournament's set White, with one round of eighteen. */
+  async function withARound(what: string): Promise<{ t: Tournament; stage: string }> {
+    const t = await makeTournament(prisma, ids.org, `${TAG} ${what} ${RUN}`, TAG, { courses: [links], teePolicy: "own", defaultTeeId: links.tee.White });
+    const stage = await prisma.stage.create({
+      data: { eventId: t.id, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 95, playedOn: "2027-05-08", nine: "full" },
+    });
+    return { t, stage: stage.id };
+  }
+
+  it("the flights are ordered by the tees the file named, not by the tournament's set and not by the index", async () => {
+    const { t } = await withARound("flights day");
+    as(t);
+    await bringIn([
+      "Name,Email,Phone,Handicap,Tee",
+      `${name("Zed")},${at("zed")},07700 900172,12.0,Yellow`,
+      `${name("Una")},${at("una")},07700 900173,10.0,`,
+    ]);
+    const zed = (await entry("zed", t)).id;
+    const una = (await entry("una", t)).id;
+    const figures = await divisionHandicaps(t.id);
+    // By hand (6.1a, unrounded): Zed on Yellow 12.0 x 118 / 113 = 12.531, + (68.0 - 72) = 8.531 (on White he would be 12.912);
+    // Una, a blank cell, on the tournament's White 10.0 x 131 / 113 = 11.593, + (71.0 - 72) = 10.593.
+    expect(figures.exact(zed)).toBeCloseTo(8.531, 2);
+    expect(figures.exact(una)).toBeCloseTo(10.593, 2);
+    // The higher index is the lower Course Handicap that day, so Zed is placed ahead of Una.
+    expect(figures.exact(zed)!).toBeLessThan(figures.exact(una)!);
+  });
+
+  it("once a round has a card, the player is still entered, nobody is moved, and the result says why beside the name", async () => {
+    const { t, stage } = await withARound("started early");
+    as(t);
+    await bringIn(["Name,Email,Phone,Handicap,Tee", `${name("Ola")},${at("ola")},07700 900174,14.0,`]);
+    await prisma.scorecard.create({ data: { eventId: t.id, stageId: stage, playerId: (await entry("ola", t)).id, strokes: JSON.stringify(new Array(18).fill(5)), status: "entered" } });
+    const res = await bringIn(["Name,Email,Phone,Handicap,Tee", `${name("Ned")},${at("ned")},07700 900175,14.0,Yellow`]);
+    expect(await entry("ned", t)).toMatchObject({ preferredTee: "Yellow", teeId: null });
+    expect(res.onFileTees ?? 0, "counted as on the file's tees when he is not").toBe(0);
+    expect(res.teesNotSet?.map((r) => r.name)).toEqual([name("Ned")]);
+    // The rounds rule's own words, from the one writer of a player's tees.
+    expect(res.teesNotSet?.[0].why).toContain("handicaps were frozen off its tees at its first card");
   });
 });
 

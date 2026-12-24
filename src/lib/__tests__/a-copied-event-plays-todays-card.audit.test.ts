@@ -69,6 +69,7 @@ const { cloneEvent, saveCustomCourse, saveEvent } = await import("@/app/actions/
 const { loadEventState } = await import("../services/tournament");
 const { tournamentStatusNow } = await import("../services/tournament-status");
 const { eventNextFor } = await import("../services/event-next");
+const { secretaryHomeFor } = await import("../services/whats-next");
 const { courseGoneForMany } = await import("../services/course-gone");
 const { todayForEvent } = await import("../services/club-clock");
 const { addDays } = await import("../domain/round-dates");
@@ -155,7 +156,7 @@ async function correct(c: { id: string; name: string }, pars: number[], index: n
 }
 
 /** Copy last event, undated (the Tournaments list's door) unless a day is given (the home's door), and the copy's first round. */
-async function copyOf(source: string, when?: { startOn: string; endOn: string }): Promise<{ event: string; stage: string }> {
+async function copyOf(source: string, when?: { startOn: string; endOn: string; countsFor?: string }): Promise<{ event: string; stage: string }> {
   const name = `${MARK} next year ${++made} ${RUN}`;
   const r = await cloneEvent(source, name, when);
   expect({ ok: r.ok, error: r.error ?? "" }, "CONTROL: the copy itself was refused").toEqual({ ok: true, error: "" });
@@ -255,6 +256,24 @@ describe("corrected after the source was played, before the copy", () => {
     await correct(links, PARS_B, SI_B, "keep-history");
     expect(await card(source), "CONTROL: the medal played moved off its typed card").toEqual(whole(PARS_T, SI_T, ON_T));
     expect(await card(await copyOf(source.event)), "the copy is on the stand-in typed while the club had no card").toEqual(whole(PARS_B, SI_B, ON_B));
+  });
+
+  it("C1f: a medal in the club's Order of Merit, its card corrected and kept: Copy last event says both before the press, and the copy counts AND plays the course's card", async () => {
+    // Two questions on one card, joined on 23 Dec: which season the copy counts for, and which card it plays. Neither may take the other's answer away.
+    const links = await course(`Curlew Bank ${RUN}`, PARS_A, SI_A);
+    const source = await medal({ courseId: links.id, course: links.name }, "completed");
+    const merit = await prisma.series.create({ data: { organizationId: f.org, name: `${MARK} Order of Merit ${RUN}` } });
+    const { name } = await prisma.event.update({ where: { id: source.event }, data: { seriesId: merit.id }, select: { name: true } });
+    await correct(links, PARS_B, SI_B, "keep-history");
+
+    const offered = (await secretaryHomeFor(session.current as Parameters<typeof secretaryHomeFor>[0])).copyable.find((c) => c.id === source.event);
+    expect(offered?.courseNote, "the home does not say the copy plays another card").toBe(`${name} was played on an older card of ${links.name}. The copy plays the card ${links.name} has today.`);
+    expect(offered?.season?.original, "the home does not ask about the season").toBe(merit.id);
+
+    const day = addDays(await todayForEvent(source.event), 30);
+    const copy = await copyOf(source.event, { startOn: day, endOn: day, countsFor: merit.id });
+    expect((await prisma.event.findUniqueOrThrow({ where: { id: copy.event }, select: { seriesId: true, courseId: true } })), "the copy lost its season, or its course").toEqual({ seriesId: merit.id, courseId: links.id });
+    expect(await card(copy), "the copy that counts is on last year's card").toEqual(whole(PARS_B, SI_B, ON_B));
   });
 
   it("C1c RED: corrected twice, each time 'Keep those results': the copy is on the latest card, not on either old one", async () => {
