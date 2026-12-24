@@ -1,0 +1,961 @@
+[
+  {
+    "what": "the press that opens a round after the knockout says results are held up",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (stages.findIndex((s) => s.id === stageId) >= stages.findIndex((s) => isKnockoutRound(s.type))) return \"\";\n",
+    "to": "  // not asked\n",
+    "audit": [
+      "src/lib/__tests__/a-result-waits-for-an-open-round.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the button beside a disqualified player opens the round and shows nothing of what the press said",
+    "file": "src/components/DisqualifiedInDrawAdvice.tsx",
+    "from": "setWaits(shut ? \"\" : (res.said ?? \"\"));",
+    "to": "setWaits(shut ? (res.said ?? \"\") : \"\");",
+    "unit": [
+      "src/lib/__tests__/a-disqualified-qualifier-has-one-button.test.tsx"
+    ]
+  },
+  {
+    "what": "FL-1: Complete leaves a division nobody has fixed owed nothing",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      if (division.length > 0) await prisma.stage.updateMany(",
+    "to": "      if (division.length < 0) await prisma.stage.updateMany(",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL-3: Complete marks a division a result has fixed",
+    "file": "src/app/actions/tournament.ts",
+    "from": "(await flightsNotFixedYet(prisma, eventId)) ? all",
+    "to": "(await flightsNotFixedYet(prisma, eventId)) || current.bracketMode === \"flights\" ? all",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a division owed a check is taken for fixed when the medal is opened again, so its close leaves who left in it",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (flightsOwedACheck(event, stages)) return true;\n",
+    "to": "  // not asked\n",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL-5: the check takes out who left and leaves its own mark on",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "type: { in: [...KNOCKOUT_STAGE_TYPES] }, drawOwedAt: { not: null } }, data: { drawOwedAt: null }",
+    "to": "type: { in: [...KNOCKOUT_STAGE_TYPES] }, drawOwedAt: { not: null } }, data: {}",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL-1: the ask about scores takes a division's mark off, and nobody asks who has left",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "drawOwedAt: { not: null }, NOT: A_DIVISIONS_OWN_ROUND }",
+    "to": "drawOwedAt: { not: null } }",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL-4: the check leaves a flight with one player and does not say so",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "state ? loneFlightsInWords(state) : \"\", ofThePrizes]",
+    "to": "state && press !== \"check\" ? loneFlightsInWords(state) : \"\", ofThePrizes]",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL-2: a result that checked the flights first offers to move a player nobody may move now",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "press === \"check\" ? await loadEventStateUncached(eventId, undefined, tx) : null",
+    "to": "press !== null ? await loadEventStateUncached(eventId, undefined, tx) : null",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL-6: the check says the draw has changed though nobody had left",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if ((await divisionAsWritten(tx, eventId))?.bracketDraw === was.bracketDraw) return { asked: \"stands\", said: \"\" };\n",
+    "to": "  // not asked\n",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a mark for a late card is taken for a division's own, so its Bracket offers a check of nothing",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "stages.some((s) => isKnockoutRound(s.type) && s.drawOwedAt !== null)",
+    "to": "stages.some((s) => s.drawOwedAt !== null)",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a division is offered its check while the round before it is open again",
+    "file": "src/lib/domain/bracket.ts",
+    "from": "(flightsOwedACheck(event, stages) && drawIsPublished(event, stages))",
+    "to": "flightsOwedACheck(event, stages)",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the staff Bracket shows no line for a division owed a check",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "drawMayBeChecked(state.event, state.stages) ?",
+    "to": "drawMayBeChecked({ ...state.event, bracketMode: \"single\" }, state.stages) ?",
+    "unit": [
+      "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+    ]
+  },
+  {
+    "what": "7b: the flight of one's rule borrows another rule's day",
+    "file": "src/lib/domain/rule-dates.ts",
+    "from": "export const FLIGHT_OF_ONE_RULE_ON = \"2027-01-25T00:00:00Z\";",
+    "to": "export const FLIGHT_OF_ONE_RULE_ON = RULES_CORRECTED_ON;",
+    "unit": [
+      "src/lib/domain/__tests__/rule-dates.test.ts"
+    ]
+  },
+  {
+    "what": "7b: the prize table: a cup, a trophy or a title is taken for 1st place",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "\"event\", \"flight\", \"club\"]",
+    "to": "\"event\", \"flight\", \"club\", \"cup\", \"trophy\", \"title\"]",
+    "unit": [
+      "src/lib/__tests__/a-flight-of-one-holds-nobody-back.test.tsx"
+    ]
+  },
+  {
+    "what": "7b: the prize table: a line that names a champion is not for 1st place",
+    "file": "src/lib/domain/prize-line.ts",
+    "from": "\"1st\", \"first\", \"champion\", \"champions\"]",
+    "to": "\"1st\", \"first\", \"champions\"]",
+    "unit": [
+      "src/lib/__tests__/a-flight-of-one-holds-nobody-back.test.tsx"
+    ]
+  },
+  {
+    "what": "FL: strokes given for the knockout, or a cut into it, mark a division's own round, and with no result in the players' flights are made again without who left",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "where: { id: stageId, eventId, NOT: A_DIVISIONS_OWN_ROUND }",
+    "to": "where: { id: stageId, eventId }",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "FL: a mark found on the knockout's round after a result has fixed the flights takes out who left all the same",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (!(await flightsNotFixedYet(tx, eventId))) {\n    await tx.stage.updateMany(",
+    "to": "  if (!(await flightsNotFixedYet(tx, eventId)) && !eventId) {\n    await tx.stage.updateMany(",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a report on a tie the reporter is not in asks the owed draw first",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        if (!input.seen.some((id) => input.reporterIds.has(id))) return",
+    "to": "        if (!input.seen.some((id) => input.reporterIds.has(id)) && !input.eventId) return",
+    "audit": [
+      "src/lib/__tests__/a-result-waits-for-an-open-round.audit.test.ts"
+    ]
+  },
+  {
+    "what": "no filter: a player who missed the cut is read into the qualifying order and the match tables again",
+    "file": "src/lib/services/tournament.ts",
+    "from": "  const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => mayBeDrawn.has(s.player.id));",
+    "to": "  const qualifyingOrder = qualifyingTable.strokeStandings.filter((s) => mayBeDrawn.has(s.player.id) || !!s);",
+    "also": [
+      {
+        "from": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id));",
+        "to": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id) || !!rp);"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts",
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the stroke order only is filtered; the match tables (overall and groups) still hold a cut player",
+    "file": "src/lib/services/tournament.ts",
+    "from": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id));",
+    "to": "    const rows = all.filter((rp) => mayBeDrawn.has(rp.player.id) || !!rp);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts",
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "only the last cut before the knockout is asked, not every cut",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "  return new Set(field.filter((id) => made.every((f) => f.has(id))));",
+    "to": "  return new Set(field.filter((id) => made.slice(-1).every((f) => f.has(id))));",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn.audit.test.ts",
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a flight already divided keeps a player a later cut left out, on the read",
+    "file": "src/lib/services/tournament.ts",
+    "from": "  const flightPlayers = (ids: string[], i: number): string[] => asTheCutStands[i] ?? ids;",
+    "to": "  const flightPlayers = (ids: string[], i: number): string[] => (asTheCutStands[i] ? ids : ids);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "making the cut no longer takes a cut player out of the stored division (at the join the close asks the division again itself, so the row that goes red is 'a cut first made by the press that sets it')",
+    "file": "src/lib/services/stroke-cut.ts",
+    "from": "  await divisionFollowsTheCut(tx, eventId);",
+    "to": "  void divisionFollowsTheCut;",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "dividing by the flights you have seeds each flight by handicap, not the medal (G3)",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "bracketOf(k, [...groups.get(k)!].sort(byQualifying).map((e) => e.id))",
+    "to": "bracketOf(k, [...groups.get(k)!].sort(byHandicap).map((e) => e.id))",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a flight with a result is pruned by the cut too, so a played tie loses a player (re-anchored at the join)",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "    if (aTieIsPlayedIn(flightKind(i), playedKeys)) return [...b.playerIds];",
+    "to": "    if (aTieIsPlayedIn(flightKind(i), playedKeys) && i < 0) return [...b.playerIds];",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "a full draw is called short",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "    .filter((l) => l.left < l.places)",
+    "to": "    .filter((l) => l.left <= l.places)",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "G4: the write that follows the cut keeps no mark of who it took out",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "return bracketOf(b.name, [...now], { cutShort: true, cutOut: [...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.includes(id))] });",
+    "to": "return bracketOf(b.name, [...now], { cutShort: true });",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a reseed drops the flight's marks, so a stored flight of one is no plan",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "(i === bracketIndex ? bracketOf(x.name, [...order], marksOf(x)) : x)",
+    "to": "(i === bracketIndex ? bracketOf(x.name, [...order]) : x)",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "the stored plan leaves out who the cut took",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "      ...(b.cutOut?.length ? { cutOut: b.cutOut } : {}),",
+    "to": "      ...(b.cutOut?.length ? {} : {}),",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the plan read back loses who the cut took",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "brackets.push(bracketOf(name.trim(), ids, { cutShort: cutShort === true, cutOut: out }));",
+    "to": "brackets.push(bracketOf(name.trim(), ids, { cutShort: cutShort === true, cutOut: out.slice(0, 0) }));",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "putting a player in by hand forgets who the cut took out of that flight",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "(i === toIndex ? bracketOf(b.name, [...b.playerIds, playerId], marksOf(b)) : b)",
+    "to": "(i === toIndex ? bracketOf(b.name, [...b.playerIds, playerId]) : b)",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "a player put back in his flight is still said to be out of it",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "const cutOut = [...new Set(marks.cutOut ?? [])].filter((id) => !playerIds.includes(id));",
+    "to": "const cutOut = [...new Set(marks.cutOut ?? [])];",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "G4: once the draw is out, the correction is said as if it were not",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "  if (o.published) {",
+    "to": "  if (o.published && !o.canChange) {",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G1: any recorded decision, a lot or a countback included, is said to be a play-off",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "  return rounds.some((r) => r.cutTies === \"playoff\" && r.decisions.some((d) => level.every((id) => d.through.includes(id))));",
+    "to": "  return rounds.some((r) => r.cutTies !== \"\" && r.decisions.length >= 0);",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G1: one of the level pair through the play-off is taken for both",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "level.every((id) => d.through.includes(id))",
+    "to": "level.some((id) => d.through.includes(id))",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "G3: after a medal, By the flights you already have still says only that each flight becomes a bracket",
+    "file": "src/lib/services/bracket-flights-props.ts",
+    "from": "    blurb: c.key === \"flights\" && seededByTheMedal ? FLIGHTS_SEEDED_BY_QUALIFYING : c.blurb,",
+    "to": "    blurb: c.key === \"flights\" && !seededByTheMedal ? FLIGHTS_SEEDED_BY_QUALIFYING : c.blurb,",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D1 the read: a report waiting no longer keeps its flight, so a cut made again takes a player out of a tie they say they have played. 'a flight with a report waiting stands' must go red",
+    "file": "src/lib/services/tournament.ts",
+    "from": "[...bracketWinners, ...tieReports].map((w) => w.key), stages, cutMadeIntoRound)",
+    "to": "bracketWinners.map((w) => w.key), stages, cutMadeIntoRound)",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D1 the write: the same in what is written down",
+    "file": "src/lib/services/cut-record.ts",
+    "from": "  const played = [...results, ...reports].map((r) => r.key);",
+    "to": "  const played = [...results, ...reports.slice(0, 0)].map((r) => r.key);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D2 the draw asked again (here, the report turned down) no longer makes the division written down follow the cut. The same row must go red at 'Eve is still in the division written down'",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (event?.bracketMode === \"flights\" && opts.again) await divisionFollowsTheCut(db, eventId);",
+    "to": "  if (event?.bracketMode === \"flights\" && opts.again) void db;",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D3 the first result leaves the division as it was stored, so a player the cut leaves out comes back into the flight. 'the first result in a flight writes the flight down as the page drew it' must go red",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "    return divisionFollowsTheCut(tx, eventId);\n  }\n  if (stored && by === \"report\") return;",
+    "to": "    return;\n  }\n  if (stored && by === \"report\") return;",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D4 a flight moved or reseeded writes back a player cut while the press waited. 'a player moved between flights as the cut is made again' must go red",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        await divisionFollowsTheCut(tx, eventId);\n        return { ok: true as const, said };",
+    "to": "        return { ok: true as const, said };",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D5 a cut set on a finished round leaves the published draw with the players it cut. 'a cut set after the draw is out' must go red",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const drawSays = await drawAgainAfterACut(eventId, stageId);",
+    "to": "  const drawSays = \"\";",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D5 the cut on a round robin made again leaves the player it cuts in the published draw. 'the cut on a round robin made again after the draw is out' must go red",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const said = await drawAgainAfterACut(eventId, stageId);",
+    "to": "  const said = \"\";",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join: D5 a round removed makes the cut it left owing and the draw it lets out is not written down. 'a round removed, and the cut its going leaves owing is made' must go red",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+    "to": "      if (into) said = \"\";",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1: a close is refused for a player in no flight after a tie has a result, when nobody can place them",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (playedAtAll(await knockoutHasBeenPlayed(tx, eventId))) return \"\";\n  const stages = await tx.stage.findMany(",
+    "to": "  const stages = await tx.stage.findMany(",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2: the shape is counted without the places of who the cut took out",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "      const cutOut = cut ? (b.cutOut ?? []).length : 0;",
+    "to": "      const cutOut = cut ? 0 : 0;",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2: the same, on the function alone",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "      const cutOut = cut ? (b.cutOut ?? []).length : 0;",
+    "to": "      const cutOut = cut ? 0 : 0;",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "F2: the places of somebody still stored in a flight and out of the field are not counted",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "return inIt + cutOut + (left ? b.playerIds.length - inIt : 0);",
+    "to": "return inIt + cutOut + (left ? 0 : 0);",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "F2: a shape is offered without asking whether the server would take it",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "  const counts = shapes.find((s) => planFlights(entrants, criterion, s).ok);",
+    "to": "  const counts = shapes.find((s) => s.length >= 0);",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "F2: a random division is said to have Divide again",
+    "file": "src/lib/domain/bracket-flights.ts",
+    "from": "press: criterion === \"random\" ? \"draw\" : \"divide\"",
+    "to": "press: criterion === \"random\" ? \"divide\" : \"divide\"",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "F2: the panel's words name Divide again whichever press is there",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "    }[o.again.press];\n    return `${listed(names)} made the cut as it now stands",
+    "to": "    }[\"divide\"];\n    return `${listed(names)} made the cut as it now stands",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts",
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "F2: the published sentence names Divide again whichever press is there",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "press Start again and divide the field again` }[o.again.press];",
+    "to": "press Start again and divide the field again` }[\"divide\"];",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ]
+  },
+  {
+    "what": "F2: the refusal of a close names Divide again whichever press is there",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": "start: \"press Start again and divide the field again\" }[again.press];",
+    "to": "start: \"press Start again and divide the field again\" }[\"divide\"];",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2: Divide again is offered for the tournament's own flights only, as it was",
+    "file": "src/components/BracketFlights.tsx",
+    "from": "const divideAgain = canChange && cutMovedTheDivision && again.press === \"divide\";",
+    "to": "const divideAgain = canChange && cutMovedTheDivision && again.press === \"divide\" && criterion === \"flights\";",
+    "unit": [
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "F2: Draw again sends the sizes the cut left, which the server refuses",
+    "file": "src/components/BracketFlights.tsx",
+    "from": "const drawnAgainAs = again.press === \"draw\" ? again.counts : there.map(({ flight }) => flight.players.length);",
+    "to": "const drawnAgainAs = there.map(({ flight }) => flight.players.length);",
+    "unit": [
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "F3: a draw that could not be asked is not said (re-anchored where slot 8 joins)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "    return from === \"round code\" ? \"\" : DRAW_NOT_CHECKED_WORDS;",
+    "to": "    return from === \"desk\" ? DRAW_NOT_CHECKED_WORDS : \"\";",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the cut's Save asks the draw by the way that says nothing when it is busy",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const drawSays = await drawAgainAfterACut(eventId, stageId);",
+    "to": "  const drawSays = await drawAgainIfClosed(eventId, stageId);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: drawing the round after a round robin asks it by that way",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const said = await drawAgainAfterACut(eventId, stageId);",
+    "to": "  const said = await drawAgainIfClosed(eventId, stageId);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: deleting a round asks it by that way",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+    "to": "      if (into) said = await drawAgainIfClosed(eventId, into.id);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the draw is asked and drawing the round does not say what it answered",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  const said = await drawAgainAfterACut(eventId, stageId);\n  await refresh();\n  return said ? { ok: true as const, said } : { ok: true as const };",
+    "to": "  await drawAgainAfterACut(eventId, stageId);\n  await refresh();\n  return { ok: true as const };",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the draw is asked and the delete does not say what it answered",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+    "to": "      if (into) await drawAgainAfterACut(eventId, into.id);",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the flights' default is followed only after the draw answered",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await followFlightDefault(eventId, flightsBefore);\n  // And where its going made that cut",
+    "to": "  // And where its going made that cut",
+    "also": [
+      {
+        "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);\n    }\n  } finally {",
+        "to": "      if (into) said = await drawAgainAfterACut(eventId, into.id);\n    }\n    await followFlightDefault(eventId, flightsBefore);\n  } finally {"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the screens are told of the delete only after the draw answered",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  } finally {\n    await refresh();\n  }\n  return said ?",
+    "to": "  } finally {\n    // nothing\n  }\n  await refresh();\n  return said ?",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F3: the round's draw press does not show what it was told",
+    "file": "src/components/DrawRound.tsx",
+    "from": "      if (res.ok) setSaid(res.said ?? \"\");",
+    "to": "      if (res.ok) setSaid(\"\");",
+    "unit": [
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "F3: the bin drops what a delete did to the draw",
+    "file": "src/components/rounds/RoundDeleteButton.tsx",
+    "from": "              tellRemoved(res?.said ?? \"\");",
+    "to": "              tellRemoved(\"\");",
+    "unit": [
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "F3: Delete the round anyway drops it",
+    "file": "src/components/rounds/RemoveWarning.tsx",
+    "from": "              tellRemoved(res?.said ?? \"\");",
+    "to": "              tellRemoved(\"\");",
+    "unit": [
+      "src/lib/__tests__/the-press-the-words-name-is-there.test.tsx"
+    ]
+  },
+  {
+    "what": "F4: the close that makes the cut again is refused for the player its own cut lets in",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          // Finished, with a cut after it that could not be made: said, never a plain \"done\".",
+    "to": "          const zzAfter = closed ? await loadEventStateUncached(eventId, undefined, tx) : null;\n          if (zzAfter?.flights?.unplaced.length) return { ok: false, error: \"zz somebody is in no flight\" };\n          // Finished, with a cut after it that could not be made: said, never a plain \"done\".",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the field divided again leaves the old division's mark on, so the next result takes out who left since",
+    "file": "src/app/actions/tournament.ts",
+    "from": "if (divided) await aNewDivisionOwesNothing(tx, eventId);",
+    "to": "if (divided && eventId === \"\") await aNewDivisionOwesNothing(tx, eventId);",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "a player moved takes Complete's mark off too, so nobody asks who had left",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? \"\");",
+    "to": "        await (await import(\"@/lib/services/knockout-result\")).aNewDivisionOwesNothing(tx, eventId);\n        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? \"\");",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the mark comes off where the division is taken away as well",
+    "file": "src/app/actions/tournament.ts",
+    "from": "if (divided) await aNewDivisionOwesNothing(tx, eventId);",
+    "to": "await aNewDivisionOwesNothing(tx, eventId);",
+    "unit": [
+      "src/lib/__tests__/a-corrected-card-asks-the-draw-again.test.ts"
+    ]
+  },
+  {
+    "what": "ruling 1: the report is deleted and nothing is said of it (Q2, Q3, Q4 at every door, Q5, Q7)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const { told, line } = reportAnswered(state, m, waiting, { winnerId: input.winnerId, margin: input.result ?? \"\" });",
+    "to": "  const { told, line } = { told: \"\", line: \"\" };",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "ruling 2: the report is read before the lock (Q5: one that lands, and one corrected, while the press waits)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const waiting = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });",
+    "to": "  const waiting = early !== undefined ? early : await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });",
+    "also": [
+      {
+        "from": "  input: FirstResult,\n): Promise<TieUnderLock> {",
+        "to": "  input: FirstResult,\n  early?: BracketReport | null,\n): Promise<TieUnderLock> {"
+      },
+      {
+        "from": "        await lockEventFirst(tx, input.eventId);\n        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const written = await tieWriteUnderLock(tx, input);",
+        "to": "        const early = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });\n        await lockEventFirst(tx, input.eventId);\n        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const written = await tieWriteUnderLock(tx, input, early);"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "ruling 3: Score entry says the report its own page showed, and not the one the club read (Q6 with the row changed, Q2 with no report on the page)",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "<ReportAnswered words={report} />",
+    "to": "<ReportAnswered words={tie.report ? `${tie.report.reportedBy} reported that ${tie.report.winner} won${tie.report.margin}. ${report}` : \"\"} />",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "ruling 4, re-aimed at K1: Approve does not name its own report, and passes on what is said of it (CONTROL Q8, at the door and on Score entry)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "actor: input.actor, own: report.id });",
+    "to": "actor: input.actor });",
+    "also": [
+      {
+        "from": "reportedBy: report.reportedBy, draw };",
+        "to": "reportedBy: report.reportedBy, draw: written.report };"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "ruling 5: the report's margin is copied into the result (Q3 at every door, Q4 on the draw)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "result: input.result ?? \"\", players });",
+    "to": "result: input.result || ((await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } }))?.result ?? \"\"), players });",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "6: the set-aside line is written after the commit (the line cannot be written, and the result stands without it)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  if (line) await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: \"knockout.set-aside\", detail: line } });",
+    "to": "  if (line) setTimeout(() => void logAudit(input.eventId, \"knockout.set-aside\", line, { actor: input.actor }).catch(() => undefined), 0);",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "7: a report that agreed is put on the record as well (Q3, Q4, and an approved report, on Recent changes)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "was not recorded.` : \"\"}`, line: \"\" };",
+    "to": "was not recorded.` : \"\"}`, line: `Report set aside: ${how}; the same winner was recorded.` };",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "8: the time is not the club's own (every row with a time)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const clock = clubClock(report.createdAt, state.timeZone);\n  const inTheTie",
+    "to": "  const clock = clubClock(report.createdAt, \"\");\n  const inTheTie",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "addendum 1: one margin in two spellings is two (3 and 2 beside 3&2)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "marginRead(report.result) !== marginRead(recorded.margin)",
+    "to": "report.result !== recorded.margin",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "addendum 3: a report left from another tie is told as one of this tie",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const ofThisTie = pair ? tieHolds(m, pair) : inTheTie(report.reportedById) && inTheTie(report.winnerId);",
+    "to": "  const ofThisTie = pair !== undefined || inTheTie(report.reportedById);",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "addendum 3, re-aimed at G2: the line says a tie with somebody, where nothing says against whom",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "line: reportOfTheirTieLine({ reporter, now: tieNamed(m) }) };",
+    "to": "line: reportSetAsideLine({ reporter, won, other: NOBODY_IN_THE_FIELD, margin: report.result, clock, now: tieNamed(m) }) };",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "who won is told by name: two players of one name are taken for one",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const won = report.winnerId === report.reportedById;\n  const sides",
+    "to": "  const won = nameIn(state, report.winnerId) === nameIn(state, report.reportedById);\n  const sides",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "addendum 8: on Score entry the last words stay beside the next answer",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "onAnswer={(report) => setAnswered({ key: t.key, report })}",
+    "to": "onAnswer={(report) => setAnswered((was) => (report ? { key: t.key, report } : was))}",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "addendum 8: the Bracket has no one place for the words: each part keeps its own",
+    "file": "src/components/ReportAnswered.tsx",
+    "from": "  return page ?? { words, answered };",
+    "to": "  return page && !page ? page : { words, answered };",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "addendum 8: a report approved or turned down on the Bracket leaves the last words up",
+    "file": "src/components/BracketReports.tsx",
+    "from": "      last.answered(\"\");",
+    "to": "      last.answered(last.words);",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "addendum 8: a margin saved on the draw leaves the last words up",
+    "file": "src/components/BracketClient.tsx",
+    "from": "        last.answered(\"\");",
+    "to": "        last.answered(last.words);",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "addendum 8: a flight's only player recorded leaves the last words up",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "      last.answered(\"\");",
+    "to": "      last.answered(last.words);",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "addendum 8: Check the draw leaves the last words up",
+    "file": "src/components/DrawNotChecked.tsx",
+    "from": "      last.answered(\"\");",
+    "to": "      last.answered(last.words);",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "the longest names do not wrap in the words on a screen 320 wide",
+    "file": "src/components/ReportAnswered.tsx",
+    "from": "overflowWrap: \"anywhere\"",
+    "to": "overflowWrap: \"normal\"",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ]
+  },
+  {
+    "what": "the draw drops the words the club handed it",
+    "file": "src/components/BracketClient.tsx",
+    "from": "margins?.tell(result.ok ? (result.report ?? \"\") : \"\");",
+    "to": "margins?.tell(result.ok && result.report === \"\" ? result.report : \"\");",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "To play drops the words the club handed it",
+    "file": "src/components/KnockoutToPlay.tsx",
+    "from": "      onAnswer(r.report ?? \"\");",
+    "to": "      onAnswer(r.report === \"\" ? r.report : \"\");",
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "report: compared by its winner alone",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+    "to": "waiting.winnerId === showed.winnerId",
+    "unit": [
+      "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ]
+  },
+  {
+    "what": "report: the other player's, with the same winner and margin, passes for the one shown",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+    "to": "waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+    "unit": [
+      "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ]
+  },
+  {
+    "what": "report: a corrected winner passes for the one shown",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+    "to": "waiting.by === showed.by && waiting.margin === showed.margin",
+    "unit": [
+      "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ]
+  },
+  {
+    "what": "report: a corrected margin passes for the one shown",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin",
+    "to": "waiting.by === showed.by && waiting.winnerId === showed.winnerId",
+    "unit": [
+      "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ]
+  },
+  {
+    "what": "report: Approve compares before it holds the event",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "await lockEventFirst(tx, input.eventId);\n        const asSeen = await reportAsSeenUnderLock(tx, input, \"approve\");",
+    "to": "const asSeen = await reportAsSeenUnderLock(tx, input, \"approve\");\n        await lockEventFirst(tx, input.eventId);",
+    "unit": [
+      "src/lib/__tests__/a-knockout-result-has-one-delete-and-asks-first.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ]
+  }
+]
