@@ -123,10 +123,11 @@ export async function checkTheDraw(): Promise<{ ok: boolean; error?: string; sai
  * the Committee's to say. Sent the one tie of her flight and her id, off the note that names her (`LoneFlightNote`), and everything is
  * asked again under the event's lock (`recordLoneWinnerUnderLock`): a flight that holds anybody else, a plate, a player who has
  * left, a round open again and a completed tournament are all refused in words. Two staff pressing at once record her once.
+ * `draw`: that this press found the draw owed a check and made it again, with her still alone in it (`TieRecorded`).
  *
  * Staff only, and on the record as every result is.
  */
-export async function recordWinnerWithoutAMatch(key: string, playerId: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+export async function recordWinnerWithoutAMatch(key: string, playerId: string): Promise<{ ok: boolean; error?: string; said?: string; draw?: string }> {
   let eventId: string;
   try {
     eventId = await requireStaffEvent();
@@ -144,7 +145,7 @@ export async function recordWinnerWithoutAMatch(key: string, playerId: string): 
   await logAudit(eventId, "knockout.result", said);
   revalidatePath("/", "layout");
   boardChanged(eventId);
-  return { ok: true, said };
+  return written.draw ? { ok: true, said, draw: written.draw } : { ok: true, said };
 }
 
 /**

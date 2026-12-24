@@ -92,7 +92,7 @@ const RUN = randomBytes(4).toString("hex");
 let made = 0;
 let organizationId = "";
 
-type Answer = { ok: boolean; error?: string; said?: string };
+type Answer = { ok: boolean; error?: string; said?: string; draw?: string };
 async function answered(press: () => Promise<Answer>): Promise<Answer> {
   try {
     return await press();
@@ -1087,6 +1087,25 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     expect(await answered(() => setEventStatus(w.eventId, "live")), "STAGING: reopened").toMatchObject({ ok: true });
     await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" })));
   });
+
+  /**
+   * THE TIE PRESSED IS IN THE NEW DRAW TOO (review of 24 Dec 2026, M1). Dee's 77 is an 80, so she is last and Eve, 78, is fourth: Ann v
+   * Eve now, and Bob v Cal as before. Bob's win is recorded, and whoever pressed is told that Ann has another opponent.
+   */
+  const BOTH_DOORS: [string, (tie: { key: string; players: string[] }, winnerId: string) => Promise<Answer>][] = [
+    ["B6. from To play", (tie, winnerId) => recordTieResult({ key: tie.key, players: tie.players, winnerId, how: "played", margin: "3&2" })],
+    ["B7. tapped on the draw itself", (tie, winnerId) => setBracketWinner(tie.key, winnerId, tie.players)],
+  ];
+  for (const [door, press] of BOTH_DOORS)
+    inAClub(`${door}, Bob's win over Cal, whom the new draw leaves together: recorded, and the answer says that the draw has changed`, async () => {
+      const { w } = await owed();
+      const tie = await drawnTie(w, "Bob", "Cal");
+      await leftOwed(w.stageId, () => watch.scorecard.updateMany({ where: { eventId: w.eventId, stageId: w.stageId, playerId: w.id.Dee }, data: { strokes: JSON.stringify(card(80)) } }));
+      expect(await answered(() => press(tie, w.id.Bob))).toMatchObject({ ok: true, draw: "The draw has changed. Look at the Bracket and tell the players." });
+      expect(await watch.bracketWinner.findMany({ where: { eventId: w.eventId }, select: { key: true, winnerId: true } })).toEqual([{ key: tie.key, winnerId: w.id.Bob }]);
+      expect(await ties(w.eventId)).toEqual(["Ann v Eve", "Bob v Cal"]);
+      expect(await owedACheck(w.stageId)).toBe(false);
+    });
 });
 
 /* ════════════ SEVERAL CARDS IN ONE PRESS (Golf Product Lead, 24 Dec 2026, section 7). What each screen then shows is

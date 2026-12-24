@@ -22,6 +22,7 @@ import { inWords } from "./useAction";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
 import { saidAfterPress } from "@/lib/after-the-press";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { formatDayAt } from "@/lib/domain/locale";
@@ -227,6 +228,8 @@ export function BracketDrawing({
    * "try again" and a result somebody believes they recorded.
    */
   const [refused, setRefused] = useState("");
+  /** What a winner recorded here did to the rest of the draw (`setBracketWinner`, `draw`), or "". */
+  const [drawSaid, setDrawSaid] = useState("");
 
   const sections = useMemo(() => drawSections(view), [view]);
   const tabbed = sections.length > 1;
@@ -458,6 +461,8 @@ export function BracketDrawing({
           margins?.press(m, async () => {
             const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""]), { not: "Not recorded", nothingTyped: true });
             setRefused(result.ok ? "" : winnerRefusal(result));
+            // Kept while the screen is open: the next winner pressed is no reason to stop saying that the draw has changed.
+            if (result.draw) setDrawSaid(result.draw);
           })
         }
         style={style}
@@ -485,6 +490,11 @@ export function BracketDrawing({
       {refused && (
         <p className="form-error" role="alert" style={{ margin: "12px 14px 0" }}>
           {refused}
+        </p>
+      )}
+      {drawSaid && (
+        <p role="status" data-draw-said="" style={{ margin: "12px 14px 0", fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }} ref={bringIntoView}>
+          {drawSaid}
         </p>
       )}
       {people.length > 0 && (

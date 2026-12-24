@@ -34,13 +34,13 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
     ) : null;
   }
 
-  const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string }>) => {
+  const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string; draw?: string }>) => {
     setError("");
     setSaid("");
     startTransition(async () => {
       const r = await fn();
       if (!r.ok) setError(r.error ?? "That didn't save. Try again.");
-      else setSaid(r.said ?? "");
+      else setSaid(r.said ?? r.draw ?? "");
     });
   };
 

@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cardAsRoundClosedLine, closedWithoutAsking, drawFollowsTheScores } from "@/lib/domain/bracket";
 import { readSource } from "./source";
 
@@ -12,7 +13,25 @@ import { readSource } from "./source";
  * is out, and best plays worst again.
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
-vi.mock("@/lib/db", () => ({ prisma: fake.prisma }));
+/** One wait of the ask's own, outside its transaction, that ends in an error: the round read, the round marked, or its line written. */
+const ends = vi.hoisted(() => ({ at: "" as "" | "read" | "mark" | "line", error: new Error() }));
+vi.mock("@/lib/db", () => {
+  const failing = async () => {
+    throw ends.error;
+  };
+  const without = (real: object, op: string) => new Proxy(real, { get: (t, p) => (p === op ? failing : Reflect.get(t, p)) });
+  return {
+    prisma: new Proxy(fake.prisma, {
+      get: (db, p) => {
+        const real = Reflect.get(db, p);
+        if (ends.at === "read" && p === "$queryRaw") return failing;
+        if (ends.at === "mark" && p === "stage") return without(real, "updateMany");
+        if (ends.at === "line" && p === "auditLog") return without(real, "create");
+        return real;
+      },
+    }),
+  };
+});
 vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
 vi.mock("@/lib/auth", async (orig) => ({
@@ -55,11 +74,13 @@ function published(ev: Row = {}, stages: Row[] = [MEDAL, KNOCKOUT]) {
   }
   medal().closedAt = new Date("2026-06-06T18:00:00Z");
 }
-const fifthIsFirst = () => void ((fake.db.Scorecard as Row[]).find((c) => c.playerId === P(5))!.strokes = gross(70));
+const cardOf = (n: number, g: number) => void ((fake.db.Scorecard as Row[]).find((c) => c.playerId === P(n))!.strokes = gross(g));
+const fifthIsFirst = () => cardOf(5, 70);
 
 beforeEach(() => {
   for (const k of Object.keys(fake.db)) fake.db[k] = [];
   fake.hooks.onLock = null;
+  ends.at = "";
 });
 
 const BUSY_LINE =
@@ -126,6 +147,42 @@ describe("a draw owed a question", () => {
     medal().drawOwedAt = null;
     expect(await drawAgainAfterACut("e", "s0")).toBe("");
     expect(medal().drawOwedAt, "an open round is owed nothing: its close asks").toBeNull();
+  });
+
+  /**
+   * A SCORE THAT IS SAVED IS NEVER ANSWERED WITH AN ERROR because something held the round or the event too long after it. Two ways a
+   * wait ends: it ran out, or the database ended the statement. The first two leave the draw to be asked all the same.
+   */
+  describe("a wait of its own that runs out", () => {
+    const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
+    const RAN_OUT = {
+      "the wait ran out": Object.assign(new Error("Raw query failed. Code: `55P03`. Message: `canceling statement due to lock timeout`"), { code: "P2010", meta: { code: "55P03" } }),
+      "the database ended the statement": Object.assign(new Error("Raw query failed. Code: `57014`."), { code: "P2010", meta: { code: "57014" } }),
+      "the database ended the statement, and says so only in words": new Error("ERROR: canceling statement due to statement timeout"),
+    };
+    const logged = vi.spyOn(console, "error");
+    beforeEach(() => void logged.mockReset().mockImplementation(() => {}));
+    afterEach(() => void logged.mockReset());
+
+    it.each((["read", "mark", "line"] as const).flatMap((at) => (Object.keys(RAN_OUT) as (keyof typeof RAN_OUT)[]).map((how) => ({ at, how }))))(
+      "the $at, $how: the save goes on, and the draw is asked",
+      async ({ at, how }) => {
+        published();
+        fifthIsFirst();
+        Object.assign(ends, { at, error: RAN_OUT[how] });
+        expect(await drawAgainIfClosed("e", "s0")).toBe(CHANGED);
+        expect(drawn()).toEqual(NEW);
+        expect(lines()).toEqual(at === "line" ? [] : [`zz Sec: ${CHANGED}`]);
+        expect(logged, "written down, so it can be found").toHaveBeenCalledTimes(1);
+      },
+    );
+
+    it.each(["read", "mark", "line"] as const)("CONTROL the %s fails for another reason: it is not hidden", async (at) => {
+      published();
+      Object.assign(ends, { at, error: new Error("zz the connection was reset") });
+      fifthIsFirst();
+      await expect(drawAgainIfClosed("e", "s0")).rejects.toThrow("zz the connection was reset");
+    });
   });
 
   it("an open round asks nothing, marks nothing, and takes no lock on the event", async () => {
@@ -201,8 +258,44 @@ describe("a result, a report and an approval ask an owed draw first", () => {
   it("CONTROL: with nothing owed the draw is not asked, whatever the scores say, and the result is recorded", async () => {
     published();
     fifthIsFirst();
-    expect(await DOORS.record()).toMatchObject({ ok: true, players: PAIR.join("|") });
+    expect(await DOORS.record()).toMatchObject({ ok: true, players: PAIR.join("|"), draw: "" });
     expect([results(), drawn(), lines()]).toEqual([1, OLD, []]);
+  });
+
+  /**
+   * THE TIE PRESSED IS IN THE NEW DRAW TOO, AND ANOTHER IS NOT. The fourth is corrected from 74 to 80, so he is last of the eight and the
+   * fifth, 75, has his place: 1 v 5 where 1 v 4 was, and 2 v 3 as before. The result of 2 v 3 is recorded, it holds the draw from now
+   * on, and the Committee has a player to tell.
+   */
+  describe("the tie stands in a draw made again", () => {
+    const SECOND = "winners-0-1";
+    const THEY = [P(2), P(3)] as const;
+    const NOW = [1, 2, 3, 5].map(P);
+
+    it("the result is recorded, and the answer says that the draw has changed", async () => {
+      published();
+      cardOf(4, 80);
+      mark();
+      const press = () => recordTieUnderLock({ eventId: "e", key: SECOND, winnerId: P(2), result: "3&2", seen: THEY, actor: "zz Sec" });
+      expect(await press()).toMatchObject({ ok: true, players: THEY.join("|"), draw: CHANGED });
+      expect([results(), drawn(), medal().drawOwedAt, lines()]).toEqual([1, NOW, null, [`zz Sec: ${CHANGED}`]]);
+    });
+
+    it("a player's report of it is filed, and the player is told nothing of the draw: the record has it", async () => {
+      published();
+      cardOf(4, 80);
+      mark();
+      const answer = await fileTieReportUnderLock({ eventId: "e", key: SECOND, winnerId: P(2), result: "3&2", seen: THEY, reporterIds: new Set([P(2)]), actor: "zz Sec", at: new Date("2026-06-07T09:00:00Z") });
+      expect(answer).toMatchObject({ ok: true });
+      expect(JSON.stringify(answer)).not.toContain("draw has changed");
+      expect([reports(), drawn(), lines()]).toEqual([1, NOW, [`zz Sec: ${CHANGED}`]]);
+    });
+  });
+
+  it("the draw was asked and stands: there is nothing to tell anybody", async () => {
+    published();
+    mark();
+    expect(await DOORS.record()).toMatchObject({ ok: true, draw: "" });
   });
 
   it.each(Object.keys(DOORS) as (keyof typeof DOORS)[])("%s: a tie the scores no longer make is refused, and the new draw is kept and on the record", async (door) => {
@@ -226,20 +319,37 @@ describe("a result, a report and an approval ask an owed draw first", () => {
     fake.add("BracketReport", { eventId: "e", key: KEY, winnerId: P(1), result: "3&2", reportedById: P(1), reportedBy: `zz ${P(1)}`, players: PAIR.join("|") });
     fifthIsFirst();
     mark();
-    expect(await approveTieReportUnderLock({ eventId: "e", key: KEY, actor: "zz Sec" })).toMatchObject({ ok: true });
+    expect(await approveTieReportUnderLock({ eventId: "e", key: KEY, actor: "zz Sec" })).toMatchObject({ ok: true, draw: "" });
     expect([results(), reports(), drawn(), medal().drawOwedAt]).toEqual([1, 0, OLD, null]);
     expect(lines()).toHaveLength(1);
     expect(lines()[0]).toContain("The draw was kept: a result has been reported for zz p01 v zz p04.");
   });
 
+  /**
+   * EVERY FUNCTION THAT WRITES A RESULT OR A REPORT ON A TIE, in every action and every service, found by what it writes and never by a
+   * list of doors: the fourth was joined from another branch and asked nothing until this found it (24 Dec 2026).
+   */
   it("each door asks straight after it takes the event, and no other door writes a first result", () => {
-    const service = readSource("src/lib/services/knockout-result.ts");
-    const bodies = service.split(/\n(?=(?:export )?async function )/).slice(1).map((b) => ({ name: /function (\w+)/.exec(b)![1], body: b.split(/\n\}\r?\n/)[0] }));
-    // A first result is `tieWriteUnderLock`'s, and a report is a row put in.
-    const doors = bodies.filter((b) => b.name !== "tieWriteUnderLock" && /\btieWriteUnderLock\(|\btx\.bracketReport\.(?:upsert|create)\(/.test(b.body));
-    expect(doors.map((d) => d.name).sort()).toEqual(["approveTieReportUnderLock", "fileTieReportUnderLock", "recordTieUnderLock"]);
-    for (const d of doors) expect(d.body, d.name).toMatch(/await lockEventFirst\(tx, input\.eventId\);\s*await askTheOwedDraw\(tx, input\.eventId, input\.actor\);/);
-    for (const file of ["tournament.ts", "knockout-results.ts", "play.ts"]) expect(readSource(`src/app/actions/${file}`), file).not.toMatch(/\btieWriteUnderLock\(/);
+    const WRITES_ONE = /\b(?:tieWriteUnderLock|writeBracketWinner)\(|\bbracket(?:Winner|Report)\.(?:upsert|create)\w*\(/;
+    /** The two writes themselves, which take no lock of their own; and why the one function that changes a result needs no ask. */
+    const THE_WRITES = ["tieWriteUnderLock", "writeBracketWinner"];
+    const HOLDS_THE_DRAW: Record<string, string> = { setBracketWinner: "what it writes itself changes a result that is there, which holds the draw; the first is `recordTieUnderLock`'s" };
+    const doorsIn = (sources: string[]) =>
+      sources
+        .flatMap((src) => src.split(/\n(?=(?:export )?(?:async )?function )/).slice(1))
+        .map((b) => ({ name: /function (\w+)/.exec(b)![1], body: b.split(/\n\}\r?\n/)[0] }))
+        .filter((b) => !THE_WRITES.includes(b.name) && WRITES_ONE.test(b.body));
+    const ASKS =
+      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
+    const everywhere = ["src/app/actions", "src/lib/services"].flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => readSource(`${dir}/${f}`)));
+    const doors = doorsIn(everywhere);
+    expect(doors.map((d) => d.name).sort()).toEqual(["approveTieReportUnderLock", "fileTieReportUnderLock", "recordLoneWinnerUnderLock", "recordTieUnderLock", "setBracketWinner"]);
+    for (const d of doors.filter((one) => !HOLDS_THE_DRAW[one.name])) expect(d.body, d.name).toMatch(ASKS);
+    const changes = doors.find((d) => d.name === "setBracketWinner")!.body;
+    expect(changes, "its own write is behind a result that is there").toMatch(/if \(existing\) \{\s*const back = await takeBackAwardsWith\([\s\S]*?await writeBracketWinner\([\s\S]*?\} else \{\s*const written = await recordTieUnderLock\(/);
+    // CONTROL: a door that writes a result and asks nothing is found, and is not one that asks.
+    const [planted] = doorsIn(["\nasync function zzRecord(tx: Tx, eventId: string) {\n  await lockEventFirst(tx, eventId);\n  await writeBracketWinner(tx, row);\n}\n"]);
+    expect([planted.name, ASKS.test(planted.body)]).toEqual(["zzRecord", false]);
   });
 });
 

@@ -359,11 +359,14 @@ export const REDRAW_BUSY_REFUSAL = "Scores are being entered on this round right
  */
 export const EVENT_BUSY_REFUSAL = "Something else on this tournament is being saved right now. Try again in a moment.";
 
-/** A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028) — told in words. */
+/**
+ * A lock wait that ran out (55P03), a deadlock (40P01), a transaction that could not start (P2034) or one that timed out (P2028), or a
+ * statement the database ended for taking too long (57014), which a wait does too — told in words.
+ */
 export function redrawBusy(e: unknown): boolean {
   const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
   const text = `${err?.code ?? ""} ${err?.meta?.code ?? ""} ${err?.message ?? ""}`;
-  return /55P03|40P01|P2034|P2028|lock timeout|deadlock detected/i.test(text);
+  return /55P03|40P01|\b57014\b|P2034|P2028|lock timeout|statement timeout|deadlock detected/i.test(text);
 }
 
 /**
@@ -386,13 +389,15 @@ export async function refusedIfBusy<T>(
 }
 
 /**
- * A transaction that TIMED OUT (P2028) may be slow rather than contended (a large field written one match at a time), and
- * would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or deadlock is the
- * ordinary busy and is not logged.
+ * A transaction that TIMED OUT (P2028), or a statement that did (57014), may be slow rather than contended (a large field written one
+ * match at a time), and would be told as "busy" for ever. It is told in words AND logged, so it can be found; a lock wait or
+ * deadlock is the ordinary busy and is not logged.
  */
 export function reportBusy(e: unknown): void {
-  const err = e as { code?: string; message?: string } | null;
-  if (err?.code === "P2028" || /P2028/.test(err?.message ?? "")) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
+  const err = e as { code?: string; message?: string; meta?: { code?: string } } | null;
+  const text = `${err?.code ?? ""} ${err?.meta?.code ?? ""} ${err?.message ?? ""}`;
+  if (/P2028/.test(text)) console.error("[event-lock] transaction timed out (P2028), told as busy:", err?.message);
+  else if (/\b57014\b|statement timeout/i.test(text)) console.error("[event-lock] the database ended a statement (57014), told as busy:", err?.message);
 }
 
 /**

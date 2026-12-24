@@ -24,12 +24,14 @@ import { ConfirmButton } from "./ConfirmButton";
 export function LoneFlightNote({ lone, choices, finished }: { lone: LoneFlight; choices: LoneChoices; finished: boolean }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  const [drawSaid, setDrawSaid] = useState("");
   const { flight, player } = lone;
-  const run = (press: (key: string, playerId: string) => Promise<{ ok: boolean; error?: string }>, not: string) => {
+  const run = (press: (key: string, playerId: string) => Promise<{ ok: boolean; error?: string; draw?: string }>, not: string) => {
     setError("");
     startTransition(async () => {
       const res = await inWords(() => press(lone.key, lone.playerId), { not, nothingTyped: true });
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
+      else if (res.draw) setDrawSaid(res.draw);
     });
   };
   // Once it is over there is nothing to choose: the report says who won the flight, or that nobody is recorded.
@@ -70,6 +72,11 @@ export function LoneFlightNote({ lone, choices, finished }: { lone: LoneFlight; 
             />
           )}
         </div>
+      )}
+      {drawSaid && (
+        <p role="status" data-draw-said="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }} ref={bringIntoView}>
+          {drawSaid}
+        </p>
       )}
       {error && (
         <p className="form-error" role="alert" style={{ margin: 0 }} ref={bringIntoView}>

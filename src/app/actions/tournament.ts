@@ -5505,7 +5505,7 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
  * be read, is from a page that does not say which tie it was for, and is refused as out of date (7-b): taken on whoever
  * holds the place now, it was how "Ann won" on Ann v Dee was recorded as Ann beating Cal.
  */
-export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[]): Promise<{ ok: boolean; error?: string }> {
+export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[]): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string }> {
   const eventId = await requireStaffEvent();
   // A completed knockout's result is final: the champion cannot be changed or cleared (that would reopen the draw). Reopen is the way out.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
@@ -5549,6 +5549,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   // Every press on the draw is on the record: who (the actor), when, and from what to what.
   const round = tieRoundWords(state!, key);
   const was = existing ? `${resultLine(round, { ...tie.match, winnerId: existing.winnerId })}${marginWords(existing.result)}` : "";
+  let draw = "";
   if (existing?.winnerId === winnerId) {
     // Toggle off if the same slot is clicked again: the one delete, which
     // re-opens a draw left with no results (`clearTieResult`).
@@ -5574,6 +5575,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
       // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
       const written = await recordTieUnderLock({ eventId, key, winnerId, result: undefined, seen: sides, actor: await actorName() });
       if (!written.ok) return { ok: false, error: written.error };
+      draw = written.draw;
     }
     // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
     await markKnockoutScoreDay(eventId);
@@ -5586,7 +5588,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   // themselves — a report left behind would ask them the same question again.
   await prisma.bracketReport.deleteMany({ where: { eventId, key } });
   await refresh();
-  return { ok: true };
+  return draw ? { ok: true, draw } : { ok: true };
 }
 
 /**
@@ -5684,6 +5686,8 @@ const TIE_SETTLED = { played: "", conceded: "conceded", walkover: "W/O", withdra
  * The winner, how it was settled (played, with its margin; conceded; a
  * walkover; withdrawn) and the margin go in one write, and the answer names
  * the round and both players, so the secretary reads back what was recorded.
+ * `draw`: that this press found the draw owed a check and made it again, with
+ * this tie still in it (`TieRecorded`).
  */
 export async function recordTieResult(input: {
   key: string;
@@ -5691,7 +5695,7 @@ export async function recordTieResult(input: {
   winnerId: string;
   how: string;
   margin?: string;
-}): Promise<{ ok: boolean; error?: string; said?: string }> {
+}): Promise<{ ok: boolean; error?: string; said?: string; draw?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "record a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -5722,7 +5726,7 @@ export async function recordTieResult(input: {
   // ever recorded on a tie with no result (refused above otherwise).
   await logAudit(eventId, "knockout.result", `${said}, recorded (it had no result)`);
   await refresh();
-  return { ok: true, said };
+  return written.draw ? { ok: true, said, draw: written.draw } : { ok: true, said };
 }
 
 /**
@@ -5811,9 +5815,9 @@ export async function reportBracketResult(
  * The tie is checked again rather than trusted, and under the event's lock (`approveTieReportUnderLock`, n14): between
  * the report and the approval an organizer may have recorded a result by hand, or a close or a corrected card may have
  * made the draw again, and a report is recorded only on the tie it was filed on. One whose tie has changed is set
- * aside, on the record, and nothing is recorded (Q2, Q4).
+ * aside, on the record, and nothing is recorded (Q2, Q4). `draw` as at the other two doors (`TieRecorded`).
  */
-export async function approveBracketReport(key: string): Promise<{ ok: boolean; error?: string }> {
+export async function approveBracketReport(key: string): Promise<{ ok: boolean; error?: string; draw?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -5834,7 +5838,7 @@ export async function approveBracketReport(key: string): Promise<{ ok: boolean; 
     `${approved.tie.round}: ${winner} beat ${loser}${approved.result ? ` ${approved.result}` : ""} — approved, as reported by ${approved.reportedBy}`,
   );
   await refresh();
-  return { ok: true };
+  return approved.draw ? { ok: true, draw: approved.draw } : { ok: true };
 }
 
 /**

@@ -36,10 +36,12 @@ const HOW = [
  * A result is sent with the tie's key AND its two players (`recordTieResult`),
  * so it lands on that tie or is refused — never on whatever now stands in its
  * place. What was recorded is said back in a sentence naming the round and both
- * players, and kept at the top of the list while the screen is open.
+ * players, and kept at the top of the list while the screen is open. So is what
+ * the press did to the draw, where it was owed a check and was made again.
  */
 export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; waiting: number }) {
   const [said, setSaid] = useState<string[]>([]);
+  const [draw, setDraw] = useState("");
   const ties = groups.reduce((n, g) => n + g.ties.length, 0);
   return (
     <section aria-labelledby="to-play-head" className="card elev-sm" style={{ display: "grid", gap: 14 }}>
@@ -64,6 +66,11 @@ export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; wai
           ))}
         </ul>
       )}
+      {draw && (
+        <p role="status" data-draw-said="" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }} ref={bringIntoView}>
+          {draw}
+        </p>
+      )}
       {groups.map((g) => (
         <div key={`${g.draw}|${g.round}`} style={{ display: "grid", gap: 8 }}>
           <h3 style={{ fontSize: 14.5, margin: 0 }}>
@@ -79,7 +86,7 @@ export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; wai
           </h3>
           <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 8 }}>
             {g.ties.map((t) => (
-              <TieRow key={t.key} tie={t} onSaid={(s) => setSaid((x) => [s, ...x.filter((y) => y !== s)].slice(0, 6))} />
+              <TieRow key={t.key} tie={t} onSaid={(s) => setSaid((x) => [s, ...x.filter((y) => y !== s)].slice(0, 6))} onDraw={setDraw} />
             ))}
           </ul>
         </div>
@@ -88,7 +95,7 @@ export function KnockoutToPlay({ groups, waiting }: { groups: ToPlayGroup[]; wai
   );
 }
 
-function TieRow({ tie, onSaid }: { tie: ToPlayTie; onSaid: (s: string) => void }) {
+function TieRow({ tie, onSaid, onDraw }: { tie: ToPlayTie; onSaid: (s: string) => void; onDraw: (s: string) => void }) {
   const [pending, start] = useTransition();
   const [winner, setWinner] = useState("");
   const [how, setHow] = useState<(typeof HOW)[number]["key"]>("played");
@@ -115,6 +122,7 @@ function TieRow({ tie, onSaid }: { tie: ToPlayTie; onSaid: (s: string) => void }
       if (r.ok && r.said) {
         setRefused("");
         onSaid(r.said);
+        if (r.draw) onDraw(r.draw);
       } else setRefused(r.error ?? "That result could not be recorded.");
     });
   return (

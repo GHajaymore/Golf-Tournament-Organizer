@@ -235,12 +235,14 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     const service = readSource("src/lib/services/knockout-result.ts");
     const part = (name: string) => service.split(`async function ${name}(`)[1].split(/\n\}\r?\n/)[0];
     const closedNow = part("roundIsClosed");
-    expect(closedNow).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '20s'`,\s*prisma\.\$queryRaw<[^`]*>`SELECT "closedAt" FROM "Stage" WHERE id = \$\{stageId\} AND "eventId" = \$\{eventId\} FOR SHARE`,\s*\]\)/);
+    expect(closedNow).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '8s'`,\s*prisma\.\$queryRaw<[^`]*>`SELECT "closedAt" FROM "Stage" WHERE id = \$\{stageId\} AND "eventId" = \$\{eventId\} FOR SHARE`,\s*\]\)/);
     const ask = part("drawAgainIfClosed");
-    const order = ["if (!(await roundIsClosed(eventId, stageId))) return \"\";", "await prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { drawOwedAt: new Date() } });", "await askAgainUnderLock(eventId, true)"];
+    const order = ["if (!(await roundIsClosed(eventId, stageId))) return \"\";", "await markTheDrawOwed(eventId, stageId);", "await askAgainUnderLock(eventId, true)"];
     const at = order.map((line) => ask.indexOf(line));
     expect(at.every((i) => i >= 0), "a step of the ask is gone").toBe(true);
     expect([...at].sort((a, b) => a - b), "the round is read, then marked, then asked").toEqual(at);
+    // The mark waits no longer than the read. The two together, 16 s, outlast a close, whose own limit is 15 s.
+    expect(part("markTheDrawOwed")).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '8s'`,\s*prisma\.stage\.updateMany\(\{ where: \{ id: stageId, eventId \}, data: \{ drawOwedAt: new Date\(\) \} \}\),\s*\]\)/);
     // Taken off before anything is read, and nowhere else.
     const keep = part("keepPublishedDraw");
     expect(keep.indexOf("drawOwedAt: null")).toBeGreaterThan(-1);

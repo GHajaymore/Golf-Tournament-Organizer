@@ -202,7 +202,7 @@ const statusOf = (t: Club, who: string, status: "withdrawn" | "disqualified") =>
 const reported = async (t: Club) => (await eventReport(t.eventId))!;
 const completed = (t: Club, completedAt: Date = LONG_AFTER) => prisma.event.update({ where: { id: t.eventId }, data: { status: "completed", completedAt } });
 
-type Answer = { ok: boolean; error?: string; said?: string };
+type Answer = { ok: boolean; error?: string; said?: string; draw?: string };
 const PRESSES = { recordWinnerWithoutAMatch: "records a player as the winner of her flight without a match", takeBackWinnerWithoutAMatch: "takes that record back" };
 /** A press by its name, wherever it is filed; one that is not there is said not to be. */
 const press = (name: keyof typeof PRESSES) => {
@@ -884,6 +884,43 @@ describe("B1: Two flights by number, and the qualifying is not settled", () => {
     expect(short(close.said ?? "")).toContain("Flight B has one player, Cal, so there is no match to play.");
     taken(await setRoundClosed(t.medalId, false), "SET-UP: the medal opens again");
     expect(await saidOf(t, "Cal")).toEqual({ ...TOLD, door: false, results: [] });
+  });
+
+  /**
+   * A CARD CORRECTED AFTER THE CLOSE, WHILE THE TOURNAMENT WAS BUSY: the medal is marked, and the draw made from it is still the old one.
+   * Ann level par, Ben 1 over, Cal 2 over: Ann v Ben is Flight A and Cal is alone in Flight B. Each row then corrects one card, as the
+   * rows hold it, and the secretary presses on the Bracket still on her screen.
+   */
+  const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
+  const under = (n: number) => PARS.map((par, hole) => par - (hole < n ? 1 : 0));
+  const correctedWhileBusy = async (who: string): Promise<Club> => {
+    const t = await tournament({ mode: "split", field: ["Ann", "Ben", "Cal"], open: true });
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes, which publishes the draw");
+    expect(await inB(t), "SET-UP: he is the only one in Flight B").toEqual(["Cal"]);
+    await prisma.scorecard.updateMany({ where: { eventId: t.eventId, playerId: t.id[who] }, data: { strokes: JSON.stringify(under(3)) } });
+    await prisma.stage.update({ where: { id: t.medalId }, data: { drawOwedAt: new Date() } });
+    return t;
+  };
+  const owed = async (t: Club) => (await prisma.stage.findUniqueOrThrow({ where: { id: t.medalId } })).drawOwedAt;
+  const drawnNow = async (t: Club) => (JSON.parse((await prisma.event.findUniqueOrThrow({ where: { id: t.eventId } })).bracketDraw) as string[]).map((id) => Object.keys(t.id).find((w) => t.id[w] === id));
+
+  it("Cal's card is the best of the three: he has a match with Ann now and Ben is alone, so nothing is recorded, and the new draw is there to be looked at", async () => {
+    const t = await correctedWhileBusy("Cal");
+    const answer = await record(t, 1, "Cal");
+    expect(answer).toEqual({ ok: false, error: expect.stringMatching(/so nothing was recorded\. Reload to see the draw as it is\.$/) });
+    expect(await results(t)).toEqual([]);
+    expect({ drawn: await drawnNow(t), inB: await inB(t), owed: await owed(t) }).toEqual({ drawn: ["Cal", "Ann", "Ben"], inB: ["Ben"], owed: null });
+    expect(await linesOf(t)).toContain(CHANGED);
+    expect(await withoutAMatch(t)).toEqual([]);
+    // Asked once: the press that follows on the draw as it now is records the one who is alone.
+    expect(await record(t, 1, "Ben")).toEqual({ ok: true, said: expect.any(String) });
+    expect(await results(t)).toEqual(["consolation-0-0 Ben"]);
+  });
+
+  it("Ben's card is the best of the three: the first two change places and Cal is still alone, so he is recorded, and the answer says that the draw has changed", async () => {
+    const t = await correctedWhileBusy("Ben");
+    expect(await record(t, 1, "Cal")).toEqual({ ok: true, said: expect.any(String), draw: CHANGED });
+    expect({ results: await results(t), drawn: await drawnNow(t), owed: await owed(t) }).toEqual({ results: ["consolation-0-0 Cal"], drawn: ["Ben", "Ann", "Cal"], owed: null });
   });
 
   // The medal decided who is in each flight. Whether the players have been shown the draw has nothing to do with it.

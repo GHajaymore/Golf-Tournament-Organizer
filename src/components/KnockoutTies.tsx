@@ -125,20 +125,19 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
   const pair = `${tie.a.name} v ${tie.b.name}`;
   const players: [string, string] = [tie.a.id, tie.b.id];
 
-  const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string; heldBy?: string }>, after: (said: string) => void) =>
+  const act = (fn: () => Promise<{ ok: boolean; error?: string; said?: string; draw?: string; heldBy?: string }>, after: (said: string, draw: string) => void) =>
     start(async () => {
       const r: Awaited<ReturnType<typeof fn>> = await inWords(fn);
       if (r.ok) {
         setRefused(null);
-        after(r.said ?? "");
+        after(r.said ?? "", r.draw ?? "");
       } else setRefused({ said: r.error ?? "That didn't save. Try again.", heldBy: r.heldBy ?? "" });
     });
 
+  /** Who goes through; and that the draw has changed, where this press found it owed a check and made it again. */
+  const goesThrough = (winnerId: string) => (_: string, draw: string) => onSaid([goesThroughWords(tie, winnerId), draw].filter(Boolean).join(" "));
   const record = (winnerId: string) =>
-    act(
-      () => recordTieResult({ key: tie.key, players, winnerId, how, margin: how === "played" ? margin : "" }),
-      () => onSaid(goesThroughWords(tie, winnerId)),
-    );
+    act(() => recordTieResult({ key: tie.key, players, winnerId, how, margin: how === "played" ? margin : "" }), goesThrough(winnerId));
   const takeBack = () =>
     act(
       () => undoTieResult({ key: tie.key, players }),
@@ -187,7 +186,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
                 style={BIG}
                 disabled={pending}
                 aria-label={`Approve: ${tie.report.winner} won ${pair}`}
-                onClick={() => act(() => approveBracketReport(tie.key), () => onSaid(goesThroughWords(tie, tie.report!.winnerId)))}
+                onClick={() => act(() => approveBracketReport(tie.key), goesThrough(tie.report!.winnerId))}
               >
                 Approve
               </button>
