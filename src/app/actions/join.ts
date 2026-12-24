@@ -8,6 +8,7 @@ import { seatRefusalFor } from "@/lib/services/limits";
 import { organizationAccess } from "@/lib/services/org-access";
 import { clubNameClash } from "@/lib/services/organization";
 import { sendJoinRequestEmail } from "@/lib/email";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * ASKING A CLUB TO LET YOU IN, AND THE CLUB ANSWERING.
@@ -142,6 +143,7 @@ export async function askToJoinNamesake(orgName: string, note: string): Promise<
  * the alternatives are.
  */
 export async function approveJoinRequest(requestId: string, role: string): Promise<JoinResult> {
+  requestId = oneId(requestId) ?? "";
   const org = await organizationAccess(await sessionOnScreen());
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can answer this." };
@@ -207,6 +209,7 @@ export async function approveJoinRequest(requestId: string, role: string): Promi
  * bearable — and a club that declined by mistake sees the new ask.
  */
 export async function declineJoinRequest(requestId: string): Promise<JoinResult> {
+  requestId = oneId(requestId) ?? "";
   const org = await organizationAccess(await sessionOnScreen());
   if (!org) return { ok: false, error: "No organization found for this tournament." };
   if (!org.canEdit) return { ok: false, error: "Only a Commissioner or Admin can answer this." };

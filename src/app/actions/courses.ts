@@ -75,6 +75,7 @@ import {
 } from "@/lib/domain/course-payload";
 import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
 import { onceTaken, DIRECTORY_CARD_CHANGED, type ScoringCard, type TakePress } from "@/lib/domain/take-as-checked";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * The club's course library, and which venue a round or match was played on.
@@ -357,6 +358,7 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
   let keptSaid: string | null = null;
   const saidWhatItSaw = sawOf(input) !== undefined;
   const editId = input && typeof input === "object" && typeof (input as { id?: unknown }).id === "string" ? (input as { id: string }).id : "";
+  if (input?.id && oneId(input.id) === null) return { ok: false, error: "Course not found." };
   if (editId) {
     early = await requireCourseKeeper("change");
     if ("refused" in early) return { ok: false, error: early.refused };
@@ -527,6 +529,7 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
  * Organizer is pressing is seen. A tournament that took the course in between was not locked, so the press is told to try again.
  */
 export async function deleteClubCourse(courseId: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -578,6 +581,7 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
 
+  if (courseId && oneId(courseId) === null) return { ok: false, error: "Course not found." };
   if (courseId) {
     const owned = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
     if (!owned) return { ok: false, error: "Course not found." };
@@ -708,6 +712,7 @@ export async function setStageCourse(
    */
   teeId?: string | null,
 ): Promise<CourseResult> {
+  stageId = oneId(stageId) ?? "";
   // Staff, not only the organizer: Ajay's decision of 2026-09-27.
   let gate: { organizationId: string; eventId: string };
   try {
@@ -720,6 +725,8 @@ export async function setStageCourse(
   const { eventId, organizationId } = gate;
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };
+  if (courseId && oneId(courseId) === null) return { ok: false, error: "That course isn't in this club's library." };
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Those tees aren't on that course." };
 
   // The course is the club's and the tees are on it: the one question both doors to a round's venue ask (`venueAsked`).
   const venue = await venueAsked(prisma, { eventId, organizationId }, stage, { courseId, nine, teeId });
@@ -767,6 +774,8 @@ export async function setStageCourse(
  * Only a round that never had a course: one that has its own still goes through `setStageCourse`, which refuses it once it is scored.
  */
 export async function chooseCoursePlayed(stageId: string, courseId: string, teeId: string | null, seen: string | null): Promise<CourseChosenAnswer> {
+  stageId = oneId(stageId) ?? "";
+  courseId = oneId(courseId) ?? "";
   let gate: { organizationId: string; eventId: string };
   try {
     gate = await requireStaffOrg();
@@ -822,6 +831,7 @@ export async function setMatchCourse(
   const refused = await matchVenueRefusal(session, match);
   if (refused) return { ok: false, error: refused };
 
+  if (courseId && oneId(courseId) === null) return { ok: false, error: "That course isn't in this club's library." };
   let course: (CourseForAMatch & { id: string }) | null = null;
   if (courseId) {
     /**
@@ -894,6 +904,8 @@ function teeRefusal(name: string, seen: Record<string, unknown> | undefined, now
 }
 
 export async function saveTee(courseId: string, input: TeeEdit, teeId?: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Tees not found." };
   /**
    * AN EDIT SENDS WHAT WAS CHANGED (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still to cover"). The
    * Course Rating and the Slope Rating are ONE fact (rule 5): they make every Course Handicap off these tees, so changed over figures
@@ -933,7 +945,7 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
 
   // ONE READ (review of 23 Dec, item 1): an edit is judged on `held`, so the guard of its write is `held` too. A second read here
   // would match a pair saved between the two, and the press judged on the first would be written over it unseen.
-  const existing = held ?? (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId } }) : null);
+  const existing = held ?? (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId } } }) : null);
   if (teeId && !existing) return { ok: false, error: "Tees not found." };
 
   /**
@@ -975,11 +987,11 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
     if (Object.keys(edit).length > 0) {
       const figures = "courseRating" in edit || "slopeRating" in edit;
       const wrote = await prisma.tee.updateMany({
-        where: { id: teeId, courseId, ...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {}) },
+        where: { id: existing.id, courseId, course: { organizationId }, ...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {}) },
         data: edit,
       });
       if (wrote.count === 0) {
-        const now = await prisma.tee.findFirst({ where: { id: teeId, courseId } });
+        const now = await prisma.tee.findFirst({ where: { id: existing.id, courseId, course: { organizationId } } });
         await refresh();
         if (!now) return { ok: false, error: "Tees not found." };
         // What moved is told against the figures this press was judged on: it saw them, or it would have been refused above.
@@ -994,6 +1006,7 @@ export async function saveTee(courseId: string, input: TeeEdit, teeId?: string):
 }
 
 export async function deleteTee(teeId: string): Promise<CourseResult> {
+  teeId = oneId(teeId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1020,7 +1033,7 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
           if (why) return { ok: false, error: why };
           const inUse = await removalRefusalFor(tx, tee, organizationId);
           if (inUse) return { ok: false, error: inUse };
-          await tx.tee.deleteMany({ where: { id: teeId } });
+          await tx.tee.deleteMany({ where: { id: tee.id, course: { organizationId } } });
           return null;
         },
         { maxWait: 5_000, timeout: 15_000 },
@@ -1051,6 +1064,7 @@ const NOT_ON_THIS_COURSE = "Those tees aren't on this tournament's course.";
  */
 export async function setEventDefaultTee(teeId: string | null, press?: TeePress): Promise<CourseResult> {
   const { eventId } = await requireOrganizerOrg();
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Those tees aren't on this tournament's course." };
   if (teeId) {
     // Scoped to THIS tournament's course. An unscoped read would let another
     // club's tee become the set a field is scored off — the same widening
@@ -1147,11 +1161,13 @@ const setOf = (tee: { name: string; courseId: string; course: { name: string } }
  * (`flightTeeRefusal`).
  */
 export async function setFlightTee(groupId: string, teeId: string | null, press?: TeePress): Promise<CourseResult> {
+  groupId = oneId(groupId) ?? "";
   const { eventId } = await requireOrganizerOrg();
   // A flight, not a match carrier — a carrier has no players to play off any
   // tees it claimed. See Group.stageId.
   const flight = await prisma.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { id: true, name: true, teeId: true } });
   if (!flight) return { ok: false, error: "Flight not found." };
+  if (teeId && oneId(teeId) === null) return { ok: false, error: NOT_ON_THIS_COURSE };
   if (teeId) {
     // Scoped to this tournament's course, so another club's set can never
     // become the one a division is scored off.
@@ -1205,6 +1221,7 @@ export async function setFlightTee(groupId: string, teeId: string | null, press?
  * the ownership test has to be here rather than assumed from the screen.
  */
 export async function setPlayerTee(playerId: string, teeId: string | null, press?: TeePress): Promise<CourseResult> {
+  playerId = oneId(playerId) ?? "";
   const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Not signed in." };
 
@@ -1221,6 +1238,7 @@ export async function setPlayerTee(playerId: string, teeId: string | null, press
 
   const player = await prisma.player.findFirst({ where: { id: playerId, eventId } });
   if (!player) return { ok: false, error: "Player not found." };
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Those tees aren't on this tournament's course." };
   if (teeId) {
     /**
      * NOT STORED WHERE IT WOULD NOT BE READ — for staff as well as players.
@@ -1289,6 +1307,7 @@ export async function setPlayerTee(playerId: string, teeId: string | null, press
  * saying they have looked at it.
  */
 export async function verifyCourseCard(courseId: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("add");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1304,6 +1323,7 @@ export async function verifyCourseCard(courseId: string): Promise<CourseResult> 
 
 /** Withdraw a confirmation — the card turned out to be wrong after all. */
 export async function unverifyCourseCard(courseId: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1760,6 +1780,7 @@ async function comparedCardMoved(read: { id: string; name: string }): Promise<Co
  * offered, and `applySourceCard` is the separate, deliberate act of taking it.
  */
 export async function checkCourseAgainstSource(courseId: string): Promise<SourceCheckResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("add");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1811,6 +1832,7 @@ export async function applySourceCard(
   played: PlayedCardChoice,
   press: TakePress,
 ): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1960,6 +1982,8 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
   const refused = await matchVenueRefusal(session, match);
   if (refused) return { ok: false, error: refused };
 
+  if (input.courseId && oneId(input.courseId) === null) return { ok: false, error: "That course isn't in this club's library." };
+  if (input.teeId && oneId(input.teeId) === null) return { ok: false, error: "Those tees aren't on that course." };
   let courseId = input.courseId ?? "";
   /** The course as it is to be added, where the club does not have it. */
   let added: (ReturnType<typeof cardToStoreOrRefuse> & { name: string; city: string; address: string; source: string }) | null = null;

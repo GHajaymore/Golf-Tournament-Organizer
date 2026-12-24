@@ -323,6 +323,7 @@ import { matchStartsFor } from "@/lib/services/match-start";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { oneId } from "@/lib/domain/one-id";
 import { eventDaysToSave, type KeptDays } from "@/lib/services/event-days";
 
 /**
@@ -2658,6 +2659,7 @@ export async function generateNextRound(
   stageId: string,
   replace = false,
 ): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2816,6 +2818,7 @@ export async function setStandingsOver(value: string): Promise<{ ok: boolean; er
 /* ── Stages ───────────────────────────────────────────────────────────── */
 
 export async function setStageDeadline(stageId: string, deadline: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2920,6 +2923,7 @@ export async function setTournamentDates(
  * confidently wrong date on every player's phone.
  */
 export async function setStagePlayedOn(stageId: string, date: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3004,6 +3008,7 @@ export async function dateUndatedRounds(
 }
 
 export async function setStageCarry(stageId: string, enabled: boolean, pct: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3029,6 +3034,7 @@ export async function setStageCarry(stageId: string, enabled: boolean, pct: numb
  * or who is in the round though the cut did not send them there. "Done" is said only when it was done.
  */
 export async function setStageCut(stageId: string, enabled: boolean, mode: string, count: number, percent: number): Promise<{ ok: boolean; error?: string; lock?: ScopeLock; said?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -3122,6 +3128,7 @@ async function cannotGoNet(eventId: string, stageId: string, value: string): Pro
  * Same guard and same shape as `setStageFormat`, for the same reason.
  */
 export async function setStageScoringBasis(stageId: string, basis: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; says?: string; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3173,6 +3180,7 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
  * "final result only" on a Stableford round would be a shape no engine reads.
  */
 export async function setStageScoreInput(stageId: string, input: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3396,6 +3404,7 @@ export async function setStageFormat(
   force = false,
   told = 0,
 ): Promise<{ ok: boolean; error?: string; said?: string; needsConfirm?: boolean; cards?: number; matches?: number } & Partial<CupFormatAsk>> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3467,6 +3476,7 @@ export async function setStageFormat(
  * the kind of thing that must ask first.
  */
 export async function setStageHoles(stageId: string, holes: number, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; error?: string; lock?: ScopeLock; said?: string; nine?: string }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3527,6 +3537,8 @@ export async function setRoundHandicapOverride(
   playerId: string,
   value: number | null,
 ): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaffEvent();
   // Both ids checked against this event, for the reason saveScorecard has the
   // same two lines: the (stageId, playerId) pair is caller-supplied and is
@@ -3594,6 +3606,8 @@ export async function applyRoundHandicapToRest(
   stageId: string,
   playerId: string,
 ): Promise<{ ok: boolean; written: number; skipped: number; skippedCards: number; skippedOther: number; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaffEvent();
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
@@ -4025,6 +4039,7 @@ export async function addStage(
 }
 
 export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -4147,6 +4162,7 @@ export async function saveMatchHoles(
   read?: HoleResult[],
 ): Promise<{ ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[] }> {
   const { eventId, session, settings } = await requireScoreEntry();
+  matchId = String(matchId);
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, error: scoresClosed };
@@ -4321,6 +4337,7 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
+  matchId = String(matchId);
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) throw new Error(scoresClosed);
@@ -4650,6 +4667,7 @@ export async function forfeitMatch(matchId: string, forfeitedBy: string) {
  */
 export async function clearMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
+  matchId = String(matchId);
   try {
     await assertOwnMatch(session, eventId, matchId);
   } catch (err) {
@@ -4833,6 +4851,8 @@ export async function saveScorecard(
   readCard?: (number | null)[],
   says?: CardSays,
 ): Promise<SaveCardResult> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const { eventId, session, settings } = await requireScoreEntryForStage(stageId);
   // Both ids, not just the player's. The upsert below is keyed on
   // (stageId, playerId) — the `eventId` in its `create` branch decorates a new
@@ -4967,6 +4987,7 @@ export async function saveScorecards(
   stageId: string,
   cards: Array<{ playerId: string; strokes: (number | null)[]; read?: (number | null)[] } & CardSays>,
 ): Promise<SavedCardAnswer[]> {
+  stageId = oneId(stageId) ?? "";
   const { eventId } = await requireScoreEntryForStage(stageId);
   await assertEventStage(eventId, stageId);
   if (!Array.isArray(cards) || cards.length > MAX_CARDS_IN_ONE_SAVE) {
@@ -5020,6 +5041,7 @@ export async function saveMatchScorecard(
   readCard?: (number | null)[],
 ): Promise<{ ok: true } | { ok: false; error: string; theirs: (number | null)[] }> {
   const { eventId, session, settings } = await requireScoreEntry();
+  matchId = String(matchId);
   await assertOwnMatch(session, eventId, matchId);
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) throw new Error(scoresClosed);
@@ -5107,6 +5129,7 @@ export async function saveTeamScorecard(
   /** The card as this screen READ it, "P" where it showed a pick-up: only what changed is written (`writeTeamCard`). */
   readCard?: CardCell[],
 ): Promise<TeamSaveAnswer> {
+  matchId = oneId(matchId) ?? "";
   const { eventId, session, settings } = await requireScoreEntry();
   /**
    * ONLY AGAINST A MATCH (2026-10-10). A team STROKE round — a four-ball or a
@@ -5369,6 +5392,7 @@ export type ConfirmResult =
   | { ok: false; error: string };
 
 export async function confirmMatch(matchId: string): Promise<ConfirmResult> {
+  matchId = oneId(matchId) ?? "";
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   const eventId = session.eventId;
@@ -5563,6 +5587,7 @@ export async function confirmMatches(
  * to reopen it — `reopenMatch`, which is theirs alone.
  */
 export async function disputeMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
+  matchId = oneId(matchId) ?? "";
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   const eventId = session.eventId;
@@ -5608,6 +5633,7 @@ export async function disputeMatch(matchId: string): Promise<{ ok: boolean; erro
  * would hollow the guarantee out.
  */
 export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error?: string }> {
+  matchId = oneId(matchId) ?? "";
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -6033,6 +6059,7 @@ async function hasOtherAdmin(eventId: string, accountId: string): Promise<boolea
 }
 
 export async function setAccountRole(shownEventId: string, accountId: string, role: string): Promise<{ ok: boolean; error?: string }> {
+  accountId = oneId(accountId) ?? "";
   const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
@@ -6056,6 +6083,7 @@ export async function setAccountRole(shownEventId: string, accountId: string, ro
 }
 
 export async function removeAccount(shownEventId: string, accountId: string): Promise<{ ok: boolean; error?: string }> {
+  accountId = oneId(accountId) ?? "";
   const gate = await adminForPress(shownEventId, ACCESS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
   const eventId = gate.eventId;
@@ -7031,6 +7059,7 @@ async function createTournament(
 /** Delete a tournament (primary Organizer only). Re-anchors the session so the
  *  organizer isn't stranded, then lands on a surviving tournament. */
 export async function deleteEvent(eventId: string) {
+  eventId = oneId(eventId) ?? "";
   const session = await getSession();
   if (!session) throw new Error("Not authenticated");
   // Same rule as switchEvent, but admin-level only: an organization owner or
@@ -7510,6 +7539,7 @@ export async function updatePrize(
   /** `saw`: the amount the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
   data: { category?: string; detail?: string; amount?: number; saw?: Saw },
 ): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the prizes");
   if (locked) return locked;
@@ -7571,6 +7601,7 @@ export async function setPrizeWinner(
   prizeId: string,
   winnerId: string,
 ): Promise<{ ok: boolean; error?: string; choose?: boolean }> {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   /**
    * A PRIZE GOES TO SOMEBODY IN THE FIELD, AND THE RECORD NAMES THEM
@@ -7718,6 +7749,7 @@ export async function setOnePrizePerPlayer(on: boolean): Promise<{ ok: boolean; 
  * found already broken.
  */
 export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<{ ok: boolean; error?: string }> {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the one-prize rule");
   if (locked) return locked;
@@ -7755,6 +7787,7 @@ export async function setPrizeCounts(prizeId: string, counts: boolean): Promise<
 }
 
 export async function removePrize(prizeId: string) {
+  prizeId = oneId(prizeId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "money", "change the prizes");
   if (locked) return locked;
@@ -8223,6 +8256,7 @@ export async function renameFlight(flight: unknown, name: unknown): Promise<{ ok
  * them after the four courses a society is playing.
  */
 export async function renameGroup(groupId: string, name: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  groupId = oneId(groupId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "flights", "rename a flight", { except: ["draw"] });
   if (locked) return locked;
@@ -8615,6 +8649,7 @@ export async function showRegistrationCode(): Promise<{ ok: boolean; code?: stri
 /** Whether a round's cut is taken across the field or within each flight. */
 // RETURNED, NEVER THROWN (PR 5b): these two answered `void`, so the lock could only throw.
 export async function setStageCutScope(stageId: string, scope: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -8633,6 +8668,7 @@ export async function setStageCutScope(stageId: string, scope: string): Promise<
  * so it locks with the rest of setup. See `strokeCutOutcome`.
  */
 export async function setStageCutTies(stageId: string, rule: string): Promise<{ ok: boolean; error?: string; lock?: ScopeLock }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the cut");
   if (locked) return locked;
@@ -8666,6 +8702,7 @@ export async function settleCutTie(
   tied: string[],
   through: string[],
 ): Promise<{ ok: boolean; error?: string; notice?: string }> {
+  feederId = oneId(feederId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -8739,6 +8776,7 @@ export async function setStageDeadlineOverride(
   stageId: string,
   override: boolean | null,
 ): Promise<void> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   // Not behind the lock: closing a round's scoring early or reopening it is
   // decided on the day, by definition while the event is live (2026-09-27).
@@ -8782,6 +8820,7 @@ export async function importScores(
     margin?: string;
   }>,
 ): Promise<ScoreImportOutcome> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   // Whoever ran the import is who the field will ask about these scores.
   const importedBy = (await getSession())?.name ?? "";
@@ -9247,6 +9286,7 @@ export async function importTeamScores(
   stageId: string,
   rows: Array<{ playerId?: string; teamId?: string; strokes?: (number | null)[] }>,
 ): Promise<ScoreImportOutcome> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
@@ -9734,6 +9774,8 @@ export async function certifyScorecard(
   /** The round and player the card on the screen was drawn for: a signature is for the hole scores somebody was looking at. */
   drawnFor?: DrawnFor,
 ): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const { eventId, session } = await requireScoreEntryForStage(stageId);
   // Thrown, not returned: the player card reads only a throw here, and signing is an acceptance.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "certify a card");
@@ -9772,6 +9814,8 @@ export async function certifyScorecard(
  * back out of the results, and nothing recorded that they had.
  */
 export async function disputeScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const { eventId, session } = await requireScoreEntryForStage(stageId);
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "dispute a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -9815,6 +9859,8 @@ export async function approveScorecard(
   playerId: string,
   shown: ShownCard,
 ): Promise<{ ok: boolean; error?: string; now?: ShownCard }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -9868,6 +9914,7 @@ export async function approveScorecard(
  * Returns what it did and what it left, so the screen can say so.
  */
 export async function approveRound(stageId: string) {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a round");
   if (resultsClosed) return { ok: false as const, error: resultsClosed, approved: 0, exceptions: [] as ReturnType<typeof reviewCards>["exceptions"], changed: [] as { playerId: string; playerName: string }[], attention: 0 };
@@ -9977,6 +10024,8 @@ export async function approveRound(stageId: string) {
  * as good as the last edit.
  */
 export async function reopenScorecard(stageId: string, playerId: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a card");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -10106,6 +10155,7 @@ export async function setSingleMatchRule(
   stageId: string,
   rule: { kind: string; a: string | number; b: string | number },
 ): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the match’s rule");
   if (locked) return locked;
@@ -10159,6 +10209,7 @@ export async function setSingleMatchRule(
  * of the two withdrew. The row is kept, so its tee time and its place stay.
  */
 export async function createSingleMatch(stageId: string, redraw = false): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const finished = await refuseScoreWriteIfCompleted(eventId, "draw this match");
   if (finished) return { ok: false, error: finished };
@@ -10247,6 +10298,7 @@ async function redrawSingleMatch(eventId: string, view: SingleMatchView): Promis
 
 /** Whether this knockout plays off for third. Off by default. */
 export async function setThirdPlace(stageId: string, on: boolean): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   const locked = await refuseIfLocked(eventId, "rounds", "change the play-off for third");
   if (locked) return locked;
@@ -10305,6 +10357,7 @@ export async function setRoundClosed(
    */
   confirmUnsigned = false,
 ): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string; /** The earlier round a refusal asks to be finished first, for the link beside it. */ finishFirst?: { id: string; name: string } }> {
+  stageId = oneId(stageId) ?? "";
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -10428,6 +10481,7 @@ export async function setRoundClosed(
  * Final — so this only ever has a real pair to write.
  */
 export async function createThirdPlaceMatch(stageId: string): Promise<{ ok: boolean; error?: string }> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireStaffEvent();
   // Not behind the lock: the beaten semi-finalists are only known during the
   // event. Additive, and refuses a second play-off below (2026-09-27).

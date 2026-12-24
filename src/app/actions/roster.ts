@@ -31,6 +31,7 @@ import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
 import { EMAIL_RE } from "@/lib/domain/typed-limits";
 import { textChoiceAfter, textChoiceGivenBackOn, textChoiceStands, type MemberContact } from "@/lib/domain/sms";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * Club roster management.
@@ -463,6 +464,7 @@ function memberRefusal(fact: string, m: MemberHeld): string {
 }
 
 export async function updateMember(memberId: string, input: Partial<MemberInput> & { saw?: Record<string, unknown> }): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
@@ -590,6 +592,7 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
  * members drop out of "add to tournament" but stay in history.
  */
 export async function setMemberStatus(memberId: string, status: string): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
@@ -610,6 +613,7 @@ export async function setMemberStatus(memberId: string, status: string): Promise
  * deleting would leave finished events with unattributable results.
  */
 export async function deleteMember(memberId: string): Promise<RosterResult> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({
     where: { id: memberId, organizationId },
@@ -891,6 +895,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
 export async function memberHandicapSuggestion(
   memberId: string,
 ): Promise<{ ok: boolean; error?: string; record?: MemberRecord }> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   // Narrowed here, where the id arrives, and not only inside the service. The
   // service scopes too, but an action that reads as if it trusts a caller's
@@ -928,6 +933,7 @@ export async function memberHandicapSuggestion(
 export async function acceptClubHandicap(
   memberId: string,
 ): Promise<{ ok: boolean; error?: string; handicap?: number }> {
+  memberId = oneId(memberId) ?? "";
   const { organizationId } = await requireRosterOrg();
   // The same narrowing as above, and it matters more here: this one writes.
   const member = await prisma.member.findFirst({

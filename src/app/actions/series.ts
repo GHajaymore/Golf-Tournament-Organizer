@@ -6,6 +6,7 @@ import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { organizationIdForEvent } from "@/lib/services/roster";
 import { DEFAULT_POINTS_TABLE } from "@/lib/domain/series";
 import { seasonEntryRefusal } from "@/lib/domain/season-entry";
+import { oneId } from "@/lib/domain/one-id";
 import { isMatch } from "@/lib/tournament-shape";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { SEASON_LOCKED } from "@/lib/plans";
@@ -76,6 +77,7 @@ export interface SeriesPatch {
 }
 
 export async function updateSeries(seriesId: string, patch: SeriesPatch): Promise<SeriesResult> {
+  seriesId = oneId(seriesId) ?? "";
   const organizationId = await requireOrg();
   const existing = await prisma.series.findFirst({ where: { id: seriesId, organizationId } });
   if (!existing) return { ok: false, error: "Season not found." };
@@ -115,6 +117,7 @@ export async function updateSeries(seriesId: string, patch: SeriesPatch): Promis
 }
 
 export async function deleteSeries(seriesId: string): Promise<SeriesResult> {
+  seriesId = oneId(seriesId) ?? "";
   const organizationId = await requireOrg();
   const existing = await prisma.series.findFirst({ where: { id: seriesId, organizationId } });
   if (!existing) return { ok: false, error: "Season not found." };
@@ -132,6 +135,7 @@ export async function deleteSeries(seriesId: string): Promise<SeriesResult> {
  * entered into another club's order of merit.
  */
 export async function setEventSeries(eventId: string, seriesId: string | null): Promise<SeriesResult> {
+  eventId = oneId(eventId) ?? "";
   const organizationId = await requireOrg();
   const event = await prisma.event.findFirst({ where: { id: eventId, organizationId } });
   if (!event) return { ok: false, error: "Tournament not found." };
@@ -150,6 +154,7 @@ export async function setEventSeries(eventId: string, seriesId: string | null): 
    * be ATTACHABLE to one, or the link sits in the database waiting for the
    * next reader that forgets.
    */
+  if (seriesId && oneId(seriesId) === null) return { ok: false, error: "Season not found." };
   // Taking one OUT of a season asks only the first of these: a casual round is in none to be taken out of.
   if (seriesId || isMatch(event.shape)) {
     const series = seriesId ? await prisma.series.findFirst({ where: { id: seriesId, organizationId } }) : null;

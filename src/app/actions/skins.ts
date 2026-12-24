@@ -23,6 +23,7 @@ import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { money } from "@/lib/domain/money-format";
 import { isMatch } from "@/lib/tournament-shape";
 import { namesTouched, shownLists, type PotPress } from "@/lib/domain/who-is-in";
+import { oneId } from "@/lib/domain/one-id";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -382,6 +383,7 @@ export async function setSkinsEntrants(
   groupKey: string = "",
   press?: PotPress,
 ): Promise<SkinsResult> {
+  net = net === true;
   const key = (groupKey ?? "").trim();
   const access = await requirePotAccess(stageId, key);
   if (!access.ok) return { ok: false, error: access.error };
@@ -548,6 +550,7 @@ export async function removeSkinsPot(
   /** The field's pot, or one fourball's. Empty is the field's. */
   groupKey: string = "",
 ): Promise<SkinsResult> {
+  net = net === true;
   const key = (groupKey ?? "").trim();
   const access = await requirePotAccess(stageId, key);
   if (!access.ok) return { ok: false, error: access.error };
@@ -597,6 +600,7 @@ export async function requestSkinsEntry(
   groupKeyInput: string,
   join: boolean,
 ): Promise<SkinsResult> {
+  net = net === true;
   const session = await getSession();
   if (!session?.eventId) return { ok: false, error: "Not signed in" };
   const eventId = session.eventId;
@@ -697,6 +701,8 @@ export async function confirmSkinsEntry(
   playerId: string,
   paid: boolean,
 ): Promise<SkinsResult> {
+  net = net === true;
+  playerId = oneId(playerId) ?? "";
   const key = (groupKeyInput ?? "").trim();
   const access = await requirePotAccess(stageId, key);
   if (!access.ok) return { ok: false, error: access.error };

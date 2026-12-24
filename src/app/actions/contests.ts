@@ -18,6 +18,7 @@ import { outOfThePotSince, winnersNamedSince, wonSinceStaysIn } from "@/lib/doma
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { inFieldOrder, outOfThePot, wonUnseen } from "@/lib/services/contest-winners";
 import { money } from "@/lib/domain/money-format";
+import { oneId } from "@/lib/domain/one-id";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -57,7 +58,7 @@ async function requireStaff(): Promise<{ eventId: string; name: string }> {
 /** The contest, proved to be in the caller's tournament. */
 async function contestInEvent(eventId: string, contestId: string) {
   const contest = await prisma.contest.findFirst({
-    where: { id: contestId, eventId },
+    where: { id: oneId(contestId) ?? "", eventId },
     include: { entrants: true },
   });
   if (!contest) throw new Error("That contest isn't in this tournament");
@@ -136,6 +137,8 @@ export async function addContest(input: {
 export async function setContestEntrants(contestId: string, playerIds: string[], press?: PotPress): Promise<ContestResult> {
   const { eventId } = await requireStaff();
   const contest = await contestInEvent(eventId, contestId);
+  // Everything below is of the contest that was read in this tournament, by its own id.
+  contestId = contest.id;
 
   /**
    * Writes the names this press touched, and leaves everybody else where they are.
@@ -224,7 +227,8 @@ export async function setContestEntrants(contestId: string, playerIds: string[],
  */
 export async function setContestWinners(contestId: string, winnerIds: string[], press?: WinnersPress): Promise<ContestResult> {
   const { eventId } = await requireStaff();
-  await contestInEvent(eventId, contestId);
+  // Everything below is of the contest that was read in this tournament, by its own id.
+  contestId = (await contestInEvent(eventId, contestId)).id;
 
   const winners = new Set(await fieldIds(eventId, winnerIds));
   const shown = shownWinners(press);
@@ -333,6 +337,7 @@ async function nameTheWinners(
  * a button.
  */
 export async function requestContestEntry(contestId: string, join: boolean): Promise<ContestResult> {
+  contestId = oneId(contestId) ?? "";
   const session = await getSession();
   if (!session?.eventId) throw new Error("Not signed in");
   const archived = await archiveRefusalFor(session.eventId, "player");

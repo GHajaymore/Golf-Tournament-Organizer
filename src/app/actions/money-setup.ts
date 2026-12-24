@@ -16,6 +16,7 @@ import { refuseIfLocked } from "@/lib/services/tournament-status";
 import type { Prisma } from "@prisma/client";
 import type { PotPress } from "@/lib/domain/who-is-in";
 import { wonSinceStaysIn } from "@/lib/domain/seen-figure";
+import { oneId } from "@/lib/domain/one-id";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { wonUnseen } from "@/lib/services/contest-winners";
 
@@ -167,6 +168,7 @@ export async function setPotEntryMode(
   potId: string,
   mode: string,
 ): Promise<MoneyResult> {
+  potId = oneId(potId) ?? "";
   const who = await requireOrganizer();
   if (!who) return { ok: false, error: "An organizer sets who is in a pot." };
   // How a pot is entered is part of its definition: shut at completion (PR L). Who is in it (`setPotExcluded`) is the ledger's.
@@ -218,6 +220,8 @@ export async function setPotExcluded(
   excluded: boolean,
   press?: PotPress,
 ): Promise<MoneyResult> {
+  potId = oneId(potId) ?? "";
+  playerId = oneId(playerId) ?? "";
   const who = await requireOrganizer();
   if (!who) return { ok: false, error: "An organizer sets who is in a pot." };
 
@@ -362,6 +366,7 @@ export async function addFundLine(input: FundInput): Promise<MoneyResult> {
 }
 
 export async function removeFundLine(lineId: string): Promise<MoneyResult> {
+  lineId = oneId(lineId) ?? "";
   const who = await requireOrganizer();
   if (!who) return { ok: false, error: "An organizer keeps the kitty." };
 

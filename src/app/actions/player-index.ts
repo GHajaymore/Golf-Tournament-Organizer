@@ -25,6 +25,7 @@ import {
   type IndexChangePlan,
   type IndexChangeRound,
 } from "@/lib/domain/index-change";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * ONE DOOR TO A PLAYER'S HANDICAP INDEX, FROM A TOURNAMENT (2026-10-16).
@@ -158,6 +159,7 @@ export interface IndexChangeView {
 
 /** What changing this player's index would move — read when the editor opens. */
 export async function indexChangeFacts(playerId: string): Promise<IndexChangeView> {
+  playerId = oneId(playerId) ?? "";
   const { eventId, admin } = await requireStaffEvent();
   // Narrowed here, where the id arrives, as well as inside `factsFor` — an action
   // that reads as if it trusts a caller's row id is one somebody later copies.
@@ -217,6 +219,7 @@ export async function setPlayerIndex(
   playerId: string,
   input: IndexChangeInput,
 ): Promise<{ ok: boolean; error?: string; said?: string; plan?: IndexChangePlan; changed?: { handicap: number; handicapType: IndexKind } }> {
+  playerId = oneId(playerId) ?? "";
   const { eventId, admin, actor } = await requireStaffEvent();
   // A completed event's field is as it finished (REOPEN); a live one stays open to a committee's change.
   const closed = await fieldRefusal(eventId, "index");

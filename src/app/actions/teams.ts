@@ -69,6 +69,7 @@ import {
   type Saw,
   type SeenFact,
 } from "@/lib/domain/seen-figure";
+import { oneId } from "@/lib/domain/one-id";
 import { movedInBetween, pressAsSeen, pressKindOf, sawOf, seenOf } from "@/lib/services/seen-press";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
@@ -377,6 +378,7 @@ export async function removeTeamMember(
   playerId: string,
   force = false,
 ): Promise<TeamResult> {
+  playerId = oneId(playerId) ?? "";
   const eventId = await requireStaff();
   const league = await leagueRefusal(eventId);
   if (league) return { ok: false, error: league };

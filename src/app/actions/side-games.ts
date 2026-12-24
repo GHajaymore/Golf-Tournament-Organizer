@@ -22,6 +22,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { isHeadToHead } from "@/lib/stage-types";
 import { money } from "@/lib/domain/money-format";
+import { oneId } from "@/lib/domain/one-id";
 import { isMatch } from "@/lib/tournament-shape";
 import { currencyForEvent } from "@/lib/services/organization";
 
@@ -169,6 +170,7 @@ export async function saveSideGame(
   /** What the press is: `{ saw }` or `{ start }` (`GamePress`). Required: a press that says neither is refused in words. */
   press: GamePress,
 ): Promise<SideGameResult> {
+  stageId = oneId(stageId) ?? "";
   const groupKey = typeof groupKeyInput === "string" ? groupKeyInput.trim() : "";
   const asked = gamePressOf(press);
 
@@ -542,6 +544,7 @@ export async function requestSideGameEntry(
   sideGameId: string,
   join: boolean,
 ): Promise<SideGameResult> {
+  sideGameId = oneId(sideGameId) ?? "";
   const session = await getSession();
   if (!session?.eventId) throw new Error("Not signed in");
   const archived = await archiveRefusalFor(session.eventId, "player");
