@@ -124,7 +124,7 @@ describe("the answer is lost on the way back", () => {
   it("Members says it may have gone in", async () => {
     club.importMembers = async () => Promise.reject(new TypeError("Failed to fetch"));
     const s = await see(<RosterClient clubName="zz club" eventName="" history={null} fieldLocked={null} members={[]} fieldSize={0} unlinkedCount={0} />);
-    s.fire(s.find("the file box", (n) => n.nodeName === "INPUT" && n.props.type === "file"), "onChange", { target: { files: [aFile] } });
+    await s.fire(s.find("the file box", (n) => n.nodeName === "INPUT" && n.props.type === "file"), "onChange", { target: { files: [aFile] } });
     await settle();
     expect(s.text()).toContain(LOST);
     expect(s.text()).not.toContain("nothing was added");
