@@ -36,14 +36,16 @@ export type SavedCell = string | number | null;
  *   writeNo   the card's write number now: what the page says it has seen from here on. Absent where no card was read.
  *   notIn     taken, but the press here on these is an older one than what the card holds: not written (line 2)
  *   disputed  refused, and these are why (line 6). A hole cleared again since looks as the page read it, so only this says it.
+ *   clearedByTheClub  refused, and every hole in dispute was cleared by the club with the round: the door's words say so.
  */
-export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[] };
+export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[]; clearedByTheClub?: true };
 
-/** Those three out of a writer's answer, for its door to hand on: every door names what it was told, and nothing it was not. */
-export const ordered = ({ writeNo, notIn, disputed }: OrderAnswer): OrderAnswer => ({
+/** Those out of a writer's answer, for its door to hand on: every door names what it was told, and nothing it was not. */
+export const ordered = ({ writeNo, notIn, disputed, clearedByTheClub }: OrderAnswer): OrderAnswer => ({
   ...(writeNo !== undefined ? { writeNo } : {}),
   ...(notIn ? { notIn } : {}),
   ...(disputed ? { disputed } : {}),
+  ...(clearedByTheClub ? { clearedByTheClub } : {}),
 });
 
 /** A save's order as it was posted, once it is known to be one. */

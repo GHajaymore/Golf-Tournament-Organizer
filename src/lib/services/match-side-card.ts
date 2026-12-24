@@ -132,7 +132,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
     }
     const existing = await tx.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true, writeNo: true, sends: true } });
     const base = existing ? storedCard(existing.strokes, holes) : new Array<number | null>(holes).fill(null);
-    const from = existing ? { writeNo: existing.writeNo, sends: readSends(existing.sends, holes) } : await orderOfANewCard(tx, matchId, holes);
+    const from = existing ? { writeNo: existing.writeNo, sends: readSends(existing.sends, holes) } : await orderOfANewCard(tx, { matchId }, holes);
     const was: CardInOrder = { ...from, before: base };
     let next = strokes;
     let took: number[] = [];
