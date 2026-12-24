@@ -88,6 +88,13 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     if (clubNo === undefined || hole < 0 || hole >= holes) return;
     presses[hole] = { no: page.next(), asOf: clubNo, said: value, heard: false };
   };
+  /** The presses that are still what this card says. */
+  const standing = (cells: readonly (C | null)[]) => presses.map((press, i) => (press !== null && same(press.said, cells[i] ?? null) ? press : null));
+  const saidBy = (these: readonly (Press<C> | null)[]): SaveFrom | undefined => {
+    if (clubNo === undefined || unsaid) return undefined;
+    const waiting = these.flatMap((press) => (press !== null && !press.heard ? [press.asOf] : []));
+    return { p: (name ??= page.name()), seen: waiting.length > 0 ? Math.min(...waiting) : clubNo, n: these.map((press) => press?.no ?? null) };
+  };
   return {
     /** A person pressed: this hole now says this. Called in the handler of the press. */
     pressed: one,
@@ -98,9 +105,15 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
     /** The order these cells go to the club with, and are kept on the phone with. */
     orderOf: (cells: readonly (C | null)[]): SaveFrom | undefined => {
       if (clubNo === undefined || unsaid) return undefined;
-      presses = presses.map((press, i) => (press !== null && same(press.said, cells[i] ?? null) ? press : null));
-      const waiting = presses.flatMap((press) => (press !== null && !press.heard ? [press.asOf] : []));
-      return { p: (name ??= page.name()), seen: waiting.length > 0 ? Math.min(...waiting) : clubNo, n: presses.map((press) => press?.no ?? null) };
+      presses = standing(cells);
+      return saidBy(presses);
+    },
+    /** The same, of cells that may be older than the last press here (a screen that has not been drawn again yet): nothing is let go. */
+    orderAsOf: (cells: readonly (C | null)[]): SaveFrom | undefined => saidBy(standing(cells)),
+    /** The screen took the club's card in: a hole that changed under its press is that press no more. */
+    drawnOver: (was: readonly (C | null)[], now: readonly (C | null)[]): void => {
+      const kept = standing(now);
+      presses = presses.map((press, i) => (same(was[i] ?? null, now[i] ?? null) ? press : kept[i]));
     },
     /**
      * The club answered a save that went with `sent`. `writeNo`: its number now. Taken, every press that went is in, written or

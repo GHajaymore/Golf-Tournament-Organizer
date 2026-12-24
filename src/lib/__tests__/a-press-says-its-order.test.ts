@@ -39,6 +39,16 @@ describe("the page's own count", () => {
     expect(numbers(c.orderOf([4, 6, null]))).toEqual([1, null, null]);
   });
 
+  it("asked of cells older than the last press, says none for that hole and keeps the press; the club's score drawn over it lets it go", () => {
+    const c = card();
+    c.pressed(0, 4);
+    c.pressed(1, 5);
+    expect(numbers(c.orderAsOf([null, 5, null]))).toEqual([null, 2, null]);
+    expect(numbers(c.orderAsOf([4, 5, null]))).toEqual([1, 2, null]);
+    c.drawnOver([4, 5, null], [7, 5, null]);
+    expect(numbers(c.orderAsOf([4, 5, null])), "a 4 there again is nobody's press here").toEqual([null, 2, null]);
+  });
+
   it("says no order where the club never gave its number", () => {
     const c = pressesOnACard<number>({ holes: HOLES, writeNo: undefined, same, page: openPage() });
     c.pressed(0, 4);
@@ -153,4 +163,12 @@ it("nothing but the page's own module makes an order, and every copy is given it
   expect(strokes.match(/presses\.orderOf\(/g)).toHaveLength(1);
   expect(strokes.match(/queue\.push\(/g)).toHaveLength(1);
   expect(strokes).toMatch(/presses\.pressed\(hole, card\[hole\] \?\? null\);/);
+  // Score entry's cards: one maker for what is sent and what is kept, and every way a score is given is numbered first.
+  expect(readSource("src/lib/domain/card-saves.ts").match(/presses\.orderAsOf\(/g)).toHaveLength(1);
+  for (const file of ["StrokePlayEntry", "TeamEntryClient"]) {
+    const source = readSource(`src/components/${file}.tsx`);
+    expect(source, file).not.toMatch(/\.order(Of|AsOf)\(/);
+    expect(source.match(/orderOnCard</g), `${file}: as a save goes, and as the copy is kept`).toHaveLength(2);
+    expect(source.match(/\)\.pressed\((id|key), |\)\.pressed\(hole, value\)/g), file).toHaveLength(1);
+  }
 });

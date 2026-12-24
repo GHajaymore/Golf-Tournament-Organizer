@@ -664,6 +664,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     const cards = await prisma.teamScorecard.findMany({
       where: { eventId: session.eventId, stageId: activeStage.id },
     });
+    /** Each card's number, from the row its scores are read from; one nobody has begun starts from its match's, or from nothing. */
+    const writeNoOf = (teamId: string, matchId: string, playerId: string): number =>
+      (cards.find((c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId) ?? stageMatches.find((m) => m.id === matchId))?.writeNo ?? 0;
     const strokesFor = (teamId: string, matchId: string, playerId: string): (number | null)[] => {
       const row = cards.find(
         (c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId,
@@ -810,6 +813,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               shots: matchStrokesPerHole(playsOffHere(t.playingHandicap), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, ""),
               pickedUp: picksOf(teamId, matchId, ""),
+              writeNo: writeNoOf(teamId, matchId, ""),
             }]
           : t.members.map((m) => ({
               playerId: m.playerId,
@@ -822,6 +826,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
               shots: matchStrokesPerHole(playsOffHere(m.playing ?? 0), low, rowStrokeIndex),
               strokes: strokesFor(teamId, matchId, m.playerId),
               pickedUp: picksOf(teamId, matchId, m.playerId),
+              writeNo: writeNoOf(teamId, matchId, m.playerId),
             }));
       const card =
         sideOnly
@@ -1272,6 +1277,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // The rows Clear scores marked above, not a read of this round's own: what is drawn is what a clear may take.
       const cards = (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stage.id);
       const cardsByPlayer: Record<string, KeptHole[]> = {};
+      // Each card's number, from the row its scores are read from: what the screen says it had seen when a score is pressed.
+      const writeNoByPlayer: Record<string, number> = Object.fromEntries(cards.map((c) => [c.playerId, c.writeNo]));
       // Where each card is between "written down" and "accepted". Sent so the
       // approval panel can show the split without a second round trip.
       const cardStatus: Record<string, string> = {};
@@ -1526,6 +1533,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           holes: holeCount,
           stageId: stage.id,
           cardsByPlayer,
+          writeNoByPlayer,
           over: skinsRoundClosed(stage, state.event),
           cardStatus,
           // What each player plays off IN THIS ROUND, from the round's own resolver (READ only): the figure the net is worked from,

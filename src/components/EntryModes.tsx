@@ -131,6 +131,8 @@ export interface EntryRound {
     stageId: string;
     /** Each card as stored: every hole's figure with what was said of it (`KeptHole`). */
     cardsByPlayer: Record<string, KeptHole[]>;
+    /** The club's write number of each of those cards, from the same rows. */
+    writeNoByPlayer?: Record<string, number>;
     /** The round is closed (`skinsRoundClosed`), so a blank hole scores as the board scores it. */
     over?: boolean;
     /** Where each returned card sits between "entered" and "approved". */
@@ -664,6 +666,7 @@ export function EntryModes({
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
           cardsByPlayer={round.stroke.cardsByPlayer}
+          writeNoByPlayer={round.stroke.writeNoByPlayer}
           roundOver={round.stroke.over === true}
           readOnlyBecause={completedBecause}
           cardStatus={round.stroke.cardStatus}

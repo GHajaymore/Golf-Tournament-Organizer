@@ -2,6 +2,8 @@
 import { useStateHere } from "./useStateHere";
 import { sameHole, type AnyHole, type SaidOver } from "@/lib/domain/card-write";
 
+const ONE_CARD = "";
+
 /**
  * THE PRESSES HERE THAT ARE NOT ON THE CARD (24 Dec 2026). A press may reach the club, its answer be lost, and somebody else change
  * that hole before it goes again. The club has it already, so nothing is written: what stands is drawn here, and the person is
@@ -9,15 +11,28 @@ import { sameHole, type AnyHole, type SaidOver } from "@/lib/domain/card-write";
  * once more meanwhile is named with its last score, and one that has come back to what they pressed is said no more.
  */
 export function useSaidOver(cells: readonly (AnyHole | null)[]) {
-  const [told, setTold] = useStateHere<SaidOver[]>([]);
+  const said = useSaidOverCards(() => cells);
   return {
-    over: told.flatMap((h): SaidOver[] => {
-      const now = cells[h.index] ?? null;
-      return sameHole(h.mine, now) ? [] : [{ ...h, now }];
-    }),
-    add: (changed: readonly SaidOver[] | undefined): void => {
-      if (changed && changed.length > 0) setTold((was) => [...was.filter((h) => !changed.some((c) => c.index === h.index)), ...changed].sort((a, b) => a.index - b.index));
+    over: said.of(ONE_CARD),
+    add: (changed: readonly SaidOver[] | undefined): void => said.add(ONE_CARD, changed ?? []),
+    pressed: (hole: number): void => said.pressed(ONE_CARD, hole),
+  };
+}
+
+/** The same on a screen with several cards: each card's own, by its id. */
+export function useSaidOverCards(cellsOf: (id: string) => readonly (AnyHole | null)[]) {
+  const [told, setTold] = useStateHere<Record<string, SaidOver[]>>({});
+  return {
+    of: (id: string): SaidOver[] =>
+      (told[id] ?? []).flatMap((h): SaidOver[] => {
+        const now = cellsOf(id)[h.index] ?? null;
+        return sameHole(h.mine, now) ? [] : [{ ...h, now }];
+      }),
+    add: (id: string, changed: readonly SaidOver[]): void => {
+      if (changed.length === 0) return;
+      setTold((was) => ({ ...was, [id]: [...(was[id] ?? []).filter((h) => !changed.some((c) => c.index === h.index)), ...changed].sort((a, b) => a.index - b.index) }));
     },
-    pressed: (hole: number): void => setTold((was) => (was.some((h) => h.index === hole) ? was.filter((h) => h.index !== hole) : was)),
+    pressed: (id: string, hole: number): void =>
+      setTold((was) => (was[id]?.some((h) => h.index === hole) ? { ...was, [id]: was[id].filter((h) => h.index !== hole) } : was)),
   };
 }

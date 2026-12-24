@@ -28,6 +28,8 @@ export type KeptTyping<C extends KeptCell = CardCell> = {
   seen?: Sides;
   /** The same two by name, for the sentence about typing that is not put back. */
   names?: readonly [string, string];
+  /** The order of its presses, as it was found: whether it is one is asked where the copy is taken up (`takeUp`, `domain/page-presses.ts`). */
+  from?: unknown;
 };
 /** What a kept hole can be: a score, a pick-up, or who won the hole on a match kept by tapping. */
 export type KeptCell = AnyHole;
@@ -124,6 +126,7 @@ export function readKeptTyping<C extends KeptCell = CardCell>(raw: string | null
       // As they were found: whether they say a pair is asked of them by whoever reads them (`cleanSeen`, `namesOnTheCopy`).
       ...(kept.seen ? { seen: kept.seen } : {}),
       ...(kept.names ? { names: kept.names } : {}),
+      ...(kept.from ? { from: kept.from } : {}),
     };
   } catch {
     return null;

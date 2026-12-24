@@ -1,4 +1,5 @@
 import { sameHole, type AnyHole, type SaidOver } from "@/lib/domain/card-write";
+import { holesNamed } from "@/lib/domain/card-saves";
 import type { HeldMatch } from "@/lib/domain/entry-under";
 import { waitingNow, type MatchCard, type MatchNow, type MatchPress, type SentMatch, type Slot } from "@/lib/domain/match-save";
 import { pressesOnACard, speaksForAll, type OpenPage } from "@/lib/domain/page-presses";
@@ -33,8 +34,7 @@ export function pressesOnAMatch(at: { holes: number; writeNo: number | undefined
   const sides = { A: strokes(cards.A), B: strokes(cards.B) };
   /** The last Final result applied here, with the order it went with. */
   let applied: { match: MatchCard; order: SaveFrom | undefined } | null = null;
-  /** The club names a hole by its number on the card, which is 10 to 18 on a back nine. */
-  const indexes = (named: readonly number[] | undefined): number[] | undefined => named?.map((hole) => (holes <= 9 && hole > 9 ? hole - 10 : hole - 1));
+  const indexes = (named: readonly number[] | undefined): number[] | undefined => named && holesNamed(named, holes);
   const matchHeard = (order: SaveFrom | undefined, taken: boolean, res: Answer): void =>
     match.answered(order, { taken, writeNo: res.match?.writeNo, disputed: indexes(res.disputed) });
 

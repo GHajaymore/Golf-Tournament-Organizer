@@ -128,6 +128,7 @@ describe("what is typed and not at the club", () => {
     expect(readKeptTyping('{"cells":[4],"read":[null]}')).toEqual({ cells: [4], read: [n] });
     expect(readKeptTyping('{"cells":[4],"read":[null],"off":[0,"x"]}')).toEqual({ cells: [4], read: [n], off: [0] });
     expect(readKeptTyping('{"cells":[4],"read":[null],"unheard":"x","off":[]}')).toEqual({ cells: [4], read: [n] });
+    expect(readKeptTyping('{"cells":[4],"read":[null],"from":{"p":"zzannspage1","seen":3,"n":[2]}}'), "the order of its presses, as it was found").toEqual({ cells: [4], read: [n], from: { p: "zzannspage1", seen: 3, n: [2] } });
   });
 
   /**
