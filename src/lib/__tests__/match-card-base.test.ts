@@ -548,6 +548,21 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
   });
 });
 
+/** The club names a hole by its round's nine, and a match may be played over the other: 3 and 12 are both the third hole of a card of nine. */
+describe("the holes an answer names, on a card of nine", () => {
+  const card = at(blank(), [2, 5]);
+  it.each([{ named: [1, 3, 9], says: "1 to 9" }, { named: [10, 12, 18], says: "10 to 18" }])("are the same three places, whichever nine it says them by: $says", async ({ named }) => {
+    const older = await sendAgainstBase<CardCell>({ save: async () => ({ ok: true, card: blank(), notIn: named }), matchId: "m", sent: card, base: blank(), holes: HOLES });
+    expect(older.ok && older.notIn).toEqual([0, 2, 8]);
+    const refused = await sendAgainstBase<CardCell>({ save: async () => ({ ok: false, error: "zz", card: blank(), theirs: blank(), disputed: named }), matchId: "m", sent: card, base: blank(), holes: HOLES });
+    expect(!refused.ok && refused.disputed).toEqual([0, 2, 8]);
+  });
+  it("CONTROL: a number that is on no such card is no hole of it", async () => {
+    const older = await sendAgainstBase<CardCell>({ save: async () => ({ ok: true, card: blank(), notIn: [0, 19, 3] }), matchId: "m", sent: card, base: blank(), holes: HOLES });
+    expect(older.ok && older.notIn).toEqual([2]);
+  });
+});
+
 describe("whose a copy found on the phone says it is (saidOnTheCopy)", () => {
   const by = { door: "code", playerId: "zz-ann", eventId: "zz-e1", stageId: "zz-s1" };
   const whole = { by, matchWord: "final", firstHole: 10, holder: "zz-Cat" };

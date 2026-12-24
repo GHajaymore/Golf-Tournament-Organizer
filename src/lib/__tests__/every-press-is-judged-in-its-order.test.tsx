@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, press, reload, says, screen, secondOut, settle, shut, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, PARTNERS_IN_ORDER, posted, row, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
+import { aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, nines, PARTNERS_IN_ORDER, posted, row, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE, AT EVERY PAGE THAT SENDS A SCORE (24 Dec 2026). Written before the pages said an
@@ -276,6 +276,46 @@ describe.each(PARTNERS_IN_ORDER)("the last press stands: $name", (d: Door) => {
     expect(posted.length).toBeGreaterThan(1);
     expect(posted.slice(1).map(({ order }) => order)).toEqual(posted.slice(1).map(() => made));
     quietly([d.third, n, d.three, n]);
+  });
+});
+
+/**
+ * THE CLUB NAMES A HOLE BY ITS ROUND'S NINE, AND THE CARD MAY BE DRAWN BY ANOTHER (24 Dec 2026, review finding F1). A match may be
+ * arranged on the other nine than its round, and a course of nine holes numbers its card from 1 whichever nine the round is on. The
+ * hole is the same place on the card whatever it is called: read any other way it was dropped, so a press the club had not kept was
+ * never said, and one in dispute was never asked about and went again for as long as the page was open.
+ */
+describe.each([
+  { what: "the card starts at 10 and the club says 1 to 9", page: 10, club: 1 },
+  { what: "the card starts at 1 and the club says 10 to 18", page: 1, club: 10 },
+])("a hole named by another nine: $what", (at) => {
+  it.each([...IN_ORDER, ...PARTNERS_IN_ORDER])("row 5, $name: what the club put stands, is marked on its own hole, and is said", async (d: Door) => {
+    Object.assign(nines, at);
+    const start = [d.third, n, n, n];
+    await open(d, start);
+    await enter(2, d.mine);
+    await lost();
+    theClubPuts(2, d.other);
+    await settle();
+    const stands = [d.third, d.other, n, n];
+    expect([club.held, screen()]).toEqual([stands, stands]);
+    expect([1, 2, 3, 4].map((hole) => mark(hole) === "changed")).toEqual([false, true, false, false]);
+    expect(says()).toContain(CHANGED);
+  });
+
+  it.each(IN_ORDER)("row 3, $name: the hole in dispute is asked about, and Keep mine puts it on the card", async (d: Door) => {
+    Object.assign(nines, at);
+    const start = [d.third, n, n, n];
+    await open(d, start);
+    await enter(3, d.mine);
+    await doing((await nextOut()).lose);
+    theClubPuts(3, d.other);
+    theClubPuts(3, n);
+    await settle();
+    expect({ club: club.held, asked: asking() }, "never asked, and it can never be sent").toEqual({ club: start, asked: true });
+    await press("Keep mine");
+    await settle();
+    quietly([d.third, n, d.mine, n]);
   });
 });
 
