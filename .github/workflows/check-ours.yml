@@ -1,0 +1,41 @@
+name: Check (real rows)
+# Throwaway: one machine, the whole real-row suite of one finished change, before it takes a pull request's sixteen.
+# Put on a check/real-rows-* branch by run-real-rows.sh, never merged.
+on:
+  push:
+    branches: ["check/real-rows-*"]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  PRISMA_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_ci
+  SHADOW_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/tourneyhq_shadow
+  ADMIN_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres
+  NEXT_TELEMETRY_DISABLED: "1"
+  NODE_OPTIONS: --max-old-space-size=6144
+jobs:
+  rows:
+    name: Every real row
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tourneyhq_ci
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Test against real rows
+        run: npx vitest run --config vitest.audit.config.ts
