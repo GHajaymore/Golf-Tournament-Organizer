@@ -215,10 +215,8 @@ const FORMS_JUDGED: Record<string, Record<string, string>> = {
     "JSON.stringify(carryDraft) !== JSON.stringify": "the same",
     "left.length === unplayed.length": "how many rounds could not be changed",
   },
-  "src/components/ScoreEntryClient.tsx": { "saveSeq.current === seq": SAME_PRESS },
   "src/components/ScoringClient.tsx": { "i === order.length": WHICH },
-  "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "asked?.id === r.playerId": WHICH },
-  "src/components/TeamEntryClient.tsx": { "sigIn(s, key, c.strokes) === lastSent.current": LAST_SENT, "v !== sent": LAST_SENT },
+  "src/components/StrokePlayEntry.tsx": { "JSON.stringify(snapshot[id] ?? []) !== lastSent.current": LAST_SENT, "c.id === id": WHICH },
   "src/components/ThemePicker.tsx": {
     "draft.accentKey !== theme.accentKey": STILL_OPEN,
     "draft.accentHex !== theme.accentHex": STILL_OPEN,

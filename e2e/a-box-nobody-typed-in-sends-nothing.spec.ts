@@ -1062,6 +1062,9 @@ async function saveUntilClosed(page: Page, save: Locator, id: string) {
     const answered = answerTo(page, id);
     await save.click();
     await answered;
+    // While it saves, the button is called "Saving…": "no Save there" is not "closed" until that has gone (24 Dec: read as closed, the
+    // second press, which is the case, was never made).
+    await expect(page.getByRole("button", { name: "Saving…" }), "the editor is still saving after the club answered").toHaveCount(0, { timeout: 20_000 });
     // The editor closes on a yes; on a refusal it stays open with the button pressable again.
     await expect.poll(async () => (await save.count()) === 0 || (await save.isEnabled()), { timeout: 20_000, message: "the editor neither closed nor let Save be pressed again" }).toBe(true);
     if ((await save.count()) === 0) return;
@@ -1115,6 +1118,7 @@ reviewWalk("tees RV2: a set renamed, refused over another organizer's slope of 1
     { courseRating: held.courseRating, slopeRating: held.slopeRating },
     "Save tees, pressed again after the refusal, put the 131 nobody typed over the 135 another organizer saved: every Course Handicap off these tees moves",
   ).toEqual({ courseRating: 71.2, slopeRating: 135 });
+  expect(held.name, "the new name was never stored, so nothing here was saved and the figures prove nothing").toBe("White (medal)");
 });
 
 reviewWalk("course card RV3: a course renamed, refused over another organizer's stroke indexes, and Save course pressed again, does not put the indexes nobody typed back", "rc", async (w) => {
@@ -1127,8 +1131,9 @@ reviewWalk("course card RV3: a course renamed, refused over another organizer's 
   await rf.prisma.course.update({ where: { id: w.course.id }, data: { strokeIndex: JSON.stringify(SI_THEIRS) } });
   await fieldBox(courses, "Course name").fill(`${w.course.name} Old Course`);
   await saveUntilClosed(w.page, courses.getByRole("button", { name: "Save course", exact: true }), w.course.id);
-  const held = await rf.prisma.course.findUniqueOrThrow({ where: { id: w.course.id }, select: { strokeIndex: true } });
+  const held = await rf.prisma.course.findUniqueOrThrow({ where: { id: w.course.id }, select: { name: true, strokeIndex: true } });
   expect(JSON.parse(held.strokeIndex), "Save course, pressed again after the refusal, put the stroke indexes nobody typed over the ones another organizer saved: every stroke on the card moves").toEqual(SI_THEIRS);
+  expect(held.name, "the new name was never stored, so nothing here was saved and the card proves nothing").toBe(`${w.course.name} Old Course`);
 });
 
 reviewWalk("entries RV4: an address typed in the entry's box, while the page brings another organizer's corrected address into that row, is refused naming theirs", "rd", async (w) => {

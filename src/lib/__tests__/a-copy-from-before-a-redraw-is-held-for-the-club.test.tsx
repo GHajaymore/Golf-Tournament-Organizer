@@ -561,9 +561,9 @@ describe("rows M1 to M5: a save says where its copy was made (RED on main)", () 
     { on: "My match", door: "me" as const, made: "e1" },
     { on: "the round code", door: "code" as const, made: "e1|s1" },
   ];
-  /** What a copy says beyond its cells, its read, its pair and where it was made. */
+  /** What a copy says beyond its cells, its read (and whether that read is a Final result: `over`), its pair and where it was made. */
   const saysOf = (key: string) => {
-    const { strokes, read, seen, names, madeIn, ...rest } = JSON.parse(phone.kept.get(key) ?? "{}") as Record<string, unknown>;
+    const { strokes, read, over: _over, seen, names, madeIn, ...rest } = JSON.parse(phone.kept.get(key) ?? "{}") as Record<string, unknown>;
     expect([strokes, read, seen, names].every(Array.isArray), "CONTROL: the copy is on the phone, with its pair").toBe(true);
     return { madeIn, rest };
   };
@@ -810,5 +810,30 @@ describe("Retry stop: a kept answer stops the retry, the copy moves to its own k
     await fire("online");
     await wait(500);
     expect(club.calls.length, "no signal, then signal: the tap was not sent again (a TypeError was read as a stop)").toBeGreaterThan(1);
+  });
+
+  /**
+   * R9 (QA's ruling on RS1, 24 Dec). The next hole after a stop is a new wait, and its clock starts with it. By hand: hole 1 was
+   * refused for good, hole 2 is typed with the club unreachable, so 2 holes are on this phone and nowhere else; 31 minutes is
+   * past the half hour at which a card of one or two holes says so. Without the clock the line read "Saving…" to the end of the round.
+   */
+  const LONG_WAIT_SAID = /^2 holes are only on this phone\. Nothing has reached the club for a while\. .*Show this card to the committee\.$/;
+  it.each([
+    { row: "R9. hole 1 refused for good, then hole 2 typed", first: "finalKept" as const },
+    { row: "R9. CONTROL: the same two holes, and no stop", first: "offline" as const },
+  ])("$row with the club unreachable: 31 minutes on, the status line says nothing has reached the club", async ({ first }) => {
+    await open(null, first, oldPage, keptBy("bea"));
+    tap(1, "A");
+    await wait(1_000);
+    expect(club.calls.length, "CONTROL: hole 1 went to the club once").toBe(1);
+    expect(statusLines().some((t) => t.startsWith("Not saved.")), "CONTROL: only the refusal for good stops the card").toBe(first === "finalKept");
+    club.answer = "offline";
+    tap(2, "H");
+    await wait(1_000);
+    expect((club.calls[club.calls.length - 1][1] as HoleResult[]).slice(0, 2), "CONTROL: hole 2 was tried, with hole 1").toEqual(["A", "H"]);
+    expect(statusLines().filter((t) => LONG_WAIT_SAID.test(t)), "CONTROL: a second after the tap it is no long wait").toEqual([]);
+    await wait(31 * 60_000);
+    const lines = statusLines();
+    expect(lines.some((t) => LONG_WAIT_SAID.test(t)), `31 minutes with nothing reaching the club, and the status line does not say so (it reads ${JSON.stringify(lines)})`).toBe(true);
   });
 });

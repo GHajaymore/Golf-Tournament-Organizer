@@ -39,6 +39,9 @@ const PINNED: [label: string, file: string][] = [
   ["Put back", "src/components/WithdrawnList.tsx"],
   ["Add late entry", "src/components/RegistrationClient.tsx"],
   ["Save scorecard", "src/components/StrokePlayEntry.tsx"],
+  // What a refused match hole is sent with (19 Dec 2026): the words on the screen and the two buttons are one constant each.
+  ["Save them now", "src/lib/domain/score-refusal.ts"],
+  ["Try saving again", "src/lib/domain/score-refusal.ts"],
   ["Certify my card", "src/components/PlayerCard.tsx"],
   ["Draw sides automatically", "src/components/TeamsClient.tsx"],
   // A team cup's lineup has one door (H10, 14 Dec 2026).

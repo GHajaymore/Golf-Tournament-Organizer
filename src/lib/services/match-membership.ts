@@ -10,6 +10,9 @@ import { reviewsScores } from "@/lib/tournament-shape";
 import { roundClosedRefusal } from "@/lib/services/scorecard-write";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { DISPUTED_MATCH_REFUSAL, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { ScoreRefused } from "@/lib/domain/score-refusal";
+import { notInOpenEvent } from "@/lib/services/score-refusal";
+import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
 
 /**
  * WHO IS IN A MATCH, and whether a player may write it — once (2026-11-04).
@@ -152,12 +155,15 @@ export async function playerRoundRefusal(eventId: string, stageId: string): Prom
   return playerEntryRefusal(cleanSettings({ scoreEntryBy: event.scoreEntryBy }), stage);
 }
 
-/** This event holds no such match, or holds it no more: thrown by what the match doors save through, so a door can answer it in its own way. */
-export class NoSuchMatch extends Error {
-  constructor() {
-    super("Match not found.");
-    this.name = "NoSuchMatch";
-  }
+/**
+ * Why a match is not to be written from here, or null where it is the open event's (19 Dec 2026). Another event opened in a second tab
+ * moves the whole browser, and a score entry screen left open in the first then named a match the open event does not have: it was told
+ * "Match not found.", which a production build blanks, and the scorer read "Check your connection" (`notInOpenEvent` says which it is).
+ * Asked BEFORE "is the tournament completed": the open event's answer to that is about an event the scorer is not looking at.
+ */
+export async function matchNotHere(eventId: string, matchId: string): Promise<Error | null> {
+  const here = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { id: true } });
+  return here ? null : notInOpenEvent(eventId, "match");
 }
 
 /**
@@ -172,23 +178,30 @@ export class NoSuchMatch extends Error {
  * On a round kept by one scorer per group, "their own" is the group's, and
  * only its scorer may write (`mayWriteMatch`).
  *
+ * STAFF are asked one thing: that the match is the open event's (`matchNotHere`), so every door that writes one says why it is not.
+ *
  * Moved here from `actions/tournament.ts` (2026-11-04), unchanged otherwise.
  */
 export async function assertOwnMatch(session: Session, eventId: string, matchId: string, epoch?: number): Promise<void> {
-  if (session.role !== "player") return;
+  if (session.role !== "player") {
+    const gone = await matchNotHere(eventId, matchId);
+    if (gone) throw gone;
+    return;
+  }
   const match = await prisma.match.findFirst({
     where: { id: matchId, eventId },
     include: { stage: { select: { type: true, lineupPublished: true } } },
   });
-  if (!match) throw new NoSuchMatch();
+  if (!match) throw await notInOpenEvent(eventId, "match");
   // A cup match in a lineup nobody has announced: not playable yet. Every
   // match write a player can reach comes through here, so one check covers
   // the hole-by-hole, the result and the card paths alike.
-  if (match.stage && lineupHidden(match.stage)) throw new Error(LINEUP_HIDDEN);
+  if (match.stage && lineupHidden(match.stage)) throw new ScoreRefused(LINEUP_HIDDEN);
   // A round the organizer keeps from paper cards takes nothing from a player.
   const refused = await playerRoundRefusal(eventId, match.stageId);
-  if (refused) throw new Error(refused);
+  if (refused) throw new ScoreRefused(refused);
   const own = await myPlayerIds(eventId, session.email);
   const may = await mayWriteMatch({ eventId, match, actorIds: [...own], epoch });
-  if (!may.ok) throw new Error(may.error);
+  // Withdrawn while the phone held the match: "your own match" is no answer about what was their own match.
+  if (!may.ok) throw new ScoreRefused((own.size === 0 ? await leftTheFieldRefusal(session, eventId) : null) ?? may.error);
 }

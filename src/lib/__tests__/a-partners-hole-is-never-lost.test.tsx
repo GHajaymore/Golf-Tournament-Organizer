@@ -393,7 +393,7 @@ describe("holes kept on this phone and never sent", () => {
 
 describe("the two rules on their own", () => {
   it("a kept hole goes where the club has none; a different one is named; the same one is neither", () => {
-    expect(keptHolesOver([5, 6, null, 3], [5, 4, 2], 5, [])).toEqual({ card: [5, 4, 2, 3, null], differs: [1] });
+    expect(keptHolesOver([5, 6, null, 3], [5, 4, 2], 5, [], () => false)).toEqual({ card: [5, 4, 2, 3, null], differs: [1] });
   });
   it("what is remembered of a save is not mistaken for holes still on the phone", () => {
     expect(unansweredKey("s1", "ben").startsWith("tourneyhq:pending-card:")).toBe(false);

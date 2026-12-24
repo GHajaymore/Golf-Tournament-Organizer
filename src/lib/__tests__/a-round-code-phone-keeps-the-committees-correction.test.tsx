@@ -230,7 +230,7 @@ describe("B. a player's own card", () => {
     it("the club keeps its figure until the player chooses, however long that takes", async () => {
       await dispute();
       expect(held.ann).toEqual([4, 4, 6, null]);
-      expect(phone.text()).toContain("This card changed while you were out of signal");
+      expect(phone.text()).toContain("This card was changed somewhere else");
       // Only the hole in dispute is shown: hole 4 is the player's alone.
       expect(phone.box.all().filter((n) => n.nodeName === "TH").map((n) => n.textContent)).toEqual(["Hole", "3par 4", "Mine", "Theirs"]);
       expect(() => phone.button("Try saving again"), "a way round the question").toThrow();

@@ -178,6 +178,82 @@ describe("a hole the player and the club both changed", () => {
   }
 });
 
+/**
+ * THE MARK BESIDE A HOLE WHOSE ANSWER WAS LOST (19 Dec 2026): never "Sent" while the club may hold something else, and "Sent"
+ * again as soon as the club's card is known.
+ */
+describe("a hole put back after its answer was lost", () => {
+  const marks = () => (drawn.hole as { sync: string[] }).sync;
+  const line = { signal: true, answers: true };
+  beforeEach(() => {
+    Object.assign(line, { signal: true, answers: true });
+    const atTheClub = club.save!;
+    club.save = (strokes, revision) => {
+      if (!line.signal) throw new TypeError("Failed to fetch");
+      const answer = atTheClub(strokes, revision);
+      if (!line.answers) throw new TypeError("Failed to fetch");
+      return answer;
+    };
+  });
+
+  it("is not marked Sent until the club has answered, and then it is", async () => {
+    await load([4, null, null, null]);
+    line.answers = false;
+    score(1, 5);
+    await wait(2_000);
+    expect(held, "CONTROL: the 5 reached the club").toEqual([5, null, null, null]);
+    line.signal = false;
+    score(1, 4);
+    await wait(2_000);
+    expect(marks()[0]).toBe("phone");
+    Object.assign(line, { signal: true, answers: true });
+    await wait(40_000);
+    expect(held).toEqual([4, null, null, null]);
+    expect(marks()[0]).toBe("sent");
+    expect(asked()).toEqual([]);
+  });
+
+  it("Use theirs, after one more score on the hole was lost: the club's card is on the phone, and is marked Sent", async () => {
+    await load([4, null, null, null]);
+    held = [4, 6, null, null];
+    score(2, 7);
+    await wait(20_000);
+    expect(asked(), "CONTROL: the 7 and the 6 are put to the player").toContain("Theirs");
+    line.signal = false;
+    score(2, 8);
+    await wait(2_000);
+    phone.press(phone.button("Use theirs"));
+    await wait(2_000);
+    expect(shows()).toEqual([4, 6, null, null]);
+    expect(marks()[1]).toBe("sent");
+    expect(marks()).not.toContain("phone");
+  });
+
+  it.each([{ answer: "Use theirs", first: 6 }, { answer: "Keep mine", first: 7 }])("the club answers with its card, and asks about another hole: the hole put back is on the phone until \"$answer\", and is then marked Sent", async ({ answer, first }) => {
+    held = [4, 4, null, null];
+    await load(held);
+    line.answers = false;
+    score(2, 5);
+    await wait(2_000);
+    expect(held, "CONTROL: the 5 reached the club").toEqual([4, 5, null, null]);
+    line.signal = false;
+    score(2, 4);
+    score(1, 7);
+    await wait(2_000);
+    held = [6, 4, null, null]; // the desk
+    Object.assign(line, { signal: true, answers: true });
+    await wait(40_000);
+    expect(asked(), "CONTROL: the 1st, and only the 1st, is asked about").toEqual(["Hole", "1par 4", "Mine", "Theirs"]);
+    // The 5 was sent and not heard of, and could still land: the hole is not "Sent" while nothing more goes (QA's ruling, 20 Dec 2026).
+    expect(marks()[1]).toBe("phone");
+    phone.press(phone.button(answer));
+    await wait(40_000);
+    expect({ club: held, screen: shows(), asked: asked() }).toEqual({ club: [first, 4, null, null], screen: [first, 4, null, null], asked: [] });
+    expect(marks()[1]).toBe("sent");
+    expect(marks()).not.toContain("phone");
+  });
+});
+
 describe("Certify my card", () => {
   it("signs nothing the player has not seen: the club's change is shown first, and the next press signs it", async () => {
     held = [4, 4, 4, 4];

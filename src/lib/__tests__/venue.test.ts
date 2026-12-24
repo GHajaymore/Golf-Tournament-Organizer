@@ -3,7 +3,6 @@ import {
   courseModeOf,
   needsVenue,
   needsNine,
-  normalizeCourseName,
   matchCourse,
   defaultTeeFor,
   teeProblems,
@@ -12,6 +11,7 @@ import {
   findCard,
   type TeeLike,
 } from "../domain/venue";
+import { normalizeCourseName } from "../domain/course-name";
 
 /**
  * Tournaments with no fixed course.

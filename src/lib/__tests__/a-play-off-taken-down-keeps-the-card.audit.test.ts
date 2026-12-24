@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import * as pendingCard from "@/lib/domain/pending-card";
+import { NOT_IN_OPEN_EVENT_WORDS } from "@/lib/domain/score-refusal";
 import { readSource, readVerbatim } from "./source";
 
 /**
@@ -235,7 +236,7 @@ const DOORS: Door[] = [
   { door: "the round code, a stroke card", via: "code", kept: "cards", press: (w, id = w.oldId, madeIn = atTheCode(w)) => playCardSeen(id, strokes(5), { seen: w.seen, madeIn: madeIn ?? undefined }) },
 ];
 /** The door's plain refusal: no such match here, and nothing said about a card on this phone. No mark, so the copy waits. */
-const PLAIN = { me: "Match not found.", code: "That match isn't in your round." } as const;
+const PLAIN = { me: NOT_IN_OPEN_EVENT_WORDS.match, code: "That match isn't in your round." } as const;
 
 /** Until the take-down has finished or is waiting on a lock (at most 8 s, then said, never thrown into the app). */
 async function somebodyWaits(): Promise<boolean> {
@@ -289,7 +290,7 @@ describe("row 48 (3-c): a play-off taken down, then the old pair's press, at eac
   });
 
   const DESK_DOORS: Door[] = DOORS.filter((d) => d.via === "me");
-  it.each(DESK_DOORS)("CONTROL, the desk ($door): staff keep 'Match not found.', never 3-c and never the mark, wherever the page was made", async ({ door, kept, press }) => {
+  it.each(DESK_DOORS)("CONTROL, the desk ($door): staff are told the match is not in the open event, never 3-c and never the mark, wherever the page was made", async ({ door, kept, press }) => {
     const w = await playoff(kept);
     await w.takeDown();
     play = null;

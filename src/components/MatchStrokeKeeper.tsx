@@ -19,6 +19,7 @@ import {
   namesOnTheCopy,
   queuedFor,
   queuedForThisDraw,
+  sendAsMade,
   type DrawnSides,
   type KeptAt,
   type MatchCardSave,
@@ -113,46 +114,57 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   const page = { sides: props.sides, drawnAgain: props.drawnAgain };
   /** Whose phone this is, what the match is called and whose ball it is, for every copy kept on it. */
   const whose = keptAs(props.kept, { matchId: props.match.id, kind: "scores", holder: props.holderName, firstHole: props.firstHole });
-  /** Every score leaves this card saying whose match it is, and where it was made. */
-  const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, whose);
+  /** A card of this match, saying whose it is and where it was made: what the club holds is told to the queue so too, because the queue may send that card itself (`late`). */
+  const stamped = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, whose);
+  /** Every score leaves this card so, and with what was sent before it and never answered for. */
+  const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => sender.copyOf(stamped(next));
   const queue = usePendingCard<QueuedMatchCard<CardCell>>({
     stageId: props.stageId,
     playerId: `${props.holderId}:${props.match.id}`,
     // A copy for another pair is not this match's to hold back.
     holding: !forAnotherPair && !!props.submitWhole && filled < holeCount,
-    drawnFrom: { strokes: drawn, read: drawn },
+    drawnFrom: stamped({ strokes: drawn, read: drawn }),
     kept: whose,
     cells: (v) => v.strokes,
     send: async (value) => {
+      if (!queuedForThisDraw(value, page)) {
+        // A copy for another pair: nothing of it goes on this card, whatever the answer, and it is sent past this card's sender.
+        // A refusal that was the last word lets this card open.
+        const other = await sendAsMade<CardCell>({ save: props.save, matchId: props.match.id, copy: value, holes: holeCount });
+        if (!other.ok && !heardTheLastOf(value, other)) throw new Error(other.error);
+        setForAnotherPair(null);
+        if (other.ok) setPageIsOld(true);
+        const { base } = now.current;
+        return { serverHolds: stamped({ strokes: base, read: base }), theirsWins: true };
+      }
       // Sent with the read it was built on, lifted past this phone's own landed saves (`readAfterOwnSaves`), so a
       // correction pressed while the last save was out is not refused against this phone's own hole.
-      const elsewhere = !queuedForThisDraw(value, page);
       const res = await sender({ save: props.save, matchId: props.match.id, value });
-      if (elsewhere) {
-        // Nothing of it goes on this card, whatever the answer. A refusal that was the last word lets this card open.
-        if (!res.ok && !heardTheLastOf(value, res)) throw new Error(res.error);
-        setForAnotherPair(null);
-        if (res.ok) setPageIsOld(true);
-        const { base } = now.current;
-        return { serverHolds: { strokes: base, read: base }, theirsWins: true };
-      }
       if (!res.ok) setOpenNow(res.open ?? null);
       // The server says WHY it refused, and that sentence is shown — at the hole
       // and on the card's line (`usePendingCard().refusal`), not a generic one.
       if (!res.ok && res.theirs) {
-        const { cells, base } = now.current;
-        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) setTheirs(res.theirs);
+        const { cells } = now.current;
+        // A hole put back over this phone's own unheard score is nobody's question: it counts as read, and goes with either answer.
+        const read = res.putBack?.(cells, now.current.base) ?? now.current.base;
+        now.current = { cells, base: read };
+        setScreen(now.current);
+        const base = sender.reading(cells, read);
+        if (matchCardQuestion({ shown: cells, base, theirs: res.theirs })) {
+          setTheirs(res.theirs);
+          return "held";
+        }
         // Typed to agree while it was out: there is nothing to ask, and the rest goes on from the card as it stands.
-        else goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
-        return "held";
+        goOn(matchCardOver(adoptStored<CardCell>(cells, base, res.theirs), res.theirs));
+        return "gone on";
       }
       if (!res.ok) throw refusalThrown(res);
       setTheirs(null);
       // The screen takes in the card the server returned (another phone's hole appears here too) and the base moves on.
-      setScreen((s) => ({ cells: res.adopt(s.cells), base: res.serverHolds ?? s.base }));
+      setScreen((s) => ({ cells: res.adopt(s.cells, s.base), base: res.serverHolds ?? s.base }));
       // READ BACK: the card as its row now holds it. Another phone's holes it brought back do not make it unsent.
       return res.serverHolds
-        ? { serverHolds: { strokes: res.serverHolds, read: res.serverHolds }, theirsWins: res.theirsWins }
+        ? { serverHolds: stamped({ strokes: res.serverHolds, read: res.serverHolds }), theirsWins: res.theirsWins }
         : "sent";
     },
   });
@@ -172,12 +184,15 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // A copy kept by an older build is the strokes alone; its read is the card as drawn.
     const kept = Array.isArray(recovered) ? { strokes: recovered as CardCell[], read: drawn } : recovered;
     const back = Array.from({ length: holeCount }, (_, i) => kept.strokes?.[i] ?? null);
-    setScreen({ cells: back, base: fitCard(kept.read ?? drawn, holeCount) });
+    const found = sender.remembers({ ...kept, strokes: back, read: fitCard(kept.read ?? drawn, holeCount) });
+    // Where the club already holds what was entered here, that is what has been read of it.
+    const read = found.map((was, i) => (back[i] === drawn[i] ? drawn[i] : was));
+    setScreen({ cells: back, base: read });
     clearRecovered();
-    push(queued({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) }));
+    push(queued({ strokes: back, read }));
     // Whose page this is cannot change under a mounted card (`key`), so `page` and `queued` are not named.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recovered, clearRecovered, push, setScreen, holeCount, drawn]);
+  }, [recovered, clearRecovered, push, setScreen, sender, holeCount, drawn]);
 
   // A card the club refused for good, still kept on this phone: shown and never sent, as `MatchKeeper`'s is.
   const { notTaken, showNotTaken } = queue;
@@ -202,8 +217,9 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     return true;
   }
 
-  /** The card to go on with, and what it has read: on the screen and in the queue in one breath. */
+  /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
+    sender.holds(next.read, now.current.base);
     setTheirs(null);
     setScreen({ cells: next.strokes, base: next.read });
     push(queued(next));
@@ -219,9 +235,10 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // never the newest (`s.base`), which a save's answer may have moved on since this render.
     setScreen({ cells: nextCard, base: screen.base });
     now.current = { cells: nextCard, base: screen.base };
-    queue.push(queued({ strokes: nextCard, read: screen.base }));
+    // A save still out, or one whose answer was lost, may have changed the hole just put back: the read says so (`reading`).
+    queue.push(queued({ strokes: nextCard, read: sender.reading(nextCard, screen.base) }));
   }
-  const question = theirs && matchCardQuestion({ shown: card, base: screen.base, theirs });
+  const question = theirs && matchCardQuestion({ shown: card, base: sender.reading(card, screen.base), theirs });
 
   const [sideA, sideB] = matchSideLabels(props.match);
   const padded = Array.from({ length: holeCount }, (_, i) => props.match.holes[i] ?? null);

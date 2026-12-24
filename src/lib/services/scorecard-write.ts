@@ -23,6 +23,7 @@ import {
   type Said,
 } from "../domain/pick-up-mark";
 import { offersPickUp } from "../domain/card-points";
+import { ScoreRefused } from "../domain/score-refusal";
 import { holeNumber } from "../domain/hole-number";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";
 
@@ -166,7 +167,7 @@ export async function writeScorecard(input: {
    * in this file are, in the machine's own words (`lockRefusalWords`).
    */
   const completed = await refuseScoreWriteIfCompleted(eventId);
-  if (completed) throw new Error(completed);
+  if (completed) throw new ScoreRefused(completed);
   // Nor where nobody has chosen the round's course. Answered and not thrown, so the words survive a production build: the card stays
   // on the phone that sent it.
   const noCourse = await courseNotChosenRefusal(stageId, null, role === "player" ? "player" : "staff");
@@ -190,24 +191,24 @@ export async function writeScorecard(input: {
   // whole of it, and reloading DISCARDS the card — the advice was worse than
   // no advice on the one screen where a person has just typed eighteen
   // numbers. See `strokeFault`.
-  if (!clean) throw new Error(strokeFault(strokes, roundHoles));
+  if (!clean) throw new ScoreRefused(strokeFault(strokes, roundHoles));
   // What the caller read is a payload like any other: validated at the boundary.
   const read = readCard === undefined ? null : cleanStrokes(readCard, roundHoles);
-  if (readCard !== undefined && !read) throw new Error(strokeFault(readCard, roundHoles));
+  if (readCard !== undefined && !read) throw new ScoreRefused(strokeFault(readCard, roundHoles));
   const firstHole = stage?.nine === "back" ? 10 : 1;
   // What it says of each hole is a payload too, and it moves money and a handicap: refused, never repaired.
   const marks = pickUps === undefined ? null : cleanPickUpMarks(pickUps, roundHoles);
   const readMarks = readPickUps === undefined ? null : cleanPickUpMarks(readPickUps, roundHoles);
-  if ((pickUps !== undefined && !marks) || (readPickUps !== undefined && !readMarks)) throw new Error(PICK_UPS_REFUSAL);
+  if ((pickUps !== undefined && !marks) || (readPickUps !== undefined && !readMarks)) throw new ScoreRefused(PICK_UPS_REFUSAL);
   if (marks?.includes(true)) {
     const bare = pickUpWithoutAFigure(clean, marks);
-    if (bare !== null) throw new Error(`Hole ${holeNumber(bare, firstHole)} is marked picked up and has no score recorded for it. Press Picked up on that hole again.`);
+    if (bare !== null) throw new ScoreRefused(`Hole ${holeNumber(bare, firstHole)} is marked picked up and has no score recorded for it. Press Picked up on that hole again.`);
   }
   const said: Said = marks ? { kind: "marks", marks } : figuresAre === "holed" ? { kind: "holed" } : { kind: "not-said" };
 
   if (!mayReportPartialCard(settings, role)) {
     const filled = clean.filter((s) => typeof s === "number" && s > 0).length;
-    if (filled < clean.length) throw new Error("Enter the full round, then submit it.");
+    if (filled < clean.length) throw new ScoreRefused("Enter the full round, then submit it.");
   }
 
   // The card as already stored, which decides whether this write is allowed at
@@ -260,7 +261,7 @@ export async function writeScorecard(input: {
   // A NEW pick-up only where the round's card offers one. One already on the row comes back with every save of the
   // card, so a round whose scoring was changed after play began still takes the next hole.
   const newPickUp = marks?.some((m, i) => m === true && !(storedMarks[i] === true && storedStrokes?.[i] === clean?.[i]));
-  if (newPickUp && !offersPickUp(stage?.scoringBasis, stage?.format)) throw new Error(NO_PICK_UP_HERE_REFUSAL);
+  if (newPickUp && !offersPickUp(stage?.scoringBasis, stage?.format)) throw new ScoreRefused(NO_PICK_UP_HERE_REFUSAL);
   // Hashed as CELLS, so a pick-up and a score holed in the same figure are two cards. A card nobody marked a
   // pick-up on hashes as its strokes alone, exactly as every phone has always hashed it.
   const stored = storedStrokes ? cardRevision(cardCells(storedStrokes, storedMarks)) : "";
@@ -330,7 +331,7 @@ export async function writeScorecard(input: {
       return { ok: false, conflict: { strokes: storedStrokes, pickUps: storedMarks, revision: stored } };
     }
   }
-  if (existing && isCardLocked(existing.status)) throw new Error(LOCKED_CARD_REFUSAL);
+  if (existing && isCardLocked(existing.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
 
   /**
    * Only a card whose NUMBERS changed retracts its certification.
@@ -492,11 +493,11 @@ async function swapCard(input: {
  */
 export async function assertRoundOpen(eventId: string, stageId: string): Promise<void> {
   const refused = await roundClosedRefusal(eventId, stageId);
-  if (refused) throw new Error(refused);
+  if (refused) throw new ScoreRefused(refused);
 }
 
 /** The ONE sentence a closed round gives a player (B128). */
-export const ROUND_CLOSED_REFUSAL = "The committee has closed this round, so no more scores can be entered for it.";
+export const ROUND_CLOSED_REFUSAL = "The committee has closed this round, so nothing was saved. If a score is missing or wrong, tell the committee.";
 
 /** `ROUND_CLOSED_REFUSAL` while the round is closed, else null: the answer `assertRoundOpen` throws and `mayWriteMatch` returns. */
 export async function roundClosedRefusal(eventId: string, stageId: string): Promise<string | null> {
@@ -512,7 +513,7 @@ export async function roundClosedRefusal(eventId: string, stageId: string): Prom
  */
 export async function assertSignsCards(eventId: string): Promise<void> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } });
-  if (event && !signsCards(event.shape)) throw new Error(NO_SIGNING_REFUSAL);
+  if (event && !signsCards(event.shape)) throw new ScoreRefused(NO_SIGNING_REFUSAL);
 }
 
 /**
@@ -548,11 +549,11 @@ export async function certifyCard(input: {
     where: { eventId: input.eventId, stageId: input.stageId, playerId: input.playerId },
     select: { id: true, status: true },
   });
-  if (!card) throw new Error("There's no card to certify yet.");
+  if (!card) throw new ScoreRefused("There's no card to certify yet.");
   // An approved card is the committee's, not the marker's, to change. Shared
   // with the write above and with `disputeScorecard` so the doors into this
   // row cannot drift apart.
-  if (isCardLocked(card.status)) throw new Error(LOCKED_CARD_REFUSAL);
+  if (isCardLocked(card.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
 
   await prisma.scorecard.update({
     where: { id: card.id },

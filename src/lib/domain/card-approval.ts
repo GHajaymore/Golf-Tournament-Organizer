@@ -95,7 +95,7 @@ export function isPartnerCardSigned(status: string | undefined): boolean {
 }
 
 export const SIGNED_PARTNER_REFUSAL = (name: string) =>
-  `${name} has signed this card — only the committee can change it now.`;
+  `${name} has already signed or flagged this card, so nothing was saved. If it is wrong, tell them or the committee.`;
 
 export const LOCKED_CARD_REFUSAL =
   "That card has been approved. An organizer has to reopen it before it can be changed.";

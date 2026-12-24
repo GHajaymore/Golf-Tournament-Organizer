@@ -11,7 +11,7 @@ import { watchPageErrors } from "./page-errors";
  * thirty milliseconds. On a course it takes seconds, and a player catching up
  * three holes on the next tee enters them faster than that. Until 2026-10-13
  * the second hole went up carrying the card revision from BEFORE the first,
- * arrived after it, and was answered:
+ * arrived after it, and was answered (the question's words that day; it has been reworded since):
  *
  *     This card changed while you were out of signal. Somebody else — usually
  *     the committee — edited this card while your phone was offline.

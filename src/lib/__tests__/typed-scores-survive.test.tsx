@@ -72,7 +72,12 @@ vi.mock("@/app/actions/tournament", () => {
 });
 vi.mock("@/components/RoomLink", () => ({ default: (p: { children: ReactElement }) => <a>{p.children}</a> }));
 vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
-vi.mock("next/navigation", async (orig) => ({ ...(await orig<object>()), useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }), usePathname: () => "/entry", useSearchParams: () => new URLSearchParams() }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+  usePathname: () => "/entry",
+  useSearchParams: () => new URLSearchParams(),
+}));
 
 let phone: Awaited<ReturnType<typeof pressable>>;
 const n = null;
@@ -147,24 +152,50 @@ describe("the staff stroke card", () => {
     expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
   });
 
-  /** Two players, no tee sheet: the press saves the card that is chosen, Ann's, and Bob's hole is on this device alone. */
+  /**
+   * Save sends every card waiting (20 Dec 2026), one after the other. Ann's goes in and the signal drops before Bob's: hers did
+   * something to the draw, so that is said, with whose was saved. His is not at the club, so it is named with the reason.
+   */
   it("that correction, with another card on the screen not saved: what it did to the draw is said, and Saved. is not", async () => {
     const pair = [{ id: "ann", name: "Ann Zz", handicap: 0 }, { id: "bob", name: "Bob Zz", handicap: 0 }];
     await open(<StrokePlayEntry {...four} yards={[]} stageId="r1" players={pair as never} cardsByPlayer={{ ann: [n, n, n, n], bob: [n, n, n, n] }} />);
     club.said = "The draw has changed. Look at the Bracket and tell the players.";
     put("bob", 1, 5);
     put("ann", 1, 4);
+    const takes = club.save!;
+    club.save = (id, sent, read) => {
+      if (id === "bob") throw new TypeError("Failed to fetch");
+      return takes(id, sent, read);
+    };
     await press(/Save scorecard/);
     expect(club.held, "CONTROL: Ann's card is at the club and Bob's is not").toEqual({ ann: [4, n, n, n] });
+    expect(phone.text()).toContain("Bob Zz: not saved, because there is no signal.");
     expect(phone.text()).toContain("Not saved yet: Bob Zz (1 hole)");
-    expect(phone.text()).toContain("The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).toContain("Saved: Ann Zz. The draw has changed. Look at the Bracket and tell the players.");
     expect(phone.text()).not.toContain("Saved.");
 
-    put("bob", 1, n); // taken off again, so everything on the screen is at the club
+    club.save = takes; // the signal is back, and one press puts everything on the screen at the club
     put("ann", 1, 5);
     await press(/Save scorecard/);
+    expect(club.held, "CONTROL: both cards are at the club").toEqual({ ann: [5, n, n, n], bob: [5, n, n, n] });
     expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.text()).not.toContain("Bob Zz: not saved");
     expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
+  });
+
+  it("a score that was never sent, put back after a reload: nothing waits, and nothing is said to", async () => {
+    club.held.ann = [4, n, n, n];
+    await open(screen());
+    put("ann", 1, 5);
+    await wait(10);
+    await open(screen());
+    expect(card("ann")).toEqual([5, n, n, n]);
+    expect(phone.text(), "CONTROL: the 5 waits").toContain("Not saved yet: Ann Zz (1 hole)");
+    put("ann", 1, 4);
+    await wait(10);
+    expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.kept.get(typedKey("r1", "ann"))).toBeUndefined();
+    expect(club.saves).toBe(0);
   });
 
   it("a phone saved another hole meanwhile: both are kept", async () => {
@@ -331,6 +362,22 @@ describe("the desk's match card", () => {
     expect(phone.text()).not.toContain("Not saved yet");
   });
 
+  it("a score sent and not heard of lands after the page is opened again, and is put back: the club has it put back", async () => {
+    club.held["m1:A"] = [4, n, n, n];
+    await open(screen());
+    club.signal = false;
+    put("A", 1, 5);
+    await wait(10);
+    club.signal = true;
+    await open(screen());
+    expect(card("A"), "CONTROL: the 5 is back on the card").toEqual([5, n, n, n]);
+    club.held["m1:A"] = [5, n, n, n]; // the first save, landing late
+    put("A", 1, 4);
+    await wait(10);
+    expect([club.held["m1:A"], card("A")]).toEqual([[4, n, n, n], [4, n, n, n]]);
+    expect(phone.text()).not.toContain("Not saved yet");
+  });
+
   it("a hole refused for one score never takes the next hole with it, nor goes over the club's", async () => {
     await open(screen());
     club.held["m1:A"] = [6, n, n, n];
@@ -412,7 +459,7 @@ describe("a player's match card on stroke cards", () => {
       put("me", 1, 4);
       await wait(1_000);
       expect(club.held.ball).toEqual([6, n, n, n]);
-      expect(phone.text()).toContain("This card changed");
+      expect(phone.text()).toContain("This card was changed somewhere else");
       await press(answer);
       await wait(1_000);
       put("me", 2, 3);

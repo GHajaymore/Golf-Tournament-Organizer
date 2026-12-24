@@ -446,6 +446,8 @@ request, with the failing log beside it.
 
 **A known-red spec** (not the quarantine, which is for tests wrong about themselves) is one right about a build that is not finished: it asserts the whole walk, collects its findings, and counts only the FINDINGS as the expected red (`KNOWN_RED` in the spec; a crash, a missing element or a short walk still fails, and zero findings fails too). Owner: the Test Engineer. Delete the flag when the slices it waits for merge; it expires on its `KNOWN_RED_UNTIL` day. Known-red specs today: none. In the two one-answer specs (`e2e/one-answer-every-state.spec.ts`, a medal, and `e2e/one-answer-families.spec.ts`, a knockout, a league and a team cup) What's next lists the OTHER events, never the open one (#954), so the open event's answer is the track's Now, the home's head, the status card and the primary button, and a What's next line for it is a finding.
 
+**Rows written ahead of their fix** (20 Dec 2026, the lost scores) are named one by one in `src/lib/__tests__/parked-rows.json`, each under the piece of work it waits for; `parked-rows.ts` gives each piece an owner and a date. They run every time: red is expected, and the day one passes the run goes red on it, so its name is taken out of the list and it is a row like any other. A row deleted or renamed turns the run red as well. Only a race, which can go either way, is skipped. In the browser the same is said with `test.fail(true, PART_2)` just before the line that fails, so a walk that breaks earlier is still red.
+
 ### What a finding costs
 
 "Not clean" means *a finding*, not *the app failed*. Every finding is written down with what a

@@ -29,15 +29,18 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(screen.shows === null ? {} : { "x-shown-event": screen.shows }),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
-vi.mock("next/navigation", () => ({
+vi.mock("next/navigation", async (original) => ({
   redirect: (to: string) => {
-    throw new Error(`redirect ${to}`);
+    // With Next's own digest, so an action's `unstable_rethrow` (the real one, below) lets it through as it does in the app.
+    throw Object.assign(new Error(`redirect ${to}`), { digest: `NEXT_REDIRECT;replace;${to};307;` });
   },
+  unstable_rethrow: (await original<typeof import("next/navigation")>()).unstable_rethrow,
 }));
 
 import { getSession, sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
 import { NO_EVENT_ON_PAGE, OTHER_EVENT_WORDS, isOtherEventError } from "@/lib/domain/shown-event";
+import { NOT_IN_OPEN_EVENT_WORDS, NOT_PUBLISHED_WORDS, refusedOnPurpose, SIGNED_OUT_WORDS } from "@/lib/domain/score-refusal";
 import { requireEventSession, requireScreen } from "@/lib/page-helpers";
 import {
   addSignup, addStage, applyMatchResult, certifyScorecard, clearMatch, confirmMatch, disputeMatch, disputeScorecard, keepMyMatchCard, keepMyMatchHoles,
@@ -306,6 +309,20 @@ describe("a score pressed on X's card while Y is the open event", () => {
     }
   };
 
+  /** What the person is told: the words returned, or the words that reach the browser from a production build, where only a digest does. */
+  const reason = async (press: () => Promise<unknown>): Promise<string> => {
+    try {
+      const said = await press();
+      const first = (Array.isArray(said) ? said[0] : said) as { ok?: boolean; error?: string } | undefined;
+      return first?.ok === false ? (first.error ?? "refused with no reason") : "landed";
+    } catch (e) {
+      return refusedOnPurpose(e) || `blanked in production: ${String(e)}`;
+    }
+  };
+  // These two are a course question (`courses.ts`), not a score, and answer "Match not found." in words already.
+  const NOT_A_SCORE = ["setMatchCourse", "nameMatchVenue"];
+  const SCORES_ON_A_MATCH = Object.entries(ON_A_MATCH).filter(([name]) => !NOT_A_SCORE.includes(name));
+
   beforeAll(async () => {
     event.x = (await tournament("cards-x")).id;
     event.y = (await tournament("cards-y")).id;
@@ -357,6 +374,64 @@ describe("a score pressed on X's card while Y is the open event", () => {
       expect([await whole(event.x), await whole(event.y)]).toEqual(before);
     });
   }
+
+  describe("and the reason reaches the screen of a production build", () => {
+    for (const [name, press] of SCORES_ON_A_MATCH) {
+      it(`${name}: another event is open, in those words`, async () => {
+        expect(await reason(press)).toBe(OTHER_EVENT_WORDS);
+      });
+
+      it(`${name}: the same where Y has its own reason to refuse (completed, not published), which is not this person's`, async () => {
+        try {
+          for (const status of ["completed", "draft"]) {
+            await prisma.event.update({ where: { id: event.y }, data: { status } });
+            expect(await reason(press), `Y is ${status}`).toBe(OTHER_EVENT_WORDS);
+          }
+        } finally {
+          await prisma.event.update({ where: { id: event.y }, data: { status: "live" } });
+        }
+      });
+
+      it(`${name}: from a screen showing Y, X's match and one that never existed get one answer, so neither is told apart`, async () => {
+        screen.shows = event.y;
+        const before = [await whole(event.x), await whole(event.y)];
+        const real = { ...row };
+        const elsewhere = await reason(press);
+        Object.assign(row, { match: "zz-no-such-match", teamA: "zz-no-such-side" });
+        const nowhere = await reason(press);
+        Object.assign(row, real);
+        expect(Object.values(NOT_IN_OPEN_EVENT_WORDS)).toContain(elsewhere);
+        expect(nowhere, "the answer told a real match of another event from no match at all").toBe(elsewhere);
+        expect([await whole(event.x), await whole(event.y)]).toEqual(before);
+      });
+
+      it(`${name}: signed out in another tab says signed out`, async () => {
+        jar.clear();
+        expect(await reason(press)).toBe(SIGNED_OUT_WORDS);
+      });
+    }
+
+    it("from a screen showing Y, Y's own reason is said: not published, and never that another event is open", async () => {
+      screen.shows = event.y;
+      await prisma.event.update({ where: { id: event.y }, data: { status: "draft" } });
+      try {
+        expect(await reason(ON_A_MATCH.saveMatchHoles)).toBe(NOT_PUBLISHED_WORDS);
+      } finally {
+        await prisma.event.update({ where: { id: event.y }, data: { status: "live" } });
+      }
+    });
+
+    it("CONTROL: with X open again the same hole lands, so each refusal above was the rule and not a broken row", async () => {
+      jar.set("ng_active_event", sign(event.x));
+      const { holes: was, scoreStatus } = await prisma.match.findUniqueOrThrow({ where: { id: row.match } });
+      try {
+        expect(await refusedAloud(ON_A_MATCH.saveMatchHoles)).toBe(false);
+        expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: row.match } })).holes)[0]).toBe("A");
+      } finally {
+        await prisma.match.update({ where: { id: row.match }, data: { holes: was, scoreStatus } });
+      }
+    });
+  });
 
   it("a card named by its round, by staff of both: kept on X, the round's own event, and Y is untouched", async () => {
     const y = await whole(event.y);

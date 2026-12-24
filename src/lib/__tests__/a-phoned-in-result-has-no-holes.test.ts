@@ -12,6 +12,7 @@ import {
   NO_NINES,
   RESULT_ONLY_COUNTBACK,
   asksForNines,
+  hasTypedResultMark,
   nassauPointsWaitingWords,
   ninesRefusal,
   ninesToKeep,
@@ -59,6 +60,23 @@ const sum = (nets: Array<{ netCents: number }>) => nets.reduce((n, x) => n + x.n
 const net = (nets: Array<{ playerId: string; netCents: number }>, id: string) => nets.find((n) => n.playerId === id)?.netCents ?? 0;
 const nassau = (p: ReturnType<typeof phoned>, a = ["ann"], b = ["bea"]) =>
   nassauNets({ matchId: "m", sideA: a, sideB: b, holes: p.holes, resultOnly: p.resultOnly, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+
+describe("whether a final result was ever typed is asked of the mark by name (19 Dec 2026)", () => {
+  const holes = marginToHoles("A", "2 UP", 18);
+  it.each([
+    ["the mark a final result writes", resultOnlyColumn(holes, NO_NINES), true],
+    ["no mark", "", false],
+    ["a mark of another kind", JSON.stringify({ worked: holes }), false],
+    ["a mark that cannot be read", "{", false],
+    ["null", "null", false],
+  ])("%s", (_what, resultOnly, typed) => {
+    expect(hasTypedResultMark({ resultOnly })).toBe(typed);
+  });
+  it("and it still says so once holes have replaced the result, when the result no longer stands", () => {
+    const row = { holes: JSON.stringify(card("A.................")), resultOnly: resultOnlyColumn(holes, NO_NINES) };
+    expect([hasTypedResultMark(row), readResultOnly(row)]).toEqual([true, null]);
+  });
+});
 
 describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 1-8)", () => {
   it("1. Ann 2 UP, no nines: the overall pays now, the nines wait; league 1-0 as it stands, nothing in the table", () => {

@@ -6,8 +6,9 @@ import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { asDrawn, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
 import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
-import { readResultOnly } from "@/lib/domain/result-only";
+import { hasTypedResultMark, readResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
+import { isResultWrittenOut } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -23,6 +24,11 @@ import type { HoleResult } from "@/lib/domain/types";
  * that had not read it is refused and shown nothing to merge: taking those holes onto its card would make a card nobody
  * played. A phone that HAD read it starts from a blank card, and its first tap replaces the result whole.
  *
+ * AND A RESULT THE PHONE READ MAY BE GONE (19 Dec 2026). Another phone has put holes over it, and this one's blanks, set against
+ * the result written out, read as holes taken off: its first tap wiped every hole the club held as the result had it, and
+ * could open a finished match again. Nothing is written. The match as it stands goes back as `replaced`, which a page from
+ * before this does not know, so it says the words and keeps the tap rather than putting the two together the old way.
+ *
  * A HOLE IS NOT A RESULT (the results train, 13 Dec 2026). A concession leaves the holes as they were, so a tap waiting on a phone
  * with no signal still fitted the card, and took off a concession the committee had recorded since, the match reading Live
  * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match WON on
@@ -34,7 +40,9 @@ import type { HoleResult } from "@/lib/domain/types";
  * AND ONLY WHILE IT IS STILL THE MATCH THE PHONE DREW (`seen`, n13): drawn again meanwhile, nothing is written and nothing
  * of the new match goes back. `redrawn` hands it to the door, whose own question has the words (`drawn-again.ts`).
  */
-export type TappedWrite = { ok: true; holes: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true };
+export type TappedWrite =
+  | { ok: true; holes: HoleResult[] }
+  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -90,6 +98,9 @@ export async function writeTappedHoles(input: {
     if (!drawnAsSeen({ now: sidesOf(row), seen: input.seen, slotted: true, drawnAgain: !!row.drawnFrom })) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, redrawn: true };
     const stored = storedHoles(row.holes, holes);
     if (readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
+    const holdsOtherThan = (card: HoleResult[]) => stored.some((h, n) => h !== card[n]);
+    // The same card as is stored is this phone's own, landed with its answer lost: taken below, with nothing written.
+    if (isResultWrittenOut(read) && holdsOtherThan(read) && holdsOtherThan(input.sent)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: stored };
     const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
     if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
     // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
@@ -120,6 +131,16 @@ export async function writeTappedHoles(input: {
     }
   }
   return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
+}
+
+/**
+ * A card from a page that does not say what it READ, blank on a hole the club holds, in a match whose Final result has since
+ * been replaced by holes (19 Dec 2026). That page may still be showing the result, where its card is blank and nobody took
+ * the hole off: so nothing is written, and it is told to reload.
+ */
+export function blanksOverAReplacedResult(row: { holes: string; resultOnly?: string | null }, sent: readonly HoleResult[]): boolean {
+  if (!hasTypedResultMark(row) || readResultOnly(row)) return false;
+  return storedHoles(row.holes, sent.length).some((h, n) => h !== null && sent[n] === null);
 }
 
 /** A row's holes, fitted to the round; anything that is not a result reads as blank. */

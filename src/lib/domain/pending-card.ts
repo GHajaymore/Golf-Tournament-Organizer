@@ -22,8 +22,10 @@
  */
 
 import { takeInStored, type KeptOnThePhone } from "@/lib/domain/card-write";
+import type { AsideHole } from "@/lib/domain/club-card";
 import { cleanSeen } from "@/lib/domain/drawn-as-seen";
-import { sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { holeNumber } from "@/lib/domain/hole-number";
+import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 import { ROUND_DELETED_HEADING, ROUND_DELETED_LINE } from "@/lib/domain/round-gone";
 
 /**
@@ -69,10 +71,15 @@ export function mayStartSend(input: { out: boolean; outForMs: number }): boolean
  * `held` is that third outcome. The server was reached and said no for a reason
  * a person has to settle, so the copy stays on the phone and retrying is
  * pointless until somebody decides.
+ *
+ * `gone on` (19 Dec 2026): it said no, and nobody has to be asked. The caller has already put the card to go on with in the
+ * queue, so that one is sent and retried like any other. Answered "held" it was not: with no signal it sat until the next tap,
+ * under a line telling the person to choose between two cards that were not on the screen.
  */
 export type SendOutcome<T = unknown> =
   | "sent"
   | "held"
+  | "gone on"
   | {
       serverHolds: T;
       /**
@@ -132,7 +139,7 @@ export function refusalThrown(res: { error: string; at?: string }): Error {
  * the server took the card as it was sent.
  */
 export function serverHoldsAfter<T>(outcome: SendOutcome<T>, sent: T): T | null {
-  if (outcome === "held") return null;
+  if (outcome === "held" || outcome === "gone on") return null;
   if (outcome === "sent") return sent;
   return outcome.serverHolds;
 }
@@ -257,9 +264,23 @@ export const NO_SIGNAL_WORDS = "not saved, because there is no signal.";
 export const NO_SIGNAL_PRESS_AGAIN =
   "Not saved, because there is no signal. What you entered is still on this screen. Press it again when the signal is back.";
 
+/** The same for a choice in a list that went back to the club's: what was chosen is NOT still on the screen. */
+export const NO_SIGNAL_CHOOSE_AGAIN =
+  "Not changed, because there is no signal. This shows what it was before. Choose it again when the signal is back.";
+
 /** Said of Certify with no signal. The holes are kept and go by themselves; a signature is pressed, never sent later. */
 export const NOT_SIGNED_NO_SIGNAL =
   "Not certified, because there is no signal. Your scores are still on this phone. Press Certify again when the signal is back.";
+
+/** The same for a card flagged as wrong, which sends nothing but the flag. */
+export const NOT_FLAGGED_NO_SIGNAL =
+  "Not flagged, because there is no signal. Press Something on this card is wrong again when the signal is back.";
+
+/** A hole tapped while a Final result is on its way. It said "This tournament takes the whole card", of one that does not. */
+export const KEPT_WHILE_RESULT_OUT = "This hole is kept on this phone while your result is being saved. It is sent if the result is not saved.";
+/** And once the club has taken that result: the hole has gone from the card, and the person is told. */
+export const RESULT_SAVED_NOT_THE_HOLE =
+  "The result is saved. The hole you tapped while it was being saved is not. Tap it again if you are entering the match hole by hole.";
 
 export interface PendingState {
   /** Holes typed and not yet confirmed by the server. */
@@ -296,6 +317,8 @@ export interface PendingState {
    * error and nothing told the screen to expect it.
    */
   holding: boolean;
+  /** `holding` is for a Final result on its way, which replaces the holes: not for a whole card. */
+  resultOut?: boolean;
   /**
    * How many holes are on the phone and not on the server (`unsentHoles`).
    * Optional so a caller that cannot count holes keeps the time-only rules.
@@ -387,6 +410,9 @@ export function syncStatus(s: PendingState): SyncStatus {
       safeToLeave: false,
     };
   }
+
+  // On the phone and nowhere else, and not sent at all if the result is taken.
+  if (s.holding && s.resultOut) return { tone: "queued", label: KEPT_WHILE_RESULT_OUT, safeToLeave: false };
 
   if (s.holding) {
     /**
@@ -584,22 +610,6 @@ export function cardRevision(strokes: ReadonlyArray<number | string | null>): st
 export const NO_CARD_REVISION = cardRevision([]);
 
 /**
- * Whether a card this phone is keeping FOR SOMEBODY ELSE has changed since the
- * phone last knew it — the only thing that makes it worth sending.
- *
- * `lastKnown` is the revision of the card as this phone loaded it, or last
- * sent it: what it HELD, at the round's length. It is deliberately not the
- * revision the server gave. That one belongs to the conflict protocol, and for
- * a partner with no card it is `NO_CARD_REVISION` — which matches no card of
- * any length, so the eighteen blanks the phone holds for them always looked
- * "changed". Opening the Group view sent a blank card for every partner who
- * had not started (2026-10-11; found by the control crawl as a member).
- */
-export function keptCardChanged(strokes: readonly KeptHole[] | undefined, lastKnown: string): boolean {
-  return !!strokes && cardRevision(strokes) !== lastKnown;
-}
-
-/**
  * Whether a queued card is about to overwrite somebody else's work.
  *
  * A card is written WHOLE, so replaying one that was typed twenty minutes ago
@@ -772,6 +782,9 @@ export const RECOVERED_MATCH_SUPERSEDED =
  * club already has keeps the club's: the copy may be hours old, and the partner or
  * the committee may have put it right since. Those holes come back in `differs`,
  * because a score dropped with nothing said is a score lost.
+ *
+ * `ours` (20 Dec 2026): a hole put back over a score this phone sent there itself, whose answer it never heard. Nobody else has
+ * scored it, so it is what the copy says, and nothing is said of it (`useClubCard`, `keptOverOurOwn`).
  */
 export function keptHolesOver(
   kept: readonly KeptHole[],
@@ -779,14 +792,15 @@ export function keptHolesOver(
   holes: number,
   /** The club's card when the copy was made (`clubHeldKey`); [] where the copy does not say. */
   had: readonly KeptHole[],
+  ours: (hole: number) => boolean,
 ): { card: KeptHole[]; differs: number[] } {
   const fitted = (c: readonly KeptHole[]) => Array.from({ length: holes }, (_, i) => c[i] ?? null);
   // A copy does not say what it had read: nothing, then, so every score in it is this phone's own.
   const taken = takeInStored({ shown: fitted(kept), base: [], stored: fitted(club) });
   const cleared = (i: number) => (kept[i] ?? null) !== null && clearedSince(had[i], club[i]);
   return {
-    card: taken.card.map((v, i) => (cleared(i) ? null : v)),
-    differs: taken.card.flatMap((_, i) => (taken.both.includes(i) || cleared(i) ? [i] : [])),
+    card: taken.card.map((v, i) => (ours(i) ? (kept[i] ?? null) : cleared(i) ? null : v)),
+    differs: taken.card.flatMap((_, i) => (!ours(i) && (taken.both.includes(i) || cleared(i)) ? [i] : [])),
   };
 }
 
@@ -796,16 +810,35 @@ export function keptHolesOver(
  * The same rule as a card kept for somebody else (`keptHolesOver`): a hole the club has no score for takes the phone's and
  * goes. Where the club holds ANOTHER score, or has cleared the one it held (`clearedSince`), the player is asked, and until then the card shows their own: every press goes
  * to the phone as one card, so a score left out of it is a score gone. A card already SIGNED (Rule 3.3b) takes nothing in
- * without asking, so there every hole the two disagree on is asked about.
+ * without asking, so there every hole the two disagree on is asked about, and every other hole is the club's own value, its
+ * mark included: a mark sent alone takes the signature off.
  */
-export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean }): {
+export function foundOnThePhone(input: { kept: readonly KeptHole[]; club: readonly KeptHole[]; had: readonly KeptHole[]; holes: number; signed: boolean; ours: (hole: number) => boolean }): {
   card: KeptHole[];
   asked: number[];
 } {
-  const { kept, club, had, holes, signed } = input;
-  const put = keptHolesOver(kept, club, holes, had);
+  const { kept, club, had, holes, signed, ours } = input;
+  const put = keptHolesOver(kept, club, holes, had, ours);
   const asked = signed ? put.card.flatMap((v, i) => (put.differs.includes(i) || !sameAnswer(v, club[i]) ? [i] : [])) : put.differs;
-  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : v)), asked };
+  return { card: put.card.map((v, i) => (asked.includes(i) ? (kept[i] ?? v) : signed ? (club[i] ?? null) : v)), asked };
+}
+
+/**
+ * THE NOTE ABOUT THE HOLES SET ASIDE (`club-card.ts`; QA's ruling U6, 20 Dec 2026): each is named, with the score this phone had there,
+ * until it is pressed or the club is heard on it. A score and a cleared hole are two sentences. `partner`: whose card it is, where it
+ * is not the player's own.
+ */
+export function setAsideWords(aside: readonly AsideHole<KeptHole>[], partner: string | null, firstHole: number): string[] {
+  const scores = aside.filter(([, v]) => v !== null).map(([hole, v]) => `${holeNumber(hole, firstHole)} (${holeWords(v)})`);
+  const cleared = aside.filter(([, v]) => v === null).map(([hole]) => holeNumber(hole, firstHole));
+  const one = cleared.length === 1;
+  const holes = `${partner ? `${partner}: hole` : "Hole"}${one ? "" : "s"}`;
+  return [
+    ...(scores.length > 0 ? [`${partner ? `${partner}: this` : "This"} phone had another score, not sent, for hole ${scores.join(", ")}. The club’s is shown. Check it.`] : []),
+    ...(cleared.length > 0
+      ? [`${holes} ${cleared.join(", ")} ${one ? "was" : "were"} cleared on this phone, not sent. The club’s is shown. Clear ${one ? "it" : "them"} again if ${one ? "it" : "they"} should be blank.`]
+      : []),
+  ];
 }
 
 /** Is that question still open on this card? Typed to agree with the club, it is answered. */
@@ -813,9 +846,8 @@ export const stillAsked = (open: { club: readonly KeptHole[]; asked: readonly nu
   open.asked.some((i) => !sameAnswer(card[i], open.club[i]));
 
 /**
- * Where the cards sent from this phone and not yet answered are remembered, by
- * revision, for a card kept for somebody else (`GroupScoring`). Not under
- * `pendingKey`'s name: that one means "holes are still on this phone".
+ * Where the scores sent from this phone and not yet answered for are remembered, hole by hole (`memoryKept`), the holes set aside
+ * among them. Not under `pendingKey`'s name: that one means "holes are still on this phone", and this one sends nothing.
  */
 export function unansweredKey(stageId: string, playerId: string): string {
   return `tourneyhq:unanswered-card:${stageId}:${playerId}`;

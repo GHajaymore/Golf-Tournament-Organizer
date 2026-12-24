@@ -55,6 +55,7 @@ import { showPlayerLink, turnOffPlayerLink } from "@/app/actions/player-link";
 // One code box: the link opens through the one door for a typed code, whichever box it was typed in.
 import { openCode as openPlayerLink } from "@/app/actions/code-box";
 import { CODE_WORDS } from "@/lib/domain/code-shape";
+import { DISQUALIFIED_WORDS, WITHDRAWN_WORDS } from "@/lib/domain/score-refusal";
 import { clientKeyFor } from "@/lib/rate-limit";
 import { createHash } from "node:crypto";
 import { pinTheLimiterClock } from "./limiter-clock";
@@ -132,8 +133,9 @@ async function holdLink(playerId: string) {
 
 const refusedWith = async (p: Promise<unknown>) => {
   try {
-    await p;
-    return "";
+    // A signature and a flag are refused in words that come back (19 Dec 2026); a save throws.
+    const said = (await p) as { ok?: boolean; error?: string } | undefined;
+    return said?.ok === false ? (said.error ?? "refused, and no reason given") : "";
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
   }
@@ -237,6 +239,47 @@ describe("a guest's player link reaches its own entry and nothing else", () => {
       expect(await getGuestSession(), `${status}: the link still opens Today`).not.toBeNull();
       expect(await refusedWith(saveScorecard(A1.stageId, guest, CARD)), status).toMatch(/only keep score for yourself|only enter your own|only the players/i);
       expect(await refusedWith(certifyScorecard(A1.stageId, guest)), status).toMatch(/only enter your own/);
+    }
+  });
+
+  it("withdrawn or disqualified while the phone held the card: told that, never to open the link again; nothing is written", async () => {
+    // The whole row: a card written or signed by a refused press would show here, and so would one only touched.
+    const stored = () => prisma.scorecard.findMany({ where: { stageId: A1.stageId, playerId: guest } });
+    await holdLink(guest);
+    expect((await saveScorecard(A1.stageId, guest, CARD)).ok, "CONTROL: the link writes while the entry plays").toBe(true);
+    const before = await stored();
+    expect(before).toHaveLength(1);
+    const changed = CARD.map((v) => v + 1);
+    for (const [status, words] of [["withdrawn", WITHDRAWN_WORDS], ["disqualified", DISQUALIFIED_WORDS]] as const) {
+      await prisma.player.update({ where: { id: guest }, data: { status } });
+      expect(await refusedWith(saveScorecard(A1.stageId, guest, changed)), status).toBe(words);
+      expect(await refusedWith(certifyScorecard(A1.stageId, guest)), status).toBe(words);
+      expect(await refusedWith(disputeScorecard(A1.stageId, guest)), status).toBe(words);
+      // Its own entry's news and nobody else's: another event of the club, and another club, are still only refused.
+      expect(await refusedWith(saveScorecard(A2.stageId, a2Guest, CARD)), `${status}: another event of the club`).toBe("Not authenticated");
+      expect(await refusedWith(saveScorecard(B1.stageId, b1Member, CARD)), `${status}: another club`).toBe("Not authenticated");
+    }
+    // Signed in at another club beside the link, they hear the same: the sign-in is no reason to call the round "not open".
+    expect(await createSession(bUserId)).toBe(true);
+    await holdLink(guest);
+    expect(await refusedWith(saveScorecard(A1.stageId, guest, changed)), "beside a sign-in").toBe(DISQUALIFIED_WORDS);
+    expect(await stored(), "a refused press left the card as it was").toEqual(before);
+  });
+
+  it("a link replaced or turned off says nothing of the entry, withdrawn or not", async () => {
+    await holdLink(guest);
+    const rotated = await rotatePass(A1.eventId, guest, "Corin Abernethy");
+    if (!rotated.ok) throw new Error("no new link");
+    code = rotated.code;
+    await prisma.player.update({ where: { id: guest }, data: { status: "withdrawn" } });
+    expect(await refusedWith(saveScorecard(A1.stageId, guest, CARD)), "a phone holding the old link").toBe("Not authenticated");
+    await holdLink(guest);
+    expect(await refusedWith(saveScorecard(A1.stageId, guest, CARD)), "CONTROL: the link in force").toBe(WITHDRAWN_WORDS);
+    try {
+      await prisma.playerPass.update({ where: { playerId: guest }, data: { revokedAt: new Date() } });
+      expect(await refusedWith(saveScorecard(A1.stageId, guest, CARD)), "a link turned off").toBe("Not authenticated");
+    } finally {
+      await prisma.playerPass.update({ where: { playerId: guest }, data: { revokedAt: null } });
     }
   });
 

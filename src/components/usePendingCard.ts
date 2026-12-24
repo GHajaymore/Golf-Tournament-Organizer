@@ -12,13 +12,13 @@ import {
   NeverTaken,
   notTakenKey,
   pendingKey,
-  refusalWords,
   RETRY_EVERY_MS,
   sendFate,
   serverHoldsAfter,
   shouldPoll,
   shouldRetry,
   syncStatus,
+  unansweredKey,
   unsentHoles,
   type HoleSync,
   type KeptAs,
@@ -26,7 +26,10 @@ import {
   type SyncStatus,
   type SendOutcome,
 } from "@/lib/domain/pending-card";
+import { cardAnswered, cardSent, cardToSend, clubHolds, clubNow as clubHoldsNow, heardLate, memoryFound, TakenLate, thrownAnswer, type ClubCard, type Unheard } from "@/lib/domain/club-card";
+import type { KeptCell } from "@/lib/domain/kept-typing";
 import { goneRoundKey, isRoundGoneAnswer, ROUND_GONE_EVENT } from "@/lib/domain/round-gone";
+import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 
 /**
  * Keeps a card on the phone until the server has it.
@@ -58,7 +61,7 @@ export interface PendingCard<T> {
    * server. So a hole cannot read "Sent" while the queue still holds it.
    */
   holes: HoleSync[];
-  /** The server's own words for the last refusal, or "" (`refusalWords`). */
+  /** The server's own words for the last refusal, or "" (`scoreRefusalWords`). */
   refusal: string;
   /** That refusal was the last word on this card: nothing is queued, and a press to try it again would be a promise nothing keeps. */
   noMoreTries: boolean;
@@ -80,6 +83,9 @@ export interface PendingCard<T> {
    * is nothing left to send, so the queue has to be emptied — otherwise the
    * status line goes on warning about a card that was settled minutes ago, and
    * a warning that is always there is one nobody reads.
+   *
+   * Never for a card with a hole an older save may still change: that one is
+   * pushed, and goes again (`ClubCard`). Whoever calls this has asked.
    */
   settle: (serverHolds: T) => void;
   /**
@@ -132,9 +138,11 @@ export function usePendingCard<T>({
   drawnFrom,
   cells,
   kept,
+  unheard,
   debounceMs = 600,
   enabled = true,
   holding = false,
+  resultOut = false,
 }: {
   stageId: string;
   playerId: string;
@@ -158,6 +166,11 @@ export function usePendingCard<T>({
    * no caller can forget to say.
    */
   kept: KeptAs | null;
+  /**
+   * What the caller remembers of the scores sent and not answered for, where it keeps that itself (`useClubCard`): which holes
+   * wait, and which are "Sent", is then worked out from it. Two answers to that marked a hole set aside as "On your phone".
+   */
+  unheard?: () => Unheard<KeptCell>;
   debounceMs?: number;
   enabled?: boolean;
   /**
@@ -172,9 +185,12 @@ export function usePendingCard<T>({
    * card that would not save.
    *
    * Distinct from `enabled`. That means the card cannot be written at all
-   * (approved, locked); this means not yet.
+   * (approved, locked); this means not yet. When it is over, what waited goes at
+   * once (`due`).
    */
   holding?: boolean;
+  /** It is held for a Final result on its way, which is what the card's line says. */
+  resultOut?: boolean;
 }): PendingCard<T> {
   const key = pendingKey(stageId, playerId);
   const heldKey = clubHeldKey(stageId, playerId);
@@ -202,6 +218,17 @@ export function usePendingCard<T>({
   const [, tick] = useStateHere(0);
 
   const value = useRef<T | null>(null);
+  /**
+   * THE CARD IN `value` HAS NOT BEEN ANSWERED FOR (19 Dec 2026). Only such a card is sent. An answered one went again each time
+   * the signal came back, over what another phone had done to the match since: a hole cleared there was put back.
+   */
+  const waits = useRef(false);
+  /**
+   * THE CARD'S TURN CAME WHILE IT WAS HELD BACK (19 Dec 2026): its 0.6 seconds ran out, or the signal came back, and it was not
+   * tried. Nothing then sent it when the holding was over. A hole tapped around a Final result the club refused sat up to 20
+   * seconds, until the next retry, and never went if the page was closed first.
+   */
+  const due = useRef(false);
   /** The device copy as this screen last found or wrote it. */
   const onDevice = useRef<string | null>(null);
   /** What the club last said it holds (`onServer`), for `push`. */
@@ -214,11 +241,32 @@ export function usePendingCard<T>({
   /** The send that is out, as something to wait on — and null when none is. See `attempt`. */
   const inFlight = useRef<Promise<void> | null>(null);
   const latestAttempt = useRef<() => Promise<void>>(async () => {});
+  const latestPush = useRef<(card: T) => void>(() => {});
+  /** A question about this card is with the person: nothing goes until it is answered. */
+  const asking = useRef(false);
+  asking.current = held;
   // Through a ref: a caller's `cells` is a fresh arrow every render, and the send must not be rebuilt for it.
   const cellsOf = useRef(cells);
   cellsOf.current = cells;
   const keptNow = useRef(kept);
   keptNow.current = kept;
+  const holesOf = useCallback((card: T) => cellsOf.current(card) as readonly (KeptCell | null)[], []);
+  /** The cards sent and not answered, with the club's: a hole put back over one is not "Sent" until the club has answered. */
+  const known = useRef<ClubCard<KeptCell>>(clubHolds<KeptCell>([]));
+  /** Sends are numbered: one given up on may be answered after a newer one was, and what it says of the club is then out of date. */
+  const sends = useRef({ out: 0, answered: 0 });
+  /** The last word on this card has been said (`stopped`), as the sends read it: no answer still to come has anything to send again. */
+  const lastWord = useRef(false);
+  // Through a ref, as `cells` is.
+  const callers = useRef(unheard);
+  callers.current = unheard;
+  /** The memory the holes are judged by: the caller's, where it keeps one. */
+  const judged = useCallback((): ClubCard<KeptCell> => (callers.current ? { ...known.current, unheard: callers.current() } : known.current), []);
+  /** This card against the club's: its holes that wait, and the read they wait against. */
+  const against = useCallback(
+    (card: T) => cardToSend<KeptCell>(holesOf(card), clubHoldsNow<KeptCell>(judged(), clubNow.current === null ? [] : holesOf(clubNow.current))),
+    [holesOf, judged],
+  );
   const holdsNow = useCallback((card: T) => {
     clubNow.current = card;
     setOnServer(card);
@@ -243,7 +291,11 @@ export function usePendingCard<T>({
         const over = window.localStorage.getItem(heldKey);
         madeOver.current = over ? (JSON.parse(over) as T) : null;
         setRecoveredOver(madeOver.current);
-        setRecovered(JSON.parse(raw) as T);
+        const found: unknown = JSON.parse(raw);
+        setRecovered(found as T);
+        // What was sent and not answered for before this page: with a match's copy, or beside a player's card (`useClubCard`).
+        const before: unknown = Array.isArray(found) ? JSON.parse(window.localStorage.getItem(unansweredKey(stageId, playerId)) ?? "[]") : (found as { unheard?: unknown } | null)?.unheard;
+        known.current = { ...known.current, unheard: memoryFound<KeptCell>(before) };
       } else if (keptNow.current) {
         const shelved = keptForThisCard(window.localStorage.getItem(keptKey), keptNow.current);
         if (shelved?.copy && typeof shelved.copy === "object") setNotTaken({ copy: shelved.copy as T, words: shelved.words });
@@ -252,12 +304,13 @@ export function usePendingCard<T>({
       // A malformed or unreadable entry is not worth failing a round over.
       // The card on the server is still there; this was only the safety net.
     }
-  }, [key, heldKey, keptKey, setNotTaken, setOnline, setRecovered, setRecoveredOver]);
+  }, [key, heldKey, keptKey, stageId, playerId, setNotTaken, setOnline, setRecovered, setRecoveredOver]);
 
   const attempt = useCallback(async () => {
     // A deleted round is answered once and for good: nothing more is sent (`round-gone.ts`).
     if (gone) return;
-    if (!enabled || holding || value.current === null) return;
+    if (holding && waits.current) due.current = true;
+    if (!enabled || holding || value.current === null || !waits.current) return;
     /**
      * ONE CARD ON ITS WAY AT A TIME (2026-10-13).
      *
@@ -282,7 +335,12 @@ export function usePendingCard<T>({
     // …unless the one that is out has been out so long it is taken for lost
     // (`SEND_PATIENCE_MS`): one at a time must not become none at all.
     if (!mayStartSend({ out: inFlight.current !== null, outForMs: Date.now() - lastAttempt.current })) return;
+    due.current = false;
     const sent = value.current;
+    sends.current.out += 1;
+    const n = sends.current.out;
+    const save = { sent: holesOf(sent), read: against(sent).read, n };
+    known.current = cardSent(known.current, save);
     let land: () => void = () => {};
     const done = new Promise<void>((resolve) => {
       land = resolve;
@@ -291,8 +349,29 @@ export function usePendingCard<T>({
     lastAttempt.current = Date.now();
     setSending(true);
     let goAgain = false;
+    /**
+     * HEARD AFTER A NEWER ONE WAS (`heardLate`). It moves nothing here: not the screen, nor what the club is read as holding. But
+     * unless it was refused it may have reached the club after the newer one too, so a hole put back over it goes once more. A
+     * tap that took 21 seconds used to stay at the club after it had been taken off here. With nothing in the queue the screen
+     * shows the club's card, and that is what goes. Where the last word on this card has been said, nothing does.
+     */
+    const late = (answer: { is: "taken" | "refused" | "lost" }) => {
+      if (lastWord.current) return;
+      const doubt = heardLate(known.current, save, answer);
+      if (!doubt) return;
+      known.current = doubt;
+      const now = value.current ?? clubNow.current;
+      if (asking.current || now === null || against(now).waits.length === 0) return;
+      latestPush.current(now);
+      goAgain = true;
+    };
     try {
       const outcome = await send(sent);
+      if (n < sends.current.answered) {
+        late({ is: serverHoldsAfter(outcome, sent) === null ? "refused" : "taken" });
+        return;
+      }
+      sends.current.answered = n;
       /**
        * The server answered and did NOT take the card.
        *
@@ -304,13 +383,20 @@ export function usePendingCard<T>({
        * said "Saved". Locking the phone lost them.
        */
       if (outcome === "held") {
+        known.current = cardAnswered(known.current, n, { is: "refused" });
         setHeld(true);
+        return;
+      }
+      // Not taken, and the card to go on with is in the queue already: nobody is asked, so it is retried like any other.
+      if (outcome === "gone on") {
+        known.current = cardAnswered(known.current, n, { is: "refused" });
         return;
       }
       // What the server says it holds now — read back from the row it wrote,
       // where the save can. Every "Sent" on the screen is measured against it.
       const holds = serverHoldsAfter(outcome, sent);
       if (holds !== null) holdsNow(holds);
+      known.current = cardAnswered(known.current, n, { is: "taken", stored: [] });
       /**
        * THE SEND RESOLVED AND THE ROW DOES NOT SAY WHAT WAS SENT. Not landed,
        * whatever the answer called itself: the device copy stays, the queue
@@ -330,6 +416,7 @@ export function usePendingCard<T>({
       // the queue are the NEWER card's — clearing them here would leave its
       // holes on neither the phone nor the server — and it goes next.
       if (value.current !== null && value.current !== sent) {
+        waits.current = true;
         madeOver.current = clubNow.current;
         try {
           if (Array.isArray(madeOver.current) && window.localStorage.getItem(key) === onDevice.current) window.localStorage.setItem(heldKey, JSON.stringify(madeOver.current));
@@ -350,6 +437,7 @@ export function usePendingCard<T>({
       } catch {
         /* a full or blocked store is not a reason to report a failed save */
       }
+      waits.current = false;
       setQueued(false);
       setRefused(false);
       setHeld(false);
@@ -357,11 +445,19 @@ export function usePendingCard<T>({
       setOnPhone(null);
       queuedAt.current = 0;
     } catch (e) {
+      // The last word on a card is a refusal, whatever became of the words: the club holds nothing of it.
+      const was = e instanceof NeverTaken ? ({ is: "refused" } as const) : thrownAnswer(e);
+      if (e instanceof TakenLate || n < sends.current.answered) {
+        late(was);
+        return;
+      }
       /**
        * THE LAST WORD ON THIS CARD (n13). No other try can change it, so it leaves the queue: the timer, the signal and the
        * next visit all find nothing to send. The holes stay on the screen, marked "Not saved", under the club's sentence.
        */
       if (e instanceof NeverTaken && (e.fate === "forgotten" || keptNow.current)) {
+        sends.current.answered = n;
+        known.current = cardAnswered(known.current, n, was);
         // Settled by the person while it was out.
         if (value.current === null) return;
         // A newer card was entered meanwhile: it has not been answered, so it goes, and gets an answer of its own.
@@ -378,6 +474,8 @@ export function usePendingCard<T>({
           /* still under the queue's key, and sent again when the card is next opened */
         }
         value.current = null;
+        waits.current = false;
+        lastWord.current = true;
         madeOver.current = null;
         queuedAt.current = 0;
         setQueued(false);
@@ -398,6 +496,8 @@ export function usePendingCard<T>({
       const networkish =
         e instanceof TypeError ||
         (typeof navigator !== "undefined" && navigator.onLine === false);
+      if (was.is === "refused") sends.current.answered = n;
+      known.current = cardAnswered(known.current, n, was);
       /**
        * THE ROUND WAS DELETED (`round-gone.ts`): final, and not a refusal to retry. The copy stays where it is, and the
        * round is marked on the phone so the card that says it (`RoundGoneOnPhone`) can be found again after a reload.
@@ -416,7 +516,7 @@ export function usePendingCard<T>({
       }
       setRefused(!networkish);
       // The server's own sentence, said at the hole — when it gave one a golfer can act on.
-      setRefusal(networkish ? "" : refusalWords(e instanceof Error ? e.message : ""));
+      setRefusal(networkish ? "" : scoreRefusalWords(e));
     } finally {
       // Only its own mark: a send given up on may come back after a newer one
       // has gone out, and must not report the newer one as landed.
@@ -434,12 +534,14 @@ export function usePendingCard<T>({
     // send, so the debounced attempt has to be the new one (`latestAttempt`: the
     // timer held the old one, which was still holding, and a finished card sat
     // on the phone until the next retry).
-  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, forget, holdsNow, send, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
+  }, [enabled, holding, gone, stageId, key, heldKey, keptKey, forget, against, holdsNow, holesOf, send, setGone, setHeld, setOnPhone, setQueued, setRefusal, setRefused, setSending, setStopped]);
   latestAttempt.current = attempt;
 
   const push = useCallback(
     (next: T) => {
       value.current = next;
+      waits.current = true;
+      lastWord.current = false;
       // THE DEVICE FIRST. Synchronous, before any await, so a request that
       // never returns cannot leave this hole existing only in memory.
       try {
@@ -473,6 +575,20 @@ export function usePendingCard<T>({
     },
     [debounceMs, key, heldKey, queued, setHeld, setOnPhone, setQueued, setRefused, setStopped, setUnkept],
   );
+  latestPush.current = push;
+
+  /**
+   * The holding is over, and a card waited through it: it goes now. On a timer, not here and now, because a card may be handed to
+   * the queue just after the drawing that shows it whole (`GroupScoring`): sent here, the one without its last hole would go.
+   * `push` puts its own timer in this one's place, and a screen left in between sends what the timer holds, as any other tap.
+   */
+  useEffect(() => {
+    if (holding || !due.current || timer.current !== null) return;
+    timer.current = setTimeout(() => {
+      timer.current = null;
+      void latestAttempt.current();
+    }, 0);
+  }, [holding]);
 
   /** Retry on a schedule, and immediately when the signal comes back. */
   useEffect(() => {
@@ -570,7 +686,9 @@ export function usePendingCard<T>({
 
   // The card the queue holds, or — with nothing waiting — the server's, which is then what the phone shows.
   const phoneCells = onPhone !== null ? cells(onPhone) : onServer !== null ? cells(onServer) : [];
-  const serverCells = onServer !== null ? cells(onServer) : null;
+  // What the club holds, and where it may hold something else, that: such a hole is "On your phone", never "Sent".
+  const serverCells =
+    onServer !== null ? cardToSend<KeptCell>(holesOf(onPhone ?? onServer), clubHoldsNow<KeptCell>(judged(), holesOf(onServer))).read : null;
   const holes = holeSyncs({
     onPhone: phoneCells,
     onServer: serverCells,
@@ -589,6 +707,7 @@ export function usePendingCard<T>({
       held,
       stopped,
       holding,
+      resultOut,
       unsent: unsentHoles(holes),
       refusal,
       unkept: unkept && queued,
@@ -624,12 +743,17 @@ export function usePendingCard<T>({
     gone,
     done: () => {
       value.current = null;
+      waits.current = false;
+      // Nothing sent from here has a round to land in: no answer still to come is waited for, and what was sent is not remembered.
+      known.current = clubHolds<KeptCell>([]);
+      sends.current.answered = sends.current.out;
       setOnPhone(null);
       queuedAt.current = 0;
       setQueued(false);
       setGone(false);
       forget();
       try {
+        window.localStorage.removeItem(unansweredKey(stageId, playerId));
         window.localStorage.removeItem(goneRoundKey(stageId));
       } catch {
         /* nothing to take off a store that cannot be reached */
@@ -642,6 +766,10 @@ export function usePendingCard<T>({
     },
     settle: (serverHolds: T) => {
       value.current = null;
+      lastWord.current = false;
+      known.current = clubHolds<KeptCell>([]);
+      // Any save still out but the last is old news; the last may be the one whose answer is being taken in here.
+      sends.current.answered = sends.current.out;
       setOnPhone(null);
       holdsNow(serverHolds);
       madeOver.current = null;
