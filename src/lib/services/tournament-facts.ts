@@ -39,7 +39,7 @@ import {
 } from "../domain/tournament-status";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { leagueOf } from "../domain/league-of";
-import { forfeitingSide, storedNineUnfinished } from "../domain/league-meeting";
+import { aNineTheCloseHalves, ninesTheCloseHalves, type MatchOfTheRound } from "../domain/nines-the-close-halves";
 import { matchStartsOf, withMatchStarts } from "./match-start";
 import { asksTeeSheet, generatesPairings, isKnockoutRound, isPlayingRound } from "../stage-types";
 import { TEAM_FORMAT_NAMES } from "../formats";
@@ -666,8 +666,9 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     cards.filter((c) => names.has(c.playerId)),
     staffApproves,
   );
-  // Which hole each four-ball of a Nassau week went off: a nine is undecided on the holes left to PLAY.
+  // Which hole each match went off: a nine is undecided on the holes left to PLAY.
   const startOf = await matchStartsOf(eventId, event, [stage], db);
+  const halved = await ninesClosingHalves(eventId, event.leaguePoints, [stage], matches.map((m) => ({ ...m, wentOff: startOf(m).wentOff })), db);
   return {
     label: roundKicker(stage.description, roundOrWeekLabel(stages, stage.id, leagueOf(event)) || "This round"),
     // Nobody signs a casual round's card (`reviewsScores`), so nothing in one waits on a signature.
@@ -676,12 +677,57 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     disputed: split.disputed.length + disputedMatches,
     played,
     // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
-    halvedNines:
-      event.leaguePoints === "nassau"
-        ? matches.filter((m) => m.teamAId !== "" && forfeitingSide(m) === null && storedNineUnfinished(m, startOf(m).wentOff)).length
-        : 0,
+    halvedNines: halved.get(stage.id) ?? 0,
     unwonContests,
   };
+}
+
+/**
+ * HOW MANY MATCHES IN EACH ROUND CLOSING IT HALVES A NINE OF (`ninesTheCloseHalves`, the one rule), for closing one round
+ * and for Make results final, which closes every open one. The round's Nassau games and its sides' members are read only
+ * when a match could be counted (`aNineTheCloseHalves`), so a round with none, which is nearly every round, costs no read.
+ * `db`: the transaction the round is closed in, where there is one.
+ */
+async function ninesClosingHalves(
+  eventId: string,
+  leaguePoints: string,
+  rounds: ReadonlyArray<{ id: string; teeSheet: string | null }>,
+  matches: ReadonlyArray<MatchOfTheRound & { stageId: string; wentOff: number }>,
+  db: LockDb,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>(rounds.map((r) => [r.id, 0]));
+  const could = matches.filter((m) => out.has(m.stageId) && aNineTheCloseHalves(m, m.wentOff));
+  if (could.length === 0) return out;
+  const stageIds = [...new Set(could.map((m) => m.stageId))];
+  const teamIds = [...new Set(could.flatMap((m) => [m.teamAId, m.teamBId]).filter((id) => id !== ""))];
+  const [nassaus, members] = await Promise.all([
+    db.sideGame.findMany({
+      where: { eventId, stageId: { in: stageIds }, kind: "nassau" },
+      select: { stageId: true, groupKey: true, agreedWith: true, buyInCents: true, stakeNote: true },
+    }),
+    db.teamMember.findMany({ where: { teamId: { in: teamIds } }, select: { teamId: true, playerId: true } }),
+  ]);
+  const onSide = new Map<string, string[]>();
+  for (const t of members) onSide.set(t.teamId, [...(onSide.get(t.teamId) ?? []), t.playerId]);
+  type Counted = MatchOfTheRound & { stageId: string; wentOff: number };
+  const playersOf = (m: Counted): string[] =>
+    m.teamAId !== "" || m.teamBId !== ""
+      ? [...(onSide.get(m.teamAId) ?? []), ...(onSide.get(m.teamBId) ?? [])]
+      : [m.playerAId, m.playerBId].filter((id) => id !== "");
+  for (const id of stageIds) {
+    out.set(
+      id,
+      ninesTheCloseHalves({
+        leagueNassau: leaguePoints === "nassau",
+        nassaus: nassaus.filter((g) => g.stageId === id),
+        teeSheetJson: rounds.find((r) => r.id === id)?.teeSheet ?? "",
+        matches: could.filter((m) => m.stageId === id),
+        playersOf,
+        startOf: (m) => m.wentOff,
+      }),
+    );
+  }
+  return out;
 }
 
 /**
@@ -732,6 +778,19 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
       })
     : [];
 
+  // The nines Make results final halves: every open playing round's, by the one rule closing a round asks.
+  const openRounds = live && opts.review && state ? c.facts.rounds.filter((r) => r.playing && !r.closed) : [];
+  const halvedOf = openRounds.length
+    ? await ninesClosingHalves(
+        eventId,
+        state?.event.leaguePoints ?? "",
+        (state?.stages ?? []).filter((s) => openRounds.some((r) => r.id === s.id)),
+        state?.matches ?? [],
+        opts.under ?? prisma,
+      )
+    : new Map<string, number>();
+  const halvedNines = openRounds.map((r) => ({ label: r.label || "A round", count: halvedOf.get(r.id) ?? 0 })).filter((r) => r.count > 0);
+
   return {
     ...c.facts,
     today,
@@ -741,6 +800,7 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     cupDecided,
     cupSettles,
     unwonContests,
+    halvedNines,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

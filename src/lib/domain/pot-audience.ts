@@ -1,4 +1,4 @@
-import { parseTeeSheet } from "./tee-sheet";
+import { parseTeeSheet, type TeeSheet } from "./tee-sheet";
 
 /**
  * WHICH GAMES A PLAYER IS SHOWN (Golf Product Lead, 14 Dec 2026): the field's pots, his own group's, and any game he is in or
@@ -18,14 +18,56 @@ export function seesPot(pot: {
   mine: readonly string[];
   /** Everyone with a row on the pot: in it, or asked. */
   entrantIds: readonly string[];
+  /** Who a side game was agreed between (`SideGame.agreedWith`, `groupOfGame`). A skins pot or a contest has none. */
+  agreedWith?: readonly string[];
 }): boolean {
   const key = (pot.groupKey ?? "").trim();
   if (!key) return true;
   const me = new Set(pot.mine);
   if (pot.entrantIds.some((id) => me.has(id))) return true;
-  const group = parseTeeSheet(pot.teeSheetJson ?? "")?.groups.find((g) => g.name === key);
-  if (group) return group.playerIds.some((id) => me.has(id));
-  return pot.entryMode === "opt-out" && potAudience(key, pot.teeSheetJson, pot.fieldIds).some((id) => me.has(id));
+  const game = { groupKey: key, agreedWith: pot.agreedWith ?? [] };
+  const group = groupOfGame(game, pot.teeSheetJson);
+  if (group) return group.some((id) => me.has(id));
+  return pot.entryMode === "opt-out" && potAudience(game, pot.teeSheetJson, pot.fieldIds).some((id) => me.has(id));
+}
+
+/**
+ * THE PEOPLE A GROUP'S GAME IS BETWEEN (Golf Pro, 8 Dec 2026, on #1582): a side game is an agreement between people, not a
+ * property of a tee time. So a redraw moves tee times and never the game:
+ *   1. it stays with the people who agreed it, wherever they tee off (`agreedWith`, written from the sheet as it stood the
+ *      first time a sheet was saved over the group: `keepGroupGamesWithTheirPeople`);
+ *   2. somebody drawn into the group afterwards is OUT until ticked in (a row of his own: `potMembership`);
+ *   3. a no-show is out and owes nothing unless his stake was recorded (`potMembership`'s `played`).
+ * Before any redraw `agreedWith` is empty and the group is the sheet's, which is the same people. Null for the field's game
+ * (no key), and for a key that names no group on the sheet and was never agreed by one (a bet between friends). Every
+ * reader of a group's game asks this, money and screen alike, so a redraw cannot move the game for one and not another.
+ */
+export function groupOfGame(game: { groupKey: string; agreedWith: readonly string[] }, teeSheetJson: string): readonly string[] | null {
+  const key = (game.groupKey ?? "").trim();
+  if (!key) return null;
+  if (game.agreedWith.length > 0) return game.agreedWith;
+  const group = parseTeeSheet(teeSheetJson ?? "")?.groups.find((g) => g.name === key);
+  return group ? group.playerIds : null;
+}
+
+/**
+ * WHO TO KEEP A GROUP'S GAME WITH, as a sheet is saved over it (Golf Pro, 8 Dec 2026, ruling 1). Null where nothing is to be
+ * written: the field's game, one already agreed (`agreedWith` is set once and never moved by a sheet), a key the sheet it
+ * stood on never named, a sheet taken down (nothing redrawn), or a group still the same people. Otherwise the people the
+ * group was when the game was agreed, from the sheet as it stood BEFORE this change, so `groupOfGame` answers the same after
+ * the redraw as before it.
+ */
+export function peopleToKeepTheGameWith(
+  game: { groupKey: string; agreedWith: readonly string[] },
+  sheets: { previous: TeeSheet | null; next: TeeSheet | null },
+): string[] | null {
+  const key = (game.groupKey ?? "").trim();
+  if (!key || game.agreedWith.length > 0 || !sheets.previous || !sheets.next) return null;
+  const before = sheets.previous.groups.find((g) => g.name === key);
+  if (!before || before.playerIds.length === 0) return null;
+  const after = sheets.next.groups.find((g) => g.name === key);
+  const same = !!after && after.playerIds.length === before.playerIds.length && before.playerIds.every((id) => after.playerIds.includes(id));
+  return same ? null : [...before.playerIds];
 }
 
 /**
@@ -54,19 +96,24 @@ export function seesPot(pot: {
  * the first just disappears.
  */
 export function potAudience(
-  groupKey: string,
+  /**
+   * Which game: its key and who it was agreed between (`groupOfGame`). REQUIRED whole, so no reader can read a group's
+   * game off the sheet as it is now and hand it to whoever a redraw put there. A skins pot is ticked in by name and has
+   * nobody agreed: `[]`.
+   */
+  game: { groupKey: string; agreedWith: readonly string[] },
   teeSheetJson: string,
   fieldIds: string[],
 ): string[] {
-  const key = (groupKey ?? "").trim();
+  const key = (game.groupKey ?? "").trim();
   if (!key) return fieldIds;
 
-  const group = parseTeeSheet(teeSheetJson ?? "")?.groups.find((g) => g.name === key);
+  const group = groupOfGame(game, teeSheetJson);
   if (!group) return fieldIds;
 
   // Narrowed to the confirmed field, so a name left on a stale sheet — a
   // player who withdrew after it was published — cannot be staked in a bet.
   const inField = new Set(fieldIds);
-  const members = group.playerIds.filter((id) => inField.has(id));
+  const members = group.filter((id) => inField.has(id));
   return members.length > 0 ? members : fieldIds;
 }
