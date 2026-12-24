@@ -40,6 +40,31 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
   Second flight's winner as 9th and dropped them to 17th the afternoon the First flight finished.
   There is no order at all until the top flight has a champion, and no play-off for third.
 
+- **A FLIGHT OF ONE HOLDS NOBODY BACK, AND THE APP NEVER MAKES ITS PLAYER THE WINNER** (Golf, 24 Dec 2026). Nobody makes a
+  flight of one (`planFlights`), but a cut made again, or players leaving before the draw is published, can leave one.
+  - Her place is KEPT: with the first flight hers and nobody recorded, the list starts at 2nd. So **a reader that wants the
+    winner asks for rank 1, never the first name in the list**. In a season it is a place and not a gap (`EventFinish.placesKept`):
+    a member moves up by the stand-ins who finished ahead of him, and by nothing else.
+  - The Committee moves her (her flight has then GONE: an empty flight keeps its number in the plan, because the results of the
+    flights after it are filed under theirs, and is dropped from every draw in `loadEventState`) or records her:
+    `recordWinnerWithoutAMatch` / `takeBackWinnerWithoutAMatch`, on `recordLoneWinnerUnderLock`. Her row in `BracketWinner` names
+    her and nobody (`players: "<id>|"`), and it is a result: it fixes the flights.
+  - `loneFlightsOf` (`services/lone-flights.ts`) is the one answer to "which flights hold one"; a plate and one bracket never do.
+    Every sentence is in `domain/flight-of-one.ts`. **A draw still waiting for its players is not one**: `split` is cut from whoever holds
+    a qualifying place now, so with three cards in of eight Flight B holds one player and byes. `lonePlayerIn` answers nobody while the
+    draw `waitsForPlayers`: a round before the knockout is open, or there is none and it is not launched (`drawTakesMorePlayers`), or two are
+    level for the last place. Whether the players have been SHOWN the draw is another question (`drawIsPublished`).
+  - A player leaving takes a short flight with them only before the draw was ever published: `drawWasEverPublished`
+    (`services/flights-fixed.ts`), asked by the page and by every write, and a round opened again does not make it unpublished.
+  - Recording her asks again the prizes for 1st that SOMEBODY ELSE holds, and no others (`takeBackFirstPrizes`; hers stands). Which lines
+    are for 1st is `firstPlaceLineOf`: a word it does not know ("Ladies winner", "Nearest the line winner") means the line is LEFT, so add a
+    word to its list only where the line can mean nothing but 1st. Taking her back asks every award again (`takeBackAwards`).
+  - A flight that goes takes its prize lines with it when the division is WRITTEN without it (`takeOffLinesOfFlightsGone`), never at the
+    withdrawal: a line with a winner stays, and so does one the tournament's own flight of that name would claim. The press says so.
+  - Completed with only her record and no tie played, the knockout was abandoned, and the rounds before it decide.
+  - All of it from `FLIGHT_OF_ONE_FROM` (25 January 2027), asked of the COMPLETION: a tournament read out before then keeps its places,
+    its season points and its report. Rows: `a-flight-of-one-holds-nobody-back.test.tsx`, `a-flight-of-one.audit.test.ts`.
+
 The seeded club carries "Club Match Play — Three Flights" (three flights at three different
 points) so the walks reach it, and `e2e/organizer-knockout-flights.spec.ts` builds one from
 nothing. **That spec holds TEN players because a new club's free plan does**: its first draft

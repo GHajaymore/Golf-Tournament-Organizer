@@ -2,12 +2,14 @@
  * THE MUTATION RATCHET'S ARITHMETIC — pure, so a test can hold it without
  * running Stryker (`src/lib/__tests__/mutation-ratchet.test.ts`).
  *
- * `scripts/mutation.mjs` runs Stryker and hands its report here. Three
+ * `scripts/mutation.mjs` runs Stryker and hands its report here. Four
  * questions, each answered once:
  *
  *   scoresOf        the score of each module in a Stryker JSON report
  *   ratchetFalls    which modules in scope are below their baseline (or not
  *                   measured, or have none) — the ratchet FAILS on any
+ *   judgeParts      the same three, for a night whose modules were broken on several
+ *                   machines: the parts' counts added up, then judged once
  *   raisedBaseline  the baseline after a run: each module at the HIGHER of its
  *                   old floor and its new score. It never lowers a floor; a
  *                   lower score is said and the old floor kept.
@@ -44,6 +46,8 @@ export const ARITHMETIC_CORE = [
   "src/lib/domain/money.ts",
   "src/lib/domain/skins.ts",
   "src/lib/domain/skins-pot.ts",
+  // Who holds which place in a knockout, and who has none (the ruling on a flight of one, 24 Dec 2026).
+  "src/lib/domain/bracket.ts",
 ];
 
 /** The scopes a run can be asked for. "all" is every module in stryker.config.mjs. */
@@ -245,4 +249,228 @@ export function headline(scores, inScope, scope, slack = []) {
     ? `; ON ITS ONE MUTANT OF SLACK: ${slack.map((s) => `${s.file.split("/").pop()} (${s.detected} of ${s.total} caught, floor ${s.need})`).join(", ")}`
     : "";
   return `Mutation score (${scope}): ${pct}% — ${d} of ${d + u} mutants caught; ${per}${used}`;
+}
+
+/**
+ * THE NIGHT'S PARTS (23 Dec 2026): the core is broken on seven machines at once, and judged in ONE place.
+ *
+ * It ran on one machine and was the last part of the round to finish by two to three hours (20 Dec: the
+ * other parts ended at 11:02, this one at 13:04; 23 Dec: 10:55 and 13:39), with every other machine idle and
+ * the deploy waiting. Now each part breaks its own PIECES of the core and only COUNTS. No part compares
+ * anything with a floor: the verdict job adds the pieces of each module together and asks the same
+ * `ratchetFalls`, `ratchetSlack` and `headline` a run on one machine asks (`judgeParts`). So a module has one
+ * floor, one mutant of slack and one judgement, however many machines broke it.
+ *
+ * A PIECE is a whole module ("src/lib/domain/team.ts"), or one share of a module that is cut
+ * ("src/lib/round-allowance.ts#2"). A cut is written as the NAME of an exported function at the top level
+ * of the file, never as a line number: a line number is wrong the day after somebody edits the file, and
+ * Stryker leaves out, without a word, a mutant that lies across the edge of the range it was given. A
+ * function at the top level starts on a line nothing before it reaches, so nothing lies across one.
+ *
+ * WHY THESE SEVEN. Stryker's reports for the nights of 9 to 23 Dec say where the time goes, and it is not
+ * the number of mutants: a mutant in code that runs as a file LOADS is tried against the whole unit suite,
+ * and when nothing catches it that is 8 to 14 minutes of one core. All 37 plain timeouts of 23 Dec are of
+ * that kind, and round-allowance.ts has 15 of them. Core-minutes for each part with nothing remembered, on
+ * the slowest runner seen (a first run of 10.6 minutes): 139, 136, 183, 189, 168, 180, 182. Four at a time
+ * and with the set-up and first run, that is 45 to 65 minutes a part. An eighth part would pay another 14
+ * minutes of set-up to take a few minutes off the longest.
+ *
+ * AN EIGHTH, `bracket` (24 Dec 2026), holds a module added since: `bracket.ts`, whole. Its time has not been
+ * measured in the night, so it is by itself until it has.
+ * @type {Record<string, string[]>}
+ */
+export const MODULE_CUTS = {
+  // 733 mutants, a third of all the time: the figures; what the round says of a side's figure; one player's figure.
+  "src/lib/round-allowance.ts": ["teamAllowanceWords", "individualAllowanceFor"],
+};
+
+/** Which part of the night breaks which piece. Every piece of ARITHMETIC_CORE is in exactly one (`partsProblems`). */
+export const MUTATION_PARTS = [
+  { name: "allowance-1", holds: ["src/lib/round-allowance.ts#1"] },
+  { name: "allowance-2", holds: ["src/lib/round-allowance.ts#2"] },
+  { name: "allowance-3-money", holds: ["src/lib/round-allowance.ts#3", "src/lib/domain/money.ts"] },
+  { name: "handicap", holds: ["src/lib/domain/handicap.ts"] },
+  { name: "team", holds: ["src/lib/domain/team.ts"] },
+  { name: "stroke", holds: ["src/lib/domain/stroke.ts", "src/lib/domain/round-handicap.ts"] },
+  { name: "skins", holds: ["src/lib/domain/skins.ts", "src/lib/domain/skins-pot.ts"] },
+  { name: "bracket", holds: ["src/lib/domain/bracket.ts"] },
+];
+
+const fileOf = (piece) => piece.split("#")[0];
+
+/** The pieces a module is broken in: itself, or every share of it. */
+export function piecesOf(file, cuts = MODULE_CUTS) {
+  const at = cuts[file] ?? [];
+  return at.length === 0 ? [file] : Array.from({ length: at.length + 1 }, (_, i) => `${file}#${i + 1}`);
+}
+
+/** What is wrong with a list of parts: a piece of the core in none of them, or in two, or one nobody asked for. Empty is right. */
+export function partsProblems(parts = MUTATION_PARTS, core = ARITHMETIC_CORE, cuts = MODULE_CUTS) {
+  const wanted = core.flatMap((file) => piecesOf(file, cuts));
+  const held = parts.flatMap((p) => p.holds);
+  const problems = [];
+  for (const piece of wanted) {
+    const times = held.filter((h) => h === piece).length;
+    if (times === 0) problems.push(`${piece} is in no part, so nothing would break it`);
+    if (times > 1) problems.push(`${piece} is in ${times} parts, so it would be counted ${times} times`);
+  }
+  for (const piece of new Set(held)) if (!wanted.includes(piece)) problems.push(`${piece} is in a part and is not a piece of the core`);
+  return problems;
+}
+
+/**
+ * The first and last line of a share in `source`, or null for a module that is not cut. Throws when a cut
+ * is not found exactly once: a share guessed at would leave mutants untried.
+ */
+export function linesOfPiece(piece, source, cuts = MODULE_CUTS) {
+  const [file, share] = piece.split("#");
+  if (!share) return null;
+  const lines = String(source).split(/\r?\n/);
+  const starts = (cuts[file] ?? []).map((name) => {
+    const found = lines.flatMap((l, i) => (new RegExp(`^export (?:async )?function ${name}\\b`).test(l) ? [i + 1] : []));
+    if (found.length !== 1) throw new Error(`${file} is cut at "export function ${name}", found ${found.length} times — name another function in MODULE_CUTS (scripts/qa/mutation-ratchet.mjs)`);
+    return found[0];
+  });
+  const edges = [1, ...starts, lines.length + 1];
+  const k = Number(share);
+  if (!(k >= 1 && k < edges.length)) throw new Error(`${piece}: ${file} has ${edges.length - 1} share(s)`);
+  if (!(edges[k] > edges[k - 1])) throw new Error(`${piece} has no lines: the cuts of ${file} in MODULE_CUTS are not in the order of the file`);
+  return { start: edges[k - 1], end: edges[k] - 1 };
+}
+
+/** The value of Stryker's `--mutate` for a part's pieces. `sourceOf(file)` is the file's text. */
+export function mutateArgOf(pieces, sourceOf, cuts = MODULE_CUTS) {
+  return pieces
+    .map((piece) => {
+      const lines = linesOfPiece(piece, piece.includes("#") ? sourceOf(fileOf(piece)) : "", cuts);
+      return lines ? `${fileOf(piece)}:${lines.start}-${lines.end}` : piece;
+    })
+    .join(",");
+}
+
+/**
+ * A Stryker report (or its incremental file, the same shape) with only these pieces' mutants in it.
+ *
+ * Needed before a part starts: Stryker carries every mutant it finds in the incremental file and is not
+ * asked to try INTO the new report, so a part given the whole night's file (the first night, or another
+ * part's) would report old results for modules it never broke. The lines are read in the report's own copy
+ * of the source, because that is what its mutants' places are places in. A cut that copy does not have
+ * drops the module: its mutants are tried again, never guessed at.
+ */
+export function keepPieces(report, pieces, cuts = MODULE_CUTS) {
+  const files = {};
+  for (const [name, entry] of Object.entries(report?.files ?? {})) {
+    const file = name.split("\\").join("/");
+    const mine = pieces.filter((p) => fileOf(p) === file);
+    if (mine.length === 0) continue;
+    let ranges;
+    try {
+      ranges = mine.map((p) => linesOfPiece(p, entry.source, cuts));
+    } catch {
+      continue;
+    }
+    const inside = (m) => ranges.some((r) => r === null || (m.location.start.line >= r.start && m.location.end.line <= r.end));
+    files[name] = { ...entry, mutants: (entry.mutants ?? []).filter(inside) };
+  }
+  return { ...report, files };
+}
+
+/**
+ * The mutants of each piece that ENDED WITH NO ANSWER, counted by status (RuntimeError, CompileError, Ignored, Pending):
+ * neither caught nor not caught, so `scoresOf` leaves them out without a word, and a module could be judged on fewer
+ * mutants than it has (QA, 23 Dec 2026). None has been seen: 0 of 2,547 on 23 Dec. A piece with none is absent.
+ * @returns {Record<string, Record<string, number>>}
+ */
+export function unansweredOf(report, pieces, cuts = MODULE_CUTS) {
+  /** @type {Record<string, Record<string, number>>} */
+  const out = {};
+  for (const piece of pieces) {
+    for (const entry of Object.values(keepPieces(report, [piece], cuts).files)) {
+      for (const m of entry.mutants) {
+        if (caught(m) || notCaught(m)) continue;
+        out[piece] ??= {};
+        out[piece][m.status] = (out[piece][m.status] ?? 0) + 1;
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * How many mutants of each piece were caught and not, by the same count `scoresOf` makes. A piece the report has no judged
+ * mutant of is absent, and so is a piece with any that ended with no answer: the verdict then reads its module as not measured.
+ * @returns {Record<string, number[]>}
+ */
+export function countsOf(report, pieces, root = process.cwd(), cuts = MODULE_CUTS) {
+  /** @type {Record<string, number[]>} */
+  const counts = {};
+  const unanswered = unansweredOf(report, pieces, cuts);
+  for (const piece of pieces) {
+    if (unanswered[piece]) continue;
+    const s = scoresOf(keepPieces(report, [piece], cuts), root)[fileOf(piece)];
+    if (s && s.detected + s.undetected > 0) counts[piece] = [s.detected, s.undetected];
+  }
+  return counts;
+}
+
+/**
+ * The first line a part prints: words for whoever opens its log, and the counts the verdict adds up.
+ * @param {string} name
+ * @param {Record<string, number[]>} counts
+ * @param {number | null} [minutes]
+ */
+export function partLine(name, counts, minutes = null) {
+  const caughtIn = Object.values(counts).reduce((n, [d]) => n + d, 0);
+  const total = Object.values(counts).reduce((n, [d, u]) => n + d + u, 0);
+  return `Mutation part ${name}${minutes === null ? "" : ` (${minutes} min)`}: ${caughtIn} of ${total} mutants caught, judged in the round's verdict; counts ${JSON.stringify(counts)}`;
+}
+
+/** `partLine`, read back; null for any other line, or counts that are not counts. */
+export function readPartLine(line) {
+  const m = /^Mutation part (\S+)(?: \(([\d.]+) min\))?: .*; counts (\{.*\})$/.exec(String(line ?? "").trim());
+  if (!m) return null;
+  let counts;
+  try {
+    counts = JSON.parse(m[3]);
+  } catch {
+    return null;
+  }
+  const isCount = (n) => Number.isInteger(n) && n >= 0;
+  if (!Object.values(counts).every((c) => Array.isArray(c) && c.length === 2 && c.every(isCount) && c[0] + c[1] > 0)) return null;
+  return { name: m[1], minutes: m[2] ? Number(m[2]) : null, counts };
+}
+
+/**
+ * THE NIGHT, JUDGED ONCE: every part's line in, one score line and one list of falls out.
+ *
+ * A module is judged only when EVERY piece of it was counted, once. One that was not is `unmeasured`: not a
+ * fall (nothing says the tests got weaker) and not a pass — the verdict is INCOMPLETE on it (merge.mjs).
+ * @returns {{ line: string | null, falls: ReturnType<typeof ratchetFalls>, held: number, unmeasured: string[] }}
+ */
+export function judgeParts(lines, baseline, core = ARITHMETIC_CORE, cuts = MODULE_CUTS) {
+  /** @type {Map<string, number[][]>} */
+  const got = new Map();
+  const parts = lines.map(readPartLine).filter((p) => p !== null);
+  for (const p of parts) for (const [piece, c] of Object.entries(p.counts)) got.set(piece, [...(got.get(piece) ?? []), c]);
+  /** @type {Record<string, { score: number, detected: number, undetected: number, survivors: unknown[] }>} */
+  const scores = {};
+  const unmeasured = [];
+  for (const file of core) {
+    const pieces = piecesOf(file, cuts).map((piece) => got.get(piece) ?? []);
+    if (!pieces.every((times) => times.length === 1)) {
+      unmeasured.push(file);
+      continue;
+    }
+    const detected = pieces.reduce((n, [[d]]) => n + d, 0);
+    const undetected = pieces.reduce((n, [[, u]]) => n + u, 0);
+    scores[file] = { score: pct(detected, detected + undetected), detected, undetected, survivors: [] };
+  }
+  const measured = core.filter((file) => scores[file]);
+  const falls = ratchetFalls(scores, baseline, measured);
+  const longest = Math.max(0, ...parts.map((p) => p.minutes ?? 0));
+  const line =
+    measured.length === 0
+      ? null
+      : `${headline(scores, measured, "arithmetic", ratchetSlack(scores, baseline, measured))}${unmeasured.length ? `; NOT MEASURED WHOLE: ${unmeasured.map((f) => f.split("/").pop()).join(", ")}` : ""} (${parts.length} parts, the longest ${longest} min)`;
+  return { line, falls, held: measured.length - falls.length, unmeasured };
 }

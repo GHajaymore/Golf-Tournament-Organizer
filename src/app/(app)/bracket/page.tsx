@@ -163,7 +163,7 @@ export default async function BracketPage() {
               machine's own `locks.draw` answer (`scopeLockFor`), never worked out here. The flights panel keeps its
               sentence beside the control it greys; this is the way out. */}
           {mode === "flights" && !setupMoved && <ScopeLockBanner locks={drawLock ? [drawLock] : []} isAdmin={isAdmin} />}
-          {mode === "flights" && !setupMoved && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, drawLock })} />}
+          {mode === "flights" && !setupMoved && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, isStaff, drawLock })} />}
         </>
       }
     />

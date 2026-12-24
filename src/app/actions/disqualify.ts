@@ -12,6 +12,7 @@ import { leftInLineup } from "@/lib/services/cup-lineup";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { PLAYER_DISQUALIFIED, PLAYER_REINSTATED, skinsAgainWords } from "@/lib/domain/confirm-again";
 import { loadEventStateUncached } from "@/lib/services/tournament";
+import { lonePlayerIn } from "@/lib/domain/bracket";
 import { bracketDraws, myTie } from "@/lib/domain/my-tie";
 import type { DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
 import { KNOCKOUT_STAGE_TYPES } from "@/lib/stage-types";
@@ -112,7 +113,9 @@ async function knockoutWords(eventId: string, player: { id: string; name: string
   const state = await loadEventStateUncached(eventId);
   if (!state) return "";
   const draws = bracketDraws(state.brackets);
-  if (draws.some((d) => d.view.titleVacant && d.view.rounds[d.view.rounds.length - 1]?.matches[0]?.winnerId === player.id)) return `${player.name} had won the Final. The title is the Committee's to give.`;
+  const vacated = draws.find((d) => d.view.titleVacant && d.view.rounds[d.view.rounds.length - 1]?.matches[0]?.winnerId === player.id);
+  // The only player of a flight was recorded as its winner without a match (24 Dec 2026): there was no Final to have won.
+  if (vacated) return `${lonePlayerIn(vacated.view) ? "" : `${player.name} had won the Final. `}The title is the Committee's to give.`;
   const tie = myTie(draws, player.id);
   if (tie?.state !== "to-play" || (!tie.opponent && !tie.waitingOn)) return "";
   return tie.opponent

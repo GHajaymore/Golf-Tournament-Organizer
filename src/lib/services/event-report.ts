@@ -39,7 +39,10 @@ import { finalNote, HALVED_THE_FINAL, wonTheFinal } from "../domain/title-match"
 import { lookupFormat } from "../formats";
 import { marginWords } from "../domain/my-tie";
 import { isStraightKnockout } from "../stage-types";
-import { knockoutProgress, stillInTheDraw } from "../domain/bracket";
+import { bracketFinishOrder, knockoutProgress, playersInDraw, stillInTheDraw } from "../domain/bracket";
+import { noWinnerRecorded, wonWithoutAMatch } from "../domain/flight-of-one";
+import { completedBefore, FLIGHT_OF_ONE_FROM } from "../domain/rule-dates";
+import { loneFlightsOf } from "./lone-flights";
 import { unrankedNote, type StandingRow } from "@/components/LeaderboardTable";
 import { leadFor, picturesFor, type LeadGroup, type ReportKind } from "./event-report-rich";
 import { clubsResult } from "./league-report";
@@ -361,7 +364,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const [event, loaded, board] = await Promise.all([
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { name: true, dates: true, course: true, status: true, shape: true, reportRecap: true, reportAmounts: true },
+      select: { name: true, dates: true, course: true, status: true, completedAt: true, shape: true, reportRecap: true, reportAmounts: true },
     }),
     loadEventState(eventId),
     liveBoard(eventId, OVERALL_VIEW),
@@ -439,8 +442,11 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
    * played read "The results so far … Still in: 1 of 129" and named nobody,
    * over a Final line that said who won it.
    */
+  // The Final is that of the first flight that has one: a player recorded as the winner of a flight of one played none (24 Dec 2026).
+  const withAFinal = board.draws.find((d) => playersInDraw(d.view) > 1);
+  const finalPlayed = !withAFinal || bracketFinishOrder(withAFinal.view).length > 0;
   // A casual round is over when every card is in: nobody presses Complete on a Saturday four-ball.
-  const over = completed || (knockout && finishingPositions(state).length > 0) || (casual && board.allIn);
+  const over = completed || (knockout && finalPlayed && finishingPositions(state).length > 0) || (casual && board.allIn);
   // Nor while no round of the total has a card: the table is the played rounds' own, and nobody leads the event on it.
   const placesKnown = (!knockout || over) && state.tableIs !== "so-far" && !board.awaitsFinal;
   // A knockout whose winner was disqualified has nobody first, and its runner-up is still second.
@@ -601,7 +607,16 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const margins = knockout
     ? new Map((await prisma.bracketWinner.findMany({ where: { eventId }, select: { key: true, result: true } })).map((w) => [w.key, w.result.trim()]))
     : new Map<string, string>();
+  // At the finish, a flight that held one player says how it ended. One read out before the day has no line it did not have.
+  const aloneIn = new Map(
+    (completed && !completedBefore(event, FLIGHT_OF_ONE_FROM) ? loneFlightsOf(state) : []).map(({ lone }) => [
+      lone.key,
+      lone.recorded && !lone.left ? wonWithoutAMatch(lone.flight, lone.player) : noWinnerRecorded(lone.flight),
+    ]),
+  );
   const draw = board.draws.flatMap((d) => {
+    const alone = aloneIn.get(d.view.rounds[0]?.matches[0]?.key ?? "");
+    if (alone) return [{ label: d.label, ties: [alone] }];
     const ties = d.view.rounds.flatMap((round) =>
       round.matches.flatMap((m) => {
         if (!m.winnerId || !m.a.playerId || !m.b.playerId) return [];

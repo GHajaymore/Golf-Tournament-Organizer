@@ -39,6 +39,7 @@ import type { Session } from "@/lib/auth";
 import type { EventState } from "@/lib/services/tournament";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { drawsSeeded } from "@/lib/domain/draw-seeding";
+import { whoHasLeft } from "@/lib/domain/flight-of-one";
 import { holesPlayed } from "@/lib/domain/handicap";
 
 /**
@@ -213,6 +214,8 @@ export async function defaultBoard(session: Session, loaded: EventState, params:
         seeded={drawsSeeded({ stages: state.stages, roundsWithResults: state.roundsWithResults, mode, criterion: state.flights?.plan.criterion ?? null, draws: bracketDraws(state.brackets) })}
         readOnly
         straight
+        byNumber={mode === "split"}
+        hasLeft={whoHasLeft(bracketDraws(state.brackets), state.players)}
         awaitingFlights={mode === "flights" && !state.flights}
       />,
     );

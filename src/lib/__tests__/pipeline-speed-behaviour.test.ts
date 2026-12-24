@@ -3,6 +3,9 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+// Plain JavaScript on purpose: the pipeline runs on a bare runner.
+import { partsFor } from "../../../scripts/qa/layers.mjs";
+import { ARITHMETIC_CORE, MUTATION_PARTS, floorCount, partLine, piecesOf } from "../../../scripts/qa/mutation-ratchet.mjs";
 
 /**
  * THE TWO NEW GUARANTEES, RUN (2026-11-12), not read as text:
@@ -10,6 +13,9 @@ import { join, resolve } from "node:path";
  *  - the round's verdict (scripts/qa/merge.mjs) is only CLEAN when the database suite's own job said
  *    `success`; a missing result is not a pass, a cancelled job is the machine's (INCOMPLETE, re-run) and a
  *    failed or skipped one is NOT CLEAN;
+ *  - the mutation ratchet's parts are added up and judged once in that verdict: a module two under its floor is a
+ *    finding, and a night with a part that did not report, or reported no count, is INCOMPLETE and never clean
+ *    (23 Dec 2026);
  *  - a CI shard (scripts/ci/check-prebuilt.mjs) refuses a bundle that is missing or of another commit.
  */
 const ROOT = resolve(__dirname, "../../..");
@@ -55,6 +61,113 @@ describe("the round's verdict binds to the database suite's result", () => {
     const r = merge("audit-success", "success");
     expect(r.out).not.toContain("database suite: its job");
     expect(r.out).not.toContain("no result was given");
+  });
+});
+
+/**
+ * A nightly whose every part is in and clean, written as the parts write themselves: the core's modules are exactly
+ * at their floors in mutation-baseline.json. Each test takes one thing away.
+ */
+describe("the mutation ratchet's parts, in the round's verdict", () => {
+  const PLAN = { schedule: "nightly", countries: "all", crawl: true, target: null };
+  const PER_PIECE = 200;
+  const floors = JSON.parse(readFileSync(join(ROOT, "mutation-baseline.json"), "utf8")).modules as Record<string, number>;
+  const planned = partsFor(1, { schedule: "nightly", countries: "all" }) as { id: string; layer: string }[];
+  const dirs: string[] = [];
+  afterAll(() => dirs.forEach((d) => rmSync(d, { recursive: true, force: true })));
+
+  /** What each piece caught, its module exactly at its floor on the whole count, less `under` of `fallen`. */
+  function counts(fallen = "", under = 0): Record<string, [number, number]> {
+    const out: Record<string, [number, number]> = {};
+    for (const file of ARITHMETIC_CORE as string[]) {
+      const pieces = piecesOf(file) as string[];
+      let left = floorCount(floors[file], PER_PIECE * pieces.length) - (file === fallen ? under : 0);
+      for (const piece of pieces) {
+        const here = Math.min(PER_PIECE, left);
+        out[piece] = [here, PER_PIECE - here];
+        left -= here;
+      }
+    }
+    return out;
+  }
+
+  type Night = { fallen?: string; under?: number; lost?: string; says?: string; status?: object };
+  function night(suffix: string, { fallen, under, lost, says, status }: Night = {}) {
+    const dir = mkdtempSync(join(tmpdir(), "zz-mutation-night-"));
+    dirs.push(dir);
+    const all = counts(fallen, under);
+    const files: string[] = [];
+    for (const p of planned) {
+      const holds = (MUTATION_PARTS as { name: string; holds: string[] }[]).find((m) => p.id === `mutation-${m.name}`)?.holds;
+      if (p.id === lost && says === undefined) {
+        if (status) writeFileSync(join(dir, "job-status.json"), JSON.stringify({ id: p.id, ...status }));
+        continue;
+      }
+      const line = holds ? partLine(p.id.slice("mutation-".length), Object.fromEntries(holds.map((piece) => [piece, all[piece]])), 40) : "";
+      const said = p.id === lost ? [says] : line ? [line] : [];
+      const layer = { key: p.layer, ran: true, exit: 0, passed: 1, failed: 0, failures: [], flaky: 0, didNotRun: 0, hydration: 0, said, empty: false, minutes: 40, unit: "checks", partial: p.id };
+      const file = join(dir, `${p.id}.json`);
+      writeFileSync(file, JSON.stringify({ tag: "zz", id: p.id, round: 1, plan: PLAN, commit: "zz", app: "zz", build: "zz", minutes: 40, partial: true, layers: [layer], reach: null }));
+      files.push(file);
+    }
+    const tag = `zz-mutation-night-${suffix}`;
+    TAGS.push(tag);
+    const r = spawnSync(process.execPath, ["scripts/qa/merge.mjs", tag, ...files, "--expect-parts", "--audit=success", `--statuses=${dir}`, "--round=1", "--schedule=nightly", "--countries=all"], { cwd: ROOT, encoding: "utf8" });
+    const at = (name: string) => readFileSync(join(ROOT, ".qa", "rounds", tag, name), "utf8");
+    const v = JSON.parse(at("verdict.json")) as { verdict: string; findings: string[]; infrastructure: string[]; retro: { mutation: string | null } };
+    return { status: r.status, ...v, score: at("summary.md").split("\n").filter((l) => l.startsWith("**Mutation score:**")) };
+  }
+  const TEAM = "src/lib/domain/team.ts";
+  const CUT = "src/lib/round-allowance.ts";
+
+  it("CONTROL: with every part in and every module at its floor, the night is clean and prints ONE score line", () => {
+    const n = night("all");
+    expect([n.verdict, n.status, n.findings, n.infrastructure]).toEqual(["CLEAN", 0, [], []]);
+    expect(n.score).toHaveLength(1);
+    expect(n.score[0]).toContain("Held to `mutation-baseline.json`: no module fell");
+    // The line the retro keeps is the same one: the whole core's, with every module in it.
+    expect(n.retro.mutation).toMatch(/^Mutation score \(arithmetic\): /);
+    for (const file of ARITHMETIC_CORE as string[]) expect(n.retro.mutation).toContain(`${file.split("/").pop()} `);
+    expect(n.retro.mutation).not.toContain("SLACK");
+  });
+
+  it("one mutant under a floor holds and is named in that line; two is NOT CLEAN, one finding for the module", () => {
+    for (const file of [TEAM, CUT]) {
+      const name = file.split("/").pop();
+      const one = night(`slack-${name}`, { fallen: file, under: 1 });
+      expect([one.verdict, one.findings], file).toEqual(["CLEAN", []]);
+      expect(one.score[0]).toContain(`ON ITS ONE MUTANT OF SLACK: ${name} (`);
+      const two = night(`fell-${name}`, { fallen: file, under: 2 });
+      expect([two.verdict, two.status], file).toEqual(["NOT CLEAN", 1]);
+      expect(two.findings, "judged once, on the whole count").toHaveLength(1);
+      expect(two.findings[0].startsWith(`mutation: ${file}: `), two.findings[0]).toBe(true);
+      expect(two.findings[0]).toContain(" below its baseline of");
+      expect(two.score[0]).toContain("1 module(s) fell — see Findings");
+    }
+  });
+
+  it("a part that did not report makes the night INCOMPLETE, whether or not the machine is known to be why", () => {
+    const ran = { setup: "success", build: "success", browser: "skipped", run: "success" };
+    for (const [suffix, status] of [["lost", undefined], ["ran", ran]] as [string, object | undefined][]) {
+      const n = night(`absent-${suffix}`, { lost: "mutation-team", status });
+      expect([n.verdict, n.status], suffix).toEqual(["INCOMPLETE — re-run", 4]);
+      expect(n.infrastructure.some((i) => i.startsWith("mutation: ") && i.includes(TEAM)), suffix).toBe(true);
+      expect(n.score[0]).toContain("NOT MEASURED WHOLE: team.ts");
+    }
+  });
+
+  it("one share of a module missing leaves the whole module without a verdict", () => {
+    const n = night("share", { lost: "mutation-allowance-2" });
+    expect(n.verdict).toBe("INCOMPLETE — re-run");
+    expect(n.infrastructure.some((i) => i.startsWith("mutation: ") && i.includes(CUT))).toBe(true);
+    expect(n.score[0]).toContain("NOT MEASURED WHOLE: round-allowance.ts");
+  });
+
+  it("a part that ended well and gave no count cannot read as clean", () => {
+    const n = night("silent", { lost: "mutation-team", says: "[round] stopped after 115 minutes" });
+    expect([n.verdict, n.status]).toEqual(["INCOMPLETE — re-run", 4]);
+    expect(n.infrastructure).toHaveLength(1);
+    expect(n.infrastructure[0]).toContain(TEAM);
   });
 });
 

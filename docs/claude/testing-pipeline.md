@@ -59,7 +59,7 @@ with `playwright`, `next` or `round.mjs` in the command line) and kill what is l
 into the part by `limitsFor` in `scripts/qa/layers.mjs` from the slowest measured step of each part: Playwright
 `--global-timeout` (passed by `round.mjs`; it interrupts the test in flight and names it in the log) and the
 workflow step's `timeout-minutes` (`matrix.part.stepMinutes`, the backstop), both at least ten minutes under the
-job's 100 (mutation 200) so the log, trace and ledger are uploaded. Raise one only with a new measurement
+job's 100 (a mutation part 130) so the log, trace and ledger are uploaded. Raise one only with a new measurement
 (`ci-e2e-matrix.test.ts` holds the order, as it does for ci.yml's shards).
 
 **The Actions cache is 10 GB and the nightly's mutation memory lives in it (9 Dec 2026).** Measured 9 Dec: 10.4 GB
@@ -77,6 +77,10 @@ run cut off at the step limit (nightly 9 Dec 19:53, 2h) or failed in its dry run
 finished night saves it; GitHub evicts least-recently-used entries when the total passes 10 GB. With the java saves
 stopped, the first finished night's Stryker entry should survive; if `java-kotlin` or `swift` returns to the
 language list, so does the eviction.
+Since 23 Dec 2026 there are seven entries a night (eight since `bracket.ts` joined the core on 24 Dec), one for each part (`stryker-part-mutation-<part>-*`, about 4 MB
+each), and the old single `stryker-incremental-*` is read only by a part that has none of its own. Measured that
+day: 10.8 GB in 17 entries, 13 of them CodeQL's `codeql-overlay-base-database-*` at about 800 MB, one for each push
+to main. No night from 13 to 23 Dec missed its Stryker entry, but a dozen pushes between two nights could evict it.
 
 ## Moved here from CLAUDE.md (18 Dec 2026), verbatim
 

@@ -1,4 +1,5 @@
 import { TITLE_VACANT_WORDS, type BracketView } from "@/lib/domain/bracket";
+import { emptyFlightWords, type FlightDrawn } from "@/lib/domain/flight-of-one";
 import { drawSections, layoutSection, type DrawSection } from "@/lib/domain/bracket-layout";
 import { marginWords } from "@/lib/domain/my-tie";
 
@@ -45,6 +46,8 @@ export function BracketPrint({
   title,
   printedOn,
   seeded,
+  label = "",
+  flight = { hasLeft: [], staff: false },
 }: {
   view: BracketView;
   results: Record<string, string>;
@@ -53,8 +56,26 @@ export function BracketPrint({
   /** "Printed on 24 Oct 2026", worded where it is printed. */
   printedOn: string;
   seeded: boolean;
+  /** The flight's name, where the draw is a flight: one that holds a single player has no tie to print, and the sheet says so. */
+  label?: string;
+  flight?: FlightDrawn;
 }) {
   const finalKey = view.rounds[view.rounds.length - 1]?.matches[0]?.key ?? "";
+  const noTies = emptyFlightWords({ label, view }, flight);
+  if (noTies) {
+    return (
+      <div className="bracket-print">
+        <section className="bracket-print-page" data-print-section="whole" aria-label={title}>
+          <header className="bracket-print-head">
+            <strong>{title}</strong>
+            <span>The draw</span>
+            <span>{printedOn}</span>
+          </header>
+          <p style={{ margin: "12px 0 0" }}>{noTies}</p>
+        </section>
+      </div>
+    );
+  }
   return (
     <div className="bracket-print">
       {printPages(view).map((s) => {

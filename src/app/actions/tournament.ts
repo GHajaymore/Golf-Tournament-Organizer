@@ -120,8 +120,8 @@ import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { carryPrizeLines, prizeLinesToRename, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
-import { prizeLinesRecorded, prizeLinesSaid, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -7596,7 +7596,7 @@ export async function removePrize(prizeId: string) {
   // is written. It used to log "Removed a prize" for a prize it never had.
   if (!gone) return;
   await prisma.prize.deleteMany({ where: { id: prizeId, eventId } });
-  await logAudit(eventId, "prize.remove", `Removed ${gone.category}${gone.amount > 0 ? ` — ${gone.amount}` : ""}`);
+  await logAudit(eventId, "prize.remove", prizeRemovedWords(gone.category, gone.amount));
   await refresh();
 }
 
@@ -7866,28 +7866,33 @@ async function renameFlightAndPrizes(
 /**
  * The flights as moved or reseeded, written under the event's lock, and only while nothing has been played: a report
  * filed while the door was deciding is asked again there (`drawHeldUnderLock`, 5.3), and the flights stay as they were.
+ * The prize lines of a flight left with nobody go with it (`takeOffLinesOfFlightsGone`), and `said` is for beside the press.
  */
-async function keepFlights(eventId: string, result: FlightPlanResult, said: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string }> {
+async function keepFlights(eventId: string, result: FlightPlanResult, recorded: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string; said?: string }> {
   if (!result.ok) return { ok: false, error: result.error };
   const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
-  const bracketDraw = serializeFlightPlan(result.plan);
+  const { plan } = result;
+  const bracketDraw = serializeFlightPlan(plan);
+  const actor = await actorName();
   const kept = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
         const refused = await drawHeldUnderLock(tx, eventId, "flights", KNOCKOUT_HAS_RESULTS);
         if (refused) return { ok: false as const, error: refused };
+        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+        const said = before ? await takeOffLinesOfFlightsGone(tx, eventId, before, plan, actor) : "";
         await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
         // The flights were worked out before this lock: a cut made again meanwhile still takes out who it leaves out (G4).
         await divisionFollowsTheCut(tx, eventId);
-        return { ok: true as const };
+        return { ok: true as const, said };
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (!kept.ok) return kept;
-  await logAudit(eventId, "knockout.flights", said(result.plan));
+  await logAudit(eventId, "knockout.flights", recorded(plan));
   await refresh();
-  return { ok: true };
+  return kept.said ? { ok: true, said: kept.said } : { ok: true };
 }
 
 /**
@@ -7964,16 +7969,18 @@ export async function clearFlights(): Promise<{ ok: boolean; error?: string; sai
  * The player is named by id and the flight by its place in the list, and both
  * are checked against THIS tournament: the plan (for a move) or its own field
  * (for somebody not yet in a flight). A player id from anywhere else matches
- * neither and is refused.
+ * neither and is refused. Moving the last player out of a flight says what became
+ * of its prize lines.
  */
-export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireAdminEvent();
   const open = await flightsOpenForChange(eventId);
   if (!open.ok) return open;
   // A report waiting is a tie played (Q3): the flights are not moved under it (5.3-b).
   const held = await reportsHold(open.eventId, "flights");
   if (held) return { ok: false, error: held };
-  const plan = parseFlightPlan(open.stored);
+  // The flights as the panel shows them: one that a player left before the draw was published may hold fewer than are written down.
+  const plan = open.state.flights?.plan ?? parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof playerId !== "string" || typeof toFlight !== "number" || !Number.isInteger(toFlight)) {
     return { ok: false, error: "Choose a player and the flight to move them to." };
@@ -10020,11 +10027,11 @@ export async function setRoundClosed(
    * Nothing is written on a refusal; the record and the screens are told after it commits.
    */
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
-  const { closingAsksTheDraw } = await import("@/lib/services/knockout-result");
+  const { closingAsksTheDraw, flightsNotFixedYet, leaversOutOfTheFlights, loneFlightsSaid } = await import("@/lib/services/knockout-result");
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string }> => {
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string; ofThePrizes: string }> => {
           await lockEventFirst(tx, eventId);
 
           // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
@@ -10057,6 +10064,8 @@ export async function setRoundClosed(
             if (inNoFlight) return { ok: false, error: inNoFlight };
           }
 
+          // Asked before the mark: whether this close is the one that fixes the flights (`leaversOutOfTheFlights`).
+          const flightsOpen = closed && (await flightsNotFixedYet(tx, eventId));
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
           const marked = await tx.stage.updateMany({
             where: { id: stage.id, eventId },
@@ -10078,7 +10087,8 @@ export async function setRoundClosed(
           // And the draw is asked HERE, after the mark and the cut, on the close's own transaction (n14, 23 Dec 2026): a
           // result or a report landing this instant is counted by the close, or waits for it and is judged on its draw.
           const asked = closed ? await closingAsksTheDraw(tx, eventId) : "";
-          return { ok: true, cut, notMade, asked };
+          const ofThePrizes = flightsOpen ? await leaversOutOfTheFlights(tx, eventId, "published", actor) : "";
+          return { ok: true, cut, notMade, asked, ofThePrizes };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -10099,8 +10109,9 @@ export async function setRoundClosed(
   if (done.notMade) await logAudit(eventId, "cut-waits", done.notMade);
   const { asked } = done;
   if (asked) await logAudit(eventId, "round-closed", drawWordsForTheRecord(asked, "close"), { matchId: stage.id });
-  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
-  const said = [done.cut?.stays ?? "", done.notMade, asked].filter(Boolean).join(" ");
+  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked, then a flight left with one player,
+  // and the prize lines of one that has gone.
+  const said = [done.cut?.stays ?? "", done.notMade, asked, closed ? await loneFlightsSaid(eventId, stage.id) : "", done.ofThePrizes].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }

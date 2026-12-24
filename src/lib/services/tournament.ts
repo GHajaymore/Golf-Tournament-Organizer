@@ -89,13 +89,15 @@ import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total
 import { finalNote, HALVED_THE_FINAL, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
+import { levelAtEachLine } from "../domain/bracket-board-words";
 import { lineupHidden } from "../domain/cup-lineup";
-import { parseFlightPlan, planAgainstField, type FlightPlan } from "../domain/bracket-flights";
+import { parseFlightPlan, planAgainstField, planWithoutLeavers, type FlightPlan } from "../domain/bracket-flights";
 import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
 import type { LockDb } from "./tournament-facts";
+import { drawWasEverPublished } from "./flights-fixed";
 import { cleanIsoDate } from "../domain/round-dates";
 import { roundIsFinished, roundIsUnderWay, roundsOfTheDay, roundTheFieldIsOn, type RoundPart } from "../domain/current-round";
 import { pts as fmtPts, record as fmtRecord, diff as fmtDiff, placeOrdinal, listNames } from "../format";
@@ -109,7 +111,9 @@ import {
   buildBracket,
   drawBrackets,
   plateField,
+  playersInDraw,
   drawIsPublished,
+  drawTakesMorePlayers,
   knockoutPlacesRuleFor,
   vacateTitle,
   flightKind,
@@ -127,6 +131,7 @@ import {
   type ScoringRules,
   type RankedPlayer,
   type BracketView,
+  lonePlayerIn,
   type BracketMode,
   tiebreakersFrom,
 } from "../domain";
@@ -3727,9 +3732,18 @@ export async function loadEventStateUncached(
    *
    * Chosen but not yet divided, there is no draw at all: one empty bracket,
    * and the screen offers the ways to divide the field.
+   *
+   * Until the draw stands, players who have left may leave a flight with one, or
+   * with nobody (`planWithoutLeavers`); from then on every place is kept, and a
+   * round opened again takes nothing back. The record is asked whether the draw was
+   * ever published only where it decides anything: somebody in a flight has left, and
+   * the draw is not out now.
    */
-  const flightPlan = mode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
-  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages);
+  const storedPlan = mode === "flights" ? parseFlightPlan(event.bracketDraw) : null;
+  const inTheField = new Set(confirmed.map((p) => p.id));
+  const somebodyHasLeft = !!storedPlan?.brackets.some((b) => b.playerIds.some((id) => !inTheField.has(id)));
+  const drawStands = bracketWinners.length > 0 || drawIsPublished(event, stages) || (somebodyHasLeft && (await drawWasEverPublished(db, event.id, event, stages)));
+  const flightPlan = storedPlan && !drawStands ? planWithoutLeavers(storedPlan, confirmed.map((p) => p.id)) : storedPlan;
   const firstDraw = drawBrackets(mode === "flights" ? [] : qualifiers, mode);
   /**
    * A DIVISION FOLLOWS THE CUT AS IT NOW STANDS (the Golf Professional's ruling G4, 22 Dec 2026). Somebody a cut made again
@@ -3758,7 +3772,14 @@ export async function loadEventStateUncached(
         ),
       }))
     : null;
-  const mainBracket = flightDraws ? flightDraws[0].view : buildBracket("winners", firstDraw.main, winnersMap);
+  /**
+   * THE FLIGHTS THAT HOLD SOMEBODY (ruling of 24 Dec 2026). One whose players were all cut, or whose last was moved out, has gone
+   * from the draw, and the next is the first. Its number stays in the plan, because the results of the flights after it are
+   * filed under theirs (`flightKind`), so it is left out here and nowhere earlier.
+   */
+  const held = flightDraws?.filter((d) => playersInDraw(d.view) > 0) ?? [];
+  const shownDraws = flightDraws && held.length > 0 ? held : flightDraws;
+  const mainBracket = shownDraws ? shownDraws[0].view : buildBracket("winners", firstDraw.main, winnersMap);
   const secondField =
     mode === "plate"
       ? plateField(mainBracket, new Map(qualifiers.map((p) => [p.id, p])))
@@ -3766,12 +3787,24 @@ export async function loadEventStateUncached(
   // A title won by a player since disqualified is nobody's to show, unless it was published before the rule.
   const ruledOut = new Set(knockoutPlacesRuleFor(event) === "from-the-draw" ? players.filter((p) => p.status === "disqualified").map((p) => p.id) : []);
   for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, ruledOut);
+  /**
+   * ONE PLAYER SO FAR IS NOT A FLIGHT OF ONE (24 Dec 2026). Until it is written down, a draw is cut from whoever holds a qualifying place
+   * at the moment: three cards in of eight, and Flight B holds one. While a round before the knockout is open (or, with none before it, until
+   * the launch), or two are level for its last place, somebody may still be drawn with her, and the view says so (`waitsForPlayers`). A
+   * division into flights is written down, so it never waits.
+   */
+  const drawMayStillGrow =
+    mode !== "flights" && drawnIds === null && bracketWinners.length === 0 &&
+    (drawTakesMorePlayers(event, stages) ||
+      (bracketIdx > 0 && !scoredByHand?.decides &&
+        levelAtEachLine({ event, groups, qualifiesOnCards, qualifyingStandings: qualifyingOrder, qualifyingOverall, qualifyingGroups }).some((l) => l.length > 1)));
+  const waiting = (view: BracketView): BracketView => (drawMayStillGrow && lonePlayerIn(view) ? { ...view, waitsForPlayers: true } : view);
   const brackets: EventState["brackets"] = {
-    winners: flightDraws?.[0]?.view ?? vacateTitle(mainBracket, ruledOut),
-    consolation: flightDraws?.[1]?.view ?? vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut),
-    mainLabel: flightDraws ? flightDraws[0].label : firstDraw.mainLabel,
-    secondLabel: flightDraws ? (flightDraws[1]?.label ?? "") : firstDraw.secondLabel,
-    ...(flightDraws ? { draws: flightDraws } : {}),
+    winners: shownDraws?.[0]?.view ?? waiting(vacateTitle(mainBracket, ruledOut)),
+    consolation: shownDraws?.[1]?.view ?? waiting(vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut)),
+    mainLabel: shownDraws ? shownDraws[0].label : firstDraw.mainLabel,
+    secondLabel: shownDraws ? (shownDraws[1]?.label ?? "") : firstDraw.secondLabel,
+    ...(shownDraws ? { draws: shownDraws } : {}),
   };
   const flights: EventState["flights"] = flightPlan
     ? (() => {

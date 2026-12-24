@@ -48,7 +48,8 @@ function viewFields(): string[] {
 // 15: `awaitsFinal`, the table a final is played from, with nobody first on it, and nested `rows[].rankBeforeFinal` (2026-12-14).
 // 16: nested `rows[].flightPlace`, and `rows[].rank` 0 on a table whose final named nobody (2026-12-14), bumped by hand.
 // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14).
-const SHAPE = 17;
+// 18: nested `draws[].flight`, for the line said where a flight holds one player (2026-12-24), bumped by hand.
+const SHAPE = 18;
 const FIELDS = [
   "name", "dates", "venue", "teamFormat", "rows", "teamRows", "pairTotals", "teamMatchRows", "pointsSystem",
   "skins", "nassau", "modStableford", "skinsNet", "kind", "teamRound", "isStroke", "isStableford",

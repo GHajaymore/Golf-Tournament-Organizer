@@ -34,6 +34,8 @@ vi.mock("@/app/actions/knockout-results", () => ({
     club.sent.push("checkTheDraw");
     return club.answer;
   },
+  recordWinnerWithoutAMatch: async () => club.answer,
+  takeBackWinnerWithoutAMatch: async () => club.answer,
 }));
 
 import { BracketFlights } from "@/components/BracketFlights";

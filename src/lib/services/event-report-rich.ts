@@ -3,6 +3,7 @@ import type { EventState, FlightFinal, TitleMatch } from "./tournament";
 import { playingStages } from "./tournament";
 import type { LiveBoardView } from "./live-board";
 import { finishingPositions } from "./finish-order";
+import { completedBefore, FLIGHT_OF_ONE_FROM } from "../domain/rule-dates";
 import { flightStandings } from "./me";
 import { teamStandingsWithCards } from "./teams";
 import { playedStageIds } from "./event-report-sections";
@@ -128,8 +129,13 @@ export async function leadFor(input: {
     const main = input.board.draws[0]?.view;
     const final = main?.rounds[main.rounds.length - 1]?.matches[0];
     const margin = final ? marginWords(input.margins.get(final.key)) : "";
-    const runnerUp = at(2).filter((n) => n !== given);
-    const beatenInTheSemis = at(3).filter((n) => n !== given);
+    // Only a player of the champion's own draw lost its Final or its semi-final: with one or two in the first flight, 2nd and 3rd are held
+    // by players of the flight below (24 Dec 2026). A report read out before that day keeps its lines.
+    const inTheMainDraw = new Set((main?.rounds ?? []).flatMap((r) => r.matches.flatMap((m) => [m.a.playerId, m.b.playerId])));
+    const keepsItsLines = completedBefore(state.event, FLIGHT_OF_ONE_FROM);
+    const beaten = (rank: number) => places.filter((p) => p.rank === rank && (keepsItsLines || inTheMainDraw.has(p.playerId))).map((p) => p.name);
+    const runnerUp = beaten(2).filter((n) => n !== given);
+    const beatenInTheSemis = beaten(3).filter((n) => n !== given);
     const lines: LeadLine[] = [
       {
         place: "Champion",

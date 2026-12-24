@@ -20,7 +20,9 @@ import { readSource, stripComments } from "./source";
  *      (`if (m.winnerId)`): it only ever fills an empty tie;
  *   4. the first result on a tie is written by `tieWriteUnderLock` (n14, 23 Dec 2026), under the event's lock,
  *      and it refuses a decided tie itself (`if (m.winnerId)`); the two that run it in their own transaction
- *      (`recordTieUnderLock`, `approveTieReportUnderLock`) write through it and never the row directly.
+ *      (`recordTieUnderLock`, `approveTieReportUnderLock`) write through it and never the row directly;
+ *   5. the winner of a flight that holds one player is written by `recordLoneWinnerUnderLock` (24 Dec 2026), which nobody played
+ *      for: under the event's lock too, and it refuses one already recorded itself.
  *
  * Read through `readSource`, comments stripped: prose naming a gate is not one.
  * The control at the foot proves the check sees a door that does not ask.
@@ -55,7 +57,7 @@ const SINKS = ["writeBracketWinner"];
 /** What changes or takes back a result: a door that calls one asks the rule. */
 const CALLS_ONE = /\b(clearTieResult|writeBracketWinner)\(/;
 /** What only ever fills an EMPTY tie, under the event's lock: each refuses a decided tie itself (asserted below). */
-const FILLS_EMPTY = /\b(recordTieUnderLock|approveTieReportUnderLock)\(/;
+const FILLS_EMPTY = /\b(recordTieUnderLock|approveTieReportUnderLock|recordLoneWinnerUnderLock)\(/;
 
 /** The functions that write a knockout result without asking the rule or refusing a decided tie. */
 function doorsThatDoNotAsk(src: string): string[] {
@@ -92,6 +94,15 @@ describe("a knockout result has one delete, and nothing changes one without aski
     }
   });
 
+  it("the only player of a flight is recorded under the lock, by a write that refuses one already recorded", () => {
+    const lone = functionsOf(readSource("src/lib/services/knockout-result.ts")).find((f) => f.name === "recordLoneWinnerUnderLock")?.body ?? "";
+    const at = (words: string) => lone.indexOf(words);
+    expect(at("await lockEventFirst(tx, eventId);"), "recordLoneWinnerUnderLock no longer locks the event first").toBeGreaterThan(-1);
+    expect(at("await lockEventFirst(tx, eventId);")).toBeLessThan(at("loadEventStateUncached("));
+    expect(at("if (m.winnerId)"), "recordLoneWinnerUnderLock no longer refuses a flight that has a winner").toBeGreaterThan(-1);
+    expect(at("if (m.winnerId)")).toBeLessThan(at("writeBracketWinner("));
+  });
+
   it("every action that records or takes back a result asks the rule, or fills only an empty tie", () => {
     const callers: string[] = [];
     for (const file of readdirSync("src/app/actions").filter((f) => f.endsWith(".ts"))) {
@@ -101,6 +112,8 @@ describe("a knockout result has one delete, and nothing changes one without aski
     }
     // The doors as they are, so a new one is read here before it is trusted.
     expect(callers.sort()).toEqual([
+      "knockout-results.ts:recordWinnerWithoutAMatch",
+      "knockout-results.ts:takeBackWinnerWithoutAMatch",
       "knockout-results.ts:undoTieResult",
       "tournament.ts:approveBracketReport",
       "tournament.ts:recordTieResult",

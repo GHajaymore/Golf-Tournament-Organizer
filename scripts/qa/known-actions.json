@@ -406,6 +406,8 @@
   "app/actions/guest-entry.ts:startGuestEntry": "e2e/guest-enters-on-the-link.spec.ts",
   "app/actions/join.ts:dismissNamesakeNotice": "e2e/namesake-notice.spec.ts",
   "app/actions/knockout-results.ts:checkTheDraw": "e2e/a-draw-owed-a-check.spec.ts",
+  "app/actions/knockout-results.ts:recordWinnerWithoutAMatch": "e2e/flight-of-one.spec.ts",
+  "app/actions/knockout-results.ts:takeBackWinnerWithoutAMatch": "e2e/flight-of-one.spec.ts",
   "app/actions/knockout-results.ts:undoTieResult": "e2e/organizer-knockout-report.spec.ts",
   "app/actions/league.ts:markAbsentPair": "e2e/a-pair-that-did-not-turn-up.spec.ts",
   "app/actions/owner-ai.ts:checkAiAccount": "e2e/owner-console.spec.ts",

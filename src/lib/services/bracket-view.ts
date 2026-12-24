@@ -15,9 +15,12 @@ import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
-import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
+import { levelAtEachLine } from "@/lib/domain/bracket-board-words";
 import { cutTieRuleOf } from "@/lib/domain/cut-ready";
 import { throughOnePlayOff, throughOnePlayOffWords } from "@/lib/domain/who-may-be-drawn";
+import { whoHasLeft } from "@/lib/domain/flight-of-one";
+import { isFinished } from "@/lib/domain/lifecycle-state";
+import { loneFlightsOf } from "@/lib/services/lone-flights";
 
 /**
  * WHAT A QUALIFIED DRAW IS MADE ON, in the one sentence (`qualifiedDrawWords`): under the Bracket's heading, and on the Draw line of the
@@ -72,17 +75,7 @@ export function playOffAtTheCutWords(state: EventState): string[] {
 function levelIdsForTheLastPlace(state: EventState): string[][] {
   if (state.scoredByHand?.decides) return [];
   if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
-  const named = (s: { player: { id: string }; rank: number | null }) => ({ name: s.player.id, rank: s.rank });
-  if (state.event.qualifyMode === "overall") {
-    const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.qualifyingOverall.map(named);
-    return [levelAtTheLine(rows, state.event.qualifyOverall)];
-  }
-  return state.groups.map((g) => {
-    const rows = state.qualifiesOnCards
-      ? state.qualifyingStandings.filter((s) => s.player.groupId === g.id).map(named)
-      : (state.qualifyingGroups.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
-    return levelAtTheLine(rows, state.event.qualifyPerGroup);
-  });
+  return levelAtEachLine(state);
 }
 
 /**
@@ -306,6 +299,11 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     winners: state.brackets.winners,
     consolation: state.brackets.consolation,
     draws: state.brackets.draws,
+    /** The only players of a flight who have left the tournament, for the words its draw says. */
+    hasLeft: whoHasLeft(draws, state.players),
+    /** Staff only, in Two flights by number: a flight of one, and what the committee may do. A division into flights has its panel. */
+    lone: who.isStaff && mode === "split" ? loneFlightsOf(state) : [],
+    finished: isFinished(state.event.status),
     awaitingFlights: mode === "flights" && !state.flights,
     hasFlights: !!state.flights,
   };

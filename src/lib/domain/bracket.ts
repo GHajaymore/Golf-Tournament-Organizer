@@ -71,6 +71,12 @@ export interface BracketView {
    */
   titleVacant?: true;
   /**
+   * One player so far, in a draw that takes more (`drawTakesMorePlayers`), or whose last place two are level for: somebody may still be
+   * drawn with them, so this is not a flight of one (`lonePlayerIn`; 24 Dec 2026). Set by `loadEventState`, for the draws cut from whoever
+   * holds a qualifying place at the moment. A division into flights is written down, so its flights never carry it.
+   */
+  waitsForPlayers?: true;
+  /**
    * The first round is a preliminary round (`hasPreliminaryRound`): its byes are
    * not marked, and its winners are "through the preliminary round". Set by
    * `buildBracket`; absent on a hand-built view, which reads as no.
@@ -484,6 +490,14 @@ export function bracketFinishOrderCombined(
  * The first draw must be finished for there to be any order at all, exactly as
  * before: with no champion of the top flight there is no winner to head a list.
  *
+ * BUT A FLIGHT OF ONE HOLDS NOBODY BACK (ruling of 24 Dec 2026). Its player has
+ * no match to play, and the app never makes her the winner: only the Committee
+ * may record it. So where the first draw holds one, its place is kept and the
+ * other flights' places are read out from the next one. The list then has
+ * nobody 1st, and a reader who wants the winner asks for the place, never for
+ * the first name. A draw that holds NOBODY (every player of it cut, or moved)
+ * is not a flight at all and keeps no place, so the next draw is the first.
+ *
  * A player already placed by an earlier draw is never placed again — which is
  * what makes a plate (fed by the main draw's own losers) add nobody. For the
  * two draws there have always been this is the old arithmetic unchanged: a
@@ -493,10 +507,10 @@ export function bracketFinishOrderAll(
   views: BracketView[],
   thirdPlaceWinnerId?: string | null,
 ): Array<{ playerId: string; name: string; rank: number }> {
-  const [first, ...rest] = views;
+  const [first, ...rest] = views.filter((v) => drawnInto(v) > 0);
   if (!first) return [];
   const out = bracketFinishOrder(first, thirdPlaceWinnerId);
-  if (out.length === 0) return out;
+  if (out.length === 0 && !lonePlayerIn(first)) return out;
 
   const placed = new Set(out.map((p) => p.playerId));
   let above = drawnInto(first);
@@ -551,6 +565,23 @@ export function drawFollowsTheScores(
   stages: ReadonlyArray<{ type: string; closedAt: Date | string | null }>,
 ): boolean {
   return event.bracketMode !== "flights" && drawIsPublished(event, stages) && !(event.bracketDraw && isStraightKnockout(stages));
+}
+
+/**
+ * WHETHER SOMEBODY MAY STILL COME INTO A DRAW THAT IS NOT WRITTEN DOWN (24 Dec 2026): a round before the knockout is open, so its cards
+ * decide who is in; or no round is played before it and it is not launched, so entries do. Not the same question as `drawIsPublished`:
+ * with every round before it closed the field is settled, launched or not. Two level for the last place are the caller's to ask of.
+ */
+export function drawTakesMorePlayers(
+  event: { status: string },
+  /** Every stage, in order. */
+  stages: ReadonlyArray<{ type: string; closedAt: Date | string | null }>,
+): boolean {
+  const at = stages.findIndex((s) => isKnockoutRound(s.type));
+  // No knockout, so no draw that is ever settled.
+  if (at < 0) return true;
+  const before = stages.slice(0, at).filter((s) => isPlayingRound(s.type));
+  return before.length > 0 ? before.some((s) => s.closedAt === null) : !isLaunched(event.status);
 }
 
 /**
@@ -728,6 +759,26 @@ function drawnInto(view: BracketView): number {
   let n = 0;
   for (const m of view.rounds[0]?.matches ?? []) n += (m.a.playerId ? 1 : 0) + (m.b.playerId ? 1 : 0);
   return n;
+}
+
+/** The same count, for whoever asks whether a flight holds anybody (`services/tournament.ts`) or has a Final (the report). */
+export function playersInDraw(view: BracketView): number {
+  return drawnInto(view);
+}
+
+/**
+ * THE ONLY PLAYER A DRAW HOLDS, and the tie she stands in alone (ruling of 24 Dec 2026), or null for every other draw. The other
+ * half of the tie is a place nobody can ever stand in: a plate's place that is waiting for a loser is not one, because somebody
+ * will, and nor is any place of a draw that is still waiting for its players (`waitsForPlayers`). Never asked by counting who is
+ * known. Whether the draw is a FLIGHT is the caller's to know: one player in a plate, or in the only bracket, is not this.
+ */
+export function lonePlayerIn(view: BracketView): { key: string; playerId: string; name: string; recorded: boolean } | null {
+  const first = view.rounds[0]?.matches ?? [];
+  if (first.length !== 1 || view.waitsForPlayers) return null;
+  const { key, a, b, winnerId } = first[0];
+  const [her, other] = a.playerId ? [a, b] : [b, a];
+  if (!her.playerId || other.playerId || !other.bye) return null;
+  return { key, playerId: her.playerId, name: her.name, recorded: winnerId === her.playerId };
 }
 
 /**
