@@ -401,7 +401,8 @@ describe("CONTROL: what is still saved", () => {
     await twoCourses();
     await saved(() => save({ city: "Zz Town", strokeIndex: EMPTY }), { pars: JSON.stringify(PAR_73), strokeIndex: JSON.stringify(EMPTY) });
     // The net round had no index there before this save either: Publish stops that, and this save takes nothing from it.
-    await saved(() => empties("card"), { pars: "", strokeIndex: "" });
+    // The noughts are what the course held, so this press changed the pars alone and wrote nothing over them. With no pars it is no card.
+    await saved(() => empties("card"), { pars: "", strokeIndex: JSON.stringify(EMPTY) });
   });
 
   inAClub("two indexes changed over and none left blank, with a published round to play there", async () => {
