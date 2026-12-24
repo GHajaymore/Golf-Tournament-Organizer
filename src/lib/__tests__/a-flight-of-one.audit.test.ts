@@ -60,7 +60,7 @@ import { loadEventStateUncached } from "../services/tournament";
 import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
 import { pressable } from "./pressable";
 
-const { divideIntoFlights, moveFlightPlayer, openCorrection, recordTieResult, removeSignup, setEventStatus, setPrizeWinner, setRoundClosed, setStageCut } = tournamentActions;
+const { divideIntoFlights, moveFlightPlayer, openCorrection, recordTieResult, removeSignup, setBracketMode, setEventStatus, setPrizeWinner, setRoundClosed, setStageCut } = tournamentActions;
 
 const prisma = new PrismaClient();
 const TAG = "zz-flight-of-one";
@@ -1257,6 +1257,24 @@ describe("FL: a player leaves a flight, the tournament is completed with the med
     expect(await notChecked(t), "SET-UP: the Bracket offers the check").toBe(true);
     expect(await knockoutResults.checkTheDraw()).toEqual({ ok: true, said: "The draw stands." });
     expect(await asItWas(t)).toEqual(STANDS);
+  });
+
+  /**
+   * One bracket of six, its own round closed, and a score for it that came in while the tournament was busy: that marks the round
+   * (`markTheDrawOwed`), written by hand here because no press can be made busy at will. The Committee then turns the knockout to flights
+   * and divides it, before anybody checks the draw. Ida leaves after the players have seen the flights, so she keeps her place.
+   */
+  it("the knockout's round was marked while it was one bracket, and it is then divided into flights: the division owes no check, and a result moves nobody", async () => {
+    const t = await tournament({ mode: "split", field: [...OTHER_FOUR, ...HERS] });
+    await prisma.stage.update({ where: { id: (await knockoutRound(t)).id }, data: { closedAt: new Date(), drawOwedAt: new Date() } });
+    expect(await notChecked(t), "SET-UP: the Bracket offers the check").toBe(true);
+    taken(await openCorrection("rounds", "The knockout was to be in flights"), "SET-UP: the correction opens");
+    taken(await setBracketMode("flights"), "the knockout is turned to flights");
+    taken(await divideIntoFlights("handicap", [4, 2]), "and divided");
+    expect(await asItWas(t), "a division just made is owed nothing").toEqual(STANDS);
+    await statusOf(t, "Ida", "withdrawn");
+    expect(await beatsGus(t), "Flight A plays, and is told nothing of the draw").toEqual({ ok: true, said: expect.any(String) });
+    expect(await asItWas(t), "Ida was taken out of a draw the players had seen, where Dee has a walkover").toEqual(STANDS);
   });
 
   it("FL-5: completed and reopened twice: one check, and the same flights; completed and reopened once more, there is nothing to check", async () => {

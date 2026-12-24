@@ -7949,7 +7949,7 @@ async function keepFlights(eventId: string, result: FlightPlanResult, recorded: 
  * only while nothing has been played: asked again there (`drawHeldUnderLock`, 5.3), in the words of the door (`held`).
  */
 async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string, held: "draw" | "flights") {
-  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const { aNewDivisionIsOwedNothing, drawHeldUnderLock } = await import("@/lib/services/knockout-result");
   return prisma.$transaction(async (tx) => {
     await lockEventForPrizes(tx, eventId);
     const stopped = await drawHeldUnderLock(tx, eventId, held, KNOCKOUT_HAS_RESULTS);
@@ -7959,6 +7959,7 @@ async function keepDivision(eventId: string, data: { bracketDraw: string; bracke
       await tx.event.update({ where: { id: eventId }, data });
       // As in `keepFlights`: the division was worked out before this lock, and a cut made again meanwhile decides.
       await divisionFollowsTheCut(tx, eventId);
+      await aNewDivisionIsOwedNothing(tx, eventId);
     }
     return prizes;
   });

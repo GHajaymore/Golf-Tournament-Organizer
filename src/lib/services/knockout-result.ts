@@ -829,6 +829,16 @@ async function flightsAskedAsACloseAsks(tx: Prisma.TransactionClient, eventId: s
 }
 
 /**
+ * A DIVISION JUST WRITTEN DOWN IS OWED NO CHECK (review of 24 Dec 2026): it holds the field as it stands, so a mark on the knockout's own
+ * round from before, a score that came in while the tournament was busy and it was one bracket, or Complete's, is answered by it. Left
+ * there it read as Complete's (`flightsOwedACheck`), and the next result took out a player who had left after the players saw the draw,
+ * where the tie was a walkover. Asked by the write that makes the division or turns the knockout to flights, once that is written.
+ */
+export async function aNewDivisionIsOwedNothing(tx: Prisma.TransactionClient, eventId: string): Promise<void> {
+  await tx.stage.updateMany({ where: { eventId, drawOwedAt: { not: null }, ...A_DIVISIONS_OWN_ROUND }, data: { drawOwedAt: null } });
+}
+
+/**
  * NO KNOCKOUT RESULT IS RECORDED ON A DRAW OWED A CHECK (row 45; Golf Product Lead, 23 Dec 2026). A round marked
  * (`Stage.drawOwedAt`) has a score the draw was never asked about, so every door that records a result or files a player's report
  * asks it first, behind the event's lock and before it reads the tie. The door then judges the press on the draw as it now is: a

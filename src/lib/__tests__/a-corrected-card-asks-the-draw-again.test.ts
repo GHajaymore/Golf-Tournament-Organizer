@@ -249,8 +249,9 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(keep.indexOf("drawOwedAt: null")).toBeLessThan(keep.indexOf("db.event.findUnique("));
     const takesOff = [...services, ...Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src))].filter((f) => /drawOwedAt: null\b/.test(f.body)).map((f) => f.name);
     // And a division's own mark, on the knockout's round (24 Dec 2026), by the one that answers it: whoever has left is taken out. Or, once
-    // a result has fixed the flights, by the one that would have asked it: nobody is moved.
-    expect(takesOff).toEqual(["leaversOutOfTheFlights", "flightsAskedAsACloseAsks", "keepPublishedDraw"]);
+    // a result has fixed the flights, by the one that would have asked it: nobody is moved. Or by the write of another division, which
+    // holds the field as it stands.
+    expect(takesOff).toEqual(["leaversOutOfTheFlights", "flightsAskedAsACloseAsks", "aNewDivisionIsOwedNothing", "keepPublishedDraw"]);
     // One constant says which round is a division's own: the ask leaves its mark there, and a score or a cut writes none (above).
     expect(service.split(/const A_DIVISIONS_OWN_ROUND = \{ type: \{ in: \[\.\.\.KNOCKOUT_STAGE_TYPES\] \}, event: \{ bracketMode: "flights" \} \};/).length - 1, "said in one place").toBe(1);
     expect(keep, "the ask leaves a division's mark for that one").toMatch(/if \(opts\.again\) await db\.stage\.updateMany\(\{ where: \{ eventId, drawOwedAt: \{ not: null \}, NOT: A_DIVISIONS_OWN_ROUND \}/);
