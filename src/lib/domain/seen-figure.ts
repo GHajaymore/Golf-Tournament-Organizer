@@ -70,6 +70,16 @@ const recordsOf = (saw: Saw | undefined): readonly SawRecord[] | undefined =>
   saw === undefined ? undefined : Array.isArray(saw) ? (saw as readonly SawRecord[]) : [saw as SawRecord];
 
 /**
+ * R2 and R4, the one place: does the club hold ONE record this press saw, in every part its newest record names of this fact, and never
+ * a part from each? A press whose records name no part of it says nothing of it, and is answered yes: a door that takes no such press
+ * asks that first (`setPlayerIndex`).
+ */
+export function heldIsSeen(fact: SeenFact, held: Record<string, unknown>, seen: readonly SawRecord[] | undefined): boolean {
+  const sawParts = fact.parts.filter((p) => has(seen?.[0], p));
+  return sawParts.length === 0 || seen!.some((rec) => sawParts.every((p) => has(rec, p) && sameFigure(fact, p, rec[p], held[p])));
+}
+
+/**
  * The verdict on one press. `held`: what the club holds now, read in the same step as the write that follows. `sent`: what the
  * press asks to store. `saw`: the figures the person saw (a record, or a list of records the newest first), or undefined when the
  * press says nothing of them.
@@ -85,17 +95,14 @@ export function judgePress(
   const kept: string[] = [];
   for (const fact of facts) {
     const sentParts = fact.parts.filter((p) => has(sent, p));
-    // The parts this press says it saw of this fact, as its newest record names them.
-    const sawParts = fact.parts.filter((p) => has(seen?.[0], p));
-    /** R2 and R4: the club holds ONE record seen in every part named, never a part from each. */
-    const heldIsSeen = sawParts.length === 0 || seen!.some((rec) => sawParts.every((p) => has(rec, p) && sameFigure(fact, p, rec[p], held[p])));
+    const sawIt = heldIsSeen(fact, held, seen);
     if (sentParts.length === 0) {
-      if (!heldIsSeen) kept.push(fact.name);
+      if (!sawIt) kept.push(fact.name);
       continue;
     }
     const differ = sentParts.filter((p) => !sameFigure(fact, p, sent[p], held[p]));
     if (differ.length === 0) continue; // rule 4: the club holds it already
-    if (fact.decides && !heldIsSeen) {
+    if (fact.decides && !sawIt) {
       return { ok: false, fact: fact.name, changed: Object.fromEntries(fact.parts.map((p) => [p, held[p] ?? null])) };
     }
     write.push(...sentParts);
