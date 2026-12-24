@@ -364,10 +364,10 @@ describe("the controls: what paid before still pays, and what paid nobody still 
     }
   });
 
-  it("C7 singles played on cards: the birdies pay when the matches are over, the round open", async () => {
+  it.each(["birdies", "skins"] as const)("C7 singles played on cards: the %s pay when the matches are over, the round open", async (game) => {
     const e = await club.event();
     const { stageId, matchIds } = await e.singles([["Ann", "Bea", "A" + "H".repeat(17)], ["Cat", "Dot", "H".repeat(18)]]);
-    await e.game(stageId, "birdies");
+    await play(e, stageId, game);
     for (const [matchId, slot, w] of [[matchIds[0], "A", "Ann"], [matchIds[0], "B", "Bea"], [matchIds[1], "A", "Cat"], [matchIds[1], "B", "Dot"]] as const) {
       await prisma.matchScorecard.create({ data: { eventId: e.eventId, matchId, slot, strokes: JSON.stringify(cardOf(w)) } });
     }
