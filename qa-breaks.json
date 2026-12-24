@@ -1,0 +1,93 @@
+[
+  {
+    "what": "9: Score entry keeps the words on the card, whose key changes with the save, and not in the list (after the page is drawn again)",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "<ReportAnswered words={report} />",
+    "to": "<ReportAnswered words={own} />",
+    "also": [
+      {
+        "from": "  const [how, setHow] = useState<How>(\"played\");",
+        "to": "  const [how, setHow] = useState<How>(\"played\");\n  const [own, setOwn] = useState<string>(report ? \"\" : \"\");"
+      },
+      {
+        "from": "      onAnswer(r.report ?? \"\");",
+        "to": "      onAnswer(r.report ?? \"\");\n      setOwn(r.report ?? \"\");"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ],
+    "unit": [
+      "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "small-phone",
+    "grep": "a result recorded while a report waits says what the report said"
+  },
+  {
+    "what": "report: Approve on the Bracket does not say what it showed",
+    "file": "src/components/BracketReports.tsx",
+    "from": "approveBracketReport(r.key, reportShown(r))",
+    "to": "approveBracketReport(r.key)",
+    "unit": [
+      "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "a report replaced after the page was loaded"
+  },
+  {
+    "what": "disagree: Score entry's card does not say it",
+    "file": "src/components/KnockoutTies.tsx",
+    "from": "{tie.report.other && <span",
+    "to": "{tie.report.other && tie.report.other.by === \"\" && <span",
+    "unit": [
+      "src/lib/__tests__/knockout-ties-on-score-entry.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "disagree: the Bracket's list does not say it",
+    "file": "src/components/BracketReports.tsx",
+    "from": "{r.other && <div",
+    "to": "{r.other && r.other.by === \"\" && <div",
+    "unit": [
+      "src/lib/__tests__/knockout-ties-on-score-entry.test.tsx"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "disagree: the Bracket's page does not hand it to the list",
+    "file": "src/app/(app)/bracket/page.tsx",
+    "from": "other: others.get(r.key) }",
+    "to": "other: others.get(`${r.key}zz`) }",
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "disagree: Score entry's page does not hand it to the card",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": "other: others.get(r.key) }",
+    "to": "other: others.get(`${r.key}zz`) }",
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two players report different winners"
+  },
+  {
+    "what": "two desks: a first result is recorded without asking what is in (the browser's two pages)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "asThePageShowed(tieStands(m), input.pressed)",
+    "to": "asThePageShowed({ ...tieStands(m), now: \"\" }, input.pressed)",
+    "audit": [
+      "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+    ],
+    "spec": "e2e/organizer-knockout-report.spec.ts",
+    "project": "phone",
+    "grep": "two pages open on one tie"
+  }
+]
