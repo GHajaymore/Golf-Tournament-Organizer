@@ -11,6 +11,7 @@ import { setRequirePhone, approveSignup, rotatePublicToken } from "@/app/actions
 import { Fragment, useId, useState, useRef, useEffect, useTransition, useSyncExternalStore, useOptimistic } from "react";
 import { setPlayerIndex, indexChangeFacts } from "@/app/actions/player-index";
 import { addSignup, removeSignup, removeSignups, updateSignup, importCsvSignups, previewCsvSignups, setInviteMessage, placeInFlight, type CsvImportResult, type CsvPreviewRow } from "@/app/actions/tournament";
+import { fileTeesPlacedLine } from "@/lib/domain/entry-file-tees";
 import {
   CHECK_WORDS,
   CODES_TURNED_ON,
@@ -289,7 +290,8 @@ export function RegistrationClient({
   const golfWords = useGolfTerms();
   const hint = standingHint(event.organizationName ?? "", golfWords);
   // The CSV preview ("Check the list"): the file's text, what each row will be, and the organizer's switches.
-  const [preview, setPreview] = useState<{ csv: string; rows: CsvPreviewRow[] } | null>(null);
+  // `teeLine`: only for a file with a Tee column, what that column will do on this tournament (E2).
+  const [preview, setPreview] = useState<{ csv: string; rows: CsvPreviewRow[]; teeLine?: string } | null>(null);
   const [choices, setChoices] = useState<Record<number, EntryStanding>>({});
   // The "Add someone new" captions are real <label>s for their controls.
   const fid = useId();
@@ -691,7 +693,7 @@ export function RegistrationClient({
           return;
         }
         setChoices({});
-        setPreview({ csv: text, rows: res.rows });
+        setPreview({ csv: text, rows: res.rows, teeLine: res.teeLine });
       } catch {
         setImportResult({
           imported: 0,
@@ -707,6 +709,8 @@ export function RegistrationClient({
   /** The preview's rows with the organizer's switches applied — what Import will do. */
   const previewRows = (preview?.rows ?? []).map((r) => (choices[r.row] ? { ...r, standing: choices[r.row], check: null } : r));
   const importing = previewRows.filter((r) => !r.skip);
+  /** A Tees column on Check the list only where a row has something to say about its tees (E2). */
+  const previewTees = previewRows.some((r) => r.tee || r.teeCheck);
   const confirmImport = () => {
     if (!preview) return;
     const text = preview.csv;
@@ -1801,7 +1805,8 @@ export function RegistrationClient({
             >
               First row must be a header. Required columns: {["name", ...(phoneRequired ? ["phone"] : [])].join(", ")}
               {phoneRequired ? ", and this tournament collects a mobile for every member" : ""}. Also read: email,{" "}
-              {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18). With no 9/18, a handicap is taken as an 18-hole index. {CSV_STANDING_GUIDE} You check the list before
+              {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18), tee. With no 9/18, a handicap is taken as an 18-hole index. A tee puts the player on the set
+              it names, where you decide player by player. {CSV_STANDING_GUIDE} You check the list before
               anything is added. Rows with no name or a broken email are skipped, and so is a row whose email (or, with
               no email, whose name) is already in the field.
             </MoreInfo>
@@ -1819,9 +1824,25 @@ export function RegistrationClient({
                   {importResult.skippedDuplicates > 0 ? `, skipped ${importResult.skippedDuplicates} duplicate${importResult.skippedDuplicates === 1 ? "" : "s"}` : ""}
                   {importResult.skippedInvalid > 0 ? `, skipped ${importResult.skippedInvalid} invalid row${importResult.skippedInvalid === 1 ? "" : "s"}` : ""}.
                   {importResult.codesTurnedOn ? ` ${CODES_TURNED_ON}` : ""}
+                  {importResult.onFileTees ? ` ${fileTeesPlacedLine(importResult.onFileTees)}` : ""}
                 </p>
               )
             )}
+            {/* THE ROWS THE FILE'S TEE COLUMN DID NOT MOVE, and why (E2): entered, on the tees they would play anyway. */}
+            {importResult && !importResult.error && importResult.teesLine && (
+              <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
+                {importResult.teesLine}
+              </p>
+            )}
+            {importResult && !importResult.error && importResult.teesNotSet?.length ? (
+              <ul className="text-muted" style={{ fontSize: 13, margin: "4px 0 0", paddingLeft: 18, minWidth: 0, overflowWrap: "anywhere" }}>
+                {importResult.teesNotSet.map((t, i) => (
+                  <li key={`${i}-${t.name}`}>
+                    {t.name}: {t.why}
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </div>
         </div>
         </div>
@@ -1850,6 +1871,12 @@ export function RegistrationClient({
                   skipped: previewRows.length - importing.length,
                 })}
               </p>
+              {/* The file's Tee column, said before Import (E2): only for a file that has one. Not a status: the summary above is. */}
+              {preview.teeLine && (
+                <p style={{ fontSize: 13, margin: 0 }} data-testid="csv-tee-line">
+                  {preview.teeLine}
+                </p>
+              )}
               <div className="table-scroll">
                 <table className="table" style={{ fontSize: 13 }}>
                   <thead>
@@ -1859,6 +1886,7 @@ export function RegistrationClient({
                       <th>Email</th>
                       <th>Handicap ID</th>
                       <th>Member or guest</th>
+                      {previewTees && <th>Tees</th>}
                       <th />
                     </tr>
                   </thead>
@@ -1888,6 +1916,17 @@ export function RegistrationClient({
                             </>
                           )}
                         </td>
+                        {previewTees && (
+                          // The set Import will put them on, by its stored name, or why it will not move them (E2).
+                          <td style={{ minWidth: 0, maxWidth: 240 }}>
+                            {r.tee || (r.teeCheck ? null : <span className="text-muted">—</span>)}
+                            {r.teeCheck && (
+                              <span style={{ display: "block", color: "var(--color-accent-200)" }}>
+                                <Icon name="warning-circle" /> {r.skip ? r.teeCheck : `Check: ${r.teeCheck}`}
+                              </span>
+                            )}
+                          </td>
+                        )}
                         <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                           {!r.skip && (
                             <button
