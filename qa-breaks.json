@@ -1,0 +1,11 @@
+[
+  {
+    "what": "the same RESULT typed again answered before the draw is asked. Red: W1-r",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (over === \"already\") return { ok: true, ...(await savedAgain(session, eventId, match.stageId)) };",
+    "to": "  if (over === \"already\") return { ok: true };",
+    "audit": [
+      "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+    ]
+  }
+]
