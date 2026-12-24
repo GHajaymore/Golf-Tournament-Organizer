@@ -34,16 +34,21 @@ vi.mock("@/app/actions/contests", actionModule);
 vi.mock("@/app/actions/money-setup", actionModule);
 vi.mock("@/app/actions/side-games", actionModule);
 vi.mock("@/app/actions/skins", actionModule);
+// An information panel measures itself as it opens, and nothing here is laid out: its words are drawn where it stands, always open.
+vi.mock("@/components/FieldInfo", () => ({ default: ({ children }: { children?: unknown }) => children }));
 vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it measures the page, and this one is not laid out
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ContestsClient, type ContestView, type SideGameView } from "@/components/ContestsClient";
 import { SkinsPotClient, type SkinsView } from "@/components/SkinsPotClient";
+import { GUIDE_STEPS } from "@/lib/guide-steps";
 import { act, pressable, type Pressable } from "./pressable";
 import { readSource } from "./source";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { afterThePress, STAKE, type Names } from "./who-was-shown-as-in";
+import {
+  afterThePress, ELSEWHERE_STAKE_KEPT, GUIDE_WHO_PAID, LEFT_STAKE_KEPT, ONLY_IF_GIVEN_BACK, STAKE, WHAT_THE_PRESS_DOES, withStakesKept, type Names, type StakeKept,
+} from "./who-was-shown-as-in";
 
 /**
  * EVERY SCREEN THAT TICKS NAMES INTO A POT SAYS WHO IT SHOWED AS IN (row 58, slot 13b; the Golf Product Lead's ruling of 24 Dec 2026,
@@ -52,6 +57,9 @@ import { afterThePress, STAKE, type Names } from "./who-was-shown-as-in";
  * WHAT THE PAGE SHOWED AS IN is the people in the pot when it was drawn, never the ticks: the skins card ticks everybody with a card
  * when nobody is in yet, and those are not in. `Change` opens the list from who is in now, each time, and Cancel drops the ticks. After
  * a lost answer the list that was lost counts as shown too, so her ticks stay on the screen for her to go on from.
+ *
+ * AND EVERYBODY WHOSE STAKE IS IN HAS A BOX OR A CHIP; `Everyone with a card` only adds; NOTHING TYPED OR TICKED FOR ONE ROUND IS CARRIED
+ * TO ANOTHER (the fourth sheet of the same day, 1b and 1c: EC-*, WS-6 to WS-9; WS-10 to WS-13, EC-7 and EC-8 are the Test Engineer's).
  *
  * Each row presses the card as the desk does, then asks WHO IS IN afterwards at a club where the other desk has been busy
  * (`afterThePress`: the ruling, name by name; what the club really does with the press is the audit rows'). So a row holds the outcome
@@ -78,6 +86,11 @@ const inAfter = (action: string, held: Names) => {
   return afterThePress(held, last);
 };
 const everybody = [P, A, L].sort();
+/** What the screen says beside a press that was refused or lost. */
+const refusals = () => card.box.all().filter((n) => n.getAttribute("role") === "alert").map((n) => n.textContent.trim());
+/** Perpetua paid and has left: her stake is in, and she is not in the field. */
+const PERPETUA_LEFT: StakeKept = { id: P, name: NAME[P], left: true };
+const WITHOUT_HER = FIELD.filter((f) => f.id !== P);
 
 beforeEach(() => {
   club.answers = {};
@@ -92,12 +105,13 @@ afterEach(() => {
 });
 
 describe("the skins card", () => {
-  const view = (entrantIds: Names): SkinsView => ({
+  const view = (entrantIds: Names, over: Partial<SkinsView> = {}): SkinsView => ({
     buyInCents: STAKE, stakeNote: "", net: false, scope: "full", roundHoles: 18, entrantIds, pendingIds: [], field: FIELD,
-    result: null, inDispute: false, transfers: [], nameById: NAME, holes: [],
+    result: null, inDispute: false, transfers: [], nameById: NAME, holes: [], ...over,
   });
   const ROUNDS = [{ stageId: "s1", label: "Round 1" }, { stageId: "s2", label: "Round 2" }];
-  const skins = (entrantIds: Names, round = "s1") => <SkinsPotClient rounds={ROUNDS} activeStageId={round} view={view(entrantIds)} />;
+  const drawnFrom = (seen: SkinsView, round = "s1") => <SkinsPotClient rounds={ROUNDS} activeStageId={round} view={seen} />;
+  const skins = (entrantIds: Names, round = "s1", over: Partial<SkinsView> = {}) => drawnFrom(view(entrantIds, over), round);
   /** The card as this desk's page drew it, and as it is drawn again once the club has answered. */
   const drawnWith = async (...entrantIds: string[]) => void (card = await pressable(skins(entrantIds)));
   const drawnAgain = (...entrantIds: string[]) => card.show(skins(entrantIds));
@@ -218,7 +232,156 @@ describe("the skins card", () => {
     press("Change");
     tick(L, true);
     card.show(skins([A], "s2"));
-    expect(card.text()).not.toContain("Save who paid in");
+    expect(card.text(), "the list stayed open on another round's pot").not.toContain("Save who paid in");
+    press("Change");
+    expect(ticked()).toEqual([A]);
+  });
+
+  /** The buy-in and the holes, as they stand in the card's boxes. */
+  const setUp = (which: "buyin" | "holes") => card.find(`the ${which} box`, (n) => String(n.getAttribute("id") ?? "").endsWith(`-${which}`));
+  const typed = () => [setUp("buyin").props.value, setUp("holes").props.value];
+  const typeBuyInAndHoles = (buyIn: string, holes: string) => {
+    card.fire(setUp("buyin"), "onChange", { target: { value: buyIn } });
+    card.fire(setUp("holes"), "onChange", { target: { value: holes } });
+  };
+
+  it("WS-8 Round 1's buy-in and holes typed and not saved, the round changed: the boxes show Round 2's, and Save changes nothing there", async () => {
+    await drawnWith(P);
+    typeBuyInAndHoles("20", "front");
+    card.show(skins([A], "s2", { buyInCents: 2500 }));
+    expect.soft(typed(), "Round 1's figures stand in Round 2's boxes").toEqual(["25.00", "full"]);
+    press("Save");
+    await answered();
+    const moved = sentTo("saveSkinsPot").filter(([round, to]) => {
+      const { buyInCents, scope } = to as { buyInCents: number; scope: string };
+      return round !== "s2" || buyInCents !== 2500 || scope !== "full";
+    });
+    expect(moved, "Round 1's price was stored on Round 2's pot").toEqual([]);
+  });
+
+  it("WS-10 Round 1's save is lost and its line is on the screen, the round changed: no old line, and Lettice's stake in Round 2 is not touched", async () => {
+    await drawnWith(P);
+    press("Change");
+    tick(L, true);
+    club.answers[DOOR] = [lost()];
+    await save();
+    expect(refusals(), "CONTROL: a lost answer is said").not.toEqual([]);
+    card.show(skins([A], "s2"));
+    expect.soft(refusals(), "Round 1's line is said over Round 2's pot").toEqual([]);
+    press("Change");
+    tick(P, true);
+    await save();
+    // Lettice has paid into Round 2 since, at the other desk. The list lost on Round 1 named her, and is not Round 2's.
+    expect(inAfter(DOOR, [A, L]), "the list lost on Round 1 was read as shown on Round 2").toEqual(everybody);
+  });
+
+  it("WS-11 the round is changed while Round 1's save is on its way, and its answer is lost: Round 2 says nothing of it and opens on its own", async () => {
+    await drawnWith(P);
+    press("Change");
+    tick(L, true);
+    let lose: (e: Error) => void = () => {};
+    club.answers[DOOR] = [new Promise((_, fail) => (lose = fail))];
+    press("Save who paid in");
+    card.show(skins([A], "s2"));
+    lose(lost());
+    await answered();
+    await answered();
+    expect(refusals(), "an answer about Round 1 was said over Round 2's pot").toEqual([]);
+    press("Change");
+    expect(ticked()).toEqual([A]);
+  });
+
+  it("WS-13 CONTROL the same round drawn again, as every other press on the screen does: what she is typing stays", async () => {
+    await drawnWith(P);
+    typeBuyInAndHoles("20", "front");
+    drawnAgain(P, A);
+    expect(typed()).toEqual(["20", "front"]);
+  });
+
+  /** Perpetua has left with her stake in; Ambrose has paid; Lettice has a card. */
+  const leaver = (entrantIds: Names = [P, A]) => withStakesKept(view(entrantIds, { field: WITHOUT_HER }), [PERPETUA_LEFT]);
+  const drawnWithALeaver = async (entrantIds?: Names) => void (card = await pressable(drawnFrom(leaver(entrantIds))));
+
+  it("EC-1 Everyone with a card, with a stake in from somebody who has left: it ticks Lettice, and nobody goes", async () => {
+    await drawnWithALeaver();
+    press("Change");
+    press("Everyone with a card");
+    await save();
+    expect(inAfter(DOOR, [P, A]), "the press took out a stake that was handed over").toEqual(everybody);
+  });
+
+  it("EC-2 Ambrose has paid, is in the field and has no card yet: the press leaves him ticked", async () => {
+    card = await pressable(skins([A], "s1", { field: FIELD.map((f) => ({ ...f, playing: f.id !== A })) }));
+    press("Change");
+    press("Everyone with a card");
+    expect(ticked(), "having no card is not a refund").toEqual([P, A, L]);
+    await save();
+    expect(inAfter(DOOR, [A])).toEqual(everybody);
+  });
+
+  it("EC-3 Perpetua, who has left, unticked by hand and then the press: she stays unticked, and Save takes her out", async () => {
+    await drawnWithALeaver();
+    press("Change");
+    tick(P, false);
+    press("Everyone with a card");
+    expect(ticked(), "the press ticked somebody who has left").toEqual([A, L]);
+    await save();
+    expect(inAfter(DOOR, [P, A])).toEqual([A, L].sort());
+  });
+
+  it("EC-4 CONTROL nobody in, Perpetua without a card: the press ticks exactly those with one, somebody unticked by hand too", async () => {
+    card = await pressable(skins([], "s1", { field: FIELD.map((f) => ({ ...f, playing: f.id !== P })) }));
+    press("Change");
+    tick(L, false);
+    press("Everyone with a card");
+    expect(ticked()).toEqual([A, L]);
+    expect(sentTo(DOOR), "the press stored something before Save").toHaveLength(0);
+  });
+
+  it("EC-5 the list shows her by name, ticked, as left with her stake in, and says when to untick her", async () => {
+    await drawnWithALeaver();
+    press("Change");
+    expect(box(P).props.checked).toBe(true);
+    expect(card.text()).toContain(LEFT_STAKE_KEPT(NAME[P]));
+    expect(card.text()).toContain(ONLY_IF_GIVEN_BACK);
+  });
+
+  it("EC-5 CONTROL with nobody gone, neither the words nor the line is there", async () => {
+    await drawnWith(P, A);
+    press("Change");
+    expect(card.text()).not.toContain("stake kept");
+    expect(card.text()).not.toContain(ONLY_IF_GIVEN_BACK);
+  });
+
+  it("EC-6 her box unticked and saved: her stake is out, and nobody else moves", async () => {
+    await drawnWithALeaver();
+    press("Change");
+    tick(P, false);
+    await save();
+    expect(inAfter(DOOR, [P, A, L])).toEqual([A, L].sort());
+  });
+
+  it("EC-7 a group's pot, and Perpetua, who paid, is drawn in another group now: her box is there and says so", async () => {
+    const seen = withStakesKept(view([P, A], { field: WITHOUT_HER }), [{ ...PERPETUA_LEFT, left: false }]);
+    card = await pressable(<SkinsPotClient rounds={ROUNDS} activeStageId="s1" view={seen} groupKey="Group 1" groupLabel="Group 1" />);
+    press("Change");
+    expect(box(P).props.checked).toBe(true);
+    expect(card.text()).toContain(ELSEWHERE_STAKE_KEPT(NAME[P]));
+    expect(card.text(), "she has not left the tournament").not.toContain(LEFT_STAKE_KEPT(NAME[P]));
+  });
+
+  it("EC-8 the only stake in is hers, and she has left: the list opens on her alone, not on everybody with a card", async () => {
+    await drawnWithALeaver([P]);
+    press("Change");
+    expect(ticked(), "a pot somebody has paid into was opened as one nobody is in").toEqual([P]);
+    press("Everyone with a card");
+    expect(ticked()).toEqual([P, A, L]);
+  });
+
+  it("the words: what the press does, on the card and in the guide", async () => {
+    await drawnWith();
+    expect.soft(card.text()).toContain(WHAT_THE_PRESS_DOES);
+    expect(JSON.stringify(GUIDE_STEPS)).toContain(GUIDE_WHO_PAID);
   });
 
   it("CONTROL a save the club took closes the list, and every name is sent once", async () => {
@@ -233,12 +396,12 @@ describe("the skins card", () => {
 });
 
 describe("Winners & money: a name pressed in or out", () => {
-  const game = (entrantIds: string[]): SideGameView => ({
-    id: "g1", kind: "birdies", buyInCents: STAKE, stakeNote: "", entrantIds, pending: [], entryMode: "opt-in", excluded: [],
+  const game = (entrantIds: string[], over: Partial<SideGameView> = {}): SideGameView => ({
+    id: "g1", kind: "birdies", buyInCents: STAKE, stakeNote: "", entrantIds, pending: [], entryMode: "opt-in", excluded: [], ...over,
   });
-  const contest = (entrantIds: string[]): ContestView => ({
+  const contest = (entrantIds: string[], over: Partial<ContestView> = {}): ContestView => ({
     id: "c1", kind: "closest-pin", name: "zz nearest the pin", hole: 7, buyInCents: STAKE, entrantIds, winnerIds: [], potCents: STAKE * entrantIds.length,
-    state: "open", eventWide: false, pending: [], entryMode: "opt-in", excluded: [],
+    state: "open", eventWide: false, pending: [], entryMode: "opt-in", excluded: [], ...over,
   });
   const POTS: [string, string, (entrantIds: string[]) => { contests: ContestView[]; sideGames: SideGameView[] }][] = [
     ["a side game", "setSideGameEntrants", (ids) => ({ contests: [], sideGames: [game(ids)] })],
@@ -281,6 +444,69 @@ describe("Winners & money: a name pressed in or out", () => {
     expect(inAfter(door, [P])).toEqual([L, P].sort());
     await pressName(P);
     expect(inAfter(door, [P])).toEqual([]);
+  });
+
+  type Leaving = [what: string, takesOut: (held: Names) => string[], pots: { contests: ContestView[]; sideGames: SideGameView[] }];
+  /** In an opt-out pot the one thing stored is who has been taken out (`setPotExcluded`), so that is the press there. */
+  const takenOut = (potType: string, id: string) => (held: Names) => {
+    expect(club.sent).toEqual([["setPotExcluded", potType, id, P, true]]);
+    return held.filter((who) => who !== P).sort();
+  };
+  const LEAVING: Leaving[] = [
+    ["a side game, opt-in", (held) => inAfter("setSideGameEntrants", held), { contests: [], sideGames: [withStakesKept(game([P, A]), [PERPETUA_LEFT])] }],
+    ["a side game, opt-out", takenOut("sideGame", "g1"), { contests: [], sideGames: [withStakesKept(game([P, A], { entryMode: "opt-out" }), [PERPETUA_LEFT])] }],
+    ["a contest, opt-in", (held) => inAfter("setContestEntrants", held), { contests: [withStakesKept(contest([P, A]), [PERPETUA_LEFT])], sideGames: [] }],
+    ["a contest, opt-out", takenOut("contest", "c1"), { contests: [withStakesKept(contest([P, A], { entryMode: "opt-out" }), [PERPETUA_LEFT])], sideGames: [] }],
+  ];
+  it.each(LEAVING)("EC-6 %s: Perpetua has left with her stake in; her chip is on, and pressed it takes her out and nobody else", async (_, takesOut, pots) => {
+    card = await pressable(<ContestsClient roundLabel="Round 1" stageId="s1" field={WITHOUT_HER} {...pots} />);
+    const on = card.box.all().filter((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") === "true");
+    expect(on.map((n) => n.textContent.trim()).sort(), "the pot says 2 are in, and does not show who").toEqual([NAME[A], LEFT_STAKE_KEPT(NAME[P])].sort());
+    card.press(on.find((n) => n.textContent.trim() === LEFT_STAKE_KEPT(NAME[P]))!);
+    await answered();
+    expect(takesOut([P, A, L])).toEqual([A, L].sort());
+  });
+
+  // ── The round changed on the screen: a side game's `Stake` box ──
+  const stakeBox = () => card.find("the birdie pot's stake", (n) => n.getAttribute("aria-label") === "Stake for Birdie pot");
+  const typeStake = (figure: string) => void (stakeBox().value = figure); // the box keeps its own text, as the browser does
+  const leaveStake = async () => {
+    card.fire(stakeBox(), "onBlur", { target: stakeBox() });
+    await answered();
+  };
+  const round = (stageId: string, sideGames: SideGameView[]) => (
+    <ContestsClient roundLabel={stageId === "s1" ? "Round 1" : "Round 2"} stageId={stageId} field={FIELD} contests={[]} sideGames={sideGames} />
+  );
+  /** A stake of 20 typed and saved in Round 1. */
+  const twentyInRound1 = async () => {
+    card = await pressable(round("s1", [game([P])]));
+    expect(stakeBox().value, "CONTROL: the box opens on Round 1's stake").toBe("10.00");
+    typeStake("20");
+    await leaveStake();
+    expect(sentTo("saveSideGame"), "CONTROL: a figure typed is saved as the box is left").toEqual([["s1", "birdies", 2000, ""]]);
+  };
+
+  it("WS-9 the round is changed: the Stake box shows Round 2's, and passing through it stores nothing", async () => {
+    await twentyInRound1();
+    card.show(round("s2", [game([A], { id: "g2", buyInCents: 2500 })]));
+    expect.soft(stakeBox().value, "Round 1's stake stands in Round 2's box").toBe("25.00");
+    await leaveStake();
+    expect(sentTo("saveSideGame"), "nobody typed a stake for Round 2, and one was stored").toHaveLength(1);
+  });
+
+  it("WS-12 Round 2 has no birdie pot: its Stake box is empty, and passing through it starts no game", async () => {
+    await twentyInRound1();
+    card.show(round("s2", []));
+    expect.soft(stakeBox().value).toBe("");
+    await leaveStake();
+    expect(sentTo("saveSideGame"), "a game nobody asked for was started on Round 2").toHaveLength(1);
+  });
+
+  it("WS-13 CONTROL the same round drawn again: the stake she is typing stays in its box", async () => {
+    card = await pressable(round("s1", [game([P])]));
+    typeStake("20");
+    card.show(round("s1", [game([P, A])]));
+    expect(stakeBox().value).toBe("20");
   });
 });
 

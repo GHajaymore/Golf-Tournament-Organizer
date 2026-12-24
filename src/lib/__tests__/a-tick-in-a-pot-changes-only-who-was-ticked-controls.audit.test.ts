@@ -162,6 +162,15 @@ for (const door of DOORS) {
       expect(await other.whoIsIn(door, theirs)).toEqual(["Ambrose"]);
     });
 
+    it.each(["withdrawn", "disqualified"])("WC-15 Perpetua is %s, her stake in, and is unticked because it was given back: she is out, and Ambrose stays", async (status) => {
+      const d = await desk.day();
+      const { Perpetua, Ambrose } = d;
+      const pot = await door.open(d.e, d.stageId, [Perpetua, Ambrose]);
+      await prisma.player.update({ where: { id: Perpetua }, data: { status } });
+      expect(await door.press(pot, [Ambrose], showed([Perpetua, Ambrose]))).toMatchObject({ ok: true });
+      expect(await d.whoIsIn(door, pot), "a stake given back could not be taken out").toEqual(["Ambrose"]);
+    });
+
     /**
      * NOTHING SAID, OR NOTHING THAT CAN BE READ: the list is stored as sent, as it is today. No screen may do it (the sweep in
      * `a-pot-says-who-its-page-showed.test.tsx`), a dozen older tests press this way, and no club has an old page open before launch.

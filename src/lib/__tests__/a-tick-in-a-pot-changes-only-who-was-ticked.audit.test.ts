@@ -15,6 +15,9 @@ import { PrismaClient } from "@prisma/client";
  * she touched is one that differs between what she sent and any list her page showed as in. Nothing is refused, no sentence. Who may be
  * ADDED (the field, the group, those who asked) is asked of the names added only.
  *
+ * WHOEVER IS IN ALREADY IS NEVER A REASON TO REFUSE A TICK ON SOMEBODY ELSE (fourth sheet, 1d): withdrawn, disqualified, or drawn into
+ * another group (WI-8, WI-11, WI-13, WI-14).
+ *
  * PT-* are Golf's rows, word for word; WI-* are the Test Engineer's, worked from the same ruling. What must be as it is today, PT-3 to
  * PT-6 among it, is in `a-tick-in-a-pot-changes-only-who-was-ticked-controls.audit.test.ts`.
  *
@@ -156,13 +159,22 @@ for (const door of DOORS) {
       expect(now).toHaveLength(32);
     });
 
-    it.each(["withdrawn", "disqualified"])("WI-8 Perpetua is %s since the page was drawn, her stake in: a tick on Lettice is taken, and both others stay", async (status) => {
+    it.each(["withdrawn", "disqualified", "waitlisted"])("WI-8 Perpetua is %s since the page was drawn, her stake in: a tick on Lettice is taken, and both others stay", async (status) => {
       const d = await desk.day();
       const { Perpetua, Ambrose, Lettice } = d;
       const pot = await door.open(d.e, d.stageId, [Perpetua, Ambrose]);
       await prisma.player.update({ where: { id: Perpetua }, data: { status } });
       expect(await door.press(pot, [Perpetua, Lettice], showed([Perpetua])), "a name nobody touched stopped a tick on somebody else").toMatchObject({ ok: true });
       expect(await d.whoIsIn(door, pot), "a stake is paid or it is not: leaving the field is not a refund").toEqual(["Ambrose", "Lettice", "Perpetua"]);
+    });
+
+    it.each(["withdrawn", "disqualified"])("WI-14 Perpetua and Ambrose are both %s with their stakes in, Lettice in since; Perpetua is taken off: only she goes", async (status) => {
+      const d = await desk.day();
+      const { Perpetua, Ambrose, Lettice } = d;
+      const pot = await door.open(d.e, d.stageId, [Perpetua, Ambrose, Lettice]);
+      await prisma.player.updateMany({ where: { id: { in: [Perpetua, Ambrose] } }, data: { status } });
+      expect(await door.press(pot, [Ambrose], showed([Perpetua, Ambrose])), "one leaver's stake stopped another's being given back").toMatchObject({ ok: true });
+      expect(await d.whoIsIn(door, pot)).toEqual(["Ambrose", "Lettice"]);
     });
 
     it("WI-9 a name from another tournament rides along: it is not in, Lettice is, and Ambrose stays", async () => {
@@ -188,13 +200,28 @@ for (const door of DOORS) {
 
 for (const door of DOORS.filter((x) => x.hasGroups)) {
   describe(`${door.name}, a fourball's own pot`, () => {
-    it("WI-11 Perpetua, already in, tees off in another group now: a tick on Lettice is taken, and Perpetua's stake stays", async () => {
+    /** Off the group's sheet by a redraw (still `confirmed`), or because she has left. Ambrose is in since her page was drawn. */
+    it.each([["tees off in another group now", "confirmed"], ["has withdrawn", "withdrawn"], ["is disqualified", "disqualified"]])(
+      "WI-11 Perpetua, already in, %s: a tick on Lettice is taken, and Perpetua's stake stays",
+      async (_, status) => {
+        const d = await desk.day();
+        const { Perpetua, Ambrose, Lettice } = d;
+        const pot = await door.open(d.e, d.stageId, [Perpetua, Ambrose], "Group 1");
+        await prisma.player.update({ where: { id: Perpetua }, data: { status } });
+        await prisma.stage.update({ where: { id: d.stageId }, data: { teeSheet: groupOne([Ambrose, Lettice]) } });
+        expect(await door.press(pot, [Perpetua, Lettice], showed([Perpetua])), "the group was asked of somebody nobody was adding").toMatchObject({ ok: true });
+        expect(await d.whoIsIn(door, pot)).toEqual(["Ambrose", "Lettice", "Perpetua"]);
+      },
+    );
+
+    it("WI-13 a game between friends, run by Ambrose from his phone; Perpetua taken out since: his tick on Lettice, who has asked, is taken, and Perpetua stays out", async () => {
       const d = await desk.day();
       const { Perpetua, Ambrose, Lettice } = d;
-      const pot = await door.open(d.e, d.stageId, [Perpetua], "Group 1");
-      await prisma.stage.update({ where: { id: d.stageId }, data: { teeSheet: groupOne([Ambrose, Lettice]) } });
-      expect(await door.press(pot, [Perpetua, Lettice], showed([Perpetua])), "the group was asked of somebody nobody was adding").toMatchObject({ ok: true });
-      expect(await d.whoIsIn(door, pot)).toEqual(["Lettice", "Perpetua"]);
+      const pot = await door.open(d.e, d.stageId, [Ambrose], "zz Friday four");
+      await door.asks(pot, Lettice);
+      await desk.asPlayer(d.e, "Ambrose");
+      expect(await door.press(pot, [Perpetua, Ambrose, Lettice], showed([Perpetua, Ambrose])), "whether she has asked was asked of somebody nobody was adding").toMatchObject({ ok: true });
+      expect(await d.whoIsIn(door, pot)).toEqual(["Ambrose", "Lettice"]);
     });
   });
 }

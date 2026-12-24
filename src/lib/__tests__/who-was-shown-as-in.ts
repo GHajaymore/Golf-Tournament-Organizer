@@ -11,7 +11,7 @@
 export const STAKE = 1000;
 export type Names = readonly string[];
 
-// ── THE ADAPTER. How a press says who its page showed as in. The builder changes these three to the shape chosen, never a row. ──
+// ── THE ADAPTER. How a press says who its page showed as in. The builder changes these four to the shape chosen, never a row. ──
 
 /**
  * One more trailing argument: `{ saw: { playerIds } }`; after a lost answer a list of them, the newest first (the shape every other
@@ -38,6 +38,26 @@ export const sentIn = (args: readonly unknown[]): string[] => {
   if (!ids) throw new Error("the press sent no list of names");
   return ids;
 };
+
+/**
+ * Somebody whose stake is in a pot and who is not in the list the pot is ticked from (fourth sheet, 1b): she has left the tournament
+ * (`left`), or a redraw put her in another group. A card is told of them beside the pot: a skins view, a contest or a side game.
+ * What the real pages hand their cards is `a-leaver-has-a-box-in-every-pot.audit.test.ts`, which knows nothing of this shape.
+ */
+export interface StakeKept {
+  id: string;
+  name: string;
+  left: boolean;
+}
+export const withStakesKept = <V extends object>(view: V, stakesKept: readonly StakeKept[]): V => ({ ...view, stakesKept });
+
+// ── The words, exactly as the Golf Product Lead gave them (24 Dec 2026, fourth sheet, 1b) ──
+export const LEFT_STAKE_KEPT = (name: string) => `${name} — left, stake kept`;
+export const ELSEWHERE_STAKE_KEPT = (name: string) => `${name} — not in this group now, stake kept`;
+export const ONLY_IF_GIVEN_BACK = "Untick somebody who has left only if you gave the stake back.";
+export const WHAT_THE_PRESS_DOES = "The list starts from whoever has a card. Everyone with a card adds them and takes nobody out.";
+export const GUIDE_WHO_PAID =
+  "Mark who has paid in: press [[Change]], tick the names, then [[Save who paid in]]. [[Everyone with a card]] ticks everybody with a card and takes nobody out. Somebody who left keeps the stake in until you untick them.";
 
 /**
  * WHO IS IN AFTER A PRESS, worked name by name from the ruling and not from the app: for the screens' tests, which have no club behind
