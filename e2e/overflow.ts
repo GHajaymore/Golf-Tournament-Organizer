@@ -90,6 +90,8 @@ export const LONG_NAMES = ["Zz Maria-Magdalena Fitzgerald-Montgomery", "Zz Barth
  *                   button's box and not its words, and words centred in a box that was held to its column spill out of BOTH sides
  *                   of it; so this measures the box and the words, and both edges. The edge is the screen's, or that of whatever
  *                   clips the button on the way up. Inside something that scrolls sideways is not past it, as in `overflowing`.
+ *   past its own    words more than a pixel wider than the button they are in, though they still fit the screen: they lie over
+ *                   what stands beside it. A button that cuts its words short (an ellipsis) or scrolls them is not one.
  *   no room         a button that wraps is as tall as its words: under 4px between them and its top or bottom edge, they touch it.
  *   squeezed        wrapped to a column of letters (`overflow-wrap: anywhere` in a row that cannot wrap): under 6 characters a line.
  *
@@ -139,13 +141,15 @@ export async function buttonFaults(page: Page, words: string, within = "body"): 
       }
       const middles = pieces.map((r) => (r.top + r.bottom) / 2).sort((x, y) => x - y);
       const lines = middles.filter((m, i) => i === 0 || m - middles[i - 1] > 6).length;
+      // Past the button's own box, wherever the screen's edge is.
+      const spill = cuts ? 0 : Math.max(0, Math.round(Math.max(...pieces.map((r) => Math.max(r.right - box.right, box.left - r.left)))));
       const room = Math.min(...pieces.flatMap((r) => [r.top - box.top, box.bottom - r.bottom]));
-      return { says, rightBy, leftBy, fits, vw, lines, room: Math.round(room * 10) / 10, wide: Math.round(box.width) };
+      return { says, rightBy, leftBy, spill, fits, vw, lines, room: Math.round(room * 10) / 10, wide: Math.round(box.width) };
     });
-    return each.sort((a, b) => Math.max(b.rightBy, b.leftBy) - Math.max(a.rightBy, a.leftBy))[0] ?? null;
+    return each.sort((a, b) => Math.max(b.rightBy, b.leftBy, b.spill) - Math.max(a.rightBy, a.leftBy, a.spill))[0] ?? null;
   }, [words, within] as const);
   if (!found) throw new Error(`no button on the screen says "${words}"${within === "body" ? "" : ` inside ${within}`}, so nothing was measured`);
-  const { says, rightBy, leftBy, fits, vw, lines, room, wide } = found;
+  const { says, rightBy, leftBy, spill, fits, vw, lines, room, wide } = found;
   const faults: string[] = [];
   // A pixel either way is rounding, as in `overflowing`.
   if (Math.max(rightBy, leftBy) > 1) {
@@ -155,6 +159,7 @@ export async function buttonFaults(page: Page, words: string, within = "body"): 
         `of a screen ${vw}px wide; about ${fits} characters would fit on its one line`,
     );
   }
+  if (spill > 1) faults.push(`the words of the button "${says}" run ${spill}px past its own edge; the button is ${wide}px wide`);
   if (room < 4) faults.push(`the button "${says}" leaves ${room}px between its ${lines} lines of words and its edge; 4px is the least`);
   if (lines > 1 && says.length / lines < 6) faults.push(`the button "${says}" is squeezed to ${lines} lines in a box ${wide}px wide`);
   return faults;
