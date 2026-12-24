@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { KeptCards, type RoundCardDoor, type RoundCardSent } from "@/components/KeptCards";
+import { PlayGroupPart } from "@/components/PlayGroupPart";
 import {
   clubHeldKey,
   forgetStrokeCopy,
@@ -43,6 +45,8 @@ vi.mock("@/app/actions/tournament", () => ({
     return { ok: false, ...marker.says, conflict: { strokes: [null, null, null], pickUps: [null, null, null], revision: "zz" } };
   },
 }));
+// The other parts of a group's round, which reach the round code's doors: not asked about here.
+vi.mock("@/components/PlayGroupKeeping", () => ({ EndCheckPanel: () => null, FollowRefresh: () => null, GroupCardFollow: () => null, KeepingBar: () => null }));
 const router = vi.hoisted(() => ({ refreshed: 0 }));
 vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: () => void (router.refreshed += 1) }) }));
 
@@ -404,14 +408,26 @@ describe("the pages say who keeps the cards, and which of them they draw", () =>
 
   it("My card, above the card and above every reason there is none", () => {
     expect(tag(my, "PlayerCard")).toMatch(/\beventId=\{state\.event\.id\}/);
-    expect(tag(my, "KeptRoundCards")).toMatch(/\bcards=\{cards\}/);
+    expect(my).toMatch(/<KeptRoundCards [^\n]*\bcards=\{cards\}>\{page\}<\/KeptRoundCards>;/);
+    expect(readSource("src", "components", "KeptRoundCards.tsx"), "the list, and then the page under it").toMatch(/<KeptCards [^\n]*\/>\s*\{children\}/);
     expect(my).toMatch(/\bdrawing\(\[me\.playerId, \.\.\.partners\.map\(\(p\) => p\.id\)\]\)/);
     expect(my.match(/<PlayerCard\b/g), "a second card on the page says it too, or this misses it").toHaveLength(1);
   });
 
   it("the signed-in card and the round code's hand it on to each partner's", () => {
     expect(tag(readSource("src", "components", "PlayerCard.tsx"), "GroupScoring")).toMatch(/\bkeptBy=\{keptBy\}/);
-    expect(tag(readSource("src", "components", "PlayCardStep.tsx"), "GroupScoring")).toMatch(/\bkeptBy=\{keptBy\}/);
+    // The round code's card draws them through its group part, a file of its own.
+    const parts = readSource("src", "components", "PlayCardStep.tsx").split("<GroupPart").slice(1).map((after) => after.split("/>")[0]);
+    const keeps = parts.filter((part) => /\bpart="keep"/.test(part));
+    expect(keeps, "the one part that keeps the group's cards").toHaveLength(1);
+    expect(keeps[0]).toMatch(/\bkeptBy=\{keptBy\}/);
+  });
+
+  it("and that group part hands it to the cards it draws", () => {
+    const handed = { part: "keep", stageId: "r1", partners: [], keptBy: ANN_BY_CODE } as unknown as Parameters<typeof PlayGroupPart>[0];
+    const cards = PlayGroupPart(handed) as ReactElement<{ keptBy?: unknown }>;
+    expect(cards.type).toBe(GroupScoring);
+    expect(cards.props.keptBy).toBe(ANN_BY_CODE);
   });
 
   it("no card on a screen drops what the club said with a refusal: it is thrown with its marks, by the one reader of them", () => {

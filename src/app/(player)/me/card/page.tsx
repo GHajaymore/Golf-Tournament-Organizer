@@ -74,18 +74,8 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   // A scorer who has left the field has no card here, and their phone may still hold the group's.
   const scorer = me.playerId ?? (await entriesOf(session, state.event.id)).find((e) => hasLeftTheField(e.status))?.id ?? null;
   const { locale } = await formattingForEvent(state.event.id);
-  return (
-    <>
-      {/* Above whatever this page draws, a card or none: what this phone holds may be for a player who is not in the group now. */}
-      <KeptRoundCards
-        reader={scorer ? { door: "me", eventId: state.event.id, playerId: scorer } : null}
-        zone={state.timeZone}
-        locale={locale}
-        cards={cards}
-      />
-      {page}
-    </>
-  );
+  const reader = scorer ? ({ door: "me", eventId: state.event.id, playerId: scorer } as const) : null;
+  return <KeptRoundCards reader={reader} zone={state.timeZone} locale={locale} cards={cards}>{page}</KeptRoundCards>;
 }
 
 type Viewer = Awaited<ReturnType<typeof requirePlayingViewer>>;

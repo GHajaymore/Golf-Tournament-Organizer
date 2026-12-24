@@ -152,11 +152,11 @@ describe("a player keeping score for their group", () => {
    * their own scorecard. Every press on it says what happened, and nothing is written on a card. A hole they send, their own or a
    * partner's, is on the club's record since the ruling of 23 Dec 2026, and the answer says so.
    */
-  it.each([["withdrawn", WITHDRAWN_WORDS], ["disqualified", DISQUALIFIED_WORDS]])("a player who was %s is told so, on a hole, a signature and a flag", async (status, words) => {
+  it.each([["withdrawn", WITHDRAWN_WORDS], ["disqualified", DISQUALIFIED_WORDS]])("a player who was %s: a hole is answered that they are not in this round now and nothing is saved; a signature and a flag are told so", async (status, words) => {
     await prisma.player.update({ where: { id: ids.gone }, data: { status } });
     session = { eventId, email: email("gone"), viewRole: "player", name: "gone", role: "player" };
     try {
-      expect(await saveScorecard(stageId, ids.gone, NINE)).toMatchObject(notSaved(`${TAG} gone is not in this round now, so holes 1 to 9 were not saved on their card.`));
+      expect(await saveScorecard(stageId, ids.gone, NINE)).toMatchObject(notSaved("You are not in this round now, so holes 1 to 9 were not saved on your card."));
       expect(await certifyScorecard(stageId, ids.gone)).toEqual({ ok: false, error: words });
       expect(await disputeScorecard(stageId, ids.gone)).toEqual({ ok: false, error: words });
       // Somebody who has gone keeps nobody's card either, and is told the same true thing.

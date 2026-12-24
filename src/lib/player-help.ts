@@ -154,7 +154,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Show it to the club. They decide what counts.",
       "[[Remove from this phone]] takes it away. It asks you first.",
       "Kept score for a player who left your group?",
-      "Scores you had not sent show at the top of My card.",
+      "Scores you had not sent show above your card.",
       "The club is told what they were. The card says so.",
       "Tee sheet hidden? Those scores wait on this phone.",
       "They are sent when the club shows the tee sheet again.",

@@ -1,4 +1,5 @@
 "use client";
+import type { ReactNode } from "react";
 import { saveScorecard } from "@/app/actions/tournament";
 import { refusalOf } from "@/lib/domain/match-card-base";
 import type { KeptReader, RoundCardsOnThePage } from "@/lib/domain/pending-card";
@@ -14,8 +15,14 @@ const signedIn: RoundCardDoor = async ({ stageId, playerId, card, read, pickUps,
 
 /**
  * MY CARD'S LIST OF WHAT THIS PHONE HOLDS FOR A PLAYER IT KEEPS NO CARD FOR NOW (24 Dec 2026), and what the club answered: `KeptCards`,
- * for the cards of a round. The page says which cards it draws; those are sent from there.
+ * for the cards of a round. The page says which cards it draws; those are sent from there. `children`: whatever that page draws, a
+ * card or none. The list stands above it, for what this phone holds may be for a player who is not in the group now.
  */
-export function KeptRoundCards({ cards, ...list }: { reader: KeptReader | null; zone: string; locale: string; cards: RoundCardsOnThePage }) {
-  return <KeptCards {...list} cards={{ ...cards, send: signedIn }} />;
+export function KeptRoundCards({ cards, children, ...list }: { reader: KeptReader | null; zone: string; locale: string; cards: RoundCardsOnThePage; children: ReactNode }) {
+  return (
+    <>
+      <KeptCards {...list} cards={{ ...cards, send: signedIn }} />
+      {children}
+    </>
+  );
 }

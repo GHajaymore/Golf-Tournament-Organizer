@@ -44,8 +44,9 @@
 import { isFinished } from "./lifecycle-state";
 import { teeTimeNotices } from "./tee-time-notice";
 import type { SlotLocks } from "./tee-sheet-moves";
-import { parseTeeSheet, type TeeSheet } from "./tee-sheet";
+import type { TeeSheet } from "./tee-sheet";
 import type { RoundFacts, TournamentFacts, WayOut } from "./tournament-status";
+import { groupsWere, type GroupLeft } from "./who-was-drawn-together";
 
 /** What each of the tee sheet's writers does, as the rule is asked it. */
 export const TEE_SHEET_CHANGES = ["save", "publish", "unpublish", "place", "move", "replace"] as const;
@@ -173,31 +174,10 @@ export function shownSheetStays(locks: SlotLocks): string | null {
   return why ? `${why} The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.` : null;
 }
 
-/* ── WHO WAS DRAWN TOGETHER (A078, 24 Dec 2026) ─────────────────────────────────────────────────────────────────────────
- *
- * A round's sheet is one column, written over by every change. A phone may hold scores for a player its keeper WAS drawn with, so
- * the round keeps the groups a change to a SHOWN sheet leaves behind (`Stage.teeGroupsWas`). One maker, whose answer every writer
- * of a sheet spreads into the same update (`actions/tee-sheet.ts`), and one reader.
- */
+/* ── WHAT A CHANGE LEAVES BEHIND (A078, 24 Dec 2026): why the round keeps it, and who asks, is `who-was-drawn-together.ts` ── */
 
-/** A group that was shown and then broken up, and when. */
-type GroupLeft = { at: string; players: string[] };
 /** How many a round keeps: the newest. A group left again is moved to the newest place and never written twice, so repeats take no room. */
 const GROUPS_KEPT = 300;
-
-/** What the column holds. Anything that cannot be read is no history, and never an error: a card is being saved by whoever asks. */
-function groupsWere(raw: string): GroupLeft[] {
-  try {
-    const found: unknown = JSON.parse(raw || "[]");
-    return Array.isArray(found)
-      ? found.flatMap((entry: { at?: unknown; players?: unknown } | null): GroupLeft[] =>
-          entry && Array.isArray(entry.players) ? [{ at: typeof entry.at === "string" ? entry.at : "", players: entry.players.filter((id): id is string => typeof id === "string") }] : [],
-        )
-      : [];
-  } catch {
-    return [];
-  }
-}
 
 /**
  * THE GROUPS A CHANGE LEAVES BEHIND, for the update that makes it: each group of two or more on a shown sheet that does not stay
@@ -215,17 +195,6 @@ export function groupsLeftBehind(
   const leftAgain = ({ players }: GroupLeft): boolean => left.some((g) => g.players.length === players.length && g.players.every((id) => players.includes(id)));
   const kept = groupsWere(how.was).filter((g) => !leftAgain(g));
   return { teeGroupsWas: JSON.stringify([...kept, ...left].slice(-GROUPS_KEPT)) };
-}
-
-/** Whether the club ever SHOWED these two in one group of the round: on the sheet as it stands, or on one a change left behind. */
-export function onceDrawnTogether(stage: { teeSheet: string; teeSheetPublished: boolean; teeGroupsWas: string }, a: string, b: string): boolean {
-  const shown = stage.teeSheetPublished ? (parseTeeSheet(stage.teeSheet)?.groups.map((g) => g.playerIds) ?? []) : [];
-  return [...shown, ...groupsWere(stage.teeGroupsWas).map((g) => g.players)].some((group) => group.includes(a) && group.includes(b));
-}
-
-/** Whether this player has, or had, a place in the round: on the sheet as it stands, shown or not, or in a group a change left behind. */
-export function onceOnTheSheet(stage: { teeSheet: string; teeGroupsWas: string }, id: string): boolean {
-  return !!parseTeeSheet(stage.teeSheet)?.groups.some((g) => g.playerIds.includes(id)) || groupsWere(stage.teeGroupsWas).some((g) => g.players.includes(id));
 }
 
 /**

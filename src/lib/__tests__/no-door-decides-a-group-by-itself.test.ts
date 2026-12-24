@@ -72,7 +72,7 @@ describe("a door that saves a stroke card asks the club's one verdict first", ()
 
   it("only the verdict asks who was ever drawn together", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const asks = sources().filter((file) => /\bonceDrawnTogether\(/.test(readSource(...file.split("/"))));
-    expect(asks).toEqual(["src/lib/domain/tee-sheet-change.ts", "src/lib/services/scores-not-taken.ts"]);
+    expect(asks).toEqual(["src/lib/domain/who-was-drawn-together.ts", "src/lib/services/scores-not-taken.ts"]);
   });
 });
 

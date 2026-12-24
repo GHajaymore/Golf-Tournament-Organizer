@@ -738,10 +738,10 @@ describe("who is sending", () => {
     }
   });
 
-  it("a player's own card, after the desk withdraws them: the same answer, with themselves as both", async () => {
+  it("a player's own card, after the desk withdraws them: the same answer, said to them, with themselves as both in the club's line", async () => {
     await withClub({ kept: "each" }, async (t) => {
       await atTheDesk(t, () => removeSignup(t.ids.Bea));
-      expect(await sends(t, "Bea", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(`zz-Bea is not in this round now, so holes 1 and 2 were not saved on their card. ${TOLD}`));
+      expect(await sends(t, "Bea", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(`You are not in this round now, so holes 1 and 2 were not saved on your card. ${TOLD}`));
       const [line, ...more] = await lines(t);
       expect(more).toEqual([]);
       expect(line.startsWith("zz-Bea's phone sent zz-Bea's scores, hole 1: 6, hole 2: 7. They were not saved: zz-Bea is withdrawn."), line).toBe(true);
@@ -761,18 +761,18 @@ describe("who is sending", () => {
   });
 
   it("and on one they were in, by a card at the club or by a sheet drawn again since: the club has the scores", async () => {
-    const told = (name: Who) => FOR_GOOD(`zz-${name} is not in this round now, so holes 1 and 2 were not saved on their card. ${TOLD}`);
+    const told = FOR_GOOD(`You are not in this round now, so holes 1 and 2 were not saved on your card. ${TOLD}`);
     await withClub({ kept: "each" }, async (t) => {
       await atTheDesk(t, () => saveScorecard(t.stageId, t.ids.Ivy, card(t, 5)));
       await atTheDesk(t, () => removeSignup(t.ids.Ivy));
-      expect(await sends(t, "Ivy", t.ids.Ivy, card(t, 6, 7))).toEqual(told("Ivy"));
+      expect(await sends(t, "Ivy", t.ids.Ivy, card(t, 6, 7))).toEqual(told);
       expect(await lines(t)).toHaveLength(1);
       expect(await cardOf(t, "Ivy")).toEqual([5, null]);
     });
     await withClub({ kept: "each" }, async (t) => {
       await redraws(t, [["Ann", "Cat", "Dan"], ["Eve", "Fay"], ["Gus", "Hal"]], true);
       await atTheDesk(t, () => removeSignup(t.ids.Bea));
-      expect(await sends(t, "Bea", t.ids.Bea, card(t, 6, 7))).toEqual(told("Bea"));
+      expect(await sends(t, "Bea", t.ids.Bea, card(t, 6, 7))).toEqual(told);
       expect(await lines(t)).toHaveLength(1);
     });
   });
@@ -789,10 +789,11 @@ describe("who is sending", () => {
   });
 
   it("the scorer withdrawn or disqualified, the player still in the group: the club has the line, and no card is touched (T18)", async () => {
-    for (const [how, press] of [
-      ["withdrawn", (t: Club) => removeSignup(t.ids.Ann)],
-      ["disqualified", (t: Club) => disqualifyPlayer(t.ids.Ann, "zz a wrong card")],
-    ] as const) {
+    const presses: [how: string, press: (t: Club) => Promise<{ ok: boolean; error?: string }>][] = [
+      ["withdrawn", (t) => removeSignup(t.ids.Ann)],
+      ["disqualified", (t) => disqualifyPlayer(t.ids.Ann, "zz a wrong card")],
+    ];
+    for (const [how, press] of presses) {
       await withClub({ kept: "each" }, async (t) => {
         await atTheDesk(t, () => press(t));
         expect(await sends(t, "Ann", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(`You are not in this round now, so holes 1 and 2 were not saved on zz-Bea's card. ${TOLD}`));

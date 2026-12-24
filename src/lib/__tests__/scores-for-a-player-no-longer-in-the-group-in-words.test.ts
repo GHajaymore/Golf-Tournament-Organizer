@@ -128,11 +128,19 @@ describe("scores for a player no longer in the scorer's group, in words", () => 
     }
   });
 
+  it("a player's own holes, once they are gone: the phone says it to them, and why is the club's to say", async () => {
+    for (const is of ["withdrawn", "disqualified"] as const) {
+      const { phone } = await said({ sender: ANN, player: ANN, own: true, why: { is }, holes: TWO });
+      expect(phone, is).toBe(`You are not in this round now, so holes 1 and 2 were not saved on your card. ${TOLD}`);
+      const one = await said({ sender: ANN, player: ANN, own: true, why: { is }, holes: [{ hole: 3, sent: 6, card: null }] });
+      expect(one.phone, is).toBe(`You are not in this round now, so hole 3 was not saved on your card. ${TOLD}`);
+    }
+  });
+
   it("a withdrawn player's own holes: the line names one player, not one player twice", async () => {
     const words = await said({ sender: ANN, player: ANN, own: true, why: { is: "withdrawn" }, holes: TWO });
     expect(words.club).toBe("zz-Ann's phone sent zz-Ann's scores, hole 1: 6, hole 2: 7. They were not saved: zz-Ann is withdrawn. zz-Ann's card has hole 1: blank, hole 2: blank.");
     expect(words.tail).toBe("Nothing to do unless zz-Ann is put back.");
-    expect(words.phone).toBe(`zz-Ann is not in this round now, so holes 1 and 2 were not saved on their card. ${TOLD}`);
   });
 
   it("a hole picked up, one cleared, and one sent twice with two scores: each is said as it was sent, the newest last", async () => {

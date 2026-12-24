@@ -33,9 +33,10 @@ type Maker = (previous: TeeSheet | null, next: TeeSheet | null, how: { wasPublis
 type Reader = (stage: Round, a: string, b: string) => boolean;
 
 async function made(): Promise<{ maker: Maker; reader: Reader }> {
-  const built = (await import("../domain/tee-sheet-change")) as unknown as { groupsLeftBehind?: Maker; onceDrawnTogether?: Reader };
-  if (!built.groupsLeftBehind || !built.onceDrawnTogether) throw new Error("not built yet: groupsLeftBehind and onceDrawnTogether in domain/tee-sheet-change.ts");
-  return { maker: built.groupsLeftBehind, reader: built.onceDrawnTogether };
+  const { groupsLeftBehind } = (await import("../domain/tee-sheet-change")) as unknown as { groupsLeftBehind?: Maker };
+  const { onceDrawnTogether } = (await import("../domain/who-was-drawn-together")) as unknown as { onceDrawnTogether?: Reader };
+  if (!groupsLeftBehind || !onceDrawnTogether) throw new Error("not built yet: groupsLeftBehind in domain/tee-sheet-change.ts, onceDrawnTogether in domain/who-was-drawn-together.ts");
+  return { maker: groupsLeftBehind, reader: onceDrawnTogether };
 }
 
 /** The column after a change: the maker's answer is spread into the update, so an answer that does not name it leaves it as it was. */

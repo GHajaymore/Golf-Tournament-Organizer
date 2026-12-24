@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { groupsLeftBehind, movedOutOfTheirGroup, onceDrawnTogether, onceOnTheSheet } from "../tee-sheet-change";
+import { groupsLeftBehind, movedOutOfTheirGroup } from "../tee-sheet-change";
+import { onceDrawnTogether, onceOnTheSheet } from "../who-was-drawn-together";
 import type { TeeSheet } from "../tee-sheet";
 
 /**

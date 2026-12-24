@@ -485,11 +485,12 @@ function notTakenTail(kind: "enter" | "put back" | "reopen", player: string, one
   return `If ${player} played ${one ? "that hole, enter it" : "those holes, enter them"} on ${theirs(player)} card.`;
 }
 
-/** The three sentences: the phone's, the club's line, and what the notice says under it. `own`: the player's own phone. */
+/** The three sentences: the phone's, the club's line, and what the notice says under it. `own`: the player's own phone, and the first of them is said to them. */
 export function scoresNotTakenWords(input: { sender: string; player: string; own?: boolean; why: NotTakenWhy; holes: readonly HoleNotTaken[] }): { phone: string; club: string; tail: string } {
   const { sender, player, own, why, holes } = input;
   const one = holes.length === 1;
   const numbers = holes.map((h) => h.hole);
+  const youHaveGone = "You are not in this round now";
   const [phoneWhy, clubWhy] = ((): [string, string] => {
     switch (why.is) {
       case "another group":
@@ -498,17 +499,17 @@ export function scoresNotTakenWords(input: { sender: string; player: string; own
         return [`${player} is not in your group now`, `${player} is not in a group on the tee sheet.`];
       case "withdrawn":
       case "disqualified":
-        return [`${player} is not in this round now`, `${player} is ${why.is}.`];
+        return [own ? youHaveGone : `${player} is not in this round now`, `${player} is ${why.is}.`];
       case "approved":
         return [`${theirs(player)} card is approved`, `${theirs(player)} card is approved.`];
       case "sender gone":
-        return ["You are not in this round now", `${sender} is ${why.how} and does not keep score now.`];
+        return [youHaveGone, `${sender} is ${why.how} and does not keep score now.`];
     }
   })();
   const sent = holes.map((h) => `hole ${h.hole}: ${(Array.isArray(h.sent) ? (h.sent as readonly CardCell[]) : [h.sent as CardCell]).map((cell) => scoreSaid(cell, "cleared")).join(", then ")}`).join(", ");
   const has = holes.map((h) => `hole ${h.hole}: ${scoreSaid(h.card, "blank")}`).join(", ");
   return {
-    phone: `${phoneWhy}, so ${one ? "hole" : "holes"} ${holesListed(numbers)} ${wasOrWere(holes.length)} not saved on ${why.is === "sender gone" ? theirs(player) : "their"} card. The club has been told the scores.`,
+    phone: `${phoneWhy}, so ${one ? "hole" : "holes"} ${holesListed(numbers)} ${wasOrWere(holes.length)} not saved on ${own ? "your" : why.is === "sender gone" ? theirs(player) : "their"} card. The club has been told the scores.`,
     club: `${theirs(sender)} phone sent ${own ? `${theirs(player)} scores` : `scores for ${player}`}, ${sent}. ${one ? "It was" : "They were"} not saved: ${clubWhy} ${theirs(player)} card has ${has}.`,
     tail: notTakenTail(why.is === "withdrawn" || why.is === "disqualified" ? "put back" : why.is === "approved" ? "reopen" : "enter", player, one),
   };

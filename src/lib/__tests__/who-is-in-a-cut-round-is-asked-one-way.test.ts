@@ -60,7 +60,7 @@ describe("who is in a round a cut was made into", () => {
     "lib/services/field-change.ts": "the last time on a sheet, for a late entry",
     "lib/services/messaging.ts": "who is in a group's conversation",
     "app/(player)/me/card/page.tsx": "whose scores kept on this phone are for a player the reader is not drawn with now",
-    "lib/domain/tee-sheet-change.ts": "who was drawn together, then and now, whatever became of them",
+    "lib/domain/who-was-drawn-together.ts": "who was drawn together, then and now, whatever became of them",
     "lib/services/scores-not-taken.ts": "why scores a phone sent are not written: the club is told them, a missed cut or not",
   };
 

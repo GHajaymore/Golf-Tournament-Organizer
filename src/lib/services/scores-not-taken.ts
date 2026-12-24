@@ -23,7 +23,7 @@ import { cardCells, cleanPickUpMarks, storedPickUpMarks, type PickUpMark } from 
 import { lastPresses } from "@/lib/domain/save-order";
 import { cleanStrokes } from "@/lib/domain/score-payload";
 import { parseTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
-import { onceDrawnTogether, onceOnTheSheet } from "@/lib/domain/tee-sheet-change";
+import { onceDrawnTogether, onceOnTheSheet } from "@/lib/domain/who-was-drawn-together";
 import { ClubNotTold } from "@/lib/services/drawn-again";
 import { entriesOf, type Entry } from "@/lib/services/left-the-field";
 import type { Who } from "@/lib/services/me";

@@ -147,6 +147,12 @@ async function openMyCard(page: Page) {
 /** The kept-cards block under one of its two headings. */
 const block = (page: Page, heading: string) => page.locator("main").locator("section").filter({ hasText: heading });
 
+/**
+ * How many players this page keeps score for: "Group (3)". It is drawn from the sheet as the club has it, and by then the pad is live
+ * (`openMyCard`), which is when the kept-cards list has read the phone. So a page that says it is one that can be asked what is not there.
+ */
+const groupOf = (page: Page, players: number) => page.locator("label.seg-opt").filter({ hasText: new RegExp(`^\\s*Group \\(${players}\\)\\s*$`) });
+
 const BEAS = 3;
 const copyOnThePhone = (page: Page, day: Day) =>
   page.evaluate(([s, p]) => Object.keys(window.localStorage).some((k) => k.startsWith("tourneyhq:pending-card:") && k.includes(s) && k.includes(p)), [day.stageId, day.ids[BEAS]]);
@@ -188,9 +194,10 @@ async function moveBea(day: Day, desk: Page) {
   await expect(desk.getByRole("status").filter({ hasText: "Players were already sent their times." }), "CONTROL: the move was not saved").toBeVisible({ timeout: 30_000 });
 }
 
-/** Nothing of this change on somebody else's My card, once it has loaded. */
+/** Nothing of this change on somebody else's My card, once it has loaded. With Bea moved, each of the two groups is three. */
 async function nothingNew(page: Page, whose: string) {
   await openMyCard(page);
+  await expect(groupOf(page, 3), `CONTROL: ${whose}'s card is not drawn with the group as it is now`).toBeVisible();
   for (const heading of [NOT_SENT, TOLD]) await expect(block(page, heading), `${whose} is shown scores from another group's phone`).toHaveCount(0);
   await expect(page.locator("main"), `${whose} is shown scores from another group's phone`).not.toContainText(SCORES);
 }
@@ -233,6 +240,7 @@ test.describe("scores kept for a player no longer in the group", () => {
         await gotIt.click();
         await expect(block(page, TOLD)).toHaveCount(0);
         await openMyCard(page);
+        await expect(groupOf(page, 3), "CONTROL: My card is not drawn with the group Bea has left").toBeVisible();
         await expect(block(page, TOLD), "it came back").toHaveCount(0);
         await expect(block(page, NOT_SENT)).toHaveCount(0);
         expect(await copyOnThePhone(page, day), "the phone still holds a card for Bea to send").toBe(false);
@@ -313,6 +321,7 @@ test.describe("scores kept for a player no longer in the group", () => {
       await page.locator("label.seg-opt").filter({ hasText: /^\s*Group \(\d\)\s*$/ }).click();
       await expect.poll(() => day.atTheClub(BEAS), { timeout: 60_000, message: "the scores never arrived" }).toEqual([6, 7]);
       await openMyCard(page);
+      await expect(groupOf(page, 4), "CONTROL: My card is not drawn with the four together again").toBeVisible();
       for (const heading of [NOT_SENT, TOLD]) await expect(block(page, heading)).toHaveCount(0);
       expect(await day.lines()).toBe(0);
     });
@@ -342,6 +351,9 @@ test.describe("scores kept for a player no longer in the group", () => {
       await onTheDay({ browser, baseURL }, testInfo, `move-${daysAhead}`, async (day) => {
         const desk = await day.desk();
         await moveBea(day, desk);
+        // What a move costs is said in the same answer, after what the players were sent: with this drawn, it is there or it is not.
+        const answer = desk.getByRole("status").filter({ hasText: "Players were already sent their times." });
+        await expect(answer, "CONTROL: the desk has no answer to the move").toBeVisible();
         const says = desk.locator("main").getByText(new RegExp(`If ${BEA} had already teed off, scores entered for ${BEA} on the old group's phone will not be saved\\. You will be told on Score entry if that happens\\.`));
         if (daysAhead === 0) await expect(says, "the desk is not told").toBeVisible();
         else await expect(says).toHaveCount(0);
