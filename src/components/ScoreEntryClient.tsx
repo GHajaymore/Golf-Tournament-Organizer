@@ -1540,8 +1540,6 @@ function EntryScreen({
               not a confirmation, and "Saved" alone would read as one. */}
           {saveState === "saved" && lineWords && (<><Icon name={notSaved.length === 0 && !resultsOffWords ? "check" : "info"} /> {lineWords}</>)}
           {saveState === "failed" && (<><Icon name="warning-circle" /> {lineWords}</>)}
-          {/* Read as one sentence after another: "Not saved. The result shown here…". */}
-          {resultsOffWords && " "}
         </div>
         {resultsOffWords && (
           <div style={{ lineHeight: 1.55, color: saveState === "failed" ? undefined : "var(--color-text)" }}>
