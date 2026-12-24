@@ -80,19 +80,22 @@ function membersBy(held: readonly MemberOnFile[], key: (m: MemberOnFile) => stri
   return out;
 }
 
-/** What a line puts on a member, in words: a first member number or handicap ID, a first phone, or another phone. Empty where nothing. */
+/**
+ * What a line puts on a member, in words: a first member number or handicap ID, a first phone, or another phone and the one it
+ * replaced, which is written nowhere else. Empty where nothing.
+ */
 export function filledIn(
   line: { memberNumber: string; ghin: string; phone: string },
   ours: { memberNumber: string; ghin: string; phone: string },
 ): string[] {
   const added: string[] = [];
-  if (numberKey(line.memberNumber) && !numberKey(ours.memberNumber)) added.push(line.memberNumber);
+  if (numberKey(line.memberNumber) && !numberKey(ours.memberNumber)) added.push(`member number ${line.memberNumber}`);
   if (idKey(line.ghin) && !idKey(ours.ghin)) added.push(`handicap ID ${line.ghin}`);
   const phone = line.phone !== "" && line.phone !== ours.phone && !samePhone(line.phone, ours.phone);
   if (phone && !ours.phone) added.push("phone");
   const last = added.pop();
   const said = last === undefined ? [] : [`${added.length ? `${added.join(", ")} and ${last}` : last} added`];
-  return phone && ours.phone ? [...said, "phone changed"] : said;
+  return phone && ours.phone ? [...said, `phone changed, was ${ours.phone}`] : said;
 }
 
 export function judgeMemberFile(lines: readonly FileLine[], held: readonly MemberOnFile[]): FileJudged {

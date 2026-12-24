@@ -31,6 +31,7 @@ import {
   hasNameColumn,
   nameFrom,
   cell,
+  saidCell,
   emailCell,
   handicapIdCell,
   memberNumberCell,
@@ -256,7 +257,9 @@ export interface MemberImportResult {
  * with the last row winning: a father took his son's handicap, and somebody on
  * a family's address renamed the member who held it. A row that is not surely
  * one member, or surely somebody new, is left out and named. And a name, an
- * email, a member number or a handicap ID already on a member is never replaced.
+ * email, a member number, a handicap ID or notes already on a member are never
+ * replaced: notes are typed by hand, and a club system fills its own column
+ * with "Full member" (Golf, 24 Dec 2026).
  *
  * A member known by the name ALONE, who has an email the file does not give, is
  * saved and named with what was filled in on him, so she can check he is the
@@ -291,7 +294,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
-    select: { id: true, name: true, email: true, phone: true, ghin: true, memberNumber: true, handicap: true, handicapType: true, handicapSource: true, status: true },
+    select: { id: true, name: true, email: true, phone: true, ghin: true, memberNumber: true, handicap: true, handicapType: true, handicapSource: true, status: true, notes: true },
   });
   const memberById = new Map(existing.map((m) => [m.id, m]));
 
@@ -334,13 +337,13 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     const data = cleanMemberData({
       name,
       email,
-      phone: cell(table, row, "phone"),
+      phone: saidCell(table, row, "phone"),
       ghin,
-      homeClub: cell(table, row, "homeClub"),
-      gender: cell(table, row, "gender"),
-      preferredTee: cell(table, row, "preferredTee"),
+      homeClub: saidCell(table, row, "homeClub"),
+      gender: saidCell(table, row, "gender"),
+      preferredTee: saidCell(table, row, "preferredTee"),
       memberNumber,
-      notes: cell(table, row, "notes"),
+      notes: saidCell(table, row, "notes"),
     });
     lines.push({ name, email, ghin, memberNumber, figure, said, written: lineAsWritten(row), refused, data });
   }
@@ -358,7 +361,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       if (!ours) continue;
       const held = heldIndex(ours);
       // Ours stand: a blank one of these is filled in, and one that is there is never replaced.
-      const filled = { name: true, email: ours.email.trim() !== "", ghin: idKey(ours.ghin) !== "", memberNumber: numberKey(ours.memberNumber) !== "" };
+      const filled = { name: true, notes: ours.notes.trim() !== "", email: ours.email.trim() !== "", ghin: idKey(ours.ghin) !== "", memberNumber: numberKey(ours.memberNumber) !== "" };
       // Don't overwrite a stored value with a blank cell — a narrower export
       // would otherwise wipe phone numbers and GHIN numbers off the roster.
       const patch = {

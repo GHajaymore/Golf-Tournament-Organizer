@@ -79,22 +79,25 @@ export interface NameFilled {
 
 /**
  * The member import: a member known by the name alone, who has an email the file does not give, and what was put on him (ruled
- * 22 Dec 2026). It is saved, and named in sight for her to check: "zz-Tom Hale, 205 added. Check it is the right zz-Tom Hale."
+ * 22 Dec 2026, reworded 24 Dec). It is saved, and named in sight for her to check, with what to do if he is the wrong one.
  */
 export function checkTheNameSay(who: readonly NameFilled[]): NamesSay {
   if (who.length === 1) {
     const { name, filled } = who[0];
-    return { lead: "", names: [`${name}, ${filled.join(", ")}`], tail: `. Check it is the right ${name}.` };
+    return { lead: "Found by name only: ", names: [`${name} (${filled.join(", ")})`], tail: `. If that is the wrong ${name}, correct it in Members.` };
   }
   return {
-    lead: `${who.length} members were matched by name alone: `,
+    lead: `${who.length} members were found by name only: `,
     names: who.map((w) => `${w.name} (${w.filled.join(", ")})`),
-    tail: ". Check each of them is the right person.",
+    tail: ". If one is the wrong person, correct it in Members.",
   };
 }
 
 /** The member import, where no answer came back: it may have gone in, and sending it again is safe. */
 export const IMPORT_NOT_HEARD = "We did not hear back, so it may have gone in. Import the file again: nobody is added twice.";
+
+/** An entry list, the same. Its check writes nothing, and says so. */
+export const ENTRIES_NOT_HEARD = "We did not hear back, so it may have gone in. Import the file again: anybody already in the field is skipped.";
 
 /** An entry list, and Add player: entered, filed under no member. Never at the public entry link. */
 export function noMemberSay(who: readonly NameLines[]): NamesSay {
@@ -116,6 +119,18 @@ export function sameNameRowsSay(who: readonly NameLines[]): NamesSay {
         : `${n} rows were left out, because nothing tells them apart from other rows of those names: `,
     names: named(who, "rows"),
     tail: ". Give each of them a handicap ID in the file, then import it again.",
+  };
+}
+
+/** An entry list: a row whose email another player in the field has. An email is one player's sign-in, so it is never entered on two. */
+export function emailTakenSay(who: readonly NameLines[]): NamesSay {
+  const one = total(who) === 1;
+  return {
+    lead: one
+      ? "1 row was left out, because its email is already used by another player in the field: "
+      : `${total(who)} rows were left out, because their emails are already used by other players in the field: `,
+    names: named(who, "rows"),
+    tail: `. An email is one player's sign-in. Take the email off ${one ? "that row, or give it another" : "those rows, or give them another"}, then import it again.`,
   };
 }
 

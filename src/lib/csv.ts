@@ -203,13 +203,20 @@ function cellHolding(table: CsvTable, row: string[], field: string, holds: (valu
 }
 
 /**
- * THE THREE CELLS THAT SAY WHO A ROW IS, READ ONCE FOR EVERY IMPORTER (Golf, 24 Dec 2026). "N/A", "none", "-" and the like are a
- * blank in all three, by one list (`saysNothing`). In the email cell they were read as a broken address, so a club whose system
- * writes N/A down the column had every line of its file refused; in the entry list's handicap ID cell they were stored, and made a
- * guest a member.
+ * A CELL THAT SAYS SOMETHING, READ ONCE FOR EVERY IMPORTER (Golf, 24 Dec 2026). "N/A", "none", "-" and the like are a blank, by one
+ * list (`saysNothing`), in every cell a file fills in but the name and the handicap, which have readers of their own. In the phone
+ * cell they were kept as the member's phone, and as a new number they asked again for a yes to texts; in the notes they were notes.
+ */
+export function saidCell(table: CsvTable, row: string[], field: string): string {
+  return cellHolding(table, row, field, (v) => !saysNothing(v));
+}
+
+/**
+ * The three cells that say who a row is. In the email cell "N/A" was read as a broken address, so a club whose system writes it down
+ * the column had every line of its file refused; in the entry list's handicap ID cell it was stored, and made a guest a member.
  */
 export function emailCell(table: CsvTable, row: string[]): string {
-  return cellHolding(table, row, "email", (v) => !saysNothing(v)).toLowerCase();
+  return saidCell(table, row, "email").toLowerCase();
 }
 export function handicapIdCell(table: CsvTable, row: string[]): string {
   return cellHolding(table, row, "ghin", (v) => idKey(v) !== "");

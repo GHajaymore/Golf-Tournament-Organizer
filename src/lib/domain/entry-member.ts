@@ -31,7 +31,7 @@ const SAYS_NOTHING = new Set(["na", "n/a", "none", "nil", "-", "--", "tbc", "tba
 /** "1.23E+11": a number Excel has turned into a figure nobody can read back. Blank (4c). */
 const SPREADSHEET_FIGURE = /^\d+(\.\d+)?e\+\d+$/i;
 
-/** A cell that says there is nothing in it. ONE list, for a handicap ID, a member number and an email (Golf, 24 Dec 2026). */
+/** A cell that says there is nothing in it. ONE list, for every cell of a file but the name and the handicap (Golf, 24 Dec 2026). */
 export function saysNothing(raw: string): boolean {
   const t = (raw ?? "").trim();
   return !t || SAYS_NOTHING.has(t.toLowerCase()) || SPREADSHEET_FIGURE.test(t);
@@ -236,6 +236,23 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
   return compare(idKey(a.ghin), idKey(b.ghin)) !== "different" && compare(numberKey(a.memberNumber), numberKey(b.memberNumber)) !== "different";
 }
 
+/** An entry already made, as Add player asks about it: `inMembers` is whether it is filed under a member. */
+export interface EnteredAs extends Pick<EntrantKeys, "ghin" | "memberNumber"> {
+  email: string;
+  inMembers: boolean;
+}
+
+/**
+ * A WITHDRAWN ENTRY NOTHING IS KNOWN OF DOES NOT HOLD THE NAME (Golf, 24 Dec 2026): filed under nobody in Members, with no handicap ID
+ * and no email. Somebody with a handicap ID goes in beside it. Under way an entry cannot be removed, only withdrawn, and it stopped
+ * every later Add of the name, so two of one name could never both be put in. With no handicap ID the Add is refused as before, and
+ * Put back still puts the withdrawn one back.
+ */
+export function leavesTheNameFree(says: Pick<EntrantKeys, "ghin">, entered: Pick<EnteredAs, "ghin" | "email" | "inMembers"> & { status: string }): boolean {
+  const nothingKnown = !entered.inMembers && !idKey(entered.ghin) && !addressKey(entered.email);
+  return entered.status === "withdrawn" && nothingKnown && idKey(says.ghin) !== "";
+}
+
 /**
  * WHAT ADD PLAYER SAYS WHEN THE NAME IS ALREADY IN THE FIELD AND NOTHING TELLS THE TWO APART (Golf, 22 Dec, Q3; reworded 24 Dec,
  * 4c): a way out that can be followed. The one entered has a handicap ID: another on this one is another person. He has none: one
@@ -247,17 +264,24 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
  * And the one entered may be filed under nobody in Members (`inMembers` false: it was not clear which member he was, or his record
  * has gone). A handicap ID put on somebody in Members never reaches his entry, so he is not sent there. An email on the new one is
  * enough, because an entry with one is known by it; with no email, the two go in again, each with a handicap ID.
+ *
+ * `underWay`: once launched there is no Remove, only Withdraw, and that is the word. A withdrawn entry with an email still holds the
+ * name (`leavesTheNameFree`), so there the second way out would end in a refusal, and it is not offered.
  */
 export function namesakeInFieldWords(
   enteredName: string,
   typedName: string,
-  entered: Pick<EntrantKeys, "ghin" | "memberNumber"> & { inMembers: boolean },
+  entered: EnteredAs,
+  underWay: boolean,
 ): string {
   const lead = `${enteredName} is already in the field under that name.`;
   if (idKey(entered.ghin)) return `${lead} If this is a different ${typedName}, add a handicap ID and press Add again.`;
-  return entered.inMembers
-    ? `${lead} If this is a different ${typedName}, first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`
-    : `${lead} If this is a different ${typedName}, add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.`;
+  if (entered.inMembers) {
+    return `${lead} If this is a different ${typedName}, first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
+  }
+  const byEmail = `${lead} If this is a different ${typedName}, add their email and press Add again.`;
+  if (underWay && addressKey(entered.email)) return byEmail;
+  return `${byEmail} With no email, ${underWay ? "withdraw" : "remove"} the one already entered and add both, each with a handicap ID.`;
 }
 
 /**

@@ -149,11 +149,11 @@ import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } fr
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, csvRowsRefusal, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
+import { parseCsv, csvRowsRefusal, hasNameColumn, cell, saidCell, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
-import { HANDICAP_ID_MAX, heldIdWords, idKey, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
+import { HANDICAP_ID_MAX, heldIdWords, idKey, leavesTheNameFree, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -733,6 +733,7 @@ export interface SignupResult {
 interface EnteredSeen {
   name: string;
   status: string;
+  email: string;
   ghin: string;
   member: { ghin: string; memberNumber: string } | null;
 }
@@ -743,6 +744,8 @@ const enteredKeys = (p: Pick<EnteredSeen, "name" | "ghin" | "member">) => ({
   ghin: p.ghin || p.member?.ghin || "",
   memberNumber: p.member?.memberNumber ?? "",
 });
+/** The same, with whether it is in the field, its email, and whether it is filed under a member. */
+const enteredAs = (p: EnteredSeen) => ({ ...enteredKeys(p), status: p.status, email: p.email, inMembers: p.member !== null });
 
 /**
  * A CASUAL ROUND HOLDS AT MOST EIGHT (Ajay, 2026-09-08: "number of players
@@ -894,7 +897,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3): a namesake in the field is the same person only when nothing tells
   // the two apart (`sameEntrant`). A handicap ID or member number that differs from the one entered (his own, or his
   // member's) is another person, who enters: the son beside his father, withdrawn or not. The same ID is still refused.
-  const DUPLICATE_SEEN = { name: true, status: true, ghin: true, member: { select: { ghin: true, memberNumber: true } } } as const;
+  // And a withdrawn entry nothing is known of does not stop somebody with a handicap ID (`leavesTheNameFree`, 24 Dec).
+  const DUPLICATE_SEEN = { name: true, status: true, email: true, ghin: true, member: { select: { ghin: true, memberNumber: true } } } as const;
   const findDuplicate = (db: Pick<typeof prisma, "player">) =>
     cleanEmail
       ? db.player.findFirst({
@@ -906,7 +910,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             where: { eventId, name: { equals: clean, mode: "insensitive" } },
             select: DUPLICATE_SEEN,
           })
-          .then((namesakes) => namesakes.find((p) => sameEntrant(entrant, enteredKeys(p))) ?? null);
+          .then((namesakes) => namesakes.find((p) => sameEntrant(entrant, enteredKeys(p)) && !leavesTheNameFree(entrant, enteredAs(p))) ?? null);
   const duplicateRefusal = (duplicate: EnteredSeen): SignupResult => {
     const how = cleanEmail ? "with that email" : "under that name";
     return {
@@ -923,7 +927,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             : cleanEmail
               ? `${duplicate.name} is already in the field ${how}.`
               : // The way out, in Golf's words: what tells a second person of the name apart.
-                namesakeInFieldWords(duplicate.name, clean, { ...enteredKeys(duplicate), inMembers: duplicate.member !== null }),
+                namesakeInFieldWords(duplicate.name, clean, enteredAs(duplicate), launchedForWithdrawal(event)),
     };
   };
   const duplicate = await findDuplicate(prisma);
@@ -1585,6 +1589,8 @@ export interface CsvImportResult {
   notLinked?: NameLines[];
   /** Rows left out because nothing tells them apart from another row of that name in the file. Absent when there are none. */
   sameName?: NameLines[];
+  /** Rows left out because a player of another name has their email. Never among the duplicates. Absent when there are none. */
+  emailTaken?: NameLines[];
 }
 
 /** One row of the preview: what the import will do with it. Masked: the screen needs to recognise, not copy. */
@@ -1755,6 +1761,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
   const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
   const sameName = tallyNames(plan.filter((p) => p.skip === "same-name").map((p) => p.name));
+  const emailTaken = tallyNames(plan.filter((p) => p.skip === "email-taken").map((p) => p.name));
 
   // Only the members the club still holds on a nine-hole index: usually nobody.
   const nineHoleMembers = new Map(
@@ -1806,14 +1813,14 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // One reading, shared with the roster importer — see `parseHandicapType`.
     const said = saidHandicapType(cell(table, cols, "handicapType"));
     // A guest is never asked for a mobile, and none is kept (ruled 2026-11-07).
-    const phone = guest ? "" : cell(table, cols, "phone");
+    const phone = guest ? "" : saidCell(table, cols, "phone");
     // THE COLUMNS THE ROSTER IMPORT READS, READ HERE TOO. A "Home club" or "GHIN"
     // column in an entry list was recognised by its header and then dropped, so
     // the same file put a visitor's club on Members and not on the entry
     // (2026-10-21, checking every door that adds a player). The handicap ID
     // column, whichever body's words head it, is read into the same field.
     const ghin = p.handicapId;
-    const homeClub = cell(table, cols, "homeClub").trim();
+    const homeClub = saidCell(table, cols, "homeClub");
     // Importing a field also builds the roster: a club that uploads its
     // spring CSV has its member list from then on, without a second import.
     // The file's Gender column fills the roster row's gap; the row's own word
@@ -1821,7 +1828,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // The member number is read by the members import's rule (Golf, 22 Dec, Q4): zeros in front never make another.
     const memberId = await upsertMember(
       event.organizationId,
-      { name, email: emailKey, phone, ghin, memberNumber: p.memberNumber, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
+      { name, email: emailKey, phone, ghin, memberNumber: p.memberNumber, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: saidCell(table, cols, "gender"), guest },
       "staff",
       prisma,
       { taken },
@@ -1840,7 +1847,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
       phone,
       ghin,
       homeClub,
-      gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
+      gender: (await memberGender(memberId)) || saidCell(table, cols, "gender"),
       guest,
       emailDropped: p.emailDropped,
     });
@@ -1898,6 +1905,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     guests,
     ...(notLinked.length ? { notLinked } : {}),
     ...(sameName.length ? { sameName } : {}),
+    ...(emailTaken.length ? { emailTaken } : {}),
     ...(emailsDropped ? { emailsDropped } : {}),
     ...(codesTurnedOn ? { codesTurnedOn } : {}),
   };

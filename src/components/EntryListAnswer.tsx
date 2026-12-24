@@ -1,14 +1,14 @@
 "use client";
 import type { CsvImportResult } from "@/app/actions/tournament";
 import { CODES_TURNED_ON } from "@/lib/domain/entry-standing";
-import { noMemberSay, sameNameRowsSay } from "@/lib/domain/left-out-words";
+import { emailTakenSay, noMemberSay, sameNameRowsSay } from "@/lib/domain/left-out-words";
 import { Icon } from "./Icon";
 import { NamesSaid } from "./NamesSaid";
 
 /**
- * WHAT THE ENTRY LIST DID, under its button on Entries. The counts, then two things with names in them (Golf, 24 Dec 2026, 4c): who was
- * entered with no link to Members because the app cannot tell which member they are, and which rows were left out because nothing tells
- * them apart from another row of their name. Both used to pass without a word.
+ * WHAT THE ENTRY LIST DID, under its button on Entries. The counts, then three things with names in them (Golf, 24 Dec 2026): the rows
+ * left out because nothing tells them apart from another row of their name, the rows left out because another player has their email,
+ * and who was entered with no link to Members because the app cannot tell which member they are. All three used to pass without a word.
  */
 export function EntryListAnswer({ result }: { result: CsvImportResult }) {
   if (result.error) {
@@ -30,6 +30,7 @@ export function EntryListAnswer({ result }: { result: CsvImportResult }) {
         {result.codesTurnedOn ? ` ${CODES_TURNED_ON}` : ""}
       </p>
       {result.sameName && <NamesSaid say={sameNameRowsSay(result.sameName)} />}
+      {result.emailTaken && <NamesSaid say={emailTakenSay(result.emailTaken)} />}
       {result.notLinked && <NamesSaid say={noMemberSay(result.notLinked)} />}
     </div>
   );

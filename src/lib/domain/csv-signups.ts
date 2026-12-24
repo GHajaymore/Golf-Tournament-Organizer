@@ -1,7 +1,7 @@
-import { cell, emailCell, handicapIdCell, lineAsWritten, memberNumberCell, nameFrom, standingCell, type CsvTable } from "../csv";
+import { emailCell, handicapIdCell, lineAsWritten, memberNumberCell, nameFrom, saidCell, standingCell, type CsvTable } from "../csv";
 import { EMAIL_RE } from "./typed-limits";
 import { looksLikePhone } from "./registration-intake";
-import { personKey, ROWS_OF_ONE_NAME_MAX, sameEntrant, type EntrantKeys } from "./entry-member";
+import { addressKey, personKey, ROWS_OF_ONE_NAME_MAX, sameEntrant, type EntrantKeys } from "./entry-member";
 import {
   defaultStanding,
   handicapIdKey,
@@ -40,8 +40,12 @@ export interface SignupRowPlan {
   check: StandingCheck | null;
   /** The roster member a "roster-name" check matched, as the roster spells them. */
   rosterName: string;
-  /** "same-name": nothing tells it apart from an earlier row of that name, and it is not that row written twice (Golf, 24 Dec, 4c). */
-  skip: "invalid" | "duplicate" | "same-name" | null;
+  /**
+   * "same-name": nothing tells it apart from an earlier row of that name, and it is not that row written twice (Golf, 24 Dec, 4c).
+   * "email-taken": a player of another name has its email, in the field or on an earlier row. It is somebody else, and never counted
+   * as a duplicate: a father and son on one address, and the son was dropped as "already in the field".
+   */
+  skip: "invalid" | "duplicate" | "same-name" | "email-taken" | null;
   /** What goes on the entry: "" for a guest, whose email is never put where a sign-in reads it. */
   entryEmail: string;
   /** A guest row that carried an email: imported without it. */
@@ -82,6 +86,9 @@ export function planCsvSignups(
   const seenNames = new Set(
     facts.existing.filter((p) => !p.email.trim()).map((p) => p.name.trim().toLowerCase()).filter(Boolean),
   );
+  /** The names each of those emails is on. The same name on one is that player again; another name is another player. */
+  const namesOnEmail = new Map<string, string[]>();
+  for (const p of facts.existing) if (addressKey(p.email)) under(namesOnEmail, addressKey(p.email), personKey(p.name));
   const roster = new Map(facts.rosterNames.map((n) => [n.trim().toLowerCase(), n.trim()] as const));
   /**
    * TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3 and Q4). The name key above finds who MIGHT be the same person; it is
@@ -144,6 +151,7 @@ export function planCsvSignups(
     const keyHit = entryEmail ? seenEmails.has(entryEmail) : seenNames.has(nameKey);
     const who = personKey(name);
     const ofTheName = earlierLines.get(who) ?? [];
+    if (keyHit && entryEmail && !namesOnEmail.get(entryEmail)?.includes(who)) return { ...plan, skip: "email-taken" };
     if (keyHit) {
       // On the name, only somebody nothing tells apart: in the field, or an earlier line (two of the name held: word for word).
       const twoHeld = (held.get(who) ?? 0) > 1;
@@ -155,12 +163,14 @@ export function planCsvSignups(
       if (sameAsOne) return { ...plan, skip: inField || twiceWritten ? "duplicate" : "same-name" };
     }
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
-    if (standing === MEMBER && facts.needsPhone && !looksLikePhone(cell(table, cols, "phone"))) {
+    if (standing === MEMBER && facts.needsPhone && !looksLikePhone(saidCell(table, cols, "phone"))) {
       return { ...plan, skip: "invalid" };
     }
     // Both keys updated as we go, or a file that repeats a row imports it twice.
-    if (entryEmail) seenEmails.add(entryEmail);
-    else seenNames.add(nameKey);
+    if (entryEmail) {
+      seenEmails.add(entryEmail);
+      under(namesOnEmail, entryEmail, who);
+    } else seenNames.add(nameKey);
     // One past the limit is enough to know it is past: the file is refused then (`tooManyOfOneName`).
     if (!entryEmail && ofTheName.length <= ROWS_OF_ONE_NAME_MAX) under(earlierLines, who, { keys, written });
     return plan;
@@ -185,7 +195,7 @@ export function tooManyOfOneName(plan: readonly SignupRowPlan[]): string | null 
     const n = (rows.get(personKey(p.name)) ?? 0) + 1;
     rows.set(personKey(p.name), n);
     if (n > ROWS_OF_ONE_NAME_MAX) {
-      return `The file has more than ${ROWS_OF_ONE_NAME_MAX} rows for ${p.name} with no email, so nothing was imported. Put an email on each of them, or take some out and add them by hand.`;
+      return `The file has more than ${ROWS_OF_ONE_NAME_MAX} rows named ${p.name} with no email, so nothing was imported. Check that the name column holds the players' names. If they are different people, put an email on each of them, or add them by hand.`;
     }
   }
   return null;

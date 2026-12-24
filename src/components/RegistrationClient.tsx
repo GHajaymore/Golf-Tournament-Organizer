@@ -61,6 +61,7 @@ import { EMAIL_MAX, PERSON_NAME_MAX, PHONE_MAX, PLACE_MAX } from "@/lib/domain/t
 import { HANDICAP_BODIES, bodyInProse, bodyShortLabel, handicapBody as bodyById } from "@/lib/domain/handicap-body";
 import Link from "@/components/RoomLink";
 import { EntryListAnswer } from "@/components/EntryListAnswer";
+import { ENTRIES_NOT_HEARD } from "@/lib/domain/left-out-words";
 
 /** Each field change's refusal, or null where it is open (`fieldDoors`). */
 export type FieldDoors = Record<FieldChange, string | null>;
@@ -70,6 +71,7 @@ const SKIPPED_WORDS: Record<NonNullable<CsvPreviewRow["skip"]>, string> = {
   duplicate: "Already in the field: skipped",
   invalid: "Skipped: no name, a broken email or no mobile",
   "same-name": "Left out: nothing tells it apart from another row of that name",
+  "email-taken": "Email used by another player: left out",
 };
 
 /** The page's origin never changes while it is open, so nothing to subscribe to. */
@@ -725,14 +727,15 @@ export function RegistrationClient({
         setPreview(null);
         setChoices({});
       } catch (e) {
-        // A rejected body, a dropped connection, a timeout. Whatever it was,
-        // the organizer needs to know it did not happen rather than be left
-        // looking at an unchanged screen.
+        // No answer came back: a dropped connection, a timeout. The players
+        // may all be in the field, so it never says "nothing was added" (the
+        // check above writes nothing, and does). Sending the list again is
+        // safe: anybody already entered is skipped.
         setImportResult({
           imported: 0,
           skippedDuplicates: 0,
           skippedInvalid: 0,
-          error: pressFailure(e, "That import didn't go through. Check your connection and try again — nothing was added."),
+          error: pressFailure(e, ENTRIES_NOT_HEARD),
         });
       }
     });
@@ -1787,7 +1790,7 @@ export function RegistrationClient({
               {phoneRequired ? ", and this tournament collects a mobile for every member" : ""}. Also read: email,{" "}
               {phoneRequired ? "" : "phone, "}handicap, handicap type (9/18). With no 9/18, a handicap is taken as an 18-hole index. {CSV_STANDING_GUIDE} You check the list before
               anything is added. Rows with no name or a broken email are skipped, and so is a row whose email (or, with
-              no email, whose name) is already in the field.
+              no email, whose name) is already in the field under the same name. A row whose email another player has is left out and named.
             </MoreInfo>
             {importResult && <EntryListAnswer result={importResult} />}
           </div>
