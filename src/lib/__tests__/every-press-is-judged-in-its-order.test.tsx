@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, press, reload, says, screen, secondOut, settle, shut, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, posted, row, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
+import { aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, PARTNERS_IN_ORDER, posted, row, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
 
 /**
  * AN OLDER PRESS NEVER LANDS OVER A NEWER ONE, AT EVERY PAGE THAT SENDS A SCORE (24 Dec 2026). Written before the pages said an
@@ -17,6 +17,8 @@ aClubThatReadsTheOrder();
 /** What each page's mark says of a hole. */
 const mark = (hole: number) => Object.values(drawn.pages)[0].sync?.[hole - 1];
 const CHANGED = "changed at the club or on another phone";
+/** The words for a press that is not on the card. A stroke card also names a hole somebody else scored, with `CHANGED` and not this. */
+const NOT_ON_IT = "not on the card";
 /** Ended, with nothing asked and nothing said. */
 const quietly = (card: (string | number | null)[]) => {
   expect(end()).toEqual({ club: card, screen: card, asked: false });
@@ -127,7 +129,9 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
     await doing((await nextOut()).lose);
     theClubPuts(2, d.other);
     await settle();
-    quietly([d.third, d.other, d.mine, n]);
+    const card = [d.third, d.other, d.mine, n];
+    expect(end()).toEqual({ club: card, screen: card, asked: false });
+    expect(says()).not.toContain(NOT_ON_IT);
   });
 
   it("row 10: asked, and the other score is changed once more before Use theirs is pressed: their last one stands", async () => {
@@ -141,7 +145,9 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
     await press("Use theirs");
     await enter(2, d.mine);
     await settle();
-    quietly([d.third, d.mine, d.third, n]);
+    const card = [d.third, d.mine, d.third, n];
+    expect(end()).toEqual({ club: card, screen: card, asked: false });
+    expect(says()).not.toContain(NOT_ON_IT);
   });
 
   it("row 12: a file is read in between the page and the press, and leaves the score the page had read: the person is asked", async () => {
@@ -176,7 +182,8 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
 
   it("the copy on the phone keeps the order, and a page opened again sends it exactly as it was made", async () => {
     await open(d, start);
-    await enter(1, d.mine);
+    // A hole the club has no score for: a stroke card asks about any other it finds on the phone, whoever scored it.
+    await enter(3, d.three);
     await doing((await nextOut()).lose);
     const made = posted[0].order;
     await reload();
@@ -184,7 +191,7 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
     expect(made).toBeDefined();
     expect(posted.length).toBeGreaterThan(1);
     expect(posted.slice(1).map(({ order }) => order)).toEqual(posted.slice(1).map(() => made));
-    quietly([d.mine, n, n, n]);
+    quietly([d.third, n, d.three, n]);
   });
 
   it("a press after that goes over it, and is counted on from it", async () => {
@@ -198,10 +205,84 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
   });
 });
 
+describe.each(PARTNERS_IN_ORDER)("the last press stands: $name", (d: Door) => {
+  const start = [d.third, n, n, n];
+
+  it("rows 1 and 7: a score is held on its way, another one lands, and then the held one arrives: the later stands", async () => {
+    await open(d, start);
+    await enter(1, d.mine);
+    const held = await nextOut();
+    await enter(1, d.third);
+    await enter(3, d.three);
+    const next = await secondOut(held);
+    await doing(next!.answer);
+    await doing(held.arrive);
+    await settle();
+    quietly([d.third, n, d.three, n]);
+  });
+
+  it("row 2: a score lands and its answer is lost, and the first is put back: the first stands", async () => {
+    await open(d, start);
+    await enter(1, d.mine);
+    await lost();
+    await enter(1, d.third);
+    await settle();
+    quietly(start);
+  });
+
+  it("row 3: a score with no signal, and somebody else has given the hole one and taken it off since: it stays blank, it is said, and a second press goes in", async () => {
+    await open(d, start);
+    await enter(3, d.mine);
+    await doing((await nextOut()).lose);
+    theClubPuts(3, d.other);
+    theClubPuts(3, n);
+    await settle();
+    expect(end(), "the marker is told whose score it was").toEqual({ club: start, screen: start, asked: true });
+    await enter(3, d.mine);
+    await settle();
+    quietly([d.third, n, d.mine, n]);
+  });
+
+  it("row 5: a score lands, its answer is lost, and the club changes it: what the club put stands, and it is said", async () => {
+    await open(d, start);
+    await enter(1, d.mine);
+    await lost();
+    theClubPuts(1, d.other);
+    await settle();
+    const stands = [d.other, n, n, n];
+    expect([club.held, screen()]).toEqual([stands, stands]);
+    expect(mark(1)).toBe("changed");
+    expect(says()).toContain(CHANGED);
+  });
+
+  it("row 9: a score with no signal, and somebody else has changed another hole only: it is written, and theirs is drawn", async () => {
+    await open(d, start);
+    await enter(3, d.mine);
+    await doing((await nextOut()).lose);
+    theClubPuts(2, d.other);
+    await settle();
+    const card = [d.third, d.other, d.mine, n];
+    expect(end()).toEqual({ club: card, screen: card, asked: false });
+  });
+
+  it("the copy on the phone keeps the order, and a page opened again sends it exactly as it was made", async () => {
+    await open(d, start);
+    await enter(3, d.three);
+    await doing((await nextOut()).lose);
+    const made = posted[0].order;
+    await reload();
+    await settle();
+    expect(typeof cleanSaveFrom(made, 4)).toBe("object");
+    expect(posted.length).toBeGreaterThan(1);
+    expect(posted.slice(1).map(({ order }) => order)).toEqual(posted.slice(1).map(() => made));
+    quietly([d.third, n, d.three, n]);
+  });
+});
+
 /** Another card of the same page, opened in its turn. */
 it("the count is one for the page: it is never begun again on another match, nor when a match is opened again", async () => {
   const counted: { p: string; no: number }[] = [];
-  for (const d of [...IN_ORDER, TAPPED_IN_ORDER]) {
+  for (const d of [...IN_ORDER, ...PARTNERS_IN_ORDER, TAPPED_IN_ORDER]) {
     await open(d, [d.third, n, n, n]);
     await enter(2, d.mine);
     await settle();
@@ -227,14 +308,14 @@ describe.each(FROM_BEFORE)("row 11: a page drawn before the club said its number
 
   it("a copy it kept on the phone still goes, from the page that is drawn now", async () => {
     await open(d, [d.third, n, n, n]);
-    await enter(1, d.mine);
+    await enter(3, d.three);
     await doing((await nextOut()).lose);
-    const now = IN_ORDER.find((one) => one.key === d.key)!;
+    const now = [...IN_ORDER, ...PARTNERS_IN_ORDER].find((one) => one.key === d.key)!;
     await backTo(now.screen());
     await settle();
-    expect(club.held).toEqual([d.mine, n, n, n]);
+    expect(club.held).toEqual([d.third, n, d.three, n]);
     // Once it is in, this page says its order like any other.
-    await enter(3, d.three);
+    await enter(1, d.mine);
     await settle();
     expect(screen()).toEqual([d.mine, n, d.three, n]);
     expect(typeof cleanSaveFrom(posted.at(-1)!.order, 4)).toBe("object");

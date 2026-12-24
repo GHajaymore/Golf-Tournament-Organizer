@@ -12,7 +12,7 @@ import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, overwritesUnseen, overwritesUnseenFromAll, type HoleSync } from "@/lib/domain/pending-card";
 import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
-import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
+import { ordered, type OrderAnswer, type SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
 
@@ -161,11 +161,11 @@ vi.mock("@/app/actions/courses", () => ({ setMatchCourse: vi.fn() }));
 vi.mock("@/app/actions/play", () => ({
   leavePlay: vi.fn(),
   certifyPlayCard: async () => (club.signed.push("by round code"), { ok: true }),
-  savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string }) => {
+  savePlayCard: async (card: Card, opts: { read: Card; pickUps: (boolean | null)[]; readPickUps: (boolean | null)[]; playerId?: string; from?: SaveFrom }) => {
     const marked = club.marked;
     if (marked) return post(() => marked(card as (number | null)[], opts.pickUps, opts.read as (number | null)[], opts.readPickUps), (error) => ({ ok: false, error }));
-    const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "" });
-    const held = res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {};
+    const res = await club.send!({ card, read: opts.read, id: opts.playerId ?? "", order: opts.from });
+    const held = { ...(res.stored ? { card: res.stored, pickUps: holedOut(res.stored) } : {}), ...ordered(res) };
     return res.ok ? { ok: true, ...held } : { ok: false, error: res.words, ...perhapsHeld(res), ...held };
   },
 }));
@@ -188,14 +188,14 @@ vi.mock("@/app/actions/tournament", () => {
       const res = await club.send!({ card, from, id });
       return res.ok ? { ok: true } : { ok: false, error: res.words };
     },
-    saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined) => {
-      const res = await club.send!({ card, read, revision, id });
+    saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined, says?: { from?: SaveFrom }) => {
+      const res = await club.send!({ card, read, revision, id, order: says?.from });
       if (!res.stored) throw new Error(res.words);
       const pickUps = holedOut(res.stored);
       const now = cardRevision(res.stored);
       return res.ok
-        ? { ok: true, revision: now, status: "entered", stored: res.stored, storedPickUps: pickUps }
-        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined } };
+        ? { ok: true, revision: now, status: "entered", stored: res.stored, storedPickUps: pickUps, ...ordered(res) }
+        : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined }, ...ordered(res) };
     },
     saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card }[]) =>
       Promise.all(

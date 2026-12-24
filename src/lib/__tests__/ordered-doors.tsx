@@ -1,9 +1,14 @@
 import { beforeEach } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { club, MATCH_CARD, pair, post, SIDE_CARD, TAPPED, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
+import { byRoundCode, club, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, TAPPED, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
+import type { ComponentProps } from "react";
+import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
+import { PlayerCard } from "@/components/PlayerCard";
 import { cardConflictWords, tapConflictWords, writeWhatChanged, type CardCell, type HoleConflict } from "@/lib/domain/card-write";
+import { cardRevision } from "@/lib/domain/pending-card";
+import { holedIn, type KeptHole } from "@/lib/domain/phone-card";
 import { cleanSaveFrom, judgeSave, ordered, readSends, sendsAfter, type Page, type SaveFrom, type Sends } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -99,13 +104,49 @@ export const strokes = (sideBall: boolean, numbered = true) => (
   />
 );
 
+const holed = (card: Card): KeptHole[] => card.map((v) => (v === null ? null : holedIn(v as number)));
+/** The signed-in player's own stroke card, `/me/card`. */
+export const myCard = (numbered = true) => (
+  <PlayerCard
+    {...four} stageId="s1" playerId="ann" playerName="Ann Zz" roundLabel="Round 1" yards={[]} shotsPerHole={[0, 0, 0, 0]} status="entered"
+    initialStrokes={holed(club.held)} initialRevision={cardRevision(club.held)} {...(numbered ? { initialWriteNo: row.writeNo } : {})}
+  />
+);
+/** A partner's card kept on this phone. By round code its save is the page's own; signed in, `saveScorecard`. */
+const savePartnerByCode: ComponentProps<typeof GroupScoring>["savePartner"] = async (_stage, id, card, _revision, read, order) => {
+  const plain = (c: readonly KeptHole[]): Card => c.map((v) => (v === null ? null : Number(String(v).replace(/[^0-9]/g, ""))));
+  const res = await club.send!({ card: plain(card), read: plain(read), id, order });
+  if (!res.stored) throw new Error(res.words);
+  const [stored, revision] = [holed(res.stored), cardRevision(res.stored)];
+  return res.ok ? { ok: true, revision, stored, ...ordered(res) } : { ok: false, conflict: { revision, strokes: stored }, ...ordered(res) };
+};
+export const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["savePartner"], numbered = true) => (
+  <GroupScoring
+    {...four} stageId="s1" yards={[]} me={{ id: "me", name: "Ann Zz" }} myStrokes={[null, null, null, null]} onSetMine={() => {}}
+    mySync={["sent", "sent", "sent", "sent"]} holding={() => false} savePartner={savePartner}
+    partners={[{ id: "ben", name: "Ben Zz", strokes: holed(club.held), revision: cardRevision(club.held), ...(numbered ? { writeNo: row.writeNo } : {}) }]}
+  />
+);
+
 export const TAPPED_IN_ORDER: Door = { ...TAPPED, screen: () => tapped() };
 export const MATCH_CARD_IN_ORDER: Door = { ...MATCH_CARD, screen: () => strokes(false) };
 export const SIDE_CARD_IN_ORDER: Door = { ...SIDE_CARD, screen: () => strokes(true) };
-export const IN_ORDER = [TAPPED_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER];
+export const ROUND_CODE_IN_ORDER: Door = { ...ROUND_CODE, screen: () => byRoundCode({ cardWriteNo: row.writeNo }) };
+export const MY_CARD_IN_ORDER: Door = { ...MY_CARD, screen: () => myCard() };
+/** The doors where a person is put two figures, and chooses. */
+export const IN_ORDER = [TAPPED_IN_ORDER, MATCH_CARD_IN_ORDER, SIDE_CARD_IN_ORDER, ROUND_CODE_IN_ORDER, MY_CARD_IN_ORDER];
+/** Somebody else's card: the club's figure is taken and said, and the marker presses again. */
+export const PARTNERS_IN_ORDER: Door[] = [
+  { ...PARTNER, screen: () => partnersCard(savePartnerByCode) },
+  { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined) },
+];
 /** The same doors on a page drawn before the club said its number. */
 export const FROM_BEFORE: Door[] = [
   { ...TAPPED, screen: () => tapped(false) },
   { ...MATCH_CARD, screen: () => strokes(false, false) },
   { ...SIDE_CARD, screen: () => strokes(true, false) },
+  { ...ROUND_CODE, screen: () => byRoundCode() },
+  { ...MY_CARD, screen: () => myCard(false) },
+  { ...PARTNER, screen: () => partnersCard(savePartnerByCode, false) },
+  { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined, false) },
 ];
