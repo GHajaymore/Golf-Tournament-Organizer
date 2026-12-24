@@ -78,7 +78,7 @@ export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
  * So no other rule shares this line unless it ships in the same deploy. A release that goes live on another day moves THIS LINE, and the
  * day the guide names in the Knockout step (`guide-steps.ts`) with it.
  */
-export const FLIGHT_OF_ONE_RULE_ON = "2026-12-25T00:00:00Z";
+export const FLIGHT_OF_ONE_RULE_ON = "2026-12-24T00:00:00Z";
 
 /**
  * A knockout flight that holds one player holds nobody back, and a place a visitor holds in a season moves nobody but those
