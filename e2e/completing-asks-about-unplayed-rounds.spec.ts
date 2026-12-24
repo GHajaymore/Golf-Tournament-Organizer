@@ -4,6 +4,9 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { completeControl } from "./end-early";
+import { live } from "./live";
+import { overflowing } from "./overflow";
+import * as rf from "./rounds-fixture";
 import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, type ScoreEntryDay } from "./console/scoreEntry";
 
 /**
@@ -117,6 +120,69 @@ test("completing with a round nobody has played asks first, and only the answer 
     if (ids.user) await prisma.user.deleteMany({ where: { id: ids.user } });
     await prisma.$disconnect();
   }
+});
+
+/**
+ * AND ABOUT A ROUND THAT CANNOT BE WORKED OUT (golf ruling, 24 Dec 2026): a Stableford at a course with pars and no stroke index, every
+ * card in and the round closed. The same box names the round, the course and the way to a result, and says the stakes in net skins go
+ * back; Keep playing leaves it live; Complete anyway completes it, and the leaderboard keeps the words and places nobody. Read at 320
+ * wide, where the box is longest. What the yes leaves behind on every other screen is held on real rows by
+ * `completing-while-a-board-waits.audit.test.ts`.
+ */
+test("completing with a round that cannot be worked out asks first, and the yes gives nobody a place", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "the box is longest at 320 wide");
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors);
+  const mark = "zz-unplayed-no-index";
+  const club = await rf.makeClub(mark);
+  try {
+    const links = await rf.prisma.course.create({
+      data: { organizationId: club.orgId, name: `${mark} links`, city: "", pars: JSON.stringify(rf.CARD_PARS), yards: "[]", strokeIndex: JSON.stringify(rf.CARD_PARS.map(() => 0)), source: "imported" },
+    });
+    const { event, stages, players } = await rf.makeEvent(club, "Autumn Stableford", {
+      status: "live",
+      stages: [{ format: "Stableford" }],
+      players: 2,
+      event: { courseId: links.id, course: links.name, customPars: "", customStrokeIndex: "" },
+    });
+    await rf.prisma.eventCourse.create({ data: { eventId: event.id, courseId: links.id } });
+    for (const p of players) await rf.returnCard(event.id, stages[0].id, p.id);
+    await rf.prisma.scorecard.updateMany({ where: { stageId: stages[0].id }, data: { status: "approved" } });
+    await rf.prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });
+    await rf.prisma.skinsPot.create({
+      data: { eventId: event.id, stageId: stages[0].id, net: true, scope: "full", buyInCents: 500, entrants: { create: players.map((p) => ({ playerId: p.id, confirmed: true })) } },
+    });
+    const status = async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true } })).status;
+    await rf.signIn(context, baseURL!, club, event.id);
+
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    const complete = await completeControl(page);
+    await live(complete, "Make results final");
+    await complete.click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog, "the box does not say why there is no result").toContainText(
+      `Round 1's points can't be worked out: ${links.name} has no stroke index on its card. Completing now gives nobody a place. The scores entered are kept. Stakes in net skins go back to whoever put them in. To have a result, add the stroke index in the course library on Event details first.`,
+      { timeout: 20_000 },
+    );
+    expect(await overflowing(page), "the box runs past the edge at 320 wide").toEqual([]);
+    await dialog.getByRole("button", { name: "Keep playing" }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await status(), "Keep playing changed the tournament").toBe("live");
+
+    await complete.click();
+    await dialog.getByRole("button", { name: "Complete anyway" }).click();
+    await expect.poll(status, { timeout: 20_000, message: "Complete anyway did not complete it" }).toBe("completed");
+    await page.goto(`/leaderboard?bust=${Date.now()}`);
+    await expect(page.locator("[data-board-waits]"), "the completed board does not say why it is empty").toHaveText(
+      `Round 1's points can't be worked out: ${links.name} has no stroke index on its card. The scores entered are kept.`,
+      { timeout: 30_000 },
+    );
+    await expect(page.locator("table.table"), "somebody is placed beside the words").toHaveCount(0);
+  } finally {
+    await rf.dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
 });
 
 /**
