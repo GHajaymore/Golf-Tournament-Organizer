@@ -256,7 +256,11 @@ describe("every write of a score stamps it, or is named with why it need not", (
     }
     const named = Object.fromEntries(Object.entries(KNOWS_NOTHING_OF_IT).map(([where, { writes }]) => [where, writes]));
     expect(Object.fromEntries(without), "a score written with no stamp: spread `stampsOf(…)` in its data, or name it here with why").toEqual(named);
-    expect(stamping, "CONTROL: the sweep reads the writers that do").toBeGreaterThanOrEqual(15);
+    // The exact number, so a writer that comes or goes is looked at. By hand: one side's card three (whole, over a card,
+    // the first), a team's card three (whole, over a card, the first), a whole stroke card two (over a card, the first: both in `swapCard`,
+    // which every such card goes through now, so none has a write of its own), a match at the desk three (its holes, its result, Clear) and
+    // at the round code two (its holes, its result), and the one writer of tapped holes.
+    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(14);
   });
 
   it("and every function that takes a card away is named, with what a press from before it meets", () => {

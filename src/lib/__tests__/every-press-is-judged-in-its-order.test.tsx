@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
-import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, press, reload, says, screen, secondOut, settle, shut, type Door } from "./lost-score-doors";
+import { aFreshPhoneForEachRow, asking, backTo, club, doing, drawn, enter, end, n, nextOut, open, press, reload, says, screen, secondOut, settle, shut, wait, type Door } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, FROM_BEFORE, IN_ORDER, nines, PARTNERS_IN_ORDER, posted, row, TAPPED_IN_ORDER, theClubPuts } from "./ordered-doors";
 
 /**
@@ -37,6 +37,8 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
     await open(d, start);
     await enter(1, d.mine);
     const held = await nextOut();
+    // A phone sends a second save beside the first only for a score entered over twenty seconds after the first went.
+    await wait(21_000);
     await enter(1, d.third);
     await enter(3, d.three);
     const next = await secondOut(held);
@@ -104,6 +106,7 @@ describe.each(IN_ORDER)("the last press stands: $name", (d: Door) => {
     await open(d, start);
     await enter(1, d.mine);
     const held = await nextOut();
+    await wait(21_000);
     await enter(1, d.other);
     const next = await secondOut(held);
     await doing(next!.answer);
@@ -212,6 +215,7 @@ describe.each(PARTNERS_IN_ORDER)("the last press stands: $name", (d: Door) => {
     await open(d, start);
     await enter(1, d.mine);
     const held = await nextOut();
+    await wait(21_000);
     await enter(1, d.third);
     await enter(3, d.three);
     const next = await secondOut(held);

@@ -30,7 +30,7 @@ export function useSaidOverCards(cellsOf: (id: string) => readonly (AnyHole | nu
       }),
     add: (id: string, changed: readonly SaidOver[]): void => {
       if (changed.length === 0) return;
-      setTold((was) => ({ ...was, [id]: [...(was[id] ?? []).filter((h) => !changed.some((c) => c.index === h.index)), ...changed].sort((a, b) => a.index - b.index) }));
+      setTold((was) => ({ ...was, [id]: [...(was[id] ?? []).filter((h) => !changed.some((c) => c.index === h.index)), ...changed].sort(({ index: hole }, { index: next }) => hole - next) }));
     },
     pressed: (id: string, hole: number): void =>
       setTold((was) => (was[id]?.some((h) => h.index === hole) ? { ...was, [id]: was[id].filter((h) => h.index !== hole) } : was)),

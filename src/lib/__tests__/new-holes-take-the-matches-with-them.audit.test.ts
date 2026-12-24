@@ -119,7 +119,8 @@ describe.each([["a round robin", roundRobin], ["a league week", leagueWeek]] as 
     expect(await setStageHoles(round, 18)).toEqual(OK);
     expect([await holesOf(round), await lengths(round)]).toEqual([18, [18]]);
     const [match] = await matchesOf(round);
-    expect(await applyMatchResult(match.id, "A", "7&6")).toEqual(OK);
+    // The match's number, which the page's next press says it has seen (`OrderAnswer`): 1 is the new length, 2 is this result.
+    expect(await applyMatchResult(match.id, "A", "7&6")).toEqual({ ...OK, writeNo: 2 });
     expect(await resultOf(match.id)).toEqual([18, "A", "7&6"]);
   });
 
@@ -129,7 +130,7 @@ describe.each([["a round robin", roundRobin], ["a league week", leagueWeek]] as 
     expect([await holesOf(round), await lengths(round)]).toEqual([9, [9]]);
     const [match] = await matchesOf(round);
     await expect(applyMatchResult(match.id, "B", "7&6")).rejects.toThrow('"7&6" can\'t happen over 9 holes.');
-    expect(await applyMatchResult(match.id, "B", "3&2")).toEqual(OK);
+    expect(await applyMatchResult(match.id, "B", "3&2")).toEqual({ ...OK, writeNo: 2 });
     expect(await resultOf(match.id)).toEqual([9, "B", "3&2"]);
     // Now it has a result, so the length is not changed again and the result is not blanked.
     expect(await setStageHoles(round, 18)).toMatchObject({ ok: false });
