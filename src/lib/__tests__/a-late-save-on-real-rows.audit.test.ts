@@ -1019,6 +1019,8 @@ describe("the screen shows one match and the same row now holds another", () => 
     );
     const row = await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } });
     const cards = await prisma.matchScorecard.count({ where: { matchId } });
+    // Off the parked list since a save names its pair (n13): the desk is told the draw moved, and not any other failure.
+    expect(said, "refused for another reason than the new draw").toMatch(/^This final was drawn again since this page was opened: it is now /);
     expect({ refusedInWords: said !== "", holes: JSON.parse(row.holes) as HoleResult[], cards }).toEqual({ refusedInWords: true, holes: NO_HOLES, cards: 0 });
   });
 });
