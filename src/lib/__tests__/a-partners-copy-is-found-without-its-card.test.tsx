@@ -34,12 +34,13 @@ vi.mock("@/components/HoleByHoleCard", () => ({
     return null;
   },
 }));
-const marker = vi.hoisted(() => ({ sends: 0 }));
+const marker = vi.hoisted(() => ({ sends: 0, says: null as null | { refused: string; forGood?: true; waits?: true } }));
 vi.mock("@/app/actions/tournament", () => ({
-  // No signal while the card is on the screen.
+  // The club's door for the card on the screen: no signal, or refused in words.
   saveScorecard: async () => {
     marker.sends += 1;
-    throw new TypeError("Failed to fetch");
+    if (!marker.says) throw new TypeError("Failed to fetch");
+    return { ok: false, ...marker.says, conflict: { strokes: [null, null, null], pickUps: [null, null, null], revision: "zz" } };
   },
 }));
 const router = vi.hoisted(() => ({ refreshed: 0 }));
@@ -212,6 +213,7 @@ beforeEach(async () => {
   sent = [];
   answers = "no signal";
   marker.sends = 0;
+  marker.says = null;
   router.refreshed = 0;
   drawn.now = null;
   phone = await pressable(<i />);
@@ -236,8 +238,35 @@ describe("a card made on the scorer's phone, and its player gone from the page",
     act(() => drawn.now!.onSet("bea", 0, 6));
     act(() => drawn.now!.onSet("bea", 1, 7));
     await wait(1_000);
-    expect(marker.sends, "CONTROL: the card tried to go, with no signal").toBeGreaterThan(0);
+    expect(marker.sends, "CONTROL: the card tried to go").toBeGreaterThan(0);
   };
+
+  it("answered for good while its card is still open: it goes from the phone, is not tried again, and the answer is there on the next page", async () => {
+    marker.says = { refused: WORDS, forGood: true };
+    await enters(ANN);
+    expect(left(), "the club has the figures, and the phone still holds the card").toEqual([]);
+    const tried = marker.sends;
+    await wait(120_000);
+    phone.heard("online");
+    await wait(1_000);
+    expect(marker.sends, "it was sent again").toBe(tried);
+    await open();
+    expect(phone.text()).toContain(TOLD);
+    expect(phone.text()).toContain(WORDS);
+    expect(sent).toHaveLength(0);
+  });
+
+  it("told to wait while its card is still open: it stays on the phone, and goes when the signal is back, never on a clock", async () => {
+    marker.says = { refused: HIDDEN, waits: true };
+    await enters(ANN);
+    const tried = marker.sends;
+    await wait(120_000);
+    expect(marker.sends, "it was sent again on a clock").toBe(tried);
+    expect(left()).toContain(pendingKey("r1", "bea"));
+    phone.heard("online");
+    await wait(1_000);
+    expect(marker.sends).toBe(tried + 1);
+  });
 
   it("is found again and sent once, as it was made, with the order of its presses", async () => {
     await enters(ANN);
@@ -383,6 +412,14 @@ describe("the pages say who keeps the cards, and which of them they draw", () =>
   it("the signed-in card and the round code's hand it on to each partner's", () => {
     expect(tag(readSource("src", "components", "PlayerCard.tsx"), "GroupScoring")).toMatch(/\bkeptBy=\{keptBy\}/);
     expect(tag(readSource("src", "components", "PlayCardStep.tsx"), "GroupScoring")).toMatch(/\bkeptBy=\{keptBy\}/);
+  });
+
+  it("no card on a screen drops what the club said with a refusal: it is thrown with its marks, by the one reader of them", () => {
+    for (const file of ["GroupScoring.tsx", "PlayerCard.tsx", "PlayCardStep.tsx"]) {
+      const src = readSource("src", "components", file);
+      expect(src, file).toMatch(/throw refusalThrown\(refusalOf\(res, /);
+      expect(src, `${file} throws a refusal's words alone`).not.toMatch(/throw new Error\(res\.(?:refused|error)/);
+    }
   });
 
   it("the round code's page says which cards are its own, and its list has the door to send one", () => {
