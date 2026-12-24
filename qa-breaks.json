@@ -1,0 +1,26 @@
+[
+  {
+    "what": "ruling 4, re-aimed at K1: Approve does not name its own report, and passes on what is said of it (CONTROL Q8, at the door and on Score entry)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "actor: input.actor, own: report.id });",
+    "to": "actor: input.actor });",
+    "also": [
+      {
+        "from": "reportedBy: report.reportedBy, draw };",
+        "to": "reportedBy: report.reportedBy, draw: written.report ?? draw };"
+      }
+    ],
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  },
+  {
+    "what": "who won is told by name: two players of one name are taken for one",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  const won = report.winnerId === report.reportedById;\n  const sides",
+    "to": "  const won = nameIn(state, report.winnerId) === nameIn(state, report.reportedById);\n  const sides",
+    "audit": [
+      "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+    ]
+  }
+]
