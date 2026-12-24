@@ -62,9 +62,10 @@ beforeAll(async () => {
   const stage = await prisma.stage.create({
     data: { eventId, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net" },
   });
-  for (const [who, score] of [["Ayla", 4], ["Bram", 4], ["Cora", 5]] as const) {
+  // A seed each: the board reads the field by seed, and two of the same seed come back in either order.
+  for (const [who, score, seed] of [["Ayla", 4, 1], ["Bram", 4, 2], ["Cora", 5, 3]] as const) {
     const p = await prisma.player.create({
-      data: { eventId, name: `${TAG} ${who}`, email: `${TAG}-${who}@example.invalid`.toLowerCase(), status: "confirmed", seed: 1, handicap: 0 },
+      data: { eventId, name: `${TAG} ${who}`, email: `${TAG}-${who}@example.invalid`.toLowerCase(), status: "confirmed", seed, handicap: 0 },
     });
     ids[who] = p.id;
     await prisma.scorecard.create({
