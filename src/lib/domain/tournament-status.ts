@@ -1544,6 +1544,11 @@ export interface RoundCloseFacts {
    */
   halvedNines: number;
   /**
+   * A round robin's matches nobody has finished (`matchIsDone`), and how many it has; `left` is 0 for any other round.
+   * REQUIRED: closing settles what the league waits for, so a close that did not say it would leave a match behind unsaid.
+   */
+  unfinishedMatches: { left: number; total: number };
+  /**
    * The round's contests with money in them and nobody named as the winner, by name. Closing the round decides them:
    * nobody won, and every stake goes back (`contestState`). REQUIRED, so closing never settles money unsaid.
    */
@@ -1590,6 +1595,9 @@ function possessives(names: readonly string[]): string {
  *              singles match only, so the question does not send a league's
  *              secretary looking for one.
  *
+ *   a match    ASKED, saying how many (the ruling of 18 Dec 2026): a round robin closed with a match out moves the league
+ *              on, and the match keeps the holes it has. It is the committee's to decide, so it is told before the press.
+ *
  * Asked after the cut's own refusal (`strokeCutJudged`), which stays: a round
  * a cut is made from waits for every card to be final, because closing it IS
  * making the cut.
@@ -1612,7 +1620,14 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   if (!r.played) {
     return { ask: `Nobody has played a hole in ${r.label} yet. Close it anyway? If play was rained off, keep it open and change its day on Rounds & formats instead.${also}` };
   }
-  const nines = r.halvedNines === 0 ? "" : `${ninesUnfinished(r.halvedNines, "", `closing ${r.label}`)} `;
+  const { left, total } = r.unfinishedMatches;
+  const unfinished =
+    left === 0
+      ? ""
+      : `${left} of ${total} ${total === 1 ? "match" : "matches"} in ${r.label} ${left === 1 ? "is not finished. It keeps the holes it has, and the committee decides it." : "are not finished. They keep the holes they have, and the committee decides them."} `;
+  // One question, whatever there is to ask: the matches first, then the nines the close halves (`ninesUnfinished`).
+  const halved = r.halvedNines === 0 ? "" : `${ninesUnfinished(r.halvedNines, "", `closing ${r.label}`)} `;
+  const nines = `${unfinished}${halved}`;
   const n = r.unsigned.length;
   if (n === 0) {
     if (!nines && !goesBack) return null;

@@ -10937,11 +10937,11 @@ export async function setRoundClosed(
   stageId: string,
   closed: boolean,
   /**
-   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, a back
-   * nine the close will halve, a round nobody has played a hole in, or contests nobody is named as the winner of (their
-   * stakes go back). ONE flag answers ONE question: whatever there is to ask is asked in the one sentence, so it cannot
-   * confirm a question the caller was not shown. A `"use server"`
-   * export takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
+   * Must be exactly `true` to close over what `roundCloseCheck` asks about: a card not yet approved or signed, a round
+   * robin's match nobody has finished, a back nine the close will halve, a round nobody has played a hole in, or contests
+   * nobody is named as the winner of (their stakes go back). ONE flag answers ONE question: whatever there is to ask is
+   * asked in the one sentence, so it cannot confirm a question the caller was not shown. A `"use server"` export
+   * takes whatever it is sent, so anything but the boolean `true` is read as "not asked".
    */
   confirmUnsigned = false,
 ): Promise<{ ok: boolean; error?: string; needsUnsignedConfirm?: boolean; said?: string; /** The earlier round a refusal asks to be finished first, for the link beside it. */ finishFirst?: { id: string; name: string } }> {

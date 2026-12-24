@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cutFixture, halved, NOT_PLAYED, PARS, SECRETARY, won, type More } from "./cut-fixture";
+import { clubToday } from "@/lib/domain/club-clock";
+import { addDays } from "@/lib/domain/round-dates";
 
 /**
  * THE NEXT ROUND IS DRAWN FOR WHO PLAYS IT (hunt H7, 13 Dec 2026): out of a round robin's table, of players and of sides.
@@ -388,9 +390,11 @@ describe("the winner of each group into a match round, drawn twice (F3), and rou
 
   it("round one's table is still its own two groups, with its two winners lit, after round two is drawn", async () => {
     F.twoGroups(WINNERS);
-    // One match never played, and the committee marked the round finished: the board is still round one's.
-    F.set("Match", "r1b4b5", { holes: NOT_PLAYED });
-    F.set("Stage", "r1", { closedAt: new Date("2026-06-06T18:00:00Z") });
+    // Every match of round one over, not closed, and round two a week away at the club: the board is still round one's after
+    // the draw (the Golf Product Lead's ruling of 18 Dec 2026, Q1 case 1). Before that ruling a closed round one with a match
+    // never played held it here; a closed round now opens round two (case 3), which the control at the end asks.
+    const zone = String(fake.db.Organization.find((o) => o.id === "o")!.timeZone);
+    F.set("Stage", "r2", { playedOn: addDays(clubToday(zone), 7) });
     const named = [...A.map((p) => `${p} Flight A`), ...B.map((p) => `${p} Flight B`)];
     for (const when of ["before the draw", "after it"]) {
       const board = (await loadEventState("e"))!;
@@ -402,6 +406,8 @@ describe("the winner of each group into a match round, drawn twice (F3), and rou
     }
     expect(flights(), "CONTROL: the draw did put the rest in no flight").toContain("a2:none");
     expect((await loadEventState("e"))!.confirmed.find((p) => p.id === "a2")!.groupId, "and the screens that set flights up read today's").toBeNull();
+    F.set("Stage", "r1", { closedAt: new Date("2026-06-06T18:00:00Z") });
+    expect((await loadEventState("e"))!.activeStage?.id, "CONTROL: the committee closes round one, and round two is the board's").toBe("r2");
   });
 
   it("a medal before it is still read by the flights it was played in", async () => {

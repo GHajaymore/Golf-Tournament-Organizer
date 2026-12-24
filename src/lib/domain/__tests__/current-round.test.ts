@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ownRoundOfTheDay, roundIsFinished, roundIsUnderWay, roundsOfTheDay } from "../current-round";
+import { drawnRoundRobinOfItsDay, ownRoundOfTheDay, roundIsFinished, roundIsUnderWay, roundsOfTheDay } from "../current-round";
 import { currentDatedRoundIndex } from "../../services/tournament";
 
 /**
@@ -144,6 +144,35 @@ describe("a first round with no day of its own is played on the event's first da
   });
   it("a second round nobody dated is not lent a day", () => {
     expect(roundsOfTheDay([{ playedOn: SAT }, { playedOn: "" }], SAT, SAT)).toEqual([0]);
+  });
+});
+
+/** The ruling of 18 Dec 2026, (a): which drawn round robin's own day came last. 0 is none; `medal` is a round that is not one, or not drawn. */
+describe("the drawn round robin whose own day came last", () => {
+  const FRI = "2026-06-12";
+  const drawn = (playedOn: string) => ({ playedOn, drawn: true });
+  const medal = (playedOn: string) => ({ playedOn, drawn: false });
+  const last = (today: string, rounds: { playedOn: string; drawn: boolean }[], startOn = "") => drawnRoundRobinOfItsDay(rounds, startOn, today) + 1;
+
+  it("is Round 2 from its own day on, and never back", () => {
+    const weeks = [drawn(FRI), drawn(SAT)];
+    expect(last("2026-06-11", weeks), "before either").toBe(0);
+    expect(last(FRI, weeks)).toBe(1);
+    expect(last(SAT, weeks)).toBe(2);
+    expect(last(SUN, weeks), "the day after").toBe(2);
+  });
+  it("is not a round nobody has drawn, nor one that is no round robin", () => {
+    expect(last(SAT, [drawn(FRI), medal(SAT)])).toBe(1);
+    expect(last(SUN, [drawn(FRI), drawn(SAT), medal(SUN)])).toBe(2);
+  });
+  it("is none on a day two rounds share: the field's own rule answers there", () => {
+    expect(last(SAT, [drawn(SAT), drawn(SAT)])).toBe(0);
+    expect(last(SAT, [drawn(SAT), medal(SAT)])).toBe(0);
+    // Round 2 is beside a Round 1 that has only the event's first day.
+    expect(last(SAT, [drawn(""), drawn(SAT)], SAT)).toBe(0);
+  });
+  it("is none for rounds nobody dated", () => {
+    expect(last(SUN, [drawn(""), drawn("")])).toBe(0);
   });
 });
 

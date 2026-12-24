@@ -130,6 +130,8 @@ import { divisionFigure } from "@/lib/domain/division-figure";
 import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
+// Above its first use (the round robin cell): a lint rule refuses an imported name read above the line that imports it.
+import { currentRoundIndex } from "@/lib/services/tournament";
 import { holdsNoOverallTotal, rankedScore } from "@/lib/domain/ranked-score";
 import { bestBallAllowance, bestBallSideAllowances } from "@/lib/round-allowance";
 import { REWORK_GIVES_STROKES, reworkAsk, sideRework } from "@/lib/domain/best-ball-side-rework";
@@ -1853,6 +1855,51 @@ describe("forfeits, at every field size", () => {
         if (i === 0) expect(rank, "the board starts at 1").toBe(1);
         else expect([ranks[i - 1], i + 1], `rank ${i} skipped or went backwards`).toContain(rank);
       });
+    });
+  }
+});
+
+/**
+ * WHICH ROUND ROBIN OF A SERIES IS BEING PLAYED, at every field size (F-RR-NEXT). Two rounds, both drawn at the start. A
+ * match is over when one side leads by more holes than remain (Rule 3.2a(3)), and not when its first hole is in: the round
+ * stays Round 1 while any match of it is still out. One never finished holds nobody once those out on Round 2 outnumber
+ * those who are not.
+ */
+describe("a round robin opens the next round only when it is over, at every field size", () => {
+  const card = (won: number) => JSON.stringify([...new Array(won).fill("A"), ...new Array(18 - won).fill(null)]);
+  const TODAY = "2027-01-04";
+  /** Two rounds, the second on this day, or on none. */
+  const series = (second = "") => [{ id: "r1", closedAt: null, playedOn: "" }, { id: "r2", closedAt: null, playedOn: second }];
+  const ONE_HOLE = card(1);
+  const TEN_AND_EIGHT = card(10);
+
+  for (const n of FIELD_SIZES) {
+    it(`${n} player(s)`, () => {
+      const perRound = Math.floor(n / 2);
+      /** Round 1 with this many matches over and the rest one hole old; Round 2 with this many begun and the rest blank. */
+      const at = (over: number, out: number, day: string | null = null, second = "") =>
+        currentRoundIndex(series(second), Array.from({ length: perRound }, (_, i) => [
+          { stageId: "r1", holes: i < over ? TEN_AND_EIGHT : ONE_HOLE, startHole: 1 },
+          { stageId: "r2", holes: i < out ? ONE_HOLE : card(0), startHole: 1 },
+        ]).flat(), day, TODAY);
+      if (perRound === 0) return expect(at(0, 0), "nobody to play").toBe(-1);
+      for (let over = 0; over < perRound; over += 1) {
+        for (let out = 0; out <= perRound; out += 1) {
+          const cell = `${over} of ${perRound} over, ${out} out on Round 2`;
+          expect(at(over, out), cell).toBe(out > perRound - out ? 1 : 0);
+          // Round 2's own day has come (18 Dec 2026): league night is the calendar, whatever is still out on Round 1.
+          expect(at(over, out, "r2"), `${cell}, on its own day`).toBe(1);
+          // A day still to come on Round 2 changes nothing while a match of Round 1 is out.
+          expect(at(over, out, null, "2027-01-05"), `${cell}, Round 2 tomorrow`).toBe(out > perRound - out ? 1 : 0);
+        }
+      }
+      for (let out = 0; out <= perRound; out += 1) {
+        const cell = `every match over, ${out} of ${perRound} out on Round 2`;
+        expect(at(perRound, out), cell).toBe(1);
+        // The night's table stays up until Round 2's own day, or until more than half of Round 2 is out (18 Dec 2026).
+        expect(at(perRound, out, null, "2027-01-05"), `${cell}, Round 2 tomorrow`).toBe(out > perRound - out ? 1 : 0);
+        expect(at(perRound, out, "r2", TODAY), `${cell}, Round 2 today`).toBe(1);
+      }
     });
   }
 });

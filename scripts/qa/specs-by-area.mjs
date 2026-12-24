@@ -308,6 +308,8 @@ export const AREAS = {
       // B113: a round nobody has played is asked before it closes, and a match round counts matches.
       "e2e/closing-a-round-nobody-has-played.spec.ts",
       "e2e/closing-team-cup-and-tap-rounds.spec.ts",
+      // 18 Dec: a league held on a match-play round by one match still out, closed from the event home at 320 and 393 px.
+      "e2e/closing-a-match-round-with-one-out.spec.ts",
       // B106: the dashboard card's Close Round n follows its room to Score entry.
       "e2e/closing-from-the-status-card.spec.ts",
       // B186: the dashboard's knockout line (a reported result) follows its room to Score entry.

@@ -154,7 +154,29 @@ handicap readers became one (counted off the diff, not the inventory). The four
   `currentDatedRoundIndex` took the last round dated today, so a 36-hole day
   opened on Round 2 everywhere and Round 1's scores went on its card; the cup's
   session picker and the clash check each had their own answer. Every screen reads
-  `boardStage` / `activeStage`. `domain/__tests__/current-round.test.ts` works the
+  `boardStage` / `activeStage`. Round robins on different days, or with no day, are
+  asked the same field's rule (`currentRoundIndex`, 18 Dec 2026, F-RR-NEXT): it had
+  counted a match one hole old as settled, so Score entry and the table left Round 1
+  with everybody still out on it. THE LEAGUE IS ON ITS EARLIEST UNFINISHED ROUND, until
+  the next round's own day comes or more than half of the next round is out: a drawn
+  round robin whose own club day has come counts as out (`drawnRoundRobinOfItsDay`), so
+  a match postponed from Week 1 stays open and holds nobody; with every round finished it
+  is the last one with a match begun. A round with every match over and not closed keeps
+  the league while the next drawn round's own day is still to come (the second ruling of
+  18 Dec 2026): `currentRoundIndex` holds it, and nothing else asks. A tournament completed before
+  `ROUND_ROBIN_RULE_ON` (`domain/rule-dates.ts`, its own day: the day it ships) keeps the round
+  it was read out on (`roundIndexAsPublished`). The board, the table, Score entry and
+  What's next name that one round: the loader answers it once, and `services/event-next.ts`
+  hands it to `eventNext` as `league.on`, never worked out there. Where a match out
+  or the next round's day holds the league, `heldRoundWords` (`domain/closing-words.ts`) is the one sentence,
+  `eventNext`'s `held` the one answer to which round, and the job marks itself
+  `holdsTheNext` so the status card offers no second press. Every round robin has the
+  "This round is finished" tick (`closingTickShown`), open or closed, so its closed line never
+  says the tick goes when it is taken off (`tickGoesWhenOpened`: an open knockout and an open
+  session of singles in a cup have none). Closing one over an unfinished match is asked
+  first (`roundCloseCheck`), before the mark, the cut and the knockout's draw, so the question
+  answered No writes none of the three. `a-league-is-on-one-round.audit.test.ts` asks
+  all four screens' answers of real rows; `domain/__tests__/current-round.test.ts` works the
   cases by hand, `two-rounds-on-one-day.audit.test.ts` asks real rows, and
   `the-current-round-is-asked-in-one-place.test.ts` refuses a second copy.
 - **A player found by address** (step 2): `byAddress(email)` in

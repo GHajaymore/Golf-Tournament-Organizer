@@ -42,6 +42,30 @@ export function roundsOfTheDay(
 }
 
 /**
+ * THE DRAWN ROUND ROBIN WHOSE OWN DAY CAME LAST, by position, or -1. Its day releases the round before it, though a match of
+ * that one is still out (the ruling of 18 Dec 2026): on league night the members turn up to play this week's matches.
+ *
+ * - Not drawn, its day releases nothing: there is nothing to enter there.
+ * - A day it shares with another round is the field rule's to decide (`roundTheFieldIsOn`), so it answers -1.
+ * - A later round that is no round robin, or is not drawn, leaves it as it was: once its day has come it never goes back.
+ */
+export function drawnRoundRobinOfItsDay(
+  /** Every playing round in play order; `drawn` is a round robin with matches. */
+  rounds: readonly { playedOn: string; drawn: boolean }[],
+  /** The event's first day, or "": lent to the first round, as `roundsOfTheDay` lends it. */
+  startOn: string,
+  /** The club's day, yyyy-mm-dd. */
+  today: string,
+): number {
+  const days = [...playingRoundDays(rounds.map((r, i) => ({ id: String(i), playedOn: r.playedOn })), startOn).values()];
+  let at = -1;
+  rounds.forEach((r, i) => {
+    if (r.drawn && days[i] && days[i] <= today && (at < 0 || days[i] >= days[at])) at = i;
+  });
+  return at >= 0 && days.filter((d) => d === days[at]).length === 1 ? at : -1;
+}
+
+/**
  * IS THIS ROUND FINISHED, SO THE NEXT ONE OF THE DAY MAY BEGIN? The committee has closed it (or the tournament), or
  * every card it is owed has come in: returned, which is signed (Rule 3.3b), as `cardsIn` counts them; for a round of
  * matches, every match over.

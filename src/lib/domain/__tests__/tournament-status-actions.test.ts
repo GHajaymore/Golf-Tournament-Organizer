@@ -3,7 +3,8 @@ import {
   tournamentStatus,
   statusRequestOf,
   playRefusalOf,
-  roundCloseCheck,
+  roundCloseCheck as closeCheck,
+  type RoundCloseFacts,
   ALREADY_COMPLETED,
   ALREADY_LAUNCHED,
   NOT_LAUNCHED_TO_COMPLETE,
@@ -25,6 +26,9 @@ import { FAMILY_FIXTURES, FAMILIES, facts, round, launched, playedOut, completed
  */
 
 const ask = (st: ReturnType<typeof tournamentStatus>, from: string, to: string) => statusRequestOf(st, from, to);
+/** A round with no match left to finish, unless the test names some. */
+const roundCloseCheck = (r: Omit<RoundCloseFacts, "unfinishedMatches"> & Partial<RoundCloseFacts>) =>
+  closeCheck({ unfinishedMatches: { left: 0, total: 0 }, ...r });
 
 describe("a status move is asked of the machine", () => {
   it("going live on a tournament setting up is Launch — refused in the button's own words", () => {
@@ -281,6 +285,36 @@ describe("closing a round with cards outstanding (TD Q4, Rule 3.3b, Rule 20.2b)"
       ask: "1 match has a nine unfinished: closing Week 2 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first. Sam Reed’s card isn’t approved yet. Close Week 2 anyway? You can still approve it afterwards.",
     });
     expect(roundCloseCheck({ ...base, label: "Week 2", disputed: 1, halvedNines: 1 })).toHaveProperty("refuse");
+  });
+
+  /**
+   * A ROUND ROBIN WITH A MATCH OUT (the ruling of 18 Dec 2026, (c)): closing it moves the league on and leaves the match as it
+   * is, which is the Committee's decision, so it is told how many before it acts. The two sentences are the ruling's, letter for letter.
+   */
+  it("an unfinished match: ASKED, with how many of how many", () => {
+    const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 0, unwonContests: [] as string[] };
+    expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 1, total: 6 } })).toEqual({
+      ask: "1 of 6 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it. Close Round 1 anyway?",
+    });
+    expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 2, total: 6 } })).toEqual({
+      ask: "2 of 6 matches in Round 1 are not finished. They keep the holes they have, and the committee decides them. Close Round 1 anyway?",
+    });
+    // CONTROL: all six over, and nothing is asked.
+    expect(roundCloseCheck({ ...base, unfinishedMatches: { left: 0, total: 6 } })).toBeNull();
+  });
+
+  it("an unfinished match is said with a nine to halve, a card and a contest, and a dispute still refuses", () => {
+    const base = { label: "Round 1", staffApproves: true, unsigned: [] as string[], disputed: 0, played: true, halvedNines: 1, unwonContests: [] as string[], unfinishedMatches: { left: 1, total: 6 } };
+    const left = "1 of 6 matches in Round 1 is not finished. It keeps the holes it has, and the committee decides it.";
+    const nine = "1 match has a nine unfinished: closing Round 1 halves it, so nobody wins that nine in a Nassau. If one side gave it up, give the other side the holes left first.";
+    expect(roundCloseCheck(base)).toEqual({ ask: `${left} ${nine} Close Round 1 anyway?` });
+    expect(roundCloseCheck({ ...base, halvedNines: 0, unsigned: ["Sam Reed"] })).toEqual({
+      ask: `${left} Sam Reed’s card isn’t approved yet. Close Round 1 anyway? You can still approve it afterwards.`,
+    });
+    expect(roundCloseCheck({ ...base, halvedNines: 0, unwonContests: ["Long drive"] })).toEqual({
+      ask: `${left} Nobody is named as the winner of Long drive, so every stake in it goes back. Close Round 1 anyway? You can still name a winner afterwards.`,
+    });
+    expect(roundCloseCheck({ ...base, disputed: 1 })).toHaveProperty("refuse");
   });
 
   it("nothing played: a dispute still REFUSES first (the order is refusal, then this question)", () => {
