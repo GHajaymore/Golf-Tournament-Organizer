@@ -1,0 +1,1479 @@
+[
+  {
+    "what": "main 1. The whole unheard card is remembered, not only the holes its save changed: another phone's score on a hole beside it is wiped",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "  for (const hole of notAtTheClub<C | null>(sent, read)) {",
+    "to": "  for (const hole of Array.from({ length: Math.max(sent.length, read.length) }, (_, i) => i)) {",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 2. The memory is cut by a count again: after more tries with no signal than a save names cards, the one that landed is forgotten",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "{ v, first: Math.min(same?.first ?? n, n), last: Math.max(same?.last ?? n, n) }]);",
+    "to": "{ v, first: Math.min(same?.first ?? n, n), last: Math.max(same?.last ?? n, n) }]);\n    for (const [h, values] of unheard) unheard.set(h, values.filter((e) => e.last > n - 20));",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts",
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/domain/__tests__/match-save.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 3. An old answer is taken in: a save given up on, refused after a newer one was answered, turns the card back",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "    if (n < sends.answered) return late(res.ok ? { is: \"taken\" } : notOkAnswer(res));",
+    "to": "    if (n < sends.answered && res.ok) return late({ is: \"taken\" });",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 4. \"Keep mine\" sends every hole again as new: what went before it is forgotten, so a score still on its way stays at the club",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "    club = clubAgreed<C>(club, fitCard<C | null>(card, holes), fitCard<C | null>(base, holes), said);",
+    "to": "    club = clubAgreed<C>({ ...club, unheard: clubHolds<C>([]).unheard }, fitCard<C | null>(card, holes), fitCard<C | null>(base, holes), said);",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 5. Condition 3 dropped (QA): any figure the club has on a hole put back counts as this phone's own, so another phone's score is replaced unasked",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "    return putBack && ours ? (stored[hole] ?? null) : was;",
+    "to": "    return putBack && (ours || !ours) ? (stored[hole] ?? null) : was;",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 6. Condition 1 dropped (QA): a third, new figure goes over the club's without a question",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "    const putBack = sameHole(sent[hole], club.read[hole]) && sameHole(shown[hole], sent[hole]);",
+    "to": "    const putBack = sameHole(shown[hole], sent[hole]);",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 7. A refusal forgets every older save as well as its own",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "without(club.unheard, (e) => e.first === n && e.last === n)",
+    "to": "without(club.unheard, (e) => e.last <= n)",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 8. A save taken after a newer one was is treated as nothing: the hole taken off here stays at the club",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "      club = doubt;\n      throw new TakenLate();",
+    "to": "      throw new TakenLate();",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 9. A desk card: an answer that comes after a newer one is taken as the newest",
+    "file": "src/lib/domain/card-saves.ts",
+    "from": "  if (save.n < card.answered) {",
+    "to": "  if (save.n < 0) {",
+    "unit": [
+      "src/lib/domain/__tests__/card-saves.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 10. A desk card: a save taken late is forgotten, so the older score it wrote stays at the club",
+    "file": "src/lib/domain/card-saves.ts",
+    "from": "card: club ? { ...card, club } : card, show",
+    "to": "card: club ? card : card, show",
+    "unit": [
+      "src/lib/domain/__tests__/card-saves.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 11. A desk card: a hole put back while its save was out is turned to the score that save carried",
+    "file": "src/lib/domain/card-saves.ts",
+    "from": "const known = asItWas.read.map((held, i) => (sameHole(save.sent[i], save.read[i]) ? held : (save.sent[i] ?? null)));",
+    "to": "const known = asItWas.read.map((held) => held);",
+    "unit": [
+      "src/lib/domain/__tests__/card-saves.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 12. A desk card: a hole put back is judged by what the club last said, so another phone's score goes over it unasked",
+    "file": "src/lib/domain/card-saves.ts",
+    "from": "  const asked = cardToSend<C>(shown, club).read;",
+    "to": "  const asked = club.read;",
+    "unit": [
+      "src/lib/domain/__tests__/card-saves.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 13. A desk card refused over its own unheard score is called saved, and is not sent again",
+    "file": "src/lib/domain/card-saves.ts",
+    "from": ".waits.length > 0 ? \"again\" : \"saved\"",
+    "to": ".waits.length > 0 ? \"saved\" : \"saved\"",
+    "unit": [
+      "src/lib/domain/__tests__/card-saves.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 14. A desk card found on this device is taken as never sent",
+    "file": "src/lib/domain/card-saves.ts",
+    "from": "club: cardSent<C>(clubNow<C>(card.club, copy.read), { sent: copy.cells, read: copy.read, n: 0 }) }",
+    "to": "club: clubNow<C>(card.club, copy.read) }",
+    "unit": [
+      "src/lib/domain/__tests__/card-saves.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 15. Save scorecard: a save whose answer was lost is taken as refused, so the score put back is never sent",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "      came(id, save, locked ? { is: \"refused\" } : thrownAnswer(err));",
+    "to": "      came(id, save, { is: \"refused\" });",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 16. A casual round's stroke cards: a save whose answer was lost is taken as refused",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "came(id, save, thrownAnswer(err))",
+    "to": "came(id, save, { is: \"refused\" })",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 17. Save scores, a side's card: a save whose answer was lost is taken as refused",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "came(key, save, thrownAnswer(err));\n      return refusal(",
+    "to": "came(key, save, { is: \"refused\" });\n      return refusal(",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 18. A casual round's side cards: a save whose answer was lost is taken as refused",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "came(key, save, thrownAnswer(err));\n          failed.push(",
+    "to": "came(key, save, { is: \"refused\" });\n          failed.push(",
+    "unit": [
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 19. Ruling 1: a blank, or the score in doubt, is taken as what the club had said (N3 at the round-code card; N4 in the table of match-card-base)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "said[hole] !== undefined && !sameHole(card[hole], said[hole]) && !sameHole(card[hole], base[hole]);",
+    "to": "hole < Math.max(card.length, said.length) && !sameHole(card[hole], base[hole]);",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts",
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 20. Ruling 1: the memory is dropped on every hole once the person has chosen (N3 and N4)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": ".filter(([hole]) => !answered(hole))) };",
+    "to": ".filter(([hole]) => !answered(hole) && hole < 0)) };",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts",
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 21. Ruling 1: the memory is kept on every hole, somebody else's included (rows 330, 381, 502, 518)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": ".filter(([hole]) => !answered(hole))) };",
+    "to": ".filter(([hole]) => !answered(hole) || hole >= 0)) };",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 22. Ruling 2: useClubCard calls a late \"taken\" old news again (row 290's twins)",
+    "file": "src/components/useClubCard.ts",
+    "from": "        if (doubt) remember(doubt);\n        return late(doubt ? \"lost\" : \"refused\");",
+    "to": "        return late(doubt === undefined ? \"lost\" : \"refused\");",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 23. Ruling 2: the match card calls a late \"taken\" old news again (row 290's twins). Must be red at 'an answer heard after a newer one', by its scores and not by a timeout",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "      if (!doubt) return oldNews();\n      club = doubt;\n",
+    "to": "      if (doubt || was.is === \"refused\") return oldNews();\n",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 24. Ruling 2: a late \"may hold\", and a late answer that never came, are ignored",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "(answer.is === \"refused\" ? null : cardSent<C>(club, save));",
+    "to": "(answer.is !== \"taken\" ? null : cardSent<C>(club, save));",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts",
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 25. Ruling 3: the signed-in card reopened equal to the club's sends nothing",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "state !== \"certified\" && card.inDoubt(back.card);",
+    "to": "state !== \"certified\" && card.inDoubt(back.card) && back.asked.length > 0;",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 26. Ruling 3: the partner's card reopened equal to the club's sends nothing",
+    "file": "src/components/GroupScoring.tsx",
+    "from": "|| (!signed && club.current.inDoubt(card))",
+    "to": "|| (signed && club.current.inDoubt(card))",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 27. Ruling 4: the copy a desk screen keeps is without the memory. Must be red at 'ruling 4' (the walk, or the row) at Score entry's stroke doors",
+    "file": "src/components/useKeptTyping.ts",
+    "from": "unheard: memoryKept<C>(unheard) }",
+    "to": "unheard: memoryKept<C>(new Map()) }",
+    "unit": [
+      "src/lib/__tests__/typed-scores-survive.test.tsx",
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 28. Ruling 4: the copy a desk screen keeps has only the latest score sent for each hole. Must be red at 'ruling 4' (the walk, or the row) at Score entry's stroke doors",
+    "file": "src/components/useKeptTyping.ts",
+    "from": "unheard: memoryKept<C>(unheard) }",
+    "to": "unheard: memoryKept<C>(unheard).map(([hole, values]) => [hole, values.slice(-1)]) }",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 29. Ruling 4: Score entry's side card takes its kept copy up without the memory",
+    "file": "src/lib/domain/match-save.ts",
+    "from": "const memory = unheard ? {",
+    "to": "const memory = unheard && unheard.size < 0 ? {",
+    "unit": [
+      "src/lib/domain/__tests__/match-save.test.ts",
+      "src/lib/__tests__/typed-scores-survive.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 30. R2b after a reload: a match card put back over two unheard scores asks about this phone's own",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "? (drawn[hole] ?? null) : was));",
+    "to": "? (drawn[hole] === undefined ? null : was) : was));",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 34. Score entry: one side's card goes and the match is not told, so the device's copy does not say it went",
+    "file": "src/lib/domain/match-save.ts",
+    "from": "return quiet(withSide(now, event.slot, { out: { sent: event.sent, read: event.read } }));",
+    "to": "return quiet(now);",
+    "unit": [
+      "src/lib/domain/__tests__/match-save.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 35. Score entry: a side's card refused in words stays on the device's copy as one that may still land",
+    "file": "src/lib/domain/match-save.ts",
+    "from": "return quiet(withSide(now, event.slot, { out: null }));",
+    "to": "return quiet(now);",
+    "unit": [
+      "src/lib/domain/__tests__/match-save.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 36. Score entry: the card on its way is kept in a ref of its own again, beside the one rule",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "  const [notPutBack, setNotPutBack] = useState(\"\");",
+    "to": "  const [notPutBack, setNotPutBack] = useState(\"\");\n  const sideOut = useRef<MatchNow | null>(null);\n  void sideOut;",
+    "unit": [
+      "src/lib/__tests__/score-entry-writes-a-match-in-one-place.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "main 37. useClubCard hands on marks of its own beside the queue's: every hole says Sent",
+    "file": "src/components/useClubCard.ts",
+    "from": "    ...queue,",
+    "to": "    ...queue,\n    holes: queue.holes.map(() => \"sent\" as const),",
+    "unit": [
+      "src/lib/domain/__tests__/pending-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 1. A score pressed over this phone's own late save is treated as somebody else's, so it does not go in the same press (N13, N7c, U7)",
+    "file": "src/components/useClubCard.ts",
+    "from": "if (onlyOurs<KeptHole>(unheard.current, holds, read) || !lacks) {",
+    "to": "if ((onlyOurs<KeptHole>(unheard.current, holds, read) && holds.length < 0) || !lacks) {",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ]
+  },
+  {
+    "what": "reopened 2. A hole set aside is sent by itself (N5, N6 and their twins)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "sent.aside === undefined && !sameHole(sent.v, here)",
+    "to": "(sent.aside === undefined || sent.v !== undefined) && !sameHole(sent.v, here)",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 3. A press on the figure a hole set aside already shows is not sent (Row 1, N10, N11)",
+    "file": "src/components/useClubCard.ts",
+    "from": "hole, sends.current.out + 1) });\n      queue.push(card);",
+    "to": "hole, sends.current.out + 1) });\n      if (revisionOf(card) !== revisionOf(club.current.card)) queue.push(card);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 4. The mark is not written to the phone (N8, a third opening)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "return aside === undefined ? [hole, said] : [hole, said, aside];",
+    "to": "return aside === undefined || hole >= 0 ? [hole, said] : [hole, said, aside];",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 5. A press does not take the mark off (Row 1, N7a cleared again, N12 pressed)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "  if (!isAside<C>(unheard, hole)) return unheard;",
+    "to": "  if (!isAside<C>(unheard, hole) || next > 0) return unheard;",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 6. What is remembered with no copy of the card counts as put back by a person (N9)",
+    "file": "src/components/useClubCard.ts",
+    "from": "unheard: copyThere ? before : reopened",
+    "to": "unheard: copyThere || before.size > 0 ? before : reopened",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 7. onlyOurs does not see the mark: the club's card is gone over at the next hole's save (N5, N7b signed in)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "every((hole) => mayBeOurs<C>(unheard, hole, held[hole]))",
+    "to": "every((hole) => remembered<C>(unheard, hole, held[hole]))",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 8. mayBeOurs does not see the mark: the club's score there is read as this phone's own",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "  !isAside<C>(unheard, hole) && remembered<C>(unheard, hole, held);",
+    "to": "  (!isAside<C>(unheard, hole) || hole >= 0) && remembered<C>(unheard, hole, held);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 9. A cleared hole counts as a hole nobody touched (N7a, N7b, N7d)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "const clearedHere = mine === null && was !== null;",
+    "to": "const clearedHere = mine === null && was !== null && hole < 0;",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 10. The copy's own score does not count as one that may have been sent (N10, the 4 pressed)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "aside: changedHere ? (1 as const) : (2 as const)",
+    "to": "aside: changedHere && values.length > 0 ? (1 as const) : (2 as const)",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 11. A hole the person put back is marked too, so it is never sent (item 3, 8b, N14)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "values.every((e) => sameHole(e.v, club))) now.delete(hole);",
+    "to": "values.every((e) => sameHole(e.v, club))) now.delete(hole);\n      else now.set(hole, values.map((e) => ({ ...e, aside: 1 as const })));",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts",
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 12. Another hole's taken save forgets a score set aside (N11 by round code)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "(e) => e.aside === undefined && e.last <= n",
+    "to": "(e) => e.last <= n",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 13. A hole set aside with no copy of the card is not named as the page opens (N9)",
+    "file": "src/components/useClubCard.ts",
+    "from": "const named = asideHoles<KeptHole>(now.unheard);",
+    "to": "const named = asideHoles<KeptHole>(now.unheard).filter(() => before.size > 0);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 14. The note goes at a press on another hole (N12 after the 2nd)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "  if (!isAside<C>(unheard, hole)) return unheard;",
+    "to": "  if (!isAside<C>(unheard, hole)) return asideForgotten<C>(unheard);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 15. The mark coming off is not written to the phone (N14)",
+    "file": "src/components/useClubCard.ts",
+    "from": "      remember({ ...known(), unheard: pressedOn<KeptHole>(unheard.current, hole, sends.current.out + 1) });\n",
+    "to": "      const phones = window.localStorage.getItem(memory);\n      remember({ ...known(), unheard: pressedOn<KeptHole>(unheard.current, hole, sends.current.out + 1) });\n      if (phones !== null) window.localStorage.setItem(memory, phones);\n",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 16. Certify counts as a press on a hole set aside (N15a)",
+    "file": "src/components/useClubCard.ts",
+    "from": "      if (foundAsked(sent) || wait?.(sent)) return \"asking\";",
+    "to": "      for (const hole of unheard.current.keys()) remember({ ...known(), unheard: pressedOn<KeptHole>(unheard.current, hole, sends.current.out + 1) });\n      if (foundAsked(sent) || wait?.(sent)) return \"asking\";",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 17. A signed card drops a hole cleared here and says nothing (N15c)",
+    "file": "src/components/useClubCard.ts",
+    "from": "unheard: reopened<KeptHole>(unheard.current, { kept, had, drawn, shown: card, asked, signed }) });",
+    "to": "unheard: signed ? unheard.current : reopened<KeptHole>(unheard.current, { kept, had, drawn, shown: card, asked, signed }) });",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 18. A phone whose card moved to another phone keeps the memory of what it sent (N9's twins)",
+    "file": "src/components/usePlayKeeper.ts",
+    "from": "window.localStorage.removeItem(unansweredKey(stageId, k));",
+    "to": "if (k === \"\") window.localStorage.removeItem(unansweredKey(stageId, k));",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 19. Try saving again counts as a press on a hole set aside (the round-code row)",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "    cardQueue.push([...cardNow.current]);",
+    "to": "    cardNow.current.forEach((_, hole) => cardQueue.pressed(hole, [...cardNow.current]));",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "reopened 20. Signing the card leaves the hole set aside, so it is named again later (N15b)",
+    "file": "src/components/useClubCard.ts",
+    "from": "unheard: asideForgotten<KeptHole>(unheard.current) }),",
+    "to": "unheard: new Map([...unheard.current, ...asideForgotten<KeptHole>(unheard.current)]) }),",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 1. Condition 3 dropped (QA): any figure the club has on a hole put back counts as this phone's own, so another phone's score is replaced unasked. Must be red at row N2",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "    return putBack && ours ? (stored[hole] ?? null) : was;",
+    "to": "    return putBack && (ours || !ours) ? (stored[hole] ?? null) : was;",
+    "unit": [
+      "src/lib/__tests__/a-hole-put-back-after-two-unheard-saves.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 3. Save scorecard does not send once more the card refused over its own unheard score (N1)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "if (then === \"again\" && !goneAgain) return saveOne(id",
+    "to": "if (then === \"again\" && goneAgain) return saveOne(id",
+    "unit": [
+      "src/lib/__tests__/a-hole-put-back-after-two-unheard-saves.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 5. Save scores, a side's card, does not go once more when refused over its own unheard score (N1)",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "if (then === \"again\" && !goneAgain) return saveOne(x",
+    "to": "if (then === \"again\" && goneAgain) return saveOne(x",
+    "unit": [
+      "src/lib/__tests__/a-hole-put-back-after-two-unheard-saves.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 6. A player's own card and a partner's: a hole put back over an unheard score reads as untouched, so another phone's score replaces it unasked (N2)",
+    "file": "src/components/useClubCard.ts",
+    "from": "{ read: base, unheard: unheard.current }).read;",
+    "to": "{ read: base, unheard: new Map() }).read;",
+    "unit": [
+      "src/lib/__tests__/a-hole-put-back-after-two-unheard-saves.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 7. The stroke card at the desk, opened again, takes its kept copy as never sent. Must be red at ruling 4's rows at Score entry's stroke doors",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "{ ...back, unheard: kept.unheard ?? null }",
+    "to": "{ ...back, unheard: kept.unheard ? new Map() : null }",
+    "unit": [
+      "src/lib/__tests__/a-choice-a-late-answer-and-a-reload-lose-no-score.test.tsx",
+      "src/lib/__tests__/a-score-put-back-is-what-the-club-holds.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 9. A phone's memory after its screen is left: handed to somebody else meanwhile, the old screen writes its memory back. Must be red at 'handed over meanwhile'",
+    "file": "src/lib/domain/club-card.ts",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": [],
+    "from": "  if (!copyThere) return left;",
+    "to": "  if (!copyThere && there.size < 0) return left;"
+  },
+  {
+    "what": "doors 10. A phone's memory after its screen is left: the club's late answer clears nothing. Must be red at 'the 6 is in'",
+    "file": "src/lib/domain/club-card.ts",
+    "unit": [
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": [],
+    "from": "remembered<C>(before, hole, v) && !remembered<C>(after, hole, v);",
+    "to": "remembered<C>(before, hole, v) && !remembered<C>(after, hole, v) && hole < 0;"
+  },
+  {
+    "what": "doors 2. Condition 1 dropped (QA): a third, new figure goes over the club's without a question. Must be red at R10, a partner's card",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "    const putBack = sameHole(sent[hole], club.read[hole]) && sameHole(shown[hole], sent[hole]);",
+    "to": "    const putBack = sameHole(shown[hole], sent[hole]);",
+    "unit": [
+      "src/lib/__tests__/two-people-on-one-hole.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 8. A choice answers for nothing the phone remembers. Must be red at case 35 (Part 1)",
+    "file": "src/lib/domain/club-card.ts",
+    "from": ".filter(([hole]) => !answered(hole))) };",
+    "to": ".filter(([hole]) => !answered(hole) && hole < 0)) };",
+    "unit": [
+      "src/lib/__tests__/a-persons-last-word-stands.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "doors 11. A partner's card opened again takes this phone's own kept score, not the club's. Must be red at case 32, a partner's card, its line 'the club's score, and the hole named'",
+    "file": "src/components/useClubCard.ts",
+    "from": "signed ? [...drawn] : keptHolesOver(kept, drawn, drawn.length, had, ours).card;",
+    "to": "signed ? [...drawn] : drawn.length < 0 ? keptHolesOver(kept, drawn, drawn.length, had, ours).card : kept;",
+    "unit": [
+      "src/lib/__tests__/a-persons-last-word-stands.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 1. M1: the round-code screen takes a signed card up as one nobody signed, so a score put back goes and the signature comes off. Must be red at the M1 rows, by round code",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "reopen(cardRecovered, had, certified);",
+    "to": "reopen(cardRecovered, had, false);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 2. M1: the question on a signed card holds nothing back: the score goes before the answer. Must be red at the M1 rows, by what was sent",
+    "file": "src/components/useClubCard.ts",
+    "from": "    foundAsked(card) || wait?.(card) ? \"held\"",
+    "to": "    wait?.(card) ? \"held\"",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 3. M1: a signed card found with another score at the club is not asked about as the page opens. Must be red at the M1 rows, by the question",
+    "file": "src/components/PlayCardStep.tsx",
+    "from": "const first = certified ? asked : [];",
+    "to": "const first = asked.filter((hole) => hole < 0);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 4. M1: the club's score taken on a signed card by round code, and the phone still remembers its own. Must be red at 'the second way in', by round code",
+    "file": "src/components/useClubCard.ts",
+    "from": "      if (whose === \"theirs\") tookTheClubs(found);\n",
+    "to": "      if (whose === \"theirs\") tookTheClubs([]);\n",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 5. M1: the same on a card signed in to. Must be red at 'the second way in', signed in",
+    "file": "src/components/PlayerCard.tsx",
+    "from": "card.tookTheClubs(found.asked);",
+    "to": "card.tookTheClubs([]);",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 6. S1: a hole put back to the club's own score on a card signed since stays remembered. Must be red at 'a score put back to the club's own, and the card signed since' and at the signed row of the table",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "      if (signed || clearedHere || ",
+    "to": "      if ((signed && hole < 0) || clearedHere || ",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/domain/__tests__/club-card.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 7. A phone's memory after its screen is left: the old screen writes its own back over what the phone has now. Must be red at 'the card forgotten on this phone while the page that was left is still sending', by 'nothing is remembered as sent'",
+    "file": "src/components/useClubCard.ts",
+    "from": "const kept = left.current ? memoryLeft",
+    "to": "const kept = left.current && before.size < 0 ? memoryLeft",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "mended 8. A partner's card kept by a marker who is signed in: the hole put back reads as untouched. Must be red at the rows of 'a marker who is signed in'",
+    "file": "src/components/useClubCard.ts",
+    "from": "{ read: base, unheard: unheard.current }).read;",
+    "to": "{ read: base, unheard: new Map() }).read;",
+    "unit": [
+      "src/lib/__tests__/a-hole-put-back-after-two-unheard-saves.test.tsx",
+      "src/lib/__tests__/two-people-on-one-hole.test.tsx",
+      "src/lib/__tests__/a-persons-last-word-stands.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "parked 1. A row parked for later that passes is let by. Every green row counts as parked here: must be red with 'Expect test to fail'",
+    "file": "src/lib/__tests__/parked-rows.ts",
+    "from": "const piece = rows.get(task.fullTestName);",
+    "to": "const piece = rows.get(task.fullTestName) ?? \"Part 2\";",
+    "unit": [
+      "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "parked 2. The red rows are not marked. Must be red at the rows of Part 2, each by its own score",
+    "file": "src/lib/__tests__/parked-rows.ts",
+    "from": "    (task as { fails?: boolean }).fails = true;",
+    "to": "    (task as { fails?: boolean }).fails = rows.size < 0;",
+    "unit": [
+      "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "parked 3. A parked row is no longer in its file, and nobody is told. Must be red at 'the rows parked for a later fix are all in this file'",
+    "file": "src/lib/__tests__/parked-rows.ts",
+    "from": "under ? `${under} > ${name}` : name, piece",
+    "to": "under ? `${under} > ${name}, renamed` : name, piece",
+    "unit": [
+      "src/lib/__tests__/a-result-and-the-holes-beneath-it.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 1. Stroke: Save sends only the card on the screen again",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "only === undefined ? waits(id) || (onScreen.includes(id) &&",
+    "to": "only === undefined ? onScreen.includes(id) && (waits(id) ||",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 2. Stroke: a blank card nobody typed on is sent",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "(onScreen.includes(id) && (cards[id] ?? []).some((s) => s != null))",
+    "to": "(onScreen.includes(id) || (cards[id] ?? []).some((s) => s != null))",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 3. Stroke: every card is sent, typed on or not",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": ".filter((id) => (only === undefined ? waits(id) ||",
+    "to": ".filter((id) => (only === undefined ? waits(id) || id !== \"\" ||",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 4. Stroke: Keep mine sends whatever Save would, not the named card",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "} else saveCards({ ...cards, [id]: mine }, id);",
+    "to": "} else saveCards({ ...cards, [id]: mine });",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 5. Stroke: the answer Use theirs sends every other card too",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "saveCards({ ...cards, [id]: answer }, id);",
+    "to": "saveCards({ ...cards, [id]: answer });",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 6. Stroke: room for one question, the last refused takes the place of the first",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "[...asked, { id, theirs }]));\n  /** The cards as they are on screen now",
+    "to": "[{ id, theirs }]));\n  /** The cards as they are on screen now",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 7. Stroke: a question already settled stands in the way of the next",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": ".find((c) => c.both !== null);",
+    "to": ".find((c) => c.id !== \"\");",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 8. Stroke: an approved card passed over is not said",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "locked.filter(waits).map(",
+    "to": "locked.filter((id) => waits(id) && id === \"\").map(",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 9. Stroke: an approved card waiting still says Press Save",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "notSaved.some((c) => !approved(c.id));",
+    "to": "notSaved.some((c) => !approved(c.id) || c.id !== \"\");",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 10. Stroke: approved while the page was open is not believed, so Press Save is said",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "r.id === id && r.why === LOCKED_CARD_REFUSAL);",
+    "to": "r.id === id && r.why === LOCKED_CARD_REFUSAL && r.stays);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 11. Stroke: a refusal goes when somebody else is chosen",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "refusals.filter((r) => r.stays || notSaved.some((c) => c.id === r.id));",
+    "to": "refusals.filter((r) => r.id === playerId && (r.stays || notSaved.some((c) => c.id === r.id)));",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 12. Stroke: a refusal stays after the typing is cleared",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "refusals.filter((r) => r.stays || notSaved.some((c) => c.id === r.id));",
+    "to": "refusals.filter((r) => r.id !== \"\" || notSaved.some((c) => c.id === r.id));",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 13. Stroke: a reason with nothing left to send is dropped at once",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "refusals.filter((r) => r.stays || notSaved",
+    "to": "refusals.filter((r) => (r.stays && r.id === \"\") || notSaved",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 14. Stroke: a reopened card is still said to be approved",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "if (reopened.length > 0) setRefusals(",
+    "to": "if (reopened.length > 99) setRefusals(",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 15. Stroke: a bare Saved while another card is not (re-anchored at the join)",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const note = failed.length || othersWait\n",
+    "to": "const note = failed.length > 99 || (othersWait && failed.length > 99)\n",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 16. Stroke: an answer clears everybody's refusal",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "[...said.filter((r) => r.id !== only), ...refusedNow]",
+    "to": "[...said.filter((r) => r.id !== only && r.id === \"\"), ...refusedNow]",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 17. Side cards: Save scores sends only the match on the screen",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "if (waits.length === 0 && (!onScreen.includes(key) ||",
+    "to": "if (!onScreen.includes(key) || (waits.length === 0 &&",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 18. Side cards: a blank card of another match is sent",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "(!onScreen.includes(key) || (sent.every((cell) => cell === null) && held.every((cell) => cell === null)))",
+    "to": "(onScreen.includes(key) && sent.every((cell) => cell === null) && held.every((cell) => cell === null))",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 19. Side cards: room for one question",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "[...asked, { key, theirs }]));",
+    "to": "[{ key, theirs }]));",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 20. Side cards: a refusal is not named on the hole view",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "{refusedLine(refusalsNow)}",
+    "to": "{refusedLine(refusalsNow.slice(99))}",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 21. Side cards: who was saved is not said beside a refusal",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "{takenNow.length > 0 && (",
+    "to": "{takenNow.length > 99 && (",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 22. Side cards: the full card does not say its refusal",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "refusedLine(refusalsNow.filter((r) => r.key === key))",
+    "to": "refusedLine(refusalsNow.filter((r) => r.key === key && r.who === \"\"))",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 23. Stroke: Keep mine sends the player on the screen, not the one named",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "} else saveCards({ ...cards, [id]: mine }, id);",
+    "to": "} else saveCards({ ...cards, [id]: mine }, playerId);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 27. Stroke: an approved card is not set aside, so it is sent",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const locked = targets.filter((id) => isCardLocked(cardStatus[id] ?? \"\"));",
+    "to": "const locked = targets.filter((id) => id === \"\" && isCardLocked(cardStatus[id] ?? \"\"));",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 28. Stroke: an approved card is set aside and said, and sent all the same",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "targets.filter((id) => !locked.includes(id))) {",
+    "to": "targets.filter((id) => id !== \"\" || !locked.includes(id))) {",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 29. Stroke: a save that throws ends the press, so the cards after it are never sent",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "        else failed.push({ id, why });\n",
+    "to": "        else {\n          failed.push({ id, why });\n          if (!why.includes(\"changed elsewhere\")) break;\n        }\n",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 30. Stroke: a card changed elsewhere ends the press, so the cards after it are never sent",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "        else failed.push({ id, why });\n",
+    "to": "        else {\n          failed.push({ id, why });\n          if (why.includes(\"changed elsewhere\")) break;\n        }\n",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 31. Side cards: a save that throws ends the press",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "        if (whyNot) failed.push(whyNot);\n        else went.push(key);",
+    "to": "        if (whyNot) {\n          failed.push(whyNot);\n          if (!whyNot.why.includes(\"changed elsewhere\")) break;\n        } else went.push(key);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 32. Side cards: a card not taken ends the press",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "        if (whyNot) failed.push(whyNot);\n        else went.push(key);",
+    "to": "        if (whyNot) {\n          failed.push(whyNot);\n          if (whyNot.why.includes(\"changed elsewhere\")) break;\n        } else went.push(key);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 33. Stroke: Use theirs sends the player on the screen, not the one named",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "saveCards({ ...cards, [id]: answer }, id);",
+    "to": "saveCards({ ...cards, [id]: answer }, playerId);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 34. Side cards: the answer to a question is sent for the match on the screen, not the card named",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": "const card = asking.on!;",
+    "to": "const card = everyCard.find((x) => x.t.teamId === group?.rows[0]?.team.teamId) ?? asking.on!;",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 35. Stroke: a card off the screen names as read what it is sending",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "undefined, figuresOf(save.read), {",
+    "to": "undefined, figuresOf(id === playerId ? save.read : sent), {",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 36. Stroke: a card off the screen names nothing as read, so it goes over another phone's scores",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "undefined, figuresOf(save.read), {",
+    "to": "undefined, id === playerId ? figuresOf(save.read) : undefined, {",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 37. Side cards: a card of another match names as read what it is sending",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": ": undefined, save.read);",
+    "to": ": undefined, group?.rows.some((r) => keyFor(r.team.teamId, r.team.matchId, r.card.playerId) === key) ? save.read : sent);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 38. Side cards: a card of another match names nothing as read, so it goes over another phone's scores",
+    "file": "src/components/TeamEntryClient.tsx",
+    "from": ": undefined, save.read);",
+    "to": ": undefined, group?.rows.some((r) => keyFor(r.team.teamId, r.team.matchId, r.card.playerId) === key) ? save.read : undefined);",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 39. Completed while open: the scores put back are not said",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : \"\";",
+    "to": "const words = typed && typed.holes.length > 0 && id === \"\" ? finalWords(id, typed) : \"\";",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 40. Completed while open: only the player on the screen has the scores said",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : \"\";",
+    "to": "const words = typed && typed.holes.length > 0 && id === playerId ? finalWords(id, typed) : \"\";",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 41. Completed while open: the last card's scores take the place of the first's",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "(said.includes(words) ? said : [said, words].filter(Boolean).join(\" \"))",
+    "to": "(said.includes(words) ? said : [words].filter(Boolean).join(\" \"))",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 42. Completed while open: the same scores refused again are said twice",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "(said.includes(words) ? said : [said, words]",
+    "to": "(words === \"\" ? said : [said, words]",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 43. Completed while open: a score typed while the save was out goes unsaid",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const now = latestCards.current[id] ?? sent;",
+    "to": "const now = sent;",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 44. Completed while a question was open: the card goes back to the older score, not the club's",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "      storedCards.current[id] = held;",
+    "to": "      if (res.ok) storedCards.current[id] = held;",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "unsent 46. Completed while open: a card that lost no score is said to have lost one",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "const words = typed && typed.holes.length > 0 ? finalWords(id, typed) : \"\";",
+    "to": "const words = typed ? finalWords(id, typed) : \"\";",
+    "unit": [
+      "src/lib/__tests__/no-score-is-left-unsent.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "signed 1. A signed card found on the phone keeps the phone's mark on a hole the club has at the same answer, so it is sent and the signature comes off. Must be red at S1 by round code, at the two rows where the club's card says nothing of how a hole was finished (round code and signed in), and at 'takes in nothing unasked'",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": ": signed ? (club[i] ?? null) : v",
+    "to": ": v",
+    "unit": [
+      "src/lib/__tests__/what-a-reopened-page-sends.test.tsx",
+      "src/lib/__tests__/a-hole-found-on-the-phone-stays-on-the-card.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw RS2 (Retry stop fault 2): `value.current` left set after the stop. R1 must go red ('the signal came back and the stopped copy was sent again'). (re-anchored at the join)",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        value.current = null;\n        waits.current = false;\n        lastWord.current = true;\n",
+    "to": "        lastWord.current = true;\n",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw RS7a (Retry stop fault 7, the keeper's wrapper): MatchKeeper's rebuild of the answer drops `stopped`. The 1-l row must go red ('a final answer is still in the send queue'). (re-anchored at the join)",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "{ ...refusalOf(answer, \"Couldn't save.\"), theirs: answer.holes ?? answer.replaced }",
+    "to": "{ ...refusalOf({ error: answer.error }, \"Couldn't save.\"), theirs: answer.holes ?? answer.replaced }",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw RS8b (Retry stop fault 8): a thrown answer read as stopped. Row 33's thrown row must go red ('a thrown answer is no answer: the copy must stay'). (re-anchored at the join)",
+    "file": "src/components/usePendingCard.ts",
+    "from": "    } catch (e) {\n      // The last word on a card is a refusal",
+    "to": "    } catch (thrown) {\n      const e = thrown instanceof Error && !(thrown instanceof NeverTaken) && !(thrown instanceof TypeError) ? new NeverTaken(thrown.message, \"kept\", \"\") : thrown;\n      // The last word on a card is a refusal",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw RS8c (Retry stop fault 8): a TypeError read as stopped. R8 must go red ('no signal, then signal: the tap was not sent again'). (re-anchored at the join)",
+    "file": "src/components/usePendingCard.ts",
+    "from": "    } catch (e) {\n      // The last word on a card is a refusal",
+    "to": "    } catch (thrown) {\n      const e = thrown instanceof TypeError ? new NeverTaken(thrown.message, \"kept\", \"\") : thrown;\n      // The last word on a card is a refusal",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw KP6 (Kept copies fault 6): forgetUnsent also removes the kept key. KC8 must go red ('forgetUnsent also removed the kept record'). (re-anchored at the join)",
+    "file": "src/components/usePlayKeeper.ts",
+    "from": "      window.localStorage.removeItem(clubHeldKey(stageId, k));",
+    "to": "      window.localStorage.removeItem(clubHeldKey(stageId, k));\n      window.localStorage.removeItem(notTakenKey(stageId, k));",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ],
+    "also": [
+      {
+        "from": "import { clubHeldKey, pendingKey, unansweredKey }",
+        "to": "import { clubHeldKey, notTakenKey, pendingKey, unansweredKey }"
+      }
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw MI2 (M2): the sender hands the page's own word for a copy made elsewhere. M2 must go red ('the page's own was sent for a copy made elsewhere'). (re-anchored at the join)",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "madeIn ? props.saveHoles(id, cells, read, seen, madeIn) :",
+    "to": "madeIn ? props.saveHoles(id, cells, read, seen, madeInAt(props.kept)) :",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw MI4b (M4): the round code's wrapper (keptResult -> savePlayMatchResult) does not pass madeIn on. M4's row for a Final result must go red, and no other M4 row ('a save does not say where its copy was made', or the word missing from that door's options). (re-anchored at the join)",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "{ ...keeperOpts(), startedFrom, seen, madeIn }",
+    "to": "{ ...keeperOpts(), startedFrom, seen, madeIn: undefined }",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw RW34b (row 34, Try again): the same for save(). Sweep 5 must go red ('a card is queued without the pair it was made for'). (re-anchored at the join)",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    matchQueue.push(queued(cells, readFor(cells, base)));",
+    "to": "    matchQueue.push({ strokes: cells, read: readFor(cells, base) });",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw RW45a (row 45, Score entry): the refusal draws no Open press. Its four rows must go red ('the refusal leaves the secretary on a match that is no longer drawn, with no press to open the one that is'). (re-anchored at the join)",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "openAs && failed.some((f) => f.raw === openAs.note) && (",
+    "to": "openAs && openAs.name === \"\" && failed.some((f) => f.raw === openAs.note) && (",
+    "unit": [
+      "src/lib/__tests__/a-final-drawn-again-offers-one-press-to-open-it.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw MI2c (M2c, the ruling 9.1): goOn pushes the recovered value bare for a copy FOR this draw. M2c must go red ('a copy for this draw was sent as it was found, not with this page's word'), and sweep 5 ('a card is queued without the pair it was made for'). (re-anchored at the join)",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    else goOn(adoptStored<HoleResult>(cells, base, drawn), drawn);\n    // `goOn` reads",
+    "to": "    else {\n      take({ cells: adoptStored<HoleResult>(cells, base, drawn), base: drawn });\n      push(recovered);\n    }\n    // `goOn` reads",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx",
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw MI3c (M2c, the stroke card): the same in the stroke keeper. 'M2c, the stroke card' must go red ('a stroke card for this draw was sent as it was found, not with this page's word'). (re-anchored at the join)",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "    push(queued({ strokes: back, read }));",
+    "to": "    push(kept);",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx",
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ],
+    "audit": []
+  },
+  {
+    "what": "redraw WH8a: the tapped card hands the save whose copy it is. W1 must go red ('a save was handed more than'). (re-anchored at the join)",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "madeIn ? props.saveHoles(id, cells, read, seen, madeIn) :",
+    "to": "madeIn ? (props.saveHoles as (...sent: unknown[]) => Promise<never>)(id, cells, read, seen, madeIn, props.kept) :",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "join 1. The round code does not say what took the Final result's place (the clean merge had dropped it). 'the answer does not say what the club holds now' must go red",
+    "file": "src/app/actions/play.ts",
+    "from": "...(wrote.replaced ? { replaced: wrote.replaced } : {})",
+    "to": "...(wrote.replaced ? {} : {})",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/a-closed-round-takes-no-taps.audit.test.ts"
+    ]
+  },
+  {
+    "what": "join 2. A copy for another pair is sent without its own pair. Row 32 must go red ('went with the PAGE's pair, or with none')",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "seen: copy.seen, madeIn: copy.madeIn, holes });",
+    "to": "seen: undefined, madeIn: copy.madeIn, holes });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "join 3. A copy for another pair is sent without where it was made. M2 must go red",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "seen: copy.seen, madeIn: copy.madeIn, holes });",
+    "to": "seen: copy.seen, madeIn: undefined, holes });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "join 4. A copy for another pair goes to the club as an ordinary card of this match. Row 32 must go red ('Ann v Bea's holes were laid on Cat v Ann's card')",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    if (!queuedForThisDraw(recovered, page)) {",
+    "to": "    if (recovered === undefined) {",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "join 5. A tap leaves the card without its pair or whose it is. M1 and W1 must go red",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose);",
+    "to": "({ strokes: cells, read });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ],
+    "audit": []
+  },
+  {
+    "what": "join 6. A match gone from the open event is an ordinary refusal: a player's door no longer knows it. The play-off taken down keeps its card row must go red",
+    "file": "src/lib/services/score-refusal.ts",
+    "from": "what === \"match\" ? new NoSuchMatch() : new ScoreRefused(NOT_IN_OPEN_EVENT_WORDS[what])",
+    "to": "new ScoreRefused(NOT_IN_OPEN_EVENT_WORDS[what])",
+    "unit": [],
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "BW1 (the round code): a match card the database ended is answered in the database's own text. Both 'ended by the database' rows by the round code must go red.",
+    "file": "src/app/actions/play.ts",
+    "from": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ...notTaken(e, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "to": "    if (redrawBusy(e) && matchId === \"\") {\n      reportBusy(e);\n      return { ...notTaken(e, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW2 (the round code): the busy answer carries an empty card, which opens 'which card' on the phone. The same two rows must go red (the whole answer).",
+    "file": "src/app/actions/play.ts",
+    "from": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ...notTaken(e, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "to": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ...notTaken(e, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true, card: [], theirs: [] };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW3 (My match): a match card the database ended is answered in the database's own text. Both 'ended by the database' rows by My match must go red.",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ...notTaken(err, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "to": "    if (redrawBusy(err) && matchId === \"\") {\n      reportBusy(err);\n      return { ...notTaken(err, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW4 (My match): the busy answer carries an empty card. The same two rows must go red (the whole answer).",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ...notTaken(err, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "to": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ...notTaken(err, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true, card: [], theirs: [] };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW5 (the round code): the busy answer no longer says the club may hold the card, so a hole put back is never sent again. Both 'ended by the database' rows by the round code must go red.",
+    "file": "src/app/actions/play.ts",
+    "from": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ...notTaken(e, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "to": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW6 (My match): the busy answer no longer says the club may hold the card, so a hole put back is never sent again. Both 'ended by the database' rows by My match must go red.",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ...notTaken(err, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };",
+    "to": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "LK2 (the lock order, swapped and not removed): a side's card takes its match before the event. 'takes the Event in share, then its Match' must go red ('the event before the match').",
+    "file": "src/lib/services/match-side-card.ts",
+    "from": "        await tx.$executeRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;\n        await tx.$executeRaw`SELECT id FROM \"Match\" WHERE id = ${matchId} FOR SHARE`;",
+    "to": "        await tx.$executeRaw`SELECT id FROM \"Match\" WHERE id = ${matchId} FOR SHARE`;\n        await tx.$executeRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;",
+    "unit": [
+      "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+    ]
+  },
+  {
+    "what": "unsent 47. Stroke: what a corrected card did to the draw is dropped where another card was not saved. 'that correction, with another card on the screen not saved' must go red ('Saved: Ann Zz. The draw has changed.').",
+    "file": "src/components/StrokePlayEntry.tsx",
+    "from": "text: [note, draw]",
+    "to": "text: [note, failed.length || othersWait ? null : draw]",
+    "unit": [
+      "src/lib/__tests__/typed-scores-survive.test.tsx"
+    ]
+  },
+  {
+    "what": "row 48. A phone's memory of what it sent is empty where every door asks it. Must be red at case 3 (Part 1), 'a match tapped hole by hole'",
+    "file": "src/lib/domain/club-card.ts",
+    "from": "const read = readInDoubt<C>(now, club.read, club.unheard);",
+    "to": "const read = readInDoubt<C>(now, club.read, new Map());",
+    "unit": [
+      "src/lib/__tests__/a-persons-last-word-stands.test.tsx"
+    ],
+    "audit": []
+  }
+]
