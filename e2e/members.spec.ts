@@ -7,6 +7,10 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, signInWith, memberSessio
 import { consoleUrl } from "../src/lib/console-url";
 import { openMembers, openHistory } from "./console/members";
 import { live } from "./live";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import { expectFitsAt320 } from "./overflow";
+import { expectAtLeastPx } from "./at-least-px";
 
 /**
  * THE CLUB'S MEMBERS LIST, KEPT BY HAND AND FROM A SPREADSHEET.
@@ -36,8 +40,8 @@ import { live } from "./live";
  * `@example.invalid` address, in the seeded club — which the spec's own
  * teardown removes whole.
  *
- * One project: the list is a table at desktop width, and `layout.spec` is what
- * measures it on a phone.
+ * One project: the list is a table at desktop width. What a member looks like on
+ * a phone is the second test here, at 320, 393 and 1280.
  */
 
 const sign = (v: string) => `${v}.${createHmac("sha256", process.env.AUTH_SECRET ?? "dev-secret").update(v).digest("base64url")}`;
@@ -286,6 +290,60 @@ test("the secretary adds, corrects, retires, imports and enters members from the
  * reload. A player of the same club is then turned away from the screen and never sees her name. The entry is
  * set up with Prisma (the history is read from entries, which Registration makes); the add is the press.
  */
+/**
+ * THE NAME AND ITS PRESSES ARE ON THE SCREEN TOGETHER (UI/UX review, 23 Dec 2026). The table was 820px wide on a phone, so Edit and
+ * Set inactive were a sideways scroll away, with no name on the screen when they were pressed. Below 641px a member is a card. A
+ * club of its own, one member with a long name and a long address; looked at, never pressed. Each project is one width: 320, 393
+ * and 1280. The picture is for a person to look at.
+ */
+test("a member's name and presses are on the screen together, 48px under a finger", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(120_000);
+  const mark = `zz-membercard-${testInfo.project.name}`;
+  const club = await makeClub(mark);
+  const desk = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined });
+  try {
+    const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+    const name = "Zz Bartholomew Featherstonehaugh-Cholmondeley";
+    await prisma.member.create({
+      data: { organizationId: club.orgId, name, email: `${mark}-bartholomew.featherstonehaugh@example.invalid`, phone: "555-0100", handicap: 18.4 },
+    });
+    await signIn(desk, baseURL!, club, event.id);
+    const page = await desk.newPage();
+    await open(page);
+    const member = row(page, name).first();
+    const presses = member.getByRole("button");
+    await expect(presses, "the four presses of a member are not drawn").toHaveCount(4);
+    const width = page.viewportSize()!.width;
+    const phone = width <= 640;
+
+    const list = (await page.locator(".table-scroll", { has: page.getByLabel(`Select ${name}`) }).boundingBox())!;
+    const right = Math.min(width, list.x + list.width) + 1;
+    const said = (await member.getByText(name).first().boundingBox())!;
+    expect(said.x, "the member's name starts left of the list").toBeGreaterThanOrEqual(list.x - 1);
+    expect(said.x + said.width, "the member's name runs past the list").toBeLessThanOrEqual(right);
+    for (const press of await presses.all()) {
+      const box = (await press.boundingBox())!;
+      expect(box.x + box.width, `a press is cut at the edge of the list at ${width}px`).toBeLessThanOrEqual(right);
+      if (phone) {
+        expectAtLeastPx(box.width, 48, "a member's press, across");
+        expectAtLeastPx(box.height, 48, "a member's press, down");
+        expect(box.y, "the presses are not under the name").toBeGreaterThanOrEqual(said.y + said.height - 1);
+      }
+    }
+    const tiles = page.getByText("available for any tournament");
+    if (phone) await expect(tiles, "the counting tiles come before the first member on a phone").toBeHidden();
+    else await expect(tiles, "the counting tiles are gone at a desk").toBeVisible();
+
+    const pictures = join("test-results", "standard-setup-under-ten-names");
+    mkdirSync(pictures, { recursive: true });
+    await page.screenshot({ path: join(pictures, `members-${width}.png`), fullPage: true, animations: "disabled" });
+    if (width === 320) await expectFitsAt320(page, page.locator("main").first(), "Members", [member.getByTitle("Edit"), member.getByTitle("Set inactive")]);
+  } finally {
+    await closeAll(desk);
+    await dropClub(mark);
+  }
+});
+
 test.describe("@redesign", () => {
   test("a member is added on Members, her history opens under the list and is read again after a reload, and a player is turned away", async ({ browser, baseURL }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop", "one project: the list is a table at desktop width");
