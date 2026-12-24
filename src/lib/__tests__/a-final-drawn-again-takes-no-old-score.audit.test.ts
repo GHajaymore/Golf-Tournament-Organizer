@@ -489,6 +489,7 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     asPlayer("ann");
     const res = await answered(() => resultSeen(w.oldId, "A", "3&2", null, [NONE], [w.ids.ann, w.ids.bea]));
     toldDrawnAgain(res, "Ann's result", SAID.annResult);
+    expect((res as Record<string, unknown>).open, "CONTROL: Ann is in the match as it is now, and the club names it for her one press").toMatch(new RegExp(`^${called("cat")} v ${called("ann")}$`));
     await newDrawStandsBlank(w, "Ann's 3&2");
     expect((await w.now()).scoreStatus).not.toBe("confirmed");
   });
@@ -499,6 +500,7 @@ describe("n13: a phone still holding Ann v Bea, after the final is drawn again a
     // Bea's phone records "Ann won hole 1" (side A), the hole of the ruling's own sentence for her.
     const tap = await answered(() => tapsSeen(w.oldId, won("A"), NONE, [w.ids.ann, w.ids.bea]));
     toldDrawnAgain(tap, "Bea's phone", SAID.bea);
+    expect((tap as Record<string, unknown>).open, "Bea is no longer in it, and the club offered her phone a press to open a match that is not hers").toBeUndefined();
     await newDrawStandsBlank(w, "Bea's hole 1");
   });
 
