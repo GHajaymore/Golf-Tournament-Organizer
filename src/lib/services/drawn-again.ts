@@ -136,6 +136,8 @@ export async function refuseIfDrawnAgain(input: {
   actor: DrawnAgainActor;
   seen: Sides | null;
   sent: HeldPress;
+  /** Why this door takes no score at all, or null: for a door that has not asked yet. A lineup not announced is answered before it. */
+  shut?: () => Promise<string | null>;
 }): Promise<DrawnAgainRefusal | null> {
   const { eventId, row, actor, seen } = input;
   const now = sidesOf(row);
@@ -144,6 +146,8 @@ export async function refuseIfDrawnAgain(input: {
   const stage = await prisma.stage.findFirst({ where: { id: row.stageId, eventId }, select: { type: true, singleMatchRule: true, nine: true, scoreKeeping: true, endCheck: true, lineupPublished: true } });
   // A cup lineup not announced yet is not shown: the door says so in its own sentence (`LINEUP_HIDDEN`), to everybody but staff.
   if (actor.at === "phone" && !actor.staff && stage && lineupHidden(stage)) return null;
+  const shut = await input.shut?.();
+  if (shut) return { ok: false, error: shut };
 
   const before = readDrawnFrom(row.drawnFrom);
   // Drawn again before the pairs were kept, so who was in it then is not known.
@@ -230,11 +234,10 @@ export async function forThisDraw(input: {
   const row = await prisma.match.findFirst({ where: { id: String(input.matchId), eventId }, select: DRAWN_ROW });
   if (!row || drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: !!row.drawnFrom })) return { ok: true, seen };
   const player = session.role === "player";
-  const shut = (player ? await playerRoundRefusal(eventId, row.stageId) : null) ?? (await refuseScoreWriteIfCompleted(eventId));
-  if (shut) return { ok: false, error: shut };
+  const shut = async () => (player ? await playerRoundRefusal(eventId, row.stageId) : null) ?? (await refuseScoreWriteIfCompleted(eventId));
   const actor: DrawnAgainActor =
     !player && input.from === "desk" ? { at: "desk" } : { at: "phone", staff: !player, playerIds: () => myPlayerIds(eventId, session.email) };
-  return (await refuseIfDrawnAgain({ eventId, row, actor, seen, sent: input.sent })) ?? { ok: true, seen };
+  return (await refuseIfDrawnAgain({ eventId, row, actor, seen, sent: input.sent, shut })) ?? { ok: true, seen };
 }
 
 /**
