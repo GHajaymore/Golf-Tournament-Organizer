@@ -24,6 +24,7 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => null, createPlay
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { setEventStatus, setPrizeWinner } = await import("@/app/actions/tournament");
+const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
 const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
 const { loadEventState, standingRows } = await import("@/lib/services/tournament");
 
@@ -115,6 +116,15 @@ describe("Best net on a gross medal, the course with no index", () => {
     expect(standingRows(await stateOf(day)).slice(0, 4).map((r) => r.id)).toEqual([id.Dee, id.Ann, id.Bea, id.Cal]);
     const prize = await prisma.prize.create({ data: { eventId: day.eventId, category: "Best net" }, select: { id: true } });
     expect(await setPrizeWinner(prize.id, id.Bea)).toMatchObject({ ok: true });
+  });
+
+  /** Row of the builder's (the ruling's addendum, A5): money and prizes already given out are not asked for again. */
+  it("completed before the day: Best net stays as it was published, and nothing is said under it", async () => {
+    const { day } = await medal("pars");
+    await club.completedOn(day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    const field = await prizes(day);
+    expect(places(field.byScore.net)[0]).toEqual(["Dee", 1]);
+    expect(field.waits).toEqual({ nobody: null, net: null });
   });
 
   /** GREEN today: a gross total needs no index, whatever the round is ranked on. */

@@ -29,7 +29,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { boardWaitsWords, givesNoStrokes, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound } from "../domain/board-without-an-index";
+import { boardWaitsWords, givesNoStrokes, noNetOrderWords, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound } from "../domain/board-without-an-index";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { flightsAsOf } from "../domain/flights-then";
@@ -831,6 +831,11 @@ export interface EventState {
    * index (`boardWaitsWords`). Nobody in it is ranked then. A screen asks `boardWaitsFor`, which speaks for every kind of board.
    */
   boardWaits?: string | null;
+  /**
+   * WHY THE SAME FIELD HAS NO PLACES ON NET, or null: what a prize for the best net says, whatever this table is ranked on. A gross medal
+   * needs no stroke index for its own places, and off a card with none its net order was the gross one (golf ruling, 24 Dec 2026, item 3).
+   */
+  netWaits?: string | null;
   strokeRounds: DbStage[];
   /** `strokeRounds` less any rained off (`roundsOfTheCompetition`): what decides whether a round is a leg of a total. */
   competitionRounds: DbStage[];
@@ -1300,6 +1305,7 @@ export type StrokeTable = Pick<
   | "strokeUnit"
   | "strokeUnitLabel"
   | "boardWaits"
+  | "netWaits"
   | "strokeRounds"
   | "competitionRounds"
   | "countbackRounds"
@@ -2767,6 +2773,10 @@ export async function loadEventStateUncached(
   // At the sink, as money and a round scored by hand are, so that no screen, print, season or cut can show a place off it.
   const offNoIndex = rankingBasis === "gross" ? undefined : strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex(event, s, courseFor(s.id)));
   const boardWaits = offNoIndex ? boardWaitsWords({ round: nameOfRound(offNoIndex.id), course: courseFor(offNoIndex.id).name, points: stableford, over: isFinished(event.status) }) : null;
+  // Net places need the index on every round in the total, a gross one too: only the board's own places let a gross round off.
+  const offNoNet = rankingBasis === "net" ? offNoIndex : strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)));
+  const netWaits = offNoNet ? noNetOrderWords(courseFor(offNoNet.id).name) : null;
+  const waitsOn = (basis: RankingBasis): boolean => (basis === "gross" ? false : (basis === "net" ? netWaits : boardWaits) !== null);
 
   /**
    * WHO AN APPLIED CUT LEFT OUT, by the round they were cut after.
@@ -2947,7 +2957,7 @@ export async function loadEventStateUncached(
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
   const byFigure: StrokeStanding[] = cardsField
     .map(standingOf)
-    .map((s) => ((boardWaits && basis !== "gross") || (basis !== "stableford" && s.noStrokeTotal) ? { ...s, ranked: false } : s))
+    .map((s) => (waitsOn(basis) || (basis !== "stableford" && s.noStrokeTotal) ? { ...s, ranked: false } : s))
     .sort((x, y) => {
       // Unranked rows go to the bottom, together — a player who returned no
       // card and a player whose card stopped short are both on the sheet
@@ -3084,6 +3094,7 @@ export async function loadEventStateUncached(
     strokeUnit,
     strokeUnitLabel,
     boardWaits,
+    netWaits,
     strokeRounds,
     competitionRounds,
     countbackRounds: cbRounds,

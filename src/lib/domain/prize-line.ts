@@ -34,6 +34,8 @@ export interface PrizeRound {
 export interface PrizeWaits {
   /** The finishing order: the course has no stroke index on its card. */
   nobody: string | null;
+  /** The order by net, for a prize named for the best net: the same card, whatever the round is ranked on. */
+  net: string | null;
 }
 
 export interface PrizeOrders {
@@ -133,9 +135,10 @@ function listsFor(category: string, orders: PrizeOrders) {
 
 /** Why the list this prize opens on gives nobody a place, or null. A list by gross never waits: a gross total needs no stroke index. */
 export function prizeWaitsWords(category: string, orders: PrizeOrders): string | null {
-  const { round, onScore } = listsFor(category, orders);
+  const { line, round, onScore } = listsFor(category, orders);
   const waits = round ? round.waits : orders.waits;
-  return onScore ? null : (waits?.nobody ?? null);
+  if (!onScore) return waits?.nobody ?? null;
+  return line.basis === "net" ? (waits?.net ?? null) : null;
 }
 
 /** The winner list for one prize: in the order its own name asks for, the whole field in it. */

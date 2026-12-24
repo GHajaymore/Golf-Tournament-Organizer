@@ -66,6 +66,8 @@ export interface PrizeField {
   awardRefusal: string | null;
 }
 
+const NO_WAIT: PrizeWaits = { nobody: null, net: null };
+
 export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeField {
   const awardRefusal = prizeAwardRefusal(when);
   const drawn = flightDrawPlaces(state);
@@ -94,12 +96,10 @@ export function prizeFieldFor(state: EventState, when: PrizeAwardWhen): PrizeFie
   };
 }
 
-const NO_WAIT: PrizeWaits = { nobody: null };
-
-/** Why nobody has a place in the event, where that is a card with no stroke index. */
+/** Why nobody has a place in the event, or in its order by net, where that is a card with no stroke index. */
 function eventWaits(state: EventState): PrizeWaits {
   const { rounds, nobodyIsPlaced } = notWorkedOutIn(state);
-  return { nobody: nobodyIsPlaced && rounds[0] ? nobodyPlacedWords(rounds[0].course) : null };
+  return { nobody: nobodyIsPlaced && rounds[0] ? nobodyPlacedWords(rounds[0].course) : null, net: resultView(state).netWaits ?? null };
 }
 
 /** Everything but the rounds' own lists, the refusal and what waits: what the EVENT's result orders. */
@@ -123,7 +123,7 @@ function roundsOf(state: EventState, placed: boolean): PrizeField["rounds"] {
     const onScore = (basis: "gross" | "net") => (usesStandardBoard(stage.format) ? listed(table.strokeStandingsOn(basis)) : null);
     const waiting = placed ? waitingRound(state, stage) : null;
     return [{
-      waits: { nobody: waiting && nobodyPlacedWords(waiting.course) },
+      waits: { nobody: waiting && nobodyPlacedWords(waiting.course), net: placed ? (table.netWaits ?? null) : null },
       label: roundOrWeekLabel(state.stages, stage.id, leagueOf(state.event)),
       players: listed(table.strokeStandings),
       byScore: { gross: onScore("gross"), net: onScore("net") },
