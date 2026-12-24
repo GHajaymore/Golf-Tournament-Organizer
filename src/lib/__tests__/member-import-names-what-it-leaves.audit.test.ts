@@ -303,6 +303,24 @@ const ROWS: Row[] = [
     says: { ...NOTHING_SAID, added: 0, updated: 1 },
   },
   {
+    // He is on 6.8 over nine holes, 13.6 over eighteen. "N/A" does not say eighteen, so the same 6.8 is still a nine-hole index.
+    what: "C1 a nine-hole 6.8 sent again beside N/A in the 9/18 column: still a nine-hole index, as beside an empty cell",
+    held: [{ name: TOM, id: "7001", index: 6.8, nine: true }, { name: "zz-Lee Reed", index: 6.8, nine: true }, { name: "zz-Ann Moss", index: 6.8, nine: true }],
+    header: "name,handicap id,handicap,9/18",
+    // By his handicap ID, by the name alone, and the empty cell.
+    lines: [`${TOM},7001,6.8,N/A`, "zz-Lee Reed,,6.8,none", "zz-Ann Moss,,6.8,"],
+    members: asHeld({ name: TOM, id: "7001", index: 6.8, nine: true }, { name: "zz-Lee Reed", index: 6.8, nine: true }, { name: "zz-Ann Moss", index: 6.8, nine: true }),
+    says: { ...NOTHING_SAID, added: 0, updated: 3 },
+  },
+  {
+    what: "C1 control: the same line with 18 says eighteen, and he is changed to it",
+    held: [{ name: TOM, id: "7001", index: 6.8, nine: true }],
+    header: "name,handicap id,handicap,9/18",
+    lines: [`${TOM},7001,6.8,18`],
+    members: asHeld({ name: TOM, id: "7001", index: 6.8 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
     // 9.0 over nine holes is 18.0: 5.6 away.
     what: "RN-22 a nine-hole 9.0 for an eighteen-hole 12.4, on the name alone: out",
     held: [{ name: TOM, index: 12.4 }],

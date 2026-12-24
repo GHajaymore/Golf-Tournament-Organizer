@@ -142,6 +142,20 @@ describe("the entry list's cells and its length", () => {
     expect((await member(prisma, lee)).smsOptIn, "N/A was taken for a new number, and her yes to texts was asked again").toBe(true);
   });
 
+  it("C1 N/A in the 9/18 cell is a blank: a member's nine-hole 6.8 stays one, on the entry and in Members. Control: 18 says eighteen", async () => {
+    for (const [written, kind] of [["N/A", "9"], ["none", "9"], ["", "9"], ["18", "18"]] as const) {
+      const c = await club(prisma, organizerId, `say list 9/18 ${written || "blank"}`);
+      const ann = await hold(prisma, c, { name: ANN, handicap: 6.8 });
+      await prisma.member.update({ where: { id: ann }, data: { handicapType: "9" } });
+      await asTheSecretary(jar, organizerId, c.eventId);
+      const r = await importCsvSignups(csv("name,handicap,9/18", `${ANN},6.8,${written}`));
+      expect([r.error, r.imported], written).toEqual([undefined, 1]);
+      const select = { handicap: true, handicapType: true } as const;
+      expect(await prisma.player.findFirstOrThrow({ where: { eventId: c.eventId }, select }), `the entry, "${written}"`).toEqual({ handicap: 6.8, handicapType: kind });
+      expect(await prisma.member.findUniqueOrThrow({ where: { id: ann }, select }), `the member, "${written}"`).toEqual({ handicap: 6.8, handicapType: kind });
+    }
+  });
+
   it("C2-2 the same list sent again after an answer that never came: nobody is entered twice", async () => {
     const c = await club(prisma, organizerId, "say list again");
     await asTheSecretary(jar, organizerId, c.eventId);

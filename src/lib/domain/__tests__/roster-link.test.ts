@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { unlinkedPlayers, fieldRosterSummary } from "@/lib/domain/roster-link";
+import { unlinkedPlayers, membersAlreadyIn, fieldRosterSummary } from "@/lib/domain/roster-link";
 
 const p = (over: Partial<{ id: string; name: string; email: string; memberId: string | null }> = {}) => ({
   id: "p1",
@@ -48,6 +48,14 @@ describe("who in the field is on the roster", () => {
     ];
     const members = [{ id: "m1", email: "" }, { id: "m2", email: "sam@example.invalid" }];
     expect(unlinkedPlayers(field, members).map((x) => x.id)).toEqual(["c"]);
+  });
+});
+
+describe("the members who already have an entry, whom no second entry is filed under", () => {
+  it("by the link, and by the address where the entry has no link", () => {
+    const field = [p({ memberId: "m1", email: "" }), p({ id: "b", email: "SAM@example.invalid" }), p({ id: "c", email: "" })];
+    const members = [{ id: "m1", email: "" }, { id: "m2", email: "sam@example.invalid" }, { id: "m3", email: "" }, { id: "m4", email: "lee@example.invalid" }];
+    expect([...membersAlreadyIn(field, members)].sort()).toEqual(["m1", "m2"]);
   });
 });
 

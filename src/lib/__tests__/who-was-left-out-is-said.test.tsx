@@ -237,9 +237,14 @@ describe("the way out of a name already in the field, which can be followed", ()
   const LEAD = "zz-Tom Hale is already in the field under that name. If this is a different zz-Tom Hale, ";
   const FIRST_THE_OTHER = `${LEAD}first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
 
-  /** What is known of the one entered; and whether the tournament is under way, where taking him out is a withdrawal. */
-  const says = (known: Partial<Parameters<typeof namesakeInFieldWords>[2]>, underWay = false) =>
-    namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", email: "", inMembers: false, ...known }, underWay);
+  const BY_EMAIL = "add their email and press Add again.";
+  const OUT_AND_BACK = "withdraw the one already entered, add this one with a handicap ID, then press Put back beside the first.";
+  const BOTH_AGAIN = "remove the one already entered and add both, each with a handicap ID.";
+  const ANOTHER_NAME = "make this one's name different, such as with a middle initial, and press Add again.";
+
+  /** What is known of the one entered, and how things stand: under way (Withdraw, not Remove), a guest being added, a place he would lose. */
+  const says = (known: Partial<Parameters<typeof namesakeInFieldWords>[2]>, now: Partial<Parameters<typeof namesakeInFieldWords>[3]> = {}) =>
+    namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", email: "", inMembers: false, ...known }, { guest: false, underWay: false, keepsPlace: true, ...now });
 
   it("the one entered has a handicap ID: give this one another, whether or not he is in Members", () => {
     expect(says({ ghin: "7001", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
@@ -248,22 +253,32 @@ describe("the way out of a name already in the field, which can be followed", ()
   });
 
   it("he has none and is filed under nobody in Members: never sent there, where no handicap ID would reach his entry", () => {
-    expect(says({})).toBe(`${LEAD}add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.`);
+    expect(says({})).toBe(`${LEAD}${BY_EMAIL} With no email, ${BOTH_AGAIN}`);
   });
 
-  it("under way there is no Remove: he is withdrawn", () => {
-    expect(says({}, true)).toBe(`${LEAD}add their email and press Add again. With no email, withdraw the one already entered and add both, each with a handicap ID.`);
+  it("under way there is no Remove: he is withdrawn, this one is added, and he is put back with all he had", () => {
+    expect(says({}, { underWay: true })).toBe(`${LEAD}${BY_EMAIL} With no email, ${OUT_AND_BACK}`);
   });
 
-  it("under way and entered with an email, a withdrawn entry still holds the name: the second way out is not offered. Not under way it is", () => {
-    const withEmail = { email: "zz-tom@example.invalid" };
-    expect(says(withEmail, true)).toBe(`${LEAD}add their email and press Add again.`);
-    expect(says(withEmail)).toMatch(/With no email, remove the one already entered/);
+  it("where he would lose his place by it, or he is entered with an email and his name is held even when he is out: a different name, before launch and after", () => {
+    for (const underWay of [true, false]) {
+      expect(says({}, { underWay, keepsPlace: false })).toBe(`${LEAD}${BY_EMAIL} With no email, ${ANOTHER_NAME}`);
+      expect(says({ email: "zz-tom@example.invalid" }, { underWay })).toBe(`${LEAD}${BY_EMAIL} With no email, ${ANOTHER_NAME}`);
+    }
+  });
+
+  it("a guest is shown no Email box, so no sentence for one says email", () => {
+    const guest = true;
+    expect(says({}, { guest, underWay: true })).toBe(`${LEAD}${OUT_AND_BACK}`);
+    expect(says({}, { guest })).toBe(`${LEAD}${BOTH_AGAIN}`);
+    expect(says({}, { guest, underWay: true, keepsPlace: false })).toBe(`${LEAD}${ANOTHER_NAME}`);
+    expect(says({ email: "zz-tom@example.invalid" }, { guest, underWay: true })).toBe(`${LEAD}${ANOTHER_NAME}`);
+    for (const known of [{ ghin: "7001" }, { inMembers: true }]) expect(says(known, { guest, underWay: true })).not.toMatch(/email/i);
   });
 
   it("he has none: give him one first, in Members. The same where he has only a member number, which Add has no box for", () => {
     expect(says({ inMembers: true })).toBe(FIRST_THE_OTHER);
-    expect(says({ inMembers: true }, true)).toBe(FIRST_THE_OTHER);
+    expect(says({ inMembers: true }, { underWay: true })).toBe(FIRST_THE_OTHER);
     // A handicap ID on this one alone would be compared with nothing, and the same refusal would come back.
     expect(says({ memberNumber: "101", inMembers: true })).toBe(FIRST_THE_OTHER);
   });

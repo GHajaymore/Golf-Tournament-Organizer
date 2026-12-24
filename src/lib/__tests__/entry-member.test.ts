@@ -6,6 +6,7 @@ import {
   idKey,
   numberKey,
   leavesTheNameFree,
+  keepsHisPlace,
   namesakeInFieldWords,
   heldIdWords,
   type EntrantSays,
@@ -147,12 +148,36 @@ describe("a withdrawn entry nothing is known of does not hold the name (Golf, 24
   });
 });
 
+describe("whether the one entered would still have his place, withdrawn and put back round one more entry", () => {
+  const his = (over: Partial<Parameters<typeof keepsHisPlace>[0]>) => keepsHisPlace({ status: "confirmed", limit: 40, inField: 39, waitingMovesIn: 0, reserve: false, ...over });
+
+  it("where there is room for one more, and always in an open field", () => {
+    expect(his({})).toBe(true);
+    expect(his({ limit: 0, inField: 200, waitingMovesIn: 5 })).toBe(true);
+  });
+
+  it("not in a full field, nor where somebody waiting would be moved in first", () => {
+    expect(his({ inField: 40 })).toBe(false);
+    expect(his({ waitingMovesIn: 1 })).toBe(false);
+    expect(his({ inField: 38, waitingMovesIn: 1 })).toBe(true);
+  });
+
+  it("a reserve takes no place: a full field is no matter, one already over its limit is", () => {
+    expect(his({ inField: 40, reserve: true })).toBe(true);
+    expect(his({ inField: 41, reserve: true })).toBe(false);
+  });
+
+  it("only somebody in the field is kept as withdrawn: from the waiting list, or not yet approved, the entry goes", () => {
+    expect([his({ status: "waitlisted" }), his({ status: "pending" })]).toEqual([false, false]);
+  });
+});
+
 describe("the words a refusal says (Golf, 22 Dec, reworded 24 Dec, 4c)", () => {
   it("a name already in the field: what to give, and to whom", () => {
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "", email: "", inMembers: true }, false)).toBe(
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "", email: "", inMembers: true }, { guest: false, underWay: false, keepsPlace: true })).toBe(
       "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add a handicap ID and press Add again.",
     );
-    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "", email: "", inMembers: true }, false)).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "", email: "", inMembers: true }, { guest: false, underWay: false, keepsPlace: true })).toMatch(/first put a handicap ID on the one already entered, in Members\. Then add this one with a handicap ID\.$/);
   });
 
   it("a handicap ID another member holds: the namesake is named as such, anybody else is not named", () => {

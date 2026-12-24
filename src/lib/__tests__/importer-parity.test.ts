@@ -259,6 +259,16 @@ describe("b16 — one reading of the handicap-type column", () => {
     }
   });
 
+  it("C1 a cell that says there is nothing in it says neither, and every word that says something is read as before", async () => {
+    const { parseHandicapType, saidHandicapType } = await import("@/lib/domain/registration-intake");
+    for (const nothing of ["", "  ", "N/A", "n/a", "NA", "none", "-", "TBC", null, undefined]) {
+      expect(saidHandicapType(nothing), JSON.stringify(nothing)).toBeNull();
+    }
+    for (const word of ["9", "9 holes", "9H", "Nine", "18", "18 holes", "19", "full", "WHS", "0.9"]) {
+      expect(saidHandicapType(word), word).toBe(parseHandicapType(word));
+    }
+  });
+
   it("both importers ask it, and neither keeps a reading of its own", async () => {
     const { readSource } = await import("./source");
     const field = readSource("src/app/actions/tournament.ts");

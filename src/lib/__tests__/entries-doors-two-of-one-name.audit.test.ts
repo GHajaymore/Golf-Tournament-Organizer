@@ -21,6 +21,8 @@ vi.mock("next/cache", () => ({
 
 import { addSignup, removeSignup, reinstateWithdrawn, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
 import { registerForEvent } from "@/app/actions/register";
+import { addFieldToRoster } from "@/app/actions/roster";
+import { serializeBracketDraw } from "@/lib/domain/bracket";
 import {
   MARK,
   at,
@@ -305,22 +307,125 @@ async function goLive(c: Club) {
 }
 
 describe("Add player once the tournament is under way: one entered that nothing is known of", () => {
-  const SECOND_WAY = "add their email and press Add again. With no email, withdraw the one already entered and add both, each with a handicap ID.";
+  const OUT_AND_BACK = "withdraw the one already entered, add this one with a handicap ID, then press Put back beside the first.";
+  const SECOND_WAY = `add their email and press Add again. With no email, ${OUT_AND_BACK}`;
+  const ANOTHER_NAME = "make this one's name different, such as with a middle initial, and press Add again.";
+  const LEAD = `${TOM} is already in the field under that name. If this is a different ${TOM}, `;
+  /** The way out, pressed: the first out, this one in with a handicap ID, the first back. */
+  const outAndBack = async (enteredId: string, add: Parameters<typeof addSignup>[0]) => {
+    expect(await removeSignup(enteredId)).toMatchObject({ ok: true, outcome: "withdrawn" });
+    const added = await addSignup(add);
+    expect(added.error ?? "in", "the words sent the secretary to a press that refuses").toBe("in");
+    expect(await reinstateWithdrawn(enteredId)).toMatchObject({ ok: true });
+  };
 
-  it("ADD-1 and ADD-2 the way out in the words can be followed: he is withdrawn, and both go in, each with a handicap ID", async () => {
-    const t = await twoToms(prisma, organizerId, "father made first", "under way way out");
-    const entered = await enterTheFather(t, "confirmed", "");
-    await goLive(t);
-    await asTheSecretary(jar, organizerId, t.eventId);
+  it("ADD-1 and ADD-2 the way out in the words can be followed, for a member and for a guest: both are in, and the first keeps his card and his flight", async () => {
+    for (const standing of ["member", "guest"] as const) {
+      const c = await club(prisma, organizerId, `under way way out ${standing}`);
+      const flight = await prisma.group.create({ data: { eventId: c.eventId, name: "Flight A", position: 0 }, select: { id: true } });
+      const first = await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed", groupId: flight.id }, select: { id: true } });
+      await goLive(c);
+      const round = await prisma.stage.findFirstOrThrow({ where: { eventId: c.eventId }, select: { id: true } });
+      const strokes = JSON.stringify([5, 4, ...Array.from({ length: 16 }, () => null)]);
+      await prisma.scorecard.create({ data: { eventId: c.eventId, stageId: round.id, playerId: first.id, strokes } });
+      await asTheSecretary(jar, organizerId, c.eventId);
+      const refused = await addSignup({ name: TOM, handicap: 20.5, standing });
+      // A guest is shown no Email box, so he is not sent to it.
+      expect([refused.ok, refused.error], standing).toEqual([false, `${LEAD}${standing === "guest" ? OUT_AND_BACK : SECOND_WAY}`]);
+      await outAndBack(first.id, { name: TOM, ghin: "7001", handicap: 20.1, standing });
+      const [entries, his] = await Promise.all([
+        prisma.player.findMany({ where: { eventId: c.eventId }, orderBy: { seed: "asc" }, select: { id: true, status: true, groupId: true, standing: true } }),
+        prisma.scorecard.findMany({ where: { eventId: c.eventId }, select: { playerId: true, strokes: true } }),
+      ]);
+      expect(entries.map((e) => e.status), standing).toEqual(["confirmed", "confirmed"]);
+      expect([entries[0].id, entries[0].groupId, entries[1].standing], standing).toEqual([first.id, flight.id, standing]);
+      expect(his, standing).toEqual([{ playerId: first.id, strokes }]);
+    }
+  });
+
+  it("C3 the field is full: withdrawing him would give his place away, so that way is not said, and the one that is costs him nothing", async () => {
+    const c = await club(prisma, organizerId, "under way full", 2);
+    const first = await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" }, select: { id: true } });
+    await prisma.player.create({ data: { eventId: c.eventId, name: PAT, handicap: 18, seed: 2, status: "confirmed" } });
+    await goLive(c);
+    await asTheSecretary(jar, organizerId, c.eventId);
     const refused = await addSignup({ name: TOM, handicap: 20.5 });
-    expect([refused.ok, (refused.error ?? "").endsWith(SECOND_WAY)], refused.error).toEqual([false, true]);
-    expect(await removeSignup(entered.id)).toMatchObject({ ok: true, outcome: "withdrawn" });
-    const both = [await addSignup({ name: TOM, ghin: "7001", handicap: 12.4 }), await addSignup({ name: TOM, ghin: "7002", handicap: 20.1 })];
-    expect(both.map((r) => r.error ?? "in"), "the words sent the secretary to a press that refuses").toEqual(["in", "in"]);
-    expect((await entriesOf(prisma, t)).map((e) => [e.status, filedUnder(t, e.memberId)])).toEqual([["withdrawn", "no member"], ["confirmed", "the father"], ["confirmed", "the son"]]);
-    // Put back is as it was: his own row, back in the field.
-    expect(await reinstateWithdrawn(entered.id)).toMatchObject({ ok: true });
-    expect((await entriesOf(prisma, t)).map((e) => e.status)).toEqual(["confirmed", "confirmed", "confirmed"]);
+    expect(refused.error).toBe(`${LEAD}add their email and press Add again. With no email, ${ANOTHER_NAME}`);
+    expect(await addSignup({ name: `${TOM} J`, handicap: 20.5 })).toMatchObject({ ok: true });
+    expect((await entriesOf(prisma, c)).map((e) => [e.name, e.status])).toEqual([[TOM, "confirmed"], [PAT, "confirmed"], [`${TOM} J`, "waitlisted"]]);
+    expect((await prisma.player.findUniqueOrThrow({ where: { id: first.id }, select: { status: true } })).status).toBe("confirmed");
+  });
+
+  it("C3 one place free and somebody waiting for it: the same, because she would be moved in while he was out", async () => {
+    const c = await club(prisma, organizerId, "under way one waiting", 3);
+    await prisma.player.createMany({
+      data: [
+        { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" },
+        { eventId: c.eventId, name: PAT, handicap: 18, seed: 2, status: "confirmed" },
+        { eventId: c.eventId, name: `${MARK} Ann Moss`, handicap: 20, seed: 3, status: "waitlisted" },
+      ],
+    });
+    await goLive(c);
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect((await addSignup({ name: TOM, handicap: 20.5 })).error).toBe(`${LEAD}add their email and press Add again. With no email, ${ANOTHER_NAME}`);
+    // Control: she is not waiting, and the place is there for the new one.
+    await prisma.player.deleteMany({ where: { eventId: c.eventId, status: "waitlisted" } });
+    expect((await addSignup({ name: TOM, handicap: 20.5 })).error).toBe(`${LEAD}${SECOND_WAY}`);
+  });
+
+  it("C3 the one entered is on the waiting list, where Withdraw takes the entry away and there is nothing to put back", async () => {
+    const c = await club(prisma, organizerId, "under way entered waiting");
+    await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "waitlisted" } });
+    await goLive(c);
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect((await addSignup({ name: TOM, handicap: 20.5, standing: "guest" })).error).toBe(`${LEAD}${ANOTHER_NAME}`);
+  });
+
+  it("C3 a guest beside one entered with an email: he has no Email box, and a withdrawn entry with an email still holds the name, so a different name is the way, and it goes in", async () => {
+    const c = await club(prisma, organizerId, "under way guest beside email");
+    await prisma.player.create({ data: { eventId: c.eventId, name: TOM, email: at("under-way-guest"), handicap: 12.4, seed: 1, status: "confirmed" } });
+    await goLive(c);
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect((await addSignup({ name: TOM, handicap: 20.5, ghin: "7001", standing: "guest" })).error).toBe(`${LEAD}${ANOTHER_NAME}`);
+    expect(await addSignup({ name: `${TOM} J`, handicap: 20.5, standing: "guest" })).toMatchObject({ ok: true });
+  });
+
+  it("C3 a knockout with his walkover already recorded, the new one added as a reserve: the way out works, full or not, and the draw and the walkover stay as they were", async () => {
+    const c = await club(prisma, organizerId, "under way knockout", 4);
+    const ids: string[] = [];
+    for (const [i, name] of [TOM, PAT, `${MARK} Ann Moss`, `${MARK} Lee Reed`].entries()) {
+      ids.push((await prisma.player.create({ data: { eventId: c.eventId, name, handicap: 10 + i, seed: i + 1, status: "confirmed" }, select: { id: true } })).id);
+    }
+    await prisma.stage.create({ data: { eventId: c.eventId, position: 0, type: "Bracket Stage", format: "Match Play", holes: 18 } });
+    // Four seeds: 1 v 4 and 2 v 3. He is the first seed, and his tie went to the fourth as a walkover.
+    await prisma.event.update({ where: { id: c.eventId }, data: { status: "live", bracketDraw: serializeBracketDraw(ids) } });
+    await prisma.bracketWinner.create({ data: { eventId: c.eventId, key: "winners-0-0", winnerId: ids[3], result: "Walkover", players: `${ids[0]}|${ids[3]}` } });
+    const drawn = async () => ({
+      draw: (await prisma.event.findUniqueOrThrow({ where: { id: c.eventId }, select: { bracketDraw: true } })).bracketDraw,
+      results: await prisma.bracketWinner.findMany({ where: { eventId: c.eventId }, select: { key: true, winnerId: true, result: true, players: true } }),
+    });
+    const before = await drawn();
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect((await addSignup({ name: TOM, handicap: 20.5, reserve: true })).error).toBe(`${LEAD}${SECOND_WAY}`);
+    await outAndBack(ids[0], { name: TOM, ghin: "7001", handicap: 20.1, reserve: true });
+    expect((await entriesOf(prisma, c)).map((e) => e.status)).toEqual(["confirmed", "confirmed", "confirmed", "confirmed", "waitlisted"]);
+    expect(await drawn()).toEqual(before);
+  });
+
+  it("C3 a round robin: into his own flight the two would have no match against each other, so that way is not said; into another flight it is", async () => {
+    const c = await club(prisma, organizerId, "under way round robin");
+    const [a, b] = [
+      (await prisma.group.create({ data: { eventId: c.eventId, name: "Flight A", position: 0 }, select: { id: true } })).id,
+      (await prisma.group.create({ data: { eventId: c.eventId, name: "Flight B", position: 1 }, select: { id: true } })).id,
+    ];
+    await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed", groupId: a } });
+    await prisma.player.create({ data: { eventId: c.eventId, name: PAT, handicap: 18, seed: 2, status: "confirmed", groupId: b } });
+    await prisma.stage.create({ data: { eventId: c.eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18 } });
+    await prisma.event.update({ where: { id: c.eventId }, data: { status: "live" } });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const into = async (flightId: string) => (await addSignup({ name: TOM, handicap: 20.5, flightId })).error;
+    expect(await into(a)).toBe(`${LEAD}add their email and press Add again. With no email, ${ANOTHER_NAME}`);
+    expect(await into(b)).toBe(`${LEAD}${SECOND_WAY}`);
   });
 
   it("ADD-3 and the other controls: refused as before wherever the new one has no handicap ID, or anything tells who the entry is", async () => {
@@ -331,7 +436,7 @@ describe("Add player once the tournament is under way: one entered that nothing 
       { what: "a withdrawn entry with that handicap ID", ghin: "7001", add: { ghin: "7001" }, says: PUT_BACK },
       { what: "a withdrawn entry filed under a member with no handicap ID", filedUnderFather: true, add: { ghin: "7001" }, says: PUT_BACK },
       { what: "still in the field", status: "confirmed", add: { ghin: "7001" }, says: SECOND_WAY },
-      { what: "still in the field, with an email: only the way that works is said", status: "confirmed", email: at("under-way-in"), add: { ghin: "7001" }, says: "add their email and press Add again." },
+      { what: "still in the field, with an email: only the way that works is said", status: "confirmed", email: at("under-way-in"), add: { ghin: "7001" }, says: `add their email and press Add again. With no email, ${ANOTHER_NAME}` },
     ];
     const wrong: string[] = [];
     for (const [i, c] of cases.entries()) {
@@ -362,6 +467,82 @@ describe("Add player once the tournament is under way: one entered that nothing 
     await provedAs(prisma, jar, at("withdrawn-link"), TOM);
     expect(await registerForEvent(link.token, { name: TOM, email: at("withdrawn-link"), handicap: "12.4", handicapType: "18" })).toMatchObject({ ok: true, already: true });
     expect(await entriesOf(prisma, link)).toHaveLength(1);
+  });
+});
+
+/* ------------------------------------------------------------------ Nobody is filed under a member who already has an entry */
+
+describe("C2 a member who already has an entry in the event is never given a second one", () => {
+  const under = async (c: Club) => (await entriesOf(prisma, c)).map((e) => e.memberId);
+
+  it("the father is withdrawn, his son of one name added with a handicap ID, the father put back, and the field added to Members: the son keeps his own 20.1", async () => {
+    const c = await club(prisma, organizerId, "c2 father put back");
+    const father = await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" }, select: { id: true } });
+    await goLive(c);
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect(await removeSignup(father.id)).toMatchObject({ ok: true, outcome: "withdrawn" });
+    expect(await addSignup({ name: TOM, ghin: "7001", handicap: 20.1 })).toMatchObject({ ok: true });
+    expect(await reinstateWithdrawn(father.id)).toMatchObject({ ok: true });
+    const son = await prisma.member.findFirstOrThrow({ where: { organizationId: c.orgId }, select: { id: true } });
+    expect(await addFieldToRoster()).toMatchObject({ ok: true, added: 0, linked: 0, notAdded: [{ name: TOM, lines: 1 }] });
+    expect(await member(prisma, son.id), "the son was given his father's handicap").toMatchObject({ handicap: 20.1, ghin: "7001" });
+    expect(await under(c), "the father's entry was filed under his son").toEqual([null, son.id]);
+    expect(await membersNamed(prisma, c, TOM)).toBe(1);
+  });
+
+  it("the field added to Members, the son known to have an entry by his address alone: the father is not filed under him", async () => {
+    const c = await club(prisma, organizerId, "c2 by address");
+    const son = await hold(prisma, c, { name: TOM, email: at("c2-son"), handicap: 20.1 });
+    await prisma.player.createMany({
+      data: [
+        { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" },
+        { eventId: c.eventId, name: TOM, email: at("c2-son"), handicap: 20.1, seed: 2, status: "confirmed" },
+      ],
+    });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect(await addFieldToRoster()).toMatchObject({ added: 0, linked: 0, notAdded: [{ name: TOM, lines: 1 }] });
+    expect((await member(prisma, son)).handicap).toBe(20.1);
+    expect((await under(c))[0]).toBeNull();
+  });
+
+  it("the field added to Members, two of one name and neither held: one is made a member, and the other is not filed under him", async () => {
+    const c = await club(prisma, organizerId, "c2 one press");
+    await prisma.player.createMany({
+      data: [
+        { eventId: c.eventId, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" },
+        { eventId: c.eventId, name: TOM, handicap: 20.1, seed: 2, status: "confirmed" },
+      ],
+    });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    expect(await addFieldToRoster()).toMatchObject({ added: 1, linked: 1, notAdded: [{ name: TOM, lines: 1 }] });
+    const linked = await prisma.player.findMany({ where: { eventId: c.eventId, memberId: { not: null } }, select: { memberId: true, handicap: true } });
+    expect(linked).toHaveLength(1);
+    expect((await member(prisma, linked[0].memberId!)).handicap, "the member made for one was given the other's handicap").toBe(linked[0].handicap);
+  });
+
+  it("Add player, by an email, beside a father filed under a member with no email and no handicap ID: the father keeps his 12.4 and his blank email", async () => {
+    const c = await club(prisma, organizerId, "c2 add by email");
+    const father = await hold(prisma, c, { name: TOM, handicap: 12.4 });
+    await prisma.player.create({ data: { eventId: c.eventId, memberId: father, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" } });
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const r = await addSignup({ name: TOM, email: at("c2-add"), handicap: 20.5 });
+    expect(r.ok, r.error).toBe(true);
+    expect(r.said ?? "").toContain("entered without a link to Members");
+    expect(await member(prisma, father)).toMatchObject({ handicap: 12.4, email: "" });
+    expect(await under(c)).toEqual([father, null]);
+  });
+
+  it("Edit of an entry filed under nobody: never linked to a member another entry has. Control: linked where the member has none", async () => {
+    for (const fatherEntered of [true, false]) {
+      const c = await club(prisma, organizerId, `c2 edit ${fatherEntered}`);
+      const father = await hold(prisma, c, { name: TOM, handicap: 12.4 });
+      if (fatherEntered) await prisma.player.create({ data: { eventId: c.eventId, memberId: father, name: TOM, handicap: 12.4, seed: 1, status: "confirmed" } });
+      const other = await prisma.player.create({ data: { eventId: c.eventId, name: TOM, handicap: 20.1, seed: 2, status: "confirmed" }, select: { id: true } });
+      await asTheSecretary(jar, organizerId, c.eventId);
+      expect(await updateSignup(other.id, { phone: "+1 555 0104" })).toMatchObject({ ok: true });
+      const now = await prisma.player.findUniqueOrThrow({ where: { id: other.id }, select: { memberId: true } });
+      expect([now.memberId, (await member(prisma, father)).phone], fatherEntered ? "the father has an entry" : "control").toEqual(fatherEntered ? [null, ""] : [father, "+1 555 0104"]);
+    }
   });
 });
 
