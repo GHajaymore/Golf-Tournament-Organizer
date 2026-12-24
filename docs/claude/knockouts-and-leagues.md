@@ -155,8 +155,12 @@ nothing; the qualifying rounds it closes are left owed a check (`closedWithoutAs
 **A DIVISION INTO FLIGHTS that no close and no result had fixed when Complete closed the last round is owed a check too, for who has
 left** (Golf Product Lead, 24 Dec 2026): Complete marks the KNOCKOUT'S OWN round (`flightsNotFixedYet`, `flightsOwedACheck`). A mark on
 the qualifying round says a score came in, which moves nobody in a division, so the two are never confused. **Check the draw**, or the
-next result, then takes out who left through `leaversOutOfTheFlights`, exactly as a close does, and that is the only thing that takes
-this mark off; `drawMayBeChecked` is the page's question. Rows FL-1 to FL-6 in `a-flight-of-one.audit.test.ts`.
+next result, then takes out who left through `leaversOutOfTheFlights`, exactly as a close does, and that is what answers
+this mark; `drawMayBeChecked` is the page's question. Rows FL-1 to FL-6 in `a-flight-of-one.audit.test.ts`.
+**Nothing but Complete writes that mark** (24 Dec 2026): strokes given for the knockout, or a cut into it, are saved on a round that
+Complete has closed, so `markTheDrawOwed` leaves a division's own round alone, by the one constant `keepPublishedDraw` leaves it by
+(`A_DIVISIONS_OWN_ROUND`). And a mark found there once a result has fixed the flights comes off with nobody moved
+(`flightsAskedAsACloseAsks`). With no result in it cannot be told from Complete's: never write one from anywhere else.
 **THE FIRST RESULT WAITS FOR THE ROUNDS BEFORE THE KNOCKOUT** (Golf Product Lead, 24 Dec 2026, KO-1 to KO-10). A first result holds the
 draw for good, so while a playing round before the knockout is open it is refused, at the winner's press, at Approve and at a player's
 report (`openRoundThisWaitsFor`, asked behind the event's lock in `tieWriteUnderLock` and `fileTieReportUnderLock`). Once a result or a

@@ -70,6 +70,16 @@ type EventState = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 const UNDER_THE_EVENT_LOCK = { maxWait: 5_000, timeout: 15_000 } as const;
 
 /**
+ * THE ROUND THAT CARRIES A DIVISION'S OWN MARK: the knockout's, while it is played in flights. A mark there says that Complete left the
+ * division owed a check for who has left (`flightsOwedACheck`), and nothing else. So a score's ask takes none off there
+ * (`keepPublishedDraw`), and a score or a cut puts none on (`markTheDrawOwed`): one constant, so the two cannot come to differ.
+ */
+const A_DIVISIONS_OWN_ROUND = { type: { in: [...KNOCKOUT_STAGE_TYPES] }, event: { bracketMode: "flights" } };
+
+/** A report on a tie the reporter is not in, whichever of the two draws it is held to. */
+const NOT_IN_THE_TIE = "You can only report a tie you are playing in.";
+
+/**
  * HAS THIS KNOCKOUT BEEN PLAYED (5.3, design-redraw-race-final, 23 Dec 2026): the ONE answer for every door that asks
  * whether a draw may move. A result is played; so is a result a player has REPORTED and the club has not answered yet
  * (Golf Product Lead, Q3, 22 Dec 2026: the two players saying they played it is the strongest sign they did). Asked on
@@ -522,6 +532,8 @@ export async function fileTieReportUnderLock(input: {
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
+        // Somebody who is not in the tie the page drew: there is nothing of his to judge, so the draw is not asked for him.
+        if (!input.seen.some((id) => input.reporterIds.has(id))) return { ok: false as const, error: NOT_IN_THE_TIE };
         await askTheOwedDraw(tx, input.eventId, input.actor);
         const state = await loadEventStateUncached(input.eventId, undefined, tx);
         const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
@@ -564,7 +576,7 @@ async function notTakenUnderLock(
   const [x, y] = before && drawnAsSeen({ now: before, seen: input.seen, slotted: false, drawnAgain: true }) ? before : NO_TIE;
   if (!x) return { ok: false, error: outOfDateWords("report") };
   const reporterId = input.reporterIds.has(x) ? x : input.reporterIds.has(y) ? y : "";
-  if (!reporterId) return { ok: false, error: "You can only report a tie you are playing in." };
+  if (!reporterId) return { ok: false, error: NOT_IN_THE_TIE };
   if (input.winnerId !== x && input.winnerId !== y) return { ok: false, error: "Choose who won the tie." };
   const other = reporterId === x ? y : x;
   const margin = cleanMargin(input.result);
@@ -727,12 +739,19 @@ const divisionAsWritten = (tx: Prisma.TransactionClient, eventId: string) =>
  * left is taken out as a close takes them out (`leaversOutOfTheFlights`), and a flight that leaves with one player is said as a close
  * says it. Null where no division is owed one, or a round before the knockout is open again: its close is the check then.
  *
+ * NOR WHERE A RESULT HAS FIXED THE FLIGHTS (`flightsNotFixedYet`): whoever left since keeps the place, whatever wrote the mark, so it
+ * comes off and nobody is moved. With no result in, a mark alone cannot be told from Complete's, which is why nothing else writes one.
+ *
  * With a result about to be recorded the lone player's sentence is left out: it offers to move her, and from that result nobody is moved.
  */
 async function flightsAskedAsACloseAsks(tx: Prisma.TransactionClient, eventId: string, { actor, press }: AskedAloud): Promise<{ asked: DrawAsked; said: string } | null> {
   const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true, drawOwedAt: true } });
   const was = await divisionAsWritten(tx, eventId);
   if (!was || !flightsOwedACheck(was, stages) || !drawIsPublished(was, stages)) return null;
+  if (!(await flightsNotFixedYet(tx, eventId))) {
+    await tx.stage.updateMany({ where: { eventId, drawOwedAt: { not: null }, ...A_DIVISIONS_OWN_ROUND }, data: { drawOwedAt: null } });
+    return null;
+  }
   const ofThePrizes = await leaversOutOfTheFlights(tx, eventId, "published", actor);
   if ((await divisionAsWritten(tx, eventId))?.bracketDraw === was.bracketDraw) return { asked: "stands", said: "" };
   const state = press === "check" ? await loadEventStateUncached(eventId, undefined, tx) : null;
@@ -848,8 +867,7 @@ export function tieRoundWords(state: EventState, key: string): string {
  * division's own, on the knockout's round (`flightsOwedACheck`): that asks who has left, and nothing here answers it.
  */
 export async function keepPublishedDraw(db: Prisma.TransactionClient, eventId: string, opts: AskedHow = {}): Promise<DrawAsked> {
-  const aDivisions = { type: { in: [...KNOCKOUT_STAGE_TYPES] }, event: { bracketMode: "flights" } };
-  if (opts.again) await db.stage.updateMany({ where: { eventId, drawOwedAt: { not: null }, NOT: aDivisions }, data: { drawOwedAt: null } });
+  if (opts.again) await db.stage.updateMany({ where: { eventId, drawOwedAt: { not: null }, NOT: A_DIVISIONS_OWN_ROUND }, data: { drawOwedAt: null } });
   const event = await db.event.findUnique({
     where: { id: eventId },
     select: { status: true, bracketMode: true, bracketDraw: true, bracketDrawWas: true, qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true },
@@ -1164,11 +1182,14 @@ async function roundIsClosed(eventId: string, stageId: string): Promise<boolean>
  * The round is marked: its draw is owed a check, until it has been asked. The same wait as the read before it and no longer: the two
  * together outlast the longest close (its transaction ends at 15 s), so only something else holding the round leaves it unmarked,
  * and then the draw is asked all the same.
+ *
+ * All but a division's own round, which is Complete's to mark (`A_DIVISIONS_OWN_ROUND`): strokes given for the knockout, or a cut into
+ * it, say nothing of who has left. A cut is followed at the ask and at the first result without a mark (`divisionFollowsTheCut`).
  */
 async function markTheDrawOwed(eventId: string, stageId: string): Promise<void> {
   const mark = prisma.$transaction([
     prisma.$executeRaw`SET LOCAL lock_timeout = '8s'`,
-    prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { drawOwedAt: new Date() } }),
+    prisma.stage.updateMany({ where: { id: stageId, eventId, NOT: A_DIVISIONS_OWN_ROUND }, data: { drawOwedAt: new Date() } }),
   ]);
   await orBusy(mark, "a round was held too long to mark that its draw is owed a check", stageId);
 }

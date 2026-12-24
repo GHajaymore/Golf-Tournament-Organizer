@@ -175,6 +175,45 @@ describe("the first result waits until the round is closed", () => {
   });
 });
 
+/**
+ * A REPORT IS ASKED OF THE DRAW ONLY FOR SOMEBODY IN THE TIE (24 Dec 2026). Eve's card is a 6 and the draw was never asked about it, as
+ * a correction in a busy moment leaves it: the round is marked, and the next to ask makes the draw again. Eve is fifth, so she is in no
+ * tie of the draw as it is written down.
+ */
+describe("a report while the draw is owed a check", () => {
+  const owed = async () => {
+    const t = await published();
+    await prisma.scorecard.updateMany({ where: { stageId: t.stages[0], playerId: t.id.Eve }, data: { strokes: JSON.stringify(over(6)) } });
+    await prisma.stage.update({ where: { id: t.stages[0] }, data: { drawOwedAt: new Date() } });
+    return t;
+  };
+  const marked = async (t: Club) => (await prisma.stage.findUniqueOrThrow({ where: { id: t.stages[0] } })).drawOwedAt !== null;
+  const lines = (t: Club) => prisma.auditLog.count({ where: { eventId: t.eventId } });
+  const reportsAnothersTie = async (t: Club, who: string): Promise<Answer> => {
+    await as(t, who);
+    try {
+      return await reportBracketResult(FIRST, t.id.Ann, "3&2", [t.id.Ann, t.id.Dee]);
+    } finally {
+      staff(t);
+    }
+  };
+
+  it.each(["Eve", "Bob"])("%s reports a tie the reporter is not in: it asks nothing and changes nothing", async (who) => {
+    const t = await owed();
+    const before = await lines(t);
+    expect(await reportsAnothersTie(t, who)).toEqual({ ok: false, error: "You can only report a tie you are playing in." });
+    expect({ marked: await marked(t), added: (await lines(t)) - before, stored: (await kit.draw(t)).stored }).toEqual({ marked: true, added: 0, stored: ["Ann", "Bob", "Cal", "Dee"] });
+    expect(await held(t)).toEqual({ results: [], reports: [], ties: OLD });
+  });
+
+  it("CONTROL Bob reports his own tie: the draw is asked first, and his report is taken on the draw it made", async () => {
+    const t = await owed();
+    taken(await reports(t, SECOND, "Bob", "Cal"), "Bob reports his own tie");
+    expect(await marked(t)).toBe(false);
+    expect(await held(t)).toEqual({ results: [], reports: [`${SECOND} Bob`], ties: NEW });
+  });
+});
+
 /** The division as it is written down: flights by their players' names. */
 async function divided(t: Club, flights: string[][]) {
   const plan = { v: 2, criterion: "handicap", flights: flights.map((who, i) => ({ name: `Flight ${"ABC"[i]}`, playerIds: who.map((w) => t.id[w]) })) };

@@ -242,15 +242,18 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(at.every((i) => i >= 0), "a step of the ask is gone").toBe(true);
     expect([...at].sort((a, b) => a - b), "the round is read, then marked, then asked").toEqual(at);
     // The mark waits no longer than the read. The two together, 16 s, outlast a close, whose own limit is 15 s.
-    expect(part("markTheDrawOwed")).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '8s'`,\s*prisma\.stage\.updateMany\(\{ where: \{ id: stageId, eventId \}, data: \{ drawOwedAt: new Date\(\) \} \}\),\s*\]\)/);
+    expect(part("markTheDrawOwed")).toMatch(/prisma\.\$transaction\(\[\s*prisma\.\$executeRaw`SET LOCAL lock_timeout = '8s'`,\s*prisma\.stage\.updateMany\(\{ where: \{ id: stageId, eventId, NOT: A_DIVISIONS_OWN_ROUND \}, data: \{ drawOwedAt: new Date\(\) \} \}\),\s*\]\)/);
     // Taken off before anything is read, and nowhere else.
     const keep = part("keepPublishedDraw");
     expect(keep.indexOf("drawOwedAt: null")).toBeGreaterThan(-1);
     expect(keep.indexOf("drawOwedAt: null")).toBeLessThan(keep.indexOf("db.event.findUnique("));
     const takesOff = [...services, ...Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src))].filter((f) => /drawOwedAt: null\b/.test(f.body)).map((f) => f.name);
-    // And a division's own mark, on the knockout's round (24 Dec 2026), by the one that answers it: whoever has left is taken out.
-    expect(takesOff).toEqual(["leaversOutOfTheFlights", "keepPublishedDraw"]);
-    expect(keep, "the ask leaves a division's mark for that one").toMatch(/const aDivisions = \{ type: \{ in: \[\.\.\.KNOCKOUT_STAGE_TYPES\] \}, event: \{ bracketMode: "flights" \} \};\s*if \(opts\.again\) await db\.stage\.updateMany\(\{ where: \{ eventId, drawOwedAt: \{ not: null \}, NOT: aDivisions \}/);
+    // And a division's own mark, on the knockout's round (24 Dec 2026), by the one that answers it: whoever has left is taken out. Or, once
+    // a result has fixed the flights, by the one that would have asked it: nobody is moved.
+    expect(takesOff).toEqual(["leaversOutOfTheFlights", "flightsAskedAsACloseAsks", "keepPublishedDraw"]);
+    // One constant says which round is a division's own: the ask leaves its mark there, and a score or a cut writes none (above).
+    expect(service.split(/const A_DIVISIONS_OWN_ROUND = \{ type: \{ in: \[\.\.\.KNOCKOUT_STAGE_TYPES\] \}, event: \{ bracketMode: "flights" \} \};/).length - 1, "said in one place").toBe(1);
+    expect(keep, "the ask leaves a division's mark for that one").toMatch(/if \(opts\.again\) await db\.stage\.updateMany\(\{ where: \{ eventId, drawOwedAt: \{ not: null \}, NOT: A_DIVISIONS_OWN_ROUND \}/);
     const leavers = part("leaversOutOfTheFlights");
     expect(leavers.indexOf("drawOwedAt: null")).toBeLessThan(leavers.indexOf("tx.player.findMany("));
     // Nobody hands it a transaction, and nobody calls it inside one.

@@ -62,6 +62,10 @@ const KNOWN_OFF_CLIENT: Record<string, string> = {
     "pure: `domain/bracket.ts` words, from what `keepPublishedDraw` answered on this scope's own `db`",
   "src/lib/services/knockout-result.ts  return drawAskedWords(":
     "pure: `domain/bracket.ts` words, from the state and reports this scope has just read on its own `db`",
+  'src/lib/services/knockout-result.ts  return aTieIsPlayedIn(key.slice(0, key.indexOf("-")), [...recorded.map((r) => r.key), ...reported]) ? null : open;':
+    "pure: `domain/who-may-be-drawn.ts` reads the keys it is handed, from the results and reports this scope has just read on its own `tx`",
+  "src/lib/services/knockout-result.ts  return parseBracketDraw(state.event.bracketDraw) !== null || (await roundsOnceClosed(eventId, tx)).has(open.id);":
+    "pure: `domain/bracket.ts` reads the draw out of its text, and the one read on this line is handed `tx`",
 };
 
 /** A parameter of one of these types is a database client handed in by the caller. */
@@ -505,7 +509,8 @@ describe("a transaction stays on its own connection", () => {
       expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
     }
     // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
-    // The three words calls of `knockout-result.ts` are `domain/bracket.ts`'s, which reaches no database: that is read in
+    // The three words calls of `knockout-result.ts`, its `parseBracketDraw` and its `aTieIsPlayedIn` are `domain/bracket.ts`'s and
+    // `domain/who-may-be-drawn.ts`'s, which reach no database: that is read in
     // `the-bracket-words-a-transaction-returns-reach-no-database.test.ts` (a module under mutation, so out of the sandbox).
   });
 });

@@ -1209,6 +1209,55 @@ describe("FL: a player leaves a flight, the tournament is completed with the med
     expect({ flights: await division(t), changed: await changedLines(t) }).toEqual({ flights: [OTHER_FOUR, HERS], changed: [] });
   });
 
+  /**
+   * STROKES GIVEN FOR THE KNOCKOUT, once Complete has closed its round and the tournament is reopened (24 Dec 2026). The same press asks the
+   * draw, as any change to a closed round does, and that asks who qualified: never who has left a flight the players have been shown.
+   */
+  const knockoutRound = (t: Club) => prisma.stage.findFirstOrThrow({ where: { eventId: t.eventId, type: "Bracket Stage" } });
+  const strokesForDee = async (t: Club) => {
+    const round = await knockoutRound(t);
+    expect(round.closedAt, "SET-UP: Complete closed the knockout's round, and Reopen opens none").not.toBeNull();
+    expect(await tournamentActions.setRoundHandicapOverride(round.id, t.id.Dee, 5), "five strokes for Dee").toEqual({ ok: true });
+    expect(await prisma.roundHandicap.count({ where: { stageId: round.id, playerId: t.id.Dee, override: 5 } }), "and they are given").toBe(1);
+  };
+  const asItWas = async (t: Club) => ({ owed: (await knockoutRound(t)).drawOwedAt, line: await notChecked(t), flights: await division(t), changed: await changedLines(t) });
+  const STANDS = { owed: null, line: false, flights: [OTHER_FOUR, HERS], changed: [] };
+
+  it("FL-3 and strokes are then given for the knockout: the flights a result has fixed stand, and Ida keeps her place", async () => {
+    const t = await started([]);
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes");
+    taken(await beatsGus(t), "SET-UP: a result in Flight A");
+    taken(await setRoundClosed(t.medalId, false), "SET-UP: the medal opens again");
+    await statusOf(t, "Ida", "withdrawn");
+    await completes(t);
+    await reopens(t);
+    await strokesForDee(t);
+    expect(await asItWas(t)).toEqual(STANDS);
+  });
+
+  it("no result is in, and the medal was closed by its own press before Ida left: strokes given for the knockout move nobody either", async () => {
+    const t = await started([]);
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes, and the players see the draw");
+    await statusOf(t, "Ida", "withdrawn");
+    await completes(t);
+    await reopens(t);
+    expect(await asItWas(t), "SET-UP: nothing is owed").toEqual(STANDS);
+    await strokesForDee(t);
+    expect(await asItWas(t)).toEqual(STANDS);
+  });
+
+  // No press leaves this mark now, so it is written by hand: the check does not trust it over the result.
+  it("the knockout's round is marked though a result has fixed the flights: the check takes the mark off and moves nobody", async () => {
+    const t = await started([]);
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes");
+    taken(await beatsGus(t), "SET-UP: a result in Flight A");
+    await statusOf(t, "Ida", "withdrawn");
+    await prisma.stage.update({ where: { id: (await knockoutRound(t)).id }, data: { drawOwedAt: new Date() } });
+    expect(await notChecked(t), "SET-UP: the Bracket offers the check").toBe(true);
+    expect(await knockoutResults.checkTheDraw()).toEqual({ ok: true, said: "The draw stands." });
+    expect(await asItWas(t)).toEqual(STANDS);
+  });
+
   it("FL-5: completed and reopened twice: one check, and the same flights; completed and reopened once more, there is nothing to check", async () => {
     const t = await reopened(["Ida"]);
     await completes(t);

@@ -311,6 +311,16 @@ describe("a result, a report and an approval ask an owed draw first", () => {
     });
   });
 
+  // The fifth has gone in as first and the fourth is out, so an ask would make the draw again. He plays in no tie of the draw as it is.
+  it("a report on a tie the reporter is not in asks nothing and changes nothing", async () => {
+    published();
+    fifthIsFirst();
+    mark();
+    const answer = await fileTieReportUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, reporterIds: new Set([P(5)]), actor: "zz Sec", at: new Date("2026-06-07T09:00:00Z") });
+    expect(answer).toEqual({ ok: false, error: "You can only report a tie you are playing in." });
+    expect([reports(), drawn(), medal().drawOwedAt, lines()]).toEqual([0, OLD, expect.any(Date), []]);
+  });
+
   it("the draw was asked and stands: there is nothing to tell anybody", async () => {
     published();
     mark();
@@ -359,7 +369,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
         .map((b) => ({ name: /function (\w+)/.exec(b)![1], body: b.split(/\n\}\r?\n/)[0] }))
         .filter((b) => !THE_WRITES.includes(b.name) && WRITES_ONE.test(b.body));
     const ASKS =
-      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
+      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:if \(!input\.seen\.some\(\(id\) => input\.reporterIds\.has\(id\)\)\) return \{ ok: false as const, error: NOT_IN_THE_TIE \};\s*)?(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
     const everywhere = ["src/app/actions", "src/lib/services"].flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => readSource(`${dir}/${f}`)));
     const doors = doorsIn(everywhere);
     expect(doors.map((d) => d.name).sort()).toEqual(["approveTieReportUnderLock", "fileTieReportUnderLock", "recordLoneWinnerUnderLock", "recordTieUnderLock", "setBracketWinner"]);
