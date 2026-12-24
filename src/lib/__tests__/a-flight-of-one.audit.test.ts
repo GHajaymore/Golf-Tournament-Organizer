@@ -393,6 +393,29 @@ describe("the places, the season and the honours", () => {
     expect(table.map((m) => `${EVERYBODY.find((w) => members[w] === m.memberId)} ${m.total}`).sort()).toEqual(["Eve 80", "Gil 60", "Hal 60"]);
   });
 
+  // Ruling 24e, 2.1: a member moves up by the stand-ins who finished ahead of him and by nothing else, and a season already read out keeps
+  // its counting. By hand: Eve 1st and disqualified, Fay 2nd, Gil 3rd and a stand-in, Hal 4th. Before the day the members left are numbered
+  // again from 1: Fay 100, Hal 80. After it Fay keeps 2nd, 80, and only Gil gives his place up, so Hal is 3rd: 65.
+  it("H27: 1st was disqualified and a guest who stood in came 3rd: the member who came 2nd has 1st's points when it was completed a minute before the rule's day, and 2nd's a minute after", async () => {
+    expect(THE_DAY, "the rule has a day, RULES_CORRECTED_AGAIN_ON").not.toBeNaN();
+    const t = await tournament({ flights: [["Eve", "Fay"], ["Gil", "Hal"]] });
+    await wins(t, `${KEY[0]}-0-0`, "Eve", "Fay");
+    await wins(t, `${KEY[1]}-0-0`, "Gil", "Hal");
+    await completed(t);
+    expect(await places(t), "SET-UP: as they finished").toEqual(["1 Eve", "2 Fay", "3 Gil", "4 Hal"]);
+    await statusOf(t, "Eve", "disqualified");
+    await prisma.player.update({ where: { id: t.id.Gil }, data: { standing: "guest" } });
+    await prisma.roundAttendance.create({ data: { eventId: t.eventId, stageId: t.medalId, playerId: t.id.Gil, status: "in", decidedBy: `zz Desk ${STAND_IN_MARK}zz Ida)` } });
+    const points = async () =>
+      seriesStandings([(await finishOrderFor(t.eventId))!], { pointsTable: [100, 80, 65, 55], bestOf: 0, minEvents: 0 })
+        .map((m) => `${EVERYBODY.find((w) => members[w] === m.memberId)} ${m.total}`)
+        .sort();
+    await completed(t, new Date(THE_DAY - 60_000));
+    expect(await points(), "a season already read out").toEqual(["Fay 100", "Hal 80"]);
+    await completed(t, new Date(THE_DAY + 60_000));
+    expect(await points(), "from the day").toEqual(["Fay 80", "Hal 65"]);
+  });
+
   it("CONTROL a flight of one never stops the tournament being completed", async () => {
     const t = await tournament({ flights: [ONE, FOUR] });
     await plays(t, 1, FOUR);
