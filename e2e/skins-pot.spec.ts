@@ -226,7 +226,8 @@ test.describe("@redesign", () => {
       await screen.open(stages[0].id);
       const pickers = page.locator(".card", { has: page.getByLabel(/^Buy-in \(/) }).getByRole("combobox", { name: "Round", exact: true });
       await expect(pickers, "the page has not two skins cards, each with its round picker").toHaveCount(2);
-      const [hers, other] = [pickers.nth(0), pickers.nth(1)];
+      // Hers is the second: a page that gave the keyboard to every card's picker would leave it on the first.
+      const [other, hers] = [pickers.nth(0), pickers.nth(1)];
       await live(hers, "the round picker");
       await expect(hers).toHaveValue(stages[0].id);
       await hers.focus();
