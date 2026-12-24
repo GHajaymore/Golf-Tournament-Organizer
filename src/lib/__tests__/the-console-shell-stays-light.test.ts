@@ -36,6 +36,11 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   // /play (S5): the code page waits for no card. `play-opens-on-the-code-page.test.tsx` follows the imports further down.
   { file: "src/components/PlayClient.tsx", never: ["./PlayCardStep", "./PlayMatchStep", "./PlayGroupPart", "./PlayGroupKeeping", "./HoleByHoleCard", "@/lib/domain"] },
   { file: "src/components/PlayCardStep.tsx", never: ["./PlayGroupPart", "./PlayGroupKeeping", "./GroupScoring", "./MatchKeeper", "./MatchStrokeKeeper", "./PlayMatchStep"] },
+  // The player's own card (`/me/card`, 24 Dec 2026): 6 KB over its ceiling for one comparison out of the kept match card, two out of
+  // score entry's kept typing and one name-reader out of the venues. It works with no signal, so nothing on it may load late instead.
+  { file: "src/components/useClubCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
+  { file: "src/lib/domain/club-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
+  { file: "src/lib/domain/card-heading.ts", never: ["./venue", "@/lib/domain/venue"] },
 ];
 
 function valueImports(src: string): string[] {

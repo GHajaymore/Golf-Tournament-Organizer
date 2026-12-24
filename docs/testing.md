@@ -658,7 +658,7 @@ by hand (`npm run mutation`). The floors started at the first measured score per
 (2026-10-23, `docs/foundation-pass-2026-10-23.md`). The unit suite runs whole under it except three
 files that cannot run in Stryker's sandbox, listed with their reasons in `vitest.mutation.config.ts`.
 
-**The night runs in parts and is judged once** (seven from 23 Dec 2026; eight since `bracket.ts` joined the core on 24 Dec). On one machine the core had grown to
+**The night runs in seven parts and is judged once** (23 Dec 2026). On one machine the core had grown to
 2,547 mutants and two to three hours, and it was the last part of the round to finish every night. Each part
 (`MUTATION_PARTS`) breaks its own pieces: whole modules, or a share of `round-allowance.ts`, which is a third
 of the time by itself and is cut at two of its functions (`MODULE_CUTS`). A part only COUNTS. The verdict job

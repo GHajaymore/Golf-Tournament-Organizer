@@ -13,6 +13,7 @@
  * completely normal. Everything here either finds a real card or asks for one.
  */
 
+import { normalizeCourseName } from "./course-name";
 import { isRatedSet, MAX_SLOPE, MIN_SLOPE, teeIsForWomen } from "./handicap";
 import { teeParToStore } from "./tee-par";
 
@@ -111,31 +112,6 @@ export function needsNine(holes: number, nine: string | null | undefined): boole
  * typed name is normalised hard and matched against what the club already
  * has before anything new is created.
  */
-
-/** Course-name noise: the suffixes every club name carries, and punctuation. */
-const SUFFIXES: Array<[RegExp, string]> = [
-  [/\bcountry club\b/g, "cc"],
-  [/\bgolf (?:and|&) country club\b/g, "cc"],
-  [/\bgolf club\b/g, "gc"],
-  [/\bgolf course\b/g, "gc"],
-  [/\bgolf links\b/g, "gc"],
-  [/\bgolf centre\b/g, "gc"],
-  [/\bgolf center\b/g, "gc"],
-  [/\bg\.?c\.?\b/g, "gc"],
-  [/\bc\.?c\.?\b/g, "cc"],
-];
-
-/** Words that carry no identity — dropped so "The Links at X" matches "X". */
-const STOPWORDS = new Set(["the", "at", "of", "on", "a", "an", "club", "course", "links"]);
-
-export function normalizeCourseName(raw: string): string {
-  let s = raw.toLowerCase().trim();
-  // Punctuation first, so "St. Andrew's" and "St Andrews" converge.
-  s = s.replace(/[.'`’]/g, "").replace(/[^a-z0-9&\s]/g, " ");
-  for (const [re, to] of SUFFIXES) s = s.replace(re, to);
-  const words = s.split(/\s+/).filter((w) => w && !STOPWORDS.has(w));
-  return words.join(" ").trim();
-}
 
 /** The identifying part of a name, with the club-type suffix removed too. */
 function coreOf(normalized: string): string {

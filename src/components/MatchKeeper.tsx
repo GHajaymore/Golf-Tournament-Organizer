@@ -7,9 +7,8 @@ import { usePendingCard } from "./usePendingCard";
 import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, refusalThrown, RESULT_SAVED_NOT_THE_HOLE, SEND_PATIENCE_MS } from "@/lib/domain/pending-card";
 import { doing, refusedOnPurpose, TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
 import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
-import { adoptStored, heldForTheClubWords, matchWord, twoAnswers, type PairNames } from "@/lib/domain/card-write";
+import { adoptStored, differsOnlyWhereUntouched, heldForTheClubWords, matchWord, twoAnswers, type PairNames } from "@/lib/domain/card-write";
 import {
-  differsOnlyWhereUntouched,
   fitCard,
   keptAs,
   laidOver,

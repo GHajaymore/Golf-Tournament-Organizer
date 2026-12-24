@@ -1,5 +1,5 @@
 import { sameHole, type AnyHole } from "@/lib/domain/card-write";
-import { notAtTheClub, readInDoubt, type KeptCell } from "@/lib/domain/kept-typing";
+import type { KeptCell } from "@/lib/domain/kept-typing";
 import { refusedOnPurpose } from "@/lib/domain/score-refusal";
 
 /**
@@ -342,3 +342,38 @@ export function memoryFound<C extends KeptCell>(raw: unknown): Unheard<C> {
 /** The club's card is not the one this phone read: is every hole that differs one this phone may have put there itself? */
 export const onlyOurs = <C extends KeptCell>(unheard: Unheard<C>, held: readonly (C | null)[], read: readonly (C | null)[]): boolean =>
   notAtTheClub<C | null>(held, read).every((hole) => mayBeOurs<C>(unheard, hole, held[hole]));
+
+/** The holes typed and not known to be at the club. */
+export function notAtTheClub<C extends KeptCell>(now: readonly C[], read: readonly C[]): number[] {
+  const size = Math.max(now.length, read.length);
+  return Array.from({ length: size }, (_, i) => i).filter((i) => !sameHole(now[i], read[i]));
+}
+
+/**
+ * Which of the values sent for a hole and never answered for is named as read, where more than one differs from what is on the
+ * screen: the latest sent. The one place this is chosen. Undefined: none differs, so the hole is not in doubt. Nor is a hole SET
+ * ASIDE (`Aside`): what it shows the page put there, so it does not wait to go over what this phone sent.
+ */
+export const readOfTheUnheard = <C extends KeptCell>(here: C | null, values: readonly UnheardValue<C>[]): UnheardValue<C> | undefined =>
+  values.filter((sent) => sent.aside === undefined && !sameHole(sent.v, here)).at(-1);
+
+/**
+ * WHAT A CARD ON THE SCREEN IS COMPARED WITH, WHERE THE CLUB MAY HOLD SOMETHING ELSE (19 Dec 2026).
+ *
+ * A save whose answer was lost may have landed. So a hole put back to what the club last SAID it held is not a hole the club
+ * is known to hold: it was scored, the answer was lost, and it was taken off again. Read against the club's last word alone
+ * it looked saved, the button that sends it again went, and the club kept a hole the scorer had removed. Such a hole is read
+ * as the unanswered save left it (the latest one that differs): still waiting, and the next save says what it may be changing.
+ *
+ * `unheard` is by hole, and only of holes a save changed (`ClubCard`): a hole no unheard save touched is never in doubt.
+ */
+export function readInDoubt<C extends KeptCell>(now: readonly (C | null)[], held: readonly (C | null)[], unheard: Unheard<C>): (C | null)[] {
+  const size = Math.max(now.length, held.length);
+  return Array.from({ length: size }, (_, i) => {
+    const here = now[i] ?? null;
+    const club = held[i] ?? null;
+    if (!sameHole(here, club)) return club;
+    const maybe = readOfTheUnheard<C>(here, unheard.get(i) ?? []);
+    return maybe ? maybe.v : club;
+  });
+}

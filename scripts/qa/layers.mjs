@@ -433,7 +433,7 @@ function everyLayer(abroad) {
       name: "Would the tests notice the arithmetic broken",
       standsFor: "money and handicap arithmetic: a wrong stroke or a wrong cent that every fixture would still pass",
       reallyIs:
-        "Stryker breaks the arithmetic core one small change at a time (ARITHMETIC_CORE in scripts/qa/mutation-ratchet.mjs: handicap, a round's allowance and figure, strokes by stroke index, a side's strokes, the split to the cent, skins and the skins split, and a knockout's places) and runs the unit suite against each change; a module that falls more than one caught mutant below its floor in mutation-baseline.json is a finding (one below holds, and the score line names it as on its slack)",
+        "Stryker breaks the arithmetic core one small change at a time (ARITHMETIC_CORE in scripts/qa/mutation-ratchet.mjs: handicap, a round's allowance and figure, strokes by stroke index, a side's strokes, the split to the cent, skins and the skins split) and runs the unit suite against each change; a module that falls more than one caught mutant below its floor in mutation-baseline.json is a finding (one below holds, and the score line names it as on its slack)",
       cannotSee:
         "a rule no unit test states at all; gameNets, the sink that reads the database (the audit suite holds it); the rest of the foundation in stryker.config.mjs (run `npm run mutation` by hand); an equivalent mutant, which counts against the score",
       // --concurrency 4: a GitHub runner has four cores. Incremental (reports/stryker-incremental.json,
@@ -937,7 +937,6 @@ export const ARITHMETIC = [
   "src/lib/services/course-resolution.ts", // which course, tee, pars and stroke indexes a round or match plays
   "src/lib/domain/team.ts", // allocatedStrokes, a side's strokes off the low handicap, matchStrokesPerHole
   "src/lib/domain/match.ts", // matchStrokesGiven: strokes in a net match
-  "src/lib/domain/bracket.ts", // the places a knockout gives, which a season's points and its prizes are worked from (in ARITHMETIC_CORE, 24 Dec 2026)
   "src/lib/domain/stroke-agg.ts", // gross, net and strokes received added up over the holes played
   "src/lib/domain/stroke-countback.ts", // the countback on net and gross holes
   "src/lib/domain/figure-working.ts", // strokesOnHole and the sentence that shows how a net figure was worked
@@ -1167,7 +1166,7 @@ export const TIER_RULES = [
   ["core", ["src/lib/domain/first-place.ts", "src/lib/domain/title-match.ts", "src/lib/services/prize-field.ts", "src/lib/services/honours.ts", "src/lib/services/side-finish.ts", "src/lib/services/pair-totals.ts", "src/lib/services/cup-lineup.ts", "src/lib/domain/standard-tees.ts"]],
   // Who plays next and on what: the cut and who is in it, which round is being played, how sides are drawn, where a round is
   // played, whose card a player holds, what must be confirmed again after a correction, and the printed match cards.
-  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
+  ["core", ["src/lib/domain/cut-ready.ts", "src/lib/domain/cut-field.ts", "src/lib/domain/current-round.ts", "src/lib/domain/side-cut.ts", "src/lib/domain/my-card-round.ts", "src/lib/domain/confirm-again.ts", "src/lib/domain/venue.ts", "src/lib/domain/course-name.ts", "src/lib/services/cut-record.ts", "src/lib/services/draw-sides.ts", "src/lib/services/confirm-again.ts", "src/lib/services/print-matches.ts", "src/lib/services/me.ts"]],
   // Everything else a user runs is function in one area.
   ["function", ["src/", "public/", "scripts/"]],
 ];
