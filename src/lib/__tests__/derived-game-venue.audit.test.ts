@@ -132,13 +132,13 @@ beforeAll(async () => {
         eventId,
         stageId: awayStageId,
         playerId: player.birdie,
-        strokes: JSON.stringify([4, ...new Array(17).fill(4)]),
+        strokes: JSON.stringify([4, ...new Array(17).fill(4)]), status: "certified",
       },
       {
         eventId,
         stageId: awayStageId,
         playerId: player.steady,
-        strokes: JSON.stringify([5, ...new Array(17).fill(4)]),
+        strokes: JSON.stringify([5, ...new Array(17).fill(4)]), status: "certified",
       },
     ],
   });

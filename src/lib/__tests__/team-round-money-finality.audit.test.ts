@@ -174,8 +174,9 @@ beforeAll(async () => {
 
   stroke = await finishedRound("stroke", "Stroke Play", async ({ eventId, stageId, ids }) => {
     for (const playerId of ids) {
+      // Signed (D19-MONEY-RETURNED): a card only entered holds the round's money, which is not what this file asks.
       await prisma.scorecard.create({
-        data: { eventId, stageId, playerId, strokes: FULL_CARD },
+        data: { eventId, stageId, playerId, strokes: FULL_CARD, status: "certified" },
       });
     }
   });
@@ -190,9 +191,22 @@ describe("a finished four-ball, on the player's own money screen", () => {
     ).toBe(18);
   });
 
-  it("reads as finished, so the player is not shown an exposure for it", async () => {
+  it("waits for the close, and says that: nobody can return a side's card, and any partner can still correct his own ball", async () => {
+    // Golf Product Lead, 24 Dec 2026: a side's stroke-play card is returned when the round is closed, never before.
     const row = await roundRow(fourBall);
-    expect(row.final, "a four-ball every side has finished is a finished round").toBe(true);
+    expect(row).toMatchObject({ final: false, waitsForTheClose: true });
+  });
+
+  it("reads as finished once the round is closed, so the player is not shown an exposure for it", async () => {
+    await prisma.stage.update({ where: { id: fourBall.stageId }, data: { closedAt: new Date() } });
+    try {
+      const row = await roundRow(fourBall);
+      expect(row, "a four-ball every side has finished, and the committee has closed, is a finished round").toMatchObject({
+        final: true, waitsForTheClose: false, holesReturned: 18,
+      });
+    } finally {
+      await prisma.stage.update({ where: { id: fourBall.stageId }, data: { closedAt: null } });
+    }
   });
 });
 
@@ -204,5 +218,6 @@ describe("an ordinary stroke round", () => {
     const row = await roundRow(stroke);
     expect(row.holesReturned).toBe(18);
     expect(row.final).toBe(true);
+    expect(row.waitsForTheClose).toBe(false);
   });
 });

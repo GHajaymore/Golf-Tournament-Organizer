@@ -3,6 +3,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { heldFromBoard } from "../domain/board-hold";
 import { everyFigureHoled } from "../domain/pick-up-mark";
+import { isReturnedStatus } from "../domain/cards-returned";
 import { matchResultStored } from "../domain/committee-figure";
 import { redrawRefusal } from "../domain/tournament-status";
 import { roundOrWeekLabel } from "../domain/round-label";
@@ -168,6 +169,22 @@ export type PlayerStrokes = {
    */
   readonly pickUpMarks: string | null;
   /**
+   * THE CARD IS RETURNED (Rule 3.3b; WA-2b, 6 Dec 2026; Golf Product Lead, 22 Dec 2026, Q2): a stroke `Scorecard` that is
+   * `certified` or `approved` (`isReturnedStatus`). One only `entered` is written down and can still change, so before the
+   * round is closed it holds the money (`cardHoldsTheMoney`). A MATCH's card is agreed, not certified (Rule 3.2), so it is
+   * returned as it is in, as it always was: a round with fixtures is decided by them (`cardsCanSettle`). A SIDE's
+   * stroke-play card (`bySide`) is never returned before the close. REQUIRED, so every reader of these strokes can ask it.
+   */
+  readonly returned: boolean;
+  /**
+   * ONE BALL OF A SIDE'S STROKE-PLAY CARD: a four-ball, best ball or shamble round with no fixtures (Golf Product Lead,
+   * 24 Dec 2026). In stroke play a side has a card like anybody and one partner certifies it (Rules 3.3b and 23.2b), but
+   * the app stores no signature for it. So the committee takes it when the round is closed, or the tournament completed,
+   * and never before: `returned` is false until then, whichever door typed the last hole. REQUIRED, so a screen can say
+   * the round's money is final at the close, and never "cards not returned yet", which nobody could act on.
+   */
+  readonly bySide: boolean;
+  /**
    * Somebody has said this card is WRONG. Present only when true, so every
    * other row keeps exactly the shape it had.
    *
@@ -238,7 +255,7 @@ export async function roundStrokes(eventId: string, stageId?: string): Promise<r
 }
 
 async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
-  const [stroke, match, team, disputes] = await Promise.all([
+  const [stroke, match, team, fixtures] = await Promise.all([
     prisma.scorecard.findMany({
       where: { eventId },
       select: { playerId: true, stageId: true, strokes: true, status: true, pickUpMarks: true },
@@ -261,16 +278,16 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
       where: { eventId },
       select: { playerId: true, stageId: true, teamId: true, matchId: true, strokes: true },
     }),
-    // The team matches, for whether one a side's cards were played in is disputed.
+    // Every fixture: which rounds are matches at all, and whether the one a side's cards were played in is disputed.
     prisma.match.findMany({
-      where: { eventId, teamAId: { not: "" } },
+      where: { eventId },
       select: { id: true, stageId: true, teamAId: true, teamBId: true, scoreStatus: true },
     }),
   ]);
 
   const seen = new Set<string>();
   const out: PlayerStrokes[] = [];
-  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean) => {
+  const take = (playerId: string | null, stage: string, strokes: string, pickUpMarks: string | null, held: boolean, returned: boolean, bySide: boolean) => {
     // An empty id is not a player. It is what a team fixture stores, and a
     // strokes list keyed on "" is a junk row every later reader then has to
     // reason about — cheaper to refuse it here than to explain it there.
@@ -278,22 +295,30 @@ async function readStrokes(eventId: string): Promise<readonly PlayerStrokes[]> {
     const key = `${stage}:${playerId}`;
     if (seen.has(key)) return;
     seen.add(key);
-    out.push({ playerId, stageId: stage, strokes, pickUpMarks, ...(held ? { disputed: true as const } : {}) });
+    out.push({ playerId, stageId: stage, strokes, pickUpMarks, returned, bySide, ...(held ? { disputed: true as const } : {}) });
   };
 
   for (const c of stroke) {
-    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status));
+    take(c.playerId, c.stageId, c.strokes, c.pickUpMarks, heldFromBoard(c.status), isReturnedStatus(c.status), false);
   }
+  // A match's card is agreed, not certified (Rule 3.2): it is returned as it is in (`PlayerStrokes.returned`).
   for (const c of match) {
-    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus));
+    take(c.slot === "A" ? c.match.playerAId : c.match.playerBId, c.match.stageId, c.strokes, everyFigureHoled(c.strokes), heldFromBoard(c.match.scoreStatus), true, false);
   }
-  // A team card may name its match or only its side and round.
-  const held = disputes.filter((m) => heldFromBoard(m.scoreStatus));
+  /**
+   * A SIDE'S CARD IS A MATCH'S CARD ONLY WHERE THE ROUND HAS MATCHES, the question `cardsCanSettle` asks. Never by the
+   * card's own `matchId`: a card may name only its side and round. With no fixture it is a stroke-play card, which the
+   * committee takes at the close (`PlayerStrokes.bySide`).
+   */
+  const roundsWithFixtures = new Set(fixtures.map((m) => m.stageId));
+  // A team card may name its match or only its side and round. A fixture between two players has no side to name.
+  const held = fixtures.filter((m) => m.teamAId !== "" && heldFromBoard(m.scoreStatus));
   for (const c of team) {
     const inDispute = held.some((m) =>
       c.matchId ? m.id === c.matchId : m.stageId === c.stageId && (m.teamAId === c.teamId || m.teamBId === c.teamId),
     );
-    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute);
+    const agreedInAMatch = roundsWithFixtures.has(c.stageId);
+    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, agreedInAMatch, !agreedInAMatch);
   }
 
   /**

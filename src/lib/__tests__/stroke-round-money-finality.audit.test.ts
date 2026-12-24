@@ -42,7 +42,8 @@ async function round(
   label: string,
   second: string,
   secondStatus = "confirmed",
-  secondCardStatus = "entered",
+  // Signed (D19-MONEY-RETURNED): what is asked here is holes in and disputes, and a card only entered holds the money anyway.
+  secondCardStatus = "certified",
 ): Promise<Round> {
   const org = await prisma.organization.create({
     data: { name: `${TAG}-${label}`, kind: "club" },
@@ -103,7 +104,7 @@ async function round(
         stageId: stage.id,
         playerId: p.id,
         strokes: i === 0 ? FULL : second,
-        status: i === 0 ? "entered" : secondCardStatus,
+        status: i === 0 ? "certified" : secondCardStatus,
       },
     });
   }

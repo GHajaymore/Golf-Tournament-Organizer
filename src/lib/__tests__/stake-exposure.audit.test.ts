@@ -345,12 +345,13 @@ describe("the outing ledger, while a pot is still being played for", () => {
     const pars = [4, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 5, 4, 4, 3, 4, 5];
     await prisma.scorecard.updateMany({
       where: { stageId, playerId: player.ann },
-      data: { strokes: JSON.stringify(pars.map((p, i) => (i < 3 ? 3 : p))) },
+      // Finished and signed (D19-MONEY-RETURNED: an open round pays on returned cards).
+      data: { strokes: JSON.stringify(pars.map((p, i) => (i < 3 ? 3 : p))), status: "certified" },
     });
     for (const who of ["bob", "cat", "dan"] as const) {
       await prisma.scorecard.updateMany({
         where: { stageId, playerId: player[who] },
-        data: { strokes: JSON.stringify(pars) },
+        data: { strokes: JSON.stringify(pars), status: "certified" },
       });
     }
   }
@@ -411,12 +412,13 @@ describe("the outing ledger, while a pot is still being played for", () => {
     await halfPlayedPot();
     await prisma.scorecard.updateMany({
       where: { stageId, playerId: player.ann },
-      data: { strokes: JSON.stringify([3, 3, 3, ...new Array(15).fill(4)]) },
+      // Finished and signed (D19-MONEY-RETURNED: an open round pays on returned cards).
+      data: { strokes: JSON.stringify([3, 3, 3, ...new Array(15).fill(4)]), status: "certified" },
     });
     for (const who of ["bob", "cat", "dan"] as const) {
       await prisma.scorecard.updateMany({
         where: { stageId, playerId: player[who] },
-        data: { strokes: JSON.stringify(new Array(18).fill(4)) },
+        data: { strokes: JSON.stringify(new Array(18).fill(4)), status: "certified" },
       });
     }
 

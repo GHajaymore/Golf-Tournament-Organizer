@@ -49,6 +49,11 @@ found there. The work goes back to step 1 and climbs.
 
 ## Done so far
 
+- **Who a press puts into a pot, and who it takes out** (24 Dec 2026):
+  `namesTouched` in `domain/who-is-in.ts`, asked by all three doors (a side game,
+  the skins, a contest), with `stakesKept` beside it for who is in and has no box of
+  their own, read by both cards, and `takeOutWords` for what their chip asks (it is
+  `ConfirmButton`, whose `rest` lets a chip ask). `who-is-in.test.ts` works the cases out by hand.
 - **A number somebody typed** (step 1): `readDecimal` and `readWhole` in
   `domain/decimal-text.ts`, which say BLANK, a number, or UNREADABLE — never a
   silent 0 — and `readHandicapIndex` / `indexRefusal` in `domain/handicap-label.ts`

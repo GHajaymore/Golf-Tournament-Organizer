@@ -25,11 +25,14 @@ import { roundStrokes } from "./round-cards";
 import { combinedBalances } from "../domain/expenses";
 import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
 import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
-import { isMatch } from "../tournament-shape";
+import { isMatch, signsCards } from "../tournament-shape";
+import { aLeaversCardCounts } from "../domain/left-the-field";
+import { cardHoldsTheMoney } from "../domain/money-layout";
 import { anyNotStarted, roundFieldFor } from "./round-field";
 import { loadEventState } from "./tournament";
 import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
+import { stakesKept, type StakeKept } from "../domain/who-is-in";
 
 /**
  * A week's skins pot, resolved into money.
@@ -59,6 +62,8 @@ export interface SkinsPotView {
    * leaves whoever holds it personally short the difference.
    */
   readonly entrantIds: readonly string[];
+  /** The ones among them who are not in `field` below (left, or not in this group now): the picker gives them a box too. */
+  readonly stakesKept: readonly StakeKept[];
   /**
    * Asked to join and not yet paid. Listed so somebody in the bet can see the
    * request and take the money — an ask nobody is shown is an ask that was
@@ -74,6 +79,18 @@ export interface SkinsPotView {
    * to say so: "some holes have no score yet" is not true of it.
    */
   readonly inDispute: boolean;
+  /**
+   * The pot is provisional only because a card in it is not RETURNED yet (Golf Product Lead, 22 Dec 2026, Q2): every hole
+   * is in, but a counting card is only written down and can still change. For a screen to say what it waits on, and not
+   * "some holes have no score yet". Never on a closed round, nor a casual one (nobody signs a casual card).
+   */
+  readonly cardsNotReturned: boolean;
+  /**
+   * The same wait on a round of SIDES' stroke-play cards (`PlayerStrokes.bySide`; Golf Product Lead, 24 Dec 2026): every
+   * hole is in, and nobody can return a side's card, so the pot is final when the round is closed and the screen says
+   * that. Never together with `cardsNotReturned`.
+   */
+  readonly finalAtTheClose: boolean;
   readonly transfers: readonly Transfer[];
   readonly nameById: Readonly<Record<string, string>>;
   /** Per-hole detail, so the working is visible rather than asserted. */
@@ -353,13 +370,25 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
    * someone can pay in and then not play, which is why this reads the whole
    * field rather than only the players still in it.
    *
-   * A withdrawn entrant wins nothing: `playSkins` works from returned scores
-   * and they have no card. What they keep is their stake in the prize.
+   * A withdrawn entrant keeps their STAKE in the prize. Their CARD is another
+   * question, asked of `aLeaversCardCounts` below (`countedCard`): one never
+   * finished is no card.
    */
   const inPot = players.filter((p) => entrantIds.includes(p.id));
   const holeCount = to - from;
   /** 9 or 18, never anything else — the round's own length, not the pot's. */
   const roundHoles = holesPlayed(stage.holes);
+
+  /**
+   * THE CARD THIS POT PLAYS FOR EACH ENTRANT (5 Dec 2026, s.1; Golf Product Lead, 22 Dec 2026, Q1): their card for this
+   * round, or NO CARD for a leaver whose card does not count (`aLeaversCardCounts`: withdrawn with a hole of the round
+   * blank). The card level comes first: asked before `playSkins`, before the holes still out and before the returned-card
+   * rule alike, so such a card neither wins a hole, nor holds one open, nor waits to be signed. The stake stays.
+   */
+  const countedCard = (p: { id: string; status: string }): (number | null)[] => {
+    const card = strokesBy.get(p.id) ?? [];
+    return aLeaversCardCounts(p.status, card, roundHoles) ? card : [];
+  };
 
   /**
    * A real Course Handicap, not the Index off the player row.
@@ -540,7 +569,9 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
    */
   const table = pointsTableOf(stage.scoringBasis, stage.format);
   const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
-    const full = strokesBy.get(p.id) ?? [];
+    // The leaver rule first, on the card as returned: a recorded pick-up is a score, so it leaves no hole blank.
+    const full = countedCard(p);
+    if (full.length === 0) return [];
     if (!table) return full.slice(from, to);
     const up = pickedUpHoles(full, roundCard.pars, roundStrokeIndex, playingOff(p), roundHoles, storedPickUpMarks(marksBy.get(p.id), roundHoles), table);
     return full.map((s, i) => (up[i] ? null : s)).slice(from, to);
@@ -595,9 +626,30 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
     : waitingToStart
       ? holeCount
       : holesUnplayedIn(
-          inPot.map((p) => (strokesBy.get(p.id) ?? []).slice(from, to)),
+          inPot.map((p) => countedCard(p).slice(from, to)),
           holeCount,
         );
+
+  /**
+   * AND EVERY COUNTING CARD IS RETURNED (Golf Product Lead, 22 Dec 2026, Q2): ONE finality rule for all round money,
+   * `cardHoldsTheMoney`. An entrant's card with a score on this pot's holes that is only written down can still change,
+   * so the pot is provisional until it is signed or approved, or the round is closed (which releases it, as above). A
+   * card the leaver rule drops is no card and waits for nothing. A casual round is exempt: nobody signs its cards, so
+   * there every hole in is final, as the 11 Dec rule has it. "Open pays what the close pays" still holds: once every
+   * counting card is returned, this is the pot the close would pay. A side's stroke-play card is returned by the close
+   * alone (`PlayerStrokes.bySide`), so a pot on one, the club's or a group's, waits for it.
+   */
+  const cardBy = new Map(cards.map((c) => [c.playerId, c]));
+  const cardsSigned = signsCards(event.shape);
+  const holdingThePot = roundClosed
+    ? []
+    : inPot.filter(
+        (p) =>
+          countedCard(p).slice(from, to).some((s) => s != null) &&
+          cardHoldsTheMoney({ returned: cardBy.get(p.id)?.returned ?? false, cardsSigned }),
+      );
+  const waitsOnCards = holdingThePot.length > 0;
+  const waitsOnASide = holdingThePot.some((p) => cardBy.get(p.id)?.bySide === true);
 
   /**
    * EVERY HOLE IS ANSWERED (11 Dec 2026): the round is closed, or every entrant has recorded every hole. A recorded
@@ -624,7 +676,7 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
 
   const result =
     inPot.length > 0
-      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute)
+      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute || waitsOnCards)
       : null;
 
   return {
@@ -636,10 +688,14 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
     // So the card can stop asking "which holes" of a round that has only nine.
     roundHoles: stage.holes,
     entrantIds,
+    stakesKept: stakesKept(entrantIds, offered.map((p) => p.id), players),
     pendingIds,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
     inDispute: !!result && inDispute,
+    // Only when that is ALL it waits on: a hole really blank, or a dispute, is said in its own words.
+    cardsNotReturned: !!result && !inDispute && unplayed === 0 && waitsOnCards && !waitsOnASide,
+    finalAtTheClose: !!result && !inDispute && unplayed === 0 && waitsOnASide,
     // No settle-up list while the pot can still change. A skin carries, so one
     // unplayed hole can move the whole pot — a "X pays Y £Z" list offered before
     // every hole is in invites a handover that the last group then overturns

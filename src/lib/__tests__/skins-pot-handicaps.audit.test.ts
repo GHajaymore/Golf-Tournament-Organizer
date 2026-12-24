@@ -156,8 +156,8 @@ beforeAll(async () => {
   for (const sid of [stageId, awayStageId]) {
     await prisma.scorecard.createMany({
       data: [
-        { eventId, stageId: sid, playerId: player.hooper, strokes: JSON.stringify(LEVEL) },
-        { eventId, stageId: sid, playerId: player.scratch, strokes: JSON.stringify(LEVEL) },
+        { eventId, stageId: sid, playerId: player.hooper, strokes: JSON.stringify(LEVEL), status: "certified" },
+        { eventId, stageId: sid, playerId: player.scratch, strokes: JSON.stringify(LEVEL), status: "certified" },
       ],
     });
   }

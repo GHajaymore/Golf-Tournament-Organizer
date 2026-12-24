@@ -2,6 +2,7 @@
  "note": "Seconds per spec file per Playwright project, summed from list-reporter logs. Refresh: scripts/qa/spec-durations-refresh.mjs",
  "projects": {
   "phone": {
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
    "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 0,
    "e2e/a-copied-event-plays-todays-card.spec.ts": 90,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 2.3,
@@ -32,6 +33,7 @@
    "e2e/a-season-with-a-medal-week.spec.ts": 12,
    "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts": 14.4,
    "e2e/a-shared-phone-never-shows-the-last-guests-code.spec.ts": 10.2,
+   "e2e/a-sides-money-waits-for-the-close.spec.ts": 40,
    "e2e/a-staff-handicap-refusal-waits-for-the-press.spec.ts": 0,
    "e2e/a-started-medal-keeps-its-tees.spec.ts": 0,
    "e2e/a-tie-at-the-cut.spec.ts": 14,
@@ -346,6 +348,7 @@
    "e2e/where-a-match-is-played.spec.ts": 81.7
   },
   "desktop": {
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 115,
    "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 720,
    "e2e/a-copied-event-plays-todays-card.spec.ts": 85,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.5,
@@ -376,6 +379,7 @@
    "e2e/a-season-with-a-medal-week.spec.ts": 12,
    "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts": 14,
    "e2e/a-shared-phone-never-shows-the-last-guests-code.spec.ts": 9.9,
+   "e2e/a-sides-money-waits-for-the-close.spec.ts": 40,
    "e2e/a-staff-handicap-refusal-waits-for-the-press.spec.ts": 1.7,
    "e2e/a-started-medal-keeps-its-tees.spec.ts": 25,
    "e2e/a-tie-at-the-cut.spec.ts": 16.8,
@@ -690,6 +694,7 @@
    "e2e/where-a-match-is-played.spec.ts": 80.4
   },
   "small-phone": {
+   "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
    "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts": 0,
    "e2e/a-copied-event-plays-todays-card.spec.ts": 0,
    "e2e/a-course-not-found-is-entered-by-name.spec.ts": 1.9,
@@ -720,6 +725,7 @@
    "e2e/a-season-with-a-medal-week.spec.ts": 12,
    "e2e/a-seeded-final-waits-on-a-shared-place.spec.ts": 0,
    "e2e/a-shared-phone-never-shows-the-last-guests-code.spec.ts": 11.9,
+   "e2e/a-sides-money-waits-for-the-close.spec.ts": 0,
    "e2e/a-staff-handicap-refusal-waits-for-the-press.spec.ts": 0,
    "e2e/a-started-medal-keeps-its-tees.spec.ts": 30,
    "e2e/a-tie-at-the-cut.spec.ts": 15.6,

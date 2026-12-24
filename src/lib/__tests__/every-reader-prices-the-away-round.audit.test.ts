@@ -200,7 +200,7 @@ beforeAll(async () => {
       eventId,
       stageId: awayRoundId,
       playerId,
-      strokes: JSON.stringify(new Array(18).fill(4)),
+      strokes: JSON.stringify(new Array(18).fill(4)), status: "certified",
     })),
   });
 });

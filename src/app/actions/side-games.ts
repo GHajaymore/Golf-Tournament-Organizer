@@ -12,6 +12,7 @@ import { requirePotAccess } from "@/lib/services/game-access";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { potAudience } from "@/lib/domain/pot-audience";
 import { STAKE_NOTE_MAX } from "@/lib/domain/quick-match";
+import { namesTouched, shownLists, type PotPress } from "@/lib/domain/who-is-in";
 import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { isHeadToHead } from "@/lib/stage-types";
@@ -73,7 +74,7 @@ async function actorName(): Promise<string> {
 type GameAccess =
   | {
       ok: true;
-      game: { id: string; kind: string; stageId: string; groupKey: string };
+      game: { id: string; kind: string; stageId: string; groupKey: string; agreedWith: string[] };
       eventId: string;
       /**
        * Carried through from `requirePotAccess`: who is asking, and whether
@@ -90,7 +91,7 @@ const NOT_YOURS = "That side game isn't in this tournament.";
 async function requireGameAccess(sideGameId: string): Promise<GameAccess> {
   const game = await prisma.sideGame.findUnique({
     where: { id: sideGameId },
-    select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true },
+    select: { id: true, kind: true, eventId: true, stageId: true, groupKey: true, agreedWith: true },
   });
   if (!game) return { ok: false, error: NOT_YOURS };
 
@@ -291,10 +292,15 @@ export async function saveSideGame(
  * Re-queried against this event's field rather than trusted, the way
  * setSkinsEntrants does it: an id the client invented would otherwise stake a
  * stranger and move everybody else's number to pay them.
+ *
+ * It changes only the names this press ticked or unticked (`namesTouched`):
+ * `press` says who the page showed as in. Without it, the whole list is taken
+ * against who is in now.
  */
 export async function setSideGameEntrants(
   sideGameId: string,
   playerIds: string[],
+  press?: PotPress,
 ): Promise<SideGameResult> {
   const found = await requireGameAccess(sideGameId);
   if (!found.ok) return { ok: false, error: found.error };
@@ -304,6 +310,17 @@ export async function setSideGameEntrants(
     where: { eventId, id: { in: [...new Set(playerIds.filter(Boolean))] } },
     select: { id: true },
   });
+  const entered = await prisma.sideGameEntry.findMany({
+    where: { sideGameId, confirmed: true, excluded: false },
+    select: { playerId: true },
+  });
+  const inNow = entered.map((e) => e.playerId);
+  const { added, takenOut } = namesTouched(playerIds, shownLists(press) ?? [inNow]);
+  const known = new Set(rows.map((r) => r.id));
+  const ids = added.filter((id) => known.has(id));
+  // The two questions below are asked of the names this press brings in, never of a payer who is in already: his stake is
+  // in, and it stays there whatever has happened to him since.
+  const broughtIn = ids.filter((id) => !inNow.includes(id));
 
   /**
    * AND ONLY PEOPLE THE GAME IS ACTUALLY OFFERED TO.
@@ -328,9 +345,9 @@ export async function setSideGameEntrants(
     select: { id: true },
   });
   const allowed = new Set(
-    potAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id)),
+    potAudience(game, stage?.teeSheet ?? "", field.map((p) => p.id)),
   );
-  if (rows.some((r) => !allowed.has(r.id))) {
+  if (broughtIn.some((id) => !allowed.has(id))) {
     return { ok: false, error: "Somebody you picked isn't in this game's group." };
   }
 
@@ -356,7 +373,7 @@ export async function setSideGameEntrants(
     });
     const consented = new Set(asked.flatMap((g) => g.entrants.map((e) => e.playerId)));
     if (found.playerId) consented.add(found.playerId);
-    const uninvited = rows.filter((r) => !consented.has(r.id));
+    const uninvited = broughtIn.filter((id) => !consented.has(id));
     if (uninvited.length > 0) {
       return {
         ok: false,
@@ -369,31 +386,37 @@ export async function setSideGameEntrants(
   }
 
   /**
-   * Replaces the CONFIRMED entrants, and leaves people who are still waiting
-   * to pay exactly where they are.
+   * Writes the names this press touched and no others.
    *
-   * This used to delete every row and recreate the given ids, and
-   * SideGameEntry.confirmed defaults to true — so an organizer nudging one
-   * chip silently marked every outstanding self-signup as paid, and their
-   * stakes went into the pot without the cash. It also worked the other way:
-   * a pending request vanished the moment anyone touched the list, so the
-   * player's ask was lost with nothing to show they had made it.
+   * It used to replace the whole list, so a page drawn before somebody else's
+   * tick took that person's stake out again unseen. Before that it deleted
+   * every row, and an organizer nudging one chip marked every outstanding
+   * self-signup as paid, or lost the ask with nothing to show it was made.
    *
-   * An id explicitly passed in IS confirmed — an organizer ticking somebody in
-   * is the confirmation, the same rule ContestEntry documents. Anyone pending
-   * and not named keeps their unconfirmed row and stays on the collect list.
+   * An id ticked in IS confirmed — an organizer ticking somebody in is the
+   * confirmation, the same rule ContestEntry documents. Anyone pending and not
+   * named keeps their unconfirmed row and stays on the collect list.
+   *
+   * `skipDuplicates` because another desk may have made the row since: the same
+   * person ticked in twice is in once. The record says who is in when this has
+   * been written, not how many names were sent.
    */
-  const ids = rows.map((r) => r.id);
-  await prisma.$transaction([
+  const [, , , inPot] = await prisma.$transaction([
     prisma.sideGameEntry.deleteMany({
-      where: { sideGameId, OR: [{ confirmed: true }, { playerId: { in: ids } }] },
+      where: { sideGameId, playerId: { in: takenOut }, confirmed: true, excluded: false },
+    }),
+    prisma.sideGameEntry.updateMany({
+      where: { sideGameId, playerId: { in: ids } },
+      data: { confirmed: true, excluded: false },
     }),
     prisma.sideGameEntry.createMany({
       data: ids.map((id) => ({ sideGameId, playerId: id, confirmed: true })),
+      skipDuplicates: true,
     }),
+    prisma.sideGameEntry.count({ where: { sideGameId, confirmed: true, excluded: false } }),
   ]);
 
-  await logAudit(eventId, "sidegame.entrants", `${game.kind}: ${rows.length} in`);
+  await logAudit(eventId, "sidegame.entrants", `${game.kind}: ${inPot} in`);
   revalidatePath("/", "layout");
   return { ok: true };
 }
@@ -422,7 +445,7 @@ export async function requestSideGameEntry(
     where: { id: sideGameId, eventId: session.eventId },
     // `stageId` and `groupKey` come with it because the audience check below
     // needs both — the round's tee sheet, and which group the game is for.
-    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true },
+    select: { id: true, kind: true, entryMode: true, stageId: true, groupKey: true, agreedWith: true },
   });
   if (!game) return { ok: false, error: "That side game isn't in this tournament." };
   if (MATCH_BETS.has(game.kind)) {
@@ -477,7 +500,7 @@ export async function requestSideGameEntry(
     where: { eventId: session.eventId, status: "confirmed" },
     select: { id: true },
   });
-  const audience = potAudience(game.groupKey, stage?.teeSheet ?? "", field.map((p) => p.id));
+  const audience = potAudience(game, stage?.teeSheet ?? "", field.map((p) => p.id));
   if (!audience.includes(me.id)) {
     // The same sentence the skins door gives, so two refusals of one rule do
     // not read as two different rules.

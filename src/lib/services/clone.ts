@@ -532,6 +532,8 @@ export const NOT_CLONED_SIDE_GAME_FIELDS: Record<string, string> = {
   groupKey:
     "a four-ball's own game is addressed by a group of a tee sheet the copy does not have, so only the field's game (\"\") is copied, and it is copied as the field's",
   entrants: "who entered, paid and won last year — a person's acts, never a setting",
+  agreedWith:
+    "the people a group's game was agreed with on last year's tee sheet — people, never a setting; only the field's game is copied, and its list is always empty",
   createdBy: "the secretary who made the copy, not whoever set up last year's",
   createdAt: "set on insert",
   updatedAt: "set on insert",

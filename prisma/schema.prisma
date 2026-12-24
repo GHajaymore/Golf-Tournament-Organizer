@@ -3581,6 +3581,13 @@ model SideGame {
   /// reasoning as SkinsPot.groupKey — see there.
   groupKey String @default("")
 
+  /// WHO A GROUP'S GAME WAS AGREED BETWEEN (Golf Pro, 8 Dec 2026, on #1582): a side game is an agreement between people,
+  /// not a property of a tee time. Written once, from the sheet as it stood, the first time a tee sheet is saved over the
+  /// group the game names (`keepGroupGamesWithTheirPeople`), so a redraw moves tee times and never the game: it stays with
+  /// these people wherever they tee off, and somebody drawn into the group later is out until ticked in. Empty: the group
+  /// as the sheet has it now, which is the same people until the sheet changes. Always empty on the field's game.
+  agreedWith String[] @default([])
+
   /// One game of each kind per round, PER GROUP. Without groupKey a second
   /// fourball's Nassau overwrites the first.
   @@unique([stageId, kind, groupKey])

@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * A SKINS POT THAT READS FINAL IS THE POT THE CLOSE PAYS (11 Dec 2026).
  *
  * A pot is final when nothing can still change it: the committee closed the round, or every entrant has recorded every
- * hole. A Stableford pick-up is recorded, so a round full of cards is final before anybody closes it; but a pick-up is
+ * hole and every counting card is returned (22 Dec, D19-MONEY-RETURNED; casual rounds need no return). A Stableford
+ * pick-up is recorded, so a round full of returned cards is final before anybody closes it; but a pick-up is
  * no score for a skin, and the open round read a hole with ONE player who holed out as "still being played" and skipped
  * it. The pot was shown final without that skin, and closing the round moved the money.
  *
@@ -43,6 +44,7 @@ const fake = vi.hoisted(() => {
     teamScorecard: { findMany: async () => db.teamCards },
     matchScorecard: { findMany: none },
     match: { findMany: none },
+    team: { findMany: none },
     tee: { findMany: none },
     group: { findMany: none },
     roundHandicap: { findMany: none },
@@ -91,9 +93,14 @@ function field(more: { handicaps?: Partial<Record<Who, number>>; withdrawn?: Who
     entrants: who.map((w) => ({ playerId: w, confirmed: true })),
   };
 }
-function cards(by: Partial<Record<Who, Card>>, marks: Partial<Record<Who, (boolean | null)[]>> = {}) {
+/**
+ * The cards are RETURNED (signed) unless a cell says "entered": since 22 Dec an open round's pot also waits for every
+ * counting card to be returned (`cardHoldsTheMoney`, Golf Product Lead, D19-MONEY-RETURNED), and "open pays what the
+ * close pays" is kept once they are. So a cell here asks about the holes, and the returned rule has its own cell below.
+ */
+function cards(by: Partial<Record<Who, Card>>, marks: Partial<Record<Who, (boolean | null)[]>> = {}, status: "certified" | "entered" = "certified") {
   fake.db.cards = Object.entries(by).map(([playerId, strokes]) => ({
-    playerId, stageId: "s", strokes: JSON.stringify(strokes), status: "entered", pickUpMarks: marks[playerId as Who] ? JSON.stringify(marks[playerId as Who]) : null,
+    playerId, stageId: "s", strokes: JSON.stringify(strokes), status, pickUpMarks: marks[playerId as Who] ? JSON.stringify(marks[playerId as Who]) : null,
   }));
 }
 
@@ -183,15 +190,86 @@ describe("a round still missing something keeps the answer it had", () => {
     expect([open.winner(1), open.winner(2)]).toEqual([null, "bea"]);
   });
 
+  it("every card full but only written down, not returned: provisional and nobody paid until they are, or the round is closed", async () => {
+    // The first Stableford cell's cards, left `entered`. Closed, the pot pays what those cards pay open once returned.
+    cards({ ann: round({ 1: 7 }), bea: round({ 1: 6, 2: 4 }), cat: round({ 1: 6 }), dot: round({ 1: 6 }) }, {}, "entered");
+    expect(await pot(false)).toMatchObject({ provisional: true, paying: false });
+    const closed = await pot(true);
+    expect([closed.provisional, closed.cents]).toEqual([false, [1000, 1000, -1000, -1000]]);
+  });
+
   it("a shared ball with one side's card in: the others have answered nothing, so no hole is won yet", async () => {
     // Foursomes keeps one card a side and waits for no partner's, so this pot reads final with one card in (as it did):
-    // every hole must stay nobody's, each stake back, or the first side in would be shown the whole pot.
+    // every hole must stay nobody's, each stake back, or the first side in would be shown the whole pot. A CASUAL round:
+    // on a signed one a side's card also waits for the close (24 Dec 2026, its own cells below), which would hide this.
+    fake.db.event.shape = "match";
     fake.db.stage.format = "Foursomes";
     fake.db.stage.scoringBasis = "gross";
     cards({});
     fake.db.teamCards = [{ playerId: "ann", stageId: "s", strokes: JSON.stringify(round()) }];
     const open = await pot(false);
     expect([open.cents, open.paying]).toEqual([[0, 0, 0, 0], false]);
+  });
+});
+
+/**
+ * A SIDE'S STROKE-PLAY CARD IS RETURNED BY THE CLOSE (Golf Product Lead, 24 Dec 2026). Four-ball, best ball and shamble keep
+ * a card a player and the app stores no signature for one, so a pot on them is final when the round is closed, and never
+ * because every hole is in. $10 each, $40, gross: hole 1 is Ann's 3 and the rest are ties, so the one skin is hers, +$30.
+ */
+describe("a pot on a side's stroke-play cards", () => {
+  const sides = (by: Partial<Record<Who, Card>>) => {
+    cards({});
+    fake.db.stage.scoringBasis = "gross";
+    fake.db.teamCards = Object.entries(by).map(([playerId, strokes]) => ({
+      playerId, stageId: "s", teamId: playerId === "ann" || playerId === "bea" ? "one" : "two", matchId: "", strokes: JSON.stringify(strokes),
+    }));
+  };
+  const flags = async (closed: boolean) => {
+    fake.db.stage.closedAt = closed ? new Date("2026-06-06T18:00:00Z") : null;
+    const view = (await skinsPotFor("e", "s", false, "full", ""))!;
+    return { cardsNotReturned: view.cardsNotReturned, finalAtTheClose: view.finalAtTheClose };
+  };
+
+  for (const format of ["Four-Ball", "Best Ball", "Shamble"]) {
+    it(`${format}, every hole in and the round open: provisional, nobody's amount, final at the close; closed, it pays`, async () => {
+      fake.db.stage.format = format;
+      sides({ ann: round({ 1: 3 }), bea: round(), cat: round(), dot: round() });
+      expect(await pot(false)).toMatchObject({ provisional: true, cents: [], paying: false });
+      expect(await flags(false)).toEqual({ cardsNotReturned: false, finalAtTheClose: true });
+      const closed = await pot(true);
+      expect([closed.provisional, closed.cents, closed.paying]).toEqual([false, [3000, -1000, -1000, -1000], true]);
+      expect(await flags(true)).toEqual({ cardsNotReturned: false, finalAtTheClose: false });
+    });
+  }
+
+  it("a hole really blank keeps its own words: it is not waiting for the close alone", async () => {
+    fake.db.stage.format = "Four-Ball";
+    sides({ ann: round({ 1: 3 }), bea: round({ 5: null }), cat: round(), dot: round() });
+    expect(await pot(false)).toMatchObject({ provisional: true, paying: false });
+    expect(await flags(false)).toEqual({ cardsNotReturned: false, finalAtTheClose: false });
+  });
+
+  it("the tournament completed with the round never closed: it pays", async () => {
+    fake.db.stage.format = "Four-Ball";
+    fake.db.event.status = "completed";
+    sides({ ann: round({ 1: 3 }), bea: round(), cat: round(), dot: round() });
+    expect(await pot(false)).toMatchObject({ provisional: false, cents: [3000, -1000, -1000, -1000] });
+  });
+
+  it("a casual round: nobody signs a card there, so every hole in pays now", async () => {
+    fake.db.stage.format = "Four-Ball";
+    fake.db.event.shape = "match";
+    sides({ ann: round({ 1: 3 }), bea: round(), cat: round(), dot: round() });
+    expect(await pot(false)).toMatchObject({ provisional: false, cents: [3000, -1000, -1000, -1000] });
+    expect(await flags(false)).toEqual({ cardsNotReturned: false, finalAtTheClose: false });
+  });
+
+  it("a single player's written card on the same round of golf keeps ITS words, never the close's", async () => {
+    fake.db.stage.format = "Individual Stroke Play";
+    fake.db.stage.scoringBasis = "gross";
+    cards({ ann: round({ 1: 3 }), bea: round(), cat: round(), dot: round() }, {}, "entered");
+    expect(await flags(false)).toEqual({ cardsNotReturned: true, finalAtTheClose: false });
   });
 });
 

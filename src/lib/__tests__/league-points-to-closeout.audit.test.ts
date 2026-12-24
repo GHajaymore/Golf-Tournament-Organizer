@@ -276,7 +276,7 @@ describe("a meeting already completed, in a tournament not finished before the f
     const closed = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: stageId } })).closedAt;
     const res = await setRoundClosed(stageId, true);
     expect(res).toMatchObject({ ok: false, needsUnsignedConfirm: true });
-    expect(res.error).toMatch(/^1 match has a nine unfinished: closing (.+) halves it\. If one side walked off, give the other side the holes left first\. Close \1 anyway\?$/);
+    expect(res.error).toMatch(/^1 match has a nine unfinished: closing (.+) halves it, so nobody wins that nine in a Nassau\. If one side gave it up, give the other side the holes left first\. Close \1 anyway\?$/);
     expect(await closed(), "asked, and closed anyway").toBeNull();
     expect(await points("nassau")).toEqual([2.5, 0.5]);
     expect(await setRoundClosed(stageId, true, true)).toEqual({ ok: true });

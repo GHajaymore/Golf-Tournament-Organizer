@@ -1,7 +1,7 @@
 "use client";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmButton } from "./ConfirmButton";
 import { RoundPicker } from "./RoundPicker";
 import { saveSkinsPot, setSkinsEntrants, removeSkinsPot, confirmSkinsEntry } from "@/app/actions/skins";
@@ -13,6 +13,8 @@ import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { stakeKeptName, type StakeKept } from "@/lib/domain/who-is-in";
+import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { useStoredFacts } from "./useStoredFacts";
@@ -57,6 +59,8 @@ export interface SkinsView {
   /** How many holes the round is; optional so a view built without it still asks. */
   roundHoles?: number;
   entrantIds: readonly string[];
+  /** Whose stake is in and who is not in `field`: they have a box too, because only a box takes a stake out. */
+  stakesKept?: readonly StakeKept[];
   /** Asked to join and not paid — not in the pot until somebody takes it. */
   pendingIds: readonly string[];
   field: ReadonlyArray<{ id: string; name: string; playing: boolean }>;
@@ -73,6 +77,10 @@ export interface SkinsView {
   } | null;
   /** Provisional because an entrant's card is in dispute, so the card says that and not "no score yet". */
   inDispute: boolean;
+  /** Provisional only because a card is not returned yet (`SkinsPotView.cardsNotReturned`). Optional so a view built without it still asks. */
+  cardsNotReturned?: boolean;
+  /** Provisional only until the round is closed: a side's cards (`SkinsPotView.finalAtTheClose`). Optional so a view built without it still asks. */
+  finalAtTheClose?: boolean;
   transfers: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
   nameById: Readonly<Record<string, string>>;
   holes: readonly SkinsHole[];
@@ -82,7 +90,39 @@ export interface SkinsView {
 /** Digits only — the column labels the currency — but the right digits: see
  *  useMoney().plain, which asks how many minor units this currency has. */
 
-export function SkinsPotClient({
+/**
+ * ONE CARD FOR ONE ROUND. The round is changed from inside the card, so nothing typed or ticked for one round is left on the
+ * next one's: an open list, a buy-in, a new name.
+ *
+ * AND THE KEYBOARD STAYS ON THE PICKER THAT CHANGED IT. The picker is inside what is drawn new, so without this the arrow keys worked
+ * once and a screen reader began the page again. Several cards share a page, each with a picker: only the one that was used takes the
+ * keyboard, and only where she has not gone on to something else that is still on the page.
+ */
+export function SkinsPotClient(props: Omit<Parameters<typeof RoundSkins>[0], "picker" | "onPickRound">) {
+  const { activeStageId } = props;
+  const picker = useRef<HTMLSelectElement>(null);
+  /** The round this card's own picker asked for, until any round has come. */
+  const asked = useRef("");
+  useEffect(() => {
+    const mine = asked.current === activeStageId;
+    asked.current = "";
+    const at = document.activeElement;
+    if (!mine || (at?.isConnected && at !== document.body)) return;
+    picker.current?.focus();
+  }, [activeStageId]);
+  return (
+    <RoundSkins
+      key={props.activeStageId}
+      {...props}
+      picker={picker}
+      onPickRound={(stageId) => {
+        asked.current = stageId;
+      }}
+    />
+  );
+}
+
+function RoundSkins({
   rounds,
   activeStageId,
   view,
@@ -90,7 +130,12 @@ export function SkinsPotClient({
   groupLabel = "",
   locked = false,
   overAllEighteen = false,
+  picker,
+  onPickRound,
 }: {
+  /** This card's round picker, and what it says when it is used: see `SkinsPotClient`. */
+  picker: React.Ref<HTMLSelectElement>;
+  onPickRound: (stageId: string) => void;
   /** Its round was made eighteen holes after the pot was: the card says what it is played over now, until it settles (ruling 10). */
   overAllEighteen?: boolean;
   /**
@@ -130,24 +175,43 @@ export function SkinsPotClient({
   const fid = useId();
   const [buyIn, setBuyIn] = useState(money(view.buyInCents));
   const [scope, setScope] = useState<SkinsScope>(view.scope);
-  const [picking, setPicking] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
   /* A refused name is said in the rename box, where Save name was pressed — not at the foot of
      the card, a screen below — and the box stays open with what was typed (2026-10-21). */
   const [renamePressed, setRenamePressed] = useState(false);
   const facts = useStoredFacts({ name: groupKey });
-  // Prefilled from who has returned a card, so it is a tick-through rather
-  // than twenty names typed out — but nothing counts until staff save it.
-  const [chosen, setChosen] = useState<string[]>(() =>
-    view.entrantIds.length > 0 ? [...view.entrantIds] : view.field.filter((f) => f.playing).map((f) => f.id),
-  );
+  /**
+   * The open list, or null while it is shut. Everything of one opening is here, so Change always starts from who is in now.
+   *
+   * `shown` is who was in when it was opened, and it rides with the save: the club changes only the names ticked or unticked
+   * since (`namesTouched`). It is NOT the ticks. A pot with nobody in opens with everybody who has a card ticked, and read as
+   * "already in" that press would add nobody. After a lost answer nobody knows whether the save went in, so what was sent is
+   * put in front as a second list and the next press counts both.
+   */
+  const [list, setList] = useState<{ ticks: string[]; shown: string[][]; sending: boolean } | null>(null);
+  const withCard = view.field.filter((f) => f.playing).map((f) => f.id);
+  const openList = () =>
+    setList({
+      ticks: view.entrantIds.length > 0 ? [...view.entrantIds] : withCard,
+      shown: [[...view.entrantIds]],
+      sending: false,
+    });
+  const tick = (ids: readonly string[], on: boolean) =>
+    setList((now) => {
+      if (!now) return now;
+      const rest = now.ticks.filter((id) => !ids.includes(id));
+      return { ...now, ticks: on ? [...rest, ...ids] : rest };
+    });
 
   /* The buy-in's refusal, said beside its Save — the card's own line is at its foot, below the
      table and the settle-up (the text-box crawl, 2026-10-21: "abc" saved as nothing, unsaid). */
   const [setupPressed, setSetupPressed] = useState(false);
   const [setupError, setSetupError] = useState("");
+  /* And who paid in, beside its own Save: the list stays open after a refusal or a lost answer, and the line is why. */
+  const [listPressed, setListPressed] = useState(false);
   const saveSetup = () => {
+    setListPressed(false);
     setSetupPressed(true);
     const cents = parseBuyIn(buyIn);
     const refused = moneyBoxRefusal(buyIn, cents, MAX_EXPENSE_CENTS);
@@ -165,6 +229,33 @@ export function SkinsPotClient({
     );
   };
   const setupRefusal = setupPressed ? setupError || error : "";
+
+  const saveList = () => {
+    if (!list) return;
+    const { ticks, shown } = list;
+    setSetupPressed(false);
+    setListPressed(true);
+    setList({ ...list, sending: true });
+    run(
+      async () => {
+        // view.scope, not a default: these entrants belong to THIS game, and a league night has four on the same round.
+        const answer: { ok: boolean; error?: string; failed?: PressFailure } = await inWords(() =>
+          setSkinsEntrants(activeStageId, view.net, view.scope, ticks, groupKey, {
+            saw: shown.map((playerIds) => ({ playerIds })),
+          }),
+        );
+        if (!answer.ok) {
+          // The list stays open with its ticks: a refusal, or an answer that never came.
+          setList((now) =>
+            now && { ...now, sending: false, shown: mayHaveGoneThrough(answer.failed) ? [ticks, ...now.shown] : now.shown },
+          );
+        }
+        return answer;
+      },
+      () => setList(null),
+    );
+  };
+  const stakesKept = view.stakesKept ?? [];
 
   const name = (id: string) => view.nameById[id] ?? "—";
   const r = view.result;
@@ -239,6 +330,8 @@ export function SkinsPotClient({
           rounds={rounds}
           activeStageId={activeStageId}
           style={{ marginLeft: "auto", maxWidth: 260 }}
+          ref={picker}
+          onPick={onPickRound}
         />
       </div>
 
@@ -264,6 +357,7 @@ export function SkinsPotClient({
             disabled={pending || !newName.trim() || !facts.owes("name", newName.trim())}
             onClick={() => {
               setRenamePressed(true);
+              setListPressed(false);
               run(
                 // A lost answer is said here, where Save name was pressed.
                 () => facts.send({ name: newName.trim() }, () => renameBet(activeStageId, groupKey, newName.trim())).catch((e: unknown) => ({ ok: false, error: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) })),
@@ -355,24 +449,25 @@ export function SkinsPotClient({
               players play the round and stay out of the skins, and entering somebody who never paid
               would make the settlement wrong.
             </p>
-            <p>The list starts from whoever has returned a card — untick anyone who is out.</p>
+            <p>The list starts from whoever has a card. Everyone with a card adds them and takes nobody out.</p>
           </FieldInfo>
           <button
             type="button"
             className="btn btn-secondary"
             style={{ padding: "2px 10px", fontSize: 13, marginLeft: "auto" }}
-            onClick={() => setPicking((o) => !o)}
+            disabled={list?.sending ?? false}
+            onClick={() => (list ? setList(null) : openList())}
           >
-            {picking ? "Cancel" : "Change"}
+            {list ? "Cancel" : "Change"}
           </button>
         </div>
 
-        {!picking && view.entrantIds.length > 0 && (
+        {!list && view.entrantIds.length > 0 && (
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
             {view.entrantIds.map(name).join(", ")}
           </p>
         )}
-        {!picking && view.entrantIds.length === 0 && (
+        {!list && view.entrantIds.length === 0 && (
           <p className="text-muted" style={{ fontSize: 13, margin: "6px 0 0" }}>
             Nobody yet. Add whoever put money in.
           </p>
@@ -388,7 +483,7 @@ export function SkinsPotClient({
           confirmed stakes only, which is why this sits below them rather than
           among them.
         */}
-        {!picking && view.pendingIds.length > 0 && (
+        {!list && view.pendingIds.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <span className="card-kicker">Asked to join</span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
@@ -401,6 +496,7 @@ export function SkinsPotClient({
                   style={{ fontSize: 13, padding: "6px 12px" }}
                   onClick={() => {
                     setSetupPressed(false);
+                    setListPressed(false);
                     run(() =>
                       confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true),
                     );
@@ -419,36 +515,46 @@ export function SkinsPotClient({
           </div>
         )}
 
-        {picking && (
+        {list && (
           <div style={{ marginTop: 8 }}>
             <div style={{ display: "grid", gap: 4, gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}>
               {view.field.map((f) => (
                 <label key={f.id} className="radio" style={{ fontSize: 13 }}>
                   <input
                     type="checkbox"
-                    checked={chosen.includes(f.id)}
-                    onChange={(e) =>
-                      setChosen((prev) => (e.target.checked ? [...prev, f.id] : prev.filter((x) => x !== f.id)))
-                    }
+                    checked={list.ticks.includes(f.id)}
+                    disabled={list.sending}
+                    onChange={(e) => tick([f.id], e.target.checked)}
                   />
                   <span className="dot" />
                   {f.name}
                   {!f.playing && <span className="text-muted" style={{ fontSize: 13 }}> (no card)</span>}
                 </label>
               ))}
+              {stakesKept.map((k) => (
+                <label key={k.id} className="radio" style={{ fontSize: 13 }}>
+                  <input
+                    type="checkbox"
+                    checked={list.ticks.includes(k.id)}
+                    disabled={list.sending}
+                    onChange={(e) => tick([k.id], e.target.checked)}
+                  />
+                  <span className="dot" />
+                  {stakeKeptName(k)}
+                </label>
+              ))}
             </div>
+            {stakesKept.length > 0 && (
+              <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
+                Untick somebody who has left only if you gave the stake back.
+              </p>
+            )}
             <div style={{ display: "flex", gap: 8, marginTop: 10, flexWrap: "wrap" }}>
               <button
                 type="button"
                 className="btn btn-primary"
                 disabled={pending}
-                onClick={() => {
-                  // view.scope, not a default: these entrants belong to THIS
-                  // game, and a league night has four on the same round.
-                  setSetupPressed(false);
-                  run(() => setSkinsEntrants(activeStageId, view.net, view.scope, chosen, groupKey));
-                  setPicking(false);
-                }}
+                onClick={saveList}
               >
                 Save who paid in
               </button>
@@ -456,12 +562,17 @@ export function SkinsPotClient({
                 type="button"
                 className="btn btn-ghost"
                 disabled={pending}
-                onClick={() => setChosen(view.field.filter((f) => f.playing).map((f) => f.id))}
+                onClick={() => tick(withCard, true)}
               >
                 Everyone with a card
               </button>
             </div>
           </div>
+        )}
+        {listPressed && error && (
+          <p className="form-error" role="alert" style={{ margin: "8px 0 0" }} ref={bringIntoView}>
+            <Icon name="warning-circle" /> {error}
+          </p>
         )}
       </div>
 
@@ -513,7 +624,13 @@ export function SkinsPotClient({
           {r.provisional && (
             <p style={{ fontSize: 13, margin: "0 0 10px", color: "var(--color-accent-200)" }}>
               <Icon name="warning-circle" />{" "}
-              {view.inDispute ? "Provisional: a card in this pot is in dispute." : "Provisional — some holes have no score yet."}
+              {view.inDispute
+                ? "Provisional: a card in this pot is in dispute."
+                : view.cardsNotReturned
+                  ? "Provisional: every hole is in, but not every card is returned yet. The pot is final once they are, or when the round is closed."
+                  : view.finalAtTheClose
+                    ? "Provisional: every hole is in. The pot is final when the round is closed."
+                    : "Provisional — some holes have no score yet."}
               {!forSomethingElse && " What each player won shows once the pot is final."}
             </p>
           )}
@@ -617,7 +734,7 @@ export function SkinsPotClient({
         </div>
       )}
 
-      {error && !(renaming && renamePressed) && !setupPressed && (
+      {error && !(renaming && renamePressed) && !setupPressed && !listPressed && (
         <p className="form-error" role="alert" ref={bringIntoView}>
           <Icon name="warning-circle" /> {error}
         </p>
@@ -638,6 +755,7 @@ export function SkinsPotClient({
           disabled={pending || locked}
           onConfirm={() => {
             setSetupPressed(false);
+            setListPressed(false);
             run(() => removeSkinsPot(activeStageId, view.net, view.scope, groupKey));
           }}
         />

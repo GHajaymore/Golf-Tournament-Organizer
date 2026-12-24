@@ -91,6 +91,13 @@ export function RoundMoney({
   const waitingOnNines = stillPlaying.filter((r) => (r.ninesWaiting ?? 0) > 0 && r.matchesOver === r.matchesTotal);
   const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r));
   /**
+   * EVERY HOLE IN, AND FINAL WHEN THE ROUND IS CLOSED: a round of sides' stroke-play cards, which only the close returns
+   * (Golf Product Lead, 24 Dec 2026). Named by one line wherever it waits, with money settled elsewhere or none yet: it is
+   * not waiting for a hole or for a card, and somebody told that it is would be waiting for something nobody can do.
+   */
+  const waitingOnTheClose = onTheCourse.filter((r) => r.waitsForTheClose && !r.inDispute);
+  const finalAtTheClose = (label: string) => `${label} (every hole in, final when the round is closed)`;
+  /**
    * SETTLED SIDE-BETS ON A ROUND STILL IN PLAY — a Nassau whose front nine is
    * in, or a match that is over while its round waits for a card. Neither can
    * change, so it is shown as a decided result while the rest of the round is
@@ -258,6 +265,10 @@ export function RoundMoney({
           ) : disputed.length > 0 ? (
             <MoreInfo short={casual ? "Nothing settled yet: a score is in dispute." : `Nothing settled yet: a score in ${disputed.map((r) => r.label).join(" and ")} is in dispute.`}>
               The pots wait until it is settled, because the amounts can still change.
+            </MoreInfo>
+          ) : waitingOnTheClose.length > 0 ? (
+            <MoreInfo short={`Nothing settled yet: ${waitingOnTheClose.map((r) => finalAtTheClose(r.label)).join(", ")}.`}>
+              A score can still be corrected until then, so the pots are worked out when the round is closed.
             </MoreInfo>
           ) : outstanding || view.rounds.length === 0 ? (
             <MoreInfo short="Nothing settled yet.">
@@ -443,6 +454,11 @@ export function RoundMoney({
                     ? `${r.label} (a score is in dispute)`
                     : r.matchesTotal > 0
                     ? `${r.label} (${r.matchesOver}/${r.matchesTotal} matches done)`
+                    : waitingOnTheClose.includes(r)
+                    ? finalAtTheClose(r.label)
+                    : // Every hole in and a card only written down: it waits on the cards being returned (Q2, 22 Dec 2026).
+                      r.holeCount > 0 && r.holesReturned >= r.holeCount && (r.cardsToReturn ?? 0) > 0
+                    ? `${r.label} (every hole in, cards not returned yet)`
                     : `${r.label} (${r.holesReturned}/${r.holeCount} holes in)`,
                 )
                 .join(", ")}
