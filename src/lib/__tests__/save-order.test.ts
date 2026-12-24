@@ -240,6 +240,14 @@ describe("a Final result and a Clear are one press on the whole match", () => {
     expect(cleared(club, page("two", [1, 1, 1], 1)), "and heard").toBe("next");
   });
 
+  it("a Clear sent again, after somebody else has scored a hole of the match it cleared, is older: it does not take that hole", () => {
+    const club = new Club(["A", null, null]);
+    expect(cleared(club, page("one", [1, 1, 1]))).toBe("next");
+    club.put(["B", "B", "B"]);
+    expect(cleared(club, page("one", [1, 1, 1]))).toBe("older");
+    expect(club.card).toEqual(["B", "B", "B"]);
+  });
+
   it("a Clear over this page's own hole, whose answer was lost, goes", () => {
     const club = new Club(["A", null, null]);
     club.save(page("one", [null, 1, null]), ["A", "B", null], ["A", null, null]);

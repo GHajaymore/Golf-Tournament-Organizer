@@ -23,7 +23,7 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
 const { applyMatchResult, clearMatch, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
-const { savePlayMatchResult } = await import("@/app/actions/play");
+const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { prisma: theApps } = await import("@/lib/db");
 
 const ids = { event: "", taps: "", match: "", cards: "", cardMatch: "" };
@@ -104,13 +104,15 @@ const RESULTS = [
   {
     name: "the desk's Final result (applyMatchResult)",
     send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, [read], undefined, from),
+    taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => saveMatchHoles(ids.match, holes, undefined, read, undefined, from),
   },
   {
     name: "a round code's Final result (savePlayMatchResult)",
     send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => savePlayMatchResult(ids.match, winner, margin, { startedFrom: [read], from }),
+    taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => savePlayMatchHoles(ids.match, holes, { readHoles: read, from }),
   },
 ];
-describe.each(RESULTS)("$name", ({ send }) => {
+describe.each(RESULTS)("$name", ({ send, taps }) => {
   it("line 2: the first of two results lands last: the second stands, and the answer names holes", async () => {
     const at = await given(card());
     expect((await send("B", "2&1", card(), whole(2, at))).ok, "CONTROL: the newer one is in").toBe(true);
@@ -128,6 +130,26 @@ describe.each(RESULTS)("$name", ({ send }) => {
     const again = await send("B", "2&1", card(), whole(1, at));
     expect([again.ok, again.notIn ?? []]).toEqual([true, []]);
     expect(await held()).toEqual(stands);
+  });
+
+  it("line 3: a result the match holds already is a press all the same: the one before it, arriving after, is older", async () => {
+    const at = await given(card());
+    expect((await send("B", "2&1", card())).ok, "CONTROL: somebody else enters it first").toBe(true);
+    const stands = await held();
+    expect((await send("B", "2&1", card(), whole(2, at))).ok, "CONTROL: the same result, nothing to write").toBe(true);
+    expect((await send("A", "3&2", card(), whole(1, at))).ok).toBe(true);
+    expect(await held()).toEqual(stands);
+  });
+
+  it("line 4: a tap on its blank card, the answer to the result lost, goes over this page's own result and nobody else's", async () => {
+    const at = await given(card());
+    expect((await send("B", "2&1", card(), whole(1, at))).ok).toBe(true);
+    const stands = await held();
+    const other = { ...tap(1, 2, at), p: `zzother${String(row).padStart(4, "0")}` };
+    expect((await taps(card("A"), card(), other)).ok, "CONTROL: another page, which has not seen it").toBe(false);
+    expect(await held()).toEqual(stands);
+    expect((await taps(card("A"), card(), tap(1, 2, at))).ok).toBe(true);
+    expect(await held()).toEqual(card("A"));
   });
 
   it("line 6: written by somebody else since, though it holds what it held: asked, and nothing written", async () => {
@@ -188,6 +210,20 @@ describe("a Clear", () => {
     const next = await saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 3, 40, 18));
     expect(next.ok, "a stroke after the Clear is the next press").toBe(true);
     expect((await prisma.matchScorecard.findFirstOrThrow({ where: { matchId: ids.cardMatch }, select: { writeNo: true } })).writeNo).toBeGreaterThan(41);
+  });
+});
+
+describe("a Clear of a match kept on stroke cards", () => {
+  it("line 2: a later stroke of its own page is on a card it would take away: the card stays", async () => {
+    await prisma.matchScorecard.deleteMany({ where: { matchId: ids.cardMatch } });
+    const four = Array.from({ length: 18 }, (_, i) => (i === 0 ? 4 : null));
+    const at = await numberOf(ids.cardMatch);
+    const stroke = await saveMatchScorecard(ids.cardMatch, "A", four, new Array<number | null>(18).fill(null), undefined, undefined, undefined, tap(1, 2, at, 18));
+    expect(stroke.ok, "CONTROL: the stroke is in").toBe(true);
+    const late = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [four], B: [] }, whole(1, at, 18));
+    expect(late.ok).toBe(true);
+    const card = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true } });
+    expect(card === null ? null : JSON.parse(card.strokes)).toEqual(four);
   });
 });
 

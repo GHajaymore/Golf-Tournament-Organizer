@@ -147,6 +147,33 @@ describe("which save is the newer one is asked in one place", () => {
   });
 });
 
+describe("a door that is told an order hands it on", () => {
+  /** An exported function's text, its arguments with it. */
+  const door = (file: string, name: string): string => {
+    const src = sources.get(file)!;
+    const at = src.indexOf(`export async function ${name}(`);
+    return at < 0 ? "" : src.slice(at, src.indexOf("\n}\n", at));
+  };
+  const DESK = "src/app/actions/tournament.ts";
+  const CODE = "src/app/actions/play.ts";
+
+  it("the signed-in doors: each is told `from`, and hands it to the next door or to a writer, every way through it", () => {
+    const told = { saveMatchHoles: 2, applyMatchResult: 1, keepMyMatchHoles: 1, keepMyMatchResult: 1, keepMyMatchCard: 2, clearMatch: 1, saveMatchScorecard: 1, saveTeamScorecard: 1 };
+    const names = [...sources.get(DESK)!.matchAll(/^export async function (\w+)\(/gm)].map((m) => m[1]);
+    expect(names.filter((name) => /^ {2}from\?: unknown,$/m.test(door(DESK, name))).sort()).toEqual(Object.keys(told).sort());
+    for (const [name, times] of Object.entries(told)) {
+      expect(door(DESK, name).match(/, from\)|\{ from, writer: writerOf\(session\) \}/g) ?? [], name).toHaveLength(times);
+    }
+    expect(door(DESK, "saveScorecard")).toContain("order: { from: says?.from, writer: writerOf(session) }");
+    expect(door(DESK, "saveScorecards"), "several cards in one request, each with its own").toContain("from: card?.from }");
+    expect(door(DESK, "saveTeamScorecards")).toMatch(/^\s*c\?\.from,$/m);
+  });
+
+  it("the four doors of a round code: a tapped match, a result, a stroke card and a match's card", () => {
+    expect(["savePlayMatchHoles", "savePlayMatchResult", "savePlayCard", "savePlayMatchCard"].filter((name) => !/\{ from: opts\??\.from, writer: codeWriter\(session\) \}/.test(door(CODE, name)))).toEqual([]);
+  });
+});
+
 describe("every write of a score stamps it, or is named with why it need not", () => {
   it("in every file that writes one", () => {
     const without = new Map<string, number>();
