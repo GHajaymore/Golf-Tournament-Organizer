@@ -35,7 +35,8 @@ function writesAResult(body: string): boolean {
     const from = i;
     for (; i < body.length && depth > 0; i += 1) depth += body[i] === "(" ? 1 : body[i] === ")" ? -1 : 0;
     // Its data named elsewhere (`data`, `data: written`) is not read here, so it counts.
-    return /\b(holes|strokes|forfeitedBy)\s*[:,]/.test(body.slice(from, i)) || /\bdata(?::\s*[^\s{]|\s*[,}])/.test(body.slice(from, i));
+    // So does a write held to the result it read (`asRead`), whose columns are named in that one place.
+    return /\b(holes|strokes|forfeitedBy)\s*[:,]/.test(body.slice(from, i)) || /\.\.\.asRead\(/.test(body.slice(from, i)) || /\bdata(?::\s*[^\s{]|\s*[,}])/.test(body.slice(from, i));
   });
 }
 /** The services a result is written through: those that write one, and those that call them. */

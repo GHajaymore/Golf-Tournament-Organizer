@@ -107,7 +107,7 @@ describe("approving every result shown", () => {
     phone.press(phone.button(/^Awaiting approval/));
     await approve();
     expect(club.asked, "CONTROL: it was asked").toBe(1);
-    expect(phone.text()).toContain("Not saved, because there is no signal.");
+    expect(phone.text()).toContain("No answer came back, so we cannot tell whether this went through.");
     club.lost = false;
     await approve();
     expect(phone.text()).toContain(`Approved ${all.length} results.`);

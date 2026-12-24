@@ -446,10 +446,9 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
       await reopen();
       const card = sides.A.map((had, i) => (i === hole ? v : had));
       expect(screen()).toEqual({ A: card, B: sides.B });
-      // The same score where the Clear never landed is the club's already.
-      const waits = sides.A[hole] !== v;
-      expect(thereIs(SAVE)).toBe(waits);
-      if (waits) await press(SAVE);
+      // The same score where the Clear had no answer waits too: the Clear may still land and take it off, and Save sends it over that.
+      expect(thereIs(SAVE)).toBe(true);
+      await press(SAVE);
       expect(club.held.m1.sides).toEqual({ A: card, B: sides.B });
       nothingWaits();
       expect(phone.text()).not.toContain("this device had");
@@ -1071,11 +1070,16 @@ describe("a Final result on the desk", () => {
       else heldAsResult("m1", TWO_AND_ONE);
       await open("gross-cards", theMatch("m1", { holes, ...(mark ? { resultOnly: NO_NINES } : {}) }));
       expect(phone.text().includes("2&1")).toBe(how === "nosignal");
+      expect(phone.text()).not.toContain("this device had");
+      // The 5 was sent and never answered, so it may still land: the hole taken off waits, and is all that Save sends.
+      expect(thereIs(SAVE), "the 5 may still land").toBe(true);
+      await press(SAVE);
+      expect(sent("strokes").at(-1)).toEqual(["m1", "A", [n, n, n, n]]);
       expect(thereIs(SAVE), "nothing is waiting to put it back").toBe(false);
       expect(phone.text()).not.toContain("Not saved yet");
-      expect(phone.text()).not.toContain("this device had");
       expect(sent("result"), "nobody entered a result here").toEqual([]);
       expect(club.held.m1.holes).toEqual(holes);
+      expect(phone.text().includes("2&1"), "and Save neither brings the result back nor takes it off").toBe(how === "nosignal");
     });
 
     it("another stroke typed over it after: it is not refused for the Clear, and goes", async () => {

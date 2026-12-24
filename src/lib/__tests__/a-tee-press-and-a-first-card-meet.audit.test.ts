@@ -290,7 +290,7 @@ async function foursomes(): Promise<Made> {
 
 /** The side's first card, through the sink every side-card door writes through: the card, then the round's freeze (`writeTeamCard`). */
 async function firstSideCard(t: Made): Promise<unknown> {
-  return writeTeamCard({ eventId: t.event, round: { id: t.round, format: "Foursomes" }, matchId: "", teamId: t.side, playerId: "", strokes: DANS_CARD, holes: 18, firstHole: 1 });
+  return writeTeamCard({ eventId: t.event, round: { id: t.round, format: "Foursomes" }, matchId: "", teamId: t.side, playerId: "", strokes: DANS_CARD, holes: 18, firstHole: 1, over: null });
 }
 
 const answered = (r: Pressed): Answer => ({ ok: r.ok, error: r.error ?? "", said: r.said ?? "" });
