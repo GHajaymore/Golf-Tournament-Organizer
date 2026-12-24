@@ -1153,6 +1153,17 @@ describe("prizes: a skill prize, a line won already, and a flight said to be the
     expect(await held(t)).toEqual({ Winner: "nobody", "First flight — Winner": "Eve" });
   });
 
+  // Called by a word that says 1st and nothing that says flight: only the division, which still names it, tells its line from the tournament's.
+  it("the flight that has gone was called Champions, and its Winner line has a winner: that line stands, and the tournament's is asked again", async () => {
+    const t = await tournament({ flights: [[], ONE, FOUR], names: ["Champions", "Flight B", "Flight C"] });
+    await plays(t, 2, FOUR);
+    const lines = ["Winner", "Champions — Winner"];
+    await offered(t, lines);
+    for (const category of lines) await give(t, category, "Eve");
+    taken(await record(t, 1), "she is recorded");
+    expect(await held(t)).toEqual({ Winner: "nobody", "Champions — Winner": "Eve" });
+  });
+
   // "First" is the flight's name here and no place in it: only the line that says winner is for 1st.
   it("she is recorded in a flight called First flight: a line of it whose words do not say the place stands", async () => {
     const t = await tournament({ flights: [ONE, FOUR], names: ["First flight", "Second flight"] });
