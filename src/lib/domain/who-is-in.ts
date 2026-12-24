@@ -97,12 +97,15 @@ export function stakesKept(entrantIds: readonly string[], boxIds: readonly strin
   return players.filter((p) => entered.has(p.id) && !boxes.has(p.id)).map((p) => ({ id: p.id, name: p.name, left: p.status !== "confirmed" }));
 }
 
+/** What a press that takes the winner out of a contest's pot says first: the win goes with the stake (`setContestEntrants`, `setPotExcluded`). */
+export const winGoesTooWords = (name: string): string => `${name} is named the winner, and that is taken off too.`;
+
 /**
  * What their chip asks before it takes them out (Golf Product Lead, 24 Dec 2026, sixth sheet): once out they have no chip, and the doors
  * refuse them as a new name, so no screen can put them back. `winGoesToo`: they are named the winner, and this press takes that off.
  */
 export const takeOutWords = ({ name }: StakeKept, winGoesToo: boolean): string =>
-  `Take ${name} out only if you gave the stake back. This cannot be undone here.${winGoesToo ? ` ${name} is named the winner, and that is taken off too.` : ""}`;
+  `Take ${name} out only if you gave the stake back. This cannot be undone here.${winGoesToo ? ` ${winGoesTooWords(name)}` : ""}`;
 
 /** The winner's chip of somebody who has left: what was measured stands, so they can still be named, and still be taken off. */
 export const hasLeftName = (name: string): string => `${name} — left`;
