@@ -77,13 +77,12 @@ function countingClient(): PrismaClient | null {
   return client as unknown as PrismaClient;
 }
 
-export const prisma =
-  globalForPrisma.prisma ??
+export const prisma = (globalForPrisma.prisma ??
   countingClient() ??
-  (new PrismaClient({
+  new PrismaClient({
     omit: KEPT_FROM_READS,
     ...(previewDatabaseUrl() ? { datasourceUrl: previewDatabaseUrl() } : {}),
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-  }) as unknown as PrismaClient);
+  })) as PrismaClient;
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;

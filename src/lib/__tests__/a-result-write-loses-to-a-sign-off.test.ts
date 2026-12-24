@@ -64,7 +64,8 @@ describe("a player's Final result write is conditional on the result not being s
     const fn = body("src/app/actions/tournament.ts", "saveMatchHoles");
     expect(fn).toMatch(/prisma\.match\.updateMany\(/);
     // Since 19 Dec 2026 it asks for the whole row as it was read, its sign-off included (`asRead`), whoever sends it.
-    expect(fn).toMatch(/where: \{ id: matchId, eventId, \.\.\.asDrawn\(drawn\.seen, owner\), \.\.\.asRead\(owner\) \}/);
+    // And, where it says its order, for what was kept of the presses it was judged on (24 Dec 2026, domain/save-order.ts).
+    expect(fn).toMatch(/where: \{ id: matchId, eventId, \.\.\.asDrawn\(drawn\.seen, owner\), \.\.\.asRead\(owner\), \.\.\.\(page \? \{ sends: owner\.sends \} : \{\}\) \}/);
     expect(fn).toMatch(/throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
   });
 });
