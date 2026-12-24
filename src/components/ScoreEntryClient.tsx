@@ -23,7 +23,7 @@ import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/dom
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { resultOverWords } from "@/lib/domain/result-over-holes";
-import { concessionMark } from "@/lib/domain/concession-stands";
+import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
 import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
@@ -1207,14 +1207,16 @@ function EntryScreen({
     const sent = m.asksNines && by !== "H" ? result.nines ?? NO_NINES : null;
     /**
      * CONCEDED, AND THIS SCREEN DID NOT SHOW IT (Golf Product Lead, 24 Dec 2026): nothing was written, and the desk is asked, as a
-     * phone is about holes (`MatchKeeper`). The first send says whose concession the screen drew. Only a yes sends it again, and
+     * phone is about holes (`MatchKeeper`). The first send says whose concession the screen drew, where Apply result was pressed on
+     * that match. "Save them now" is one press for every match that waits, and any save here draws them all again with what was
+     * recorded since, so it says none was drawn and the desk is asked by name. Only a yes sends it again, and
      * it says which one that is for: another recorded while the question was open is asked about in its turn. After a no the
      * screen says what stands. Holes or a result entered elsewhere are not asked about here: this screen draws what the club
      * holds, and says so.
      */
     const enter = async () => {
       let started = from;
-      let concession = concessionMark(m);
+      let concession = press === "result" ? concessionMark(m) : "";
       for (;;) {
         held = undefined;
         const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession));
@@ -2726,9 +2728,11 @@ function EntryScreen({
                   line is meaningless on a conceded match — it reads 0 · 0 —
                   and printing it there was the screen offering a statistic
                   about a thing that did not happen. */}
-              {active.forfeitedBy
-                ? `Conceded by ${active.forfeitedBy === active.aId ? aLabel : bLabel}.`
-                : `Holes won — ${aLabel} ${holesWonA} · ${bLabel} ${holesWonB}`}
+              {lostByAbsence(active)
+                ? `${active.forfeitedBy === active.aId ? aLabel : bLabel} did not turn up.`
+                : active.forfeitedBy
+                  ? `Conceded by ${active.forfeitedBy === active.aId ? aLabel : bLabel}.`
+                  : `Holes won — ${aLabel} ${holesWonA} · ${bLabel} ${holesWonB}`}
             </span>
             <div style={{ display: "flex", gap: 8 }}>
               <button type="button" className="btn btn-secondary" disabled={shut} onClick={doClear}>

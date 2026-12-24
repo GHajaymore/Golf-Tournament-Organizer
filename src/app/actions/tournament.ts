@@ -4514,7 +4514,7 @@ export async function keepMyMatchResult(
   /** The two sides the page drew, and where the press was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
-  /** Whose concession it drew when it was pressed (`concessionMark`). A copy the phone kept says its own, never the page's. */
+  /** Whose concession it drew when it was pressed (`concessionMark`). "" from a copy the phone sends by itself. */
   concession?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();

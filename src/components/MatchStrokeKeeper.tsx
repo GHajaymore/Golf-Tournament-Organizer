@@ -115,7 +115,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   /** Whose phone this is, what the match is called and whose ball it is, for every copy kept on it. */
   const whose = keptAs(props.kept, { matchId: props.match.id, kind: "scores", holder: props.holderName, firstHole: props.firstHole });
   /** A card of this match, saying whose it is and where it was made: what the club holds is told to the queue so too, because the queue may send that card itself (`late`). */
-  const stamped = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, whose, undefined); // Strokes are no typed result: the save of them is not asked.
+  const stamped = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => queuedFor<CardCell>(next, props.sides, whose);
   /** Every score leaves this card so, and with what was sent before it and never answered for. */
   const queued = (next: { strokes: CardCell[]; read: CardCell[] }): QueuedMatchCard<CardCell> => sender.copyOf(stamped(next));
   const queue = usePendingCard<QueuedMatchCard<CardCell>>({

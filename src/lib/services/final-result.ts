@@ -5,6 +5,8 @@ import { matchSideNames } from "@/lib/services/side-names";
 import { nassauStagesIn } from "@/lib/services/expenses";
 import { ROW_HELD, heldAs, type HeldMatch } from "@/lib/domain/entry-under";
 import { concessionStands, lostByAbsence, type Pressing, type Standing } from "@/lib/domain/concession-stands";
+import { absenceOf } from "@/lib/domain/absent-pair";
+import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { marginRefusal, marginToHoles, resolveMatch, sideThatConceded } from "@/lib/domain/match";
 import { holesIn } from "@/lib/domain/match-started-from";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
@@ -118,8 +120,12 @@ export async function landedMeanwhile(input: {
   if (standing === "stands") return overConcession({ standing, row, writing, phoneOf });
   const moved = !cup && (row.forfeitedBy !== match.forfeitedBy || row.absentSide !== match.absentSide);
   const elsewhere = (): Landed => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(row) });
-  // Who was not there, with no loser written: the week waits for its answer. It is the organizer's record all the same.
-  if (moved && row.absentSide !== "") return { ...elsewhere(), ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()) };
+  // Who was not there, with no loser written: it is the organizer's record all the same, and no other send is taken over it.
+  // But not where the match is to be played later: this may be it, so it goes again, over the row as it is by then.
+  const [teamAId, teamBId] = sidesOf(row);
+  const absence = absenceOf({ ...row, teamAId, teamBId });
+  const later = absence !== null && absence.who !== "both" && absence.answer === "later";
+  if (moved && row.absentSide !== "" && !later) return { ...elsewhere(), ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()) };
   const over = resultOver({ row, total, writing, startedFrom, undoesConcession: standing === "may-go" });
   if (over === "already") return { ok: true };
   if (standing === "gone") return overConcession({ standing, row, writing, phoneOf });
@@ -132,8 +138,8 @@ export async function landedMeanwhile(input: {
  * concession came: hours before the press, or between the door's read and its write. Nothing is written over the match.
  *
  * IT IS THE LAST WORD ON THE PHONE'S COPY (sheet s, 1d). A phone keeps a refused result in its queue and sends it again after
- * about 15 seconds, at once where a hole was tapped meanwhile, and again where the answer was lost. What a copy says it drew
- * never changes, so no other try can be taken, and every one of them is answered the same: `clubHasEveryFigure` where the club
+ * about 15 seconds, at once where a hole was tapped meanwhile, and again where the answer was lost. A copy never
+ * says it drew a concession, so no other try can be taken, and every one of them is answered the same: `clubHasEveryFigure` where the club
  * has the player's result on its record, `stoppedKept` where it has none of it.
  */
 export async function overConcession(input: { standing: Extract<Standing, "stands" | "gone">; row: RowMet; writing: Writing; phoneOf: string | null }): Promise<Landed> {

@@ -82,7 +82,7 @@ export interface MatchKeeperProps {
   /**
    * Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2), and the match
    * as this phone had it: where the club holds anything else, nothing is written and `changed` says what is there. `concession`:
-   * whose the page drew when it was pressed (`KeptMatch.concession`).
+   * whose the page drew when a person pressed Save result (`KeptMatch.concession`), and "" for whatever the phone sends by itself.
    */
   saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string, concession?: string) => Promise<ResultSaved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
@@ -240,13 +240,8 @@ function TapCard(props: MatchKeeperProps) {
   const page = { sides: props.sides, drawnAgain: props.drawnAgain };
   /** Whose phone this is and what the match is called, for every copy kept on it. */
   const whose = keptAs(props.kept, { matchId: m.id, kind: "holes", holder: null, firstHole: props.firstHole ?? 1 });
-  /**
-   * Whose concession this page drew when a person last pressed here. Set by a press and by a copy taken up again, which brings its
-   * own, and never by a page drawn since: a card the phone sends by itself says what its person saw (`QueuedMatchCard.concession`).
-   */
-  const drewAtThePress = useRef(m.concession);
   /** A card of this match, saying whose it is and where it was made: what the club holds is told to the queue so too, because the queue may send that card itself (`late`). */
-  const stamped = (cells: HoleResult[], read: HoleResult[]): QueuedTaps => queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose, drewAtThePress.current);
+  const stamped = (cells: HoleResult[], read: HoleResult[]): QueuedTaps => queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose);
   /**
    * Every tap leaves this card so, onto the phone and on its way: the holes, what they have read, whether that is the Final result
    * they were tapped over, and what was sent before them and never answered for.
@@ -294,8 +289,9 @@ function TapCard(props: MatchKeeperProps) {
       const stands = standsOn(value.strokes, value.read);
       if (stands) {
         const { winner, margin, nines: given } = stands.result;
-        // The pair, where it was made and the concession it drew are the COPY's own (`QueuedMatchCard`), never this page's: here as with the holes.
-        const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current], value.seen, value.madeIn, value.concession);
+        // The pair and where it was made are the COPY's own (`QueuedMatchCard`), never this page's: here as with the holes.
+        // Whose concession it drew (the last one): sent by the phone, not pressed, so it says it drew none.
+        const back = await props.saveResult(m.id, winner, margin, m.asksNines && winner !== "H" ? given ?? NO_NINES : null, [stands.card, ...sentOver.current], value.seen, value.madeIn, "");
         if (back.ok) {
           sentOver.current = [];
           // Told to the sender too: the hole the result has replaced is this phone's own no more, and the same one from another phone is asked about.
@@ -390,7 +386,6 @@ function TapCard(props: MatchKeeperProps) {
   useEffect(() => {
     if (!recovered) return;
     clearRecovered();
-    drewAtThePress.current = recovered.concession;
     /**
      * FIRST, WHOSE IT IS (n13). A copy for a pair the match no longer holds is sent to the club as it was made, with its own
      * pair or none, and is never laid on this card: Ann's hole against Bea is Cat's hole on Cat v Ann.
@@ -503,7 +498,6 @@ function TapCard(props: MatchKeeperProps) {
   const setHole = (i: number, value: HoleResult) => {
     if (forAnotherPair) return;
     setOpenNow(null);
-    drewAtThePress.current = m.concession;
     tappedSinceResult.current = true;
     setError((said) => (said === RESULT_SAVED_NOT_THE_HOLE ? "" : said));
     const { cells, base } = now.current;
@@ -518,7 +512,6 @@ function TapCard(props: MatchKeeperProps) {
   const save = () => {
     if (forAnotherPair) return;
     setError("");
-    drewAtThePress.current = m.concession;
     const { cells, base } = now.current;
     matchQueue.push(queued(cells, readFor(cells, base)));
   };
@@ -673,10 +666,14 @@ function TapCard(props: MatchKeeperProps) {
       {told && <ToldOfACopy told={told} page={props.sides} />}
       {pageIsOld && <DrawThisPageAgain />}
 
+      {/* Over by a concession, so the way on is here, on both tabs: neither "Match over" box below says it as well. */}
       {conceded && (
-        <p role="status" style={{ margin: "0 0 10px", fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
-          {conceded.absent ? `${gave} did not turn up for this match.` : `${gave} conceded this match, so ${won} is the winner.`}
-        </p>
+        <div className="card elev-sm" style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
+          <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600, overflowWrap: "anywhere" }}>
+            {conceded.absent ? `${gave} did not turn up for this match.` : `${gave} conceded this match, so ${won} is the winner.`}
+          </p>
+          {props.next}
+        </div>
       )}
 
       <div className="seg" style={{ marginBottom: 10 }}>
@@ -696,7 +693,7 @@ function TapCard(props: MatchKeeperProps) {
             {/* Refused for good, the club holds something else by now, and its own sentence says what. */}
             {matchQueue.noMoreTries ? matchQueue.status.label : <>Match over: {matchStandingText(resolveMatch(storedCard, 1), sideA, sideB)}. Nothing more to enter.</>}
           </p>
-          {props.next}
+          {!conceded && props.next}
         </div>
       )}
 

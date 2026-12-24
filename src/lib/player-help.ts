@@ -185,7 +185,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Not sure? Leave them. The nines wait until you add them.",
       "Result signed off? Ask your {organizer} to reopen it to change it.",
       "Result in dispute? Only your {organizer} can change it now.",
-      "Match conceded? Only your {organizer} can change that too.",
+      "Match conceded? Only your {organizer} can change that too. The card you tap says who conceded, or did not turn up.",
       "Changed elsewhere? Only the holes you tapped are sent. Two results for one hole? The card asks you which is right.",
       "Match drawn again with other players? Old scores never count for them.",
       "Old scores still on this phone go to the club first.",

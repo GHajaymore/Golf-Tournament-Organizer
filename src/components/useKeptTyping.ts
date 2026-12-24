@@ -96,7 +96,6 @@ export function useKeptTyping<C extends KeptCell = CardCell>({
   };
 
   // After every render on purpose: what is on the screen is what is kept. `kept` is set only when it changes, so it settles.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => {
     // Not before the copies from last time have been looked at: an untouched card would take its own copy off the device.
     if (!ready) return;

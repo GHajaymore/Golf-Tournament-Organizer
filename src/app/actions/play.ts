@@ -158,7 +158,7 @@ export interface PlaySaveOptions {
    * phone's own, and the club asked about it. A page from before 19 Dec 2026 sends `readHoles`. Checked by `resultOver`.
    */
   startedFrom?: Array<Array<"A" | "B" | "H" | null>>;
-  /** Whose concession the page drew when a Final result was pressed (`savePlayMatchResult` only; `concessionMark`). A copy the phone kept says its own. */
+  /** Whose concession the page drew when a Final result was pressed (`savePlayMatchResult` only; `concessionMark`). "" from a copy the phone sends by itself. */
   concession?: string;
   /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not

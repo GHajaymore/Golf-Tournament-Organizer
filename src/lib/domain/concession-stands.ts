@@ -2,8 +2,8 @@
  * WHO MAY TAKE A CONCESSION OFF WITH A TYPED RESULT (Golf Product Lead, 24 Dec 2026). THE ONE RULE.
  *
  * A concession ends the match when it is made and cannot be withdrawn (Rule 3.2b), so what the organizer recorded stands against
- * a result typed on a page that did not show it: a phone with no signal, a second desk, a file. Every press therefore says whose
- * concession its page drew (`concession`), a copy kept on a phone goes on saying what was drawn when the person pressed, and:
+ * a result typed on a page that did not show it: a phone with no signal, a second desk, a file. So a person's press of a result
+ * says whose concession its page drew (`concession`). Only that does: what is sent again without one says it drew none. And:
  *
  *   staff, the page drew this one     may take it off: that is how one recorded against the wrong name is put right
  *   staff, any other page             it stands, and they are told; at a desk they are asked, by name
