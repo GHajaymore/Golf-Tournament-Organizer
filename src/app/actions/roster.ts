@@ -14,7 +14,10 @@ import { unlinkedPlayers } from "@/lib/domain/roster-link";
 import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap-record";
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
 import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
-import { indexRefusal } from "@/lib/domain/handicap-label";
+import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
+import { isWoman } from "@/lib/domain/handicap";
+import { indexChangedMeanwhile, keptSentence, lookAgain, savedKeeping, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL, NAMED_BY_THE_COMMITTEE, SHARED_TITLE } from "@/lib/domain/honours";
@@ -40,6 +43,10 @@ import { EMAIL_RE } from "@/lib/domain/typed-limits";
 export interface RosterResult {
   ok: boolean;
   error?: string;
+  /** "Saved." and what was kept that this press did not send (D19-UNTOUCHED-BOX). */
+  said?: string;
+  /** A fact typed over one another screen changed since it was seen: what the club holds now. */
+  changed?: Record<string, unknown>;
 }
 
 /** The club whose roster the current tournament draws from, for staff only, and whether it is an organizer or an assistant who asks. */
@@ -354,10 +361,81 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   };
 }
 
-export async function updateMember(memberId: string, input: MemberInput): Promise<RosterResult> {
+/* ── Edit member: only what was typed travels (D19-UNTOUCHED-BOX) ─────────────────────────────── */
+
+/** A gender as one of the box's three answers, whichever spelling a file stored it in. */
+const genderOf = (v: unknown): string => {
+  const g = String(v ?? "").trim();
+  return isWoman(g) ? "female" : /^(m|male|man|men|gent|gents|boy|boys)$/i.test(g) ? "male" : g.toLowerCase();
+};
+const GENDER_WORDS: Record<string, string> = { female: "Woman", male: "Man", "": "not said" };
+const genderWords = (v: string): string => GENDER_WORDS[genderOf(v)] ?? v;
+const indexOrNone = (v: unknown): number | null => {
+  if (v === null || v === undefined || (typeof v === "string" && !v.trim())) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const plainText = (_p: string, v: unknown) => String(v ?? "").trim();
+/**
+ * THE FACTS OF A MEMBER (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026 and its "Unruled fields" of 23 Dec; Fable's
+ * second read). The index (figure, kind and source) decides every handicap; the handicap id (with its body) decides who owns that
+ * index; the email ties the member to a sign-in and to their index on entry; gender picks the ladies' tees. Each is rule 2. The
+ * name, phone, home club, preferred tee (no rule reads it), member number and notes are plain text (rule 3).
+ */
+const MEMBER_FACTS: readonly SeenFact[] = [
+  {
+    name: "index",
+    parts: ["handicap", "handicapType", "handicapSource"],
+    decides: true,
+    clean: (p, v) => (p === "handicap" ? indexOrNone(v) : p === "handicapType" ? (String(v ?? "") === "9" ? "9" : "18") : plainText(p, v)),
+  },
+  { name: "handicapId", parts: ["ghin", "handicapBodyId"], decides: true, clean: (p, v) => (p === "ghin" ? plainText(p, v) : homeBodyId(typeof v === "string" ? v : undefined)) },
+  { name: "email", parts: ["email"], decides: true, clean: (_p, v) => String(v ?? "").trim().toLowerCase() },
+  { name: "gender", parts: ["gender"], decides: true, clean: (_p, v) => genderOf(v) },
+  ...["name", "phone", "homeClub", "preferredTee", "memberNumber", "notes"].map((n): SeenFact => ({ name: n, parts: [n], decides: false, clean: plainText })),
+];
+type MemberHeld = {
+  name: string; email: string; phone: string; ghin: string; handicapBodyId: string; homeClub: string; gender: string; preferredTee: string;
+  memberNumber: string; notes: string; handicap: number; handicapType: string; handicapSource: string;
+};
+const memberFacts = (m: MemberHeld) => ({
+  name: m.name, email: m.email, phone: m.phone, ghin: m.ghin, handicapBodyId: m.handicapBodyId, homeClub: m.homeClub, gender: m.gender,
+  preferredTee: m.preferredTee, memberNumber: m.memberNumber, notes: m.notes,
+  handicap: m.handicapSource === "none" ? null : m.handicap, handicapType: m.handicapType, handicapSource: m.handicapSource,
+});
+/** Each decision as the roster says it, with the member's name. */
+function memberWords(fact: string, m: MemberHeld): { subject: string; now: string } {
+  if (fact === "email") return { subject: `${m.name}'s email`, now: m.email || "no email" };
+  if (fact === "handicapId") return { subject: `${m.name}'s handicap id`, now: m.ghin || "none" };
+  if (fact === "gender") return { subject: `${m.name}'s gender`, now: genderWords(m.gender) };
+  return { subject: `${m.name}'s index`, now: indexLabel(m) };
+}
+/** The whole press refused for one decision: the index in `setPlayerIndex`'s own words, the rest as Save event says it. */
+function memberRefusal(fact: string, m: MemberHeld): string {
+  if (fact === "index") return indexChangedMeanwhile(m.name, indexLabel(m));
+  const w = memberWords(fact, m);
+  return lookAgain(w.subject, w.now);
+}
+/** Not the stored row any more: the guarded write found nothing to write. */
+const MOVED_IN_BETWEEN = (e: unknown) => !!e && typeof e === "object" && (e as { code?: unknown }).code === "P2025";
+
+export async function updateMember(memberId: string, input: Partial<MemberInput> & { saw?: Record<string, unknown> }): Promise<RosterResult> {
   const { organizationId } = await requireRosterOrg();
   const member = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
   if (!member) return { ok: false, error: "Member not found." };
+  /**
+   * ONLY WHAT WAS SENT IS WRITTEN, AND A DECISION TYPED OVER ONE NEVER SEEN REFUSES THE WHOLE PRESS (D19-UNTOUCHED-BOX). A field this
+   * press does not carry is left as the club holds it, whoever set it; a note typed with a refused figure is not half-saved (N7);
+   * the press after a refusal is judged like the first (N6), so a third screen's figure is refused again.
+   */
+  const judged = pressAsSeen(MEMBER_FACTS, memberFacts(member), input);
+  if (!judged.ok) {
+    // Refused: the screens are drawn again with what the club holds (design section 3); the form keeps what was typed.
+    await refresh();
+    return { ok: false, error: memberRefusal(judged.fact, member), changed: judged.changed };
+  }
+  const writes = new Set(judged.write);
+  const sent: MemberInput = { ...input, name: input.name ?? member.name };
 
   // The same refusal an add gets. Editing never asked the club's policy, so a
   // club that plays off GHIN could have any member's index retyped by hand.
@@ -373,18 +451,21 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
   // "the figure did not change" at a club whose members' indexes are not typed (H13).
   const refusal = refuseHandByHand(
     policy,
-    { ...input, handicap: askedInEighteens(input, member) },
+    { ...sent, handicap: askedInEighteens(sent, member) },
     { handicap: hadIndex ? eighteenHoleFigure(member) : Number.NaN, ghin: member.ghin, handicapBodyId: member.handicapBodyId },
     clubHandicapBody(org ?? {}),
   );
   if (refusal) return { ok: false, error: refusal };
 
-  const data: Partial<ReturnType<typeof cleanMemberData> & StoredIndex> = cleanMemberData(input);
-  if (!data.name) return { ok: false, error: "Enter a name." };
+  // Only the fields this press writes: what it did not send is not touched, and neither is what it sent as held (rule 4).
+  const data: Partial<ReturnType<typeof cleanMemberData> & StoredIndex> = Object.fromEntries(
+    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),
+  );
+  if (writes.has("name") && !data.name) return { ok: false, error: "Enter a name." };
   if (data.email && !EMAIL_RE.test(data.email)) return { ok: false, error: "Enter a valid email address." };
   // The range, on the server as in the form: this is a public endpoint.
-  if (typedIndex(input)) {
-    const refused = indexRefusal(input.handicap);
+  if (typedIndex(sent)) {
+    const refused = indexRefusal(sent.handicap);
     if (refused) return { ok: false, error: refused };
   }
 
@@ -397,20 +478,19 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
    * number erased the tee a member plays from and made a member with no index
    * a scratch golfer.
    */
-  if (input.gender === undefined) delete data.gender;
-  if (input.preferredTee === undefined) delete data.preferredTee;
-  // The index moves whole or not at all: figure, kind and source.
-  // Not sent at all, or an empty box at a club whose indexes are fetched (where
-  // clearing by hand would only throw away what GHIN gave), leaves all three.
+  // The index moves whole or not at all: figure, kind and source. Not sent, or sent as held, it is not written.
+  // An empty box at a club whose indexes are fetched (where clearing by hand would only throw away what GHIN gave) leaves all three.
+  const indexSent = ["handicap", "handicapType", "handicapSource"].some((p) => writes.has(p));
   const leaveIndex =
-    !statedSource(input) &&
-    !typedIndex(input) &&
-    (input.handicap === undefined || (policy !== "club" && member.handicapSource === "ghin"));
+    !indexSent ||
+    (!statedSource(sent) &&
+      !typedIndex(sent) &&
+      (sent.handicap === undefined || (policy !== "club" && member.handicapSource === "ghin")));
   if (!leaveIndex) {
     // The figure already on file keeps whoever it came from; a new one is
     // the person's who typed it. An emptied box is no index (`cleanIndex`).
-    const unchanged = hadIndex && input.handicap === member.handicap;
-    Object.assign(data, cleanIndex(unchanged && !statedSource(input) ? { ...input, handicapSource: member.handicapSource } : input, member));
+    const unchanged = hadIndex && sent.handicap === member.handicap;
+    Object.assign(data, cleanIndex(unchanged && !statedSource(sent) ? { ...sent, handicapSource: member.handicapSource } : sent, member));
   }
 
   if (data.email && data.email !== member.email) {
@@ -420,9 +500,34 @@ export async function updateMember(memberId: string, input: MemberInput): Promis
     if (clash) return { ok: false, error: `${clash.name} is already on the roster with that email.` };
   }
 
-  await prisma.member.update({ where: { id: memberId }, data });
+  if (Object.keys(data).length > 0) {
+    // Written only over the decisions read above: one changed in between leaves nothing to write, and the press is judged again.
+    const guard = {
+      ...(indexSent ? { handicap: member.handicap, handicapType: member.handicapType, handicapSource: member.handicapSource } : {}),
+      ...(writes.has("ghin") || writes.has("handicapBodyId") ? { ghin: member.ghin, handicapBodyId: member.handicapBodyId } : {}),
+      ...(writes.has("email") ? { email: member.email } : {}),
+      ...(writes.has("gender") ? { gender: member.gender } : {}),
+    };
+    try {
+      await prisma.member.update({ where: { id: memberId, organizationId, ...guard }, data });
+    } catch (e) {
+      if (!MOVED_IN_BETWEEN(e)) throw e;
+      const now = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
+      const again = now ? pressAsSeen(MEMBER_FACTS, memberFacts(now), input) : null;
+      await refresh();
+      if (now && again && !again.ok) return { ok: false, error: memberRefusal(again.fact, now), changed: again.changed };
+      return { ok: false, error: `${member.name}'s details were changed on another screen. Look again before saving.` };
+    }
+  }
   await refresh();
-  return { ok: true };
+  // What this press did not send and another screen changed since it was seen is kept, and said (Q1).
+  const said = savedKeeping(
+    judged.kept.filter((f) => MEMBER_FACTS.some((x) => x.name === f && x.decides)).map((f) => {
+      const w = memberWords(f, member);
+      return keptSentence(w.subject, w.now);
+    }),
+  );
+  return said && sawOf(input) ? { ok: true, said } : { ok: true };
 }
 
 /**

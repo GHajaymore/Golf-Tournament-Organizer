@@ -38,7 +38,7 @@ import type { ClaimFormState } from "@/app/actions/play";
  */
 const CardStep = dynamic(() => untilItComes(() => import("./PlayCardStep").then(({ PlayCardStep }) => PlayCardStep)));
 const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").then(({ PlayMatchStep }) => PlayMatchStep)));
-/** What this phone kept that the club did not take. Its own file, and its own wait (the `Suspense` round it): no card is held up for it. */
+/** What this phone kept that the club did not take: a file of its own, on the phone before the name is claimed (`filesToOpen`). */
 const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ KeptCards }) => KeptCards)));
 
 /** The same files, as the code page asks for them ahead of the tap. */
@@ -48,6 +48,7 @@ const FILES: Record<PlayFile, () => Promise<unknown>> = {
   // callers, and the one waited for before the claim is not the one the card opens.
   group: () => import(/* webpackChunkName: "play-group" */ "./PlayGroupPart"),
   match: () => import("./PlayMatchStep"),
+  kept: () => import("./KeptCards"),
 };
 /**
  * A SIGN SCANNED ON A PHONE THAT IS ALREADY SCORING (2026-10-17).

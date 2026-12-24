@@ -28,6 +28,7 @@ import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { formatDayAt } from "@/lib/domain/locale";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
 import { cleanMargin, MAX_MARGIN } from "@/lib/domain/score-payload";
 
@@ -87,10 +88,14 @@ function winnerRefusal({ error = "That result could not be recorded.", failed }:
  */
 interface Margins {
   box: (m: BracketMatch) => (el: HTMLInputElement | null) => void | (() => void);
+  /** The box's `onInput`: somebody typed in it (only what was typed travels; D19-UNTOUCHED-BOX). */
+  typing: (m: BracketMatch) => (e: { currentTarget: HTMLInputElement }) => void;
   leave: (m: BracketMatch, el: HTMLInputElement) => void;
   says: (m: BracketMatch) => "saved" | "not saved" | "not sure" | "not kept" | null;
   /** Every tie with a margin that is not stored, on whichever draw, with the words that say so. */
   notSaved: { tie: BracketMatch; words: string }[];
+  /** Every tie whose result another screen changed while it was in its box, or whose typed one was refused for that, with the line. */
+  changed: { tie: BracketMatch; words: string }[];
   /**
    * The tie whose winner was pressed, until the draw that shows it is up; "" when none is. Its own box is shut meanwhile, and no other:
    * a margin typed there would be for the winner being replaced. Kept here, so another draw looked at and come back from is still shut.
@@ -120,13 +125,15 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
   };
   return {
     box: (m) => boxes.box(marginRow(m)),
+    typing: (m) => boxes.typing(marginRow(m)),
     leave: (m, el) => {
       const row = marginRow(m);
       const typed = marginIn(el);
       const read = notKept(m);
       saidAfterPress(() => answered(read));
-      const sent = boxes.leave(row, typed, async () => {
-        const res = await setBracketResult(m.key, typed, m.winnerId ?? "");
+      // With the result the box showed when the typing began: one another screen changed meanwhile is refused in words.
+      const sent = boxes.leave(row, typed, async (saw) => {
+        const res = await setBracketResult(m.key, typed, m.winnerId ?? "", { saw: saw((result) => ({ result })) });
         if (res?.ok) setSavedRow(row);
         return res;
       });
@@ -141,6 +148,10 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
     // Every tie, not only the decided ones: a winner taken back leaves a tie with no box.
     notSaved: ties.flatMap((tie) => {
       const words = wordsFor(tie);
+      return words ? [{ tie, words }] : [];
+    }),
+    changed: decided.flatMap((tie) => {
+      const words = boxes.said(marginRow(tie));
       return words ? [{ tie, words }] : [];
     }),
     recording: pressing ? pressed : "",
@@ -713,6 +724,7 @@ export function BracketDrawing({
                               // Another winner, another box: the one being typed in is never carried over to the other player's win.
                               key={marginRow(m)}
                               ref={margins.box(m)}
+                              onInput={margins.typing(m)}
                               className="input"
                               disabled={recording}
                               defaultValue={results[m.key] ?? ""}
@@ -1019,6 +1031,11 @@ export function BracketClient({
             <p key={tie.key} id={notSavedId(tie)} className="form-error" role="alert" style={{ margin: "0 0 12px" }}>
               <Icon name="warning-circle" /> Result of {tie.a.name} v {tie.b.name}: {words}
             </p>
+          ))}
+          {margins.changed.map(({ tie, words }) => (
+            <div key={tie.key} style={{ margin: "0 0 12px" }}>
+              <SeenLine words={`Result of ${tie.a.name} v ${tie.b.name}: ${words}`} />
+            </div>
           ))}
           {!onDraw && toPlay}
           {onDraw && (

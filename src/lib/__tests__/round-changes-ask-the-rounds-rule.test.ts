@@ -141,10 +141,10 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
     expect(outside, "the policy is no longer asked outside the lock").not.toBeNull();
     expect(moves?.[1], "asked under another condition behind the lock").toBe(outside![1]);
     const under =
-      /changeWithinLimit\(eventId, \{ attendanceMode: next\.attendanceMode \}, async \(tx\)[^=]*=> \{\s*if \(policyMoves\) \{\s*await lockEventFirst\(tx, eventId\);\s*const frozen = await acrossRoundsRefusalUnderLock\(tx, eventId, \{ kind: "field-tees" \}\);\s*if \(frozen\) return frozen;\s*\}\s*await tx\.event\.update\(/.exec(
+      /changeWithinLimit\(eventId, \{ attendanceMode: next\.attendanceMode \}, async \(tx\)[^=]*=> \{\s*if \(policyMoves\) \{\s*await lockEventFirst\(tx, eventId\);\s*const frozen = await acrossRoundsRefusalUnderLock\(tx, eventId, \{ kind: "field-tees" \}\);\s*if \(frozen\) return frozen;\s*\}\s*const wrote = await tx\.event\.updateMany\(\{ where: \{ id: eventId, \.\.\.guarded \}, data: sent \}\);\s*if \(wrote\.count === 0\) throw new Error\(SEEN_MOVED\);/.exec(
         b,
       );
-    expect(under, "the write does not lock and ask again before it writes").not.toBeNull();
+    expect(under, "the write does not lock and ask again before it writes, or is not guarded by what the press saw").not.toBeNull();
     expect(outside!.index).toBeLessThan(under!.index);
     expect(b.search(FIRST_WRITE_OR_LOCKED), "written before it is asked again").toBeGreaterThan(under!.index);
     // What the transaction refused is said, never dropped as a Saved.

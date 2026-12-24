@@ -1337,7 +1337,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         // "Match Play" default and would still be sent to the wrong entry.
         // And a cup session, whose matches are the captains' lineup: it draws
         // nothing itself, but it has matches to enter, so it opens on them.
-        drawsPairings: generatesPairings(stage.type) || stage.type === TEAM_SESSION,
+        // And a single match once it is made (Rounds & formats says "Enter its result on Score entry"). Before that there
+        // is none to enter, and "generate flights" would be the same dead end.
+        drawsPairings: generatesPairings(stage.type) || stage.type === TEAM_SESSION || (stage.type === "Single Match Stage" && stageMatches.length > 0),
         cup: stage.type === TEAM_SESSION,
         // The knockout is recorded on the Bracket, and the screen says so.
         bracket: isKnockoutRound(stage.type),
