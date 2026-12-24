@@ -277,7 +277,8 @@ const typedAs = (s: Screen, card: string) => (s.byItself ? card.split(":")[1] : 
 
 /** The answer the club gives, as the server sends it to staff. */
 const asSent = (s: Screen, said: Said): "refused" | "lost" | Extra => {
-  if (said === "refused" || said === "lost") return said;
+  if (said === "refused") return "refused";
+  if (said === "lost") return "lost";
   if (said !== "stands" && said !== "still level") return said === "" ? {} : { said };
   if (stands.fault) throw stands.fault;
   return said === "still level" ? stands.stillLevel : stands[s.adds];

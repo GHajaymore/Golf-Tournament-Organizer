@@ -27,10 +27,20 @@ const files = walk(join(root, "src")).map((p) => relative(root, p).split("\\").j
 /** A sentence wrapped over two lines of a screen is the same sentence. */
 const oneLine = (text: string) => text.replace(/\s+/g, " ");
 const times = (text: string, words: RegExp) => [...oneLine(text).matchAll(words)].length;
-/** Every place that says it: the file, once for each time. */
-const saying = (words: RegExp) => files.flatMap((f) => Array.from({ length: times(readSource(f), words) }, () => f));
+/** Every place that says it: the file, once for each time. Every file, unless a row names those it asks of. */
+const saying = (words: RegExp, among: readonly string[] = files, read: (file: string) => string = readSource) =>
+  among.flatMap((f) => Array.from({ length: times(read(f), words) }, () => f));
 
 const SAVE_AGAIN = /save th(?:is|e same) (?:card|match) again/gi;
+const NOT_CHECKED_NOW = /\bdraw could not be checked just now\b/gi;
+
+/**
+ * The two files of written help. They quote what a person reads on the screen, so that the entry is found by those words: that is no
+ * second sentence of the app's own. They are left out of the ONE count of where the sentence is written, and of nothing else: help that
+ * says "Save this card again", or that something else was being saved, is still refused.
+ */
+const HELP = ["src/lib/guide-steps.ts", "src/lib/player-help.ts"];
+const NOT_HELP = files.filter((f) => !HELP.includes(f));
 
 describe("a draw that could not be checked is said in one sentence", () => {
   it("CONTROL: the sweep finds a sentence that is there, in the one file that has it, and sees through a line break and not a comment", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
@@ -50,7 +60,15 @@ describe("a draw that could not be checked is said in one sentence", () => {
   });
 
   it("the sentence is written once, for a card and a cut both", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
-    expect(saying(/\bdraw could not be checked just now\b/gi)).toEqual(["src/lib/domain/bracket.ts"]);
+    expect(saying(NOT_CHECKED_NOW, NOT_HELP)).toEqual(["src/lib/domain/bracket.ts"]);
+  });
+
+  it("CONTROL: a second copy is found in any file but the two of written help", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    const second = "src/lib/services/knockout-result.ts";
+    const withACopy = (file: string) => `${readSource(file)}${file === second ? '\nconst said = "The draw could not be checked just now.";' : ""}`;
+    expect(saying(NOT_CHECKED_NOW, NOT_HELP, withACopy).sort()).toEqual(["src/lib/domain/bracket.ts", second]);
+    const found = new Set(saying(NOT_CHECKED_NOW, NOT_HELP, () => "The draw could not be checked just now."));
+    expect(files.filter((f) => !found.has(f)).sort(), "the files the count does not ask").toEqual(HELP);
   });
 
   /** Saving the same card again still asks the draw, unsaid (the ruling), so the note beside `savedAgain` does not say she was told to. */
