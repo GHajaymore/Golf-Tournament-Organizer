@@ -637,7 +637,7 @@ describe("K1: nobody is champion, placed or in the season while the knockout is 
       needsUnplayedConfirm: true,
       error: "The knockout is not finished: its Final has no result. Completing now names no champion and gives nobody a place.",
     });
-    expect((await T.setEventStatus("e", "completed", true, true)).ok).toBe(true);
+    expect((await T.setEventStatus("e", "completed", true, r.error)).ok).toBe(true);
     // Completed on the day this runs; read as completed once the rule had begun, whatever day that is.
     event().completedAt = KNOCKOUT_PLACES_FROM_THE_DRAW_FROM;
     await notYet();

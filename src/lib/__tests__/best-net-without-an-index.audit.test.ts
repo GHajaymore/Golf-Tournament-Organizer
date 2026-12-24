@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient, type Prisma } from "@prisma/client";
+import { completeAnyway } from "./complete-anyway";
 import { GROSS_MEDAL, MONEY_INDEX, NET_MEDAL, noIndexClub, PARS, type Day, type Holds, type RoundData, type Session } from "./no-index-fixture";
 
 /**
@@ -24,7 +25,7 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => null, createPlay
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { setEventStatus, setPrizeWinner } = await import("@/app/actions/tournament");
-const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
+const { BOARDS_NEED_AN_INDEX_ON } = await import("@/lib/domain/rule-dates");
 const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
 const { loadEventState, standingRows } = await import("@/lib/services/tournament");
 
@@ -93,7 +94,7 @@ describe("Best net on a gross medal, the course with no index", () => {
   it("places nobody, while the round is only closed and once the tournament is completed", async () => {
     const { day } = await medal("pars");
     expect(places((await prizes(day)).byScore.net), "play is over").toEqual([]);
-    expect(await setEventStatus(day.eventId, "completed", false, true)).toMatchObject({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(day.eventId, "completed", false, yes))).toMatchObject({ ok: true });
     expect(places((await prizes(day)).byScore.net), "completed").toEqual([]);
   });
 
@@ -128,7 +129,7 @@ describe("Best net on a gross medal, the course with no index", () => {
   /** Row of the builder's (the ruling's addendum, A5): money and prizes already given out are not asked for again. */
   it("completed before the day: Best net stays as it was published, and nothing is said under it", async () => {
     const { day } = await medal("pars");
-    await club.completedOn(day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    await club.completedOn(day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 86_400_000));
     const field = await prizes(day);
     expect(places(field.byScore.net)[0]).toEqual(["Dee", 1]);
     expect(field.waits).toEqual({ nobody: null, net: null });
@@ -220,7 +221,7 @@ describe("Best net, by what the round's course holds", () => {
   /** GREEN today, and to stay so (A5): the four who were placed are placed, and nothing is said. */
   it("P1. completed before the day: as it was published", async () => {
     const { day } = await medal("none", [GROSS_MEDAL], RULED);
-    await club.completedOn(day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    await club.completedOn(day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 86_400_000));
     const field = await prizes(day);
     expect(places(field.byScore.net)).toHaveLength(4);
     expect(field.waits).toEqual({ nobody: null, net: null });

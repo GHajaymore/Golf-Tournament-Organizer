@@ -92,7 +92,8 @@ export function completingWithoutAnIndex({ rounds, nobodyIsPlaced, netSkins }: N
     rounds.length === 0
       ? `Completing now leaves the ${netSkins.length > 1 ? "games" : "game"} with no winner, and everyone takes back what they put in.`
       : "",
-    `To have a result, add ${[...lacking].join(" and ")} in the course library on Event details first.`,
+    // One course lacks its index and another its card: "add the stroke index and the card" asked for both of each (B3, 24 Dec 2026).
+    `To have a result, add ${lacking.size > 1 ? "what each course is missing" : [...lacking].join("")} in the course library on Event details first.`,
   ]
     .filter(Boolean)
     .join(" ");
@@ -131,6 +132,6 @@ export const listCanStillChange = (round: string) => `${round}'s net skins are n
 export const nobodyPlacedWords = (course: string) =>
   `Nobody has a place: ${noIndex(course)}. Choose a winner only if the committee has worked the result out by hand.`;
 
-/** Beside a prize for the best net score on a board that is ranked on gross. */
-export const noNetOrderWords = (course: string) =>
-  `No net order yet: ${noIndex(course)}. Work it out by hand (gross less the playing handicap) and choose the winner.`;
+/** Beside a prize for the best net score on a board that is not ranked on net. No card, or a card with no stroke index: it says which. */
+export const noNetOrderWords = ({ course, why }: { course: string; why: WhyNoStrokes }) =>
+  `No net order yet: ${lacks(course, why)}. Work it out by hand (gross less the playing handicap) and choose the winner.`;

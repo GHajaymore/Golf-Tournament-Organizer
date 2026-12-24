@@ -289,6 +289,7 @@ import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/l
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
 import { scoreReader } from "@/lib/domain/round-without-a-course";
 import { cardStopsTheChange } from "@/lib/services/round-card-lines";
+import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
@@ -3124,7 +3125,7 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
   const { eventId } = gate;
   const current = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { scoringBasis: true, format: true },
+    select: ROUND_TERMS,
   });
   // A Stableford round is always net — `basisFor` has the ruling. A caller
   // asking for gross on one gets net, because this is a public endpoint and the
@@ -3147,6 +3148,9 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
    * THE COURSE CARD IS ASKED UNDER THE EVENT'S LOCK, WITH THE WRITE, as the round's own Save asks it (`saveRound`): another desk may be
    * moving the round to a course with no index at that moment. The rounds rule's own refusal is said first, and nobody is asked a
    * question whose yes would be refused, so where it asks one nothing is written here.
+   *
+   * AND SO IS THE ROUND ITSELF, first of all: `value` and `changed` were worked out before the lock, so a round another desk has
+   * changed since is refused and not written over (`roundChangedMeanwhile`), also where nothing changed on the round as it was read.
    */
   const stopped =
     "refused" in term
@@ -3155,6 +3159,8 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
           () =>
             prisma.$transaction(async (tx) => {
               await lockEventFirst(tx, eventId);
+              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));
+              if (moved) return { ok: false, error: moved };
               const cardless = changed && value !== "gross" ? await cardStopsTheChange(tx, { eventId, stageId, to: net, asksAnOrganizer }) : null;
               if (cardless) return { ok: false, error: cardless };
               if ("go" in term) await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { scoringBasis: value } });
@@ -3449,16 +3455,19 @@ export async function setStageFormat(
   const data = as ?? { format: value };
   const asksAnOrganizer = await pressedByAnAssistant();
   if (before && isCupSession(before) && before.format !== value) {
-    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer });
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer, read: before });
     if (asked) return asked;
   } else {
     // A published round is not made one its course card cannot score: asked under the event's lock, with the write, as the round's own
-    // Save asks it (`saveRound`) and a cup session's format does above.
-    const to = as && { ...before, ...as };
+    // Save asks it (`saveRound`) and a cup session's format does above. What is written was worked out on `before`, so a round
+    // another desk has changed since is refused first.
+    const to = before && as && { ...before, ...as };
     const stopped = await refusedIfBusy<{ ok: false; error: string } | null>(
       () =>
         prisma.$transaction(async (tx) => {
           await lockEventFirst(tx, eventId);
+          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));
+          if (moved) return { ok: false, error: moved };
           const cardless = to && (await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer }));
           if (cardless) return { ok: false, error: cardless };
           await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
@@ -7203,8 +7212,12 @@ export async function setEventStatus(
    * crafted "false" or 1 is truthy, and is answered with the question, not taken as yes (#1553 security review).
    */
   confirmDelete = false,
-  /** Must be EXACTLY true to complete with rounds nobody has played (`completingCheckFor`), as above. */
-  confirmUnplayed = false,
+  /**
+   * The yes to what completing asks about (rounds nobody played, a result that cannot be worked out): THE QUESTION'S OWN WORDS, sent back.
+   * A bare yes was taken whatever had come up since the box was drawn, so a yes to a round nobody played completed past net skins that
+   * could not be worked out, and nobody was told their stakes were going back. Any other words, or a yes with none, are asked again.
+   */
+  agreedTo = "",
 ): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
   const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
@@ -7281,9 +7294,10 @@ export async function setEventStatus(
      * Asked rather than refused — a committee may abandon a round — and refused only when nothing
      * at all was scored. Before the free plan's question, one topic at a time: this one is about
      * the golf, that one about keeping the tournament. A public endpoint, so a caller that did not
-     * ask is answered with the question, as `confirmDelete` is.
+     * ask is answered with the question, as `confirmDelete` is; and so is a yes to another question,
+     * which is what a page left open sends once something else has come up (24 Dec 2026).
      */
-    if (request.asks && confirmUnplayed !== true) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
+    if (request.asks && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**
      * ON THE FREE PLAN, COMPLETING IS DELETING (Ajay, 2026-09-29) — for a club
@@ -10434,7 +10448,7 @@ export async function setRoundClosed(
              * signed) is ASKED about, naming whose — closing leaves that card as it
              * stands, and it can still be approved or signed afterwards. A public
              * endpoint, so a caller that did not ask is answered with the question, as
-             * completing answers `confirmUnplayed`.
+             * completing answers a caller that never saw its question.
              */
             const facts = await roundCloseFactsFor(eventId, stage.id, tx);
             const check = facts ? roundCloseCheck(facts) : null;

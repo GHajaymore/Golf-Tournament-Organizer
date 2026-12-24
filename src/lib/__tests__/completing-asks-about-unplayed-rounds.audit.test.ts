@@ -32,6 +32,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 import { createSession, setActiveEvent } from "@/lib/auth";
 import { setEventStatus } from "@/app/actions/tournament";
 import { NOTHING_SCORED } from "@/lib/domain/phase-gate";
+import { completeAnyway } from "./complete-anyway";
 
 const prisma = new PrismaClient();
 const TAG = "ZZ-AUDIT-COMPLETE-ASKS";
@@ -118,9 +119,11 @@ describe("completing with a round nobody has played", () => {
       error: "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.",
     });
     expect(await state(eventId, rounds[1]), "asking changed something").toEqual({ status: "live", roundClosed: false });
-    // A public endpoint: a truthy non-boolean ("false", 1) is not a yes — it is answered with the question again.
-    for (const crafted of ["false", 1] as unknown as boolean[]) {
-      expect(await setEventStatus(eventId, "completed", crafted, crafted), JSON.stringify(crafted)).toMatchObject({ ok: false, needsUnplayedConfirm: true });
+    // A public endpoint: anything but the question's own words is not a yes, and is answered with the question again. `true` is what a
+    // page opened before 24 Dec 2026 sends, whatever its box had shown.
+    for (const crafted of ["false", 1, true, "Round 2 has no scores."]) {
+      const answer = await setEventStatus(eventId, "completed", crafted as boolean, crafted as string);
+      expect(answer, JSON.stringify(crafted)).toMatchObject({ ok: false, needsUnplayedConfirm: true });
     }
     expect(await state(eventId, rounds[1]), "a crafted truthy confirmation completed it").toEqual({ status: "live", roundClosed: false });
   });
@@ -128,14 +131,14 @@ describe("completing with a round nobody has played", () => {
   it("completes when the organizer says so, closing the unplayed round", async () => {
     const { eventId, rounds } = await outing("go-ahead", true);
     await setActiveEvent(eventId);
-    expect(await setEventStatus(eventId, "completed", false, true)).toEqual({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", false, yes))).toEqual({ ok: true });
     expect(await state(eventId, rounds[1])).toEqual({ status: "completed", roundClosed: true });
   });
 
   it("refuses when nothing at all has been scored: there is no result", async () => {
     const { eventId, rounds } = await outing("nothing", false);
     await setActiveEvent(eventId);
-    expect(await setEventStatus(eventId, "completed", false, true)).toEqual({ ok: false, error: NOTHING_SCORED });
+    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", false, yes))).toEqual({ ok: false, error: NOTHING_SCORED });
     expect(await state(eventId, rounds[0])).toEqual({ status: "live", roundClosed: false });
   });
 });

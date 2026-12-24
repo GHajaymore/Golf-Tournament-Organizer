@@ -5,6 +5,7 @@ import { isFinished, isLaunched } from "../domain/lifecycle-state";
 import { BOARDS_NEED_AN_INDEX_FROM, completedBefore } from "../domain/rule-dates";
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
 import { courseModeOf, courseOfSets } from "../domain/venue";
+import { givesStrokes } from "../domain/week-basis";
 import { isKnockoutRound, isPlayingRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { courseAnswer, type CourseAnswer } from "./course-resolution";
@@ -146,7 +147,7 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
         scored: (knockout && decided) || scoredOffItsCard,
         scoredOffItsCard,
         readsACard: needsCourseData([s]),
-        givesStrokes: s.scoringBasis !== "gross",
+        givesStrokes: givesStrokes(s.scoringBasis, s.format),
         matches,
       };
     });

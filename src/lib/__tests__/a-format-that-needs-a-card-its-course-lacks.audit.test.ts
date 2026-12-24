@@ -647,13 +647,42 @@ describe("the round is changed by another desk while a press on it waits its tur
       act: (id) => setStageFormat(id, "Foursomes"),
       alone: { format: "Foursomes", allowanceWeights: [] },
     },
+    {
+      // A session of a team cup is written by its own door, which clears a lineup the new format cannot play (`changeCupFormat`).
+      what: "a cup's four-balls are being made foursomes, and the allowance goes from 85% to 80%",
+      starts: { type: "Team Session", format: "Four-Ball", scoringBasis: "net", handicapAllowance: 85 },
+      theirs: { handicapAllowance: 80 },
+      act: (id) => setStageFormat(id, "Foursomes"),
+      alone: { format: "Foursomes", scoringBasis: "net" },
+    },
+    {
+      what: "Save: a net medal is being made Stableford, and its allowance goes from 95% to 80%",
+      starts: NET_95,
+      theirs: { handicapAllowance: 80 },
+      act: (id) => saveRound(id, { format: "Stableford" }),
+      alone: { format: "Stableford", scoringBasis: "net", handicapAllowance: 95 },
+    },
+    {
+      what: "Save: a gross medal is being made skins, and it becomes net",
+      starts: MEDAL,
+      theirs: { scoringBasis: "net" },
+      act: (id) => saveRound(id, { format: "Skins" }),
+      alone: { format: "Skins", scoringBasis: "gross" },
+    },
+    {
+      what: "Save: a gross medal is being made skins, and it becomes Stableford",
+      starts: MEDAL,
+      theirs: { format: "Stableford", scoringBasis: "net" },
+      act: (id) => saveRound(id, { format: "Skins" }),
+      alone: { format: "Skins", scoringBasis: "gross" },
+    },
   ];
   /** The press, made while another desk holds the tournament and saves `terms` on the round. */
   const whileTheySave = (t: Made, terms: Terms, act: (stageId: string) => Promise<{ ok: boolean; error?: string }>) =>
     pressedWhileHeld(prisma, t.eventId, (tx) => tx.stage.update({ where: { id: t.stageId }, data: terms }), () => press(() => act(t.stageId)));
   const lines = (t: Made) => prisma.auditLog.count({ where: { eventId: t.eventId } });
 
-  /** RED today, all seven: each press writes what it had worked out before its turn, over what the other desk saved. */
+  /** RED before 24 Dec 2026, every one: each press wrote what it had worked out before its turn, over what the other desk had saved. */
   it.each(MOVED)("M. $what: the press stores nothing and says to reload, and pressed again it is judged on the round as it is", async ({ starts, theirs, act }) => {
     const t = await tournament("whole", starts);
     const [was, said] = [await settings(t.stageId), await lines(t)];
@@ -673,6 +702,36 @@ describe("the round is changed by another desk while a press on it waits its tur
     expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
     expect(answer).toMatchObject({ ok: true });
     expect(await settings(t.stageId)).toMatchObject(alone);
+  });
+
+  /** The course sent was asked for the card a GROSS medal needs. Made net meanwhile, the round was left at pars and no index, published. */
+  it("M. Save moves a gross medal to a course with pars alone, and it becomes net: it stays where it is, and pressed again the course is refused", async () => {
+    const t = await tournament("whole", MEDAL);
+    const name = `${TAG} pars alone ${made} ${RUN}`;
+    const { id: courseId } = await prisma.course.create({ data: { organizationId: org, name, city: "", ...CARDS.pars } });
+    const move = (id: string) => saveRound(id, { course: { courseId } });
+    const at = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { courseId: true } })).courseId;
+    const { answer, waited } = await whileTheySave(t, { scoringBasis: "net" }, move);
+    expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
+    expect(await at(), "a published net medal stands at a course with no stroke index").toBeNull();
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toMatch(/reload/i);
+    const again = await press(() => move(t.stageId));
+    expect(again.ok, "pressed again").toBe(false);
+    expect(again.error).toContain(name);
+    expect(await at()).toBeNull();
+    // CONTROL: gross still, it may go there.
+    const gross = await tournament("whole", MEDAL);
+    expect(await press(() => move(gross.stageId))).toMatchObject({ ok: true });
+  });
+
+  /** A day is worked out on none of the round's terms, so a Save of the day alone does not send her back to the start. */
+  it("CONTROL M. Save changes only the day, and the round becomes Stableford: the day is taken and the Stableford kept", async () => {
+    const t = await tournament("whole", MEDAL);
+    const { answer, waited } = await whileTheySave(t, { format: "Stableford", scoringBasis: "net" }, (id) => saveRound(id, { playedOn: "2031-05-04" }));
+    expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
+    expect(answer).toMatchObject({ ok: true });
+    expect(await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { format: true, playedOn: true } })).toEqual({ format: "Stableford", playedOn: "2031-05-04" });
   });
 });
 

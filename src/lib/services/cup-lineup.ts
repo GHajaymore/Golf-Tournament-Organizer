@@ -24,6 +24,7 @@ import {
 } from "../domain/cup-lineup";
 import { logAudit } from "./action-shared";
 import { TEAM_SESSION, cupBoard, sessionKind } from "./cup";
+import { roundChangedMeanwhile, type RoundTerms } from "./round-as-read";
 import { cardStopsTheChange } from "./round-card-lines";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawRefusalUnderLock, refusedIfBusy } from "./round-cards";
 import { SIDE_WRITE_TRANSACTION } from "./round-handicap";
@@ -274,12 +275,15 @@ export async function changeCupFormat(
   data: Prisma.StageUpdateManyMutationInput,
   /** The matches the person was told would go, or null when he has not been asked. */
   agreed: number | null,
-  pressed: CupFormatPressed,
+  /** `read`: the session `data` was worked out on. Changed by another desk since, and nothing is written. */
+  { read, ...pressed }: CupFormatPressed & { read: RoundTerms },
 ): Promise<CupFormatAnswer | null> {
   const done = await refusedIfBusy<CupFormatAnswer | { ok: true; cleared: number }>(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
+        const moved = await roundChangedMeanwhile(tx, { eventId, stageId }, read);
+        if (moved) return { ok: false, error: moved };
         return cupFormatOn(tx, eventId, stageId, to, data, agreed, pressed);
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,

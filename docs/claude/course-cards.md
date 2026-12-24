@@ -140,7 +140,8 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
   place of its points or net scores (`boardWaitsFor`), and the answer **Keep** is not offered when its card is saved: there is no old card to keep.
 - Nothing is made up from the noughts once the tournament is completed either (24 Dec 2026, the fifteenth sheet): **Make results final** asks first and
   names the round and the course; after the yes nobody is placed, and the words stay. An index saved later gives such a tournament its result, completed or
-  not (`howItIsKept`). One completed before 12 Dec 2026 stays as it was published. Net skins wait for the index, or for the card (`docs/claude/money.md`).
+  not (`howItIsKept`). One completed before the day this shipped (`BOARDS_NEED_AN_INDEX_ON`, `rule-dates.ts`) stays as it was published. The yes to that
+  question is its own words, so one that has changed since is asked again. Best net on a board not ranked on net waits with no card at all too, and says which is missing. Net skins wait for the index, or for the card (`docs/claude/money.md`).
 - Test: `a-format-that-needs-a-card-its-course-lacks.audit.test.ts`, `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
   defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.

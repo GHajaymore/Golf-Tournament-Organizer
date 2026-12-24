@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { PrismaClient } from "@prisma/client";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { completeAnyway } from "./complete-anyway";
 import { GROSS_MEDAL, MONEY_INDEX, noIndexClub, PARS, type Day, type Holds, type RoundData, type Session } from "./no-index-fixture";
 import { potCardText, withoutTags } from "./skins-pot-words";
 
@@ -43,7 +44,7 @@ const { removeSkinsPot, saveSkinsPot, setSkinsEntrants } = await import("@/app/a
 const { setEventStatus } = await import("@/app/actions/tournament");
 const { OrganizerLedger } = await import("@/components/OrganizerLedger");
 const { NOTHING_SEEN } = await import("@/lib/domain/game-press");
-const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
+const { BOARDS_NEED_AN_INDEX_ON } = await import("@/lib/domain/rule-dates");
 const { reportFor } = await import("@/lib/services/event-report");
 const { moneyFor, roundMoneyFor } = await import("@/lib/services/expenses");
 const { skinsPotFor, skinsSeasonFor } = await import("@/lib/services/skins-pot");
@@ -235,7 +236,7 @@ describe("what ends the wait", () => {
     const t = await two("pars");
     await skins(t, true, "back");
     await closes(t);
-    expect(await setEventStatus(t.day.eventId, "completed", false, true)).toMatchObject({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(t.day.eventId, "completed", false, yes))).toMatchObject({ ok: true });
     expect(await games(t)).toEqual({ ann: 0, bea: 0 });
     expect(await skinsSeasonFor(t.day.eventId)).toEqual([]);
     const { transfers } = await moneyFor(t.day.eventId, session.current!.email, { isStaff: true });
@@ -248,7 +249,7 @@ describe("what ends the wait", () => {
     const t = await two("pars");
     await skins(t, true, "back");
     await closes(t);
-    await setEventStatus(t.day.eventId, "completed", false, true);
+    await completeAnyway((yes) => setEventStatus(t.day.eventId, "completed", false, yes));
     const view = await skinsPotFor(t.day.eventId, t.stageId, true, "back", "");
     const text = potCardText(t.stageId, view);
     expect(text).toContain(cannot(t));
@@ -264,7 +265,7 @@ describe("what ends the wait", () => {
     const t = await two("pars");
     await skins(t, true, "back");
     await closes(t);
-    await setEventStatus(t.day.eventId, "completed", false, true);
+    await completeAnyway((yes) => setEventStatus(t.day.eventId, "completed", false, yes));
     expect(await saveIndex(t)).toMatchObject({ ok: true });
     expect(await games(t)).toEqual({ ann: -750, bea: 750 });
   });
@@ -274,7 +275,7 @@ describe("what ends the wait", () => {
     const t = await two("pars");
     await skins(t, true, "back");
     await closes(t);
-    if (status === "completed") await setEventStatus(t.day.eventId, "completed", false, true);
+    if (status === "completed") await completeAnyway((yes) => setEventStatus(t.day.eventId, "completed", false, yes));
     expect(await saveIndex(t, null)).toMatchObject({ ok: false, needsConfirm: true, cannotKeep: { away: [], noCard: [], netSkins: [t.day.eventName] } });
     expect(await saveIndex(t, "keep-history")).toEqual({
       ok: false,
@@ -297,10 +298,21 @@ describe("what ends the wait", () => {
   it("completed before the day: the pot and the low net stay as they were worked", async () => {
     const t = await two("pars");
     await skins(t, true, "back");
-    await club.completedOn(t.day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    await club.completedOn(t.day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 86_400_000));
     expect(await games(t)).toEqual({ ann: TEN, bea: -TEN });
     await lowNet(t);
     expect(await games(t)).toEqual({ ann: 2 * TEN, bea: -2 * TEN });
+  });
+
+  /** The first minute of it: the pot is over with no winner and each stake is back; low net is on the total, where Bea has it (S4). */
+  it("completed on the day: the pot is not worked, and the low net goes by the total", async () => {
+    const t = await two("pars");
+    await skins(t, true, "back");
+    await club.completedOn(t.day.eventId, new Date(BOARDS_NEED_AN_INDEX_ON));
+    expect(await games(t)).toEqual({ ann: 0, bea: 0 });
+    expect((await skinsPotFor(t.day.eventId, t.stageId, true, "back", ""))?.notWorkedOut).toMatchObject({ why: "no-index", over: true });
+    await lowNet(t);
+    expect(await games(t)).toEqual({ ann: -TEN, bea: TEN });
   });
 });
 
@@ -413,7 +425,7 @@ describe("net skins at a course with no card at all", () => {
       ok: false,
       error: `Net skins on Round 1 can't be worked out: ${t.day.courseName} ${NO_CARD}. Completing now leaves the game with no winner, and everyone takes back what they put in. To have a result, add the card in the course library on Event details first.`,
     });
-    expect(await setEventStatus(t.day.eventId, "completed", false, true)).toMatchObject({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(t.day.eventId, "completed", false, yes))).toMatchObject({ ok: true });
     expect(await games(t)).toEqual({ ann: 0, bea: 0 });
   });
 

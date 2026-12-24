@@ -18,7 +18,7 @@ import { PrismaClient } from "@prisma/client";
  *                                      decide, not the app's; a
  *                                      caller that did not ask is answered with
  *                                      the question, as completing answers
- *                                      `confirmUnplayed`
+ *                                      `agreedTo`, the question's own words
  *   a withdrawn player's card          nobody's result: not asked about (the
  *                                      field is the confirmed field, as the
  *                                      cut's refusal reads it)

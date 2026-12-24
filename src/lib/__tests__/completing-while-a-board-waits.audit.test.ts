@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { completeAnyway } from "./complete-anyway";
 import { boardWords, GROSS_MEDAL, J, NET_MEDAL, noIndexClub, PARS, POINTS_INDEX, STABLEFORD, type Day, type Holds, type RoundData, type Session } from "./no-index-fixture";
 
 /**
@@ -28,7 +29,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { saveClubCourse } = await import("@/app/actions/courses");
 const { saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } = await import("@/app/actions/tournament");
-const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
+const { BOARDS_NEED_AN_INDEX_ON } = await import("@/lib/domain/rule-dates");
 const { moneyFor } = await import("@/lib/services/expenses");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
@@ -47,13 +48,10 @@ const club = noIndexClub(prisma, TAG);
 type Shown = NonNullable<Awaited<ReturnType<typeof tournamentStatusNow>>>["status"]["asks"];
 const shownIn = async (day: Day): Promise<Shown> => (await tournamentStatusNow(day.eventId))!.status.asks;
 /**
- * COMPLETE ANYWAY, PRESSED IN A BOX THAT SHOWED `shown`: THE ONE PLACE THAT SAYS HOW THE YES CARRIES WHAT WAS ASKED (K5). It is sent here as
- * the question's own words, after the yes. The builder fits this line to the parameter he makes, and no row changes. A bare count is not
- * enough: in two of the three rows as many things are asked after as before.
+ * COMPLETE ANYWAY, PRESSED IN A BOX THAT SHOWED `shown`: THE ONE PLACE THAT SAYS HOW THE YES CARRIES WHAT WAS ASKED (K5). The yes IS the
+ * question's own words. A bare count is not enough: in two of the three rows as many things are asked after as before.
  */
-type CompleteAnyway = (eventId: string, status: string, confirmDelete: boolean, confirmUnplayed: boolean, asked: string) => Promise<{ ok: boolean; error?: string }>;
-const sendYes: CompleteAnyway = setEventStatus;
-const yesTo = (day: Day, shown: Shown) => sendYes(day.eventId, "completed", false, true, shown.complete ?? "");
+const yesTo = (day: Day, shown: Shown) => setEventStatus(day.eventId, "completed", false, shown.complete ?? "");
 
 const overPar = (at14: number) => PARS.map((p, h) => (h === 13 ? p + at14 : p + 1));
 const RIGHT = [
@@ -102,7 +100,8 @@ async function grossMedal() {
   return { day, ann, bea };
 }
 
-const complete = (day: Day, yes = false) => setEventStatus(day.eventId, "completed", false, yes);
+const complete = (day: Day, yes = false) =>
+  yes ? completeAnyway((words) => setEventStatus(day.eventId, "completed", false, words)) : setEventStatus(day.eventId, "completed");
 const stored = (day: Day) => prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { status: true, completedAt: true } });
 const stateOf = async (day: Day) => (await loadEventState(day.eventId))!;
 /** The question the page's own box shows, before anything is pressed. */
@@ -159,9 +158,11 @@ describe("Complete is asked while a board waits", () => {
     expect(await asked(day)).toBe(question(day));
   });
 
-  it("C1. a truthy yes that is not true is not a yes: the door is public", async () => {
+  it("C1. a yes that is not the question's own words is not a yes: the door is public, and `true` is what an old page sends", async () => {
     const { day } = await played("pars", [STABLEFORD]);
-    for (const crafted of ["false", 1] as unknown as boolean[]) expect(await complete(day, crafted)).toMatchObject({ ok: false, error: question(day) });
+    for (const crafted of ["false", 1, true] as unknown as string[]) {
+      expect(await setEventStatus(day.eventId, "completed", false, crafted), JSON.stringify(crafted)).toMatchObject({ ok: false, error: question(day) });
+    }
     expect((await stored(day)).status).toBe("live");
   });
 
@@ -428,10 +429,10 @@ describe("two rounds, and only Round 2 is at the course with no index", () => {
 });
 
 describe("what was completed before the day keeps what it published", () => {
-  /** GREEN today, and the rows a cure is most likely to turn red. */
+  /** GREEN today, and the rows a cure is most likely to turn red. The first is after 12 Dec 2026, the day of the older corrected rules. */
   it.each([
-    ["a week before the day", "keep-history", new Date(Date.parse(RULES_CORRECTED_ON) - 7 * 86_400_000)],
-    ["a second before it", "rescore", new Date(Date.parse(RULES_CORRECTED_ON) - 1_000)],
+    ["a week before the day", "keep-history", new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 7 * 86_400_000)],
+    ["a second before it", "rescore", new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 1_000)],
     ["with no day kept", "keep-history", null],
   ] as const)("C5. completed %s: the table it published, no words, its season points, and %s moves nothing when the index comes", async (_when, answer, completedAt) => {
     const { day } = await played("pars", [STABLEFORD]);
@@ -446,7 +447,7 @@ describe("what was completed before the day keeps what it published", () => {
   /** RED: the day itself is under the rule, as every other corrected rule reads it. */
   it("C5. completed on the day: the rule holds", async () => {
     const { day } = await played("pars", [STABLEFORD]);
-    await club.completedOn(day.eventId, new Date(RULES_CORRECTED_ON));
+    await club.completedOn(day.eventId, new Date(BOARDS_NEED_AN_INDEX_ON));
     expect(boardWaitsFor(await stateOf(day))).toBe(boardWords("Round 1", day.courseName, "points", true));
     expect(await table(day)).toEqual([]);
   });
@@ -506,7 +507,7 @@ describe("a Stableford whose row says gross gives strokes all the same", () => {
   /** GREEN today, and to stay so: the ruling's one day holds for this row as for any other. */
   it("CONTROL G. completed before the day: the table it published, and no words", async () => {
     const { day } = await played("pars", [STORED_GROSS]);
-    await club.completedOn(day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    await club.completedOn(day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 86_400_000));
     expect(boardWaitsFor(await stateOf(day))).toBeNull();
     expect(inNameOrder(await table(day))).toEqual(PUBLISHED);
   });
@@ -562,7 +563,7 @@ describe("archived is not finished, and a closed round is not a completed tourna
   /** GREEN today: the case the archive was let off for, and it stays. */
   it("C6 CONTROL. completed before the day and then archived: the table it published", async () => {
     const { day } = await played("pars", [STABLEFORD]);
-    await club.completedOn(day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    await club.completedOn(day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 86_400_000));
     await prisma.event.update({ where: { id: day.eventId }, data: { archivedAt: new Date() } });
     expect(inNameOrder(await table(day))).toEqual(PUBLISHED);
   });

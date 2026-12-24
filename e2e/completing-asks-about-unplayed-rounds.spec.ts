@@ -24,8 +24,8 @@ import { seedScoreEntryDay, dropScoreEntryDay, withScoreEntry, type ScoreEntryDa
  *
  * Marked zz-, one club per screen size, deleted afterwards. WHAT IT CANNOT SEE: a paid club,
  * where Complete anyway completes at once (the action's three cases are held against real rows
- * by `completing-asks-about-unplayed-rounds.audit.test.ts`), and a page left open while a
- * round's cards change, which the server answers with the same question.
+ * by `completing-asks-about-unplayed-rounds.audit.test.ts`). A box left open while something else
+ * comes up is the last of the three tests on the dashboard, below.
  */
 
 const prisma = new PrismaClient();
@@ -122,6 +122,31 @@ test("completing with a round nobody has played asks first, and only the answer 
   }
 });
 
+/** A Stableford at a course with pars and no stroke index, both cards in and approved, and the round closed. */
+async function noIndexDay(club: rf.Club, name: string) {
+  const links = await rf.prisma.course.create({
+    data: { organizationId: club.orgId, name: `${club.mark} links`, city: "", pars: JSON.stringify(rf.CARD_PARS), yards: "[]", strokeIndex: JSON.stringify(rf.CARD_PARS.map(() => 0)), source: "imported" },
+  });
+  const { event, stages, players } = await rf.makeEvent(club, name, {
+    status: "live",
+    stages: [{ format: "Stableford" }],
+    players: 2,
+    event: { courseId: links.id, course: links.name, customPars: "", customStrokeIndex: "" },
+  });
+  const stageId = stages[0].id;
+  await rf.prisma.eventCourse.create({ data: { eventId: event.id, courseId: links.id } });
+  for (const p of players) await rf.returnCard(event.id, stageId, p.id);
+  await rf.prisma.scorecard.updateMany({ where: { stageId }, data: { status: "approved" } });
+  await rf.prisma.stage.update({ where: { id: stageId }, data: { closedAt: new Date() } });
+  /** Net skins on the round, with money in them from both players. */
+  const netSkins = () =>
+    rf.prisma.skinsPot.create({
+      data: { eventId: event.id, stageId, net: true, scope: "full", buyInCents: 500, entrants: { create: players.map((p) => ({ playerId: p.id, confirmed: true })) } },
+    });
+  const status = async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true } })).status;
+  return { event, links, netSkins, status };
+}
+
 /**
  * AND ABOUT A ROUND THAT CANNOT BE WORKED OUT (golf ruling, 24 Dec 2026): a Stableford at a course with pars and no stroke index, every
  * card in and the round closed. The same box names the round, the course and the way to a result, and says the stakes in net skins go
@@ -137,23 +162,8 @@ test("completing with a round that cannot be worked out asks first, and the yes 
   const mark = "zz-unplayed-no-index";
   const club = await rf.makeClub(mark);
   try {
-    const links = await rf.prisma.course.create({
-      data: { organizationId: club.orgId, name: `${mark} links`, city: "", pars: JSON.stringify(rf.CARD_PARS), yards: "[]", strokeIndex: JSON.stringify(rf.CARD_PARS.map(() => 0)), source: "imported" },
-    });
-    const { event, stages, players } = await rf.makeEvent(club, "Autumn Stableford", {
-      status: "live",
-      stages: [{ format: "Stableford" }],
-      players: 2,
-      event: { courseId: links.id, course: links.name, customPars: "", customStrokeIndex: "" },
-    });
-    await rf.prisma.eventCourse.create({ data: { eventId: event.id, courseId: links.id } });
-    for (const p of players) await rf.returnCard(event.id, stages[0].id, p.id);
-    await rf.prisma.scorecard.updateMany({ where: { stageId: stages[0].id }, data: { status: "approved" } });
-    await rf.prisma.stage.update({ where: { id: stages[0].id }, data: { closedAt: new Date() } });
-    await rf.prisma.skinsPot.create({
-      data: { eventId: event.id, stageId: stages[0].id, net: true, scope: "full", buyInCents: 500, entrants: { create: players.map((p) => ({ playerId: p.id, confirmed: true })) } },
-    });
-    const status = async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id }, select: { status: true } })).status;
+    const { event, links, netSkins, status } = await noIndexDay(club, "Autumn Stableford");
+    await netSkins();
     await rf.signIn(context, baseURL!, club, event.id);
 
     await page.goto(`/dashboard?bust=${Date.now()}`);
@@ -179,6 +189,51 @@ test("completing with a round that cannot be worked out asks first, and the yes 
       { timeout: 30_000 },
     );
     await expect(page.locator("table.table"), "somebody is placed beside the words").toHaveCount(0);
+  } finally {
+    await rf.dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+/**
+ * THE FREE PLAN'S BOX CARRIES THE QUESTION THAT WAS ANSWERED (24 Dec 2026). On that plan the yes waits behind a second box, and money may
+ * go into net skins while she reads it. "Complete it" then completed on a yes to the first question, and nobody was told that the stakes
+ * go back. Now it is asked again with the new question, nothing is written, and the yes to that one completes. With the words lost on the
+ * way to the second box, neither "Complete it" ever completes and she goes round for ever.
+ */
+test("on the free plan, a yes to one question does not answer another that came up behind the second box", async ({ page, context, baseURL }, testInfo) => {
+  test.skip(testInfo.project.name !== "small-phone", "one screen size: the words travel the same way on every one");
+  test.setTimeout(120_000);
+  const errors: string[] = [];
+  watchPageErrors(page, errors);
+  const mark = "zz-unplayed-free-yes";
+  const club = await rf.makeClub(mark, { plan: "free", planTermsApply: true });
+  try {
+    const { event, links, netSkins, status } = await noIndexDay(club, "Winter Stableford");
+    const why = `Round 1's points can't be worked out: ${links.name} has no stroke index on its card. Completing now gives nobody a place. The scores entered are kept.`;
+    const stakes = "Stakes in net skins go back to whoever put them in.";
+    await rf.signIn(context, baseURL!, club, event.id);
+
+    await page.goto(`/dashboard?bust=${Date.now()}`);
+    const complete = await completeControl(page);
+    await live(complete, "Make results final");
+    await complete.click();
+    const dialog = page.getByRole("alertdialog");
+    await expect(dialog).toContainText(why, { timeout: 20_000 });
+    await expect(dialog, "STAGING: the pot is asked about before there is one").not.toContainText(stakes);
+    await dialog.getByRole("button", { name: "Complete anyway" }).click();
+    const completeIt = dialog.getByRole("button", { name: "Complete it" });
+    await expect(completeIt, "the free plan's notice did not follow").toBeVisible({ timeout: 15_000 });
+
+    // Behind the second box, money goes into net skins on the round.
+    await netSkins();
+    await completeIt.click();
+    await expect(dialog, "the new question is not asked").toContainText(`${why} ${stakes}`, { timeout: 20_000 });
+    expect(await status(), "COMPLETED on a yes to something else").toBe("live");
+
+    await dialog.getByRole("button", { name: "Complete anyway" }).click();
+    await completeIt.click();
+    await expect.poll(status, { timeout: 20_000, message: "the yes to the new question did not complete it" }).toBe("completed");
   } finally {
     await rf.dropClub(mark);
   }

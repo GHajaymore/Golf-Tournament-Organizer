@@ -29,7 +29,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { boardWaitsWords, givesNoStrokes, noNetOrderWords, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound } from "../domain/board-without-an-index";
+import { boardWaitsWords, noNetOrderWords, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound, type WhyNoStrokes } from "../domain/board-without-an-index";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { flightsAsOf } from "../domain/flights-then";
@@ -138,7 +138,7 @@ import { resolveAttendance, tracksPerRound, type AttendanceMode } from "../domai
 import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
 import { lowerIndexAfter, NO_FIGURE, type LowerIndexAfter } from "../domain/lower-index";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
-import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
+import { figureOnBasis, givesStrokes, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
@@ -833,7 +833,8 @@ export interface EventState {
   boardWaits?: string | null;
   /**
    * WHY THE SAME FIELD HAS NO PLACES ON NET, or null: what a prize for the best net says, whatever this table is ranked on. A gross medal
-   * needs no stroke index for its own places, and off a card with none its net order was the gross one (golf ruling, 24 Dec 2026, item 3).
+   * needs no stroke index for its own places, and off a card with none, or with no card at all, its net order was the gross one (golf
+   * ruling, 24 Dec 2026, item 3, and B2 of the second addendum).
    */
   netWaits?: string | null;
   strokeRounds: DbStage[];
@@ -2773,9 +2774,19 @@ export async function loadEventStateUncached(
   // At the sink, as money and a round scored by hand are, so that no screen, print, season or cut can show a place off it.
   const offNoIndex = rankingBasis === "gross" ? undefined : strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex(event, s, courseFor(s.id)));
   const boardWaits = offNoIndex ? boardWaitsWords({ round: nameOfRound(offNoIndex.id), course: courseFor(offNoIndex.id).name, points: stableford, over: isFinished(event.status) }) : null;
-  // Net places need the index on every round in the total, a gross one too: only the board's own places let a gross round off.
+  /**
+   * BEST NET, AND WHICH ROUNDS IT ASKS. Where the board itself ranks net, best net IS the board's own order, so it waits with the board
+   * and for the same rounds: a gross round in the total is let off, its places needing no index. On any other board, gross or points,
+   * best net is an order of its own and asks every round in the total, a gross one too. It waits there with no card at all as it does
+   * with pars and no index (golf ruling, 24 Dec 2026, B2): on neither can anybody say where the strokes fall.
+   */
+  const netWaitsOver = (s: DbStage) => {
+    const card = courseFor(s.id);
+    const why = noStrokesFrom(event, card);
+    return why && noNetOrderWords({ course: card.name, why });
+  };
   const offNoNet = rankingBasis === "net" ? offNoIndex : strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)));
-  const netWaits = offNoNet ? noNetOrderWords(courseFor(offNoNet.id).name) : null;
+  const netWaits = offNoNet ? netWaitsOver(offNoNet) : null;
   const waitsOn = (basis: RankingBasis): boolean => (basis === "gross" ? false : (basis === "net" ? netWaits : boardWaits) !== null);
 
   /**
@@ -4760,14 +4771,14 @@ export function boardIsStableford(state: EventState): boolean {
   return state.strokeRankingBasis === "stableford";
 }
 
-/** A card with no strokes to give, in a tournament whose result was not published before that was asked (`BOARDS_NEED_AN_INDEX_FROM`). */
-function noStrokesFrom(event: CompletedOn, card: { pars: number[]; holeDifficulty: number[] }): boolean {
-  return givesNoStrokes({ pars: card.pars, strokeIndex: card.holeDifficulty }) && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM);
+/** Why this card has no strokes to give, or null: also in a tournament whose result was published before that was asked (`BOARDS_NEED_AN_INDEX_FROM`). */
+function noStrokesFrom(event: CompletedOn, card: { pars: number[]; holeDifficulty: number[] }): WhyNoStrokes | null {
+  return completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? null : whyNoStrokes({ pars: card.pars, strokeIndex: card.holeDifficulty });
 }
 
-/** A round that gives strokes, on a card with none to give. */
-function scoredOffNoIndex(event: CompletedOn, round: { scoringBasis: string | null }, card: { pars: number[]; holeDifficulty: number[] }): boolean {
-  return round.scoringBasis !== "gross" && noStrokesFrom(event, card);
+/** A round that gives strokes, on a card with its pars and no stroke index. A round with no card at all is told so by other words. */
+function scoredOffNoIndex(event: CompletedOn, round: { scoringBasis: string | null; format: string | null }, card: { pars: number[]; holeDifficulty: number[] }): boolean {
+  return givesStrokes(round.scoringBasis, round.format) && noStrokesFrom(event, card) === "no-index";
 }
 
 /** A round as these sentences name it. */

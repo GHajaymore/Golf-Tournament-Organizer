@@ -1,4 +1,5 @@
 import { needsCourseData, type ScoringShape } from "../courses";
+import { givesStrokes } from "./week-basis";
 
 /**
  * WHETHER A ROUND HAS THE COURSE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28:
@@ -67,8 +68,8 @@ export interface CardSource {
   unchecked: boolean;
 }
 
-/** Can this round be scored off this card? A gross round needs par only; every other basis allocates strokes by stroke index. */
-export const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!c?.hasCard && (round.scoringBasis === "gross" || c.hasIndex);
+/** Can this round be scored off this card? A round that gives no strokes needs par only; every other needs the stroke index (`givesStrokes`). */
+export const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!c?.hasCard && (!givesStrokes(round.scoringBasis, round.format) || c.hasIndex);
 
 /**
  * DOES THE ANSWER LIE WITH THE ROUND'S OWN MATCHES, each naming its course? Only where the round needs a card, names no venue of its

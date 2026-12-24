@@ -790,14 +790,14 @@ describe("a round that reads a course nobody chose for it", () => {
   });
 
   /**
-   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. With no stroke index
-   * every hole is the 18th hardest: 18 of Ann's 21 strokes reach her 90 and none of Ben's 10 his 77, so she is round in 72 and wins.
-   * At the first links all of them do, and he is round in 67 to her 69.
+   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. Low net is the gross less
+   * the whole playing handicap (Rule 3.3), which needs no card: Ann 90 less 21 is 69 and Ben 77 less 10 is 67, so he wins there as he does
+   * at the first links (golf ruling, 24 Dec 2026, fifteenth sheet, A4 and item 2). It read -500 while the strokes were laid hole by hole.
    */
   it.each<[kind: string, called: string, withNoCard: number, offTheFirstLinks: number]>([
     ["birdies", "Birdie pot", 0, 500],
     ["eagles", "Eagle pot", 0, 500],
-    ["low-net", "Low net", -500, 500],
+    ["low-net", "Low net", 500, 500],
   ])("a closed round of gross match play keeps the money of its %s game: the press is refused until the round is opened", async (kind, called, withNoCard, offTheFirstLinks) => {
     const t = await grossMatchToo();
     const game = await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
