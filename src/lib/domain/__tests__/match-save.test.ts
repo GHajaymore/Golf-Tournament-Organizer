@@ -320,6 +320,57 @@ describe("the cases each rule was written for", () => {
     expect(gone).toEqual([{ match: TWO_AND_ONE, why: "elsewhere" }]);
   });
 
+  /**
+   * ANOTHER DESK CLEARED THE MATCH (Golf Product Lead, 24 Dec 2026): the answer has no match in it, whatever was pressed here and whether
+   * it was taken. The result that was on this screen is said, once, and in its own words (`cleared`), not as one changed elsewhere.
+   */
+  describe("the answer says that the result this screen showed is off the match", () => {
+    const nothing = heldAs(clubRow({ holes: BLANK.card, mark: "", sides: { A: NONE, B: NONE } }));
+    const tap: MatchEvent = { is: "tap", hole: 0, value: "B" };
+    const answered = (seq: number, answer: "saved" | "refused"): MatchEvent => ({ is: "answered", seq, answer, match: nothing });
+    const off = { match: TWO_AND_ONE, why: "cleared" };
+
+    it("a hole tapped over it, and refused: both are said, and nothing waits", () => {
+      const { next, gone } = after(TWO_AND_ONE, tap, answered(1, "refused"));
+      expect(gone).toEqual([off, { match: { card: ["B", n, n, n], result: null }, why: "elsewhere" }]);
+      expect([read(next.shown), waitingNow(next).again]).toEqual(["----", null]);
+    });
+
+    it("a hole on and off before any answer: said with the first, and not again with the second", () => {
+      const first: MatchEvent[] = [tap, tap, answered(1, "refused")];
+      expect(after(TWO_AND_ONE, ...first).gone).toEqual([off]);
+      const { next, gone } = after(TWO_AND_ONE, ...first, answered(2, "saved"));
+      expect([gone, read(next.shown), waitingNow(next).again]).toEqual([[], "----", null]);
+    });
+
+    it("a hole lost, and taken off with an answer: said, though nothing was refused; and a hole tapped since still waits", () => {
+      const lost: MatchEvent = { is: "answered", seq: 1, answer: "lost" };
+      expect(after(TWO_AND_ONE, tap, lost, tap, answered(2, "saved")).gone).toEqual([off]);
+      const since = after(TWO_AND_ONE, tap, lost, tap, { is: "tap", hole: 1, value: "A" }, { is: "answered", seq: 3, answer: "lost" }, answered(2, "saved"));
+      expect(since.gone).toEqual([off]);
+      expect(waitingNow(since.next).again, "a hole tapped after it is waiting, and was dropped with the old result").toMatchObject({ card: [n, "A", n, n], result: null });
+    });
+
+    it("a hole the club took over it, and taken off after somebody's Clear: said, though the last answer had the result kept under the hole", () => {
+      const over = after(TWO_AND_ONE, tap, { is: "answered", seq: 1, answer: "saved" });
+      expect(over.gone, "CONTROL: nobody has cleared it").toEqual([]);
+      expect(over.next.held.laid, "CONTROL: it is under the hole").toMatchObject(TWO_AND_ONE);
+      expect(after(TWO_AND_ONE, tap, { is: "answered", seq: 1, answer: "saved" }, tap, answered(2, "saved")).gone).toEqual([off]);
+    });
+
+    it("a score that was taken: the result is said once, and as taken off", () => {
+      const { gone } = after(TWO_AND_ONE, { is: "strokes", slot: "A", card: five }, { is: "side-taken", slot: "A", sent: five, match: nothing });
+      expect(gone).toEqual([off]);
+    });
+
+    it("CONTROL: a score over it that the club keeps it under, and a match this desk's own Clear may have taken off, are not somebody else's Clear", () => {
+      expect(story(RESULT, "Ann 5 on the 1st", "ok").said).toEqual([]);
+      const ownClear = after(TWO_AND_ONE, { is: "cleared", answer: "lost" }, tap, tap, { is: "answered", seq: 3, answer: "lost" }, answered(4, "saved"));
+      expect(ownClear.next.held.card, "CONTROL: the answer has come").toEqual(BLANK.card);
+      expect(ownClear.gone.filter(({ why }) => why === "cleared")).toEqual([]);
+    });
+  });
+
   it("both strokes taken off, and a Clear with its answer lost: the two cards wait, and no blank match is sent as if somebody had entered it", () => {
     const { next } = after(
       BLANK,

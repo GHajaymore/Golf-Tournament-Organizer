@@ -22,11 +22,11 @@ import { distinctLabels, initials } from "@/lib/format";
 import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/domain/match-entry";
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
-import { resultOverWords } from "@/lib/domain/result-over-holes";
+import { RESULT_TAKEN_OFF, resultOverWords } from "@/lib/domain/result-over-holes";
 import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
 import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
-import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
+import { MATCH_CHANGED_ELSEWHERE, noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
 import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { matchWord, typedForAnOldPairWords, type CardCell, type PairNames, type SentPress } from "@/lib/domain/card-write";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
@@ -534,6 +534,11 @@ function EntryScreen({
   };
   /** What was entered here and has been taken off the screen without the club having it, by match: said until that match is entered again. */
   const [takenOff, setTakenOff] = useState<Record<string, string>>({});
+  /**
+   * The matches whose Final result this screen was showing, and the last answers say the club holds none (`Gone`, "cleared"). Said where
+   * the press was, in the words every screen has for it (`RESULT_TAKEN_OFF`), and in place of "Saved": the next press unsays it.
+   */
+  const [clearedOff, setClearedOff] = useState<string[]>([]);
   const takenOffWords = (m: EntryMatch, { match, why }: Gone, club: HoleResult[]): string => {
     const because =
       why === "moved"
@@ -554,7 +559,9 @@ function EntryScreen({
     const step = nextMatch(nowOf(m), event, worksOf(m));
     latest.current = { ...latest.current, [m.id]: step.next };
     setDrawn(latest.current);
-    const { gone, theirs, refused } = step;
+    const { theirs, refused } = step;
+    if (step.gone.some(({ why }) => why === "cleared")) setClearedOff((prev) => [...prev.filter((id) => id !== m.id), m.id]);
+    const gone = step.gone.filter(({ why }) => why !== "cleared");
     if (theirs) setSaveNote(`${versusOf(m)}: somebody else entered this match first, and what they entered is shown now. If it is wrong, correct it here.`);
     const entered = event.is === "tap" || event.is === "result" || event.is === "strokes";
     const late = `${m.id}:late`;
@@ -930,6 +937,7 @@ function EntryScreen({
     if (outstanding.current === 0) {
       failures.current.clear();
       setOfTheDraw([]);
+      setClearedOff([]);
     }
     outstanding.current += 1;
     setNoteAt(at);
@@ -1181,7 +1189,7 @@ function EntryScreen({
    * and the refusal says so (H9 F6).
    *
    * Nothing is sent but what a press gave (`tap`, `result`, `again`): the club puts a match somebody entered back by itself,
-   * and its answer, taken or refused, says what it holds.
+   * and its answer, taken or refused, says what it holds. So a result goes from here as somebody's press, always.
    */
   const persist = (m: EntryMatch, { send }: MatchStep) => {
     if (!send) return;
@@ -1213,13 +1221,15 @@ function EntryScreen({
      * it says which one that is for: another recorded while the question was open is asked about in its turn. After a no the
      * screen says what stands. Holes or a result entered elsewhere are not asked about here: this screen draws what the club
      * holds, and says so.
+     *
+     * The last word sent says that somebody pressed it: over a match cleared since it goes in, for a person ends a Clear (`resultOver`).
      */
     const enter = async () => {
       let started = from;
       let concession = press === "result" ? concessionMark(m) : "";
       for (;;) {
         held = undefined;
-        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession));
+        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession, false));
         const over = res.changed;
         const gave = over?.conceded ? sideThatConceded({ forfeitedBy: res.match?.forfeitedBy, playerAId: m.aId, playerBId: m.bId }) : null;
         if (!over || gave === null) return res;
@@ -1428,12 +1438,17 @@ function EntryScreen({
     );
   };
 
+  /** Only while the club's match, as last answered, is blank: a result entered since, by the next press or by anybody, stands and is not said to be off. */
+  const resultsOff = matches.filter((m) => clearedOff.includes(m.id) && drawn[m.id]?.held.card.every((h) => h === null));
+  const resultsOffWords = resultsOff.map((m) => (m.id === active.id ? RESULT_TAKEN_OFF : `${versusOf(m)}: ${RESULT_TAKEN_OFF}`)).join(" ");
   /**
    * WHAT A FAILED SAVE SAYS, WORKED OUT AS IT IS DRAWN (19 Dec 2026). Written when the save failed, it went on saying "press
    * Save them now" after a second tap had taken the hole off, when nothing was waiting and the button had gone. The button is
    * drawn from `notSaved`, so the words ask it too.
    */
   const failedWords = (f: FailedSave): string => {
+    // The result it was entered over has been taken off: that is said once, after this, and is the reason.
+    if (f.raw === MATCH_CHANGED_ELSEWHERE && resultsOff.some(({ id }) => id === f.id)) return "Not saved.";
     // Not a score: what it was told names the press, which is still on the screen. After a change of course it is the list.
     if (f.part === "press" || f.part === "clear") return f.raw;
     if (f.part === "venue") return doing(f.raw, "choose it again");
@@ -1460,9 +1475,9 @@ function EntryScreen({
   };
   /** "Saved" is said of the whole screen, so never while something on it is still waiting. What a save did to the draw is said all the same: that card is in. */
   const savedWords = (): string => {
-    if (notSaved.length === 0) return drawNote ? `${saveNote || "Saved."} ${drawNote}` : saveNote || "Saved";
+    if (notSaved.length === 0 && !resultsOffWords) return drawNote ? `${saveNote || "Saved."} ${drawNote}` : saveNote || "Saved";
     const done = saveNote.startsWith("Saved. ") ? saveNote.slice("Saved. ".length) : saveNote;
-    return [done, "Something on this screen is still not saved.", drawNote].filter(Boolean).join(" ");
+    return [done, resultsOffWords, notSaved.length > 0 && "Something on this screen is still not saved.", drawNote].filter(Boolean).join(" ");
   };
 
   /**
@@ -1492,8 +1507,8 @@ function EntryScreen({
         {/* `saveNote` on success too, not only on failure: a signed
             card that still needs other players is a SUCCESS that is
             not a confirmation, and "Saved" alone would read as one. */}
-        {saveState === "saved" && (<><Icon name={notSaved.length === 0 ? "check" : "info"} /> {savedWords()}</>)}
-        {saveState === "failed" && (<><Icon name="warning-circle" /> {[notTakenWords() || CANNOT_TELL_WHY, drawNote].filter(Boolean).join(" ")}</>)}
+        {saveState === "saved" && (<><Icon name={notSaved.length === 0 && !resultsOffWords ? "check" : "info"} /> {savedWords()}</>)}
+        {saveState === "failed" && (<><Icon name="warning-circle" /> {[notTakenWords() || CANNOT_TELL_WHY, resultsOffWords, drawNote].filter(Boolean).join(" ")}</>)}
       </div>
       {saveState === "failed" && openAs && failed.some((f) => f.raw === openAs.note) && (
         <div style={{ marginTop: 8, minWidth: 0 }}>

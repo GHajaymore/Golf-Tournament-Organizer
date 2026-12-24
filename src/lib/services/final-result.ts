@@ -102,6 +102,8 @@ export async function landedMeanwhile(input: {
   total: number;
   writing: Writing;
   startedFrom: unknown;
+  /** Somebody pressed it (`resultOver`): one that nobody pressed is never written over a match blank by now. */
+  pressed: boolean;
   /** The press and its page, as the door asked `concessionStands` of them. Not a cup: its write asked for the concession it read. */
   by: Pressing;
   drew: unknown;
@@ -109,7 +111,7 @@ export async function landedMeanwhile(input: {
   /** The player whose phone sent it, by name. Null: the Committee's own press, at the desk or on a phone. */
   phoneOf: string | null;
 }): Promise<Landed | null> {
-  const { match, total, writing, startedFrom, by, drew, cup, phoneOf } = input;
+  const { match, total, writing, startedFrom, pressed, by, drew, cup, phoneOf } = input;
   const { id: matchId, eventId } = match;
   const row = await prisma.match.findFirst({
     where: { id: matchId, eventId },
@@ -121,12 +123,13 @@ export async function landedMeanwhile(input: {
   const moved = !cup && (row.forfeitedBy !== match.forfeitedBy || row.absentSide !== match.absentSide);
   const elsewhere = (): Landed => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(row) });
   // Who was not there, with no loser written: it is the organizer's record all the same, and no other send is taken over it.
-  // But not where the match is to be played later: this may be it, so it goes again, over the row as it is by then.
+  // But not where the match is to be played later: this may be it, so a person's press goes again, over the row as it is by then,
+  // and one that nobody pressed is answered below, over a blank match (`resultOver`).
   const [teamAId, teamBId] = sidesOf(row);
   const absence = absenceOf({ ...row, teamAId, teamBId });
   const later = absence !== null && absence.who !== "both" && absence.answer === "later";
   if (moved && row.absentSide !== "" && !later) return { ...elsewhere(), ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()) };
-  const over = resultOver({ row, total, writing, startedFrom, undoesConcession: standing === "may-go" });
+  const over = resultOver({ row, total, writing, startedFrom, undoesConcession: standing === "may-go", pressed });
   if (over === "already") return { ok: true };
   if (standing === "gone") return overConcession({ standing, row, writing, phoneOf });
   if (over !== "write") return refusedOver(over);

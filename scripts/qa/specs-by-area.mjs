@@ -655,6 +655,8 @@ export const FULL_ONLY = [
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
+  // 24 Dec 2026: a score typed as the save before it is answered stays on a match's full card, and is at the club.
+  "e2e/a-typed-figure-stays.spec.ts",
   // 19 Dec 2026: a score or a signature refused while the card is open (finished, approved, withdrawn, deleted, signed out) says why; two phones on one hole are asked.
   "e2e/a-refused-signature-says-why.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.
@@ -670,6 +672,8 @@ export const FULL_ONLY = [
   // G571-4: a hole save replayed after the committee's sign-off is refused; a save lost to no signal does not strand the next tap.
   "e2e/stale-match-save.spec.ts",
   "e2e/a-save-held-on-the-way.spec.ts",
+  // 24 Dec 2026: a result the desk cleared is not put back by a phone still showing it (a hole tapped on and off).
+  "e2e/a-cleared-result-stays-cleared.spec.ts",
   // 19 Dec 2026: a score put back after its save's answer was lost is what the club holds (stroke card, casual round, side's card); a side drawn onto an open screen keeps its scores.
   "e2e/a-score-put-back-is-what-the-club-holds.spec.ts",
   "e2e/a-match-hole-put-back-on-a-phone-is-what-the-club-holds.spec.ts",

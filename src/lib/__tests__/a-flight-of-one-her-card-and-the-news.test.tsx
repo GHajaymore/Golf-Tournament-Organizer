@@ -37,11 +37,12 @@ import { buildBracket, flightKind, vacateTitle, type BracketView } from "@/lib/d
 import { myTieCard } from "@/lib/domain/knockout-play-by";
 import { myTie, myTieLine } from "@/lib/domain/my-tie";
 import type { Player } from "@/lib/domain/types";
+import { wordsOnThePage } from "./drawn-words";
 import { act, pressable } from "./pressable";
 
 type Draws = Array<{ label: string; view: BracketView }>;
 type News = ComponentProps<typeof KnockoutNews>["news"];
-const text = (html: string) => html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+const text = (html: string) => wordsOnThePage(html).trim();
 
 /**
  * THE ONE PLACE TO POINT AT WHAT THE BUILDER CHOSE. A name or a prop the cures may have given differently is reached from here and from

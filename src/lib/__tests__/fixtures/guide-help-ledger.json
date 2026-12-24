@@ -283,7 +283,7 @@
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
 {"k":"guide:day:h:match play","t":"match play","w":2},
 {"k":"guide:day:steps:pick the match from matches (filter by not","t":"pick the match from matches (filter by not started, live, awaiting approval, final or disputed).","w":15},
-{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":342},
+{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":366},
 {"k":"guide:day:h:approve","t":"approve","w":1},
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
@@ -1472,5 +1472,6 @@
 {"k":"help:end-check:changed since you opened it? nothing","t":"changed since you opened it? nothing is confirmed. it says the new one.","w":13},
 {"k":"help:sent:scoring a match? fix what the","t":"scoring a match? fix what the card says, then tap try saving again.","w":13},
 {"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15},
-{"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":20}
+{"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":20},
+{"k":"help:sent:a cleared result stays cleared until","t":"a cleared result stays cleared until somebody enters it again.","w":10}
 ]

@@ -4359,6 +4359,8 @@ export async function applyMatchResult(
   seen?: unknown,
   /** Whose concession the page drew when this was pressed (`concessionMark`), or the one "Replace that?" named and was answered yes about. */
   concession?: unknown,
+  /** True where a screen (`MatchKeeper`) sent the result back by itself: never written over a cleared match (`resultOver`). Anything else is a press. */
+  unpressed?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
@@ -4401,7 +4403,8 @@ export async function applyMatchResult(
   const clears = undone.forfeitedBy !== undefined;
   const page = { by: player ? "player" : "staff", drew: concession, cup: !clears } as const;
   const standing = concessionStands({ row: match, ...page });
-  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: standing === "may-go" });
+  const pressed = unpressed !== true;
+  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: standing === "may-go", pressed });
   if (over === "already") {
     await enteredAgain(match);
     const asked = await savedAgain(session, eventId, match.stageId);
@@ -4430,7 +4433,7 @@ export async function applyMatchResult(
   const again = savedResult.count === 0 ? await forThisDraw(press) : null;
   if (again && !again.ok) return again;
   if (savedResult.count === 0) {
-    const meanwhile = await landedMeanwhile({ match, total, writing: written, startedFrom, ...page, phoneOf });
+    const meanwhile = await landedMeanwhile({ match, total, writing: written, startedFrom, pressed, ...page, phoneOf });
     if (meanwhile?.gone) throw await notInOpenEvent(eventId, "match");
     if (meanwhile) return meanwhile;
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
@@ -4516,13 +4519,15 @@ export async function keepMyMatchResult(
   madeIn?: unknown,
   /** Whose concession it drew when it was pressed (`concessionMark`). "" from a copy the phone sends by itself. */
   concession?: unknown,
+  /** As `applyMatchResult` is told. */
+  unpressed?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
   try {
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession);
+    const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession, unpressed);
     // An organizer keeping a match on a phone: its card words the question from the holes, which do not say who conceded. So it
     // is not asked. The answer's own words say it, and the page drawn again draws the concession, so its press replaces it.
     // `forGood`: this press was the club's own, so there is nobody left to tell, and the phone's queue must not send it again.

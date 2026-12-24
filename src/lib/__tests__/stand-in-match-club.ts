@@ -54,10 +54,10 @@ export function clubTakesHoles(m: ClubMatch, sent: HoleResult[], from: HoleResul
   return answer(m, { ok: true });
 }
 
-/** A Final result: `applyMatchResult`. */
-export function clubTakesResult(m: ClubMatch, card: HoleResult[], nines: ResultOnly | null, from: HoleResult[][]): ClubAnswer {
+/** A Final result: `applyMatchResult`. `pressed`: somebody entered it, which is what ends a Clear (`resultOver`). */
+export function clubTakesResult(m: ClubMatch, card: HoleResult[], nines: ResultOnly | null, from: HoleResult[][], pressed: boolean): ClubAnswer {
   const writing = { holes: card, resultOnly: resultOnlyColumn(card, nines ?? NO_NINES) };
-  const over = resultOver({ row: clubRow(m), total: m.holes.length, writing, startedFrom: from });
+  const over = resultOver({ row: clubRow(m), total: m.holes.length, writing, startedFrom: from, pressed });
   if (over === "already") return answer(m, { ok: true });
   if (over !== "write") return answer(m, refusedOver(over));
   write(m, { holes: JSON.stringify(card), resultOnly: writing.resultOnly, under: "" });

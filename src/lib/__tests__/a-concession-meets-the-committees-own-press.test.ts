@@ -175,7 +175,7 @@ describe("a player's typed result", () => {
   const aPlayers = (over: Row, nines: ResultOnly = NO_NINES) => {
     Object.assign(held.match, over);
     const match = { id: "m", eventId: "e", forfeitedBy: "", absentSide: "" };
-    return landedMeanwhile({ match, total: 18, writing: { holes, resultOnly: resultOnlyColumn(holes, nines) }, startedFrom: [TWO_HOLES], by: "player", drew: "bea", cup: false, phoneOf: "zz-Bea" });
+    return landedMeanwhile({ match, total: 18, writing: { holes, resultOnly: resultOnlyColumn(holes, nines) }, startedFrom: [TWO_HOLES], pressed: true, by: "player", drew: "bea", cup: false, phoneOf: "zz-Bea" });
   };
 
   it("zz-Bea conceded: who conceded, who won, what to do; and one line for the Committee", async () => {

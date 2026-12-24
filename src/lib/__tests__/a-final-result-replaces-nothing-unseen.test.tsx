@@ -37,11 +37,11 @@ const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
   if (v.ok) club.holes = v.card;
   return v.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(v.conflicts), holes: club.holes };
 };
-const result = async (_id: string, winner: "A" | "B" | "H", margin: string, _nines: unknown, startedFrom: HoleResult[][]) => {
+const result = async (_id: string, winner: "A" | "B" | "H", margin: string, _nines: unknown, startedFrom: HoleResult[][], _seen?: unknown, _madeIn?: unknown, _concession?: unknown, unpressed?: unknown) => {
   if (!club.signal) throw new TypeError("Failed to fetch");
   const holes = marginToHoles(winner, margin, 6);
   const writing = { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
-  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.resultOnly }, total: 6, writing, startedFrom });
+  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.resultOnly }, total: 6, writing, startedFrom, pressed: unpressed !== true });
   if (over === "already") return { ok: true };
   if (over !== "write") return refusedOver(over);
   club.holes = [...holes];
@@ -183,7 +183,7 @@ describe("what a result may write over", () => {
     return { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
   };
   const over = (stored: HoleResult[], startedFrom: unknown, resultOnly = "", writing = written("A", "2&1")) =>
-    resultOver({ row: { holes: JSON.stringify(stored), resultOnly }, total: 6, writing, startedFrom });
+    resultOver({ row: { holes: JSON.stringify(stored), resultOnly }, total: 6, writing, startedFrom, pressed: true });
 
   it("a match it had seen, or an empty one", () => {
     expect(over(["A", n, n, n, n, n], [["A", n, n, n, n, n]])).toBe("write");
@@ -202,7 +202,7 @@ describe("what a result may write over", () => {
   it("the same result over a concession this save takes off is written; where another has been put there since, it is asked", () => {
     const same = written("A", "2&1");
     const row = { holes: JSON.stringify(same.holes), resultOnly: same.resultOnly };
-    const again = (startedFrom: unknown) => resultOver({ row, total: 6, writing: same, startedFrom, undoesConcession: true });
+    const again = (startedFrom: unknown) => resultOver({ row, total: 6, writing: same, startedFrom, undoesConcession: true, pressed: true });
     expect(again([same.holes])).toBe("write");
     expect(again([BLANK])).toEqual({ holes: same.holes, result: true });
   });

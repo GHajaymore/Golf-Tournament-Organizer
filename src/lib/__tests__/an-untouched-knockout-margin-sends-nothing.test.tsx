@@ -210,6 +210,20 @@ describe("a margin typed over a result that changed while they were in the box i
     expect(box(first).value).toBe("2&1");
     expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "3&2"));
   });
+
+  it("N2b the box cleared and 3&2 typed back FIRST, and another phone's 2&1 arrives after, before it is left: still typed, so it is refused once the same way", async () => {
+    const tie = box(first);
+    await enter(tie);
+    await typeInto(tie, "");
+    await typeInto(tie, "3&2");
+    await show(BOTH, { [first.key]: "2&1", [second.key]: "4&3" });
+    await leave(tie);
+    expect(margins(), "the typing was forgotten when the draw was drawn again round the box").toEqual([[first.key, "3&2"]]);
+    await answerEveryOne();
+    expect(club.held.get(first.key)).toBe("2&1");
+    expect(box(first).value).toBe("2&1");
+    expect(screen.text(), "the refusal is not said in the ruling's words").toMatch(typeItAgain("2&1", "3&2"));
+  });
 });
 
 /*

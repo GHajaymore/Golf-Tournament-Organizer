@@ -586,9 +586,9 @@ describe("the desk, and a concession recorded before the press", () => {
     expect(await answered(() => keepMyMatchHoles(matchId, tapped, halved)), "the 2nd, tapped").toMatchObject({ ok: true });
     const left = await row();
     expect([left.forfeitedBy, left.holes, readResultOnly(left)], "a hole won takes no concession off").toEqual([p.ann, JSON.stringify(tapped), null]);
-    const goesBack = (drew: string) => answered(() => keepMyMatchResult(matchId, "H", "", null, [halved, tapped], undefined, undefined, drew));
+    const goesBack = (drew: string, unpressed?: true) => answered(() => keepMyMatchResult(matchId, "H", "", null, [halved, tapped], undefined, undefined, drew, unpressed));
 
-    const byItself = await goesBack("");
+    const byItself = await goesBack("", true);
     expect(byItself).toMatchObject({ ok: false, error: STAFF_TOLD.replace("zz-Bea conceded", "zz-Ann conceded") });
     expect(byItself.changed, "a phone would ask about a result nobody pressed").toBeUndefined();
     expect(sendFate(byItself), "with no mark the phone sends it again by itself").toBe("forgotten");

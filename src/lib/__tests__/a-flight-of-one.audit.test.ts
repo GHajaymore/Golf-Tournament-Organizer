@@ -57,6 +57,7 @@ import { finishingPositions, flightDrawPlaces } from "../services/finish-order";
 import { championSuggestions } from "../services/honours";
 import { finishOrderFor } from "../services/series";
 import { loadEventStateUncached } from "../services/tournament";
+import { wordsOnThePage } from "./drawn-words";
 import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
 import { pressable } from "./pressable";
 
@@ -160,7 +161,7 @@ const linesOf = async (t: Club) => (await prisma.auditLog.findMany({ where: { ev
 /** The lines of the record that say a player won a flight without a match. */
 const withoutAMatch = async (t: Club) => (await linesOf(t)).filter((l) => /without a match/i.test(l));
 
-const wordsOf = (html: string) => short(html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " "));
+const wordsOf = (html: string) => short(wordsOnThePage(html));
 type DrawLock = Parameters<typeof bracketFlightsPropsOf>[1]["drawLock"];
 /** The draw's lock once a result is in, as far as the panel reads it. */
 const RESULTS_ARE_IN = { scope: "draw", by: "results" } as unknown as DrawLock;
@@ -1151,6 +1152,17 @@ describe("prizes: a skill prize, a line won already, and a flight said to be the
     for (const category of lines) await give(t, category, "Eve");
     taken(await record(t, 1), "she is recorded");
     expect(await held(t)).toEqual({ Winner: "nobody", "First flight — Winner": "Eve" });
+  });
+
+  // Called by a word that says 1st and nothing that says flight: only the division, which still names it, tells its line from the tournament's.
+  it("the flight that has gone was called Champions, and its Winner line has a winner: that line stands, and the tournament's is asked again", async () => {
+    const t = await tournament({ flights: [[], ONE, FOUR], names: ["Champions", "Flight B", "Flight C"] });
+    await plays(t, 2, FOUR);
+    const lines = ["Winner", "Champions — Winner"];
+    await offered(t, lines);
+    for (const category of lines) await give(t, category, "Eve");
+    taken(await record(t, 1), "she is recorded");
+    expect(await held(t)).toEqual({ Winner: "nobody", "Champions — Winner": "Eve" });
   });
 
   // "First" is the flight's name here and no place in it: only the line that says winner is for 1st.

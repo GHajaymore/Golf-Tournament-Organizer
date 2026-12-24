@@ -52,7 +52,7 @@ describe("a player's Final result write is conditional on the result not being s
     expect(w.startsWith("prisma.match.updateMany(")).toBe(true);
     expect(w.slice(0, w.indexOf("data:"))).toMatch(/player \? \{ scoreStatus:\s*\{\s*not:\s*"confirmed"\s*\} \}/);
     expect(fn).toMatch(/const player = session\.role === "player";/);
-    expect(w).toMatch(/\.count === 0\) \{[\s\S]{0,200}if \(meanwhile\) return meanwhile;\s*throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
+    expect(w).toMatch(/\.count === 0\) \{[\s\S]{0,300}if \(meanwhile\) return meanwhile;\s*throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
   });
 
   it("keepMyMatchResult returns that refusal in words rather than throwing it away", () => {

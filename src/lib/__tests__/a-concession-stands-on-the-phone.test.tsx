@@ -31,7 +31,7 @@ import { act, pressable } from "./pressable";
  * (`stand-in-db.ts`), so a door that stops marking it turns the phone's own rows red too. Then the real screen, its queue and its
  * timers, against a club that answers by the server's rules.
  */
-type Opts = { readHoles?: HoleResult[]; startedFrom?: HoleResult[][]; concession?: string };
+type Opts = { readHoles?: HoleResult[]; startedFrom?: HoleResult[][]; concession?: string; unpressed?: unknown };
 type Answer = ResultSaved;
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
 const who = vi.hoisted(() => ({ role: "player" }));
@@ -48,7 +48,7 @@ const club = vi.hoisted(() => ({
 }));
 
 const takesHoles = vi.hoisted(() => ({ now: (async () => ({ ok: true })) as (sent: unknown, read: unknown) => Promise<unknown> }));
-const takesResult = vi.hoisted(() => ({ now: (async () => ({ ok: true })) as (winner: unknown, margin: string, startedFrom: unknown, drew: unknown) => Promise<unknown> }));
+const takesResult = vi.hoisted(() => ({ now: (async () => ({ ok: true })) as (winner: unknown, margin: string, startedFrom: unknown, drew: unknown, unpressed: unknown) => Promise<unknown> }));
 
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({
@@ -83,7 +83,7 @@ vi.mock("@/components/PlayShell", () => ({ Shell: (p: { children: unknown }) => 
 vi.mock("@/app/actions/play", async (orig) => ({
   ...(await orig<object>()),
   savePlayMatchHoles: (_id: string, sent: HoleResult[], opts: Opts) => takesHoles.now(sent, opts.readHoles),
-  savePlayMatchResult: (_id: string, winner: string, margin: string, opts: Opts) => takesResult.now(winner, margin, opts.startedFrom, opts.concession),
+  savePlayMatchResult: (_id: string, winner: string, margin: string, opts: Opts) => takesResult.now(winner, margin, opts.startedFrom, opts.concession, opts.unpressed),
 }));
 
 const P = await vi.importActual<typeof import("@/app/actions/play")>("@/app/actions/play");
@@ -135,7 +135,7 @@ function theClubHolds(holes: HoleResult[], over: Row = {}) {
  * read where the pair did not turn up. `wayOut`: the press to go on from a match that is over. `holesTo`, `resultTo`: the club's own doors.
  */
 type Door = {
-  door: string; role: "player" | "admin"; reads: string; ofAnAbsence: string; wayOut: string; send: (from: HoleResult[][], drew?: string) => Promise<Answer>;
+  door: string; role: "player" | "admin"; reads: string; ofAnAbsence: string; wayOut: string; send: (from: HoleResult[][], drew?: string, unpressed?: true) => Promise<Answer>;
   page: (drew?: string, holes?: HoleResult[]) => ReactElement;
   holesTo: (sent: HoleResult[], read: HoleResult[]) => Promise<unknown>;
   resultTo: (winner: "A" | "B" | "H", margin: string, startedFrom: HoleResult[][], drew: string | undefined) => Promise<unknown>;
@@ -156,14 +156,14 @@ const myMatch = (drew = "", over: HoleResult[] = TWO_AND_ONE) => (
     match={drawnOver(drew, over)} sides={SIDES} drawnAgain={false} kept={{ door: "me", playerId: "bea", eventId: "e", stageId: "s", matchWord: "match" }}
     holes={HOLES} pars={FOURS} stageId="s" roundLabel="Round 1" eventName="zz event"
     saveHoles={async (_id, sent, read) => (await takesHoles.now(sent, read)) as { ok: boolean; error?: string; holes?: HoleResult[] }}
-    saveResult={async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, drew) => (await takesResult.now(winner, margin, startedFrom, drew)) as ResultSaved}
+    saveResult={async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, drew, unpressed) => (await takesResult.now(winner, margin, startedFrom, drew, unpressed)) as ResultSaved}
     next={<button type="button">Back to Today</button>}
   />
 );
 /** What is the same on every phone signed in, a player's and an organizer's. */
 const SIGNED_IN: Pick<Door, "wayOut" | "send" | "page" | "holesTo" | "resultTo"> = {
   wayOut: "Back to Today",
-  send: (from, drew) => T.keepMyMatchResult("m", "A", "2&1", null, from, undefined, undefined, drew),
+  send: (from, drew, unpressed) => T.keepMyMatchResult("m", "A", "2&1", null, from, undefined, undefined, drew, unpressed),
   page: myMatch,
   holesTo: (sent, read) => T.keepMyMatchHoles("m", sent, read),
   resultTo: (winner, margin, from, drew) => T.keepMyMatchResult("m", winner, margin, null, from, undefined, undefined, drew),
@@ -175,7 +175,7 @@ const DOORS: Door[] = [
     reads: PLAYER_READS,
     ofAnAbsence: PLAYER_READS_OF_AN_ABSENCE,
     wayOut: "Enter another round code",
-    send: (from, drew) => P.savePlayMatchResult("m", "A", "2&1", { startedFrom: from, concession: drew }),
+    send: (from, drew, unpressed) => P.savePlayMatchResult("m", "A", "2&1", { startedFrom: from, concession: drew, unpressed }),
     page: (drew = "", over = TWO_AND_ONE) => (
       <PlayMatchStep
         stage="score" stageId="s" eventId="e" playerId="bea" playerName="zz Bea" holes={HOLES} pars={FOURS} roundLabel="Round 1" eventName="zz event" sides={SIDES} match={drawnOver(drew, over)}
@@ -194,7 +194,7 @@ async function refusedBy(door: Door, lands: Row): Promise<Answer> {
   theClubHolds(LANDED);
   who.role = door.role;
   race.lands = () => void Object.assign(match(), lands);
-  const answer = await door.send([TWO_AND_ONE, LANDED]);
+  const answer = await door.send([TWO_AND_ONE, LANDED], "", true);
   expect(race.lands, "STAGING: nothing landed between the read and the write").toBeNull();
   expect(match(), "nothing is written over what was recorded").toMatchObject({ holes: JSON.stringify(LANDED), resultOnly: "", ...lands });
   return answer;
@@ -220,7 +220,7 @@ describe.each(DOORS)("$door: the club's own answer", (door) => {
   it("the same copy sent again, as a hole tapped and taken off meanwhile sends it, or an answer that was lost: refused the same, with one line", async () => {
     await refusedBy(door, CONCEDED);
     for (const again of ["at once", "15 seconds later"]) {
-      const answer = await door.send([TWO_AND_ONE, LANDED]);
+      const answer = await door.send([TWO_AND_ONE, LANDED], "", true);
       expect(answer, again).toMatchObject({ ok: false, error: door.reads });
       expect(sendFate(answer), again).toBe("forgotten");
     }
@@ -349,7 +349,7 @@ takesHoles.now = async (sent, read) => {
   if (!club.answers) throw new TypeError("Failed to fetch");
   return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: "Two results for one hole.", holes: club.holes };
 };
-takesResult.now = async (winner, margin, startedFrom, drew) => {
+takesResult.now = async (winner, margin, startedFrom, drew, unpressed) => {
   club.sends += 1;
   club.drew.push(drew);
   if (club.loses > 0) {
@@ -368,7 +368,7 @@ takesResult.now = async (winner, margin, startedFrom, drew) => {
   }
   const holes = marginToHoles(winner as "A" | "B" | "H", margin, HOLES);
   const writing = { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
-  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: HOLES, writing, startedFrom });
+  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: HOLES, writing, startedFrom, pressed: unpressed !== true });
   if (over !== "already" && over !== "write") return refusedOver(over);
   if (over === "write") Object.assign(club, { holes, mark: writing.resultOnly });
   return { ok: true };

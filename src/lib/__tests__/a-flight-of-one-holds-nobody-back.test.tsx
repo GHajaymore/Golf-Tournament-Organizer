@@ -46,6 +46,7 @@ import { myTieCard } from "@/lib/domain/knockout-play-by";
 import { myTie, myTieLine } from "@/lib/domain/my-tie";
 import { firstPlaceLineOf } from "@/lib/domain/prize-line";
 import type { Player } from "@/lib/domain/types";
+import { wordsOnThePage } from "./drawn-words";
 import { act, pressable } from "./pressable";
 import { phoneHasNoSignal } from "./the-press-check";
 
@@ -212,7 +213,7 @@ describe("moving the last player out of a flight", () => {
 describe("the words", () => {
   const ALONE = "zz-Dee is the only player in Flight B. No match to play.";
   const HERS = "You are the only player in Flight B, so you have no match to play. The club will tell you what happens next.";
-  const text = (html: string) => html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const text = wordsOnThePage;
   const B = { label: "Flight B", view: flight(1, ONE) };
   const A = { label: "Flight A", view: flight(0, OTHER_FOUR) };
 

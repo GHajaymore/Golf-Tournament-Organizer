@@ -21,11 +21,24 @@ export function useTypedScore(box: string, shown: string) {
       typed.current = "";
       e.currentTarget.select();
     },
-    /** For `onInput`: the figure already shown, typed again. React calls that no change, so it is noted here. Answers whether it was. */
-    again(e: SyntheticEvent<HTMLInputElement>): boolean {
-      if (!/^\d+$/.test(shown) || e.currentTarget.value !== shown) return false;
-      typed.current = asTyped(shown);
-      return true;
+    /**
+     * For `onInput`: what was typed where the box still shows what it showed, which React calls no change and never hands to
+     * `onChange`. It is the same figure typed again, or a figure the card was redrawn over before React heard of it (a 5 at
+     * the 16th was lost so, 24 Dec 2026). Null where `onChange` has it, for a deletion, and where nothing new was said.
+     */
+    unheard(e: SyntheticEvent<HTMLInputElement>): TypedScore | null {
+      const how = e.nativeEvent as InputEvent | undefined;
+      if (e.currentTarget.value !== shown || how?.inputType?.startsWith("delete")) return null;
+      // A browser may give no `data`. Then nothing says what was typed, and it is not guessed: the figure shown stands.
+      const data = how?.data || shown;
+      if (data === shown && !/^\d+$/.test(shown)) return null;
+      const hear = (text: string, follows: boolean) => readTypedScore({ text, shown, follows, how });
+      const follows = typed.current === asTyped(shown);
+      let said = data === shown ? hear(shown, true) : hear(follows ? shown + data : data, follows);
+      // A keyboard that composes sends the whole word again: a "12" after the 1 is a 12. Only that: a 1 too many after an 11 is no 1.
+      if (follows && data.length > shown.length && data.startsWith(shown)) said = hear(data, true);
+      if (said.kind === "score") typed.current = asTyped(String(said.strokes));
+      return said;
     },
     /** For `onChange`: what the person has just said. */
     read(e: { target: { value: string }; nativeEvent: unknown }): TypedScore {
