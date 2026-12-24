@@ -10,9 +10,20 @@ import { readSource } from "@/lib/__tests__/source";
  * rules and half by the new: a board and a cut, or a league table and its match lines, that disagree.
  */
 const DAY = new Date(dates.RULES_CORRECTED_ON);
-/** The one correction that came after that day, with a day of its own (18 Dec 2026). */
-const LATER = "ROUND_ROBIN_MOVES_ON_FROM";
-const each = Object.entries(dates).filter((e): e is [string, Date] => e[1] instanceof Date && e[0] !== LATER);
+/**
+ * A RULE THAT SHIPS LATER HAS ITS OWN DAY (Golf, 24 Dec 2026): each named here with the one line that says it, and the words the guide says
+ * it in. A day shared by two rules that ship apart is early for one of them or late for the other. The next such rule adds its own row.
+ */
+const OWN_DAYS: ReadonlyArray<{ rule: string; line: string; guide: (day: string) => string }> = [
+  { rule: "ROUND_ROBIN_MOVES_ON_FROM", line: "ROUND_ROBIN_RULE_ON", guide: (day) => `A league completed before ${day} keeps the round its table was read out on.` },
+];
+const every = Object.entries(dates).filter((e): e is [string, Date] => (e[1] as unknown) instanceof Date);
+const each = every.filter(([name]) => !OWN_DAYS.some((o) => o.rule === name));
+const lineOf = (name: string) => String((dates as Record<string, unknown>)[name]);
+const ruleDay = (name: string) => every.find(([n]) => n === name)?.[1].getTime() ?? Number.NaN;
+const HOUR = 3_600_000;
+/** Whether a tournament completed at this moment keeps what it was read out with, for one rule. */
+const kept = (rule: string, completedAt: number) => dates.completedBefore({ status: "completed", completedAt: new Date(completedAt) }, new Date(ruleDay(rule)));
 const inTheGuide = (at: Date) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(at);
 /** Every day the guide names after "before", in the order it is read. */
 const named = [...JSON.stringify(GUIDE_STEPS).matchAll(/(?:entered|begun|completed) before (\d{1,2} [A-Z][a-z]+ \d{4})/g)].map((m) => m[1]);
@@ -29,19 +40,41 @@ describe("the one day", () => {
 
   it("is the day the organizer's guide names, wherever it says \"before\"", () => {
     const said = inTheGuide(DAY);
-    expect(named.filter((d) => d !== inTheGuide(dates.ROUND_ROBIN_MOVES_ON_FROM))).toEqual([said, said, said, said, said]);
+    const theirOwn = OWN_DAYS.map((o) => inTheGuide(new Date(ruleDay(o.rule))));
+    expect(named.filter((day) => !theirOwn.includes(day))).toEqual([said, said, said, said, said]);
   });
 
-  /**
-   * A LEAGUE MOVES ON BY THE NEW RULE FROM ITS OWN DAY (the ruling of 18 Dec 2026): the day it reaches the clubs or the day
-   * after, never before, and it ships after 24 December. Moved in one line, with the guide's sentence beside it.
-   */
-  it("except a league's round, which begins later, on a day the guide names once", () => {
-    const at = dates.ROUND_ROBIN_MOVES_ON_FROM;
-    expect(dates.RULES_CORRECTED_AGAIN_ON.endsWith("T00:00:00Z")).toBe(true);
-    expect(at.getTime()).toBe(Date.parse(dates.RULES_CORRECTED_AGAIN_ON));
-    expect(at.getTime()).toBeGreaterThan(Date.parse("2026-12-24T00:00:00Z"));
-    expect(named.filter((d) => d === inTheGuide(at))).toEqual([inTheGuide(at)]);
+  it.each(OWN_DAYS)("$rule begins on its own day, one line at midnight UTC, read by nothing else, and no other rule has it", ({ rule, line }) => {
+    expect(lineOf(line)).toMatch(/^20\d\d-\d\d-\d\dT00:00:00Z$/);
+    expect(ruleDay(rule)).toBe(Date.parse(lineOf(line)));
+    const source = readSource("src/lib/domain/rule-dates.ts");
+    expect(source.match(new RegExp(`new Date\\(${line}\\)`, "g")), "one rule reads the line").toHaveLength(1);
+    expect(source, "and the line is a day of its own, not another line's").toContain(`export const ${line} = "${lineOf(line)}";`);
+  });
+
+  it.each(OWN_DAYS)("the guide names the day of $rule once, in its own words, and the rule begins no later than the guide says", ({ rule, guide }) => {
+    const words = JSON.stringify(GUIDE_STEPS);
+    expect(words.split(guide(inTheGuide(new Date(ruleDay(rule)))))).toHaveLength(2);
+    const newest = Math.max(...named.map((day) => Date.parse(`${day} 00:00:00 UTC`)));
+    expect(ruleDay(rule)).toBeLessThanOrEqual(newest);
+  });
+
+  // By hand: a club that finished on the evening before was read the old places aloud, and keeps them. One that finishes on the day itself,
+  // the first minute of it or the last, is read the new ones.
+  it.each(OWN_DAYS)("$rule: completed the day before keeps what was read out; completed on the day, still in play, or reopened, the new rule", ({ rule }) => {
+    const day = ruleDay(rule);
+    expect([kept(rule, day - 24 * HOUR), kept(rule, day - 60_000), kept(rule, day), kept(rule, day + 60_000), kept(rule, day + 23 * HOUR)]).toEqual([true, true, false, false, false]);
+    const from = new Date(day);
+    expect([dates.completedBefore({ status: "live", completedAt: null }, from), dates.completedBefore({ status: "completed", completedAt: null }, from)], "in play; and one completed with no day kept, which is long before").toEqual([false, true]);
+  });
+
+  it("completed between two rules' days: the new rule for the earlier of them, the old for the later", () => {
+    const inOrder = [{ rule: "BOARD_RULES_FROM" }, ...OWN_DAYS].map((o) => o.rule).sort((a, b) => ruleDay(a) - ruleDay(b));
+    expect(inOrder[0], "the first corrections came first").toBe("BOARD_RULES_FROM");
+    for (const [i, later] of inOrder.slice(1).entries()) {
+      const between = ruleDay(later) - 12 * HOUR;
+      expect([kept(inOrder[i], between), kept(later, between)], `${inOrder[i]} then ${later}`).toEqual([false, true]);
+    }
   });
 
   it("is kept nowhere else", () => {
