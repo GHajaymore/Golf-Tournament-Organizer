@@ -179,6 +179,14 @@ export function reportSetAsideLine(said: ReportSaid & { clock: string; now: TieN
   return `Report set aside: ${reportedHow(said)} at ${said.clock}; the draw changed and that place now holds ${said.now.a} v ${said.now.b}.`;
 }
 
+/**
+ * The same line where the other player of the tie it was filed on cannot be named (second addendum, G2, 24 Dec 2026): a report never goes
+ * without a trace. The one sentence for Approve and for a first result (`reportAnswered`).
+ */
+function reportOfTheirTieLine(said: { reporter: string; now: TieNamed }): string {
+  return `Report set aside: ${said.reporter}'s report of their tie, after the draw changed; that place now holds ${said.now.a} v ${said.now.b}.`;
+}
+
 /** The club's own Set aside (the press "Turn down"), on the record: who reported what, when, and that the tie is open. */
 function reportTurnedDownLine(said: ReportSaid & { clock: string; draw: string }): string {
   return [`Report set aside: ${reportedHow(said)} at ${said.clock}; the tie stays open.`, said.draw].filter(Boolean).join(" ");
@@ -206,7 +214,7 @@ type Answered = { told: string; line: string };
  * 24 Dec 2026, sixteenth sheet and its addendum). The one place that decides it, and the one home of its sentences. In this order:
  *
  *   of another tie        left from before the draw changed: the line Approve writes for one, and the words that say so. Where the other
- *                         player cannot be named, no line;
+ *                         player cannot be named, the words name nobody, and the line is still Approve's for that (`reportOfTheirTieLine`);
  *   the other winner      told, and a line: the claim was set aside by the club;
  *   the same winner       told that it is answered, and no line. Its margin is named where it had one and the one recorded is another
  *                         (none is another), and is never copied in: the Committee did not type it.
@@ -222,8 +230,8 @@ function reportAnswered(state: EventState, m: BracketMatch, report: BracketRepor
   const won = report.winnerId === report.reportedById;
   const sides: Sides | null = ofThisTie ? [m.a.playerId ?? "", m.b.playerId ?? ""] : pair;
   const otherId = sides ? (sides[0] === report.reportedById ? sides[1] : sides[0]) : won ? "" : report.winnerId;
-  if (!ofThisTie && !otherId) return { told: "A report from before the draw changed was set aside.", line: "" };
   const reporter = state.players.find((p) => p.id === report.reportedById)?.name ?? report.reportedBy;
+  if (!ofThisTie && !otherId) return { told: "A report from before the draw changed was set aside.", line: reportOfTheirTieLine({ reporter, now: tieNamed(m) }) };
   const said = { reporter, won, other: nameIn(state, otherId), margin: report.result };
   const how = `${reportedHow(said)} at ${clock}`;
   if (!ofThisTie) return { told: `A report from before the draw changed was set aside: ${how}.`, line: reportSetAsideLine({ ...said, clock, now: tieNamed(m) }) };
@@ -502,6 +510,8 @@ export type FirstResult = {
   seen: Sides;
   pressed: { press: "first"; showed: string } | { press: "winner"; winnerId: string; showed: "" };
   actor: string;
+  /** Approve's alone: the id of the report it records, which is taken off and has nothing said of it. Every other report is answered. */
+  own?: string;
 };
 
 /**
@@ -513,7 +523,8 @@ export type FirstResult = {
  * in that the page did not show (`asThePageShowed`), whether it landed minutes ago or while this
  * waited; and, where this would be the result that first holds the draw, no round before the knockout open (`openRoundThisWaitsFor`). Then the draw is written down (as the first result always has), the row with the tie it names, and a player's report waiting
  * at that place is answered: read here and not before the lock, taken off, and handed back in words (`report`), with its line on Recent
- * changes in this transaction where it named the other winner (`reportAnswered`). An approval says none of it: the report is its own.
+ * changes in this transaction where it named the other winner or was of another tie (`reportAnswered`). An approval names its report as its
+ * own (`own`), so nothing is asked of that one, whichever tie it would read as being of.
  *
  * The winner who is in already, named on the draw by a page that showed nobody: the answer is yes, and nothing is written (`does`).
  *
@@ -545,8 +556,10 @@ export async function tieWriteUnderLock(
   // A player's report of the same tie has been answered: never without a word of what it said.
   const waiting = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
   if (!waiting) return { ok: true, state, tie, players, does: asked.does, report: "" };
-  const { told, line } = reportAnswered(state, m, waiting, { winnerId: input.winnerId, margin: input.result ?? "" });
   await tx.bracketReport.delete({ where: { id: waiting.id } });
+  // The report this result was made from: its line is the approval's, and a second beside it could only contradict it.
+  if (waiting.id === input.own) return { ok: true, state, tie, players, does: asked.does, report: "" };
+  const { told, line } = reportAnswered(state, m, waiting, { winnerId: input.winnerId, margin: input.result ?? "" });
   if (line) await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: line } });
   return { ok: true, state, tie, players, does: asked.does, report: told };
 }
@@ -879,7 +892,7 @@ export async function approveTieReportUnderLock(input: {
             return { ok: false as const, error: reportSetAsideWords({ ...said, now }) };
           }
           await tx.auditLog.create({
-            data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: `Report set aside: ${report.reportedBy}'s report of their tie, after the draw changed; that place now holds ${now.a} v ${now.b}.` },
+            data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: reportOfTheirTieLine({ reporter: report.reportedBy, now }) },
           });
           return { ok: false as const, error: `The draw has changed since ${report.reportedBy} reported this result: that place now holds ${now.a} v ${now.b}, so the report was set aside and nothing was recorded.` };
         }
@@ -888,7 +901,7 @@ export async function approveTieReportUnderLock(input: {
           return { ok: false as const, error: "That tie already has a result, so the report was set aside." };
         }
         const seen: Sides = pair ?? [m.a.playerId ?? "", m.b.playerId ?? ""];
-        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen, pressed: { press: "first", showed: "" }, actor: input.actor });
+        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen, pressed: { press: "first", showed: "" }, actor: input.actor, own: report.id });
         if (!written.ok) return written;
         return { ok: true as const, tie: written.tie, winnerId: report.winnerId, result: report.result, reportedBy: report.reportedBy, draw };
       }, UNDER_THE_EVENT_LOCK),

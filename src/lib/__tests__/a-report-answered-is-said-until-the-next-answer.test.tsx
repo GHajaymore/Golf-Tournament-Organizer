@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * WHAT A PLAYER'S REPORT SAID IS SHOWN ONCE A SCREEN, UNTIL THE NEXT ANSWER (Golf Product Lead, 24 Dec 2026, sixteenth sheet, item 4, and
  * its addendum, 8). A result recorded while a report waited is answered with words about it. They follow the screen's own yes, stay when
  * the save draws the page again, and come down with the next answer to any press on a tie on that screen, a yes or a no, on whichever tie.
+ * So they do with an answer to the Bracket's set-up presses (second addendum, G1): the flights, the arrangement, the play-by dates, and the round opened again
+ * for a player disqualified in the draw. One of those can make the draw again, and the words would be of a tie no longer in it.
  *
  * The real screens on an answer given here. What the club says, and when, is `a-report-the-desk-answers-is-told.audit.test.ts`'s.
  */
@@ -29,13 +31,21 @@ const pressed = vi.hoisted(() => (names: string[]) =>
   ),
 );
 vi.mock("@/app/actions/tournament", () =>
-  pressed(["approveBracketReport", "clearMatch", "keepMyMatchResult", "recordTieResult", "rejectBracketReport", "setBracketResult", "setBracketWinner"]),
+  pressed([
+    "approveBracketReport", "clearMatch", "keepMyMatchResult", "recordTieResult", "rejectBracketReport", "setBracketResult", "setBracketWinner",
+    // The set-up on the Bracket.
+    "clearFlights", "divideIntoFlights", "moveFlightPlayer", "renameFlight", "reseedFlight", "setBracketMode", "setKnockoutPlayBy", "setRoundClosed",
+  ]),
 );
 vi.mock("@/app/actions/knockout-results", () => pressed(["checkTheDraw", "recordWinnerWithoutAMatch", "takeBackWinnerWithoutAMatch", "undoTieResult"]));
 
 import { BracketClient } from "@/components/BracketClient";
+import { BracketFlights } from "@/components/BracketFlights";
+import { BracketModePicker } from "@/components/BracketModePicker";
 import { BracketReports } from "@/components/BracketReports";
+import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
 import { DrawNotChecked } from "@/components/DrawNotChecked";
+import { KnockoutPlayByForm } from "@/components/KnockoutPlayByForm";
 import { KnockoutTies } from "@/components/KnockoutTies";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
 import { LoneFlightNote } from "@/components/LoneFlightNote";
@@ -120,13 +130,20 @@ describe("Score entry's list of ties", () => {
 
 describe("the Bracket: one place for the reports, To play and the draw", () => {
   const nobody = buildBracket("consolation", [], {});
-  /** The page as it is put together: everything a tie is pressed on, inside the one place. */
+  /** The page as it is put together: everything pressed on it, the set-up and the ties, inside the one place. */
   const bracket = (winners: Record<string, string>) => {
     const drawn = buildBracket("winners", people, winners);
     const ties = drawn.rounds[0].matches.filter((m) => !m.winnerId).map((m) => ({ key: m.key, a: { id: m.a.playerId!, name: m.a.name }, b: { id: m.b.playerId!, name: m.b.name } }));
     return (
       <HoldsTheLastAnswer>
         <DrawNotChecked owed="2026-12-24T10:00:00.000Z" />
+        <BracketModePicker mode="flights" secondLabel="" readOnly={false} />
+        <DisqualifiedInDrawAdvice rows={[{ playerId: "p8", said: "Gus Zed is disqualified, and in the draw.", round: { stageId: "s1", name: "Round 1", open: false } }]} card />
+        <BracketFlights
+          fieldSize={4} criteria={[]} shapes={[]} criterion="handicap" again={{ press: "start", criterion: "handicap", counts: [] }}
+          flights={[{ name: "Flight A", size: 4, byes: 0, rounds: 2, players: people.map((p) => ({ id: p.id, name: p.name, index: "" })) }]}
+          unplaced={[]} madeTheCut={false} cutOut={[]} published={false} departed={[]} lockBy={null} readOnly={false} finished={false}
+        />
         <BracketReports rows={[{ key: SECOND, round: "Semi-finals", a: BOB.name, b: CAL.name, winner: CAL.name, winnerId: CAL.id, result: "", reportedBy: CAL.name, reportedById: CAL.id }]} />
         <LoneFlightNote lone={{ flight: "Flight B", key: "consolation-0-0", playerId: "p9", player: "Eve Zed", recorded: false, left: false }} choices="one-bracket" finished={false} />
         <BracketClient
@@ -134,7 +151,12 @@ describe("the Bracket: one place for the reports, To play and the draw", () => {
           consolation={nobody}
           seeded={[true, false]}
           results={{}}
-          toPlay={<KnockoutToPlay waiting={1} groups={[{ draw: "", round: "Semi-finals", playBy: null, ties }]} />}
+          toPlay={
+            <>
+              <KnockoutToPlay waiting={1} groups={[{ draw: "", round: "Semi-finals", playBy: null, ties }]} />
+              <KnockoutPlayByForm stageId="s2" rounds={[{ fromFinal: 0, label: "Final" }]} dates={{}} />
+            </>
+          }
         />
       </HoldsTheLastAnswer>
     );
@@ -200,10 +222,42 @@ describe("the Bracket: one place for the reports, To play and the draw", () => {
       },
     },
   ];
-  it.each(NEXT)("the words come down with the next answer: $next", async ({ view, answer, press }) => {
-    await annWinsFrom(view);
-    await answers(answer, press);
-    expect(told(), "an older press's words are still up beside another answer").toEqual([]);
+  /** The set-up presses, each answered yes and refused: G1 says "yes or refused". */
+  const SET_UP: { next: string; press: () => void }[] = [
+    { next: "the play-by dates", press: () => screen.press(screen.button("Save dates")) },
+    { next: "a player seeded lower in a flight", press: () => screen.press(screen.button("Seed Ann Zed lower")) },
+    { next: "the round opened again for a disqualified player", press: () => screen.press(screen.button(/Reopen Round 1$/)) },
+    {
+      next: "the arrangement",
+      // Opened, then one chosen: only the second is sent.
+      press: () => {
+        screen.press(screen.button("Change"));
+        screen.press(screen.button(/^One bracket/));
+      },
+    },
+  ];
+  const ANSWERED = [
+    { how: "yes", answer: { ok: true } },
+    { how: "refused", answer: { ok: false, error: "zz no" } },
+  ];
+  it.each([...NEXT, ...SET_UP.flatMap(({ next, press }) => ANSWERED.map(({ how, answer }) => ({ next: `${next}, ${how}`, view: "" as const, answer, press })))])(
+    "the words come down with the next answer: $next",
+    async ({ view, answer, press }) => {
+      await annWinsFrom(view);
+      await answers(answer, press);
+      expect(told(), "an older press's words are still up beside another answer").toEqual([]);
+    },
+  );
+
+  // The ruling's own row (second addendum, G1), and its control: typing a date is not a press, and nothing has been answered.
+  it("G1. Ann is recorded on the draw, and a play-by date saved on To play takes the words down", async () => {
+    await annWinsFrom("draw");
+    await looksAt("");
+    screen.fire(screen.find("the Final's date", (n) => n.nodeName === "INPUT" && n.props.type === "date"), "onChange", { target: { value: "2027-01-16" } });
+    isTold("CONTROL: a date typed and not saved");
+    await answers({ ok: true }, () => screen.press(screen.button("Save dates")));
+    expect(club.sent).toEqual(["setBracketWinner", "setKnockoutPlayBy"]);
+    expect(told(), "the words are still up over a set-up that has changed").toEqual([]);
   });
 
   it.each(["", "draw"] as const)("CONTROL: a yes that says nothing of a report shows nothing (view %j)", async (view) => {

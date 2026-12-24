@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { setKnockoutPlayBy } from "@/app/actions/tournament";
 import { Icon } from "./Icon";
+import { useLastAnswer } from "./ReportAnswered";
 
 /**
  * EACH ROUND'S "PLAY BY" DATE, set on the Bracket screen (the panel,
@@ -21,10 +22,12 @@ export function KnockoutPlayByForm({
   const [values, setValues] = useState<Record<number, string>>(() => ({ ...dates }));
   const [pending, start] = useTransition();
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
+  const last = useLastAnswer();
   const save = () =>
     start(async () => {
       const sent = Object.fromEntries(rounds.map((r) => [String(r.fromFinal), values[r.fromFinal] ?? ""]));
       const res = await setKnockoutPlayBy(stageId, sent);
+      last.answered("");
       setSaid(res.ok ? { ok: true, text: "Saved" } : { ok: false, text: res.error ?? "Those dates could not be saved." });
     });
   return (

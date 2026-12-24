@@ -647,7 +647,10 @@ entry is stored whatever a player has reported (she is the Committee), and the r
 never what the page showed, and gives the words and the line. Another winner claimed: whose claim was set aside and when, and one
 Recent changes line (`knockout.set-aside`) in the result's own transaction. The same winner: the report is answered, and its margin was not
 recorded where the desk gave another or none (one margin in two spellings is one: `marginRead`, for this comparison only); no line. A
-report left from before the draw changed is said to be of the tie it was made for, never of this one. The margin a player reported is never
-copied into a result: Approve is the press that takes it. The three doors hand the words back as `report`; a screen shows them after its own
-yes (`ReportAnswered`), through its own refresh, until the next answer to any press on a tie there. The Bracket's presses share one place for
-them, round the whole screen (`HoldsTheLastAnswer`).
+report left from before the draw changed is said to be of the tie it was made for, never of this one; where nothing says against whom, the
+desk is told only that it was set aside, and the line is Approve's own ("zz-Bea's report of their tie, after the draw changed; ...",
+`reportOfTheirTieLine`). The margin a player reported is never copied into a result: Approve is the press that takes it, and it names the
+report it records (`own`), so the write says nothing of that one. The three doors hand the words back as `report`; a screen shows them after
+its own yes (`ReportAnswered`), through its own refresh, until the next answer to any press there. The Bracket's presses share one place for
+them, round the whole screen (`HoldsTheLastAnswer`), and its set-up presses (the flights, the arrangement, the play-by dates, the round
+opened again for a disqualified player) take them down too: one of those can make the draw again.

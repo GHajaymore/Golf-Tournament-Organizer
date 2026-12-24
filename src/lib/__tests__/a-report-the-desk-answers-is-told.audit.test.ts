@@ -226,6 +226,24 @@ const DEE_CONCEDES = `${DEE} reported losing to ${ANN} 2&1`;
 const ANN_WON: Report = { by: "Ann", winner: "Ann", margin: "3&2" };
 const ANN_SAID = `${ANN} reported beating ${DEE} 3&2`;
 
+/** What a row says that was left from before a report kept its two players, on a draw nobody can say the earlier shape of. */
+type LeftRow = { reportedById: string; reportedBy: string; winnerId: string; result: string; players: string };
+const BOB = `${TAG} Bob`;
+/** Bob lost to Ann, who is still in the tie: who won and who reported are both known, and Bob is not in the tie. */
+const bobsLoss = (w: World): LeftRow => ({ reportedById: w.id.Bob, reportedBy: BOB, winnerId: w.id.Ann, result: "2&1", players: "" });
+/** Bob won, and nothing says against whom. */
+const bobsWin = (w: World): LeftRow => ({ reportedById: w.id.Bob, reportedBy: BOB, winnerId: w.id.Bob, result: "2&1", players: "" });
+/** The one row that waits is made into `its`, still sent at 10:05. */
+async function isLeft(its: (w: World) => LeftRow): Promise<World> {
+  const w = await reported(ANN_WON);
+  await watch.event.update({ where: { id: w.eventId }, data: { bracketDrawWas: "" } });
+  const { count } = await watch.bracketReport.updateMany({ where: { eventId: w.eventId }, data: its(w) });
+  expect(count, "FIXTURE: one report waits").toBe(1);
+  return w;
+}
+/** The second addendum's sentence, G2: the line where the other player cannot be named, whoever writes it. */
+const THEIR_TIE = (who: string) => `Report set aside: ${who}'s report of their tie, after the draw changed; that place now holds ${PAIR}.`;
+
 /** The result's own line says a margin as golf writes it; the tie keeps it as it was typed. */
 const AS_WRITTEN: Record<string, string> = { "3 & 2": "3&2", "1up": "1 up" };
 /** One row of the ruling's table: the report that waits, the margin the desk gives, what it is told, and the line, if any. */
@@ -273,27 +291,27 @@ describe("Ann is recorded while a report of the tie waits: the result stands, an
   /**
    * ADDENDUM 3. A report left from before the draw changed is of ANOTHER tie, as its row says, and `two-desks-on-one-tie` holds that
    * nothing is said of it beside a later report. The desk that answers it is told what it was, and it goes on the record in the line
-   * Approve writes for one; it is never told as a report of this tie, for Ann never reported beating Dee.
+   * Approve writes for one; it is never told as a report of this tie, for Ann never reported beating Dee. Where nothing says against whom,
+   * the words name nobody and the line is still there (second addendum, G2: a report never goes without a trace).
    */
   const NOBODY_NAMED = "A report from before the draw changed was set aside.";
-  const LEFT: { row: string; its: (w: World) => { reportedById: string; reportedBy: string; winnerId: string; result: string; players: string }; how: string }[] = [
+  const LEFT: { row: string; its: (w: World) => LeftRow; how: string }[] = [
     { row: "Ann's, of beating Bob", its: (w) => ({ reportedById: w.id.Ann, reportedBy: ANN, winnerId: w.id.Ann, result: "3&2", players: `${w.id.Ann}|${w.id.Bob}` }), how: `${ANN} reported beating ${TAG} Bob 3&2` },
     { row: "Bob's, of losing to Cal, so neither is in this tie", its: (w) => ({ reportedById: w.id.Bob, reportedBy: `${TAG} Bob`, winnerId: w.id.Cal, result: "2&1", players: `${w.id.Bob}|${w.id.Cal}` }), how: `${TAG} Bob reported losing to ${TAG} Cal 2&1` },
-    // One from before a report kept its two players: it says that Bob won, and not against whom.
-    { row: "Bob's, that he won, and nothing says against whom", its: (w) => ({ reportedById: w.id.Bob, reportedBy: `${TAG} Bob`, winnerId: w.id.Bob, result: "2&1", players: "" }), how: "" },
+    // Two from before a report kept its two players. The first says who won, so whom Bob lost to is known; the second does not.
+    { row: "Bob's, of losing to Ann, its two players never kept", its: bobsLoss, how: `${BOB} reported losing to ${ANN} 2&1` },
+    { row: "G2. Bob's, that he won, and nothing says against whom", its: bobsWin, how: "" },
   ];
   it.each(LEFT.flatMap((r) => EVERY_DOOR.map(({ door }) => ({ door, ...r }))))("addendum 3. $door, and a report left from another tie waits: $row", async ({ door, its, how }) => {
-    const w = await reported(ANN_WON);
-    await watch.event.update({ where: { id: w.eventId }, data: { bracketDrawWas: "" } });
-    await watch.bracketReport.updateMany({ where: { eventId: w.eventId }, data: its(w) });
+    const w = await isLeft(its);
     const yes = await recordsAnn(w, door);
     expect(yes).toMatchObject({ ok: true });
     expect(await results(w)).toEqual(annIsIn(w));
     expect(await waiting(w)).toEqual([]);
     expect(words(yes)).toContain(how ? `A report from before the draw changed was set aside: ${how} at 10:05.` : NOBODY_NAMED);
     expect(words(yes), "told as a report of this tie").not.toMatch(/That report was set aside|is recorded as the winner|is answered|Its margin/);
-    const line = how ? [`Report set aside: ${how} at 10:05; the draw changed and that place now holds ${PAIR}.`] : [];
-    expect(await recentChanges(w)).toEqual([resultsLine(door), ...line].sort());
+    const line = how ? `Report set aside: ${how} at 10:05; the draw changed and that place now holds ${PAIR}.` : THEIR_TIE(BOB);
+    expect(await recentChanges(w), "the report went, and nothing on the record says so").toEqual([resultsLine(door), line].sort());
   });
 
   /** Who is who is asked by id, and each is called what he is called now: a club corrects a name, and two players may have one. */
@@ -394,6 +412,30 @@ describe("Approve answers its own report", () => {
     expect(await waiting(w)).toEqual([]);
     expect(words(yes)).not.toMatch(OF_A_REPORT);
     expect(await recentChanges(w)).toEqual([`Semi-finals: ${ANN} beat ${DEE} 3&2 — approved, as reported by ${ANN}`]);
+  });
+
+  /**
+   * K1 (second review, 24 Dec 2026). Bob's report that he lost to Ann, from before a report kept its two players: Ann is in the tie, so
+   * Approve takes it. It is the report approved, so it is not set aside as well, by the same press and on the next line. That a first
+   * result at the desk DOES set this same row aside is the control: "Bob's, of losing to Ann", above, at each door.
+   */
+  it("K1. a report whose two players were never kept is approved: the approved line only, and not that it was set aside", async () => {
+    const w = await isLeft(bobsLoss);
+    const yes = await answered(() => approveBracketReport(FIRST, { by: w.id.Bob, winnerId: w.id.Ann, margin: "2&1" }));
+    expect(yes).toMatchObject({ ok: true, winnerId: w.id.Ann });
+    expect(await results(w)).toEqual(annIsIn(w, "2&1"));
+    expect(await waiting(w)).toEqual([]);
+    expect(words(yes)).not.toMatch(OF_A_REPORT);
+    expect(await recentChanges(w), "one press, and the record says both that it was approved and that it was set aside").toEqual([`Semi-finals: ${ANN} beat ${DEE} 2&1 — approved, as reported by ${BOB}`]);
+  });
+
+  it("CONTROL G2. Approve on one that nothing says against whom: refused in its own words, with the very line a first result writes", async () => {
+    const w = await isLeft(bobsWin);
+    const no = await answered(() => approveBracketReport(FIRST, { by: w.id.Bob, winnerId: w.id.Bob, margin: "2&1" }));
+    expect(no).toEqual({ ok: false, error: `The draw has changed since ${BOB} reported this result: that place now holds ${PAIR}, so the report was set aside and nothing was recorded.` });
+    expect(await results(w)).toEqual([]);
+    expect(await waiting(w)).toEqual([]);
+    expect(await recentChanges(w)).toEqual([THEIR_TIE(BOB)]);
   });
 });
 

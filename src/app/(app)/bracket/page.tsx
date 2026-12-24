@@ -170,6 +170,6 @@ export default async function BracketPage() {
       }
     />
   );
-  // One place for what the last press on a tie was told of a player's report, round the reports, To play and the draw.
+  // One place for what the last press here was told of a player's report, round the set-up, the reports, To play and the draw.
   return <HoldsTheLastAnswer>{screen}</HoldsTheLastAnswer>;
 }
