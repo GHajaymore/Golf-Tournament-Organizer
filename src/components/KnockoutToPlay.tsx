@@ -35,7 +35,8 @@ const HOW = [
  *
  * A result is sent with the tie's key AND its two players (`recordTieResult`),
  * so it lands on that tie or is refused — never on whatever now stands in its
- * place. What was recorded is said back in a sentence naming the round and both
+ * place. It says too that the list showed no winner there (`showed`): a tie is
+ * on this list only while it has none, and one recorded since stands. What was recorded is said back in a sentence naming the round and both
  * players, and kept at the top of the list while the screen is open. So is what
  * the press did to the draw, where it was owed a check and was made again.
  */
@@ -118,7 +119,7 @@ function TieRow({ tie, onSaid, onDraw }: { tie: ToPlayTie; onSaid: (s: string) =
         setRefused("Choose who won.");
         return;
       }
-      const r: Awaited<ReturnType<typeof recordTieResult>> = await inWords(() => recordTieResult({ key: tie.key, players: [tie.a.id, tie.b.id], winnerId: winner, how, margin }));
+      const r: Awaited<ReturnType<typeof recordTieResult>> = await inWords(() => recordTieResult({ key: tie.key, players: [tie.a.id, tie.b.id], winnerId: winner, how, margin, showed: "" }));
       if (r.ok && r.said) {
         setRefused("");
         onSaid(r.said);

@@ -198,7 +198,7 @@ const labels = async (t: Club) => bracketDraws((await stateOf(t)).brackets).map(
 /** THE SET-UP PRESSES. Each must be taken: a refused one would prove nothing. */
 const taken = (answer: Answer, what: string) => expect(answer.ok, `${what}: ${answer.error ?? ""}`).toBe(true);
 const wins = async (t: Club, key: string, winner: string, loser: string) => {
-  const answer: Answer = await recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2" });
+  const answer: Answer = await recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2", showed: "" });
   taken(answer, `SET-UP: ${winner} beats ${loser}`);
   return answer;
 };
@@ -516,7 +516,7 @@ describe("3. a flight goes, and its prize lines with it", () => {
     await offered(t, all);
     await wins(t, "winners-0-0", "Ann", "Ben");
     for (const category of measured) await give(t, category, "Ann");
-    taken(await undoTieResult({ key: "winners-0-0", players: [t.id.Ann, t.id.Ben] }), "SET-UP: the Final is taken back");
+    taken(await undoTieResult({ key: "winners-0-0", players: [t.id.Ann, t.id.Ben], showed: t.id.Ann }), "SET-UP: the Final is taken back");
     expect(await held(t), "SET-UP: the measured prizes are still Ann's").toEqual(Object.fromEntries(all.map(([c]) => [c, measured.includes(c) ? "Ann" : "nobody"])));
     return t;
   };

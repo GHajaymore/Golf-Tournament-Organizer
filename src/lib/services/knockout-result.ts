@@ -38,13 +38,14 @@ import {
 import { dividedAgainAs, parseFlightPlan, planWithoutLeavers, serializeFlightPlan } from "@/lib/domain/bracket-flights";
 import { LONE_WINNER_RECORDED } from "@/lib/domain/confirm-again";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { loneFlightWords, loneHasLeftRefusal, type LoneFlight } from "@/lib/domain/flight-of-one";
+import { loneFlightWords, loneHasLeftRefusal, wonWithoutAMatch, type LoneFlight } from "@/lib/domain/flight-of-one";
 import { firstPlaceLineOf } from "@/lib/domain/prize-line";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
-import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
+import { drawRoundWords, laterTieHold, playOffShows, thirdPlaceCard, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
+import { beatWords } from "@/lib/domain/knockout-play-by";
 import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
-import { drawnAsSeen, sidesRead, sidesWritten, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asThePageShowed, cleanShowed, drawnAsSeen, sidesRead, sidesWritten, type PressedAs, type Sides, type TieDoes } from "@/lib/domain/drawn-as-seen";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
 import { pairsDrawRefusal } from "@/lib/domain/round-shape";
 import { outOfDateWords } from "@/lib/domain/card-write";
@@ -301,29 +302,91 @@ export async function writeBracketWinner(
   }
 }
 
-/** What a knockout write under the lock answered: the tie as it was read there, or the refusal in words. */
-export type TieUnderLock = { ok: true; state: EventState; tie: NonNullable<ReturnType<typeof tieByKey>>; players: string } | { ok: false; error: string };
+/** Who has won a tie of two players as it stands, for the one check (`asThePageShowed`). */
+export const tieStands = (m: BracketMatch) => ({ now: m.winnerId ?? "", stands: m.winnerId ? beatWords(m) : "" });
+
+/** The same of a flight of one: she is its winner once the Committee has recorded her, and nobody was beaten. */
+export const loneStands = (lone: LoneFlight | undefined) => ({
+  now: lone?.recorded ? lone.playerId : "",
+  stands: lone?.recorded ? wonWithoutAMatch(lone.flight, lone.player).replace(/\.$/, "") : "",
+});
 
 /**
- * THE TIE A PRESS NAMED, READ UNDER THE EVENT'S LOCK, and only while it still holds the two players the page drew
- * (`seen`): the draw it is checked against is the one a close or a correction waiting on the same lock cannot move.
+ * What a knockout write under the lock answered: the tie as it was read there and what the press does to it (`TieDoes`), or the refusal
+ * in words. `heldBy` and `undoes`, on the refusal of a tie that a later result rests on: where the way out is (`TieHold`).
+ */
+export type TieUnderLock =
+  | { ok: true; state: EventState; tie: NonNullable<ReturnType<typeof tieByKey>>; players: string; does: TieDoes }
+  | { ok: false; error: string; heldBy?: string; undoes?: number };
+
+/**
+ * THE TIE A PRESS NAMED, READ UNDER THE EVENT'S LOCK, before its result is changed or taken back: only while it still holds the two
+ * players the page drew (`seen`), and only while the result in is the one the page showed (`pressed`, 24 Dec 2026). The draw it is
+ * checked against is the one a close or a correction waiting on the same lock cannot move. And no later result rests on it
+ * (`resultHeldBecause`), asked last, of the result the page did see. `margin` is that result's own, for the record.
  * The caller has called `lockEventFirst(tx, eventId)`.
  */
-export async function tieAsSeenUnderLock(tx: Prisma.TransactionClient, input: { eventId: string; key: string; seen: Sides }): Promise<TieUnderLock> {
+export async function tieAsSeenUnderLock(
+  tx: Prisma.TransactionClient,
+  input: { eventId: string; key: string; seen: Sides; pressed: PressedAs },
+): Promise<(Extract<TieUnderLock, { ok: true }> & { margin: string }) | Extract<TieUnderLock, { ok: false }>> {
   const state = await loadEventStateUncached(input.eventId, undefined, tx);
   const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
   if (!state || !tie) return { ok: false, error: TIE_GONE_WORDS };
   if (!tieHolds(tie.match, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(tie.match)) };
-  return { ok: true, state, tie, players: tiePlayers(tie.match) };
+  const asked = asThePageShowed(tieStands(tie.match), input.pressed);
+  if (!asked.ok) return asked;
+  const held = asked.does === "in already" ? null : resultHeldBecause(state, input.key);
+  if (held) return { ok: false, error: held.said, heldBy: held.heldBy, undoes: held.undoes };
+  const row = await tx.bracketWinner.findFirst({ where: { eventId: input.eventId, key: input.key }, select: { result: true } });
+  return { ok: true, state, tie, players: tiePlayers(tie.match), does: asked.does, margin: row?.result ?? "" };
 }
+
+/**
+ * THE PLAY-OFF FOR THIRD IS A MATCH AND NOT A TIE OF THE DRAW, so its result is taken back by the match's own door (`clearMatch`), which
+ * asks this once it holds the event: "" where the result in is the one its card showed, else why nothing is cleared. The two sides
+ * are that door's to check, as any match's are.
+ */
+export async function playOffRefusedUnderLock(tx: Prisma.TransactionClient, input: { eventId: string; matchId: string; showed: unknown }): Promise<string> {
+  const showed = cleanShowed(input.showed);
+  const notSaid = outOfDateWords("press");
+  if (showed === null) return notSaid;
+  const row = await tx.match.findFirst({
+    where: { id: input.matchId, eventId: input.eventId, round: 0 },
+    select: { id: true, round: true, playerAId: true, playerBId: true, holes: true, forfeitedBy: true, startHole: true },
+  });
+  if (!row) return TIE_GONE_WORDS;
+  const players = await tx.player.findMany({ where: { id: { in: [row.playerAId, row.playerBId] } }, select: { id: true, name: true } });
+  const names = new Map(players.map((p) => [p.id, p.name]));
+  const card = thirdPlaceCard([row], (id) => names.get(id) ?? "A player no longer in the field", false);
+  if (!card) return TIE_GONE_WORDS;
+  const { a, b, winnerId } = card;
+  const stands = winnerId ? beatWords({ a: { playerId: a.id, seed: null, name: a.name }, b: { playerId: b.id, seed: null, name: b.name }, winnerId }) : "";
+  const asked = asThePageShowed({ now: playOffShows(card), stands }, { press: "take back", showed });
+  return asked.ok ? "" : asked.error;
+}
+
+/** A first result, as its door sends it. A name pressed on the draw is one only where the page showed nobody (`pressed`). */
+export type FirstResult = {
+  eventId: string;
+  key: string;
+  winnerId: string;
+  result: string | undefined;
+  seen: Sides;
+  pressed: { press: "first"; showed: string } | { press: "winner"; winnerId: string; showed: "" };
+  actor: string;
+};
 
 /**
  * THE ONE WRITE OF A FIRST KNOCKOUT RESULT ON A TIE (n14, design section 5.1, 23 Dec 2026). The draw's press, the To
  * play list and an approved report all come through here, on a transaction whose first act was `lockEventFirst`, so a
  * close or a corrected card that would make the draw again waits for it, or it waits for them and is judged on what
  * they left. A draw owed a check has been asked by then (`askTheOwedDraw`). In order: the tie at the place; not a pairs
- * knockout still unpublished (`pairsDrawRefusal`); both players known (`tieNotReady`); the two the page drew (`seen`) still in it; the winner one of them; no result landed while this
+ * knockout still unpublished (`pairsDrawRefusal`); both players known (`tieNotReady`); the two the page drew (`seen`) still in it; the winner one of them; no result
+ * in that the page did not show (`asThePageShowed`), whether it landed minutes ago or while this
  * waited; and, where this would be the result that first holds the draw, no round before the knockout open (`openRoundThisWaitsFor`). Then the draw is written down (as the first result always has), the row with the tie it names, and a player's report of that tie is answered.
+ *
+ * The winner who is in already, named on the draw by a page that showed nobody: the answer is yes, and nothing is written (`does`).
  *
  * Not a server action: it trusts its caller to have asked who may. The day of play, the record and the screens are
  * told after the commit.
@@ -331,7 +394,7 @@ export async function tieAsSeenUnderLock(tx: Prisma.TransactionClient, input: { 
 export async function tieWriteUnderLock(
   tx: Prisma.TransactionClient,
   /** `actor`: who the record names for what the first result does to the flights, read before the transaction opened. */
-  input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides; actor: string },
+  input: FirstResult,
 ): Promise<TieUnderLock> {
   const state = await loadEventStateUncached(input.eventId, undefined, tx);
   const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
@@ -341,22 +404,25 @@ export async function tieWriteUnderLock(
   if (notReady) return { ok: false, error: notReady };
   if (!tieHolds(m, input.seen)) return { ok: false, error: drawChangedWords(tieNamed(m)) };
   if (input.winnerId !== m.a.playerId && input.winnerId !== m.b.playerId) return { ok: false, error: "The winner of a tie is one of the two players in it." };
-  if (m.winnerId) return { ok: false, error: "That tie already has a result. Change it on the draw." };
+  const asked = asThePageShowed(tieStands(m), input.pressed);
+  if (!asked.ok) return asked;
+  const players = tiePlayers(m);
+  if (asked.does === "in already") return { ok: true, state, tie, players, does: asked.does };
   const open = await openRoundThisWaitsFor(tx, input.eventId, state, input.key, "result");
   if (open) return { ok: false, error: resultWaitsWords(open.words, await openAgain(tx, input.eventId, state, open)) };
   await writeTheDrawDown(tx, input.eventId, state, "result", input.actor);
-  const players = tiePlayers(m);
-  await writeBracketWinner(tx, { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: input.result, players });
+  // No margin said is none: a row the draw does not read (its winner is not in this tie) keeps none of its own.
+  await writeBracketWinner(tx, { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: input.result ?? "", players });
   // A player's report of the same tie has been answered.
   await tx.bracketReport.deleteMany({ where: { eventId: input.eventId, key: input.key } });
-  return { ok: true, state, tie, players };
+  return { ok: true, state, tie, players, does: asked.does };
 }
 
 /** A first result recorded, and what the same press did to the draw: its words where it was owed a check and was made again, or "" (`askTheOwedDraw`). */
 export type TieRecorded = (Extract<TieUnderLock, { ok: true }> & { draw: string }) | { ok: false; error: string };
 
 /** `tieWriteUnderLock` in its own transaction, the event locked first; a tournament busy with another save is told so. */
-export async function recordTieUnderLock(input: { eventId: string; key: string; winnerId: string; result: string | undefined; seen: Sides; actor: string }): Promise<TieRecorded> {
+export async function recordTieUnderLock(input: FirstResult): Promise<TieRecorded> {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx): Promise<TieRecorded> => {
@@ -369,14 +435,15 @@ export async function recordTieUnderLock(input: { eventId: string; key: string; 
   );
 }
 
-/** What the press on a flight of one answered: the flight and the player as the record names them, with what it did to the draw (`TieRecorded`), or the refusal in words. */
-export type LoneWinnerUnderLock = { ok: true; flight: string; player: string; draw: string } | { ok: false; error: string };
+/** What the press on a flight of one answered: the flight and the player as the record names them, with what it did to the draw (`TieRecorded`) and whether she was recorded by it (`does`), or the refusal in words. */
+export type LoneWinnerUnderLock = { ok: true; flight: string; player: string; draw: string; does: TieDoes } | { ok: false; error: string };
 
 /**
  * THE COMMITTEE RECORDS THE ONLY PLAYER OF A FLIGHT AS ITS WINNER, WITHOUT A MATCH (ruling of 24 Dec 2026), under the event's lock:
  * a colleague moving her out, or pressing the same, waits for it or is judged first. Refused: over; not a flight, or not one that
- * holds her and nobody else; she has left; recorded already; or a round before the knockout is open, when the cut may still put
- * somebody in with her. The row is a result like any other, on the one tie of her flight, and names her and nobody (`players`).
+ * holds her and nobody else; she has left; or a round before the knockout is open, when the cut may still put
+ * somebody in with her. Recorded already, by a colleague: the answer is yes and nothing is written, as on any tie (`asThePageShowed`:
+ * the press is offered only where nobody is recorded). The row is a result like any other, on the one tie of her flight, and names her and nobody (`players`).
  * A prize for a 1st place that is hers from now, and that somebody else was given before, is asked again with it.
  *
  * A DRAW OWED A CHECK IS ASKED BEFORE IT IS READ, as at every door that writes a first result (`askTheOwedDraw`). In Two flights by
@@ -403,7 +470,9 @@ export async function recordLoneWinnerUnderLock(input: { eventId: string; key: s
         if (m.a.playerId && m.b.playerId) return { ok: false, error: drawChangedWords(tieNamed(m)) };
         const lone = loneFlightsOf(state).find((f) => f.lone.key === key && f.lone.playerId === playerId)?.lone;
         if (!lone) return { ok: false, error: TIE_GONE_WORDS };
-        if (m.winnerId) return { ok: false, error: "That tie already has a result. Change it on the draw." };
+        const asked = asThePageShowed(loneStands(lone), { press: "winner", winnerId: playerId, showed: "" });
+        if (!asked.ok) return asked;
+        if (asked.does === "in already") return { ok: true, flight: lone.flight, player: lone.player, draw, does: asked.does };
         if (lone.left) return { ok: false, error: loneHasLeftRefusal(lone.flight, lone.player) };
         // Always, and not only where hers would be the first result: she plays no tie, so there is no golf to hold up.
         const open = roundOpenBeforeTheKnockout(state);
@@ -411,7 +480,7 @@ export async function recordLoneWinnerUnderLock(input: { eventId: string; key: s
         await writeTheDrawDown(tx, eventId, state, "result", actor);
         await writeBracketWinner(tx, { eventId, key, winnerId: playerId, result: undefined, players: sidesWritten([playerId, ""]) });
         await takeBackFirstPrizes(tx, eventId, { winner: playerId, for1st: prizesFor1stNow(state, lone), cause: LONE_WINNER_RECORDED, actor });
-        return { ok: true, flight: lone.flight, player: lone.player, draw };
+        return { ok: true, flight: lone.flight, player: lone.player, draw, does: asked.does };
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );
@@ -642,7 +711,7 @@ export async function approveTieReportUnderLock(input: {
           return { ok: false as const, error: "That tie already has a result, so the report was set aside." };
         }
         const seen: Sides = pair ?? [m.a.playerId ?? "", m.b.playerId ?? ""];
-        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen, actor: input.actor });
+        const written = await tieWriteUnderLock(tx, { eventId: input.eventId, key: input.key, winnerId: report.winnerId, result: report.result, seen, pressed: { press: "first", showed: "" }, actor: input.actor });
         if (!written.ok) return written;
         return { ok: true as const, tie: written.tie, winnerId: report.winnerId, result: report.result, reportedBy: report.reportedBy, draw };
       }, UNDER_THE_EVENT_LOCK),

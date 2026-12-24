@@ -132,7 +132,7 @@ const published = async (how: How, more: Partial<SetUp> = {}, scores: Record<str
 /** The first tie with two players in it is won by whoever is first in it. The same press again takes that back. */
 const aResult = async (t: Club) => {
   const tie = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
-  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the press on the tie is taken").toEqual({ ok: true });
+  expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], ""), "the press on the tie is taken").toEqual({ ok: true });
 };
 const number = async (t: Club) => {
   const { qualifyMode, qualifyOverall, qualifyPerGroup } = await rows.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { qualifyMode: true, qualifyOverall: true, qualifyPerGroup: true } });
@@ -294,7 +294,7 @@ it("r: Dan has beaten Ann, the round is open again, and Top 6 becomes the top 2 
   const t = await published("scored by hand", { field: NINE, flights: THREES, top: 6 });
   const matches = (await loadEventStateUncached(t.eventId))!.brackets.winners.rounds[0].matches;
   const tie = matches.find((m) => m.a.playerId === t.id.Dan && m.b.playerId === t.id.Ann)!;
-  expect(await setBracketWinner(tie.key, t.id.Dan, [t.id.Dan, t.id.Ann]), "the result is taken").toEqual({ ok: true });
+  expect(await setBracketWinner(tie.key, t.id.Dan, [t.id.Dan, t.id.Ann], ""), "the result is taken").toEqual({ ok: true });
   await reopen(t);
   await correction();
   const before = await club.everything(t);
@@ -313,7 +313,7 @@ describe("r: a knockout of three flights, and only the second has a result", () 
     const t = await published("scored by hand", { field: NINE, flights: THREES, inFlights: true, ...more });
     expect(await divideIntoFlights("qualifying", sizes), "the field is divided").toEqual({ ok: true });
     const tie = (await loadEventStateUncached(t.eventId))!.brackets.draws![1].view.rounds[0].matches[0];
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!]), "the result is taken").toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], ""), "the result is taken").toEqual({ ok: true });
     await correction();
     const before = await club.everything(t);
     expect(told(await press())).toEqual({ ok: false, error: REFUSAL, said: "", lock: undefined });

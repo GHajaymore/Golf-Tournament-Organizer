@@ -1014,7 +1014,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     await prisma.stage.update({ where: { id: t.stages[1] }, data: { closedAt: new Date() } });
 
     const tie = await tieOf(t, "Dee", "Eve");
-    expect((await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Dee, how: "played", margin: "3&2" })).ok, "the result is taken").toBe(true);
+    expect((await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Dee, how: "played", margin: "3&2", showed: "" })).ok, "the result is taken").toBe(true);
     const after = await drawOf(t);
     expect({ ties: after.ties, byes: after.byes, writtenDown: after.writtenDown }, "the tie that was played is the tie that is kept").toEqual({ ...FLIGHTS_OF_FIVE, writtenDown: FIVE });
   });
@@ -1028,7 +1028,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     await dividedByFlights();
     await close(t, 1);
     const tie = await tieOf(t, "Ben", "Cal");
-    expect((await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Ben, how: "played", margin: "3&2" })).ok, "SET-UP: the result is taken").toBe(true);
+    expect((await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Ben, how: "played", margin: "3&2", showed: "" })).ok, "SET-UP: the result is taken").toBe(true);
     await reopen(t, 0);
     await cards(t, 0, { Eve: 10 });
     await close(t, 0);
@@ -1243,7 +1243,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect((await whileAnotherSaveGoesOn(t, () => setStageCut(t.stages[1], true, "count", 4, 50))).ok, "SET-UP: the cut is taken").toBe(true);
     expect((await drawOf(t)).writtenDown, "SET-UP: the draw was not asked, so all six are in it").toEqual([...ENTRY].sort());
 
-    const pressed = await recordTieResult({ key: old.key, players: old.players, winnerId: t.id.Eve, how: "played", margin: "3&2" });
+    const pressed = await recordTieResult({ key: old.key, players: old.players, winnerId: t.id.Eve, how: "played", margin: "3&2", showed: "" });
     expect(pressed, "a result for Eve, who missed the cut").toMatchObject({ ok: false, error: expect.stringMatching(/^The draw has changed/) });
     expect(await prisma.bracketWinner.count({ where: { eventId: t.eventId } })).toBe(0);
     const { ties, byes, writtenDown } = await drawOf(t);
@@ -1251,7 +1251,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect(await owed(t)).toEqual([]);
 
     const now = await tieOf(t, "Ann", "Dee");
-    expect(await recordTieResult({ key: now.key, players: now.players, winnerId: t.id.Ann, how: "played", margin: "3&2" }), "CONTROL: the tie drawn now takes its result").toMatchObject({ ok: true });
+    expect(await recordTieResult({ key: now.key, players: now.players, winnerId: t.id.Ann, how: "played", margin: "3&2", showed: "" }), "CONTROL: the tie drawn now takes its result").toMatchObject({ ok: true });
   });
 
   it("completed with the round after the cut open, then reopened: the first result asks the draw, and who was cut is still not in it", async () => {
@@ -1266,7 +1266,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect(await owed(t), "SET-UP: closed by Complete, which asks no draw").toEqual([t.stages[1]]);
     expect(await setEventStatus(t.eventId, "live"), "SET-UP: reopened").toMatchObject({ ok: true });
 
-    const pressed = await recordTieResult({ key: old.key, players: old.players, winnerId: t.id.Ann, how: "played", margin: "3&2" });
+    const pressed = await recordTieResult({ key: old.key, players: old.players, winnerId: t.id.Ann, how: "played", margin: "3&2", showed: "" });
     expect(pressed).toMatchObject({ ok: false, error: expect.stringMatching(/^The draw has changed/) });
     const { ties, byes, writtenDown } = await drawOf(t);
     expect({ ties, byes, writtenDown }).toEqual({ ties: ["Ann v Ben", "Cal v Dee"], byes: [], writtenDown: FOUR });
@@ -1288,7 +1288,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect({ ties, byes }, "the Bracket draws the flights as the cut stands").toEqual(FLIGHTS_OF_FIVE);
 
     const tie = await tieOf(t, "Dee", "Eve");
-    expect(await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Dee, how: "played", margin: "3&2" }), "a check that is owed holds up no result here").toMatchObject({ ok: true });
+    expect(await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Dee, how: "played", margin: "3&2", showed: "" }), "a check that is owed holds up no result here").toMatchObject({ ok: true });
     expect(await owed(t)).toEqual([]);
     expect((await drawOf(t)).writtenDown).toEqual(FIVE);
   });

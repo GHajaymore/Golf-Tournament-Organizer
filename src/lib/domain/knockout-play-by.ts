@@ -173,11 +173,16 @@ export function tieStillHolds(m: Pick<BracketMatch, "a" | "b">, players: unknown
   return seen !== null && seen !== "bad" && drawnAsSeen({ now: [m.a.playerId ?? "", m.b.playerId ?? ""], seen, slotted: false, drawnAgain: true });
 }
 
-/** One knockout result in a sentence: "Round 2: Ann Ash beat Bob Birch". The margin is added by the caller. */
-export function resultLine(round: string, m: Pick<BracketMatch, "a" | "b" | "winnerId">): string {
+/** Who beat whom, by name: "Ann Ash beat Bob Birch". Of a tie that has a winner. */
+export function beatWords(m: Pick<BracketMatch, "a" | "b" | "winnerId">): string {
   const won = m.winnerId === m.a.playerId ? m.a : m.b;
   const lost = won === m.a ? m.b : m.a;
-  return `${round}: ${won.name} beat ${lost.name}`;
+  return `${won.name} beat ${lost.name}`;
+}
+
+/** One knockout result in a sentence: "Round 2: Ann Ash beat Bob Birch". The margin is added by the caller. */
+export function resultLine(round: string, m: Pick<BracketMatch, "a" | "b" | "winnerId">): string {
+  return `${round}: ${beatWords(m)}`;
 }
 
 /**

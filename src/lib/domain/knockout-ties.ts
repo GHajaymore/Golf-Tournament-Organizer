@@ -219,6 +219,15 @@ export function thirdPlaceCard(
   return { matchId: p.id, a, b, state: "decided", winnerId };
 }
 
+/**
+ * WHAT THE PLAY-OFF'S CARD SHOWS, as a press on it says (`asThePageShowed`): who won; "halved" and "under way", which are nobody's and
+ * are not nothing; or "" where no score is in. The card and the door both read it here.
+ */
+export function playOffShows(p: Pick<ThirdPlaceCard, "state" | "winnerId">): string {
+  if (p.state === "to-play") return "";
+  return p.state === "under-way" ? "under way" : p.winnerId || "halved";
+}
+
 export interface TieSide {
   id: string;
   name: string;

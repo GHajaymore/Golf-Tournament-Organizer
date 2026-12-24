@@ -9,7 +9,9 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * control that goes red:
  *
  *   1. Every call of `setBracketWinner(` and `reportBracketResult(` outside the tests sends the two players its page
- *      drew (`seen`, the last argument): a press with no pair is recorded on whoever holds that place now.
+ *      drew (`seen`): a press with no pair is recorded on whoever holds that place now. And every press on a tie sends
+ *      the winner its page showed (`showed`, 24 Dec 2026): `setBracketWinner(` as its fourth, `recordTieResult(` and
+ *      `undoTieResult(` as a field: with none, a colleague's result is replaced or deleted unseen.
  *   2. Every `keepPublishedDraw(` runs on a transaction that took the event's lock first. Its type takes the bare client
  *      too, so only a sweep stops one asked bare. Taken first means: `lockEventFirst(` on that same client earlier in the
  *      same function; or the function is the write handed to a wrapper that locks first and hands its transaction on
@@ -118,6 +120,30 @@ function pairsNotSent(files: readonly Code[]): { met: Record<PairDoor, number>; 
       ts.forEachChild(node, walk);
     };
     walk(sf);
+  }
+  return { met, found };
+}
+
+/** Where each press on a tie says which winner its page showed: an argument, or a field of its one argument. */
+const SHOWED_AT: Record<string, number | "field"> = { setBracketWinner: 3, recordTieResult: "field", undoTieResult: "field" };
+
+function winnersNotSent(files: readonly Code[]): { met: string[]; found: string[] } {
+  const met: string[] = [];
+  const found: string[] = [];
+  for (const c of files) {
+    for (const [name, where] of Object.entries(SHOWED_AT)) {
+      if (!c.source.includes(`${name}(`)) continue;
+      const sf = parsed(c);
+      for (const call of callsOf(sf, name)) {
+        met.push(name);
+        const input = call.arguments[0];
+        const field = input && ts.isObjectLiteralExpression(input) ? input.properties.find((p) => p.name?.getText(sf) === "showed") : undefined;
+        const said = where === "field" ? (field && ts.isPropertyAssignment(field) ? field.initializer : field) : call.arguments[where];
+        if (!said || said.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(said) && said.text === "undefined")) {
+          found.push(`${c.path}:${lineOf(sf, call)}: ${name}(...) does not say which winner the page showed`);
+        }
+      }
+    }
   }
   return { met, found };
 }
@@ -284,10 +310,32 @@ describe("the knockout's doors ask under the event's lock (n14, design section 6
       const { met, found } = pairsNotSent(tree());
       expect(met.setBracketWinner, "no call of setBracketWinner was met: the sweep is not looking").toBeGreaterThan(0);
       expect(met.reportBracketResult, "no call of reportBracketResult was met: the sweep is not looking").toBeGreaterThan(0);
-      expect(found, "send the two players the page drew, as the last argument (7-b: a press with none is out of date)").toEqual([]);
+      expect(found, "send the two players the page drew (7-b: a press with none is out of date)").toEqual([]);
     },
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
+
+  it(
+    "1. every press on a tie says which winner its page showed",
+    () => {
+      const { met, found } = winnersNotSent(tree());
+      expect([...new Set(met)].sort(), "a door with no call met: the sweep is not looking").toEqual(Object.keys(SHOWED_AT).sort());
+      expect(found, "send who the page showed as the winner, or nobody: two staff on the same tie (24 Dec 2026)").toEqual([]);
+    },
+    WHOLE_TREE_SWEEP_TIMEOUT,
+  );
+
+  it("1. CONTROL: sees a press that does not say who its page showed", () => {
+    const find = (source: string) => winnersNotSent([{ path: "src/zz.tsx", source }]).found.length;
+    expect(find("await setBracketWinner(key, winner, [a, b]);")).toBe(1);
+    expect(find("await setBracketWinner(key, winner, [a, b], undefined);")).toBe(1);
+    expect(find('await recordTieResult({ key, players: [a, b], winnerId, how: "played" });')).toBe(1);
+    expect(find("await undoTieResult({ key, players: [a, b] });")).toBe(1);
+    // And lets through what is right.
+    expect(find('await setBracketWinner(key, winner, [a, b], m.winnerId ?? "");')).toBe(0);
+    expect(find('await recordTieResult({ key, players: [a, b], winnerId, how: "played", showed: "" });')).toBe(0);
+    expect(find("await undoTieResult({ key, players: [a, b], showed });")).toBe(0);
+  });
 
   it("1. CONTROL: sees a call with no pair, one with nothing for it, one of one player, and the door handed on as a value", () => {
     const find = (source: string) => pairsNotSent([{ path: "src/zz.tsx", source }]).found.length;

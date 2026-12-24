@@ -123,23 +123,23 @@ describe("a completed knockout keeps its result", () => {
     const { eventId, view } = await seedKnockout();
     const [first, second] = view.rounds[0].matches;
     // CONTROL: live, each semi-final and the final go through and write.
-    expect((await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "2 up" })).ok).toBe(true);
-    expect((await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "1 up" })).ok).toBe(true);
+    expect((await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "2 up", showed: "" })).ok).toBe(true);
+    expect((await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "1 up", showed: "" })).ok).toBe(true);
     const final = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0];
     const champion = first.a.playerId!;
     const runnerUp = second.b.playerId!;
-    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: champion, how: "played", margin: "3&2" })).ok).toBe(true);
+    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: champion, how: "played", margin: "3&2", showed: "" })).ok).toBe(true);
     expect(await winnerRows(eventId)).toHaveLength(3);
 
-    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion, pairOf(final)), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp, pairOf(final)), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, champion, pairOf(final), champion), () => winnerRows(eventId), closed("change a tie's result"));
+    await refusedWhileCompleted(eventId, () => setBracketWinner(final.key, runnerUp, pairOf(final), champion), () => winnerRows(eventId), closed("change a tie's result"));
     await refusedWhileCompleted(eventId, () => setBracketResult(final.key, "9 up", champion), () => winnerRows(eventId), closed("change a tie's result"));
-    await refusedWhileCompleted(eventId, () => undoTieResult({ key: final.key, players: pairOf(final) }), () => winnerRows(eventId), closed("take back a tie's result"));
+    await refusedWhileCompleted(eventId, () => undoTieResult({ key: final.key, players: pairOf(final), showed: champion }), () => winnerRows(eventId), closed("take back a tie's result"));
     expect((await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0].winnerId, "the draw still has its champion").toBe(champion);
 
     // Reopened: the same presses go through again (Undo, then the margin the secretary meant).
-    expect((await undoTieResult({ key: final.key, players: pairOf(final) })).ok).toBe(true);
-    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: runnerUp, how: "played", margin: "1 up" })).ok).toBe(true);
+    expect((await undoTieResult({ key: final.key, players: pairOf(final), showed: champion })).ok).toBe(true);
+    expect((await recordTieResult({ key: final.key, players: pairOf(final), winnerId: runnerUp, how: "played", margin: "1 up", showed: "" })).ok).toBe(true);
     expect((await setBracketResult(final.key, "2 up", runnerUp)).ok).toBe(true);
     expect((await winnerRows(eventId)).find((r) => r.key === final.key)).toMatchObject({ winnerId: runnerUp, result: "2 up" });
   });
@@ -147,8 +147,8 @@ describe("a completed knockout keeps its result", () => {
   it("an unplayed tie takes no result, and a reported result is neither approved, turned down nor made", async () => {
     const { eventId, view } = await seedKnockout();
     const [first, second] = view.rounds[0].matches;
-    await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "" });
-    await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "" });
+    await recordTieResult({ key: first.key, players: pairOf(first), winnerId: first.a.playerId!, how: "played", margin: "", showed: "" });
+    await recordTieResult({ key: second.key, players: pairOf(second), winnerId: second.b.playerId!, how: "played", margin: "", showed: "" });
     const final = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0];
     const reporter = await prisma.player.findFirstOrThrow({ where: { id: first.a.playerId! } });
     const report = { eventId, key: final.key, winnerId: first.a.playerId!, result: "1 up", reportedById: reporter.id, reportedBy: reporter.name };
@@ -158,7 +158,7 @@ describe("a completed knockout keeps its result", () => {
     const state = async () => ({ winners: await winnerRows(eventId), reports: await reportRows(eventId) });
     await refusedWhileCompleted(
       eventId,
-      () => recordTieResult({ key: final.key, players: pairOf(final), winnerId: first.a.playerId!, how: "played", margin: "" }),
+      () => recordTieResult({ key: final.key, players: pairOf(final), winnerId: first.a.playerId!, how: "played", margin: "", showed: "" }),
       state,
       closed("record a tie's result"),
     );

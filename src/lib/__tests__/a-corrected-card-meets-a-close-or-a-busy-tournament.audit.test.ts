@@ -1035,14 +1035,14 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     const { w, tie } = await owed();
     expect(await correctedWhileBusy(w.eventId, () => eveCorrected(w))).toMatchObject({ ok: true });
     expect(await ties(w.eventId), "STAGING: the draw was not checked").toEqual(OLD);
-    await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" })));
+    await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2", showed: "" })));
   });
 
   // BASE: RED, for the same reason, at the draw's own press.
   inAClub("B2. Ann tapped as the winner on the draw itself: refused, and the draw is made again", async () => {
     const { w, tie } = await owed();
     await leftOwed(w.stageId, () => evesCardIsNow71(w));
-    await askedFirst(w, await answered(() => setBracketWinner(tie.key, w.id.Ann, tie.players)));
+    await askedFirst(w, await answered(() => setBracketWinner(tie.key, w.id.Ann, tie.players, "")));
   });
 
   // BASE: RED, for the same reason, at `fileTieReportUnderLock`: Ann's report of a tie she is no longer in waits for the club.
@@ -1058,7 +1058,7 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     const { w, tie } = await owed();
     // Eve's 78 is a 79: last either way.
     await leftOwed(w.stageId, () => watch.scorecard.updateMany({ where: { eventId: w.eventId, stageId: w.stageId, playerId: w.id.Eve }, data: { strokes: JSON.stringify(card(79)) } }));
-    const answer = await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" }));
+    const answer = await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2", showed: "" }));
     expect(answer).toMatchObject({ ok: true });
     expect(await watch.bracketWinner.findMany({ where: { eventId: w.eventId }, select: { key: true, winnerId: true } })).toEqual([{ key: tie.key, winnerId: w.id.Ann }]);
     expect(await ties(w.eventId)).toEqual(OLD);
@@ -1085,7 +1085,7 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     expect(await linesOfTheDraw(w.eventId), "Complete says nothing of the draw").toEqual([]);
     expect.soft(await owedACheck(w.stageId), "Round 1 was closed over a corrected card, the draw was not asked, and nothing says so").toBe(true);
     expect(await answered(() => setEventStatus(w.eventId, "live")), "STAGING: reopened").toMatchObject({ ok: true });
-    await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" })));
+    await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2", showed: "" })));
   });
 
   /**
@@ -1093,8 +1093,8 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
    * Eve now, and Bob v Cal as before. Bob's win is recorded, and whoever pressed is told that Ann has another opponent.
    */
   const BOTH_DOORS: [string, (tie: { key: string; players: string[] }, winnerId: string) => Promise<Answer>][] = [
-    ["B6. from To play", (tie, winnerId) => recordTieResult({ key: tie.key, players: tie.players, winnerId, how: "played", margin: "3&2" })],
-    ["B7. tapped on the draw itself", (tie, winnerId) => setBracketWinner(tie.key, winnerId, tie.players)],
+    ["B6. from To play", (tie, winnerId) => recordTieResult({ key: tie.key, players: tie.players, winnerId, how: "played", margin: "3&2", showed: "" })],
+    ["B7. tapped on the draw itself", (tie, winnerId) => setBracketWinner(tie.key, winnerId, tie.players, "")],
   ];
   for (const [door, press] of BOTH_DOORS)
     inAClub(`${door}, Bob's win over Cal, whom the new draw leaves together: recorded, and the answer says that the draw has changed`, async () => {

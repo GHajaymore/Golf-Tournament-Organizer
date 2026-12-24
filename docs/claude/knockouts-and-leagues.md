@@ -605,3 +605,12 @@ never before it. The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts`
 `a-draw-moves-only-under-the-event-lock.audit.test.ts`; the database's half is migration A074. **A roll-back of
 production to a build from before A074 refuses every knockout result where a draw has changed** (the old build names
 no tie and the trigger stays): drop the trigger first (`docs/claude/migrations.md`, the A074 section).
+
+**Two staff on one tie (24 Dec 2026).** The two players do not tell two desks apart: Ann v Dee stays Ann v Dee while one
+page says Ann won and the other Dee, and one result replaced or deleted the other's with both told yes. So a press also
+says which WINNER its page showed, a player or nobody (`showed`), and is taken only while that is the result that is in,
+asked under the lock (`asThePageShowed`): otherwise the result in stands, nothing is written, no line goes on Recent
+changes, and the presser reads who beat whom. A press for the winner already in is answered yes and writes nothing, so a
+second press of a name is a take-back only on a page that shows that name; never read which press it is off the result
+that happens to be in. A page loaded before `showed` was sent is out of date. Not covered: an approval names no report, so
+one filed again between the page and the press is the one approved.

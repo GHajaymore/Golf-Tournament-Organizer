@@ -15,6 +15,7 @@ import {
 } from "@/lib/domain/bracket-layout";
 import { marginWords } from "@/lib/domain/my-tie";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
+import { NOTHING_TO_TAKE_BACK } from "@/lib/domain/drawn-as-seen";
 import { emptyFlightWords, type FlightDrawn } from "@/lib/domain/flight-of-one";
 import { createPortal } from "react-dom";
 import { BracketPrint } from "./BracketPrint";
@@ -75,7 +76,8 @@ function winnerRefusal({ error = "That result could not be recorded.", failed }:
     return `${why} Reload the draw before you press the name again: pressing a recorded winner takes the result back.`;
   }
   // A refusal that already says to reload (the draw has changed, a page out of date: n14) is said as it is: never "record it again" on a tie that was never played (Q2).
-  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || /\bReload\b/.test(error) ? error : `${error} Reload the draw and record it again.`;
+  // Nor is a press that takes back a result already taken back told to record one.
+  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || error === NOTHING_TO_TAKE_BACK || /\bReload\b/.test(error) ? error : `${error} Reload the draw and record it again.`;
 }
 
 /**
@@ -459,7 +461,8 @@ export function BracketDrawing({
         onClick={() =>
           clickable &&
           margins?.press(m, async () => {
-            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""]), { not: "Not recorded", nothingTyped: true });
+            // With the two players it was drawn with goes the winner it shows: that is what makes a second press of a name a take-back.
+            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""], m.winnerId ?? ""), { not: "Not recorded", nothingTyped: true });
             setRefused(result.ok ? "" : winnerRefusal(result));
             // Kept while the screen is open: the next winner pressed is no reason to stop saying that the draw has changed.
             if (result.ok && result.draw) setDrawSaid(result.draw);

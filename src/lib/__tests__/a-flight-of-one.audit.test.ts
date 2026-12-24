@@ -178,7 +178,7 @@ const page = async (t: Club, isStaff: boolean) => {
 
 /** THE SET-UP PRESSES. Each must be taken: a refused one would prove nothing. */
 const wins = async (t: Club, key: string, winner: string, loser: string) => {
-  const answer = await recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2" });
+  const answer = await recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2", showed: "" });
   expect(answer.ok, `SET-UP: ${winner} beats ${loser}: ${answer.error ?? ""}`).toBe(true);
 };
 /** Seeds 1 v 4 and 2 v 3, the better seed always winning; `final` false leaves the Final to be played. */
@@ -643,10 +643,11 @@ describe("recording her as the winner without a match", () => {
     taken(await moveFlightPlayer(t.id.Dee, 0), "and she is moved");
   });
 
-  it("two staff press at the same moment: she is recorded once, with one line", async () => {
+  // Both are told yes (24 Dec 2026, thirteenth sheet, item 4): the second named the winner who is in already, and wrote nothing.
+  it("two staff press at the same moment: she is recorded once, with one line, and both are told yes", async () => {
     const t = await tournament({ flights: [OTHER_FOUR, ONE] });
     const answers = await Promise.all([record(t, 1), record(t, 1)]);
-    expect({ taken: answers.filter((a) => a.ok).length, results: await results(t), lines: (await withoutAMatch(t)).length }).toEqual({ taken: 1, results: ["consolation-0-0 Dee"], lines: 1 });
+    expect({ taken: answers.filter((a) => a.ok).length, results: await results(t), lines: (await withoutAMatch(t)).length }).toEqual({ taken: 2, results: ["consolation-0-0 Dee"], lines: 1 });
   });
 
   it("one records her while another moves her: one of the two is taken, never both", async () => {
@@ -742,7 +743,7 @@ describe("M1: the draw was shown, a player withdrew from a flight of two, and th
     expect(await seen(t), "closed again").toEqual(BOTH_DRAWN);
     expect((await record(t, 1)).ok, "still two in it").toBe(false);
     expect(await results(t)).toEqual([]);
-    taken(await recordTieResult({ key: `${KEY[1]}-0-0`, players: [t.id.Dee, t.id.Ida], winnerId: t.id.Dee, how: "walkover" }), "Dee goes through by walkover");
+    taken(await recordTieResult({ key: `${KEY[1]}-0-0`, players: [t.id.Dee, t.id.Ida], winnerId: t.id.Dee, how: "walkover", showed: "" }), "Dee goes through by walkover");
     expect(await results(t)).toEqual(["consolation-0-0 Dee"]);
   });
 
@@ -1103,7 +1104,7 @@ describe("prizes: a skill prize, a line won already, and a flight said to be the
     await offered(t, ["Flight B — Nearest the pin", "Flight B — Winner"]);
     await wins(t, `${KEY[0]}-0-0`, "Ann", "Ben");
     await give(t, "Flight B — Nearest the pin", "Ann");
-    taken(await knockoutResults.undoTieResult({ key: `${KEY[0]}-0-0`, players: [t.id.Ann, t.id.Ben] }), "SET-UP: the Final is taken back");
+    taken(await knockoutResults.undoTieResult({ key: `${KEY[0]}-0-0`, players: [t.id.Ann, t.id.Ben], showed: t.id.Ann }), "SET-UP: the Final is taken back");
     const answer: Answer = await moveFlightPlayer(t.id.Dee, 0);
     taken(answer, "she is moved");
     expect(answer.said).toBe("The prize “Flight B — Nearest the pin” already has a winner, so it stays on Prizes. The prize “Flight B — Winner” stays: the tournament has its own Flight B. Check it on Prizes.");
@@ -1166,7 +1167,7 @@ describe("FL: a player leaves a flight, the tournament is completed with the med
     return s.event.status !== "completed" && s.stages.some((r) => r.drawOwedAt) && drawMayBeChecked(s.event, s.stages);
   };
   const changedLines = async (t: Club) => (await linesOf(t)).filter((l) => l.startsWith(CHANGED));
-  const beatsGus = (t: Club) => recordTieResult({ key: `${KEY[0]}-0-0`, players: [t.id.Ann, t.id.Gus], winnerId: t.id.Ann, how: "played", margin: "3&2" });
+  const beatsGus = (t: Club) => recordTieResult({ key: `${KEY[0]}-0-0`, players: [t.id.Ann, t.id.Gus], winnerId: t.id.Ann, how: "played", margin: "3&2", showed: "" });
 
   it("FL-1 and FL-4: Check the draw takes Ida out, Flight A is as it was, and the answer says that Dee has nobody to play", async () => {
     const t = await started(["Ida"]);
@@ -1205,7 +1206,7 @@ describe("FL: a player leaves a flight, the tournament is completed with the med
     await completes(t);
     await reopens(t);
     expect({ line: await notChecked(t), flights: await division(t) }).toEqual({ line: false, flights: [OTHER_FOUR, HERS] });
-    taken(await recordTieResult({ key: `${KEY[1]}-0-0`, players: [t.id.Dee, t.id.Ida], winnerId: t.id.Dee, how: "walkover" }), "Dee goes through by walkover");
+    taken(await recordTieResult({ key: `${KEY[1]}-0-0`, players: [t.id.Dee, t.id.Ida], winnerId: t.id.Dee, how: "walkover", showed: "" }), "Dee goes through by walkover");
     expect({ flights: await division(t), changed: await changedLines(t) }).toEqual({ flights: [OTHER_FOUR, HERS], changed: [] });
   });
 

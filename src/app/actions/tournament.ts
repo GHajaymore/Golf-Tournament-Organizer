@@ -234,7 +234,7 @@ import {
 } from "@/lib/domain/bracket-flights";
 import { closedWithoutAsking, reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
-import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, asThePageShowed, cleanSeen, cleanShowed, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
 import type { WhoGoesThrough } from "@/lib/services/who-goes-through";
 // The boundary's one margin rule — a player's report and the console's result
@@ -4474,11 +4474,16 @@ export async function forfeitMatch(
  * The status is the EFFECTIVE one. A match left pending for a day in a
  * player-approval event is auto-confirmed — the column still reads "pending",
  * and reading the column is how the guard would have been true and useless.
+ *
+ * THE PLAY-OFF FOR THIRD is taken back here too, and like any tie of the draw only while its result is the one the card showed
+ * (`playOffRefusedUnderLock`, 24 Dec 2026): a colleague had cleared Ann's and recorded Dee's, and this took Dee's off unseen.
  */
 export async function clearMatch(
   matchId: string,
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
+  /** The play-off for third only: what its card showed (`playOffShows`). */
+  showed?: unknown,
 ): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; said?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
@@ -4508,6 +4513,7 @@ export async function clearMatch(
    */
   const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true } });
   const actor = await actorName();
+  const { playOffRefusedUnderLock } = await import("@/lib/services/knockout-result");
   const gone = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -4515,6 +4521,8 @@ export async function clearMatch(
           await lockEventFirst(tx, eventId);
           const closedNow = await refuseScoreWriteIfCompleted(eventId, undefined, tx);
           if (closedNow) return { ok: false, error: closedNow };
+          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : "";
+          if (moved) return { ok: false, error: moved };
           // Asked in the write itself: a sign-off is one bare UPDATE, which waits for no Event lock.
           const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), scoreStatus: { not: "confirmed" } }, data: { ...noResult(matchHoleCount(match.holes)), ...STAMPED } });
           if (cleared.count === 0) return { ok: false, error: signedOff };
@@ -5504,8 +5512,13 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
  * `seen`: the two players the page drew at that place (n14, 23 Dec 2026). A press with none, or with a pair that cannot
  * be read, is from a page that does not say which tie it was for, and is refused as out of date (7-b): taken on whoever
  * holds the place now, it was how "Ann won" on Ann v Dee was recorded as Ann beating Cal.
+ *
+ * `showed`: the winner the page showed on that tie, a player or "" for nobody (24 Dec 2026). It says which press this is, so it is
+ * never read off the result that happens to be in: named by a page that showed nobody, a player is a first result; the winner it
+ * showed, named again, is a take-back; the other player is a change. Each is taken only while that is still the result that is in,
+ * asked under the event's lock (`asThePageShowed`), and a press that does not say is out of date too.
  */
-export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[]): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string }> {
+export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[], showed?: string): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string }> {
   const eventId = await requireStaffEvent();
   // A completed knockout's result is final: the champion cannot be changed or cleared (that would reopen the draw). Reopen is the way out.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
@@ -5529,66 +5542,77 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   if (tie.match.a.playerId !== winnerId && tie.match.b.playerId !== winnerId) {
     return { ok: false, error: "The winner of a tie is one of the two players in it." };
   }
-  const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key } });
+  const shown = cleanShowed(showed);
   // Taking a result back is always allowed; recording one needs both players
   // (`tieNotReady` — the same rule a player's report is held to). A pairs knockout not published yet takes none
   // (`pairsDrawRefusal`), and a take-back is never asked it.
-  const notReady = existing?.winnerId === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
+  const notReady = shown && shown === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
   if (notReady) return { ok: false, error: notReady };
   const sides = cleanSeen(seen);
-  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
-  const { clearTieResult, drawChangedWords, recordTieUnderLock, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock, tieRoundWords, writeBracketWinner } =
+  if (sides === null || sides === "bad" || shown === null) return { ok: false, error: outOfDateWords("press") };
+  const { clearTieResult, drawChangedWords, recordTieUnderLock, syncThirdPlace, tieAsSeenUnderLock, tieRoundWords, writeBracketWinner } =
     await import("@/lib/services/knockout-result");
   // The tie the page drew is still at that place (Q2): asked here, and again under the event's lock before any write.
   if (!tieStillHolds(tie.match, sides)) return { ok: false, error: drawChangedWords({ a: tie.match.a.name, b: tie.match.b.name }) };
-  // A result its winner has played on from is not changed or taken back here:
-  // the later result would leave the draw without a word (cut 3, 2026-11-14).
-  // The one rule, asked by Undo on Score entry too (`undoTieResult`).
-  const held = existing ? resultHeldBecause(state!, key) : null;
-  if (held) return { ok: false, error: held.said };
-  // Every press on the draw is on the record: who (the actor), when, and from what to what.
-  const round = tieRoundWords(state!, key);
-  const was = existing ? `${resultLine(round, { ...tie.match, winnerId: existing.winnerId })}${marginWords(existing.result)}` : "";
-  let draw = "";
-  if (existing?.winnerId === winnerId) {
-    // Toggle off if the same slot is clicked again: the one delete, which
-    // re-opens a draw left with no results (`clearTieResult`).
-    const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-      const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
-      if (!asSeen.ok) return { ok: false, error: asSeen.error };
-      await clearTieResult(eventId, key, tx);
+
+  if (shown === "") {
+    // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
+    const written = await recordTieUnderLock({
+      eventId, key, winnerId, result: undefined, seen: sides, pressed: { press: "winner", winnerId, showed: "" }, actor: await actorName(),
     });
-    if (!back.ok) return back;
-    await logAudit(eventId, "knockout.undo", `${was}: taken back on the draw`);
-  } else {
-    // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
-    // and "B beat A 3&2" would be a false result (review of #1143). Recorded
-    // afresh it has none until the committee types one.
-    if (existing) {
-      const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-        const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
-        if (!asSeen.ok) return { ok: false, error: asSeen.error };
-        await writeBracketWinner(tx, { eventId, key, winnerId, result: "", players: asSeen.players });
-      });
-      if (!back.ok) return back;
-    } else {
-      // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
-      const written = await recordTieUnderLock({ eventId, key, winnerId, result: undefined, seen: sides, actor: await actorName() });
-      if (!written.ok) return { ok: false, error: written.error };
-      draw = written.draw;
+    if (!written.ok) return { ok: false, error: written.error };
+    // A colleague had recorded the same winner: it is so, nothing was written, and the draw that shows it is sent.
+    if (written.does === "record") {
+      // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
+      await markKnockoutScoreDay(eventId);
+      // Every press on the draw is on the record: who (the actor), when, and from what to what.
+      const now = resultLine(tieRoundWords(written.state, key), { ...written.tie.match, winnerId });
+      await logAudit(eventId, "knockout.result", `${now}, recorded on the draw (it had no result)`);
     }
-    // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
-    await markKnockoutScoreDay(eventId);
-    const now = resultLine(round, { ...tie.match, winnerId });
-    await logAudit(eventId, "knockout.result", existing ? `${now}, changed on the draw (was: ${was})` : `${now}, recorded on the draw (it had no result)`);
+    await refresh();
+    return written.draw ? { ok: true, draw: written.draw } : { ok: true };
   }
-  // A play-off for third not yet played follows the semi-finals it is made from.
-  if (existing) await syncThirdPlace(eventId);
-  // Whatever a player reported for this tie, staff have now answered it
-  // themselves — a report left behind would ask them the same question again.
-  await prisma.bracketReport.deleteMany({ where: { eventId, key } });
+
+  // The page showed a winner: taken back where the same one is named, changed where the other is. The line for the record is written
+  // from the result as it is read under the lock; "" where nothing was written.
+  const line = { action: "", detail: "" };
+  const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    // A result its winner has played on from is not changed or taken back here:
+    // the later result would leave the draw without a word (cut 3, 2026-11-14).
+    // The one rule, asked by Undo on Score entry too (`undoTieResult`), inside this read (`resultHeldBecause`).
+    const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides, pressed: { press: "winner", winnerId, showed: shown } });
+    if (!asSeen.ok) return { ok: false, error: asSeen.error };
+    // Answered below, as yes: ended here, so that no award is taken back for a press that changes nothing.
+    if (asSeen.does === "in already") return { ok: false, error: "" };
+    const round = tieRoundWords(asSeen.state, key);
+    const m = asSeen.tie.match;
+    const was = `${resultLine(round, m)}${marginWords(asSeen.margin)}`;
+    if (asSeen.does === "take back") {
+      // The one delete, which re-opens a draw left with no results (`clearTieResult`).
+      await clearTieResult(eventId, key, tx);
+      line.action = "knockout.undo";
+      line.detail = `${was}: taken back on the draw`;
+    } else {
+      // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
+      // and "B beat A 3&2" would be a false result (review of #1143). Recorded
+      // afresh it has none until the committee types one.
+      await writeBracketWinner(tx, { eventId, key, winnerId, result: "", players: asSeen.players });
+      line.action = "knockout.result";
+      line.detail = `${resultLine(round, { ...m, winnerId })}, changed on the draw (was: ${was})`;
+    }
+    // Whatever a player reported for this tie, staff have now answered it themselves. Behind the lock, so a report filed
+    // on the tie once it is free again is not taken off with it.
+    await tx.bracketReport.deleteMany({ where: { eventId, key } });
+  });
+  if (!back.ok && back.error) return back;
+  if (line.action) {
+    if (line.action === "knockout.result") await markKnockoutScoreDay(eventId);
+    await logAudit(eventId, line.action, line.detail);
+    // A play-off for third not yet played follows the semi-finals it is made from.
+    await syncThirdPlace(eventId);
+  }
   await refresh();
-  return draw ? { ok: true, draw } : { ok: true };
+  return { ok: true };
 }
 
 /**
@@ -5642,31 +5666,42 @@ async function drawAgainAfterACut(eventId: string, stageId: string): Promise<str
 
 /**
  * The margin of a tie's result ("3&2"), for the winner the screen shows. It answers yes only when a row was written: the screen believes
- * a yes and says "Saved" (`useTypedBoxes`). The winner is asked of the row in the same write, because a margin is one player's win:
- * typed for a winner since changed or taken back, it would be a false result.
+ * a yes and says "Saved" (`useTypedBoxes`). The winner is asked under the event's lock, by the check every press on a tie asks
+ * (`asThePageShowed`), because a margin is one player's win: typed for a winner since changed or taken back, it would be a false result.
  */
 export async function setBracketResult(key: string, result: string, winnerId: string): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
-  // Strings, whatever a request sends: an object here would be a filter of its own.
-  const [tie, winner] = [String(key), String(winnerId)];
-  const before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
+  // Strings, whatever a request sends: an object here would be a filter of its own. A winner it cannot read is nobody's, and a margin
+  // beside nobody is refused below.
+  const [tie, showed] = [String(key), cleanShowed(winnerId) ?? ""];
   const now = cleanMargin(result);
-  const moved = await prisma.bracketWinner.updateMany({
-    where: { eventId, key: tie, winnerId: winner },
-    data: { result: now },
-  });
-  if (moved.count === 0)
-    return { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
+  const { tieRoundWords, tieStands } = await import("@/lib/services/knockout-result");
+  const kept = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: true; round: string; was: string } | { ok: false; error: string }> => {
+          await lockEventFirst(tx, eventId);
+          const state = await loadEventStateUncached(eventId, undefined, tx);
+          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;
+          const asked = asThePageShowed(m ? tieStands(m) : { now: "", stands: "" }, { press: "margin", showed });
+          if (!asked.ok) return asked;
+          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: showed }, select: { result: true } });
+          await tx.bracketWinner.updateMany({ where: { eventId, key: tie, winnerId: showed }, data: { result: now } });
+          const round = state ? tieRoundWords(state, tie) : "";
+          return { ok: true, round: round || "A knockout tie", was: before?.result ?? "" };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!kept.ok) return { ok: false, error: kept.error };
   // A margin is part of the result, so changing it is on the record too (review of
   // #1143, F2): who, when, and from what to what. Nothing changed, nothing written.
-  if (before && before.result !== now) {
-    const { tieRoundWords } = await import("@/lib/services/knockout-result");
-    const state = await loadEventState(eventId);
-    const round = (state && tieRoundWords(state, tie)) || "A knockout tie";
+  if (kept.was !== now) {
     // Worded "was … now …": the sweeps that read source take `from "…"` for an import.
-    await logAudit(eventId, "knockout.margin", `${round}: the result's margin was ${before.result || "none"}, now ${now || "none"}, changed on the draw`);
+    await logAudit(eventId, "knockout.margin", `${kept.round}: the result's margin was ${kept.was || "none"}, now ${now || "none"}, changed on the draw`);
   }
   await refresh();
   return { ok: true };
@@ -5686,6 +5721,9 @@ const TIE_SETTLED = { played: "", conceded: "conceded", walkover: "W/O", withdra
  * The winner, how it was settled (played, with its margin; conceded; a
  * walkover; withdrawn) and the margin go in one write, and the answer names
  * the round and both players, so the secretary reads back what was recorded.
+ * `showed`: the winner the list showed on that tie, which is nobody ("") on every
+ * tie it offers. A result in by then stands, and the refusal says whose it is; so
+ * is the SAME winner refused, because this margin was not recorded.
  * `draw`: that this press found the draw owed a check and made it again, with
  * this tie still in it (`TieRecorded`).
  */
@@ -5695,6 +5733,7 @@ export async function recordTieResult(input: {
   winnerId: string;
   how: string;
   margin?: string;
+  showed?: string;
 }): Promise<{ ok: boolean; error?: string; said?: string; draw?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "record a tie's result");
@@ -5705,15 +5744,16 @@ export async function recordTieResult(input: {
   }
   if (!Object.prototype.hasOwnProperty.call(TIE_SETTLED, how)) return { ok: false, error: "Say how the tie was settled." };
   const sides = cleanSeen(players);
-  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
+  const showed = cleanShowed(input.showed);
+  if (sides === null || sides === "bad" || showed === null) return { ok: false, error: outOfDateWords("press") };
 
   const settled = TIE_SETTLED[how as keyof typeof TIE_SETTLED];
   const result = how === "played" ? cleanMargin(input.margin) : settled;
   // Every check of the tie is asked under the event's lock, on the draw a close or a correction waiting on it cannot
   // move (`tieWriteUnderLock`, n14): the place, not an unpublished pairs knockout, both players known, the two this list
-  // drew, the winner, no result yet.
+  // drew, the winner, no result in that it did not show.
   const { recordTieUnderLock } = await import("@/lib/services/knockout-result");
-  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, actor: await actorName() });
+  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, pressed: { press: "first", showed }, actor: await actorName() });
   if (!written.ok) return { ok: false, error: written.error };
   const { tie } = written;
   const m = tie.match;

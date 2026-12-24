@@ -66,8 +66,8 @@ const opens = (t: Club, round = 0): Promise<Answer> => setRoundClosed(t.stages[r
 const closes = (t: Club, round = 0): Promise<Answer> => setRoundClosed(t.stages[round], true, true);
 /** The secretary's two presses for a winner: the To play list, and the draw itself. */
 const records = (t: Club, key: string, winner: string, loser: string): Promise<Answer> =>
-  recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2" });
-const onTheDraw = (t: Club, key: string, winner: string, loser: string): Promise<Answer> => setBracketWinner(key, t.id[winner], [t.id[winner], t.id[loser]]);
+  recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2", showed: "" });
+const onTheDraw = (t: Club, key: string, winner: string, loser: string): Promise<Answer> => setBracketWinner(key, t.id[winner], [t.id[winner], t.id[loser]], "");
 async function reports(t: Club, key: string, winner: string, loser: string): Promise<Answer> {
   await as(t, winner);
   try {
@@ -149,7 +149,7 @@ describe("the first result waits until the round is closed", () => {
     const t = await published();
     taken(await records(t, FIRST, "Ann", "Dee"), "SET-UP: the first result");
     taken(await opens(t), "SET-UP: Round 1 opens");
-    taken(await undoTieResult({ key: FIRST, players: [t.id.Ann, t.id.Dee] }), "it is taken back");
+    taken(await undoTieResult({ key: FIRST, players: [t.id.Ann, t.id.Dee], showed: t.id.Ann }), "it is taken back");
     expect(await records(t, FIRST, "Ann", "Dee")).toEqual({ ok: false, error: AGAIN() });
     taken(await closes(t), "Round 1 closes");
     taken(await records(t, FIRST, "Ann", "Dee"), "and it is recorded again");

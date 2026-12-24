@@ -133,7 +133,7 @@ describe("a player's report is a request, not a result", () => {
     as(eventId, playerOf(players, first.a.playerId));
     await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     staff(eventId);
-    await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!]);
+    await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!], "");
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(0);
     expect((await loadEventState(eventId))!.reviewing.knockouts).toBe(0);
   });
@@ -187,14 +187,14 @@ describe("the organizer records a tie only between two players", () => {
   it("refuses the final while one semi-final is unplayed, and takes it once both are", async () => {
     const { eventId, first, second } = await seed();
     staff(eventId);
-    expect((await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
+    expect((await setBracketWinner(first.key, first.a.playerId!, [first.a.playerId!, first.b.playerId!], "")).ok).toBe(true);
     const finalKey = (await loadEventState(eventId))!.brackets.winners.rounds[1].matches[0].key;
     const early = await setBracketWinner(finalKey, first.a.playerId!);
     expect(early).toEqual({ ok: false, error: "Both players in that tie aren't known yet." });
     expect(await prisma.bracketWinner.count({ where: { eventId, key: finalKey } })).toBe(0);
     // CONTROL: with the other semi-final played, the same press is a result.
-    expect((await setBracketWinner(second.key, second.b.playerId!, [second.a.playerId!, second.b.playerId!])).ok).toBe(true);
-    expect((await setBracketWinner(finalKey, first.a.playerId!, [first.a.playerId!, second.b.playerId!])).ok).toBe(true);
+    expect((await setBracketWinner(second.key, second.b.playerId!, [second.a.playerId!, second.b.playerId!], "")).ok).toBe(true);
+    expect((await setBracketWinner(finalKey, first.a.playerId!, [first.a.playerId!, second.b.playerId!], "")).ok).toBe(true);
     expect((await loadEventState(eventId))!.brackets.winners.champion?.playerId).toBe(first.a.playerId);
   });
 });

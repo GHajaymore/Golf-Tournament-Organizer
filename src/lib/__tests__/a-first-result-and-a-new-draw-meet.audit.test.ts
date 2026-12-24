@@ -363,7 +363,7 @@ describe("CONTROLS (green on main, and stay green)", () => {
   it("C3. the To play list, from a page drawn before the correction: refused, 'The draw has changed', nothing recorded", async () => {
     const w = await closedMedal();
     await eveCorrected(w, false);
-    const res = await answered(() => recordTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee], winnerId: w.id.Ann, how: "played", margin: "3&2" }));
+    const res = await answered(() => recordTieResult({ key: FIRST, players: [w.id.Ann, w.id.Dee], winnerId: w.id.Ann, how: "played", margin: "3&2", showed: "" }));
     refusedInWords(res, "the To play list");
     // The FAMILY only (ruling Q2): the cure changes this sentence's tail, and a CONTROL must stay green through it.
     expect(res.error).toMatch(/draw has changed/i);
@@ -730,7 +730,7 @@ describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
     asPlayer(w.eventId, "Ann");
     expect(await reportSeen(FIRST, w.id.Ann, "3&2", [w.id.Ann, w.id.Dee])).toMatchObject({ ok: true });
     staff(w.eventId);
-    const undone = await answered(() => undoTieResult({ key: SECOND, players: [w.id.Bob, w.id.Cal] }));
+    const undone = await answered(() => undoTieResult({ key: SECOND, players: [w.id.Bob, w.id.Cal], showed: w.id.Bob }));
     expect(undone.ok, `Undo: ${JSON.stringify(undone)}`).toBe(true);
     expect(textsIn(undone).join(" "), "Undo of the last result needs no sentence about reports (5.3-b)").not.toMatch(/reported/i);
     expect(await results(w.eventId)).toEqual([]);
@@ -755,7 +755,7 @@ describe("section 10, n14 rows (RED on main unless CONTROL)", () => {
     const written = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });
     expect(written.bracketDraw, "CONTROL: the first result wrote the draw down").not.toBe("");
     await leftWaiting(w, FIRST, "Ann", "Ann");
-    const undone = await answered(() => undoTieResult({ key: SECOND, players: [w.id.Bob, w.id.Cal] }));
+    const undone = await answered(() => undoTieResult({ key: SECOND, players: [w.id.Bob, w.id.Cal], showed: w.id.Bob }));
     expect(undone.ok, `Undo: ${JSON.stringify(undone)}`).toBe(true);
     expect(await results(w.eventId), "CONTROL: Bob's result was taken back").toEqual([]);
     const after = await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true } });

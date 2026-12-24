@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import { recordTieResult, approveBracketReport, rejectBracketReport, keepMyMatchResult, clearMatch } from "@/app/actions/tournament";
 import { undoTieResult } from "@/app/actions/knockout-results";
-import { goesThroughWords, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { goesThroughWords, playOffShows, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
@@ -48,6 +48,10 @@ type Refusal = { said: string; heldBy: string };
  * on (Rule 3.2a(4)). Every write is an existing action: `recordTieResult`,
  * `approveBracketReport`, `rejectBracketReport`, `undoTieResult`, and for the
  * play-off `keepMyMatchResult` and `clearMatch`.
+ *
+ * Every press says whom its card showed as the winner (`showed`), so a result a
+ * colleague recorded or changed since is never written over or taken off unseen
+ * (24 Dec 2026). The refusal, with the result that stands, is said on the card.
  */
 export function KnockoutTies({ ties, waiting, thirdPlace = null }: { ties: EntryTie[]; waiting: number; thirdPlace?: ThirdPlaceCard | null }) {
   // The order the screen opened with: a tie that is recorded stays where the thumb was.
@@ -137,10 +141,10 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
   /** Who goes through; and that the draw has changed, where this press found it owed a check and made it again. */
   const goesThrough = (winnerId: string) => (_: string, draw: string) => onSaid([goesThroughWords(tie, winnerId), draw].filter(Boolean).join(" "));
   const record = (winnerId: string) =>
-    act(() => recordTieResult({ key: tie.key, players, winnerId, how, margin: how === "played" ? margin : "" }), goesThrough(winnerId));
+    act(() => recordTieResult({ key: tie.key, players, winnerId, how, margin: how === "played" ? margin : "", showed: tie.winnerId }), goesThrough(winnerId));
   const takeBack = () =>
     act(
-      () => undoTieResult({ key: tie.key, players }),
+      () => undoTieResult({ key: tie.key, players, showed: tie.winnerId }),
       (was) => onSaid(`Taken back: ${was}. Record it again below.`),
     );
 
@@ -330,7 +334,7 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                 disabled={pending}
                 onClick={() => {
                   setArmed(false);
-                  act(() => clearMatch(p.matchId, seen), "Taken back: the play-off has no result. Record it again below.");
+                  act(() => clearMatch(p.matchId, seen, playOffShows(p)), "Taken back: the play-off has no result. Record it again below.");
                 }}
               >
                 Clear the result

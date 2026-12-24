@@ -4,8 +4,9 @@ import { PrismaClient } from "@prisma/client";
 import { landsFreely, takesTheEventLock } from "./lands-in-between";
 
 /**
- * N11: TWO STAFF PRESS ON THE SAME KNOCKOUT TIE AT THE SAME MOMENT, on real rows (Test Engineer, 24 Dec 2026). Tests only, written
- * from the doors' own words and the Rules of Golf.
+ * N11: TWO STAFF PRESS ON THE SAME KNOCKOUT TIE, on real rows (Test Engineer, 24 Dec 2026), written from the doors' own words and the
+ * Rules of Golf before the cure; then with no meeting at all, the page minutes old (Golf Product Lead, 24 Dec 2026, thirteenth sheet,
+ * item 4, whose table and sentences these are).
  *
  * Main already holds a result or a report meeting a NEW DRAW (`a-first-result-and-a-new-draw-meet`, `a-draw-moves-only-under-the-
  * event-lock`). In every one of those the tie itself changes hands. Here it does not: Ann v Dee stays Ann v Dee, and two desks answer
@@ -13,9 +14,8 @@ import { landsFreely, takesTheEventLock } from "./lands-in-between";
  *
  * WHAT IS RIGHT. A tie has one winner (Rule 3.2a(3) and (5): a match is won once, and its result is final). So whichever way two presses
  * fall:
- *   - a result already in is not replaced or taken off by a desk that never saw it. The one write of a first result says so ("no
- *     result landed while this waited", "That tie already has a result. Change it on the draw."), and Undo promises to take back "the
- *     result of the tie the secretary was looking at, or nothing";
+ *   - a result already in is not replaced or taken off by a desk that never saw it. So every press says which winner its page showed, a
+ *     player or nobody, and is taken only while that is the result that is in (`asThePageShowed`);
  *   - the desk that is refused is told in words, and Recent changes holds no line for something that did not happen;
  *   - a result that stands has its draw written down, so a card corrected later cannot move the tie from under it.
  *
@@ -74,6 +74,13 @@ const FIRST = "winners-0-0";
 const OLD = ["Ann v Dee", "Bob v Cal"];
 const NEW = ["Ann v Cal", "Eve v Bob"];
 const ALREADY = /already has a result/i;
+/** The ruling's sentences, written out and not imported. */
+const beat = (winner: Finalist) => (winner === "Ann" ? `${TAG} Ann beat ${TAG} Dee` : `${TAG} Dee beat ${TAG} Ann`);
+const A = (stands: Finalist) => `That tie already has a result: ${beat(stands)}, so nothing was recorded. Reload to see the draw as it is.`;
+const B = (stands: Finalist) => `That result has changed since this page was loaded: ${beat(stands)}, so nothing was taken back. Reload to see the draw as it is.`;
+const C = "That result was taken back since this page was loaded, so nothing was recorded. Reload to see the draw as it is.";
+const NONE = "That tie has no result to take back.";
+const OUT_OF_DATE = "This page is out of date, so nothing was recorded. Reload it to see the draw as it is.";
 
 let organizationId = "";
 let n = 0;
@@ -108,9 +115,9 @@ async function ties(eventId: string): Promise<string[]> {
   return state.brackets.winners.rounds[0].matches.map((m) => [m.a.name, m.b.name].map((x) => x.replace(`${TAG} `, "")).join(" v "));
 }
 const results = (eventId: string) => watch.bracketWinner.findMany({ where: { eventId }, select: { key: true, winnerId: true } });
+const lines = (eventId: string) => watch.auditLog.findMany({ where: { eventId, action: { startsWith: "knockout." } }, orderBy: { createdAt: "asc" }, select: { action: true, detail: true } });
 /** What Recent changes says of knockout results, oldest first, by kind. */
-const recorded = async (eventId: string) =>
-  (await watch.auditLog.findMany({ where: { eventId, action: { startsWith: "knockout." } }, orderBy: { createdAt: "asc" }, select: { action: true } })).map((l) => l.action);
+const recorded = async (eventId: string) => (await lines(eventId)).map((l) => l.action);
 
 async function answered(press: () => Promise<Answer>): Promise<Answer> {
   try {
@@ -129,19 +136,22 @@ function refusedInWords(a: Answer, why: string): void {
   for (const bad of NOT_A_REASON) expect(words, `${why}: refused in words that do not say why (${words})`).not.toMatch(bad);
 }
 
-/* ---- the presses, each as its screen sends it: the tie, and the two players it drew ---- */
+/* ---- the presses, each as its screen sends it: the tie, the two players it drew, and the winner it showed ---- */
 
 const pair = (w: World) => [w.id.Ann, w.id.Dee];
-type Press = (w: World, winner: Finalist) => Promise<Answer>;
+/** Who the page showed as the winner: a player, or nobody. */
+type Showed = Finalist | "nobody";
+const shown = (w: World, who: Showed) => (who === "nobody" ? "" : w.id[who]);
+type Press = (w: World, winner: Finalist, showed: Showed) => Promise<Answer>;
 const DOORS: Record<"the draw" | "the To play list", Press> = {
-  "the draw": (w, winner) => setBracketWinner(FIRST, w.id[winner], pair(w)),
-  "the To play list": (w, winner) => recordTieResult({ key: FIRST, players: pair(w), winnerId: w.id[winner], how: "played", margin: "2&1" }),
+  "the draw": (w, winner, showed) => setBracketWinner(FIRST, w.id[winner], pair(w), shown(w, showed)),
+  "the To play list": (w, winner, showed) => recordTieResult({ key: FIRST, players: pair(w), winnerId: w.id[winner], how: "played", margin: "2&1", showed: shown(w, showed) }),
 };
 type Door = keyof typeof DOORS;
 /** Taking Ann's result back: Undo on Score entry, and the draw's own press on the winner it shows. */
 const TAKE_BACK: Record<"Undo on Score entry" | "the draw, Ann pressed again", (w: World) => Promise<Answer>> = {
-  "Undo on Score entry": (w) => undoTieResult({ key: FIRST, players: pair(w) }),
-  "the draw, Ann pressed again": (w) => setBracketWinner(FIRST, w.id.Ann, pair(w)),
+  "Undo on Score entry": (w) => undoTieResult({ key: FIRST, players: pair(w), showed: w.id.Ann }),
+  "the draw, Ann pressed again": (w) => setBracketWinner(FIRST, w.id.Ann, pair(w), w.id.Ann),
 };
 type Back = keyof typeof TAKE_BACK;
 
@@ -197,7 +207,7 @@ describe("one desk says Ann won, the other says Dee won, and the tie had no resu
 
   it.each(MEETINGS)("CONTROL T1. Ann from $lands is in as Dee from $waits takes the lock: Ann stands, and the second desk is told", async ({ lands, waits }) => {
     const w = await medal(true);
-    const met = await meet(atTheLock, () => DOORS[waits](w, "Dee"), () => DOORS[lands](w, "Ann"));
+    const met = await meet(atTheLock, () => DOORS[waits](w, "Dee", "nobody"), () => DOORS[lands](w, "Ann", "nobody"));
     expect(met.landed.ok, `STAGING: ${JSON.stringify(met.landed)}`).toBe(true);
     refusedInWords(met.first, "Dee was recorded over Ann, whose result was already in");
     expect(met.first.error).toMatch(ALREADY);
@@ -208,7 +218,7 @@ describe("one desk says Ann won, the other says Dee won, and the tie had no resu
 
   it("T2. the draw: Ann lands after Dee's press has read the draw with no result on it: Ann stands, and the second desk is told", async () => {
     const w = await medal(true);
-    const met = await meet(asItLooksForAResult, () => DOORS["the draw"](w, "Dee"), () => DOORS["the draw"](w, "Ann"));
+    const met = await meet(asItLooksForAResult, () => DOORS["the draw"](w, "Dee", "nobody"), () => DOORS["the draw"](w, "Ann", "nobody"));
     expect(met.landed.ok, `STAGING: ${JSON.stringify(met.landed)}`).toBe(true);
     expect(await results(w.eventId), "a result neither desk's page had shown was changed to the other player, and both were told yes").toEqual([{ key: FIRST, winnerId: w.id.Ann }]);
     refusedInWords(met.first, "Dee was recorded over Ann, whose result was already in");
@@ -217,7 +227,7 @@ describe("one desk says Ann won, the other says Dee won, and the tie had no resu
 
   it("T3. the draw, and both desks press ANN: she has won, whichever is second; two desks agreeing never take the result off", async () => {
     const w = await medal(true);
-    const met = await meet(asItLooksForAResult, () => DOORS["the draw"](w, "Ann"), () => DOORS["the draw"](w, "Ann"));
+    const met = await meet(asItLooksForAResult, () => DOORS["the draw"](w, "Ann", "nobody"), () => DOORS["the draw"](w, "Ann", "nobody"));
     expect(met.landed.ok, `STAGING: ${JSON.stringify(met.landed)}`).toBe(true);
     expect(await results(w.eventId), "the second 'Ann won' was read as taking Ann's result back").toEqual([{ key: FIRST, winnerId: w.id.Ann }]);
     expect(await recorded(w.eventId), "nobody took a result back").toEqual(["knockout.result"]);
@@ -227,25 +237,34 @@ describe("one desk says Ann won, the other says Dee won, and the tie had no resu
 
   it("CONTROL T3. nobody else at the desk: Ann pressed, seen, and pressed again is taken back", async () => {
     const w = await medal(true);
-    expect(await answered(() => DOORS["the draw"](w, "Ann"))).toMatchObject({ ok: true });
+    expect(await answered(() => DOORS["the draw"](w, "Ann", "nobody"))).toMatchObject({ ok: true });
     expect(await results(w.eventId)).toEqual([{ key: FIRST, winnerId: w.id.Ann }]);
-    expect(await answered(() => DOORS["the draw"](w, "Ann"))).toMatchObject({ ok: true });
+    expect(await answered(() => DOORS["the draw"](w, "Ann", "Ann"))).toMatchObject({ ok: true });
     expect(await results(w.eventId)).toEqual([]);
     expect(await recorded(w.eventId)).toEqual(["knockout.result", "knockout.undo"]);
   });
 });
 
+/**
+ * Ann's result is in. A first result waits until every round before the knockout is closed (KO-1), so where a row wants the medal open
+ * its round is marked closed only while Ann is recorded, on its row and by no press: the draw is then written down by the result and by
+ * nothing else, and has never been published, as the row says.
+ */
+const annIsIn = async (closed: boolean) => {
+  const w = await medal(closed);
+  const medalIs = (closedAt: Date | null) => watch.stage.update({ where: { id: w.stageId }, data: { closedAt } });
+  if (!closed) await medalIs(new Date());
+  expect(await answered(() => DOORS["the draw"](w, "Ann", "nobody")), "FIXTURE: Ann beat Dee is recorded").toMatchObject({ ok: true });
+  if (!closed) await medalIs(null);
+  return w;
+};
+
 describe("Ann's result is in; one desk takes it back while the other records Dee", () => {
-  const annIsIn = async (closed: boolean) => {
-    const w = await medal(closed);
-    expect(await answered(() => DOORS["the draw"](w, "Ann")), "FIXTURE: Ann beat Dee is recorded").toMatchObject({ ok: true });
-    return w;
-  };
   const BACKS = Object.keys(TAKE_BACK) as Back[];
 
   it.each(BACKS)("T4. %s, and the other desk's change to Dee lands first: Dee stands, for nobody asked to take Dee's result back", async (back) => {
     const w = await annIsIn(true);
-    const met = await meet(atTheLock, () => TAKE_BACK[back](w), () => DOORS["the draw"](w, "Dee"));
+    const met = await meet(atTheLock, () => TAKE_BACK[back](w), () => DOORS["the draw"](w, "Dee", "Ann"));
     expect(met.landed.ok, `STAGING: ${JSON.stringify(met.landed)}`).toBe(true);
     expect(await results(w.eventId), "taking Ann's result back took Dee's off, which this desk had never seen").toEqual([{ key: FIRST, winnerId: w.id.Dee }]);
     refusedInWords(met.first, "a result this desk never saw was taken back");
@@ -261,7 +280,7 @@ describe("Ann's result is in; one desk takes it back while the other records Dee
 
   it("CONTROL T5. Dee from the To play list, and the other desk's Undo lands first: the tie is free, so Dee is recorded", async () => {
     const w = await annIsIn(true);
-    const met = await meet(atTheLock, () => DOORS["the To play list"](w, "Dee"), () => TAKE_BACK["Undo on Score entry"](w));
+    const met = await meet(atTheLock, () => DOORS["the To play list"](w, "Dee", "nobody"), () => TAKE_BACK["Undo on Score entry"](w));
     expect([met.landed.ok, met.first.ok], JSON.stringify(met)).toEqual([true, true]);
     expect(await results(w.eventId)).toEqual([{ key: FIRST, winnerId: w.id.Dee }]);
     expect(await recorded(w.eventId), "as it happened").toEqual(["knockout.result", "knockout.undo", "knockout.result"]);
@@ -269,7 +288,7 @@ describe("Ann's result is in; one desk takes it back while the other records Dee
 
   it("CONTROL T6. Undo, and Dee from the To play list lands first: Dee is refused, for Ann's result is still in, and then it is taken back", async () => {
     const w = await annIsIn(true);
-    const met = await meet(atTheLock, () => TAKE_BACK["Undo on Score entry"](w), () => DOORS["the To play list"](w, "Dee"));
+    const met = await meet(atTheLock, () => TAKE_BACK["Undo on Score entry"](w), () => DOORS["the To play list"](w, "Dee", "nobody"));
     refusedInWords(met.landed, "Dee was recorded over Ann from the list");
     expect(met.landed.error).toMatch(ALREADY);
     expect(met.first.ok, JSON.stringify(met.first)).toBe(true);
@@ -287,7 +306,7 @@ describe("Ann's result is in; one desk takes it back while the other records Dee
     { row: "CONTROL T7. the medal closed, so the draw is published and stays written down", closed: true },
   ])("$row: the change to Dee stands on Ann v Dee through Eve's 71, or it is refused and nothing stands", async ({ closed }) => {
     const w = await annIsIn(closed);
-    const met = await meet(atTheLock, () => DOORS["the draw"](w, "Dee"), () => TAKE_BACK["Undo on Score entry"](w));
+    const met = await meet(atTheLock, () => DOORS["the draw"](w, "Dee", "Ann"), () => TAKE_BACK["Undo on Score entry"](w));
     expect(met.landed.ok, `STAGING: ${JSON.stringify(met.landed)}`).toBe(true);
     const after = await results(w.eventId);
     expect((await saveScorecard(w.stageId, w.id.Eve, card(71))).ok, "FIXTURE: Eve's 71 is kept").toBe(true);
@@ -300,5 +319,87 @@ describe("Ann's result is in; one desk takes it back while the other records Dee
     expect(met.first.ok, JSON.stringify(met.first)).toBe(true);
     expect(await ties(w.eventId), "Dee beat Ann is recorded, and Eve's 71 put Cal in Dee's place: the result was stored with no draw written down").toEqual(OLD);
     expect(await results(w.eventId)).toEqual(after);
+  });
+});
+
+/**
+ * NOBODY MEETS ANYBODY: the page is minutes old, which is the same case, because the press is compared with the page and not with the
+ * clock. The table of the ruling, a row for each line of it that is not a meeting's above.
+ */
+describe("the page is minutes old: a colleague pressed on the tie after it was loaded", () => {
+  /** What is on the tie by the time the old page presses, and by whose press. */
+  type In = "Ann" | "Dee, changed from Ann" | "nobody, Ann taken back";
+  const itHolds = async (now: In) => {
+    const w = await annIsIn(true);
+    if (now === "Dee, changed from Ann") expect(await answered(() => DOORS["the draw"](w, "Dee", "Ann")), "FIXTURE: changed to Dee").toMatchObject({ ok: true });
+    if (now === "nobody, Ann taken back") expect(await answered(() => TAKE_BACK["Undo on Score entry"](w)), "FIXTURE: taken back").toMatchObject({ ok: true });
+    return w;
+  };
+  const standing = async (w: World) => ({ results: await results(w.eventId), lines: await lines(w.eventId), ties: await ties(w.eventId) });
+  const undo = TAKE_BACK["Undo on Score entry"];
+
+  const REFUSED: { showed: Showed; now: In; what: string; press: (w: World) => Promise<Answer>; says: string }[] = [
+    { showed: "nobody", now: "Ann", what: "Dee on the draw", press: (w) => DOORS["the draw"](w, "Dee", "nobody"), says: A("Ann") },
+    { showed: "nobody", now: "Ann", what: "Dee from the To play list", press: (w) => DOORS["the To play list"](w, "Dee", "nobody"), says: A("Ann") },
+    { showed: "nobody", now: "Ann", what: "Ann from the To play list, whose margin was not recorded", press: (w) => DOORS["the To play list"](w, "Ann", "nobody"), says: A("Ann") },
+    { showed: "Ann", now: "Dee, changed from Ann", what: "Ann pressed again on the draw", press: (w) => DOORS["the draw"](w, "Ann", "Ann"), says: B("Dee") },
+    { showed: "Ann", now: "Dee, changed from Ann", what: "Undo on Score entry", press: undo, says: B("Dee") },
+    { showed: "Ann", now: "nobody, Ann taken back", what: "Dee on the draw", press: (w) => DOORS["the draw"](w, "Dee", "Ann"), says: C },
+    { showed: "Ann", now: "nobody, Ann taken back", what: "Ann pressed again on the draw", press: (w) => DOORS["the draw"](w, "Ann", "Ann"), says: NONE },
+    { showed: "Ann", now: "nobody, Ann taken back", what: "Undo on Score entry", press: undo, says: NONE },
+  ];
+  it.each(REFUSED)("REFUSED: it showed $showed, it holds $now; $what", async ({ now, press, says }) => {
+    const w = await itHolds(now);
+    const before = await standing(w);
+    expect(await answered(() => press(w))).toEqual({ ok: false, error: says });
+    expect(await standing(w), "something was written for a press that was refused").toEqual(before);
+  });
+
+  const SO_ALREADY: { showed: Showed; now: In; winner: Finalist }[] = [
+    { showed: "nobody", now: "Ann", winner: "Ann" },
+    { showed: "Ann", now: "Dee, changed from Ann", winner: "Dee" },
+  ];
+  it.each(SO_ALREADY)("YES, and nothing written: it showed $showed, it holds $now; $winner on the draw", async ({ showed, now, winner }) => {
+    const w = await itHolds(now);
+    // A prize won on the result that stands is not taken back for a press that changes nothing.
+    const prize = await watch.prize.create({ data: { eventId: w.eventId, position: 0, category: "Winner", winnerId: w.id[winner] }, select: { id: true } });
+    const before = await standing(w);
+    expect(before.lines.filter((l) => l.detail.includes(`: ${beat(winner)}, `)), "CONTROL: one line on Recent changes for the result that is in").toHaveLength(1);
+    expect(await answered(() => DOORS["the draw"](w, winner, showed))).toEqual({ ok: true });
+    expect(await standing(w), "two desks agreeing wrote a second line, or moved the result").toEqual(before);
+    expect((await watch.prize.findUniqueOrThrow({ where: { id: prize.id }, select: { winnerId: true } })).winnerId).toBe(w.id[winner]);
+  });
+
+  /** A page loaded before the change went live, and a request that sends no player's id: neither says what it showed. */
+  const NOT_SAID: { door: string; press: (w: World, showed: string | undefined) => Promise<Answer> }[] = [
+    { door: "Ann on the draw", press: (w, showed) => setBracketWinner(FIRST, w.id.Ann, pair(w), showed) },
+    { door: "Dee on the draw", press: (w, showed) => setBracketWinner(FIRST, w.id.Dee, pair(w), showed) },
+    { door: "Dee from the To play list", press: (w, showed) => recordTieResult({ key: FIRST, players: pair(w), winnerId: w.id.Dee, how: "played", margin: "2&1", showed }) },
+    { door: "Undo on Score entry", press: (w, showed) => undoTieResult({ key: FIRST, players: pair(w), showed }) },
+  ];
+  it.each(NOT_SAID)("a press that does not say what its page showed is out of date, whatever is in: $door", async ({ press }) => {
+    const free = await medal(true);
+    const won = await annIsIn(true);
+    for (const w of [free, won]) {
+      session = { ...session, eventId: w.eventId };
+      const before = await standing(w);
+      for (const showed of [undefined, null as unknown as string, { not: "" } as unknown as string]) {
+        expect(await answered(() => press(w, showed)), `sent ${JSON.stringify(showed)}`).toEqual({ ok: false, error: OUT_OF_DATE });
+      }
+      expect(await standing(w)).toEqual(before);
+    }
+  });
+
+  it("CONTROL: the page that shows what is in changes it to Dee, and the page loaded again takes that back", async () => {
+    const w = await annIsIn(true);
+    expect(await answered(() => DOORS["the draw"](w, "Dee", "Ann"))).toEqual({ ok: true });
+    expect(await results(w.eventId)).toEqual([{ key: FIRST, winnerId: w.id.Dee }]);
+    expect(await answered(() => DOORS["the draw"](w, "Dee", "Dee"))).toEqual({ ok: true });
+    expect(await results(w.eventId)).toEqual([]);
+    expect((await lines(w.eventId)).map((l) => l.detail)).toEqual([
+      `Semi-finals: ${beat("Ann")}, recorded on the draw (it had no result)`,
+      `Semi-finals: ${beat("Dee")}, changed on the draw (was: Semi-finals: ${beat("Ann")})`,
+      `Semi-finals: ${beat("Dee")}: taken back on the draw`,
+    ]);
   });
 });
