@@ -552,8 +552,9 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
       ...(writes.has("ghin") || writes.has("handicapBodyId") ? { ghin: member.ghin, handicapBodyId: member.handicapBodyId } : {}),
       ...(writes.has("email") ? { email: member.email } : {}),
       ...(writes.has("gender") ? { gender: member.gender } : {}),
-      // Read above too: a tick or an untick since is never carried onto a number or an email it was not made for.
-      ...(writes.has("phone") || writes.has("email") ? { smsOptIn: member.smsOptIn } : {}),
+      // Every press writes it (below), so every press asks it: a tick or an untick since is never put back by a note, and
+      // never carried onto a number or an email it was not made for.
+      smsOptIn: member.smsOptIn,
     };
     // A new number or a replaced email asks "Also text me" again, in the same write: Members is a staff door,
     // even on the secretary's own row. What this press did not write is as the row holds it.

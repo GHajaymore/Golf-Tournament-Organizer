@@ -462,6 +462,34 @@ describe("Members: Edit", () => {
     expect(after.smsOptInAt?.toISOString(), "the date of the choice is kept").toBe(ticked.toISOString());
     expect(after.smsOptOutAt, "no stop is recorded").toBeNull();
   });
+
+  it("a member who unticks the box while a note is being saved: the note never puts the tick back", async () => {
+    const m = await agreed("etta", num(215));
+    let landed = false;
+    const realUpdate = appPrisma.member.update.bind(appPrisma.member);
+    vi.spyOn(appPrisma.member, "update").mockImplementation((async (args: never) => {
+      if (!landed) {
+        landed = true;
+        await prisma.member.update({ where: { id: m.id }, data: { smsOptIn: false } });
+      }
+      return realUpdate(args);
+    }) as never);
+    let res: Awaited<ReturnType<typeof updateMember>>;
+    try {
+      res = await updateMember(m.id, editForm(m, num(215), { notes: "Plays Fridays" }));
+    } finally {
+      vi.restoreAllMocks();
+    }
+    expect(landed, "the untick landed between the read and the write").toBe(true);
+    expect((await contact(m.id)).smsOptIn, "a note turned texts on again for a member who had just said no").toBe(false);
+    expect(res.error).toBe(`${m.name}'s details were changed on another screen. Look again before saving.`);
+
+    // Pressed again: the note is saved, and the box is as the member left it.
+    const again = await updateMember(m.id, editForm(m, num(215), { notes: "Plays Fridays" }));
+    expect(again.ok, again.error).toBe(true);
+    expect((await prisma.member.findUniqueOrThrow({ where: { id: m.id } })).notes).toBe("Plays Fridays");
+    expect((await contact(m.id)).smsOptIn).toBe(false);
+  });
 });
 
 describe("Entries: the doors that fill a member's missing number", () => {
