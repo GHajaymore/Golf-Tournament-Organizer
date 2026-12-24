@@ -462,7 +462,7 @@ export function BracketDrawing({
             const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""]), { not: "Not recorded", nothingTyped: true });
             setRefused(result.ok ? "" : winnerRefusal(result));
             // Kept while the screen is open: the next winner pressed is no reason to stop saying that the draw has changed.
-            if (result.draw) setDrawSaid(result.draw);
+            if (result.ok && result.draw) setDrawSaid(result.draw);
           })
         }
         style={style}
