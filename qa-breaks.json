@@ -1,0 +1,113 @@
+[
+  {
+    "what": "KP9 (Kept copies fault 9): the block is mounted only beside a match card. The round code's row must go red ('the kept card is not shown once its match is gone').",
+    "file": "src/components/PlayClient.tsx",
+    "from": "        {props.stage !== \"code\" && props.keptCards ? (",
+    "to": "        {props.stage === \"score\" && props.keptCards ? (",
+    "spec": "e2e/a-card-kept-on-the-phone.spec.ts",
+    "project": "phone",
+    "grep": "the round code's page: a card for a match"
+  },
+  {
+    "what": "KP9b (the same at My match): the no-match return of the page draws no block. My match's row must go red ('the kept card is not shown once its match is gone').",
+    "file": "src/app/(player)/me/match/page.tsx",
+    "from": "<KeptCards reader={me.playerId ? {",
+    "to": "<KeptCards reader={me.playerId && (await prisma.match.count({ where: { eventId: state.event.id, OR: [{ playerAId: me.playerId }, { playerBId: me.playerId }] } })) > 0 ? {",
+    "spec": "e2e/a-card-kept-on-the-phone.spec.ts",
+    "project": "phone",
+    "grep": "My match: a card for a match"
+  },
+  {
+    "what": "K8: the pair's names do not wrap. The 320px rows must go red ('the page scrolls sideways').",
+    "file": "src/components/KeptCards.tsx",
+    "from": "fontWeight: i === 0 ? 600 : undefined, overflowWrap: \"anywhere\" }}",
+    "to": "fontWeight: i === 0 ? 600 : undefined, whiteSpace: \"nowrap\" }}",
+    "spec": "e2e/a-card-kept-on-the-phone.spec.ts",
+    "project": "phone",
+    "grep": "fits a 320px phone"
+  },
+  {
+    "what": "KG3b (browser): Remove without the question. Must go red ('the only copy went on one press').",
+    "file": "src/components/KeptCards.tsx",
+    "from": "onClick={() => setAsking(record)}",
+    "to": "onClick={() => remove(record)}",
+    "spec": "e2e/a-card-kept-on-the-phone.spec.ts",
+    "project": "phone",
+    "grep": "My match: a card for a match"
+  },
+  {
+    "what": "BR1 (browser): the secretary's notice comes back after Got it. Must go red ('Got it did not put the notice away').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  await logAudit(eventId, OLD_PAIR_READ,",
+    "to": "  if (eventId === \"\") await logAudit(eventId, OLD_PAIR_READ,",
+    "spec": "e2e/a-final-drawn-again.spec.ts",
+    "project": "phone",
+    "grep": "Ann is told and opens"
+  },
+  {
+    "what": "BR2 (browser): the opened card keeps the old pair (the keeper not keyed by its sides). Must go red ('the press did not open Cat v Ann').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "<TapCard key={`${props.match.id}:${props.sides.ids.join(\":\")}`}",
+    "to": "<TapCard key={props.match.id}",
+    "spec": "e2e/a-final-drawn-again.spec.ts",
+    "project": "phone",
+    "grep": "Ann is told and opens"
+  },
+  {
+    "what": "BR3 (browser): the kept typing is forgotten when its words are first shown. Must go red ('the first load forgot the only copy of those holes').",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "    held: matches.filter((m) => forAnOldPair[m.id]).flatMap(idsOf),",
+    "to": "    held: [],",
+    "spec": "e2e/a-final-drawn-again.spec.ts",
+    "project": "phone",
+    "grep": "typing kept for the old final"
+  },
+  {
+    "what": "BR4 (browser): the held card takes a tap. Must go red ('a tap was taken over the hole on its way').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "  const setHole = (i: number, value: HoleResult) => {\n    if (forAnotherPair) return;",
+    "to": "  const setHole = (i: number, value: HoleResult) => {\n    if (forAnotherPair && i < 0) return;",
+    "spec": "e2e/a-final-drawn-again.spec.ts",
+    "project": "phone",
+    "grep": "a hole kept on the phone for the old final"
+  },
+  {
+    "what": "BR5: a report on an old draw is filed as if nothing had changed. Must go red ('he is not told what his tie is now').",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "        if (!tieHolds(m, input.seen)) return notTakenUnderLock(tx, { ...input, state, now: m });",
+    "to": "        if (!tieHolds(m, input.seen) && input.key === \"\") return notTakenUnderLock(tx, { ...input, state, now: m });",
+    "spec": "e2e/draws-and-play-offs.spec.ts",
+    "project": "phone",
+    "grep": "a report from a page drawn before the draw changed"
+  },
+  {
+    "what": "BR6: an old page's report answered in the draw's words. Must go red ('an old page is not told to reload').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (sides === null || sides === \"bad\") return { ok: false, error: outOfDateWords(\"report\") };",
+    "to": "  if (sides === null || sides === \"bad\") return { ok: false, error: outOfDateWords(\"press\") };",
+    "spec": "e2e/draws-and-play-offs.spec.ts",
+    "project": "phone",
+    "grep": "a report from a page drawn before the draw changed"
+  },
+  {
+    "what": "PF1 the kept cards' file is not waited for before the name is claimed, so a phone fetches it with its card open",
+    "file": "src/lib/play-files.ts",
+    "from": "return group ? [...card, \"kept\"] : [...card, \"match\", \"kept\"];",
+    "to": "return group ? card : [...card, \"match\"];",
+    "unit": [
+      "src/lib/__tests__/play-opens-on-the-code-page.test.tsx"
+    ],
+    "spec": "e2e/scoring-by-group-phones.spec.ts",
+    "project": "desktop",
+    "grep": "asks for no more script"
+  },
+  {
+    "what": "SE1 a single match already made opens Score entry on the whole field's stroke cards, not on the match",
+    "file": "src/app/(app)/entry/page.tsx",
+    "from": " || (stage.type === \"Single Match Stage\" && stageMatches.length > 0),",
+    "to": ",",
+    "spec": "e2e/a-final-drawn-again.spec.ts",
+    "project": "desktop",
+    "grep": "Score entry left open"
+  }
+]
