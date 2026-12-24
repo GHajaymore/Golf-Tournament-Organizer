@@ -537,6 +537,8 @@ export const FULL_ONLY = [
   "e2e/members-still-score-from-the-qr.spec.ts",
   // A player's /me/money shows a decided Nassau front nine live ("settled so far", one stake) while the back and overall are open (money: shared ground).
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
+  // A four-ball medal's pots wait for the secretary to close the round: a player types the last card, corrects it after a lost signal, and the money follows (money: shared ground).
+  "e2e/a-sides-money-waits-for-the-close.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
