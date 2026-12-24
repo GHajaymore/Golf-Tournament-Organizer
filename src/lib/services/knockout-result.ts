@@ -192,42 +192,57 @@ function reportReplacedLine(was: ReportSaid & { clock: string }, now: ReportSaid
   return `Report replaced: ${reportedHow(was)} at ${was.clock}; ${reportedHow({ ...now, reporter: `${now.reporter} then` })}.`;
 }
 
-/** The Recent changes line of every report a player files. Read back by `otherResultsReported`, just below. */
+/** The Recent changes line of every report a player files. Its words are for a person: what it says is read back from `reportSubject`. */
 function reportLine(said: { round: string; winner: string; loser: string; margin: string; reporter: string }): string {
   return `${said.round}: ${said.winner} beat ${said.loser}${marginSaid(said.margin)}, reported by ${said.reporter} for approval`;
 }
-const REPORTED_BY = /, reported by (.+) for approval$/;
+
+/**
+ * WHAT THAT LINE IS ABOUT, by id and never by name (`AuditLog.matchId`, a line's subject): the report's own row, the player who reported
+ * and the one reported as the winner. Two players may have one name, and a club may correct a name between two reports. An id holds no
+ * colon. Written and read here and nowhere else.
+ */
+const reportSubject = (r: { id: string; reporterId: string; winnerId: string }): string => [r.id, r.reporterId, r.winnerId].join(":");
+/** The same read back, or null for a line that does not say all three: one written before 24 Dec 2026 names nothing. */
+function reportSubjectRead(subject: string | null): { id: string; reporterId: string; winnerId: string } | null {
+  const [id, reporterId, winnerId] = (subject ?? "").split(":");
+  return id && reporterId && winnerId ? { id, reporterId, winnerId } : null;
+}
 
 /**
  * WHERE THE TWO PLAYERS DISAGREE, for each report that waits, by tie (Golf Product Lead, 24 Dec 2026, fifteenth sheet, item 9): the LAST
  * thing the player whose report is not waiting reported names the other winner. Who that is, and when, on the club's clock. A player who
  * corrects his own report is still disagreed with, and two who come to agree are not.
  *
- * A tie holds one report, so what the other said last is on the line his own report wrote. The line is about the report's row
- * (`AuditLog.matchId`, a line's subject), which goes when the report is approved, turned down or set aside: the next starts afresh.
+ * A tie holds one report, so what the other said last is on the line his own report wrote (`reportSubject`). The report's row goes when it
+ * is approved, turned down or set aside: the next starts afresh.
+ *
+ * The two are told apart by id, and `players` is the field as the page has it, for the name he has now. Somebody who is not in it, and a
+ * line that does not say who reported, are said nothing of: a note left out is only a note, and an untrue one sends the desk to the
+ * wrong player.
  *
  * One read, and none where no report waits.
  */
 export async function otherResultsReported(
   eventId: string,
   timeZone: string,
-  waiting: readonly { id: string; key: string; reportedBy: string; reportedById: string; winnerId: string }[],
+  players: readonly { id: string; name: string }[],
+  waiting: readonly { id: string; key: string; reportedById: string; winnerId: string }[],
 ): Promise<Map<string, OtherResult>> {
   if (waiting.length === 0) return new Map();
   const lines = await prisma.auditLog.findMany({
-    where: { eventId, action: "knockout.report", matchId: { in: waiting.map((r) => r.id) } },
+    where: { eventId, action: "knockout.report", OR: waiting.map((r) => ({ matchId: { startsWith: `${r.id}:` } })) },
     orderBy: { createdAt: "desc" },
-    select: { matchId: true, createdAt: true, detail: true },
+    select: { matchId: true, createdAt: true },
   });
-  const said = lines.map((l) => ({ ...l, by: REPORTED_BY.exec(l.detail)?.[1] ?? "" }));
+  const said = lines.map((l) => ({ at: l.createdAt, of: reportSubjectRead(l.matchId) }));
   return new Map(
     waiting.flatMap((r): [string, OtherResult][] => {
-      const other = said.find((l) => l.matchId === r.id && l.by !== "" && l.by !== r.reportedBy);
-      if (!other) return [];
-      // Each of the two says who won, he or the other: they disagree where both claim it, or neither does.
-      const theOtherClaimsIt = other.detail.includes(`: ${other.by} beat `);
-      if (theOtherClaimsIt !== (r.winnerId === r.reportedById)) return [];
-      return [[r.key, { by: other.by, at: clubClock(other.createdAt, timeZone) }]];
+      const other = said.find((l) => l.of?.id === r.id && l.of.reporterId !== r.reportedById);
+      if (!other?.of || other.of.winnerId === r.winnerId) return [];
+      const { reporterId } = other.of;
+      const by = players.find((p) => p.id === reporterId)?.name;
+      return by ? [[r.key, { by, at: clubClock(other.at, timeZone) }]] : [];
     }),
   );
 }
@@ -402,18 +417,24 @@ export async function tieAsSeenUnderLock(
  * asks this once it holds the event: "" where the result in is the one its card showed, else why nothing is cleared. The two sides
  * are that door's to check, as any match's are. Its card is read from the hole its round's sheet sent it off (`matchStartsFor`), as
  * the screen reads it: off the 10th, a match won 5&4 is still under way read from the 1st, and nobody could have cleared it.
+ *
+ * THE MATCH'S OWN ROW IS HELD FIRST. A hole saved on it is one write of that row and never asks for the event, so the event's lock does
+ * not keep it out: one that landed after this read would be cleared unread. THE ORDER IS EVENT, THEN MATCH, THEN ITS CARDS, as at every
+ * door that takes more than one of them (`redrawRefusalUnderLock`, `followTheSemiFinals`; a side's card takes Event, then Match, in
+ * `putSideCard`), and a save of a hole holds the match and waits for nothing: nobody can hold this row and wait for the event.
  */
 export async function playOffRefusedUnderLock(tx: Prisma.TransactionClient, input: { eventId: string; matchId: string; showed: unknown }): Promise<string> {
   const showed = cleanShowed(input.showed);
   const notSaid = outOfDateWords("press");
   if (showed === null) return notSaid;
+  await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${input.matchId} AND "eventId" = ${input.eventId} FOR UPDATE`;
   const row = await tx.match.findFirst({
     where: { id: input.matchId, eventId: input.eventId, round: 0 },
     select: { id: true, round: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true },
   });
   if (!row) return TIE_GONE_WORDS;
   const { startHole } = (await matchStartsFor(input.eventId, tx))(row);
-  const players = await tx.player.findMany({ where: { id: { in: [row.playerAId, row.playerBId] } }, select: { id: true, name: true } });
+  const players = await tx.player.findMany({ where: { eventId: input.eventId, id: { in: [row.playerAId, row.playerBId] } }, select: { id: true, name: true } });
   const names = new Map(players.map((p) => [p.id, p.name]));
   const card = thirdPlaceCard([{ ...row, startHole }], (id) => names.get(id) ?? "A player no longer in the field", false);
   if (!card) return TIE_GONE_WORDS;
@@ -696,7 +717,8 @@ export async function fileTieReportUnderLock(input: {
         });
         const [winner, loser] = m.a.playerId === input.winnerId ? [m.a.name, m.b.name] : [m.b.name, m.a.name];
         const line = reportLine({ round: tie.round, winner, loser, margin, reporter: reportedBy });
-        await tx.auditLog.create({ data: { eventId: input.eventId, matchId: filed.id, actor: input.actor, action: "knockout.report", detail: line, createdAt: input.at } });
+        const about = reportSubject({ id: filed.id, reporterId, winnerId: input.winnerId });
+        await tx.auditLog.create({ data: { eventId: input.eventId, matchId: about, actor: input.actor, action: "knockout.report", detail: line, createdAt: input.at } });
         return { ok: true as const };
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,

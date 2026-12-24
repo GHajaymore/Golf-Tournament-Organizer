@@ -97,7 +97,7 @@ export default async function BracketPage() {
   // here and set aside by `approveBracketReport` if anybody reaches it.
   const filed = isStaff ? await prisma.bracketReport.findMany({ where: { eventId: session.eventId }, orderBy: { createdAt: "asc" } }) : [];
   // Where the other player says that the other one won: one read more, and only while a report waits.
-  const others = await otherResultsReported(session.eventId, state.timeZone, filed);
+  const others = await otherResultsReported(session.eventId, state.timeZone, state.players, filed);
   const reports: BracketReportRow[] = filed
     .map((r): BracketReportRow | null => {
       const open = openTieReport(draws, r);

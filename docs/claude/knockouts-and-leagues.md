@@ -618,6 +618,11 @@ that happens to be in. A page loaded before `showed` was sent is out of date.
 the winner beside it: the winner is asked first, then a margin that is in already is a yes that writes nothing, then the
 margin shown has to be the one that is in, or it is refused and the words say what is in. What a box showed follows the
 desk's OWN saves (`boxKnown` as the save goes, in `useTypedBoxes`), or its own correction would be refused as a colleague's.
+Whether the tournament is completed is asked again under the lock: a margin that waited while Complete was pressed is refused.
+
+**The play-off for third holds its match too (24 Dec 2026).** Its result is a card of holes, and a hole is saved by one write of the
+match that never takes the event's lock. So `playOffRefusedUnderLock` holds the match's row (`FOR UPDATE`) before it reads the card.
+The order is Event, then Match, then the match's cards, at every door that takes more than one of them.
 
 **The report a page showed (24 Dec 2026).** A tie holds ONE report and a second is written over it, so the desk read Ann's
 3&2, pressed Approve, and Dee's 1 up was recorded. Approve and Turn down send the report their page showed (`reportShown`:
@@ -630,6 +635,8 @@ approve a report nobody has read. Never compare by the clock: replaced and then 
 `fileTieReportUnderLock` writes one Recent changes line ("Report replaced: …", `knockout.report-replaced`); a player's own
 correction writes none. And both screens say beside the report that waits who reported the other result and when, while the
 LAST thing each of the two reported names a different winner (`otherResultsReported`: one read of `AuditLog`, and none where
-no report waits). It reads the other player's last `knockout.report` line, which is about the report's own row (`matchId`):
-the row goes when the report is approved, turned down or set aside, or when a report of another tie, left from before the draw
-changed, is written over: nothing said before that is said of the next one. That line is written in the report's own transaction.
+no report waits). It reads the other player's last `knockout.report` line, whose `matchId` says by id what it is about
+(`reportSubject`: the report's own row, who reported, who won), never the names in its words: a club corrects a name, and two
+players may have one. A line without the ids, or from somebody no longer in the field, is said nothing of. The report's
+row goes when the report is approved, turned down or set aside, or when a report of another tie, left from before the draw changed,
+is written over: nothing said before that is said of the next one. That line is written in the report's own transaction.

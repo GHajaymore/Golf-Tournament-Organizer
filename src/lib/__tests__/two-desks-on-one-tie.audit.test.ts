@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { landsFreely, takesTheEventLock } from "./lands-in-between";
+import { pressedBehind } from "./pressed-while-held";
 
 /**
  * N11: TWO STAFF PRESS ON THE SAME KNOCKOUT TIE, on real rows (Test Engineer, 24 Dec 2026), written from the doors' own words and the
@@ -55,7 +56,9 @@ const TAG = "zz-two-desks-one-tie";
 const at = (who: string) => `${TAG}.${who}@example.invalid`.toLowerCase();
 let session: Record<string, unknown> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+/** How often the app has sent whoever pressed the screen as it is now. */
+const page = vi.hoisted(() => ({ sentAgain: 0 }));
+vi.mock("next/cache", () => ({ revalidatePath: () => void (page.sentAgain += 1), revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { recordTieResult, saveScorecard, setBracketWinner, setRoundClosed } = await import("@/app/actions/tournament");
 const { undoTieResult } = await import("@/app/actions/knockout-results");
@@ -324,10 +327,14 @@ describe("the other player reports another winner over a report that waits", () 
   });
 
   /** What the desk's two screens are given to say beside the report that waits: who reported the other result, and the club's time. */
-  const beside = async (w: World) => {
+  const beside = async (w: World, notInTheField?: Finalist) => {
     const rows = await watch.bracketReport.findMany({ where: { eventId: w.eventId } });
-    return Object.fromEntries(await otherResultsReported(w.eventId, "America/New_York", rows));
+    const field = await watch.player.findMany({ where: { eventId: w.eventId }, select: { id: true, name: true } });
+    const players = field.filter((p) => !notInTheField || p.id !== w.id[notInTheField]);
+    return Object.fromEntries(await otherResultsReported(w.eventId, "America/New_York", players, rows));
   };
+  /** The club corrects a player's name on its list. */
+  const isNamed = (w: World, who: Finalist, name: string) => watch.player.update({ where: { id: w.id[who] }, data: { name } });
   /** One of the ruling's rows: what was sent and when, the report that waits, who is said beside it ("" for nobody), and the lines written. */
   type SentAt = [at: Clock, by: Finalist, winner: Finalist, margin: string];
   type Row = { row: string; reports: SentAt[]; waiting: Sent; says: readonly [Finalist, Clock] | ""; lines: number };
@@ -373,6 +380,52 @@ describe("the other player reports another winner over a report that waits", () 
     expect(await waits(w), "CONTROL: Dee's waits").toEqual([{ reportedById: w.id.Dee, winnerId: w.id.Dee, result: "1 up" }]);
     expect(await beside(w), "Ann's report of another tie is said of this one").toEqual({});
     expect(await replaced(w), "Ann never reported beating Dee").toEqual([]);
+  });
+
+  /** Who said what is who the player IS, and never what he was called when he said it: a club corrects a name, and two players may share one. */
+  it("Ann reports, the club corrects her name, and she sends again with another margin: nobody has reported another result", async () => {
+    const w = await medal(true);
+    await sendsAt(w, "14:05", ["Ann", "Ann", "3&2"]);
+    await isNamed(w, "Ann", `${TAG} Annabel`);
+    await sendsAt(w, "14:20", ["Ann", "Ann", "2&1"]);
+    expect(await waits(w), "CONTROL: her second waits").toEqual([{ reportedById: w.id.Ann, winnerId: w.id.Ann, result: "2&1" }]);
+    expect(await beside(w), "the desk is told that Ann disagrees with herself").toEqual({});
+    // And once Dee does say otherwise, it is Ann's last that is told, by the name she has now.
+    await sendsAt(w, "14:30", ["Dee", "Dee", "1 up"]);
+    expect(await beside(w)).toEqual({ [FIRST]: { by: `${TAG} Annabel`, at: "14:20" } });
+  });
+  it("Ann is renamed between two reports, one naming each of them: she has corrected herself, and nobody else has spoken", async () => {
+    const w = await medal(true);
+    await sendsAt(w, "14:05", ["Ann", "Ann", "3&2"]);
+    await isNamed(w, "Ann", `${TAG} Annabel`);
+    await sendsAt(w, "14:20", ["Ann", "Dee", "3&2"]);
+    expect(await beside(w)).toEqual({});
+  });
+  it("Ann and Dee have one name, and each says that she won: the desk is told all the same", async () => {
+    const w = await medal(true);
+    for (const who of ["Ann", "Dee"] as const) await isNamed(w, who, `${TAG} Jo`);
+    for (const [clock, ...report] of D1) await sendsAt(w, clock, report);
+    expect(await beside(w), "two players of one name were taken for one who corrected herself").toEqual({ [FIRST]: { by: `${TAG} Jo`, at: "14:05" } });
+  });
+  it("the other one is not in the field as the page has it: nothing is said, and nobody is named who cannot be asked", async () => {
+    const w = await medal(true);
+    for (const [clock, ...report] of D1) await sendsAt(w, clock, report);
+    expect(await beside(w, "Dee"), "CONTROL: it is Ann who said the other result, and she is there").toEqual({ [FIRST]: { by: `${TAG} Ann`, at: "14:05" } });
+    expect(await beside(w, "Ann")).toEqual({});
+  });
+  /** A line from before the ids were kept says who reported in words alone. It is not read for them: nothing is said, never a guess. */
+  it.each([
+    { row: "about nothing, as every one was", about: () => null },
+    { row: "about the report's row alone", about: (id: string) => id },
+    { row: "about the row and one thing more", about: (id: string) => `${id}:zz` },
+  ])("CONTROL. Ann's line is an older one, $row: nothing is said of it", async ({ about }) => {
+    const w = await medal(true);
+    await sendsAt(w, "14:05", ["Ann", "Ann", "3&2"]);
+    const { id } = await watch.bracketReport.findFirstOrThrow({ where: { eventId: w.eventId }, select: { id: true } });
+    const older = await watch.auditLog.updateMany({ where: { eventId: w.eventId, action: "knockout.report" }, data: { matchId: about(id) } });
+    expect(older.count, "FIXTURE").toBe(1);
+    await sendsAt(w, "14:20", ["Dee", "Dee", "1 up"]);
+    expect(await beside(w)).toEqual({});
   });
 
   it("CONTROL. a report that is refused, or that finds none waiting, replaces nothing", async () => {
@@ -583,6 +636,19 @@ describe("a margin typed on a page that shows another margin", () => {
     expect(await marginLines(w)).toEqual([wasNow("none", "3&2")]);
   });
 
+  /** Not in the sheet, and it follows from the rule for a completed tournament: what is final is not changed by a press that was on its way. */
+  it("Complete is pressed while a margin waits for the lock: refused in the completed tournament's words, and nothing is written", async () => {
+    const w = await kept("1 up");
+    const before = await written(w);
+    const completes = async (): Promise<Answer> => {
+      await watch.event.update({ where: { id: w.eventId }, data: { status: "completed", completedAt: new Date() } });
+      return { ok: true };
+    };
+    const met = await meet(atTheLock, () => types(w, "3&2", "1 up"), completes);
+    expect(await written(w), "a final result was changed").toEqual(before);
+    expect(met.first).toEqual({ ok: false, error: "Locked because the tournament is completed. Reopen it on the dashboard to change a tie's result." });
+  });
+
   /** M12. A page loaded before this went live sends no margin, and a request may send anything as it. "" is said: the box showed none. */
   it("M12. a margin that does not say what its box showed is out of date, whatever is in and whoever has won", async () => {
     const none = await kept();
@@ -646,6 +712,47 @@ describe("the page is minutes old: a colleague pressed on the tie after it was l
     expect(await answered(() => DOORS["the draw"](w, winner, showed))).toEqual({ ok: true });
     expect(await standing(w), "two desks agreeing wrote a second line, or moved the result").toEqual(before);
     expect((await watch.prize.findUniqueOrThrow({ where: { id: prize.id }, select: { winnerId: true } })).winnerId).toBe(w.id[winner]);
+  });
+
+  /** The one on the draw: a margin typed since is part of the result that is in, so a press that changes nothing leaves it there too. */
+  it("YES, and nothing written: Ann is in at 3&2, and Ann is pressed on a page that shows nobody: she won 3&2 still", async () => {
+    const w = await itHolds("Ann");
+    expect(await answered(() => setBracketResult(FIRST, "3&2", w.id.Ann, "")), "FIXTURE").toEqual({ ok: true });
+    const stood = () => watch.bracketWinner.findMany({ where: { eventId: w.eventId } });
+    const before = { rows: await stood(), all: await standing(w) };
+    expect(await answered(() => DOORS["the draw"](w, "Ann", "nobody"))).toEqual({ ok: true });
+    expect({ rows: await stood(), all: await standing(w) }, "the margin went with a press that changes nothing").toEqual(before);
+  });
+
+  /**
+   * AND THE FINAL HAS BEEN PLAYED SINCE. Dee was put in Ann's place, and Dee beat Bob. Dee's semi-final cannot be taken back while the Final
+   * rests on it, and that is what a page that shows Dee is told. One that shows Ann is told what it has not seen: Dee won.
+   */
+  const andTheFinalPlayed = async () => {
+    const w = await itHolds("Dee, changed from Ann");
+    expect(await answered(() => setBracketWinner("winners-0-1", w.id.Bob, [w.id.Bob, w.id.Cal], "")), "FIXTURE: Bob beat Cal").toMatchObject({ ok: true });
+    expect(await answered(() => setBracketWinner("winners-1-0", w.id.Dee, [w.id.Dee, w.id.Bob], "")), "FIXTURE: Dee beat Bob in the Final").toMatchObject({ ok: true });
+    return w;
+  };
+  const TAKES_BACK: { door: string; press: (w: World, showed: Finalist) => Promise<Answer> }[] = [
+    { door: "pressed again on the draw", press: (w, showed) => DOORS["the draw"](w, showed, showed) },
+    { door: "Undo on Score entry", press: (w, showed) => undoTieResult({ key: FIRST, players: pair(w), showed: w.id[showed] }) },
+  ];
+  it.each(TAKES_BACK)("a result that has changed and that the Final rests on: $door, the page that shows Ann is told that Dee won", async ({ press }) => {
+    const w = await andTheFinalPlayed();
+    const before = await standing(w);
+    const held = await answered(() => press(w, "Dee"));
+    refusedInWords(held, "CONTROL: Dee's semi-final was taken from under the Final");
+    expect(held.error, "CONTROL: held is another sentence").not.toBe(B("Dee"));
+    const old = await answered(() => press(w, "Ann"));
+    expect([old.ok, old.error], "told of a Final that rests on a result the page never showed").toEqual([false, B("Dee")]);
+    expect(await standing(w)).toEqual(before);
+  });
+  it("YES: Dee pressed by the page that shows Ann, with the Final played since: two desks agree, and nothing is held against it", async () => {
+    const w = await andTheFinalPlayed();
+    const before = await standing(w);
+    expect(await answered(() => DOORS["the draw"](w, "Dee", "Ann"))).toEqual({ ok: true });
+    expect(await standing(w)).toEqual(before);
   });
 
   /** A page loaded before the change went live, and a request that sends no player's id: neither says what it showed. */
@@ -718,7 +825,9 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     const clear = (showed: string) => answered(() => clearMatch(matchId, [playerAId, playerBId], showed));
     const holes = async () => JSON.parse((await watch.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } })).holes) as unknown[];
     const cleared = () => watch.auditLog.count({ where: { eventId: w.eventId, action: "match.clear" } });
-    return { w, isWonBy, clear, holes, cleared };
+    /** Cal's win being saved: one write of the match's row, by a colleague who does not hold the tournament. */
+    const calWinsBehind = (press: () => Promise<Answer>) => pressedBehind(watch, (tx) => tx.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(CARDS[tee]("B")), scoredAt: new Date() } }), press);
+    return { calWinsBehind, w, isWonBy, clear, holes, cleared };
   }
 
   it.each(TEES)("off the %s: Dee won it 5&4 and the card shows it, so it is cleared, once", async (tee) => {
@@ -738,6 +847,20 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
       error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
     });
     expect(await holes(), "the colleague's result was cleared").toEqual(CARDS[tee]("B"));
+    expect(await cleared()).toBe(0);
+  });
+
+  /** A hole is saved on the match by one write that does not ask for the tournament, so the tournament's lock does not keep it out. */
+  it("the card shows Dee, and a colleague's save of Cal's win is not finished: Clear waits for it, is told of Cal's win, and that stands", async () => {
+    const { w, isWonBy, calWinsBehind, clear, holes, cleared } = await thirdPlace("1st");
+    await isWonBy("A");
+    const { answer, waited } = await calWinsBehind(() => clear(w.id.Dee));
+    expect(waited, "STAGING: Clear was never seen waiting for the colleague's save").toBe(true);
+    expect(await holes(), "a result nobody at this desk had seen was cleared").toEqual(CARDS["1st"]("B"));
+    expect(answer).toEqual({
+      ok: false,
+      error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
+    });
     expect(await cleared()).toBe(0);
   });
 });
@@ -835,6 +958,18 @@ describe("Approve and Turn down, on a report that may have been replaced since t
     const before = await everything(w);
     expect(await verdict(verb, w, ANNS), "a report this page never showed was answered for").toEqual({ ok: false, error: REPLACED(verb, said) });
     expect(await everything(w), "something was written for a press that was refused").toEqual(before);
+  });
+
+  /** The page keeps the report it showed until somebody loads it again: sent the new one, a second press would approve it unread. */
+  it("a refused Approve: the page is not sent the report it never showed, and it is sent the draw once there is no report left to press on", async () => {
+    const w = await reported(ANNS, DEES);
+    page.sentAgain = 0;
+    expect((await verdict("Approve", w, ANNS)).error).toBe(REPLACED("Approve", DEES_SAID));
+    expect(page.sentAgain, "Dee's report was put under the desk's next press").toBe(0);
+    expect(await verdict("Turn down", w, DEES), "FIXTURE: dealt with").toMatchObject({ ok: true });
+    page.sentAgain = 0;
+    expect(await verdict("Approve", w, DEES)).toEqual({ ok: false, error: DEALT_WITH });
+    expect(page.sentAgain, "CONTROL: dealt with, the page is sent what stands").toBeGreaterThan(0);
   });
 
   /**

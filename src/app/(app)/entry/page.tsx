@@ -1113,7 +1113,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
           ]);
           const nameById = new Map(state.players.map((p) => [p.id, p.name]));
           // Where the other player says that the other one won: one read more, and only while a report waits.
-          const others = await otherResultsReported(session.eventId, state.timeZone, reports);
+          const others = await otherResultsReported(session.eventId, state.timeZone, state.players, reports);
           const waiting = reports.map((r) => ({ ...r, other: others.get(r.key) }));
           return {
             ...scoreEntryTies(bracketDraws(state.brackets), waiting, Object.fromEntries(results.map((r) => [r.key, r.result]))),

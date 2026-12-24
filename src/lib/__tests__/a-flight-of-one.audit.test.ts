@@ -650,6 +650,31 @@ describe("recording her as the winner without a match", () => {
     expect({ taken: answers.filter((a) => a.ok).length, results: await results(t), lines: (await withoutAMatch(t)).length }).toEqual({ taken: 2, results: ["consolation-0-0 Dee"], lines: 1 });
   });
 
+  /**
+   * The page shows Dee recorded in Flight B. Since then a colleague took that back, put Dee in Flight A, and Ida, alone in Flight B now, was
+   * recorded there. The division is written as it then stands: how it came to be is the panel's, above.
+   */
+  it("an older page takes back Dee, and it is Ida who is recorded in that flight by now: refused, naming Ida, whose win stands", async () => {
+    const t = await tournament({ flights: [[...OTHER_FOUR, "Ida"], ONE] });
+    taken(await record(t, 1), "SET-UP: Dee, as the page shows");
+    taken(await takeBack(t, 1), "SET-UP: a colleague takes it back");
+    const now = [
+      { name: "Flight A", playerIds: [...OTHER_FOUR, "Dee"].map((w) => t.id[w]) },
+      { name: "Flight B", playerIds: [t.id.Ida], cutShort: true },
+    ];
+    await prisma.event.update({ where: { id: t.eventId }, data: { bracketDraw: JSON.stringify({ v: 2, criterion: "handicap", flights: now }) } });
+    taken(await record(t, 1, "Ida"), "SET-UP: and Ida is recorded");
+    const lines = await linesOf(t);
+    const answer = await takeBack(t, 1);
+    expect([answer.ok, short(answer.error ?? "")]).toEqual([
+      false,
+      "That result has changed since this page was loaded: Ida won Flight B without a match, so nothing was taken back. Reload to see the draw as it is.",
+    ]);
+    expect({ results: await results(t), lines: await linesOf(t) }, "Ida's win was taken back by a page that never showed it").toEqual({ results: ["consolation-0-0 Ida"], lines });
+    taken(await takeBack(t, 1, "Ida"), "CONTROL: the page that shows Ida takes it back");
+    expect(await results(t)).toEqual([]);
+  });
+
   it("one records her while another moves her: one of the two is taken, never both", async () => {
     const t = await tournament({ flights: [OTHER_FOUR, ONE] });
     const [recorded, moved] = await Promise.all([record(t, 1), moveFlightPlayer(t.id.Dee, 0)]);

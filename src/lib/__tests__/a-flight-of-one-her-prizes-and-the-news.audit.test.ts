@@ -361,6 +361,20 @@ describe("2. the prize was already hers before Record", () => {
   });
 });
 
+describe("she is recorded already, and an older page records her again", () => {
+  it("the prize the Committee has given to somebody else since stands, and there is still one line on the record", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await record(t, 0);
+    await given(t, { "Flight A — Winner": "Hal" });
+    const said = () => prisma.auditLog.count({ where: { eventId: t.eventId, action: "knockout.result", detail: { contains: "won Flight A without a match" } } });
+    expect(await said(), "CONTROL: one line, from the first press").toBe(1);
+    await record(t, 0);
+    expect({ held: await held(t), said: await APP.besideThePrizes(t.eventId) }, "a press that changes nothing took a prize back").toEqual({ held: { "Flight A — Winner": "Hal" }, said: {} });
+    expect(await said(), "two desks agreeing wrote a second line").toBe(1);
+  });
+});
+
 describe("3. a flight goes, and its prize lines with it", () => {
   const ONE_GONE = "Flight B has gone, and its prize with it: “Flight B — Winner”.";
   const TWO_GONE = "Flight B has gone, and its 2 prize lines with it. Recent changes lists them.";

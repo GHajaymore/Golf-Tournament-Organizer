@@ -5674,6 +5674,9 @@ async function drawAgainAfterACut(eventId: string, stageId: string): Promise<str
  *
  * `showed`: the margin its box showed, "" for none (24 Dec 2026). One typed at a desk whose box did not show what is in would put it over
  * a colleague's unread, so it is refused; the one that is in, typed again, is a yes that writes nothing.
+ *
+ * "Completed" is asked twice: before, and again once the event is held, or a margin that waited while a colleague pressed Complete would
+ * be written on a result that is final.
  */
 export async function setBracketResult(key: string, result: string, winnerId: string, showed?: string): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
@@ -5691,6 +5694,8 @@ export async function setBracketResult(key: string, result: string, winnerId: st
       prisma.$transaction(
         async (tx): Promise<{ ok: true; round: string; was: string; changed: boolean } | { ok: false; error: string }> => {
           await lockEventFirst(tx, eventId);
+          const closedNow = await refuseScoreWriteIfCompleted(eventId, "change a tie's result", tx);
+          if (closedNow) return { ok: false, error: closedNow };
           const state = await loadEventStateUncached(eventId, undefined, tx);
           const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;
           const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
