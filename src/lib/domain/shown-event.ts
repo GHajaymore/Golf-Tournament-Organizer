@@ -53,6 +53,13 @@ export function pressFailure(e: unknown, fallback: string): string {
   return isOtherEventError(e) ? OTHER_EVENT_WORDS : fallback;
 }
 
+/**
+ * A press from a page older than the app. Kept here and not beside the other failures' words (`press-in-words.ts`): that file asks Next what
+ * only a browser may ask, so an action that says this itself cannot import it.
+ */
+export const oldScreenWords = (not = "Not saved"): string =>
+  `${not}. TourneyHQ was updated after you opened this screen. Copy anything you need from it, then reload it and do this again.`;
+
 type Send = typeof fetch;
 
 /** `send`, with the event on screen added to every server action, or that there is none on it. Nothing else is touched. */

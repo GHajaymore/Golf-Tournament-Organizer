@@ -198,7 +198,6 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { ensureRegistrationCode, drawRegistrationCode } from "@/lib/services/guest-entry";
 import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
-import { pressFailureWords } from "@/lib/press-in-words";
 import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
 import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
@@ -333,7 +332,7 @@ import { teeForPlay } from "@/lib/services/handicaps";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { ladiesTeeFor, ladiesTeeOn } from "@/lib/domain/handicap";
 import { LAUNCH_WORDS } from "@/lib/domain/launch-words";
-import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
+import { OTHER_EVENT_WORDS, oldScreenWords } from "@/lib/domain/shown-event";
 import { oneId } from "@/lib/domain/one-id";
 import { eventDaysToSave, type KeptDays } from "@/lib/services/event-days";
 
@@ -7610,7 +7609,7 @@ export async function setEventStatus(
      * ask is answered with the question, as `confirmDelete` is; and so is a yes to another question,
      * which is what a page left open sends once something else has come up (24 Dec 2026).
      */
-    if (request.asks && (agreedTo as unknown) === true) return { ok: false, error: pressFailureWords("old-screen", { not: "Not completed" }) };
+    if (request.asks && (agreedTo as unknown) === true) return { ok: false, error: oldScreenWords("Not completed") };
     if (request.asks && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**
