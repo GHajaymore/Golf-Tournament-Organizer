@@ -118,6 +118,9 @@ describe("stroke play and Stableford", () => {
     expect(said([unchosen])).toBe("Round 2 has no course chosen, and the tournament has more than one.");
     expect(said([unchosen, { ...unchosen, stageId: "r3", label: "Round 3" }])).toBe("Round 2 and Round 3 have no course chosen, and the tournament has more than one.");
     expect(said([unchosen, card])).toBe("Round 1 has no course card to score against. Round 2 has no course chosen, and the tournament has more than one.");
+    // A match at a course of its own with no card is not the round's card missing: the round has one (L1).
+    const away = { ...card, matches: [{ course: "Invented Meadow", count: 1, named: "" }] };
+    expect(said([away])).toBe("Round 1 has a match at a course with no course card.");
   });
 
   it("an undated later round is a warning, not a hold, outside a league (Golf Pro table, 8.2)", () => {

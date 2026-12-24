@@ -1,9 +1,12 @@
 import "server-only";
 import { playedOnBy } from "./courses";
 import { prisma } from "../db";
-import { hasUsableIndex, parseHoleArray } from "../courses";
-import { asksItsMatches, roundCardStatus, type CardSource, type RoundCardStatus } from "../domain/round-card-status";
+import { hasUsableIndex, needsCourseData, parseHoleArray } from "../courses";
+import { matchResultStored } from "../domain/committee-figure";
+import { asksItsMatches, matchesWithNoCard, roundCardStatus, type CardSource, type MatchesAtNoCard, type RoundCardStatus, type RoundWithoutCard } from "../domain/round-card-status";
 import { courseModeOf } from "../domain/venue";
+import { isMatch } from "../tournament-shape";
+import { sideNamesOf } from "./side-names";
 import { filedOnMatches, isPlayingRound } from "../stage-types";
 import { courseAnswer } from "./course-resolution";
 import { roundLabel, roundKicker } from "../domain/round-label";
@@ -17,6 +20,10 @@ export interface RoundCardLine {
   /** The course the card would come from, or "" when there is none. */
   course: string;
   status: RoundCardStatus;
+  /** The same of the round alone, its matches' own courses left out: what a MOVE of the round is judged on, which moved no match. */
+  itself: RoundCardStatus;
+  /** Its matches at courses of their own that have no card, by course. Never a casual round's. */
+  matches: MatchesAtNoCard[];
   /** More than one course on the tournament, none of them its own, and this round names none (`RoundWithoutCard`). */
   unchosen: boolean;
 }
@@ -56,7 +63,7 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved, db: Lo
     db.event.findUnique({
       where: { id: eventId },
       select: {
-        course: true, courseId: true, courseMode: true, customPars: true, customStrokeIndex: true,
+        shape: true, course: true, courseId: true, courseMode: true, customPars: true, customStrokeIndex: true,
         courseRef: { select: { name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true } },
       },
     }),
@@ -97,26 +104,72 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved, db: Lo
   const asked = rounds
     .filter((s) => filedOnMatches(s.type, s.format) && asksItsMatches({ round: s, roundVenue: venueOf(s), eventCard, openCourse }))
     .map((s) => s.id);
-  const matches = asked.length === 0 ? [] : await db.match.findMany({ where: { eventId, stageId: { in: asked } }, select: { stageId: true, courseId: true } });
+  // And only the matches with a course of their own, for a round of matches the tournament's card would have answered for (L1): it was
+  // called ready, and a net match at a course with no card was scored on the tournament's. A casual round takes its course with it.
+  const played = isMatch(event.shape) ? [] : rounds.filter((s) => filedOnMatches(s.type, s.format) && needsCourseData([s])).map((s) => s.id);
+  const found =
+    asked.length + played.length === 0
+      ? []
+      : await db.match.findMany({
+          where: { eventId, OR: [{ stageId: { in: asked } }, { stageId: { in: played }, courseId: { not: null } }] },
+          select: { stageId: true, courseId: true, holes: true, forfeitedBy: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
+          orderBy: [{ round: "asc" }, { id: "asc" }],
+        });
+  const matches = found.map((m) => ({ ...m, venue: venueById.get(m.courseId ?? "") ?? null, hasResult: matchResultStored(m) }));
+  const bare = rounds.map((s) => ({ stageId: s.id, at: played.includes(s.id) ? matchesWithNoCard(s, matches.filter((m) => m.stageId === s.id)) : [] }));
+  const named = await sidesOf(db, eventId, bare.flatMap((b) => b.at));
   return rounds.map((s) => {
+    const away = bare.find((b) => b.stageId === s.id)?.at ?? [];
     const roundVenue = venueOf(s);
     const unchosen = courseAnswer({ match: null, round: roundVenue ? s.courseId : null, event, venues: [...venueById.keys()] }).at === "not-chosen";
-    const matchVenues = filedOnMatches(s.type, s.format)
-      ? matches.filter((m) => m.stageId === s.id).map((m) => venueById.get(m.courseId ?? "") ?? null)
-      : null;
+    // Those are counted against the matches, and the round is judged on the rest. Where there is no other, the round has nothing to answer for.
+    const rest = matches.filter((m) => m.stageId === s.id && !away.includes(m));
+    const matchVenues = filedOnMatches(s.type, s.format) ? rest.map((m) => m.venue) : null;
+    const answered = away.length > 0 && rest.length === 0 && asked.includes(s.id);
+    const itself = answered ? "ready" : roundCardStatus({ round: s, roundVenue, eventCard, matchVenues, unchosen, openCourse });
     return {
       stageId: s.id,
       // A name, never the type's blurb every round is added with — `roundKicker`.
       label: roundKicker(s.description, roundLabel(stages, s.id)),
       course: (roundVenue ?? eventCard)?.name ?? "",
-      status: roundCardStatus({ round: s, roundVenue, eventCard, matchVenues, unchosen, openCourse }),
+      status: away.length > 0 ? "missing" : itself,
+      itself,
+      matches: byCourse(away, named),
       unchosen,
     };
   });
 }
 
-/** The rounds that stop a launch — see `missingCardsRefusal`. */
-export async function roundsMissingCards(eventId: string): Promise<{ stageId: string; label: string; course: string; unchosen?: boolean }[]> {
+type StandingAt = { venue: CardSource | null; playerAId: string; playerBId: string; teamAId: string; teamBId: string };
+
+/** The sides of these matches by id, players and teams. Nothing is read where every match is at a course that can score it. */
+async function sidesOf(db: LockDb, eventId: string, at: readonly StandingAt[]): Promise<Map<string, string>> {
+  if (at.length === 0) return new Map();
+  const [players, teams] = await Promise.all([
+    db.player.findMany({ where: { eventId, id: { in: at.flatMap((m) => [m.playerAId, m.playerBId]) } }, select: { id: true, name: true } }),
+    sideNamesOf(eventId, at.flatMap((m) => [m.teamAId, m.teamBId]), db),
+  ]);
+  return new Map([...players.map((p) => [p.id, p.name] as const), ...teams]);
+}
+
+/** One entry for each course they stand at, in the order the matches are read. */
+function byCourse(at: readonly StandingAt[], named: ReadonlyMap<string, string>): MatchesAtNoCard[] {
+  const courses = [...new Set(at.map((m) => m.venue?.name ?? ""))];
+  return courses.map((course) => {
+    const there = at.filter((m) => m.venue?.name === course);
+    const sides = [named.get(there[0].teamAId || there[0].playerAId), named.get(there[0].teamBId || there[0].playerBId)];
+    return { course, count: there.length, named: there.length === 1 && sides[0] && sides[1] ? `${sides[0]} v ${sides[1]}` : "" };
+  });
+}
+
+/**
+ * What stops a launch — see `launchCardsRefusal`. A round without its own card is one entry and its matches at courses with none are
+ * another, naming the course THEY are at: which is put right on Event details or on Score entry, and never by moving the round.
+ */
+export async function roundsMissingCards(eventId: string): Promise<({ stageId: string } & RoundWithoutCard)[]> {
   // `stageId` with the words, so the machine says WHICH round needs its card (J16).
-  return (await roundCardLines(eventId)).filter((l) => l.status === "missing").map(({ stageId, label, course, unchosen }) => ({ stageId, label, course, ...(unchosen ? { unchosen } : {}) }));
+  return (await roundCardLines(eventId)).flatMap(({ stageId, label, course, unchosen, itself, matches }) => [
+    ...(itself === "missing" ? [{ stageId, label, course, ...(unchosen ? { unchosen } : {}) }] : []),
+    ...(matches.length > 0 ? [{ stageId, label, course: matches[0].course, matches }] : []),
+  ]);
 }

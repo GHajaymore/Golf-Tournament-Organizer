@@ -99,9 +99,10 @@ export async function leftWithNoCard(db: LockDb, t: TournamentRead, before: read
   const toPlay = new Set(t.rounds.filter((r) => r.playing && !r.scored && !r.closed).map((r) => r.id));
   const line = (await roundCardLines(t.id, undefined, db)).find((l) => {
     // "" is no course at all, or several and none chosen. Neither is a course with no card: the round is asked for its own.
-    if (l.status !== "missing" || l.course === "" || !toPlay.has(l.stageId)) return false;
+    // The round ALONE (`itself`): a match standing at a course of its own is publishing's to stop, in words that name the match.
+    if (l.itself !== "missing" || l.course === "" || !toPlay.has(l.stageId)) return false;
     const was = before.find((b) => b.stageId === l.stageId);
-    return was?.status !== "missing" || was.course !== l.course;
+    return was?.itself !== "missing" || was.course !== l.course;
   });
   return line ? detailsNeedsACard(movedCardRefusal(line), otherChanges) : null;
 }

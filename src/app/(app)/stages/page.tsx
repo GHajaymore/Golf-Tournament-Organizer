@@ -962,7 +962,7 @@ async function courseDayFor(
     // The pars drawn on the strip come from the card the round is scored against: its venue's,
     // or the card typed onto the tournament when the round names no venue of its own.
     const parsStored = venue && parseIndex(venue.pars).length ? venue.pars : !s.courseId ? state.event.customPars : "";
-    const pars = line?.status === "missing" ? [] : parsPlayed(parseIndex(parsStored), holesPlayed(s.holes), s.nine);
+    const pars = line?.itself === "missing" ? [] : parsPlayed(parseIndex(parsStored), holesPlayed(s.holes), s.nine);
     const seen = new Set<string>();
     const tees = teeRows
       .filter((t) => t.courseId === courseId && !seen.has(t.name) && Boolean(seen.add(t.name)))

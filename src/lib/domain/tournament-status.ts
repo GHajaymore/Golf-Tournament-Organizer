@@ -568,7 +568,9 @@ function roundNeedsOf(
     const card = f.missingCards.find((c) => c.stageId === r.id);
     if (card) {
       needs.push(
-        card.course
+        card.matches
+          ? { key: "card", missing: "has a match at a course with no course card", consequence: "it cannot be scored there", holds, fix: "round" }
+          : card.course
           ? { key: "card", missing: "has no course card", consequence: "its cards cannot be scored", holds, fix: "round" }
           : { key: "course", missing: "has no course", consequence: "its cards cannot be scored", holds, fix: "round" },
       );
@@ -761,8 +763,9 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
         const owing = (which: RoundWithoutCard[], what: string) =>
           which.length === 0 ? [] : [`${andList(which.map((c) => c.label))} ${which.length === 1 ? "has" : "have"} ${what}.`];
         missing = [
-          ...owing(f.missingCards.filter((c) => !c.unchosen), "no course card to score against"),
+          ...owing(f.missingCards.filter((c) => !c.unchosen && !c.matches), "no course card to score against"),
           ...owing(f.missingCards.filter((c) => c.unchosen), "no course chosen, and the tournament has more than one"),
+          ...owing(f.missingCards.filter((c) => c.matches), "a match at a course with no course card"),
         ].join(" ");
       } else if (holdsNow && drawOnRounds && otherwiseReady && !extra("/stages")) {
         missing = `${andList(undrawnRounds.map((r) => r.label || "A round"))} ${undrawnRounds.length === 1 ? "has" : "have"} no pairings — generate them on ${undrawnRounds.length === 1 ? "its" : "their"} round.`;

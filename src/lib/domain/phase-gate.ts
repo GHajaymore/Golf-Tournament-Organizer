@@ -32,7 +32,7 @@
 // repeated, for the reason lifecycle-state.ts gives beside it: launched means
 // NOT on this list, and two copies of that is two answers.
 import { PRE_LAUNCH_STATUSES } from "./lifecycle-state";
-import { missingCardsRefusal, type RoundWithoutCard } from "./round-card-status";
+import { launchCardsRefusal, type RoundWithoutCard } from "./round-card-status";
 import { isKnockoutRound, isPlayingRound } from "@/lib/stage-types";
 import { roundNumber, type NumberedStage } from "./round-label";
 
@@ -171,7 +171,7 @@ export function launchRefusal(facts: LaunchFacts): string | null {
    * index decide this; an unchecked card, missing distances or unrated tees
    * are warnings elsewhere and never stop a launch.
    */
-  return missingCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed);
+  return launchCardsRefusal(facts.missingCards) ?? teesRefusal(facts.teesOwed);
 }
 
 export interface PlayFacts {

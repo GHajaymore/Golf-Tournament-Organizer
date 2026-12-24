@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import type { LockDb } from "./tournament-facts";
 
 /**
  * A SIDE'S NAME, ASKED ONE WAY.
@@ -12,11 +13,13 @@ import { prisma } from "@/lib/db";
  *
  * `eventId` is REQUIRED and part of the query: a team id from another event
  * names nobody here.
+ *
+ * With `db`, the rows are the caller's transaction's.
  */
-export async function sideNamesOf(eventId: string, teamIds: string[]): Promise<Map<string, string>> {
+export async function sideNamesOf(eventId: string, teamIds: string[], db: LockDb = prisma): Promise<Map<string, string>> {
   const ids = teamIds.filter((id) => id !== "");
   if (ids.length === 0) return new Map();
-  const teams = await prisma.team.findMany({
+  const teams = await db.team.findMany({
     where: { id: { in: ids }, eventId },
     select: { id: true, name: true },
   });

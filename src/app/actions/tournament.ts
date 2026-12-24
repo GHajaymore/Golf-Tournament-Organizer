@@ -286,6 +286,8 @@ import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
+import { roundCardLines } from "@/lib/services/round-card-lines";
+import { staysGrossRefusal } from "@/lib/domain/round-card-status";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
@@ -3092,6 +3094,22 @@ async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<str
 }
 
 /**
+ * ONCE PUBLISHED, A GROSS ROUND IS NOT MADE NET WHERE IT HAS NO STROKE INDEX TO BE SCORED BY (L2, 24 Dec 2026): its own course's, or that
+ * of a course one of its matches is at. Gross needs neither, so publishing let it through, and the shots then fell by the tournament's
+ * card. Launch's own question (`roundCardLines`), asked of the round as it would be. A draft may be made net first and given its card
+ * after: publishing stops it. A casual round is told at score entry. Null: it may go net.
+ */
+async function cannotGoNet(eventId: string, stageId: string, scoringBasis: string): Promise<string | null> {
+  const [event, stage] = await Promise.all([
+    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { courseId: true, format: true, scoringBasis: true } }),
+  ]);
+  if (!event || !stage || stage.scoringBasis !== "gross" || !isLaunched(event.status) || isMatch(event.shape)) return null;
+  const line = (await roundCardLines(eventId, { stageId, courseId: stage.courseId, format: stage.format, scoringBasis })).find((l) => l.stageId === stageId);
+  return line?.status === "missing" ? staysGrossRefusal(line, line.itself === "missing") : null;
+}
+
+/**
  * WHAT THIS ROUND IS DECIDED ON — which is the competition, not a display
  * preference.
  *
@@ -3126,6 +3144,9 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
    */
   const changed = !!current && current.scoringBasis !== value && !isStablefordFormat(current.format);
   const term = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
+  // The rounds rule's own refusal is said first, and nobody is asked a question whose yes would be refused.
+  const cardless = changed && value !== "gross" && !("refused" in term) ? await cannotGoNet(eventId, stageId, value) : null;
+  if (cardless) return { ok: false, error: cardless };
   if ("refused" in term) return term.refused;
   if ("asked" in term) return term.asked;
   await prisma.stage.updateMany({
