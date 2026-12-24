@@ -38,7 +38,7 @@ const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
   return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(verdict.conflicts), holes: club.holes };
 };
 const screen = (): ReactElement => (
-  <MatchKeeper
+  <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
     match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes }}
     holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={async () => ({ ok: true })}
   />
@@ -178,7 +178,7 @@ describe("a match entered as a final result", () => {
     act(() => (radio.props.onChange as () => void)());
   };
   const result = (resultOnly: ResultOnly | null): ReactElement => (
-    <MatchKeeper
+    <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes: club.holes, resultOnly }}
       holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save}
       saveResult={async (_id, winner, margin) => ((club.holes = marginToHoles(winner, margin, 6)), { ok: true })}

@@ -114,6 +114,7 @@ describe("the cup's card on Today", () => {
     bIds: ["cal"],
     aSideId: "ann",
     bSideId: "cal",
+    sides: ["ann", "cal"],
     conceded: null,
     state: { points: [1, 0], status: "final", label: "3&2", leader: "A" },
     cards: null,

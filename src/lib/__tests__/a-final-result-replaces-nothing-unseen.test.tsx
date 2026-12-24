@@ -63,7 +63,7 @@ class Boundary extends Component<{ children: ReactNode }, { bad: boolean }> {
 }
 const screen = (holes: HoleResult[] = BLANK): ReactElement => (
   <Boundary>
-    <MatchKeeper
+    <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
       match={{ id: "m1", aId: "a", bId: "b", aName: "Ann Zz", bName: "Ben Zz", aPlayers: [], bPlayers: [], aTeam: "Oaks", bTeam: "Pines", aHandicap: 0, bHandicap: 0, holes }}
       holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={result}
     />

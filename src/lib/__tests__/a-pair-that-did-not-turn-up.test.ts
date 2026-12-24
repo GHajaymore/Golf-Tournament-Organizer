@@ -154,7 +154,9 @@ describe("the pair that does not come to the tee", () => {
     const before = { ...matchRow() };
     await markAbsentPair(MATCH, "s2A1");
     expect(await markAbsentPair(MATCH, "")).toEqual({ ok: true });
-    expect(matchRow()).toEqual(before);
+    // Every column but `writeNo`, which every write moves on, so an old page cannot be taken for this one.
+    expect({ ...matchRow(), writeNo: before.writeNo }).toEqual(before);
+    expect(matchRow().writeNo).toBeGreaterThan(before.writeNo as number);
     expect(await withdrawPair("s2A1"), "and the pair may still be taken out").toEqual({ ok: true });
   });
   it("is not taken out of a week marked finished: its opponents would win a match nobody played", async () => {

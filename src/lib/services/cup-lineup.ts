@@ -2,6 +2,7 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { getSession } from "../auth";
 import { prisma } from "../db";
+import { STAMPED } from "../domain/drawn-as-seen";
 import { holesPlayed } from "../domain/handicap";
 import { matchHasBegun } from "../domain/single-match";
 import { matchesFollowingTheRound } from "../domain/venue";
@@ -363,7 +364,7 @@ export async function roundHolesOn(
   const pots = await potsFollowTheRound(tx, eventId, { id: now.id, nine: nineChosen ?? now.nine }, holes, actor);
   if ("refused" in pots) return { ok: false, error: pots.refused };
   await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes, nine: pots.nine } });
-  await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)) } });
+  await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)), ...STAMPED } });
   const nineMoved = pots.nine !== now.nine;
   if (nineMoved) {
     // A match still on the nine the round was on goes with it, as it does when the nine is chosen (`writeRoundVenue`).

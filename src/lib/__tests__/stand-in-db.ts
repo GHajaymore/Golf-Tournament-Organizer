@@ -152,7 +152,9 @@ export function standInDb() {
       };
       if (op === "count") return async (a?: Args) => find(model, { where: a?.where }).length;
       const hit = (a: Args) => (db[model] ?? []).filter((r) => match(model, r, (a as Row).where));
-      const put = (r: Row, data: Row) => { for (const [k, v] of Object.entries(data)) if (v !== undefined) r[k] = v; };
+      /** `{ increment: n }` adds to what the row holds, as Prisma's does; every other value is what the column becomes. */
+      const adds = (v: unknown): v is { increment: number } => v !== null && typeof v === "object" && "increment" in v;
+      const put = (r: Row, data: Row) => { for (const [k, v] of Object.entries(data)) if (v !== undefined) r[k] = adds(v) ? (r[k] as number) + v.increment : v; };
       if (op === "create") return async (a: { data: Row; select?: Row }) => shape(model, add(model, a.data), a as Args);
       if (op === "createMany") return async (a: { data: Row[] }) => { [a.data].flat().forEach((d) => add(model, d)); return { count: a.data.length }; };
       if (op === "createManyAndReturn") return async (a: { data: Row[]; select?: Row }) => [a.data].flat().map((d) => shape(model, add(model, d), a as Args));

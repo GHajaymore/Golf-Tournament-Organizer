@@ -67,6 +67,8 @@ const HANDED_THE_LOCK: Record<string, string[]> = {
   // A round's one save (RD-08) writes its format, holes and venue on one transaction, as each control's own press does on its own.
   "src/lib/services/cup-lineup.ts": ["cupFormatOn", "roundHolesOn"],
   "src/lib/services/round-venue.ts": ["writeRoundVenue"],
+  // A drawn match given other sides, by the round's one match and by a knockout's play-off for third.
+  "src/lib/services/round-cards.ts": ["redrawMatchSides"],
   // A casual round's match is cut from the course whose card is corrected, with every tournament at the course locked.
   "src/lib/services/card-kept.ts": ["keepACasualRoundsCard"],
 };
@@ -175,6 +177,24 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     expect(lock).toBeLessThan(held.search(/\breturn\b/));
     expect(transactionBodies("await prisma.$transaction(async (tx) => { await holdEveryTournamentAt(tx, c); await tx.match.deleteMany({}); });").map(writesBeforeEventLock), "CONTROL").toEqual([false]);
     expect(transactionBodies("await prisma.$transaction(async (tx) => { await tx.match.deleteMany({}); await holdEveryTournamentAt(tx, c); });").map(writesBeforeEventLock), "CONTROL: too late").toEqual([true]);
+  });
+
+  it("a side's card on a match takes the Event in share, then its Match in share, and only then asks for a row (23 Dec 2026)", () => {
+    // The other way round, a side's first card holds the match and waits for the event (its foreign key), and Draw again holds the event
+    // and waits for the match: the database ends one of the two. It writes no Match or Team row, so nothing above reads it.
+    const RIGHT = ["Event FOR KEY SHARE", "Match FOR SHARE"];
+    const locksOf = (body: string): string[] => [...body.matchAll(/FROM "(\w+)" WHERE id = \$\{\w+\} (FOR [A-Z ]+)`/g)].map((m) => `${m[1]} ${m[2]}`);
+    const bodies = transactionBodies(readSource("src/lib/services/match-side-card.ts"));
+    expect(bodies, "one transaction, the one writer of the card's row").toHaveLength(1);
+    expect(locksOf(bodies[0]), "the event before the match (docs/claude/lock-scopes.md)").toEqual(RIGHT);
+    const asked = bodies[0].search(/\btx\.\w+\.\w+\(/);
+    expect(asked).toBeGreaterThan(-1);
+    expect(bodies[0].lastIndexOf("FOR SHARE`"), "both held before the match or the card is read").toBeLessThan(asked);
+    const event = 'await tx.$executeRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR KEY SHARE`;';
+    const match = 'await tx.$executeRaw`SELECT id FROM "Match" WHERE id = ${matchId} FOR SHARE`;';
+    expect(locksOf(event + match), "CONTROL").toEqual(RIGHT);
+    expect(locksOf(match + event), "CONTROL: the two swapped").toEqual([...RIGHT].reverse());
+    expect(locksOf(match), "CONTROL: the event not taken").toEqual(["Match FOR SHARE"]);
   });
 
   it("every caller of the three regroup writers, and the tee sheet's substitute, tells a busy lock in words (B145)", () => {

@@ -56,7 +56,7 @@ beforeEach(async () => {
     if (t === "pagehide") onHide.push(f);
     was?.(t, f, o);
   }) as never;
-  phone.show(<MatchKeeper match={match} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={vi.fn() as never} />);
+  phone.show(<MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null} match={match} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1" saveHoles={save} saveResult={vi.fn() as never} />);
   await wait(10);
 });
 afterEach(() => {

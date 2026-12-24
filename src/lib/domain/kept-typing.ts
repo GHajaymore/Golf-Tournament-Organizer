@@ -1,5 +1,6 @@
 import { holeNumber } from "@/lib/domain/hole-number";
 import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
+import type { Sides } from "@/lib/domain/drawn-as-seen";
 
 /**
  * SCORES TYPED ON A STAFF OR SIDE CARD AND NOT YET AT THE CLUB (N-C2C, the safety part, 12 Dec 2026).
@@ -10,7 +11,14 @@ import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
  * presses Save. Kept WITH its read, because the club's card may have moved on since: the save then names what this device
  * had read, so the holes nobody else touched go and a hole changed on both is asked about (`writeWhatChanged`).
  */
-export type KeptTyping<C = CardCell> = { cells: (C | null)[]; read: (C | null)[] };
+export type KeptTyping<C = CardCell> = {
+  cells: (C | null)[];
+  read: (C | null)[];
+  /** A match's card: the pair it was typed for, by id in slot order. Draw again keeps the match's id, so the id alone cannot say (n13). */
+  seen?: Sides;
+  /** The same two by name, for the sentence about typing that is not put back. */
+  names?: readonly [string, string];
+};
 /** What a kept hole can be: a score, a pick-up, or who won the hole on a match kept by tapping. */
 export type KeptCell = AnyHole;
 
@@ -30,7 +38,9 @@ export function readKeptTyping<C extends KeptCell = CardCell>(raw: string | null
   if (!raw) return null;
   try {
     const kept = JSON.parse(raw) as Partial<KeptTyping<C>> | null;
-    return kept && Array.isArray(kept.cells) && Array.isArray(kept.read) ? { cells: kept.cells, read: kept.read } : null;
+    if (!kept || !Array.isArray(kept.cells) || !Array.isArray(kept.read)) return null;
+    // As they were found: whether they say a pair is asked of them by whoever reads them (`cleanSeen`, `namesOnTheCopy`).
+    return { cells: kept.cells, read: kept.read, ...(kept.seen ? { seen: kept.seen } : {}), ...(kept.names ? { names: kept.names } : {}) };
   } catch {
     return null;
   }

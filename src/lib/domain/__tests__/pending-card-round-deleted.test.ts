@@ -48,7 +48,7 @@ describe("P2: a 'round deleted' answer ends the entry's retries and keeps its ho
 
   it("its holes stay on the card, never called Sent, until Done", () => {
     // The phone holds 4 and 5; the club holds nothing (the round is gone). Nothing the server said makes them Sent.
-    const holes = pending.holeSyncs({ onPhone: [4, 5, null], onServer: null, refused: true, holes: 3 });
+    const holes = pending.holeSyncs({ onPhone: [4, 5, null], onServer: null, refused: true, stopped: false, holes: 3 });
     expect(holes, "a hole the club never took is called Sent").toEqual(["refused", "refused", "none"]);
     expect(pending.unsentHoles(holes), "the holes on the phone are not counted as kept there").toBe(2);
   });

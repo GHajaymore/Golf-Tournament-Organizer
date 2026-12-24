@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import ts from "typescript";
 import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import { drawBrackets } from "@/lib/domain";
 import { JOBS, type AiJob } from "@/lib/ai-config";
@@ -715,16 +716,29 @@ describe("a four-ball partner may score their own match", () => {
 
 describe("a player writes their own scores and nobody else's", () => {
   const src = read("tournament.ts");
+  const MATCH_WRITES = ["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"];
+  const OWN_MATCH = /assertOwnMatch\(session, eventId, matchId\)/;
+  /** Each function's whole body, to its own closing brace: the parser finds the brace, never a count of characters. */
+  const bodiesIn = (source: string) =>
+    new Map(ts.createSourceFile("tournament.ts", source, ts.ScriptTarget.Latest, true).statements.filter(ts.isFunctionDeclaration).map((f) => [f.name?.text ?? "", f.body?.getText() ?? ""]));
+  /** The match writes that never ask whose match it is; one that is not in the file is named too. */
+  const unasked = (source: string) => {
+    const bodies = bodiesIn(source);
+    return MATCH_WRITES.filter((fn) => !OWN_MATCH.test(bodies.get(fn) ?? ""));
+  };
+
+  it.each(MATCH_WRITES)("CONTROL: %s with its check taken out is named, and only it", (fn) => {
+    const body = bodiesIn(src).get(fn)!;
+    expect(src.split(body), "the body is not in the file exactly once").toHaveLength(2);
+    expect(unasked(src.replace(body, () => body.replace(OWN_MATCH, "null")))).toEqual([fn]);
+  });
 
   it("every score write a player can reach checks whose score it is", () => {
     // requireScoreEntry answers "may this role enter scores at all" and never
     // asked "for whom" — any signed-in player could overwrite any match or
     // card in the event. The round-code path had this check from day one; the
     // console path did not.
-    for (const fn of ["saveMatchHoles", "applyMatchResult", "clearMatch", "saveMatchScorecard", "saveTeamScorecard"]) {
-      const body = src.slice(src.indexOf(`export async function ${fn}`));
-      expect(body.slice(0, 400), fn).toMatch(/assertOwnMatch\(session, eventId, matchId\)/);
-    }
+    expect(unasked(src), "a match write that never asks whose match it is").toEqual([]);
     /**
      * Bounded by the function, not by a character count.
      *
@@ -1702,7 +1716,8 @@ describe("a round freezes the handicaps it is scored against", () => {
    * way to store a card fails this test the day it is written.
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(/.test(a.body));
+  // `putSideCard` holds the write of a match's side card, for `writeMatchSideCard` and the results file (23 Dec 2026).
+  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(/.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1728,7 +1743,7 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      expect(a.body.search(/scorecard\.upsert\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      expect(a.body.search(/scorecard\.upsert\(|\bputSideCard\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {

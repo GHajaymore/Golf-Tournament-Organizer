@@ -6,6 +6,8 @@ import { everyFigureHoled } from "../domain/pick-up-mark";
 import { isReturnedStatus } from "../domain/cards-returned";
 import { matchResultStored } from "../domain/committee-figure";
 import { redrawRefusal } from "../domain/tournament-status";
+import { readDrawnFrom, sidesOf, type Sides } from "../domain/drawn-as-seen";
+import { matchHasBegun } from "../domain/single-match";
 import { roundOrWeekLabel } from "../domain/round-label";
 import { leagueOf, type LockDb } from "./tournament-facts";
 
@@ -435,9 +437,9 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  *
  *   Event -> Team (this round's sides) -> Match -> MatchScorecard -> TeamScorecard, each `ORDER BY id`.
  *
- * The score writers do not change and gain no statement: a hole tap's `UPDATE "Match"` already takes that row's lock, and a
- * card INSERT already takes `FOR KEY SHARE` on its parent through the foreign key. So a tap in flight is waited for and then
- * SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
+ * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then
+ * the Match in share before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
+ * flight is waited for and then SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
  * never silently lost). Do not change the order: another order risks a deadlock with a second redraw.
  * `SET LOCAL lock_timeout` is transaction-scoped, so it is safe on a pooled connection.
  */
@@ -445,6 +447,44 @@ export async function redrawRefusalUnderLock(tx: LockDb, eventId: string, stageI
   await lockEventFirst(tx, eventId);
   await lockRoundRows(tx, eventId, stageId);
   return redrawRefusalOn(tx, eventId, stageId);
+}
+
+/**
+ * THE ONE WRITER OF A KEPT MATCH'S SIDES (n13, 23 Dec 2026): two other players in the match already made, its row, its tee
+ * time and its place kept. Only on a transaction whose first act was `lockEventFirst`; the match is held `FOR UPDATE` here,
+ * so a hole landing this instant is waited for and counted, and one landing after finds other sides (`asDrawn`) and is told.
+ *
+ *   "begun"   a hole, a stroke, a concession or a result is on it: it stands, and nothing is written;
+ *   "gone"    no such match in this event, or a match of sides, whose lineup has its own door;
+ *   "drawn"   blank cards taken off, the new sides in, and the pair it had written down behind them (`Match.drawnFrom`).
+ */
+export async function redrawMatchSides(tx: LockDb, input: { eventId: string; matchId: string; to: Sides }): Promise<"begun" | "gone" | "drawn"> {
+  const { eventId, matchId, to } = input;
+  await tx.$queryRaw`SELECT id FROM "Match" WHERE id = ${matchId} AND "eventId" = ${eventId} FOR UPDATE`;
+  const match = await tx.match.findFirst({
+    where: { id: matchId, eventId },
+    select: {
+      holes: true,
+      forfeitedBy: true,
+      scoreStatus: true,
+      drawnFrom: true,
+      playerAId: true,
+      playerBId: true,
+      teamAId: true,
+      teamBId: true,
+      matchScorecards: { select: { strokes: true } },
+    },
+  });
+  if (!match || match.teamAId || match.teamBId) return "gone";
+  if (matchHasBegun(match, match.matchScorecards)) return "begun";
+  const [a, b] = sidesOf(match);
+  // Pressed twice, or worked out twice: it already holds these two, so nothing is taken off it and no history is made up.
+  if (a === to[0] && b === to[1]) return "drawn";
+  const drawnFrom = JSON.stringify([...readDrawnFrom(match.drawnFrom), { a, b, at: new Date().toISOString() }]);
+  // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
+  await tx.matchScorecard.deleteMany({ where: { matchId } });
+  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom } });
+  return "drawn";
 }
 
 /**

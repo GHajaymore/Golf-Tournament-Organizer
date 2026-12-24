@@ -25,6 +25,7 @@ import {
 import { ABSENT_PAIR_RULE_CHANGED, PAIR_ABSENCE_TAKEN_BACK, PAIR_ABSENT } from "@/lib/domain/confirm-again";
 import { matchResultStored } from "@/lib/domain/committee-figure";
 import { noResult } from "@/lib/domain/clear-scores";
+import { STAMPED } from "@/lib/domain/drawn-as-seen";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { seatLatePair } from "@/lib/services/league-seat";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
@@ -467,7 +468,7 @@ export async function markAbsentPair(matchIdArg: string, absentArg: string): Pro
     // As it was read: a score saved on a phone in between is the match, and is never written over.
     const now = await tx.match.updateMany({
       where: { id: matchId, eventId, holes: match.holes, forfeitedBy: match.forfeitedBy, absentSide: match.absentSide },
-      data: written,
+      data: { ...written, ...STAMPED },
     });
     if (now.count === 0) return { ok: false, error: "This match has just been changed. Look at it again before recording who did not turn up." };
   });
@@ -591,7 +592,7 @@ export async function setLeagueSettings(input: {
         for (const m of judged) {
           await tx.match.updateMany({
             where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
-            data: absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18),
+            data: { ...absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18), ...STAMPED },
           });
         }
       });

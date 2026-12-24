@@ -51,6 +51,8 @@ const MONEY_PREFIXES = ["expense.", "fund.", "money.", "pot.", "skins.", "sidega
 const SCORE_ACTIONS = [
   "score", "confirm", "confirm-batch", "dispute", "reopen", "match.clear", "clear-round-scores",
   "single-match", "third-place", "league-playoff-hole",
+  // Scores a phone sent for a pair no longer in the match, and the organizer saying the notice has been read (23 Dec 2026).
+  "old-pair.sent", "old-pair.read",
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",

@@ -20,6 +20,7 @@ import { RoundsScreen } from "./console/rounds";
 import { TeeTimesPage } from "./console/teeTimes";
 import { openDisclosure, openScreen } from "./console";
 import { live } from "./live";
+import { pressRadio } from "./press-radio";
 
 /**
  * THE MATCHES A COMMITTEE MAKES DURING A TOURNAMENT, made as the secretary
@@ -48,6 +49,11 @@ import { live } from "./live";
  * club with two people on the committee meets these refusals, since the screen
  * stops offering the button once the match exists.
  *
+ *   a report on an old draw  the draw changed after the page was drawn: the player
+ *                            is told what the tie is now and that the club has
+ *                            been told, and Recent changes holds the line; a page
+ *                            that does not say which tie it was for is told to
+ *                            reload, and then takes the report (n14)
  *   a tie at the cut line    between two round robins, by play-off: refused
  *                            until recorded, then drawn with the play-off's
  *                            winner (J31)
@@ -431,6 +437,91 @@ test("a result a player reported is turned down: nothing goes on the draw, and t
     await expect(his.getByRole("button", { name: "Report the result" }), "the tie is not the player's to report again").toBeVisible({ timeout: 20_000 });
     await expect(his.getByText(/Waiting for the organi[sz]er to approve it/), "the player is still told his report is waiting").toHaveCount(0);
     await other.close();
+  } finally {
+    await phone.close();
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("a report from a page drawn before the draw changed is not sent on, and both the player and the club read why", async ({ page, context, baseURL, browser }, testInfo) => {
+  test.skip(!WALKED.includes(testInfo.project.name), "walked at laptop and phone size");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = markFor("oldtie", testInfo.project.name);
+  const club = await makeClub(mark);
+  // The save is rewritten below (`page.route`), which a service worker would send past.
+  const phone = await browser.newContext({ ...testInfo.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  try {
+    const { event, players } = await makeEvent(club, "Matchplay Knockout", {
+      status: "live",
+      stages: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+      players: 4,
+      event: KNOCKOUT,
+    });
+    // Four in the draw, written down as a published draw is: the first seed meets the fourth place, the second the third.
+    const [top, second, third, fourth] = players;
+    const drawOf = (...four: { id: string }[]) => JSON.stringify(four.map((p) => p.id));
+    const published = drawOf(top, second, third, fourth);
+    await prisma.event.update({ where: { id: event.id }, data: { bracketDraw: published } });
+    const { session } = await memberSession(event.id, top.email, top.name);
+    await signIn(context, baseURL!, club, event.id);
+    await signInWith(phone, baseURL!, session, event.id);
+    const his = await phone.newPage();
+    watchPageErrors(his, errors, "the top seed");
+    const reports = () => prisma.bracketReport.count({ where: { eventId: event.id } });
+    const fill = async () => {
+      await his.getByRole("button", { name: "Report the result" }).click();
+      await pressRadio(his.getByRole("radio", { name: "I won" }));
+      await his.getByLabel("By how much (optional)").fill("3&2");
+    };
+    const send = () => his.getByRole("button", { name: /^Send to the organi[sz]er/ }).click();
+
+    await his.goto(`/me?bust=${Date.now()}`);
+    await expect(his.getByText(`Semi-final v ${fourth.name}`)).toBeVisible({ timeout: 20_000 });
+    await fill();
+    // Before he sends it the draw is made again with the last two places the other way round: written as a corrected
+    // card writes it (`keepPublishedDraw`), the draw as it is and the draw as it was. That press is the audit file's.
+    await prisma.event.update({ where: { id: event.id }, data: { bracketDraw: drawOf(top, second, fourth, third), bracketDrawWas: published } });
+    await send();
+    await expect(
+      his.getByRole("alert").filter({ hasText: `The draw has changed: your match is now ${top.name} v ${third.name}, so your result, ${top.name} beat ${fourth.name} 3&2, was not sent on. The club has been told.` }),
+      "he is not told what his tie is now, that nothing was sent on, and that the club knows",
+    ).toBeVisible({ timeout: 20_000 });
+    expect(await reports(), "a report for the old tie is waiting").toBe(0);
+    expect(await prisma.bracketWinner.count({ where: { eventId: event.id } }), "a report for the old tie put a result on the draw").toBe(0);
+    await page.goto(`/reports?bust=${Date.now()}`);
+    await expect(page.locator("main"), "the club has NOT been told: no line in Recent changes").toContainText(`Report not taken: ${top.name} reported beating ${fourth.name} 3&2 at `, { timeout: 20_000 });
+
+    // A page from before the save said which tie it was for: its report comes without the two players.
+    let cut = 0;
+    await his.route("**/me**", (r) => {
+      const body = r.request().method() === "POST" ? r.request().postData() ?? "" : "";
+      if (!body.startsWith("[")) return r.continue();
+      const args = JSON.parse(body) as unknown[];
+      if (args.length !== 4 || !Array.isArray(args[3])) return r.continue();
+      cut += 1;
+      return r.continue({ postData: JSON.stringify(args.slice(0, 3)) });
+    });
+    await his.goto(`/me?bust=${Date.now()}`);
+    await expect(his.getByText(`Semi-final v ${third.name}`), "CONTROL: the draw did not change").toBeVisible({ timeout: 20_000 });
+    await fill();
+    await send();
+    await expect(
+      his.getByRole("alert").filter({ hasText: "This page is out of date, so your result was not sent on. Reload it to see your match as it is." }),
+      "an old page is not told to reload",
+    ).toBeVisible({ timeout: 20_000 });
+    expect(cut, "CONTROL: the report was sent with its two players after all").toBe(1);
+    expect(await reports(), "a report that does not say which tie it was for was taken").toBe(0);
+
+    // Reloaded, it goes.
+    await his.unroute("**/me**");
+    await his.goto(`/me?bust=${Date.now()}`);
+    await expect(his.getByText(`Semi-final v ${third.name}`)).toBeVisible({ timeout: 20_000 });
+    await fill();
+    await send();
+    await expect(his.getByText(/you reported it\. Waiting for the organi[sz]er to approve it\./), "the reloaded page's report was not taken").toBeVisible({ timeout: 20_000 });
+    expect(await reports()).toBe(1);
   } finally {
     await phone.close();
     await dropClub(mark);

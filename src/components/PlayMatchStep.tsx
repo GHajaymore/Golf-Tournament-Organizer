@@ -9,6 +9,9 @@ import { cardOpen } from "@/lib/play-files";
 import type { CardCell } from "@/lib/domain/card-write";
 import type { HoleResult } from "@/lib/domain/types";
 import type { ResultOnly } from "@/lib/domain/result-only";
+import { matchWord } from "@/lib/domain/card-write";
+import type { Sides } from "@/lib/domain/drawn-as-seen";
+import type { DrawnSides, KeptAt } from "@/lib/domain/match-card-base";
 import { leavePlay, savePlayMatchHoles, savePlayMatchResult, savePlayMatchCard } from "@/app/actions/play";
 
 /**
@@ -104,14 +107,22 @@ export function PlayMatchStep(props: PlayProps) {
       />
     ) : null;
   const matchCheck = props.endCheck ? <EndCheckPanel check={props.endCheck} /> : null;
-  const keptHoles = async (matchId: string, holes: HoleResult[], readHoles: HoleResult[]) => {
-    const res = await savePlayMatchHoles(matchId, holes, { ...keeperOpts(), readHoles });
+  /** The pair this page draws. One that does not say names nobody, and its cards are sent with none. */
+  const sides: DrawnSides = props.sides ?? { ids: ["", ""], names: [props.match?.aName ?? "", props.match?.bName ?? ""] };
+  /** Whose phone this is: the code's own player, whoever's ball is on the screen. */
+  const keptAt: KeptAt | null =
+    props.playerId && props.eventId && props.stageId
+      ? { door: "code", playerId: props.playerId, eventId: props.eventId, stageId: props.stageId, matchWord: props.matchWord ?? matchWord("other") }
+      : null;
+  const drawnHere = { sides, drawnAgain: props.drawnAgain ?? false, kept: keptAt };
+  const keptHoles = async (matchId: string, holes: HoleResult[], readHoles: HoleResult[], seen?: Sides, madeIn?: string) => {
+    const res = await savePlayMatchHoles(matchId, holes, { ...keeperOpts(), readHoles, seen, madeIn });
     heardKeeper(res);
     return res;
   };
-  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null, startedFrom?: HoleResult[][]) => {
+  const keptResult = async (matchId: string, winner: "A" | "B" | "H", margin: string, nines?: ResultOnly | null, startedFrom?: HoleResult[][], seen?: Sides, madeIn?: string) => {
     // The Nassau's nines where the form asked them (QS2).
-    const res = await savePlayMatchResult(matchId, winner, margin, { ...keeperOpts(), readHoles: startedFrom?.[0] }, nines);
+    const res = await savePlayMatchResult(matchId, winner, margin, { ...keeperOpts(), readHoles: startedFrom?.[0], seen, madeIn }, nines);
     heardKeeper(res);
     return res;
   };
@@ -120,12 +131,12 @@ export function PlayMatchStep(props: PlayProps) {
    * server last said it held it, taken into its own screen after each accepted save — and hands it here as `read`,
    * so a stale phone writes only the holes it changed and never over a newer hole (`writeWhatChanged`).
    */
-  const keepMatchCard = async (matchId: string, strokes: CardCell[], read: CardCell[], extra?: { playerId?: string }) => {
-    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read });
+  const keepMatchCard = async (matchId: string, strokes: CardCell[], read: CardCell[], seen?: Sides, madeIn?: string, extra?: { playerId?: string }) => {
+    const res = await savePlayMatchCard(matchId, strokes, { ...keeperOpts(), ...extra, read, seen, madeIn });
     heardKeeper(res);
     return res;
   };
-  const keptCard = (matchId: string, strokes: CardCell[], read: CardCell[]) => keepMatchCard(matchId, strokes, read);
+  const keptCard = (matchId: string, strokes: CardCell[], read: CardCell[], seen?: Sides, madeIn?: string) => keepMatchCard(matchId, strokes, read, seen, madeIn);
 
   if (following && props.match) {
     return (
@@ -182,6 +193,7 @@ export function PlayMatchStep(props: PlayProps) {
             data-ball={b.id}
           >
             <MatchStrokeKeeper
+              {...drawnHere}
               match={props.match!}
               card={b.card}
               holes={props.holes ?? 18}
@@ -197,8 +209,8 @@ export function PlayMatchStep(props: PlayProps) {
               roundLabel={props.roundLabel}
               eventName={props.eventName}
               otherMatches={otherMatches}
-              save={async (matchId, strokes, read) => {
-                return keepMatchCard(matchId, strokes, read, { playerId: b.id });
+              save={async (matchId, strokes, read, seen, madeIn) => {
+                return keepMatchCard(matchId, strokes, read, seen, madeIn, { playerId: b.id });
               }}
               next={next}
               footer={footer}
@@ -215,6 +227,7 @@ export function PlayMatchStep(props: PlayProps) {
       <Shell brand={props.brand} notice={props.expiryNotice} short={props.expiryShort} boardHref={props.boardHref}>
         {matchBar}
         <MatchStrokeKeeper
+          {...drawnHere}
           match={props.match!}
           card={props.strokeCard}
           holes={props.holes ?? 18}
@@ -244,6 +257,7 @@ export function PlayMatchStep(props: PlayProps) {
     <Shell brand={props.brand} notice={props.expiryNotice} short={props.expiryShort} boardHref={props.boardHref}>
       {matchBar}
       <MatchKeeper
+        {...drawnHere}
         match={props.match!}
         holes={props.holes}
         pars={props.pars}

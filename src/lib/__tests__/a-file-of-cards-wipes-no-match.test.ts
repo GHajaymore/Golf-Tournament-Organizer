@@ -19,8 +19,9 @@ vi.mock("@/lib/db", () => {
   const pars = JSON.stringify(new Array(18).fill(4));
   const put = (list: Record<string, unknown>[], is: (c: Record<string, unknown>) => boolean, a: { update: object; create: object }) => {
     const held = list.find(is);
-    if (held) Object.assign(held, a.update);
-    else list.push({ id: `c${list.length}`, pickedUp: "", ...a.create });
+    if (held) return Object.assign(held, a.update);
+    list.push({ id: `c${list.length}`, pickedUp: "", ...a.create });
+    return list[list.length - 1];
   };
   const answers: Record<string, (a: never) => unknown> = {
     "event.findUnique": () => ({ id: "e", organizationId: "o", status: "live", course: "", city: "", customPars: pars, customYards: JSON.stringify(new Array(18).fill(400)), customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)), courseRef: null, courseId: null }),
@@ -46,7 +47,7 @@ vi.mock("@/lib/db", () => {
   } as never;
   const model = (name: string) =>
     new Proxy({}, { get: (_t, op: string) => async (a: never) => (answers[`${name}.${op}`] ? answers[`${name}.${op}`](a) : op === "findMany" ? [] : op.endsWith("Many") ? { count: 0 } : op === "count" ? 0 : null) });
-  const prisma: object = new Proxy({}, { get: (_t, name: string) => (name === "$transaction" ? async (f: (d: object) => unknown) => f(prisma) : name === "then" ? undefined : model(name)) });
+  const prisma: object = new Proxy({}, { get: (_t, name: string) => (name === "$transaction" ? async (f: (d: object) => unknown) => f(prisma) : name === "$executeRaw" ? async () => 1 : name === "then" ? undefined : model(name)) });
   return { prisma };
 });
 vi.mock("@/lib/auth", () => ({ getSession: async () => ({ eventId: "e", email: "zz-desk@example.invalid", name: "Desk", role: "admin", viewRole: "admin", userId: "", accountId: "" }) }));

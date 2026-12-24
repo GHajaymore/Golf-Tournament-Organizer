@@ -542,6 +542,10 @@ export const FULL_ONLY = [
   // A match sent off the 10th in a shotgun, kept on a player's phone: over at 5&4 on the 5th there and on Score entry (12 Dec).
   "e2e/a-match-off-the-tenth-is-won-on-the-fifth.spec.ts",
   "e2e/match-kept-by.spec.ts",
+  // n13: a final drawn again while phones and Score entry show the old one (refused in words, one press to open it, Got it), and a card the
+  // club will never take, found after its match is gone, never sent again (the round code and My match).
+  "e2e/a-final-drawn-again.spec.ts",
+  "e2e/a-card-kept-on-the-phone.spec.ts",
   "e2e/match-play-rules.spec.ts",
   "e2e/match-results.spec.ts",
   // N4: the organizer clears a scramble round on its own Score entry (side cards, the freeze), and a finished round is refused in words (scoring and handicaps: shared ground).

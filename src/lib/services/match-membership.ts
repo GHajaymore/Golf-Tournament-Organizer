@@ -152,6 +152,14 @@ export async function playerRoundRefusal(eventId: string, stageId: string): Prom
   return playerEntryRefusal(cleanSettings({ scoreEntryBy: event.scoreEntryBy }), stage);
 }
 
+/** This event holds no such match, or holds it no more: thrown by what the match doors save through, so a door can answer it in its own way. */
+export class NoSuchMatch extends Error {
+  constructor() {
+    super("Match not found.");
+    this.name = "NoSuchMatch";
+  }
+}
+
 /**
  * A signed-in player may write scores for their own match and nobody else's.
  *
@@ -172,7 +180,7 @@ export async function assertOwnMatch(session: Session, eventId: string, matchId:
     where: { id: matchId, eventId },
     include: { stage: { select: { type: true, lineupPublished: true } } },
   });
-  if (!match) throw new Error("Match not found.");
+  if (!match) throw new NoSuchMatch();
   // A cup match in a lineup nobody has announced: not playable yet. Every
   // match write a player can reach comes through here, so one check covers
   // the hole-by-hole, the result and the card paths alike.
