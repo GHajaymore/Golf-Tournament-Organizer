@@ -45,14 +45,24 @@ const markOf = (...what: (string | boolean | null)[]): string => createHash("sha
 /** A mark, and the round its score is in. */
 type Marked = { stageId: string; mark: string };
 
+/*
+ * EACH KIND OF SCORE IS A READ AND THE MARKS OF ROWS ALREADY READ, apart: the door reads the rows it is about to take, on its own
+ * transaction, and a page marks the very rows it was drawn from.
+ */
+const MARKED_CARD = { id: true, stageId: true, strokes: true, pickUpMarks: true, certifiedBy: true, status: true } as const satisfies Prisma.ScorecardSelect;
+type MarkedCard = Prisma.ScorecardGetPayload<{ select: typeof MARKED_CARD }>;
+const cardRows = (where: Prisma.ScorecardWhereInput, db: Db): Promise<MarkedCard[]> => db.scorecard.findMany({ where, select: MARKED_CARD });
 // Reopening an approved card keeps who signed it, so the organizer's own step just before a clear leaves the mark as it was.
-const cardMarks = async (where: Prisma.ScorecardWhereInput, db: Db): Promise<Marked[]> =>
-  (await db.scorecard.findMany({ where, select: { id: true, stageId: true, strokes: true, pickUpMarks: true, certifiedBy: true, status: true } }))
+const cardMarks = (cards: readonly MarkedCard[]): Marked[] =>
+  cards
     .filter((c) => holdsSomething(c.strokes) || holdsSomething(c.pickUpMarks) || c.certifiedBy !== "")
     .map((c) => ({ stageId: c.stageId, mark: markOf("card", c.id, c.strokes, c.pickUpMarks, c.certifiedBy, c.status === "disputed") }));
 
-const sideCardMarks = async (where: Prisma.TeamScorecardWhereInput, db: Db): Promise<Marked[]> =>
-  (await db.teamScorecard.findMany({ where, select: { id: true, stageId: true, strokes: true, pickedUp: true } }))
+const MARKED_SIDE_CARD = { id: true, stageId: true, strokes: true, pickedUp: true } as const satisfies Prisma.TeamScorecardSelect;
+type MarkedSideCard = Prisma.TeamScorecardGetPayload<{ select: typeof MARKED_SIDE_CARD }>;
+const sideCardRows = (where: Prisma.TeamScorecardWhereInput, db: Db): Promise<MarkedSideCard[]> => db.teamScorecard.findMany({ where, select: MARKED_SIDE_CARD });
+const sideCardMarks = (cards: readonly MarkedSideCard[]): Marked[] =>
+  cards
     .filter((c) => holdsSomething(c.strokes) || holdsSomething(c.pickedUp))
     .map((c) => ({ stageId: c.stageId, mark: markOf("side card", c.id, c.strokes, c.pickedUp) }));
 
@@ -62,7 +72,6 @@ const MARKED_MATCH = {
 /** A match's stored row, as far as its mark needs it. */
 export type MarkedMatch = Prisma.MatchGetPayload<{ select: typeof MARKED_MATCH }>;
 
-/** Of rows somebody has already read: a page marks the very matches it draws. */
 const matchMarks = (matches: readonly MarkedMatch[]): Marked[] =>
   matches
     .filter((m) => holdsSomething(m.holes) || holdsSomething(m.attestedBy) || m.resultOnly !== "" || m.forfeitedBy !== "" || m.absentSide !== "" || m.under !== "" || m.scoreStatus !== "pending")
@@ -71,10 +80,12 @@ const matchMarks = (matches: readonly MarkedMatch[]): Marked[] =>
       mark: markOf("match", m.id, m.holes, m.resultOnly, m.forfeitedBy, m.absentSide, m.scoreStatus === "disputed", m.attestedBy, m.scoredAt?.toISOString() ?? null, m.under),
     }));
 
-const matchCardMarks = async (where: Prisma.MatchScorecardWhereInput, db: Db): Promise<Marked[]> =>
-  (await db.matchScorecard.findMany({ where, select: { id: true, strokes: true, match: { select: { stageId: true } } } }))
-    .filter((c) => holdsSomething(c.strokes))
-    .map((c) => ({ stageId: c.match.stageId, mark: markOf("match card", c.id, c.strokes) }));
+/** A match's card, and the round its MATCH is in: the row itself names no round. */
+type MarkedMatchCard = { id: string; stageId: string; strokes: string };
+const matchCardRows = async (where: Prisma.MatchScorecardWhereInput, db: Db): Promise<MarkedMatchCard[]> =>
+  (await db.matchScorecard.findMany({ where, select: { id: true, strokes: true, match: { select: { stageId: true } } } })).map((c) => ({ id: c.id, stageId: c.match.stageId, strokes: c.strokes }));
+const matchCardMarks = (cards: readonly MarkedMatchCard[]): Marked[] =>
+  cards.filter((c) => holdsSomething(c.strokes)).map((c) => ({ stageId: c.stageId, mark: markOf("match card", c.id, c.strokes) }));
 
 const playoffMarks = async (where: Prisma.LeaguePlayoffHoleWhereInput, db: Db): Promise<Marked[]> =>
   (await db.leaguePlayoffHole.findMany({ where, select: { id: true, stageId: true, clubLowId: true, clubHighId: true, winnerId: true, note: true, decidedAt: true } })).map((p) => ({
@@ -85,10 +96,10 @@ const playoffMarks = async (where: Prisma.LeaguePlayoffHoleWhereInput, db: Db): 
 /** The marks of every score in those rows, each with its round. A row holding no score has none. One read after another: a transaction has one connection. */
 export async function scoreMarks(where: ScoresWhere, db: Db = prisma): Promise<Marked[]> {
   return [
-    ...(await cardMarks(where.cards, db)),
-    ...(await sideCardMarks(where.sideCards, db)),
+    ...cardMarks(await cardRows(where.cards, db)),
+    ...sideCardMarks(await sideCardRows(where.sideCards, db)),
     ...matchMarks(await db.match.findMany({ where: where.matches, select: MARKED_MATCH })),
-    ...(await matchCardMarks(where.matchCards, db)),
+    ...matchCardMarks(await matchCardRows(where.matchCards, db)),
     ...(where.playoffs ? await playoffMarks(where.playoffs, db) : []),
   ];
 }
@@ -106,28 +117,47 @@ export async function holdScores(tx: Db, eventId: string, stageId: string): Prom
   await tx.$queryRaw`SELECT id FROM "LeaguePlayoffHole" WHERE "eventId" = ${eventId} AND "stageId" = ${stageId} ORDER BY id FOR UPDATE`;
 }
 
+/** The event's cards of every kind, AS STORED and all of them (`EventState.scoreRows`): the round of a match's card is its match's. */
+export interface StoredCards {
+  cards: readonly MarkedCard[];
+  sideCards: readonly MarkedSideCard[];
+  matchCards: readonly { id: string; matchId: string; strokes: string }[];
+}
+
 /**
- * What a page hands its Clear scores, of the rounds it draws one for. `matches`: THE ROWS THE PAGE DRAWS, so a match is marked as it is
- * drawn (the layout around the page may have read them long before). Everything else is read here, and the page reads its cards AFTER:
- * one saved in between is then drawn and not marked, and a clear of it is refused.
+ * What a page hands its Clear scores, of the rounds it draws one for. `matches` and `stored`: THE ROWS THE PAGE'S STATE WAS READ WITH,
+ * so a score is marked as the page has it (the layout around the page may have read them long before). A card the page reads for
+ * itself it reads AFTER them: one saved in between is not marked, drawn or not, and a clear of it is refused. Only the play-off
+ * holes, which the state does not carry, are read here.
  */
-export async function scoresShownByRound(eventId: string, { rounds, matches }: { rounds: readonly string[]; matches: readonly MarkedMatch[] }): Promise<ScoresShown> {
-  const inThem = { eventId, stageId: { in: [...rounds] } };
-  const all = await Promise.all([
-    cardMarks(inThem, prisma),
-    sideCardMarks(inThem, prisma),
-    matchCardMarks({ eventId, match: { stageId: inThem.stageId } }, prisma),
-    playoffMarks({ ...inThem, overrode: false }, prisma),
-  ]);
+export async function scoresShownByRound(
+  eventId: string,
+  { rounds, matches }: { rounds: readonly string[]; matches: readonly MarkedMatch[] },
+  stored: StoredCards,
+): Promise<ScoresShown> {
+  const inThem = <T extends { stageId: string }>(rows: readonly T[]): T[] => rows.filter((r) => rounds.includes(r.stageId));
+  const roundOf = new Map(matches.map((m) => [m.id, m.stageId]));
+  // Of a match that came after the matches were read, nothing is known: its card is left unmarked.
+  const matchCards = stored.matchCards.flatMap(({ id, matchId, strokes }) => {
+    const stageId = roundOf.get(matchId);
+    return stageId === undefined ? [] : [{ id, stageId, strokes }];
+  });
+  const all = [
+    ...cardMarks(inThem(stored.cards)),
+    ...sideCardMarks(inThem(stored.sideCards)),
+    ...matchMarks(inThem(matches)),
+    ...matchCardMarks(inThem(matchCards)),
+    ...(await playoffMarks({ eventId, stageId: { in: [...rounds] }, overrode: false }, prisma)),
+  ];
   const shown: Record<string, string[]> = {};
-  for (const { stageId, mark } of [...all.flat(), ...matchMarks(matches.filter((m) => rounds.includes(m.stageId)))]) (shown[stageId] ??= []).push(mark);
+  for (const { stageId, mark } of all) (shown[stageId] ??= []).push(mark);
   return shown;
 }
 
 /** How many of a round's cards hold a score, for the confirm: the ones a clear is asked about, so a blank card is counted by neither. */
 export async function cardsHoldingScores(round: { eventId: string; stageId: string }): Promise<{ sideCards: number; playerCards: number }> {
-  const [sideCards, playerCards] = await Promise.all([sideCardMarks(round, prisma), cardMarks(round, prisma)]);
-  return { sideCards: sideCards.length, playerCards: playerCards.length };
+  const [sideCards, playerCards] = await Promise.all([sideCardRows(round, prisma), cardRows(round, prisma)]);
+  return { sideCards: sideCardMarks(sideCards).length, playerCards: cardMarks(playerCards).length };
 }
 
 /** More than any round holds: a list longer than this did not come from the page. */

@@ -110,12 +110,12 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // A quick round, not a tournament. Read once: three things on this screen
   // turn on it and a second call would be a second answer waiting to differ.
   const casualRound = isMatch(state.event.shape);
-  // What Clear scores may take, for the rounds that offer it (`offersClearScores`, as its buttons ask): the matches from the rows drawn
-  // below (the layout read them first), the rest before any card below is read, so a card saved between the two is drawn and not marked,
-  // and a clear of it is refused.
+  // What Clear scores may take, for the rounds that offer it (`offersClearScores`, as its buttons ask), from the rows `state` was read
+  // with: the matches and the cards the list of rounds draws are these very rows, and every card read for itself below is read after them.
+  // One saved since is not marked, so a clear of it is refused. No rows handed over is a refused clear too, never an unseen one.
   const scoresShown =
     session.viewRole === "admin" && !casualRound
-      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => offersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => s.id), matches: state.matches })
+      ? await scoresShownByRound(session.eventId, { rounds: state.stages.filter((s) => offersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => s.id), matches: state.matches }, state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })
       : {};
   // Which redesigned screens this request shows (`screensShownFor`, the one question): Score entry takes closing and the window.
   const shown = await screensShownFor(session);
@@ -1269,7 +1269,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // What that card's distances are in, from the course the walk above chose.
       const distanceUnit = await distanceUnitFor(roundCourse, state.event.organizationId);
 
-      const cards = await prisma.scorecard.findMany({ where: { eventId: session.eventId, stageId: stage.id } });
+      // The rows Clear scores marked above, not a read of this round's own: what is drawn is what a clear may take.
+      const cards = (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stage.id);
       const cardsByPlayer: Record<string, KeptHole[]> = {};
       // Where each card is between "written down" and "accepted". Sent so the
       // approval panel can show the split without a second round trip.

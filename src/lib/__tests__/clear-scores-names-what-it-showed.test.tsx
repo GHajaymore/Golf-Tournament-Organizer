@@ -178,11 +178,16 @@ describe("the answer to a clear is lost", () => {
 describe("what the page hands over, and what the door takes", () => {
   const page = readSource("src", "app", "(app)", "entry", "page.tsx");
 
-  it("Score entry marks the matches it draws, and everything else before it reads a card, and hands the marks to both Clear scores", () => {
+  it("Score entry marks the rows its state was read with, before it reads a card of its own, and hands the marks to both Clear scores", () => {
     const marks = page.indexOf("await scoresShownByRound(session.eventId");
     expect(marks, "the page reads no marks").toBeGreaterThan(0);
     // The matches it draws, and the rounds it marks: on real rows in `clear-scores-marks-the-matches-it-draws.audit.test.ts`.
     expect(page.slice(marks, marks + 250)).toContain("matches: state.matches }");
+    // And the cards of that same reading, made before the marks: never a list the page read for them.
+    expect(page.slice(marks, page.indexOf("\n", marks))).toContain("matches: state.matches }, state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })");
+    const read = page.indexOf("const state = await loadEventState(");
+    expect(read, "the page reads no state").toBeGreaterThan(0);
+    expect(read, "the marks are made before the rows they are of").toBeLessThan(marks);
     for (const cards of ["prisma.scorecard.", "prisma.teamScorecard.", "prisma.matchScorecard.", "prisma.leaguePlayoffHole."]) {
       expect(page.indexOf(cards), `CONTROL: the page reads ${cards}`).toBeGreaterThan(0);
       expect(page.indexOf(cards), "a score saved between the two reads would be marked and never drawn").toBeGreaterThan(marks);
