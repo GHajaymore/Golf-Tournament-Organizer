@@ -9469,6 +9469,7 @@ export async function clearRoundScores(
    *  they appear in, and the card or match of a side they are on. */
   playerIds: string[] = [],
 ): Promise<ClearScoresOutcome> {
+  stageId = oneId(stageId) ?? "";
   /**
    * ADMIN, not staff.
    *

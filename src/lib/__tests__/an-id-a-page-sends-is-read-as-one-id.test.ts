@@ -44,24 +44,11 @@ const inWords = (d: Door) =>
   `${d.door} hands \`${d.sent}\` to a query (${d.reaches}) without reading it as one id. First in the action: ` +
   `${d.sent.includes(".") ? `check \`oneId(${d.sent})\`` : `\`${d.sent} = oneId(${d.sent}) ?? "";\``} (@/lib/domain/one-id), or refuse it where empty means "none".`;
 
-/** Doors another piece of work is changing: each takes its line when the two are joined. The entry goes in the same change. */
-const JOINS_LATER = ["tournament.ts:clearRoundScores (stageId)"];
-
 describe("an id a page sends", () => {
   it(
     "is read as one id at every action, before a query is given it",
     () => {
-      const doors = doorsOf(tree).filter((d) => !JOINS_LATER.includes(`${d.door} (${d.sent})`));
-      expect(doors.map(inWords)).toEqual([]);
-    },
-    WHOLE_TREE_SWEEP_TIMEOUT,
-  );
-
-  it(
-    "and the list of doors that take their line later names only doors that still need it",
-    () => {
-      const now = named(doorsOf(tree));
-      expect(JOINS_LATER.filter((d) => !now.includes(d)), "it reads its id now: take it off JOINS_LATER").toEqual([]);
+      expect(doorsOf(tree).map(inWords)).toEqual([]);
     },
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
