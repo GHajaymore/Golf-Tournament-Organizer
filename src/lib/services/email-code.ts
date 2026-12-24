@@ -95,6 +95,8 @@ function readPending(value: Prisma.JsonValue | null): PendingProof {
  * A send that fails takes its row with it, so the code before it — if this
  * browser had one — still works; one that succeeds retires this browser's
  * earlier codes, because the newest email is the one a person types from.
+ * EARLIER, never later: a slow mail that finishes after a newer one was sent
+ * must not retire the newer code, or neither email in the inbox would work.
  */
 export async function sendEmailCode(input: {
   userId: string;
@@ -117,7 +119,7 @@ export async function sendEmailCode(input: {
       ...(input.pending ? { pending: input.pending as Prisma.InputJsonObject } : {}),
       expiresAt: new Date(now.getTime() + EMAIL_CODE_TTL_MS),
     },
-    select: { id: true },
+    select: { id: true, createdAt: true },
   });
   const sent = await sendEmailCodeEmail(input.email, code, input.purpose, input.eventName);
   if (!sent.ok) {
@@ -125,7 +127,7 @@ export async function sendEmailCode(input: {
     return { ok: false, error: EMAIL_CODE_WORDS.couldNotSend };
   }
   await prisma.emailCode.updateMany({
-    where: { userId: input.userId, browserHash: browser, usedAt: null, id: { not: row.id } },
+    where: { userId: input.userId, browserHash: browser, usedAt: null, createdAt: { lt: row.createdAt } },
     data: { usedAt: now },
   });
   return { ok: true };
@@ -133,13 +135,15 @@ export async function sendEmailCode(input: {
 
 /**
  * This browser's newest code for this user, for sending a fresh one of the
- * same kind ("Send a new code"). Null when this browser never asked.
+ * same kind ("Send a new code"). Null when this browser never asked. An ENTRY
+ * code is passed over: it belongs to a tournament's own form, so one asked for
+ * in another tab does not hide the sign-in, sign-up or claim being finished here.
  */
 export async function latestCodeHere(userId: string): Promise<{ purpose: EmailCodePurpose; pending: PendingProof } | null> {
   const browser = await browserHash(false);
   if (!browser) return null;
   const row = await prisma.emailCode.findFirst({
-    where: { userId, browserHash: browser },
+    where: { userId, browserHash: browser, purpose: { not: "entry" } },
     orderBy: { createdAt: "desc" },
     select: { purpose: true, pending: true },
   });
@@ -187,24 +191,30 @@ export async function checkEmailCode(email: string, typed: unknown): Promise<Che
   if (unusable || !row || !user) return { ok: false, error: refusal[unusable ?? "expired"] };
 
   // Every try on this address in the last day, from every browser — see
-  // EMAIL_CODE_DAILY_TRIES. Read before this try is counted, so the twenty-first
-  // is refused without being compared.
+  // EMAIL_CODE_DAILY_TRIES. Read twice: before this try is counted, so a day
+  // already spent costs the code nothing; and again once it IS counted, so tries
+  // sent at the same moment each see the others and only twenty are compared.
   // EACH KIND OF CODE HAS ITS OWN DAY'S TRIES (2026-11-13). Entry codes and "asked"
   // codes can be caused by anybody who types an address into a public form, so
   // wrong tries on them must not spend the tries of the sign-in, new-device or
   // claim code of the person who owns the address (a locked-out owner or secretary).
   const kind = row.purpose === "entry" || row.purpose === "asked" ? { purpose: row.purpose } : { purpose: { notIn: ["entry", "asked"] } };
-  const today = await prisma.emailCode.aggregate({
-    where: { userId: user.id, ...kind, createdAt: { gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
-    _sum: { attempts: true },
-  });
-  if ((today._sum.attempts ?? 0) >= EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };
+  const triesToday = async () => {
+    const today = await prisma.emailCode.aggregate({
+      where: { userId: user.id, ...kind, createdAt: { gt: new Date(now.getTime() - 24 * 60 * 60 * 1000) } },
+      _sum: { attempts: true },
+    });
+    return today._sum.attempts ?? 0;
+  };
+  if ((await triesToday()) >= EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };
 
   const counted = await prisma.emailCode.updateMany({
     where: { id: row.id, usedAt: null, attempts: { lt: EMAIL_CODE_MAX_TRIES } },
     data: { attempts: { increment: 1 } },
   });
   if (counted.count === 0) return { ok: false, error: refusal["too-many"] };
+  // This try is in the total now, so the twentieth goes on and the twenty-first does not.
+  if ((await triesToday()) > EMAIL_CODE_DAILY_TRIES) return { ok: false, error: refusal.today };
 
   if (!sameCodeHash(row.codeHash, hashEmailCode(user.id, code))) {
     return { ok: false, error: refusal[afterWrongGuess(row.attempts + 1)] };
