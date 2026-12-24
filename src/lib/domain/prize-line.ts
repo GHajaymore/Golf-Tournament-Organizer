@@ -114,6 +114,7 @@ const SAYS_NO_MORE = new Set(["overall", "place", "prize", "the", "of", "for", "
  * "Ladies winner", "Nearest the line winner", the winner of a flight that has gone. A list of the words that say something else is
  * never finished, and each one missing takes a prize from its winner. One left too long is seen on Prizes, and a person puts it right.
  * So "Cup winner" is left, and so is a line that says flight without naming one of ours ("Flight winners"): it does not say whose.
+ * "Champion of champions" reads as 1st, because every word of it is on the list: accepted (Golf, 24 Dec 2026).
  */
 export function firstPlaceLineOf(category: string, flights: readonly string[]): { flight: string | null } | null {
   const { flight } = prizeLineOf(category, flights, []);

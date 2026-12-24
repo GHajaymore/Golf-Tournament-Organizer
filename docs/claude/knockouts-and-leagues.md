@@ -62,7 +62,7 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
   - A flight that goes takes its prize lines with it when the division is WRITTEN without it (`takeOffLinesOfFlightsGone`), never at the
     withdrawal: a line with a winner stays, and so does one the tournament's own flight of that name would claim. The press says so.
   - Completed with only her record and no tie played, the knockout was abandoned, and the rounds before it decide.
-  - All of it from `FLIGHT_OF_ONE_FROM` (25 January 2027), asked of the COMPLETION: a tournament read out before then keeps its places,
+  - All of it from `FLIGHT_OF_ONE_FROM` (its own day, `FLIGHT_OF_ONE_RULE_ON`: the day it ships, which the guide names too), asked of the COMPLETION: a tournament read out before then keeps its places,
     its season points and its report. Rows: `a-flight-of-one-holds-nobody-back.test.tsx`, `a-flight-of-one.audit.test.ts`.
 
 The seeded club carries "Club Match Play — Three Flights" (three flights at three different

@@ -370,6 +370,21 @@ describe("a prize line for 1st says so, and says nothing else", () => {
   ])("flights called First flight and Championship: $line", ({ line, flight }) => {
     expect(forFirst(line, ["First flight", "Championship"])).toEqual(flight === null ? null : { flight });
   });
+
+  /** Golf's table of 24 Dec 2026, row by row, in a tournament of three flights called Flight A, Flight B and Championship. */
+  const OF_THE_TABLE: ReadonlyArray<{ right: string; for1st: { flight: string | null } | null; lines: readonly string[] }> = [
+    // "Champion of champions" is every word on the list, so it reads as 1st: accepted, and written here so it is known.
+    { right: "the tournament's 1st", for1st: { flight: null }, lines: ["Winner", "1st place", "First prize", "Overall winner", "Club champion", "Tournament champion", "Champion of champions"] },
+    { right: "Flight B's 1st", for1st: { flight: "Flight B" }, lines: ["Flight B winner", "Flight B — 1st"] },
+    { right: "the Championship flight's 1st", for1st: { flight: "Championship" }, lines: ["Championship winner"] },
+    { right: "left: a flight, and none of ours", for1st: null, lines: ["Flight winners", "Winner of the flight", "Flight C winner"] },
+    { right: "left: the thing given", for1st: null, lines: ["Cup winner", "Trophy winner", "Title winner", "Captain's Cup winner"] },
+    { right: "left: somebody else's first", for1st: null, lines: ["Ladies champion", "Senior winner", "Net winner", "Plate winner", "Winner's guest"] },
+    { right: "left: not 1st place", for1st: null, lines: ["First runner-up", "Runner-up", "2nd", "First round winner"] },
+  ];
+  it.each(OF_THE_TABLE.flatMap(({ lines, ...row }) => lines.map((line) => ({ line, ...row }))))("$line: $right", ({ line, for1st }) => {
+    expect(forFirst(line, ["Flight A", "Flight B", "Championship"])).toEqual(for1st);
+  });
 });
 
 describe("the flights panel", () => {

@@ -72,7 +72,7 @@ const STROKE_INDEX = [7, 3, 15, 11, 1, 9, 17, 5, 13, 8, 4, 16, 12, 2, 10, 18, 6,
 /** Completed long after any day the rule may be given. */
 const LONG_AFTER = new Date("2030-06-01T12:00:00.000Z");
 /** The day the rule begins, off its own line and never a second copy of the date; not a number while there is none. */
-const THE_DAY = Date.parse(String((ruleDates as Record<string, unknown>).RULES_CORRECTED_AGAIN_ON));
+const THE_DAY = Date.parse(String((ruleDates as Record<string, unknown>).FLIGHT_OF_ONE_RULE_ON));
 /** The word each flight's results are filed under, in order. */
 const KEY = ["winners", "consolation", "flight3"];
 
@@ -321,7 +321,7 @@ describe("the places, the season and the honours", () => {
     { holds: "one player", flights: [ONE, FOUR], after: ["2 Eve", "3 Fay", "4 Gil", "4 Hal"] },
     { holds: "nobody", flights: [[], FOUR], after: ["1 Eve", "2 Fay", "3 Gil", "3 Hal"] },
   ])("H14: the first flight holds $holds: completed a minute before the rule's day it keeps what it published, a minute after it has the places", async ({ flights, after }) => {
-    expect(THE_DAY, "the rule has a day, RULES_CORRECTED_AGAIN_ON").not.toBeNaN();
+    expect(THE_DAY, "the rule has a day, FLIGHT_OF_ONE_RULE_ON").not.toBeNaN();
     const t = await tournament({ flights });
     await plays(t, 1, FOUR);
     await completed(t, new Date(THE_DAY - 60_000));
@@ -406,7 +406,7 @@ describe("the places, the season and the honours", () => {
   // its counting. By hand: Eve 1st and disqualified, Fay 2nd, Gil 3rd and a stand-in, Hal 4th. Before the day the members left are numbered
   // again from 1: Fay 100, Hal 80. After it Fay keeps 2nd, 80, and only Gil gives his place up, so Hal is 3rd: 65.
   it("H27: 1st was disqualified and a guest who stood in came 3rd: the member who came 2nd has 1st's points when it was completed a minute before the rule's day, and 2nd's a minute after", async () => {
-    expect(THE_DAY, "the rule has a day, RULES_CORRECTED_AGAIN_ON").not.toBeNaN();
+    expect(THE_DAY, "the rule has a day, FLIGHT_OF_ONE_RULE_ON").not.toBeNaN();
     const t = await tournament({ flights: [["Eve", "Fay"], ["Gil", "Hal"]] });
     await wins(t, `${KEY[0]}-0-0`, "Eve", "Fay");
     await wins(t, `${KEY[1]}-0-0`, "Gil", "Hal");
@@ -961,7 +961,7 @@ describe("the review's lesser points", () => {
    * so the places are given to the honours board as a later change might give them, on a real tournament with nobody of either kind.
    */
   it("L1: the best place in a knockout is 2nd: nobody is proposed, and the committee may name one of them; completed before the rule's day it keeps its proposal", async () => {
-    expect(THE_DAY, "the rule has a day, RULES_CORRECTED_AGAIN_ON").not.toBeNaN();
+    expect(THE_DAY, "the rule has a day, FLIGHT_OF_ONE_RULE_ON").not.toBeNaN();
     const t = await tournament({ flights: [["Eve", "Fay"], ["Gil", "Hal"]] });
     await wins(t, `${KEY[0]}-0-0`, "Eve", "Fay");
     await wins(t, `${KEY[1]}-0-0`, "Gil", "Hal");

@@ -13,9 +13,9 @@ import { isFinished } from "./lifecycle-state";
  *
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
- * ONE LINE TO CHANGE: every date below but the last (`RULES_CORRECTED_AGAIN_ON`) is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
- * UTC). The guide names the same day under Ties and under League (`guide-steps.ts`); `rule-dates.test.ts` is red until
- * it does, and refuses a date of this kind kept anywhere else.
+ * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
+ * UTC), but for a rule that ships later: that one has its own line beside it (`FLIGHT_OF_ONE_RULE_ON`). The guide names each day where it says the
+ * rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
  */
 export const RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
 
@@ -68,17 +68,23 @@ export const PAIRS_TABLE_BY_THE_CHAIN_FROM = new Date(RULES_CORRECTED_ON);
 export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
 
 /**
- * THE SECOND DAY, for the corrections that came after the first (the rulings of 18 and 24 Dec 2026): `RULES_CORRECTED_ON` had already passed. 00:00 UTC on
- * the day they reach the clubs, or later, and never earlier, and not after the first club can sign in. If the release is
- * held past this day, move THIS LINE, and the day the guide names under League with it.
+ * THE DAY THE FLIGHT OF ONE'S RULE BEGINS (Golf, 24 Dec 2026): the day it ships, 00:00 UTC. Earlier or later are both wrong, and here is why.
+ *
+ *   - EARLIER: a tournament completed after this day but before the release was read out by the old rule. When the release arrives, its
+ *     places change with nobody pressing anything.
+ *   - LATER: a tournament completed after the release but before this day is read by the old rule for good, because the answer is asked of
+ *     its completion and never changes. The winner the club has just recorded without a match is not 1st in its report, its honours or its season.
+ *
+ * So no other rule shares this line unless it ships in the same deploy. A release that goes live on another day moves THIS LINE, and the
+ * day the guide names in the Knockout step (`guide-steps.ts`) with it.
  */
-export const RULES_CORRECTED_AGAIN_ON = "2027-01-25T00:00:00Z";
+export const FLIGHT_OF_ONE_RULE_ON = "2027-01-25T00:00:00Z";
 
 /**
  * A knockout flight that holds one player holds nobody back, and a place a visitor holds in a season moves nobody but those
  * behind him (`finishOrderFor`, `rankAmong`). Asked of the completion.
  */
-export const FLIGHT_OF_ONE_FROM = new Date(RULES_CORRECTED_AGAIN_ON);
+export const FLIGHT_OF_ONE_FROM = new Date(FLIGHT_OF_ONE_RULE_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {
