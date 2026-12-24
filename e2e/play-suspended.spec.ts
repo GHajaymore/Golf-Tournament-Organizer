@@ -2,6 +2,7 @@ import { test, expect, closeAll } from "./coverage";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
+import { dayOfPlayLines } from "./day-of-play";
 import { watchPageErrors } from "./page-errors";
 import { seedDoorsClub, removeDoorsClub, groupLink } from "./doors-fixture";
 
@@ -48,11 +49,24 @@ async function playOn() {
 
 /**
  * Suspend play is offered on a day of play only (N-LIVE), and the shared fixture's Round 1 was played a week ago. A score goes onto one
- * of its cards today, as `markScoreDay` records it; the line is taken away again below.
+ * of its cards today, as `markScoreDay` records it, and the club's next day is a day of play too: this file takes minutes, and CI walked it
+ * across midnight (24 Dec 2026, `dayOfPlayLines`). The lines are taken away again below.
  */
 async function playedToday() {
-  const round = await prisma.stage.findFirstOrThrow({ where: { eventId: data.eventId }, orderBy: { position: "asc" }, select: { id: true } });
-  await prisma.auditLog.create({ data: { eventId: data.eventId, actor: "zz-play-suspended", action: "score-day", detail: round.id } });
+  const event = await prisma.event.findUniqueOrThrow({
+    where: { id: data.eventId },
+    select: { organization: { select: { timeZone: true } }, stages: { where: { closedAt: null }, orderBy: { position: "asc" }, take: 2, select: { id: true } } },
+  });
+  const [first, second] = event.stages;
+  if (!first || !second) throw new Error("the shared fixture has not two open rounds: this file needs both, one for each side of midnight");
+  await prisma.auditLog.createMany({
+    data: dayOfPlayLines(event.organization?.timeZone ?? "", [first.id, second.id], new Date()).map((line) => ({
+      ...line,
+      eventId: data.eventId,
+      actor: "zz-play-suspended",
+      action: "score-day",
+    })),
+  });
 }
 test.beforeAll(playedToday);
 
