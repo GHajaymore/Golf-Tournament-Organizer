@@ -93,7 +93,8 @@ const mayBeOurs = <C extends KeptCell>(unheard: Unheard<C>, hole: number, held: 
  *
  * A hole SET ASIDE is done with either way (U3): the club is heard holding the score this phone remembers, or somebody else's.
  *
- * NOT SEEN FROM HERE until Part 2: a club that goes back to the very score an older save replaced. That save can then still land.
+ * NOT SEEN FROM HERE: a club that goes back to the very score an older save replaced. The club sees it, by the order the save says
+ * (`domain/save-order.ts`, 24 Dec 2026); a save that says none, as a copy Score entry kept of a match, can then still land.
  */
 export function clubAgreed<C extends KeptCell>(
   club: ClubCard<C>,
@@ -236,8 +237,8 @@ export const onlyAside = <C extends KeptCell>(unheard: Unheard<C>): Unheard<C> =
  * other phone may have entered the 5. It cannot happen twice: after the refusal the hole differs from the club's last word.
  * Never asked over a Final result, which is not hole scores.
  *
- * KNOWN LIMIT until Part 2 (row R7): somebody else who entered that same 5 cannot be told from this phone's own save, and the 4
- * goes over it unasked.
+ * NOT SEEN FROM HERE (row R7): somebody else who entered that same 5 cannot be told from this phone's own save. The club can, by the
+ * order the save says (`domain/save-order.ts`, 24 Dec 2026), and asks; from a save that says none the 4 goes over it unasked.
  */
 export function readWherePutBack<C extends KeptCell>(
   club: ClubCard<C>,
