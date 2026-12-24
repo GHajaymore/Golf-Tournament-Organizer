@@ -701,6 +701,21 @@ export function setAsideWords(asked: DrawAsked, reported: readonly TieNamed[]): 
 }
 
 /**
+ * A FIRST RESULT WHILE A ROUND BEFORE THE KNOCKOUT IS OPEN (Golf Product Lead, 24 Dec 2026, item 1 of the tenth sheet), in his words:
+ * staff who press a winner or approve a report, a player who reports, and staff who open the round. `round` is `roundInTheDrawsWords`.
+ * `again`: it was closed once. Asked by `openRoundThisWaitsFor`, and by the press on a flight of one.
+ */
+export function resultWaitsWords(round: string, again: boolean): string {
+  return `${round} is ${again ? "open again" : "not closed yet"}, so this draw may still change. Close ${round} first, then record the result.`;
+}
+export function reportWaitsWords(round: string): string {
+  return `This draw is not settled yet, because the committee has ${round} open. Tell the committee, and report your result when it is closed.`;
+}
+export function resultsWaitWords(round: string): string {
+  return `While ${round} is open, no knockout result can be recorded. Close it again when the card is right.`;
+}
+
+/**
  * What the question is about: a score changed by the Committee or a signed-in member; one from somebody at the round code, as their
  * round was being closed; or a cut into the round, set, moved or made again.
  */
@@ -752,6 +767,24 @@ export function closedWithoutAsking(
   const knockout = stages.findIndex((s) => isKnockoutRound(s.type));
   if (knockout < 0 || !event.bracketDraw || event.bracketMode === "flights") return [];
   return stages.slice(0, knockout).filter((s) => isPlayingRound(s.type) && s.closedAt === null).map((s) => s.id);
+}
+
+/**
+ * A DIVISION INTO FLIGHTS OWED A CHECK (Golf Product Lead, 24 Dec 2026, item 4 of the tenth sheet). Complete closes the last open round and
+ * asks nothing, so a player who had left stays in a flight that a close would have taken him out of. The mark is on the KNOCKOUT'S OWN
+ * round, and only Complete puts it there (`flightsNotFixedYet`): one on a round before it says a score came in, which moves no division.
+ */
+export function flightsOwedACheck(event: { bracketMode: string; bracketDraw: string }, stages: ReadonlyArray<{ type: string; drawOwedAt: Date | string | null }>): boolean {
+  return event.bracketMode === "flights" && !!event.bracketDraw && stages.some((s) => isKnockoutRound(s.type) && s.drawOwedAt !== null);
+}
+
+/** Whether there is a draw for **Check the draw** to check: one the scores decide, or a published division owed its own check. */
+export function drawMayBeChecked(
+  event: { status: string; bracketMode: string; bracketDraw: string },
+  /** Every stage, in order. */
+  stages: ReadonlyArray<{ type: string; closedAt: Date | string | null; drawOwedAt: Date | string | null }>,
+): boolean {
+  return drawFollowsTheScores(event, stages) || (flightsOwedACheck(event, stages) && drawIsPublished(event, stages));
 }
 
 /** How many players a draw holds: the people in its first round, a bye being nobody. */

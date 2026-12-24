@@ -7177,7 +7177,8 @@ export async function setEventStatus(
    *
    * A PUBLISHED DRAW IS NOT ASKED, AND IS LEFT OWED A CHECK (Golf Product Lead, 23 Dec 2026): completing calls off a knockout
    * nobody finished, so nobody's opponent is moved as the result is declared; reopened, the draw is asked before a result is
-   * recorded on it (`closedWithoutAsking`, `askTheOwedDraw`).
+   * recorded on it (`closedWithoutAsking`, `askTheOwedDraw`). A DIVISION INTO FLIGHTS nobody has fixed yet is owed the same, for whoever
+   * has left it: marked on the knockout's own round, before the rounds are closed (24 Dec 2026, `flightsOwedACheck`).
    */
   if (s === "completed") {
     // Every round, not only the open ones: a round is NAMED by where it sits in
@@ -7189,6 +7190,9 @@ export async function setEventStatus(
     });
     const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));
     if (open.length > 0) {
+      const { flightsNotFixedYet } = await import("@/lib/services/knockout-result");
+      const division = (await flightsNotFixedYet(prisma, eventId)) ? all.filter((st) => isKnockoutRound(st.type)).map((st) => st.id) : [];
+      if (division.length > 0) await prisma.stage.updateMany({ where: { id: { in: division } }, data: { drawOwedAt: now } });
       const owed = closedWithoutAsking(current, all);
       // One statement for each, a round's close and its mark in the same one: neither is ever there without the other.
       if (owed.length > 0) await prisma.stage.updateMany({ where: { id: { in: owed } }, data: { closedAt: now, drawOwedAt: now } });
@@ -10031,11 +10035,11 @@ export async function setRoundClosed(
    * Nothing is written on a refusal; the record and the screens are told after it commits.
    */
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
-  const { closingAsksTheDraw, flightsNotFixedYet, leaversOutOfTheFlights, loneFlightsSaid } = await import("@/lib/services/knockout-result");
+  const { closingAsksTheDraw, flightsNotFixedYet, leaversOutOfTheFlights, loneFlightsSaid, openingHoldsBackResults } = await import("@/lib/services/knockout-result");
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string; ofThePrizes: string }> => {
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string; ofThePrizes: string; waits: string }> => {
           await lockEventFirst(tx, eventId);
 
           // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
@@ -10092,7 +10096,9 @@ export async function setRoundClosed(
           // result or a report landing this instant is counted by the close, or waits for it and is judged on its draw.
           const asked = closed ? await closingAsksTheDraw(tx, eventId) : "";
           const ofThePrizes = flightsOpen ? await leaversOutOfTheFlights(tx, eventId, "published", actor) : "";
-          return { ok: true, cut, notMade, asked, ofThePrizes };
+          // Opened, with nothing holding the draw yet: no knockout result can be recorded until it is closed again, and she is told now.
+          const waits = closed ? "" : await openingHoldsBackResults(tx, eventId, stage.id);
+          return { ok: true, cut, notMade, asked, ofThePrizes, waits };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -10115,7 +10121,7 @@ export async function setRoundClosed(
   if (asked) await logAudit(eventId, "round-closed", drawWordsForTheRecord(asked, "close"), { matchId: stage.id });
   // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked, then a flight left with one player,
   // and the prize lines of one that has gone.
-  const said = [done.cut?.stays ?? "", done.notMade, asked, closed ? await loneFlightsSaid(eventId, stage.id) : "", done.ofThePrizes].filter(Boolean).join(" ");
+  const said = [done.cut?.stays ?? "", done.notMade, asked, closed ? await loneFlightsSaid(eventId, stage.id) : "", done.ofThePrizes, done.waits].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }

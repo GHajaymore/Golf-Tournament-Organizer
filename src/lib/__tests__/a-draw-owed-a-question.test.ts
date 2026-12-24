@@ -1,6 +1,6 @@
 import { readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cardAsRoundClosedLine, closedWithoutAsking, drawFollowsTheScores } from "@/lib/domain/bracket";
+import { cardAsRoundClosedLine, closedWithoutAsking, drawFollowsTheScores, drawMayBeChecked, flightsOwedACheck, reportWaitsWords, resultsWaitWords, resultWaitsWords } from "@/lib/domain/bracket";
 import { readSource } from "./source";
 
 /**
@@ -235,6 +235,25 @@ describe("a draw owed a question", () => {
     expect(drawFollowsTheScores(live, [knockout]), "a straight knockout, written down").toBe(false);
     expect(drawFollowsTheScores({ ...live, bracketDraw: "" }, [knockout]), "a straight knockout not written down yet").toBe(true);
   });
+
+  /**
+   * A DIVISION INTO FLIGHTS IS CHECKED FOR ONE THING, WHO HAS LEFT, and owed that only by Complete (24 Dec 2026). Its mark is on the
+   * knockout's own round; a mark on the round before it says a score came in, which moves nobody in a division.
+   */
+  it("a division is owed a check by the mark on the knockout's round and by no other, and is checked once it is published", () => {
+    const at = new Date(1);
+    const medalRound = { type: "Stroke Play Round", closedAt: new Date(0), drawOwedAt: null as Date | null };
+    const knockout = { type: "Bracket Stage", closedAt: null, drawOwedAt: null as Date | null };
+    const flights = { status: "live", bracketMode: "flights", bracketDraw: '{"v":2}' };
+    const asked = (event: typeof flights, stages: Array<{ type: string; closedAt: Date | null; drawOwedAt: Date | null }>) => [flightsOwedACheck(event, stages), drawMayBeChecked(event, stages)];
+    const marked = [medalRound, { ...knockout, drawOwedAt: at }];
+    expect(asked(flights, marked)).toEqual([true, true]);
+    expect(asked(flights, [medalRound, knockout]), "nobody marked it").toEqual([false, false]);
+    expect(asked(flights, [{ ...medalRound, drawOwedAt: at }, knockout]), "a card came in while the tournament was busy").toEqual([false, false]);
+    expect(asked(flights, [{ ...medalRound, closedAt: null }, marked[1]]), "the medal is open again: its close is the check").toEqual([true, false]);
+    expect(asked({ ...flights, bracketDraw: "" }, marked), "not divided").toEqual([false, false]);
+    expect(asked({ ...flights, bracketMode: "single" }, marked), "a flat draw is the scores' to decide").toEqual([false, true]);
+  });
 });
 
 /**
@@ -353,6 +372,40 @@ describe("a result, a report and an approval ask an owed draw first", () => {
   });
 });
 
+/**
+ * THE FIRST RESULT WAITS UNTIL EVERY ROUND BEFORE THE KNOCKOUT IS CLOSED (Golf Product Lead, 24 Dec 2026, KO-1 to KO-10). What it does is
+ * the rows' (`a-result-waits-for-an-open-round.audit.test.ts`); this is that it is one question, asked in the two places a result or a
+ * report is written, and behind the event's lock: asked before it, a round opened in between would be missed.
+ */
+describe("a first result waits for an open round", () => {
+  const service = readSource("src/lib/services/knockout-result.ts");
+  const bodyOf = (name: string, src = service) => src.split(`function ${name}(`)[1]?.split(/\n\}\r?\n/)[0] ?? "";
+  const LOCK = "await lockEventFirst(tx,";
+  const ASKED = "openRoundThisWaitsFor(tx,";
+  const inOrder = (body: string, steps: string[]) => {
+    const at = steps.map((s) => body.indexOf(s));
+    return at.every((i) => i >= 0) && [...at].sort((a, b) => a - b).join() === at.join();
+  };
+
+  it("one question, asked behind the lock and before anything is written", () => {
+    expect(service.split(`await ${ASKED}`).length - 1, "asked by the one write of a first result, and by a report's door").toBe(2);
+    expect(inOrder(bodyOf("tieWriteUnderLock"), ["if (m.winnerId) return", ASKED, "await writeTheDrawDown(tx"])).toBe(true);
+    for (const door of ["recordTieUnderLock", "approveTieReportUnderLock"]) {
+      expect(inOrder(bodyOf(door), [LOCK, "await askTheOwedDraw(tx", "await tieWriteUnderLock(tx"]), door).toBe(true);
+    }
+    expect(inOrder(bodyOf("fileTieReportUnderLock"), [LOCK, "await askTheOwedDraw(tx", "tieReportRefusal(", ASKED, "await writeTheDrawDown(tx"])).toBe(true);
+    // CONTROL: asked before the lock is taken, it is seen not to be behind it.
+    expect(inOrder(`x = await ${ASKED} e);\n${LOCK} e);`, [LOCK, ASKED])).toBe(false);
+  });
+
+  it("its words, for staff, for a player and for the press that opens the round", () => {
+    expect(resultWaitsWords("Round 1", true)).toBe("Round 1 is open again, so this draw may still change. Close Round 1 first, then record the result.");
+    expect(resultWaitsWords("Round 2", false)).toBe("Round 2 is not closed yet, so this draw may still change. Close Round 2 first, then record the result.");
+    expect(reportWaitsWords("Round 1")).toBe("This draw is not settled yet, because the committee has Round 1 open. Tell the committee, and report your result when it is closed.");
+    expect(resultsWaitWords("Round 1")).toBe("While Round 1 is open, no knockout result can be recorded. Close it again when the card is right.");
+  });
+});
+
 describe("the Committee checks the draw on the Bracket", () => {
   it("changed, stands, busy: each in its words, and only a change is on the record", async () => {
     published();
@@ -383,7 +436,7 @@ describe("the Committee checks the draw on the Bracket", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
     const page = readSource("src/app/(app)/bracket/page.tsx");
     expect(page).toMatch(/\{isStaff && <DrawNotChecked owed=\{owed\} \/>\}/);
-    expect(page).toMatch(/const owed = state\.event\.status !== "completed" && drawFollowsTheScores\(state\.event, state\.stages\) \?/);
+    expect(page).toMatch(/const owed = state\.event\.status !== "completed" && drawMayBeChecked\(state\.event, state\.stages\) \?/);
   });
 });
 
@@ -406,5 +459,13 @@ describe("Complete leaves a published draw owed a question", () => {
     const complete = readSource("src/app/actions/tournament.ts").split("export async function setEventStatus(")[1].split("\nexport async function ")[0];
     expect(complete).toMatch(/const owed = closedWithoutAsking\(current, all\);/);
     expect(complete).toMatch(/where: \{ id: \{ in: owed \} \}, data: \{ closedAt: now, drawOwedAt: now \}/);
+  });
+
+  // Asked and marked before a round is closed: the closed round publishes the draw, and from then who left keeps the place.
+  it("a division nobody has fixed is marked on the knockout's round, before the rounds are closed", () => {
+    const complete = readSource("src/app/actions/tournament.ts").split("export async function setEventStatus(")[1].split("\nexport async function ")[0];
+    const steps = ["await flightsNotFixedYet(prisma, eventId)", "all.filter((st) => isKnockoutRound(st.type))", "data: { drawOwedAt: now }", "data: { closedAt: now, drawOwedAt: now }", "data: { closedAt: now }"].map((s) => complete.indexOf(s));
+    expect(steps.every((i) => i >= 0)).toBe(true);
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps);
   });
 });

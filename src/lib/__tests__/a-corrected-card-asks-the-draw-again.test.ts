@@ -248,7 +248,11 @@ describe("a score corrected after its round is closed asks the knockout draw aga
     expect(keep.indexOf("drawOwedAt: null")).toBeGreaterThan(-1);
     expect(keep.indexOf("drawOwedAt: null")).toBeLessThan(keep.indexOf("db.event.findUnique("));
     const takesOff = [...services, ...Object.entries(read("src/app/actions")).flatMap(([file, src]) => functionsOf(file, src))].filter((f) => /drawOwedAt: null\b/.test(f.body)).map((f) => f.name);
-    expect(takesOff).toEqual(["keepPublishedDraw"]);
+    // And a division's own mark, on the knockout's round (24 Dec 2026), by the one that answers it: whoever has left is taken out.
+    expect(takesOff).toEqual(["leaversOutOfTheFlights", "keepPublishedDraw"]);
+    expect(keep, "the ask leaves a division's mark for that one").toMatch(/const aDivisions = \{ type: \{ in: \[\.\.\.KNOCKOUT_STAGE_TYPES\] \}, event: \{ bracketMode: "flights" \} \};\s*if \(opts\.again\) await db\.stage\.updateMany\(\{ where: \{ eventId, drawOwedAt: \{ not: null \}, NOT: aDivisions \}/);
+    const leavers = part("leaversOutOfTheFlights");
+    expect(leavers.indexOf("drawOwedAt: null")).toBeLessThan(leavers.indexOf("tx.player.findMany("));
     // Nobody hands it a transaction, and nobody calls it inside one.
     const callers = ["src/app/actions", "src/lib/services"].flatMap((dir) => Object.entries(read(dir)).filter(([, src]) => /\bdrawAgain(IfClosed|AfterACut)\(/.test(src)));
     expect(callers.length, "CONTROL: the callers are found").toBeGreaterThan(5);

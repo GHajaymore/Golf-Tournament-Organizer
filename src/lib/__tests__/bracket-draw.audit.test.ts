@@ -38,7 +38,9 @@ const A_WINS = JSON.stringify(new Array(18).fill("A"));
 
 let orgId = "";
 
-async function seedKnockout() {
+/** The round robin finished: no first result is recorded while it is open (ruling of 24 Dec 2026). The tournament is still a draft, so its draw is not published. */
+const CLOSED = { closedAt: new Date() };
+async function seedKnockout(roundRobin: { closedAt?: Date } = {}) {
   const event = await prisma.event.create({
     data: {
       organizationId: orgId,
@@ -60,7 +62,7 @@ async function seedKnockout() {
   });
   const eventId = event.id;
   const rr = await prisma.stage.create({
-    data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18 },
+    data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18, ...roundRobin },
   });
   await prisma.stage.create({
     data: { eventId, position: 1, type: "Bracket Stage", format: "Match Play", holes: 18 },
@@ -275,7 +277,7 @@ describe("the draw is written by the first result and released by the last", () 
       .bracketDraw;
 
   it("records the draw the organizer was looking at, on the first result", async () => {
-    const { eventId } = await seedKnockout();
+    const { eventId } = await seedKnockout(CLOSED);
     const state = await loadEventState(eventId);
     const expected = state!.qualifiers.map((p) => p.id);
     const first = state!.brackets.winners.rounds[0].matches[0];
@@ -291,7 +293,7 @@ describe("the draw is written by the first result and released by the last", () 
     // Only the FIRST result freezes it. A second write that re-froze would
     // re-seed from whatever the standings had become in between, which is the
     // original bug with an extra step.
-    const { eventId, rr, flight, ids } = await seedKnockout();
+    const { eventId, rr, flight, ids } = await seedKnockout(CLOSED);
     const state = await loadEventState(eventId);
     const first = state!.brackets.winners.rounds[0].matches[0];
     const second = state!.brackets.winners.rounds[0].matches[1];
@@ -322,7 +324,7 @@ describe("the draw is written by the first result and released by the last", () 
      * player shorter, and that slot would be gone for good, taking the
      * pairings after it along with it.
      */
-    const { eventId } = await seedKnockout();
+    const { eventId } = await seedKnockout(CLOSED);
     const state = await loadEventState(eventId);
     const first = state!.brackets.winners.rounds[0].matches[0];
     const second = state!.brackets.winners.rounds[0].matches[1];
@@ -347,7 +349,7 @@ describe("the draw is written by the first result and released by the last", () 
      * with nothing in the UI to say so. A bracket with no results has not
      * started, so there is no draw to protect.
      */
-    const { eventId } = await seedKnockout();
+    const { eventId } = await seedKnockout(CLOSED);
     const state = await loadEventState(eventId);
     const first = state!.brackets.winners.rounds[0].matches[0];
 
@@ -362,7 +364,7 @@ describe("the draw is written by the first result and released by the last", () 
   });
 
   it("holds the draw while any other result still stands", async () => {
-    const { eventId } = await seedKnockout();
+    const { eventId } = await seedKnockout(CLOSED);
     const state = await loadEventState(eventId);
     const first = state!.brackets.winners.rounds[0].matches[0];
     const second = state!.brackets.winners.rounds[0].matches[1];

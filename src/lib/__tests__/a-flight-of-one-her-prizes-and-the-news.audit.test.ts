@@ -430,10 +430,14 @@ describe("3. a flight goes, and its prize lines with it", () => {
     expect([said.startsWith("Published to players."), said.endsWith(` ${ONE_GONE}`)], said).toEqual([true, true]);
   });
 
-  it("L6: the first result fixes the flights while the medal is still open: the lines go, on the record and nowhere else", async () => {
+  // The medal is closed and the tournament not launched, so no close and no launch has fixed them. (While the medal is OPEN no first
+  // result is recorded: ruling of 24 Dec 2026, KO-1.)
+  it("L6: the first result fixes the flights of a tournament not yet published: the lines go, on the record and nowhere else", async () => {
     const t = await tournament({ flights: [OTHER_FOUR, ["Dee", "Ida"]], open: true });
     await offered(t, [...STAY, ["Flight B — Winner", 15]]);
     for (const who of ["Dee", "Ida"]) await withdraws(t, who);
+    await prisma.stage.update({ where: { id: t.medalId }, data: { closedAt: new Date() } });
+    await prisma.event.update({ where: { id: t.eventId }, data: { status: "draft", launchedAt: null } });
     expect({ lines: await lines(t), removed: await removed(t) }, "the withdrawals took nothing").toEqual({ lines: [...STILL_THERE, "Flight B — Winner 15"], removed: [] });
     const answer = await wins(t, "winners-0-0", "Ann", "Gus");
     expect({ draws: await labels(t), lines: await lines(t), removed: await removed(t) }).toEqual({ draws: ["Flight A"], lines: STILL_THERE, removed: ["Removed Flight B — Winner — 15"] });

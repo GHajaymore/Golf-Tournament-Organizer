@@ -43,6 +43,11 @@ export function aCutWasMadeBeforeTheKnockout(
   return at > 0 && inOrder.slice(0, at).some((r) => cutMadeInto(r.id) !== null);
 }
 
+/** Whether a tie of one draw is among those played. `kind` is the draw's own word (`flightKind`), which every key of it opens with. */
+export function aTieIsPlayedIn(kind: string, playedKeys: readonly string[]): boolean {
+  return playedKeys.some((k) => k.startsWith(`${kind}-`));
+}
+
 /**
  * EACH FLIGHT OF A DIVISION AS THE CUT NOW STANDS (G4, 22 Dec 2026): its players less anybody a cut, made again since the
  * field was divided, now leaves out. He never qualified, so he is out at once, whether the draw is published or not, and
@@ -58,7 +63,7 @@ export function flightsAsTheCutStands(
   cutMadeInto: (roundId: string) => ReadonlySet<string> | null,
 ): string[][] {
   return brackets.map((b, i) => {
-    if (playedKeys.some((k) => k.startsWith(`${flightKind(i)}-`))) return [...b.playerIds];
+    if (aTieIsPlayedIn(flightKind(i), playedKeys)) return [...b.playerIds];
     const made = whoMayBeDrawn(b.playerIds, rounds, cutMadeInto);
     return b.playerIds.filter((id) => made.has(id));
   });

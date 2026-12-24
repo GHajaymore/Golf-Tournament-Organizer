@@ -20,7 +20,7 @@ import { BracketReports, type BracketReportRow } from "@/components/BracketRepor
 import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
 import { DrawNotChecked } from "@/components/DrawNotChecked";
 import { disqualifiedInDraw } from "@/lib/services/knockout-result";
-import { drawFollowsTheScores } from "@/lib/domain/bracket";
+import { drawMayBeChecked } from "@/lib/domain/bracket";
 import { openTieReport } from "@/lib/domain/my-tie";
 import { toPlay, playByFormRounds } from "@/lib/domain/knockout-play-by";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
@@ -105,9 +105,9 @@ export default async function BracketPage() {
     : [];
 
   // The latest score the draw was not asked about (`Stage.drawOwedAt`), or null: nothing is asked of a completed tournament's draw,
-  // nor of one the scores do not decide.
+  // nor of one there is nothing to check in (`drawMayBeChecked`).
   const marks = state.stages.flatMap((s) => (s.drawOwedAt ? [new Date(s.drawOwedAt).toISOString()] : []));
-  const owed = state.event.status !== "completed" && drawFollowsTheScores(state.event, state.stages) ? (marks.sort().at(-1) ?? null) : null;
+  const owed = state.event.status !== "completed" && drawMayBeChecked(state.event, state.stages) ? (marks.sort().at(-1) ?? null) : null;
 
   /**
    * WHERE THE KNOCKOUT'S SET-UP IS DRAWN (R9c): the flights, the play-by dates and the note about the play-off for third

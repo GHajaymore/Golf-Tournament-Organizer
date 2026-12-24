@@ -89,6 +89,10 @@ const win = async (key: string, a: string, b: string, w: string, how = "played",
   expect(r.ok, `${key} ${a} v ${b}: ${r.error}`).toBe(true);
 };
 const places = async () => finishingPositions(await state()).map((x) => `${x.playerId}:${x.rank}`);
+/** The qualifying round closed, on its row and by no press. */
+const s0Closed = () => void ((fake.db.Stage[0] as Row).closedAt = new Date("2026-06-06T18:00:00Z"));
+/** What the press that opens Round 1 says while nothing holds the draw (ruling of 24 Dec 2026). */
+const OPENED = "While Round 1 is open, no knockout result can be recorded. Close it again when the card is right.";
 const EIGHT = ["p01 v p08", "p04 v p05", "p03 v p06", "p02 v p07"];
 const THIRTEEN = [
   "p01 v Bye > p01", "p08 v p09", "p04 v p13", "p05 v p12",
@@ -155,8 +159,21 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
     expect(await round()).toEqual(["p01 v p05", "p03 v p04"]);
   });
 
-  it("the first result fixes the draw where that comes before the round is closed", async () => {
+  // It fixed the draw from here until 24 Dec 2026: held by a card still open to correction, it held the wrong players in it.
+  it("no result comes before the round is closed: it is refused, and fixes nothing", async () => {
     medalThenFour();
+    expect(await T.recordTieResult({ key: "winners-0-0", players: ["p01", "p04"], winnerId: "p04", how: "played", margin: "3&2" })).toEqual({
+      ok: false,
+      error: "Round 1 is not closed yet, so this draw may still change. Close Round 1 first, then record the result.",
+    });
+    expect([fake.db.BracketWinner ?? [], event().bracketDraw]).toEqual([[], ""]);
+    await T.removeSignup("p02");
+    expect(await round(), "p05 comes in, as before any result").toEqual(["p01 v p05", "p03 v p04"]);
+  });
+
+  it("the first result fixes a draw nobody had written down", async () => {
+    medalThenFour();
+    s0Closed();
     await win("winners-0-0", "p01", "p04", "p04");
     await T.removeSignup("p02");
     expect(await round()).toEqual(["p01 v p04 > p04", "p02 v p03"]);
@@ -234,15 +251,16 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
   const AS_PUBLISHED = JSON.stringify(["p01", "p02", "p03", "p04"]);
   const STANDS = "The draw stands. zz p03 withdrew, so zz p02 has a walkover.";
   const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
-  /** Published, p03 gone if he is to go, and the round open again. */
-  async function reopened(p03Goes: boolean, p01 = 71) {
+  /** Published, p03 gone if he is to go, his walkover given if it is to be, and the round open again. */
+  async function reopened(p03Goes: boolean, p01 = 71, given = false) {
     medalThenFour();
     (fake.db.Scorecard[0] as Row).strokes = gross(p01);
     expect(await T.setRoundClosed("s0", true), "CONTROL: the first close says nothing").toEqual({ ok: true });
     expect(event().bracketDraw).toBe(AS_PUBLISHED);
     if (p03Goes) await T.removeSignup("p03");
-    expect(await T.setRoundClosed("s0", false)).toEqual({ ok: true });
-    expect(await round(), "while it is open the players see the draw they were told").toEqual(FOUR);
+    if (given) await win("winners-0-1", "p02", "p03", "p02", "walkover");
+    expect(await T.setRoundClosed("s0", false), "it is said only while nothing holds the draw").toEqual(given ? { ok: true } : { ok: true, said: OPENED });
+    expect(await round(), "while it is open the players see the draw they were told").toEqual(given ? [FOUR[0], `${FOUR[1]} > p02`] : FOUR);
     for (const c of fake.db.Scorecard as Row[]) c.status = "certified";
   }
   const correct = async (n: number, g: number) => expect(await T.saveScorecard("s0", P(n), JSON.parse(gross(g)))).toMatchObject({ ok: true });
@@ -271,8 +289,7 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
   });
 
   it("d) the same with p03's walkover recorded: the draw is kept, the card is saved, and the screen says why", async () => {
-    await reopened(true);
-    await win("winners-0-1", "p02", "p03", "p02", "walkover");
+    await reopened(true, 71, true);
     await correct(5, 73);
     expect(await close()).toEqual({ ok: true, said: "Who qualified has changed, but the draw is kept because a tie has a result." });
     expect(event().bracketDraw).toBe(AS_PUBLISHED);
@@ -287,12 +304,16 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
     expect(await round()).toEqual(FOUR);
   });
 
-  it("a walkover recorded and taken back while the round is open does not take the published draw down", async () => {
-    await reopened(true);
-    await win("winners-0-1", "p02", "p03", "p02", "walkover");
+  it("a walkover taken back while the round is open does not take the published draw down, and is not given again until it is closed", async () => {
+    await reopened(true, 71, true);
     expect((await undoTieResult({ key: "winners-0-1", players: ["p02", "p03"] })).ok).toBe(true);
     expect(event().bracketDraw).toBe(AS_PUBLISHED);
+    expect(await T.recordTieResult({ key: "winners-0-1", players: ["p02", "p03"], winnerId: "p02", how: "walkover" })).toEqual({
+      ok: false,
+      error: "Round 1 is open again, so this draw may still change. Close Round 1 first, then record the result.",
+    });
     expect(await close()).toEqual({ ok: true, said: STANDS });
+    await win("winners-0-1", "p02", "p03", "p02", "walkover");
   });
 
   it("the qualifying line moved while the round is open, and moved back: nothing is drawn until the close asks", async () => {
@@ -305,8 +326,10 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
     expect(await close()).toEqual({ ok: true, said: STANDS });
   });
 
+  // Not published to the players, so its draw is not theirs yet, though the round is closed.
   it("CONTROL: never published, a result taken back still opens the draw again", async () => {
-    medalThenFour();
+    medalThenFour({ status: "draft" });
+    s0Closed();
     await win("winners-0-0", "p01", "p04", "p04");
     expect((await undoTieResult({ key: "winners-0-0", players: ["p01", "p04"] })).ok).toBe(true);
     expect(event().bracketDraw).toBe("");
@@ -336,7 +359,7 @@ describe("a qualifier disqualified after the draw is published: his going moves 
     return r.inDraw;
   };
   const closeAgain = async () => {
-    expect(await T.setRoundClosed("s0", false)).toEqual({ ok: true });
+    expect(await T.setRoundClosed("s0", false)).toMatchObject({ ok: true });
     return T.setRoundClosed("s0", true);
   };
 
@@ -362,7 +385,7 @@ describe("a qualifier disqualified after the draw is published: his going moves 
   it("G1-g: re-opened and closed with no card changed, p05 is in for him", async () => {
     await published();
     await ruledOut();
-    expect(await T.setRoundClosed("s0", false)).toEqual({ ok: true });
+    expect(await T.setRoundClosed("s0", false)).toEqual({ ok: true, said: OPENED });
     expect(await round(), "while it is open the players see the draw they were told").toEqual(FOUR);
     expect(await disqualifiedInDraw("e")).toEqual([
       { playerId: "p03", said: "zz p03 is still in the draw. Round 1 is open: when you close it, zz p05 comes in and the draw is made again.", round: { stageId: "s0", name: "Round 1", open: true } },
@@ -608,6 +631,7 @@ describe("K1: nobody is champion, placed or in the season while the knockout is 
   };
   it("after a medal: the report, the places and the season name nobody until the Final is in", async () => {
     medalThenFour();
+    s0Closed();
     await notYet();
     await win("winners-0-0", "p01", "p04", "p04");
     await notYet();
@@ -651,6 +675,7 @@ describe("K1: nobody is champion, placed or in the season while the knockout is 
 
   it("the day it changed: completed before it keeps what was published, completed on it reads the draw", async () => {
     medalThenFour();
+    s0Closed();
     await win("winners-0-0", "p01", "p04", "p04");
     event().status = "completed";
     event().completedAt = new Date(KNOCKOUT_PLACES_FROM_THE_DRAW_FROM.getTime() - 1);
