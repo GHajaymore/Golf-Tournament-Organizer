@@ -173,6 +173,9 @@ export async function eventNextForMany(
             }
           : null;
         facts.disputed = state.reviewing.disputed;
+        // The board's round IS the league's (`currentRoundIndex`): this hands it on, with each drawn round robin's matches.
+        const weeks = tf.rounds.filter((r) => r.type === "Round Robin" && r.matches > 0).map((r) => ({ id: r.id, matches: r.matches, over: r.matchesOver }));
+        facts.league = b && weeks.some((w) => w.id === b.id) ? { on: b.id, rounds: weeks } : null;
       }
     }
 

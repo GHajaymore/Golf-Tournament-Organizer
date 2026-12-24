@@ -243,9 +243,9 @@ describe("the pages ask the one boolean", () => {
    * here as both Rounds screens draw it (`RoundOnTheDay`), because the rule alone cannot see whether the screen told it the
    * round's own closed mark.
    */
-  it("the Rounds screens draw the tick on a CLOSED round of singles and a closed knockout, ticked, with what unticking does; not on an open one", () => {
+  it("the Rounds screens draw the tick on a CLOSED cup session of singles and a closed knockout, ticked, with what unticking does; not on an open one", () => {
     const GOES = "The tick then goes and players can enter scores again, until Make results final closes the round.";
-    for (const type of ["Round Robin", "Bracket Stage"]) {
+    for (const type of ["Team Session", "Bracket Stage"]) {
       const matches = (closed: boolean) =>
         renderToStaticMarkup(<StagesClient {...oldProps} stages={[stage({ type, format: "Match Play", scoringBasis: "gross", closed })]} onTheDayHere />);
       const shut = matches(true);
@@ -256,6 +256,16 @@ describe("the pages ask the one boolean", () => {
       expect(count(open, "Scoring window"), `the open ${type} drew nothing at all, so the next line would pass on nothing`).toBeGreaterThan(0);
       expect(count(open, TICK), `an open ${type} offered the tick`).toBe(0);
       expect(open, type).not.toContain(GOES);
+    }
+    // A ROUND ROBIN OF MATCHES has it open or closed (18 Dec 2026): closing it is how a league held by a match still out moves on,
+    // so it is never told the tick goes. Match Play and Nassau, which had none while they were open.
+    for (const format of ["Match Play", "Nassau"]) {
+      for (const closed of [false, true]) {
+        const league = renderToStaticMarkup(<StagesClient {...oldProps} stages={[stage({ type: "Round Robin", format, scoringBasis: "gross", closed })]} onTheDayHere />);
+        expect(count(league, TICK), `${format}, ${closed ? "closed" : "open"}`).toBe(1);
+        expect(league, format).not.toContain(GOES);
+        if (closed) expect(league, format).toContain("nothing is lost either way.");
+      }
     }
     // CONTROL: a round of cards has the tick open or closed, and can be ticked again.
     const medal = renderToStaticMarkup(<StagesClient {...oldProps} stages={[stage({ closed: true })]} onTheDayHere />);

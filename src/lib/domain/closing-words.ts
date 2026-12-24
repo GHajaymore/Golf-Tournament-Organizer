@@ -47,6 +47,21 @@ export function matchesState(closed: boolean, finished: number, total: number, r
   return `${finished} of ${total} ${total === 1 ? "match" : "matches"} finished`;
 }
 
+/**
+ * A LEAGUE HELD ON ITS ROUND (the rulings of 18 Dec 2026), by a match still to finish, or by the next round's own day once
+ * every match is over: how many are in, and what opens the next round. The one sentence the event home, the status card, the
+ * step bar and Score entry say; staff only.
+ * `nextDay` is the next round's own day in the club's words, or "" where nobody dated it: only a match out holds it then.
+ */
+export function heldRoundWords(r: { round: string; finished: number; total: number; next: string; nextDay: string }): string {
+  const left = r.total - r.finished;
+  const opens = r.nextDay
+    ? `on ${r.nextDay}, or sooner if you close ${r.round}`
+    : `when ${left === 1 ? "the last one is in" : `the last ${left} are in`}, or when you close ${r.round}`;
+  const state = matchesState(false, r.finished, r.total, r.round);
+  return `${r.round}: ${state[0].toLowerCase()}${state.slice(1)}. ${r.next} opens ${opens}.`;
+}
+
 /** What a round waits for before it can be closed: a card round its last card, a match round (knockout too) its last match (B132, B139). */
 export function lastToComeIn(kind: ClosingKind): string {
   return kind === "match" ? "the last match is finished" : "the last card is in";
@@ -66,23 +81,27 @@ export function windowWords(kind: ClosingKind): { extended: string; keptOpen: st
 }
 
 /**
- * Whether a round has the "This round is finished" tick at all. An OPEN knockout and an OPEN round of match points have none:
- * there is no place for closing to take (the question `RoundOnTheDay` has always asked, said once for both screens).
+ * Whether a round has the "This round is finished" tick at all. An OPEN knockout and an OPEN cup session of match points have
+ * none: there is no place for closing to take (the question `RoundOnTheDay` has always asked, said once for both screens).
+ *
+ * EVERY ROUND ROBIN HAS IT, match points included (18 Dec 2026): one match nobody will play holds an undated league on its
+ * round, and closing the round is how the committee lets it go. Match Play and Nassau had no tick, so they had no way out.
  *
  * ANY CLOSED ROUND HAS IT, to be opened with. Completing the tournament closes every round still open, a knockout too, and
  * reopening the tournament leaves them closed. A refusal that says "untick This round is finished" must never ask for a tick the
- * round does not draw: it can name a singles round, and a knockout whose play-off for third has a score.
+ * round does not draw: it can name a cup's singles, and a knockout whose play-off for third has a score.
  *
  * Opening a knockout again moves nothing after it: its draw waits for the rounds BEFORE it (`drawIsPublished`), no cut is taken
  * out of it, and open is how every knockout is played. Only Make results final closes one.
  */
 export function closingTickShown(stage: { type: string; format: string; scoringBasis: string; closed: boolean }): boolean {
-  return stage.closed || (stage.type !== "Bracket Stage" && standingsUnit(stage.format, stage.scoringBasis) !== "match points");
+  if (stage.closed || stage.type === "Round Robin") return true;
+  return stage.type !== "Bracket Stage" && standingsUnit(stage.format, stage.scoringBasis) !== "match points";
 }
 
 /**
  * Whether unticking a closed round takes the tick away with it: the round has none while it is open, so it cannot be ticked
- * again by hand, and only Make results final closes it. The words beside the tick say so.
+ * again by hand, and only Make results final closes it. The words beside the tick say so. Never a round robin, which keeps it.
  */
 export function tickGoesWhenOpened(stage: { type: string; format: string; scoringBasis: string }): boolean {
   return !closingTickShown({ type: stage.type, format: stage.format, scoringBasis: stage.scoringBasis, closed: false });

@@ -124,10 +124,9 @@ export function countedOnTheCard(holes: HoleResult[], startHole = 1): HoleResult
  *
  * The distinction this exists for: `matchSettled` in services/tournament.ts
  * answers a different question with a very similar name. It is satisfied by a
- * match with ONE hole on it, which is exactly right for "which round is the
- * tournament on" — a round somebody has begun scoring is the round being
- * played — and exactly wrong for anything that pays out. A match one hole old
- * is not a result.
+ * match with ONE hole on it, which is exactly right for "has this match begun"
+ * and exactly wrong for anything that pays out, or that asks whether a round is
+ * finished. A match one hole old is not a result.
  *
  * That gap was load-bearing. `roundMoneyFor` fed `matchSettled` into
  * `roundMoneyIsFinal`, so a match round flipped to "final" the moment every

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { playersWithNoCard, noCardReturnedWords, noCardReturnedLabel, closingState } from "../missing-cards";
-import { closingWords, closingTickShown, closingKind, matchesState, tickGoesWhenOpened, windowWords } from "../closing-words";
+import { closingWords, closingTickShown, closingKind, heldRoundWords, matchesState, tickGoesWhenOpened, windowWords } from "../closing-words";
 import { storedMatchIsOver } from "../match";
 import { unplacedWorking, CITE } from "../figure-working";
 import { scoreEntryAsksWhere } from "../venue";
@@ -76,10 +76,14 @@ describe("what the tick says about itself", () => {
     expect(points.whole.startsWith(points.short.replace(/\.$/, ""))).toBe(true);
   });
 
-  it("is offered for a round with a place to take, and not for an open bracket or an open round of match points", () => {
+  it("is offered for a round with a place to take and for every round robin, and not for an open bracket or an open cup session of match points", () => {
     expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", closed: false })).toBe(true);
     expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
-    expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
+    expect(closingTickShown({ type: "Team Session", format: "Match Play", scoringBasis: "gross", closed: false })).toBe(false);
+    // 18 Dec 2026: one match nobody will play holds an undated league on its round, and closing it is how it is let go.
+    for (const format of ["Match Play", "Nassau"]) {
+      expect(closingTickShown({ type: "Round Robin", format, scoringBasis: "gross", closed: false }), format).toBe(true);
+    }
   });
 
   /**
@@ -88,27 +92,45 @@ describe("what the tick says about itself", () => {
    * play-off for third has a score, with "untick This round is finished": a tick it did not draw. Open, it still has none.
    */
   it("is there on ANY CLOSED round, as completing the tournament closes them all, so it can be unticked as the refusals ask", () => {
-    for (const scoringBasis of ["gross", "net"]) {
-      expect(closingTickShown({ type: "Round Robin", format: "Match Play", scoringBasis, closed: true }), scoringBasis).toBe(true);
+    for (const type of ["Round Robin", "Team Session", "Bracket Stage"]) {
+      for (const scoringBasis of ["gross", "net"]) {
+        expect(closingTickShown({ type, format: "Match Play", scoringBasis, closed: true }), `a closed ${type}, ${scoringBasis}`).toBe(true);
+      }
     }
     expect(closingTickShown({ type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross", closed: true })).toBe(true);
-    for (const scoringBasis of ["gross", "net"]) {
-      expect(closingTickShown({ type: "Bracket Stage", format: "Match Play", scoringBasis, closed: true }), `a closed knockout, ${scoringBasis}`).toBe(true);
-    }
   });
 
   it("says the tick goes where the round has none once it is open, and that nothing is lost only where it can be ticked again", () => {
-    const singles = { type: "Round Robin", format: "Match Play", scoringBasis: "net" };
-    const knockout = { ...singles, type: "Bracket Stage" };
+    const cupSingles = { type: "Team Session", format: "Match Play", scoringBasis: "net" };
+    const knockout = { ...cupSingles, type: "Bracket Stage" };
+    // A round robin keeps its tick open or closed, so "the tick then goes" would be untrue beside it.
+    const roundRobin = { ...cupSingles, type: "Round Robin" };
+    const nassau = { ...roundRobin, format: "Nassau" };
     const medal = { type: "Stroke Play Round", format: "Stroke Play", scoringBasis: "gross" };
     const session = { type: "Team Session", format: "Four-Ball", scoringBasis: "gross" };
-    expect([singles, knockout, medal, session].map(tickGoesWhenOpened)).toEqual([true, true, false, false]);
+    expect([cupSingles, knockout, roundRobin, nassau, medal, session].map(tickGoesWhenOpened)).toEqual([true, true, false, false, false, false]);
 
     expect(closingWords("match", true).closedNote).toBe(
       "Closed. Untick it to correct a match. The tick then goes and players can enter scores again, until Make results final closes the round.",
     );
     expect(closingWords("match", false).closedNote).toBe("Closed. Untick it to correct a match — nothing is lost either way.");
     expect(closingWords("stroke", false).closedNote).toBe("Closed. Untick it to take a late card or correct one — nothing is lost either way.");
+  });
+});
+
+/** The rulings of 18 Dec 2026, letter for letter: what holds the league on its round, and what lets it go. */
+describe("a league held on a round by a match still to finish, or by the next round's own day", () => {
+  const held = { round: "Round 1", finished: 5, total: 6, next: "Round 2", nextDay: "" };
+  it("says how many are in, and that the last one or closing the round opens the next", () => {
+    expect(heldRoundWords(held)).toBe("Round 1: 5 of 6 matches finished. Round 2 opens when the last one is in, or when you close Round 1.");
+    expect(heldRoundWords({ ...held, finished: 4 })).toBe("Round 1: 4 of 6 matches finished. Round 2 opens when the last 2 are in, or when you close Round 1.");
+  });
+  it("names the day the next round opens by itself, where it has one", () => {
+    expect(heldRoundWords({ ...held, nextDay: "Thu 7 Jan" })).toBe("Round 1: 5 of 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
+  });
+  it("with every match over, says so, and the day the next round opens", () => {
+    expect(heldRoundWords({ ...held, finished: 6, nextDay: "Thu 7 Jan" })).toBe("Round 1: all 6 matches finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
+    expect(heldRoundWords({ ...held, finished: 1, total: 1, nextDay: "Thu 7 Jan" })).toBe("Round 1: the match is finished. Round 2 opens on Thu 7 Jan, or sooner if you close Round 1.");
   });
 });
 
