@@ -163,6 +163,7 @@ test("My match: a concession kept beneath a won card is said, whole on the scree
     // By its words: "Match over" is a status on this card too.
     const said = page.getByRole("status").filter({ hasText: "conceded this match" });
     await open();
+    await expect(chip(page, 17), "the card is not drawn, so nothing said on it proves nothing").toBeVisible();
     await expect(said, "CONTROL: the concession decides, and nothing is said of the scores").toHaveCount(0);
 
     await test.step("a mistaken 17 wins the card, and the line says what became of the concession", async () => {
@@ -192,7 +193,8 @@ test("My match: a concession kept beneath a won card is said, whole on the scree
       await expect(said, "the line is said over a card that is not won").toHaveCount(0);
       await expect.poll(atTheClub, { timeout: 20_000, message: "the concession does not stand again" }).toEqual({ seventeen: "B", conceded: true });
       await open();
-      await expect(said).toHaveCount(0);
+      await expect(chip(page, 17), "the page opened again does not show 17 as it was put right").toHaveAccessibleName(new RegExp(`won by ${literal(ben)}`));
+      await expect(said, "the page opened again still says it").toHaveCount(0);
     });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
