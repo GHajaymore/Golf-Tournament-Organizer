@@ -175,9 +175,9 @@ vi.mock("@/app/actions/play", () => ({
 vi.mock("@/app/actions/tournament", () => {
   const unused = vi.fn();
   /** One side card's answer, the same from both of its doors. */
-  const side = async (id: string, card: Card, read: Card) => {
-    const res = await club.send!({ card, read, id });
-    return res.ok ? { ok: true, stored: res.stored } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}) };
+  const side = async (id: string, card: Card, read: Card, order?: SaveFrom) => {
+    const res = await club.send!({ card, read, id, order });
+    return res.ok ? { ok: true, stored: res.stored, ...ordered(res) } : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
   };
   return {
     readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: async () => (club.signed.push("signed in"), { ok: true }), disputeScorecard: unused,
@@ -207,17 +207,17 @@ vi.mock("@/app/actions/tournament", () => {
         ? { ok: true, revision: now, status: "entered", stored: res.stored, storedPickUps: pickUps, ...ordered(res) }
         : { ok: false, conflict: { strokes: res.stored, pickUps, revision: now, words: res.words || undefined }, ...ordered(res) };
     },
-    saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card }[]) =>
+    saveScorecards: async (_stage: string, cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom }[]) =>
       Promise.all(
-        cards.map(async ({ playerId, strokes, read }) => {
-          const res = await club.send!({ card: strokes, read, id: playerId });
-          const held = res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: res.stored } : { theirs: res.stored }) } : {};
+        cards.map(async ({ playerId, strokes, read, from }) => {
+          const res = await club.send!({ card: strokes, read, id: playerId, order: from });
+          const held = { ...(res.stored ? { pickUps: holedOut(res.stored), ...(res.ok ? { stored: res.stored } : { theirs: res.stored }) } : {}), ...ordered(res) };
           return res.ok ? { playerId, ok: true, ...held } : { playerId, ok: false, error: res.words, ...perhapsHeld(res), ...held };
         }),
       ),
-    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card) => side(playerId, card, read),
-    saveTeamScorecards: async (cards: { playerId: string; strokes: Card; read: Card }[]) =>
-      Promise.all(cards.map(({ playerId, strokes, read }) => side(playerId, strokes, read))),
+    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card, from?: SaveFrom) => side(playerId, card, read, from),
+    saveTeamScorecards: async (cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom }[]) =>
+      Promise.all(cards.map(({ playerId, strokes, read, from }) => side(playerId, strokes, read, from))),
   };
 });
 
@@ -294,21 +294,22 @@ export const ROUND_CODE: Door = {
   screen: () => byRoundCode(),
   signed: () => byRoundCode({ signed: true }),
 };
-const deskStrokes = (casual: boolean) => (
+/** `writeNo`: the club's number for the card, on a page that is told it. */
+export const deskStrokes = (casual: boolean, writeNo?: number) => (
   <StrokePlayEntry
     {...four} casual={casual} yards={[]} stageId="s1" players={[{ id: "ann", name: "Ann Zz", handicap: 0 }] as never}
-    cardsByPlayer={{ ann: holed() }}
+    cardsByPlayer={{ ann: holed() }} {...(writeNo === undefined ? {} : { writeNoByPlayer: { ann: writeNo } })}
   />
 );
 export const DESK_CASUAL: Door = { ...STROKES, key: "desk casual", name: "Score entry's stroke card that saves by itself", id: "ann", screen: () => deskStrokes(true) };
 export const DESK_SAVED: Door = { ...STROKES, key: "desk saved", name: "Score entry's stroke card with its Save button", id: "ann", screen: () => deskStrokes(false), save: /Save scorecard/ };
-const sideEntry = (casual: boolean) => (
+export const sideEntry = (casual: boolean, writeNo?: number) => (
   <TeamEntryClient
     {...({
       ...four, casual, stageId: "s1", round: "R1", note: "",
       teams: [{
         teamId: "ta", teamName: "Ann & Bea", matchId: "", opponentName: "", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0,
-        cards: [{ playerId: "ann", playerName: "Ann Zz", handicap: 0, strokes: figures() }],
+        cards: [{ playerId: "ann", playerName: "Ann Zz", handicap: 0, strokes: figures(), ...(writeNo === undefined ? {} : { writeNo }) }],
       }],
     } as unknown as Parameters<typeof TeamEntryClient>[0])}
   />

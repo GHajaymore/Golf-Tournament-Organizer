@@ -1,6 +1,6 @@
 import { beforeEach } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_GRID, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, TAPPED, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
 import type { ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
@@ -171,6 +171,14 @@ export const DESK_STROKES_IN_ORDER: Door = { ...MATCH_CARD, key: "desk strokes",
 export const DESK_FROM_BEFORE: Door[] = [
   { ...DESK_IN_ORDER, screen: () => atTheDesk("hole-results", false) },
   { ...DESK_STROKES_IN_ORDER, screen: () => atTheDesk("gross-cards", false) },
+];
+
+/** Score entry's cards outside a match: a player's strokes and a side's card, each saving by itself (a casual round) and by its Save button. */
+export const DESK_CARDS_IN_ORDER: Door[] = [
+  { ...DESK_CASUAL, screen: () => deskStrokes(true, row.writeNo) },
+  { ...DESK_SAVED, screen: () => deskStrokes(false, row.writeNo) },
+  { ...DESK_SIDE, screen: () => sideEntry(true, row.writeNo) },
+  { ...TEAM, screen: () => sideEntry(false, row.writeNo) },
 ];
 
 export const TAPPED_IN_ORDER: Door = { ...TAPPED, screen: () => tapped() };
