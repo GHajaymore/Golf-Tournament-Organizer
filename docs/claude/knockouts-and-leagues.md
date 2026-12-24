@@ -103,7 +103,8 @@ else. Saving the same card again still asks the draw, unsaid (`savedAgain`); a s
 **Several cards in one press say at most two things of the draw** (the same rulings; `drawSaidInOnePress`, one function for the three
 Score entry screens). First the news, once: that the draw has changed, or is made; in several wordings, the last one. Then the last
 answer's own sentence, if it is not the news. "Could not be checked" goes once a later card WAS checked. A draw made in the press and
-taken away again by a level place is not said: only the level sentence is. An answer with no words never takes the level sentence back,
+taken away again by a level place is not said: a card that leaves two level takes back whatever was said from the press's first "The draw
+is made." on, and what was said before it stands (changed, level, made, level says changed, then level). An answer with no words never takes the level sentence back,
 for there is no draw then to stand. So a save's answer carries `said: ""` where the draw was asked and has no words, and no `said` where it
 was not asked, was busy, or a player pressed (`drawForStaff`). A card refused, or whose answer was lost, says nothing and takes nothing
 back. Strokes tapped into a match while an earlier one is still being saved are one press. Tests:

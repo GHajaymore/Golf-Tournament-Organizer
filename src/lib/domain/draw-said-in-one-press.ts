@@ -12,14 +12,18 @@ const isNews = (said: string) => said === DRAW_MADE_WORDS || said.startsWith(DRA
  * Every card in a closed round asks the whole draw again, so the last one answered is how it stands, and nothing from the cards between
  * is said but the news: that the draw has changed, or is made. In more than one wording, the last: it is the draw as it is now.
  *
+ * A draw made by a card of this press and taken away by a later one, which left two level, was never heard of. So a card that leaves two
+ * level takes back whatever was said from the first "The draw is made." on; what was said before it stands, for the players hold that draw.
+ *
  * `answers` is each card's `said`, in the order the club answered: the words; "" where the draw was asked and has none; undefined where
  * it was not asked, which is also a card refused or lost on the way. That one says nothing, so it takes nothing back.
  */
 export function drawSaidInOnePress(answers: readonly (string | undefined)[]): string {
   let news = "";
   let stands = "";
-  /** The draw was made by a card of this press, so the players had none before it. */
+  /** The draw was made by a card of this press, and the news as it was before the first that made it. */
   let made = false;
+  let before = "";
   /** On the last answer that did check, two are level for the last place, so there is no draw. */
   let level = false;
   for (const said of answers) {
@@ -33,11 +37,14 @@ export function drawSaidInOnePress(answers: readonly (string | undefined)[]): st
     if (said === DRAW_NOT_CHECKED_WORDS) continue;
     level = said === LEVEL;
     if (isNews(said)) {
+      if (said === DRAW_MADE_WORDS && !made) {
+        made = true;
+        before = news;
+      }
       news = said;
-      made = made || said === DRAW_MADE_WORDS;
     } else if (level && made) {
       // Made and taken away again before any player heard of it.
-      news = "";
+      news = before;
     }
   }
   return [news, isNews(stands) ? "" : stands].filter(Boolean).join(" ");
