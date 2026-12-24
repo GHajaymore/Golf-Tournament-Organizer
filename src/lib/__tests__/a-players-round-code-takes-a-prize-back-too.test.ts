@@ -117,12 +117,17 @@ describe("a score corrected from a round code takes back a prize given on the ol
 
   it.each(DOORS)("%s: the tournament is busy, so the score is saved, she is told so, and the Committee's record says the prize was not", async (_, d) => {
     d.set();
-    fake.hooks.onLock = () => {
+    // The prize's own lock, and no other: a card's save waits for the tournament on a lighter one (`a-busy-tournament-takes-no-card`).
+    let waited = 0;
+    fake.hooks.onLock = (sql) => {
+      if (!/"Event".* FOR UPDATE$/.test(sql)) return;
+      waited += 1;
       throw new Error("canceling statement due to lock timeout");
     };
     const answer = await d.moves();
     expect(answer.error, "never the event's refusal: her score is in").not.toBe(EVENT_BUSY_REFUSAL);
     expect(answer).toMatchObject({ ok: true });
+    expect(waited, "CONTROL: the prize found the tournament busy, each time it tried").toBeGreaterThan(0);
     expect(d.saved()).toEqual(d.to);
     expect(prize()).toEqual(["ann", "ann"]);
     expect(lines("prize.confirm-again")).toEqual([

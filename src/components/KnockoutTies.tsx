@@ -330,7 +330,10 @@ function PlayoffRow({ p }: { p: ThirdPlaceCard }) {
                 disabled={pending}
                 onClick={() => {
                   setArmed(false);
-                  act(() => clearMatch(p.matchId, seen), "Taken back: the play-off has no result. Record it again below.");
+                  act(
+                    () => clearMatch(p.matchId, seen, p.stands ? [p.stands] : undefined, p.concededBy, p.strokes),
+                    "Taken back: the play-off has no result. Record it again below.",
+                  );
                 }}
               >
                 Clear the result

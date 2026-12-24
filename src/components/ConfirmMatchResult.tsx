@@ -2,7 +2,9 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { confirmMatches, reopenMatch } from "@/app/actions/tournament";
+import { leftOutWords, type SeenResult } from "@/lib/domain/match-started-from";
 import { refusedOnPurpose } from "@/lib/domain/score-refusal";
+import { inWords } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
 
 /**
@@ -20,8 +22,10 @@ import { Icon } from "./Icon";
  * Not optimistic, as the stroke panel's `doConfirm` is not: the card goes only
  * when the server has signed the result off, and a refusal is said here, where
  * the press was.
+ *
+ * `seen` is the result it says, as the page read it: one changed since is not signed off, and why is said here.
  */
-export function ConfirmMatchResult({ matchId, result }: { matchId: string; result: string }) {
+export function ConfirmMatchResult({ matchId, result, seen }: { matchId: string; result: string; seen: SeenResult }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [said, setSaid] = useState<{ ok: boolean; text: string } | null>(null);
@@ -29,9 +33,14 @@ export function ConfirmMatchResult({ matchId, result }: { matchId: string; resul
   const confirm = () =>
     start(async () => {
       setSaid(null);
-      const r = await confirmMatches([matchId]);
+      const r = await inWords(() => confirmMatches([{ id: matchId, ...seen }]), { not: "Not confirmed", nothingTyped: true });
       if (!r.ok) {
         setSaid({ ok: false, text: r.error ?? "The result wasn't signed off. Try again." });
+        return;
+      }
+      const left = r.left.find((l) => l.is !== "signed-off");
+      if (left) {
+        setSaid({ ok: false, text: leftOutWords(left) });
         return;
       }
       // Signed off (or by somebody else a moment ago): nothing is waiting any

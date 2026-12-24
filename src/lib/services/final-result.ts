@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "@/lib/db";
-import { sideNamesOf } from "@/lib/services/side-names";
+import { matchSideNames } from "@/lib/services/side-names";
 import { nassauStagesIn } from "@/lib/services/expenses";
 import { marginRefusal, marginToHoles } from "@/lib/domain/match";
 import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
@@ -62,7 +62,7 @@ export async function finalResultWrite(input: {
   const asked = (sent.front !== null || sent.back !== null) && (await ninesAskedFor(match));
   const nines = ninesToKeep(winner, total, asked ? sent : NO_NINES);
   if (nines.front !== null && nines.back !== null) {
-    const names = await sideNames(match);
+    const names = await matchSideNames(match);
     const refused = ninesRefusal(winner, nines, names);
     if (refused) return { ok: false, error: refused };
   }
@@ -88,19 +88,6 @@ export async function landedMeanwhile(
   if (startedFrom === undefined) return null;
   const over = resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
   return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
-}
-
-async function sideNames(match: { eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<{ a: string; b: string }> {
-  if (match.playerAId && match.playerBId) {
-    const rows = await prisma.player.findMany({
-      where: { eventId: match.eventId, id: { in: [match.playerAId, match.playerBId] } },
-      select: { id: true, name: true },
-    });
-    const of = (id: string) => rows.find((r) => r.id === id)?.name ?? "";
-    return { a: of(match.playerAId) || "Side A", b: of(match.playerBId) || "Side B" };
-  }
-  const named = await sideNamesOf(match.eventId, [match.teamAId, match.teamBId].filter(Boolean));
-  return { a: named.get(match.teamAId) || "Side A", b: named.get(match.teamBId) || "Side B" };
 }
 
 /**

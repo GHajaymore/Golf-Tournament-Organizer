@@ -18,15 +18,16 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } 
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/two-phones-one-match.audit.test.ts
  */
 
-/** Run once, just before the app writes a match row: the other phone's save, start to finish. */
+/** Run once, just before the app writes a match row it does not hold (`lands-in-between.ts`): the other phone's save, start to finish. */
 const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
 vi.mock("@/lib/db", async () => {
   const { PrismaClient: Client } = await import("@prisma/client");
-  const first = async () => {
+  const { keptWithTheCard, landsFreely } = await import("./lands-in-between");
+  const first = async (data: object) => {
     const run = meanwhile.run;
-    if (!run) return;
+    if (!run || keptWithTheCard(data)) return;
     meanwhile.run = null;
-    await run();
+    await landsFreely(run);
     meanwhile.ran += 1;
   };
   return {
@@ -34,11 +35,11 @@ vi.mock("@/lib/db", async () => {
       query: {
         match: {
           async update({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
           async updateMany({ args, query }) {
-            await first();
+            await first(args.data);
             return query(args);
           },
         },
@@ -60,7 +61,7 @@ const { keepMyMatchHoles, saveMatchScorecard, saveTeamScorecard } = await import
 const { savePlayMatchHoles } = await import("@/app/actions/play");
 const { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
 const { marginToHoles } = await import("@/lib/domain/match");
-const { NO_NINES, resultOnlyColumn } = await import("@/lib/domain/result-only");
+const { NO_NINES, resultOnlyColumn, workedFromCardsColumn } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
 type Card = (number | null)[];
@@ -145,8 +146,8 @@ afterAll(async () => {
 const asPlayer = (who: string) => void Object.assign(session, { email: at(who), role: "player", viewRole: "player" });
 const withCode = (who: string) => void (play = { eventId, stageId: tapStage, playerId: p[who], playerName: `${TAG} ${who}`, roundLabel: "Round 1" });
 
-async function clubHolds(holes: Won[], scoreStatus = "pending") {
-  await prisma.match.update({ where: { id: tapMatch }, data: { holes: JSON.stringify(holes), scoreStatus, enteredBy: "", enteredById: "" } });
+async function clubHolds(holes: Won[], scoreStatus = "pending", resultOnly = "") {
+  await prisma.match.update({ where: { id: tapMatch }, data: { holes: JSON.stringify(holes), resultOnly, scoreStatus, enteredBy: "", enteredById: "" } });
 }
 const tapRow = () => prisma.match.findUniqueOrThrow({ where: { id: tapMatch } });
 const tapped = async () => JSON.parse((await tapRow()).holes) as Won[];
@@ -204,6 +205,25 @@ describe.each(doors)("a match kept by tapping, through $name", ({ as, save }) =>
     expect(await save(won("B"), NONE)).toMatchObject({ ok: false });
     expect((await save(won("A", "A", "B"), over)).error).toBe(SIGNED_OFF_MATCH_REFUSAL);
     expect(await tapRow()).toMatchObject({ scoreStatus: "confirmed", holes: JSON.stringify(over) });
+  });
+
+  /**
+   * The two stroke cards finished it: side A won the first ten, ten up with eight to play, 10&8 (Rule 3.2a(3)). This phone had
+   * read nine. Nobody entered a Final result, so it is never told that somebody did: the 10th it agrees on is there already,
+   * and the 10th it has the other way is the one hole the two sides have to agree (Rule 3.2d).
+   */
+  it("a match its cards have finished since: the same 10th is already there, another is asked about by its hole", async () => {
+    const nine = won(...new Array<Won>(9).fill("A"));
+    const ten = won(...new Array<Won>(10).fill("A"));
+    const finished = { holes: JSON.stringify(ten), resultOnly: workedFromCardsColumn(ten) };
+    await clubHolds(ten, "pending", finished.resultOnly);
+    expect(await save(ten, nine)).toMatchObject({ ok: true, holes: ten });
+    expect(await tapRow()).toMatchObject(finished);
+
+    const res = await save(won(...new Array<Won>(9).fill("A"), "B"), nine);
+    expect(res).toMatchObject({ ok: false, holes: ten });
+    expect(res.error).toContain("Hole 10 was given a different result somewhere else. Nothing was overwritten");
+    expect(await tapRow()).toMatchObject(finished);
   });
 
   it("a read that is not a match is refused, and nothing is written", async () => {

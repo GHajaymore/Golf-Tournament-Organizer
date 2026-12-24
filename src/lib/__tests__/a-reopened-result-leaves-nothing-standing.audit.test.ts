@@ -285,7 +285,8 @@ describe("U3: a cleared match keeps no card", () => {
     await saveMatchScorecard(f.threeFour, "A", four);
     expect(await holesWith(f.oneTwo), "CONTROL: the two cards decided the match").toBeGreaterThan(0);
 
-    expect(await clearMatch(f.oneTwo)).toEqual({ ok: true });
+    const decided = JSON.parse((await stored(f.oneTwo)).holes) as ("A" | "B" | "H" | null)[];
+    expect(await clearMatch(f.oneTwo, undefined, [decided], "", { A: [four], B: [five] })).toMatchObject({ ok: true });
     expect(await prisma.matchScorecard.count({ where: { matchId: f.oneTwo } }), "its cards").toBe(0);
     expect(await prisma.matchScorecard.count({ where: { matchId: f.threeFour } }), "CONTROL: another match's card").toBe(1);
     expect(await holesWith(f.oneTwo)).toBe(0);
@@ -342,14 +343,14 @@ describe("U4: a round with no card left in it follows the index again", () => {
     await saveMatchScorecard(m.id, "A", oneStroke);
     const frozen = () => prisma.roundHandicap.count({ where: { stageId: f.stageId, frozen: { not: null } } });
     expect(await frozen()).toBe(2);
-    expect(await clearMatch(m.id)).toEqual({ ok: true });
+    expect(await clearMatch(m.id, undefined, undefined, "", { A: [oneStroke], B: [] })).toMatchObject({ ok: true });
     expect(await frozen()).toBe(0);
   }, 60_000);
 
   it("and on a side's one card, when its only stroke is rubbed out", async () => {
     const f = await tournament("side", [["Ann", 15], ["Ben", 20]], { type: "Stroke Play Round", format: "Foursomes", scoringBasis: "net" });
     const team = await prisma.team.create({ data: { eventId: f.eventId, name: `${TAG} side`, members: { create: [{ playerId: f.ids.Ann, position: 0 }, { playerId: f.ids.Ben, position: 1 }] } } });
-    const card = { eventId: f.eventId, round: { id: f.stageId, format: "Foursomes" }, matchId: "", teamId: team.id, playerId: "", holes: 18, firstHole: 1 };
+    const card = { eventId: f.eventId, round: { id: f.stageId, format: "Foursomes" }, matchId: "", teamId: team.id, playerId: "", holes: 18, firstHole: 1, over: null };
     const frozen = () => prisma.roundHandicap.count({ where: { stageId: f.stageId, frozen: { not: null } } });
     expect(await writeTeamCard({ ...card, strokes: oneStroke })).toMatchObject({ ok: true });
     expect(await frozen(), "CONTROL: a card is in, so the round is frozen").toBe(2);

@@ -70,11 +70,13 @@ import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { matchWordOf } from "@/lib/domain/title-match";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
 import { readResultOnly } from "@/lib/domain/result-only";
+import { heldAs } from "@/lib/domain/entry-under";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
 import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { strokesDrawn } from "@/lib/domain/match-started-from";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
 import { strokeCutField } from "@/lib/services/stroke-cut";
@@ -458,6 +460,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // Signed off by the committee: taps no longer change it (`unanchoredMatchSave`), so it is reopened here.
             signedOff: r.scoreStatus === "confirmed",
             result: resolved.resultText,
+            seen: { card: holes, forfeitedBy: r.forfeitedBy },
           },
         ] as const;
       }),
@@ -506,7 +509,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             for good at 320px. It is also where somebody sent here by the
             Dashboard's "Review" looks first. */}
         {isStaff && row && rowSignOff?.waiting && (
-          <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} />
+          <ConfirmMatchResult key={row.id} matchId={row.id} result={rowSignOff.result} seen={rowSignOff.seen} />
         )}
         {session.viewRole === "admin" && row && rowSignOff?.signedOff && (
           <ReopenMatchResult key={`reopen-${row.id}`} matchId={row.id} result={rowSignOff.result} />
@@ -1111,10 +1114,14 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             prisma.bracketWinner.findMany({ where: { eventId: session.eventId }, select: { key: true, result: true } }),
           ]);
           const nameById = new Map(state.players.map((p) => [p.id, p.name]));
+          const thirdPlace = thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws);
+          const thirdPlaceCards = thirdPlace
+            ? await prisma.matchScorecard.findMany({ where: { eventId: session.eventId, matchId: thirdPlace.matchId }, select: { slot: true, strokes: true } })
+            : [];
           return {
             ...scoreEntryTies(bracketDraws(state.brackets), reports, Object.fromEntries(results.map((r) => [r.key, r.result]))),
             // The play-off for third, its own card in the list: the refusal that names it links there.
-            thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws),
+            thirdPlace: thirdPlace && { ...thirdPlace, strokes: strokesDrawn(thirdPlaceCards) },
           };
         })()
       : undefined;
@@ -1292,6 +1299,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).
             resultOnly: readResultOnly(m),
+            // The entry that comes back when the scores over it are taken off: a page opened again knows it as well.
+            kept: heldAs(m).kept,
             asksNines: asksNinesOf(m.holes),
             status: effectiveScoreStatus(m, allowsAutoConfirm(settings)),
             aStrokes: matchStrokesByKey[`${m.id}:A`] ?? new Array(holeCount).fill(null),

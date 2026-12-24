@@ -130,13 +130,13 @@ describe("a concession recorded while a score was on its way", () => {
   it("a stroke card reads it and leaves it standing", async () => {
     conceded({ forfeitedBy: "" });
     race.lands = lands;
-    expect(await T.saveMatchScorecard("m", "B", beaCard(LATE), beaCard(NINE))).toEqual({ ok: true });
+    expect(await T.saveMatchScorecard("m", "B", beaCard(LATE), beaCard(NINE))).toMatchObject({ ok: true });
     expect(match()).toMatchObject({ holes: JSON.stringify(holes(LATE)), forfeitedBy: "bea", scoredAt: SETTLED });
   });
   it("the desk is told the match changed, and nothing is written", async () => {
     conceded({ forfeitedBy: "" });
     race.lands = lands;
-    expect(await T.saveMatchHoles("m", holes(LATE), [holes(NINE)])).toEqual({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(await T.saveMatchHoles("m", holes(LATE), [holes(NINE)])).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
     expect(match()).toMatchObject({ holes: JSON.stringify(holes(NINE)), forfeitedBy: "bea" });
   });
   it("an older page on a phone is told so too", async () => {

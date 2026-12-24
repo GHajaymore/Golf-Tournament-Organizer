@@ -250,15 +250,18 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     expect(await rows(eventId)).toEqual(before);
 
     // The way out, by the play-off card's Change result (`clearMatch`): then the semi-final can be put right.
-    expect(await clearMatch(made.id)).toEqual({ ok: true });
+    expect(await clearMatch(made.id, undefined, undefined, made.playerAId)).toMatchObject({ ok: true });
     expect((await undoTieResult({ key: second.key, players: pairOf(second) })).ok).toBe(true);
   });
 
   it("an unplayed play-off follows a CHANGED semi-final, and is taken down when a semi-final is taken back", async () => {
     const { eventId, stageId, first, second, playoff } = await withPlayoff();
+    // What was kept under scores on it is another two players' (domain/entry-under.ts).
+    await prisma.match.update({ where: { id: (await playoff())!.id }, data: { under: "{}" } });
     // Semi-final 1 changed on the draw: 4 beats 1, so the play-off is 1 v 2.
     expect((await setBracketWinner(first.key, first.b.playerId!, [first.a.playerId!, first.b.playerId!])).ok).toBe(true);
     const redrawn = (await playoff())!;
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: redrawn.id }, select: { under: true } })).under).toBe("");
     expect([redrawn.playerAId, redrawn.playerBId].sort()).toEqual([first.a.playerId!, second.a.playerId!].sort());
     // Taken back on Score entry: no beaten semi-finalist from it, so no play-off.
     expect((await undoTieResult({ key: second.key, players: pairOf(second) })).ok).toBe(true);

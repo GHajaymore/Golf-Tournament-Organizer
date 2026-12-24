@@ -101,8 +101,8 @@ export const LINKS: ReadonlyArray<{ kind: TieKind; model: string; delegate: stri
   {
     kind: "scores", model: "Match", delegate: "match",
     fields: ["playerAId", "playerBId", "enteredById", "confirmedById", "forfeitedBy"],
-    // attestedBy is a JSON array of player ids held in a String: found by contains.
-    containing: ["attestedBy"],
+    // Player ids inside a JSON String, found by contains: who signed it, and who entered the result kept under its scores.
+    containing: ["attestedBy", "under"],
   },
   { kind: "scores", model: "BracketWinner", delegate: "bracketWinner", fields: ["winnerId"] },
   { kind: "scores", model: "BracketReport", delegate: "bracketReport", fields: ["winnerId", "reportedById"] },

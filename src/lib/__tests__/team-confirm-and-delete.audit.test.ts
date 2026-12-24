@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -170,7 +171,7 @@ describe("confirming a team match you played in", () => {
     await signIn("ann");
     // Reports its outcome now rather than returning nothing — the entry screen
     // paints the row from it. `ok` alone was the old "did not throw".
-    await expect(confirmMatch(matchId)).resolves.toMatchObject({ ok: true });
+    await expect(confirmMatch(matchId, await asShown(matchId))).resolves.toMatchObject({ ok: true });
   });
 
   it("actually moves the row, not just the screen", async () => {
@@ -180,7 +181,7 @@ describe("confirming a team match you played in", () => {
      * row stayed pending. The row is what the committee reads.
      */
     await signIn("ann");
-    await confirmMatch(matchId);
+    await confirmMatch(matchId, await asShown(matchId));
     const row = await prisma.match.findUniqueOrThrow({ where: { id: matchId } });
     expect(row.scoreStatus).toBe("confirmed");
   });
@@ -192,7 +193,7 @@ describe("confirming a team match you played in", () => {
     });
     await prisma.account.create({ data: { eventId, email: at("owner"), name: "owner", role: "player" } });
     await signIn("owner");
-    const refusal = await confirmMatch(matchId);
+    const refusal = await confirmMatch(matchId, await asShown(matchId));
     expect(refusal.ok).toBe(false);
     expect(!refusal.ok && refusal.error).toMatch(/only confirm a match you played in/i);
     const row = await prisma.match.findUniqueOrThrow({ where: { id: matchId } });
@@ -215,7 +216,7 @@ describe("confirming a team match you played in", () => {
       },
     });
     await signIn("rob");
-    await expect(confirmMatch(solo.id)).resolves.toMatchObject({ ok: true });
+    await expect(confirmMatch(solo.id, await asShown(solo.id))).resolves.toMatchObject({ ok: true });
   });
 });
 

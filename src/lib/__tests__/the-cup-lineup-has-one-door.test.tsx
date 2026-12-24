@@ -264,7 +264,7 @@ describe("a match with one side gone, left by a pair deleted before the rule", (
     fake.db.Team.find((t: Row) => t.id === m.teamBId)!.clubGroupId = "A";
     expect(await lineupOnScreen()).toContain("One side of this match is gone. Clear its scores on Score entry, then remove it here.");
     expect(await cup.removeCupMatch(m.id as string)).toEqual(no(HAS_SCORES));
-    expect(await tournament.clearMatch(m.id as string)).toMatchObject(OK);
+    expect(await tournament.clearMatch(m.id as string, undefined, [["A", ...Array(17).fill(null)]])).toMatchObject(OK);
     expect(await cup.removeCupMatch(m.id as string)).toEqual(OK);
   });
 });

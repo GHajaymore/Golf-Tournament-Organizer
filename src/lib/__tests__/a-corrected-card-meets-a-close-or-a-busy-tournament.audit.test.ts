@@ -1113,7 +1113,7 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
 
 describe("ROW 10. the draw asked, and it stands: the answer says that it was asked, so a screen can stop saying that it was not", () => {
   /** What an answer holds beside the card itself: the field that says it is the builder's to name. */
-  const THE_CARD = ["stored", "storedPickUps", "revision", "status", "holes", "replaced"];
+  const THE_CARD = ["stored", "storedPickUps", "revision", "status", "holes", "replaced", "match"];
   const beside = (answer: Answer) => Object.fromEntries(Object.entries(answer).filter(([k, v]) => v !== undefined && !THE_CARD.includes(k)));
   type Kept = { eventId: string; stageId: string };
   /** `there` is saved with the round closed and moves nobody; `back` is the same kind of save once the round is open again, where no draw is asked. */

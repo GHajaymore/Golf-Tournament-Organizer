@@ -3,7 +3,7 @@ import { twoAnswers, type CardCell } from "../card-write";
 import { memoryFound, memoryKept } from "../club-card";
 import type { KeptHole } from "../phone-card";
 import { matchCardQuestion } from "../match-card-base";
-import { notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, typedKey } from "../kept-typing";
+import { keptCopy, leaveChangedSince, notAtTheClub, notPutBackWords, notSavedWords, putBack, readInDoubt, readKeptTyping, sinceTheClear, typedKey, waitsOnTheClub } from "../kept-typing";
 import { pendingKey } from "../pending-card";
 
 const n = null;
@@ -61,6 +61,13 @@ describe("what is typed and not at the club", () => {
     // Typed over a blank card: 5 on the 1st, 4 on the 2nd. The club since: 6 on the 1st, 3 on the 3rd.
     expect(putBack<CardCell>({ cells: [5, 4, n], read: [n, n, n] }, [6, n, 3], 3)).toEqual({ cells: [5, 4, 3], read: [n, n, 3], holes: [0, 1] });
   });
+  it("or, on a match between two players, a hole both changed stays the club's and is the one to say", () => {
+    const back = putBack<CardCell>({ cells: [5, 4, n], read: [n, n, n] }, [6, n, 3], 3)!;
+    expect(leaveChangedSince(back, [6, n, 3])).toEqual({ cells: [6, 4, 3], read: [6, n, 3], holes: [1], left: [0] });
+    // Blanked by the club since is changed too. Nothing changed since: all of it goes back.
+    expect(leaveChangedSince({ cells: [6], read: [5], holes: [0] }, [n])).toEqual({ cells: [n], read: [n], holes: [], left: [0] });
+    expect(leaveChangedSince({ cells: [6], read: [5], holes: [0] }, [5])).toEqual({ cells: [6], read: [5], holes: [0], left: [] });
+  });
   it("is not put back where the club already has it (the save landed, its answer was lost)", () => {
     expect(putBack<CardCell>({ cells: [5, n], read: [n, n] }, [5, 3], 2)).toBeNull();
   });
@@ -103,6 +110,72 @@ describe("what is typed and not at the club", () => {
     expect(readKeptTyping("{oops")).toBeNull();
     expect(readKeptTyping("[4,4]")).toBeNull();
     expect(readKeptTyping('{"cells":[4],"read":[null]}')).toEqual({ cells: [4], read: [n] });
+    expect(readKeptTyping('{"cells":[4],"read":[null],"off":[0,"x"]}')).toEqual({ cells: [4], read: [n], off: [0] });
+    expect(readKeptTyping('{"cells":[4],"read":[null],"unheard":"x","off":[]}')).toEqual({ cells: [4], read: [n] });
+  });
+
+  /**
+   * The club had 4, 6, 4. Clear was pressed and no answer came: it holds that, or nothing. Every score below was chosen apart, so
+   * the one that is there says where it came from.
+   */
+  describe("a Clear with no answer", () => {
+    const OLD = [4, 6, 4, n];
+    const NONE = [n, n, n, n];
+    const ALL = [0, 1, 2, 3];
+    /** The Clear was sent and not heard of, so each hole may be blank at the club. */
+    const BLANKED = memoryFound<CardCell>(ALL.map((hole) => [hole, [n]]));
+    const onScreen = (now: CardCell[], off: number[]) => ({ now, read: OLD, unheard: BLANKED, off });
+    const kept = (now: CardCell[], off: number[]) => keptCopy<CardCell>(onScreen(now, off));
+
+    it("what it was to take off is not kept, and a score typed after it is, with what the club may hold there", () => {
+      expect(kept(OLD, ALL)).toBeNull();
+      expect(waitsOnTheClub<CardCell>(onScreen(OLD, ALL)), "though it waits on the screen: in doubt, every hole reads as blank").toEqual([0, 1, 2]);
+      // 7 on the 4th. Then 6 on the 2nd, the same score again: the club last said 6 there, and may hold a blank.
+      expect(kept([4, 6, 4, 7], [0, 1, 2])).toEqual({ cells: [4, 6, 4, 7], read: OLD, unheard: BLANKED, off: [0, 1, 2] });
+      expect(kept(OLD, [0, 2, 3])).toEqual({ cells: OLD, read: OLD, unheard: BLANKED, off: [0, 2, 3] });
+      expect(keptCopy<CardCell>({ now: [5], read: [n], unheard: null }), "CONTROL: with no Clear, the two cards and nothing else").toEqual({ cells: [5], read: [n] });
+      expect(keptCopy<CardCell>({ now: [5], read: [5], unheard: null })).toBeNull();
+    });
+
+    it.each([
+      { club: "cleared, and nobody since", stored: NONE, cells: [n, n, n, 7], left: [] as number[] },
+      { club: "never cleared", stored: OLD, cells: [4, 6, 4, 7], left: [] },
+      { club: "cleared, and a 9 on the 1st since", stored: [9, n, n, n], cells: [9, n, n, 7], left: [] },
+      { club: "cleared, and an 8 on the 4th since", stored: [n, n, n, 8], cells: [n, n, n, 8], left: [3] },
+    ])("opened again, the club $club: only the 7 typed after it is put back", ({ stored, cells, left }) => {
+      const since = sinceTheClear(kept([4, 6, 4, 7], [0, 1, 2])!, stored, 4);
+      expect(since.asked).toEqual([]);
+      const back = leaveChangedSince(putBack(since, stored, 4)!, stored);
+      expect(back.cells).toEqual(cells);
+      expect(back.read, "and the next save names the club's card").toEqual(stored);
+      expect(back.left).toEqual(left);
+    });
+
+    it("a score the club was never known to have, typed before the Clear, is the one to say, unless the club has it", () => {
+      const copy = kept([4, 6, 4, 5], ALL)!;
+      // Nothing of these holes goes from here again, so nothing is left in doubt.
+      expect(sinceTheClear(copy, NONE, 4)).toEqual({ cells: NONE, read: NONE, unheard: new Map(), asked: [3] });
+      expect(sinceTheClear(copy, [4, 6, 4, 5], 4)).toEqual({ cells: [4, 6, 4, 5], read: [4, 6, 4, 5], unheard: new Map(), asked: [] });
+    });
+
+    it("what a save of this device left with no answer is nobody else's change", () => {
+      // 6 sent and lost, 7 typed over it.
+      const unheard = memoryFound<CardCell>([[0, [6]]]);
+      const copy = { cells: [7], read: [n], unheard };
+      expect(sinceTheClear<CardCell>(copy, [6], 1)).toEqual({ cells: [7], read: [6], unheard, asked: [] });
+      expect(sinceTheClear<CardCell>(copy, [5], 1), "CONTROL: a 5 is").toEqual({ cells: [7], read: [n], unheard, asked: [] });
+    });
+
+    it("is said: these come off, and are not kept", () => {
+      const said = (cleared: [number, number], onDevice = true) =>
+        notSavedWords([{ name: "Ann", holes: 3, cleared: cleared[0] }, { name: "Ben", holes: 2, cleared: cleared[1] }], onDevice, "");
+      const who = "Not saved yet: Ann (3 holes), Ben (2 holes).";
+      expect(said([3, 2])).toBe(`${who} These were being cleared. Reload to see what is saved. `);
+      expect(said([3, 2], false)).toBe(said([3, 2]));
+      expect(said([2, 2])).toBe(`${who} Kept on this device only, except what Clear was to take off. `);
+      expect(said([2, 2], false)).toBe(`${who} This browser cannot keep them, so do not close this page first. `);
+      expect(said([0, 0])).toBe(`${who} Kept on this device only. `);
+    });
   });
 
   it("is said plainly: whose, how many, where, and what to press", () => {
