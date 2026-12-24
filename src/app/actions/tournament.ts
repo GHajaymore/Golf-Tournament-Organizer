@@ -152,6 +152,7 @@ import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
 import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
 import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
+import { HANDICAP_ID_MAX, heldIdWords, idKey, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
 import { cloneSingleMatchRule, parseSingleMatchRule, singleMatchRuleRefusal } from "@/lib/domain/single-match";
 import { singleMatchFor, type SingleMatchView } from "@/lib/services/single-match";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -701,6 +702,8 @@ export interface SignupInput {
   email?: string;
   phone?: string;
   ghin?: string;
+  /** The club's membership number: with the handicap ID, what tells two people of one name apart (Golf, 22 Dec, Q3). */
+  memberNumber?: string;
   /** A visitor's own handicap body — `ghin` is their number with it. "" for the club's. */
   handicapBodyId?: string;
   homeClub?: string;
@@ -724,6 +727,21 @@ export interface SignupResult {
   /** After launch: what is left to do for the new entry (a tee time, a flight). */
   said?: string;
 }
+
+/** An entry as Add player's duplicate check reads it, with the member it is filed under. */
+interface EnteredSeen {
+  name: string;
+  status: string;
+  ghin: string;
+  member: { ghin: string; memberNumber: string } | null;
+}
+
+/** What tells an entry apart from a namesake (`sameEntrant`): its own handicap ID, else its member's; its member's number. */
+const enteredKeys = (p: Pick<EnteredSeen, "name" | "ghin" | "member">) => ({
+  name: p.name,
+  ghin: p.ghin || p.member?.ghin || "",
+  memberNumber: p.member?.memberNumber ?? "",
+});
 
 /**
  * A CASUAL ROUND HOLDS AT MOST EIGHT (Ajay, 2026-09-08: "number of players
@@ -825,6 +843,12 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   if (cleanPhone && (!looksLikePhone(cleanPhone) || cleanPhone.length > PHONE_MAX)) {
     return { ok: false, error: "That doesn't look like a phone number." };
   }
+  // What tells two people of one name apart: held to a length a number can be, and said, not cut.
+  const cleanGhin = String(input.ghin ?? "").trim();
+  const cleanNumber = guest ? "" : String(input.memberNumber ?? "").trim();
+  if (cleanGhin.length > HANDICAP_ID_MAX) return { ok: false, error: `Keep the handicap ID to ${HANDICAP_ID_MAX} characters.` };
+  if (cleanNumber.length > HANDICAP_ID_MAX) return { ok: false, error: `Keep the member number to ${HANDICAP_ID_MAX} characters.` };
+  const entrant = { name: clean, ghin: cleanGhin, memberNumber: cleanNumber };
   /**
    * The same de-duplication the public form has always done.
    *
@@ -865,17 +889,24 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
   // Asked twice: here, so a plain duplicate costs nothing more, and AGAIN under
   // the intake lock below (J46), which is the one that holds when two presses
   // arrive together.
+  //
+  // TWO PEOPLE OF ONE NAME (Golf, 22 Dec 2026, Q3): a namesake in the field is the same person only when nothing tells
+  // the two apart (`sameEntrant`). A handicap ID or member number that differs from the one entered (his own, or his
+  // member's) is another person, who enters: the son beside his father, withdrawn or not. The same ID is still refused.
+  const DUPLICATE_SEEN = { name: true, status: true, ghin: true, member: { select: { ghin: true, memberNumber: true } } } as const;
   const findDuplicate = (db: Pick<typeof prisma, "player">) =>
     cleanEmail
       ? db.player.findFirst({
           where: { eventId, ...byAddress(cleanEmail) },
-          select: { name: true, status: true },
+          select: DUPLICATE_SEEN,
         })
-      : db.player.findFirst({
-          where: { eventId, name: { equals: clean, mode: "insensitive" } },
-          select: { name: true, status: true },
-        });
-  const duplicateRefusal = (duplicate: { name: string; status: string }): SignupResult => {
+      : db.player
+          .findMany({
+            where: { eventId, name: { equals: clean, mode: "insensitive" } },
+            select: DUPLICATE_SEEN,
+          })
+          .then((namesakes) => namesakes.find((p) => sameEntrant(entrant, enteredKeys(p))) ?? null);
+  const duplicateRefusal = (duplicate: EnteredSeen): SignupResult => {
     const how = cleanEmail ? "with that email" : "under that name";
     return {
       ok: false,
@@ -888,7 +919,10 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             ? // "Already in the field" is the one thing they are not, and a
               // second entry beside the ruling would quietly undo it.
               `${duplicate.name} is already entered ${how} and has been disqualified — reinstate them on Entries rather than adding a second entry.`
-            : `${duplicate.name} is already in the field ${how}.`,
+            : cleanEmail
+              ? `${duplicate.name} is already in the field ${how}.`
+              : // The way out, in Golf's words: what tells a second person of the name apart.
+                namesakeInFieldWords(duplicate.name, clean, enteredKeys(duplicate)),
     };
   };
   const duplicate = await findDuplicate(prisma);
@@ -907,7 +941,8 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
     // A guest is matched onto nobody: never onto a member of the same name, whose
     // index this staff door would otherwise restate (design §4.3).
     // "" where the caller did not say 9 or 18, so it restates nobody's kind.
-    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, guest },
+    // Who they are on the members list is `whoIsEntering`'s (22 Dec): unsure, and the entry is filed under nobody.
+    { ...input, handicapType: saidIndex ?? "", name: clean, email: cleanEmail, phone: cleanPhone, ghin: cleanGhin, memberNumber: cleanNumber, guest },
     "staff",
   );
   const gender = await memberGender(memberId);
@@ -1019,6 +1054,8 @@ export interface SignupPatch {
   handicapType?: string;
   email?: string;
   phone?: string;
+  /** The handicap ID: never one another member of the club holds (Golf and Security, 22 Dec). */
+  ghin?: string;
 }
 
 /** Edit an existing player's details in place — e.g. correcting a handicap after import. */
@@ -1095,6 +1132,27 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
     }
     data.phone = phone;
   }
+  const organizationId = await organizationIdForEvent(eventId);
+  if (patch.ghin !== undefined) {
+    /**
+     * A HANDICAP ID, CHECKED HERE (Security, 22 Dec, 7a and 7b): held to a number's length, and "N/A" or zeros are
+     * blank. Never one another member of the club holds, of any name: the father's entry given his son's 7002 would
+     * have the son's index fetched for the father. Refused in Golf's words, and nothing of the edit is saved.
+     */
+    const typed = String(patch.ghin).trim();
+    if (typed.length > HANDICAP_ID_MAX) return { ok: false, error: `Keep the handicap ID to ${HANDICAP_ID_MAX} characters.` };
+    const key = idKey(typed);
+    if (key && organizationId) {
+      const holders = await prisma.member.findMany({
+        where: { organizationId, ghin: { not: "" }, ...(player.memberId ? { id: { not: player.memberId } } : {}) },
+        select: { name: true, ghin: true },
+      });
+      // An entry filed under nobody may be the member who holds it: that is who `upsertMember` links it to below.
+      const holder = holders.find((m) => idKey(m.ghin) === key && (!!player.memberId || personKey(m.name) !== personKey(player.name)));
+      if (holder) return { ok: false, error: heldIdWords(typed, player.name, holder.name) };
+    }
+    data.ghin = key ? typed : "";
+  }
   if (Object.keys(data).length === 0) return { ok: true };
   await prisma.player.update({ where: { id: playerId }, data });
 
@@ -1124,21 +1182,22 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
   }
 
   // Correcting a detail here corrects it on the roster too — that's the point
-  // of having one record per person. Re-resolving rather than updating the
-  // linked member directly, because a changed email may now identify someone
-  // else on the roster (or nobody, in which case they're added).
+  // of having one record per person: on the member the entry is filed under,
+  // gaps filled. AN EDIT KEEPS ITS MEMBER (Golf, 22 Dec 2026, Q2): it never
+  // finds anybody again by name or address, so a mobile typed for the son is
+  // never written on his father and the son's entry never moves to him. An entry
+  // filed under nobody may be linked, by `whoIsEntering`, as Add would link it.
   //
   // Not a guest already on the roster: a guest is matched onto nobody, so
   // re-resolving would add a fresh row of theirs on every correction. Their row
   // is the one they were given when entered (design §4.3).
-  const organizationId = await organizationIdForEvent(eventId);
   const guest = isGuest(player);
   if (organizationId && !(guest && player.memberId)) {
     const memberId = await upsertMember(organizationId, {
       name: (data.name as string) ?? player.name,
       email: (data.email as string) ?? player.email,
       phone: (data.phone as string) ?? player.phone,
-      ghin: player.ghin,
+      ghin: (data.ghin as string) ?? player.ghin,
       homeClub: player.homeClub,
       handicap: (data.handicap as number) ?? player.handicap,
       handicapType: (data.handicapType as string) ?? player.handicapType,
@@ -1148,6 +1207,8 @@ export async function updateSignup(playerId: string, patch: SignupPatch): Promis
       // Details only: an existing member's index is changed through
       // `setPlayerIndex`, which asks first (2026-10-16).
       "staff-details",
+      prisma,
+      { known: player.memberId },
     );
     if (memberId && memberId !== player.memberId) {
       await prisma.player.update({ where: { id: playerId }, data: { memberId } });
@@ -1203,16 +1264,21 @@ export type RemoveResult =
   | { ok: true; outcome: "deleted" | "withdrawn" | "missing"; said: string }
   | { ok: false; error: string };
 
-export async function removeSignup(playerId: string): Promise<RemoveResult> {
-  const eventId = await requireStaffEvent();
-  if (typeof playerId !== "string" || !playerId) return { ok: false, error: "Choose a player." };
-  const refused = await fieldRefusal(eventId, "withdraw");
-  if (refused) return { ok: false, error: refused };
-  const player = await prisma.player.findUnique({ where: { id: playerId } });
-  if (!player || player.eventId !== eventId) return { ok: true, outcome: "missing", said: "" };
+/** Whether a removal from this tournament now keeps the entry as withdrawn (`launchedForWithdrawal`). */
+async function launchedForTakingOut(eventId: string): Promise<boolean> {
   const event = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } });
-  const launched = !!event && launchedForWithdrawal(event);
+  return !!event && launchedForWithdrawal(event);
+}
 
+/**
+ * ONE ENTRY TAKEN OUT, AND NOTHING MORE: kept as withdrawn or deleted, the sign-in taken away, and the line on the record.
+ * Who moves in from the waiting list is the caller's: once for a single removal, and ONCE AFTER ALL of a Delete selected.
+ */
+async function takeOut(
+  eventId: string,
+  player: { id: string; status: string; name: string; email: string },
+  launched: boolean,
+): Promise<{ played: boolean; keep: boolean } | { ok: false; error: string }> {
   // The one keep path (`withdrawEntry`), shared with a replacement on the tee sheet.
   // The draw is asked on this transaction (`keepPublishedDraw`), the event locked first, so a knockout result landing
   // at the same moment waits for it (n14).
@@ -1249,6 +1315,20 @@ export async function removeSignup(playerId: string): Promise<RemoveResult> {
             ? `${player.name} was withdrawn from the field.`
             : `${player.name} was removed from the field.`,
   );
+  return { played, keep };
+}
+
+export async function removeSignup(playerId: string): Promise<RemoveResult> {
+  const eventId = await requireStaffEvent();
+  if (typeof playerId !== "string" || !playerId) return { ok: false, error: "Choose a player." };
+  const refused = await fieldRefusal(eventId, "withdraw");
+  if (refused) return { ok: false, error: refused };
+  const player = await prisma.player.findUnique({ where: { id: playerId } });
+  if (!player || player.eventId !== eventId) return { ok: true, outcome: "missing", said: "" };
+  const launched = await launchedForTakingOut(eventId);
+  const out = await takeOut(eventId, player, launched);
+  if ("ok" in out) return out;
+  const { keep } = out;
 
   /**
    * Promote the earliest waitlisted signup if a confirmed spot opened. True of
@@ -1375,18 +1455,47 @@ function movedInWords(names: string[]): string {
  */
 export async function removeSignups(
   playerIds: string[],
-): Promise<{ deleted: number; withdrawn: number; missing: number; error?: string }> {
+): Promise<{ deleted: number; withdrawn: number; missing: number; movedIn?: string[]; error?: string }> {
   const eventId = await requireStaffEvent();
   const tally = { deleted: 0, withdrawn: 0, missing: 0 };
   // Not a day-of act: after launch players are withdrawn one at a time (the one field rule).
   const refused = await fieldRefusal(eventId, "bulk");
   if (refused) return { ...tally, error: refused };
   if (!Array.isArray(playerIds)) return { ...tally, error: "Choose the players to remove." };
+  // Each removal is the single one's, asked the same rule.
+  const withdrawRefused = await fieldRefusal(eventId, "withdraw");
+  if (withdrawRefused) return { ...tally, error: withdrawRefused };
+  // Only this tournament's entries: an id from another one is "missing", as the single removal says it.
+  const rows = await prisma.player.findMany({ where: { id: { in: playerIds.filter((id): id is string => typeof id === "string" && !!id) }, eventId } });
+  const byId = new Map(rows.map((p) => [p.id, p]));
+  const launched = await launchedForTakingOut(eventId);
+  let freed = 0;
+  let busy = "";
   for (const id of playerIds) {
-    const res = await removeSignup(id);
-    tally[res.ok ? res.outcome : "missing"] += 1;
+    const player = typeof id === "string" ? byId.get(id) : undefined;
+    // Once each, in the order chosen, whatever the selection repeats.
+    if (!player || !byId.delete(id)) {
+      tally.missing += 1;
+      continue;
+    }
+    const out = await takeOut(eventId, player, launched);
+    // Somebody else was saving this tournament: this one stays entered, and it is said. The rest are still taken out.
+    if ("ok" in out) {
+      busy = out.error;
+      continue;
+    }
+    tally[out.keep ? "withdrawn" : "deleted"] += 1;
+    if (player.status === "confirmed") freed += 1;
   }
-  return tally;
+  /**
+   * THE WAITING LIST MOVES ONCE, AFTER EVERY REMOVAL (Golf, 22 Dec 2026, Q1). Moved one removal at a time, the next
+   * person waiting was emailed "you're in" while the rest of the selection was still entered, and somebody this very
+   * press removed could be moved in, told and recorded first. Now the places freed are counted against the limit as it
+   * stands once all are out, and the first that many waiting move in, each told once, after the removals.
+   */
+  const movedIn = freed > 0 ? await promoteFromWaitlist(eventId) : [];
+  await refresh();
+  return { ...tally, ...(movedIn.length ? { movedIn } : {}), ...(busy ? { error: busy } : {}) };
 }
 
 /**
@@ -1418,9 +1527,21 @@ export async function reinstateWithdrawn(playerId: string): Promise<{ ok: true; 
   const casualFull = await casualRoundFull(event, 1);
   if (casualFull) return { ok: false, error: casualFull };
 
-  const confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
-  const place = placementOnApproval(await fieldLimitFor(event), confirmedCount);
-  await prisma.player.update({ where: { id: player.id }, data: { status: place } });
+  /**
+   * COUNTED AND PLACED UNDER THE ENTRY LOCK (QA, 22 Dec 2026, condition 7), as Add player and the entry link are. Counted
+   * outside it, an Add at the other desk between this count and this write was confirmed into the same last place, and
+   * both were told they were in. Still withdrawn when the lock is had, or it was put back already: nothing more to do.
+   */
+  const limit = await fieldLimitFor(event);
+  const place = await withEventIntakeLock(eventId, async (tx) => {
+    const fresh = await tx.player.findFirst({ where: { id: player.id, eventId }, select: { status: true } });
+    if (fresh?.status !== "withdrawn") return null;
+    const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+    const placed = placementOnApproval(limit, confirmedCount);
+    await tx.player.update({ where: { id: player.id }, data: { status: placed } });
+    return placed;
+  });
+  if (place === null) return { ok: false, error: `${player.name} hasn’t withdrawn.` };
   // `removeSignup` took their sign-in away with the place; it comes back with it.
   if (player.email.trim()) await syncPlayerAccount(eventId, player.name, player.email);
   await logAudit(
@@ -1488,7 +1609,7 @@ async function readEntryList(
   event: { organizationId: string; requirePhone: boolean; id: string; shape: string },
   csv: unknown,
   rawChoices: unknown,
-): Promise<{ error: string } | { table: CsvTable; plan: SignupRowPlan[] }> {
+): Promise<{ error: string } | { table: CsvTable; plan: SignupRowPlan[]; filedUnder: string[] }> {
   if (typeof csv !== "string") return { error: "The file is empty." };
   /**
    * Parsed with the shared reader, the same one the roster import uses.
@@ -1529,16 +1650,22 @@ async function readEntryList(
    * addresses arrived, because a file of names would otherwise re-import in
    * full on every upload. Email remains the key whenever an entry has one.
    */
-  const [existing, roster] = await Promise.all([
-    prisma.player.findMany({ where: { eventId }, select: { email: true, name: true } }),
+  const [entered, roster] = await Promise.all([
+    prisma.player.findMany({
+      where: { eventId },
+      select: { email: true, name: true, ghin: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
+    }),
     prisma.member.findMany({ where: { organizationId: event.organizationId }, select: { name: true } }),
   ]);
+  // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
+  const existing = entered.map((p) => ({ email: p.email, ...enteredKeys(p) }));
   const plan = planCsvSignups(
     table,
     { existing, rosterNames: roster.map((m) => m.name), needsPhone },
     readChoices(rawChoices, table.rows.length),
   );
-  return { table, plan };
+  const filedUnder = entered.map((p) => p.memberId).filter((id): id is string => !!id);
+  return { table, plan, filedUnder };
 }
 
 /**
@@ -1606,12 +1733,9 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     accepted.some((p) => !p.entryEmail) &&
     (await codesOnForAnEntryWithoutEmail(eventId, "the imported list has players without an email address"));
 
-  let confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
   // The plan's field cap over the stored number — see `addSignup`.
   const capacity = await fieldLimitFor(event);
   const unlimited = capacity <= 0;
-  const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
-  let seed = (agg._max.seed ?? 0) + 1;
 
   let imported = 0;
   let members = 0;
@@ -1630,6 +1754,27 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     ).map((m) => [m.id, m]),
   );
 
+  /**
+   * WHO EACH LINE IS, SETTLED BEFORE THE LOCK, as `register.ts` settles its member before its own: `whoIsEntering`
+   * (through `upsertMember`) for each, never onto a member an earlier line or an entry already in the field is filed
+   * under. A line nothing settles enters filed under nobody, and no member is written for it (design 6.2).
+   */
+  const taken = new Set(read.filedUnder);
+  const lines: Array<{
+    name: string;
+    memberId: string | null;
+    handicap: number;
+    kind: ReturnType<typeof kindOfFigure>;
+    handicapSource: string;
+    standing: EntryStanding;
+    email: string;
+    phone: string;
+    ghin: string;
+    homeClub: string;
+    gender: string;
+    guest: boolean;
+    emailDropped: boolean;
+  }> = [];
   for (const p of accepted) {
     const cols = table.rows[p.row];
     const guest = p.standing === GUEST;
@@ -1646,8 +1791,6 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // to be told which, or a spring CSV without an index column silently
     // rewrites every stored handicap in the club to 0.
     const handicapSource = hcp.ok ? hcp.source : "none";
-    const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
-    if (status === "confirmed") confirmedCount += 1;
     // One reading, shared with the roster importer — see `parseHandicapType`.
     const said = saidHandicapType(cell(table, cols, "handicapType"));
     // A guest is never asked for a mobile, and none is kept (ruled 2026-11-07).
@@ -1663,36 +1806,73 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     // spring CSV has its member list from then on, without a second import.
     // The file's Gender column fills the roster row's gap; the row's own word
     // is what the entry carries (`memberGender`).
+    // The member number is read by the members import's rule (Golf, 22 Dec, Q4): zeros in front never make another.
     const memberId = await upsertMember(
       event.organizationId,
-      { name, email: emailKey, phone, ghin, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
+      { name, email: emailKey, phone, ghin, memberNumber: p.memberNumber, homeClub, handicap, handicapType: said ?? "", handicapSource, gender: cell(table, cols, "gender"), guest },
       "staff",
+      prisma,
+      { taken },
     );
-    await prisma.player.create({
-      data: {
-        eventId,
-        memberId,
-        name,
-        // The same index the roster row was just asked to take: with no 9/18 cell, the nine-hole figure a member
-        // holds is still that, and any other figure is an eighteen's (`kindOfFigure`).
-        ...storedIndex(handicap, kindOfFigure(handicap, said, memberId ? nineHoleMembers.get(memberId) : null), handicapSource),
-        seed: seed++,
-        status,
-        standing: p.standing,
-        email: emailKey,
-        phone,
-        ghin,
-        homeClub,
-        gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
-      },
+    if (memberId) taken.add(memberId);
+    lines.push({
+      name,
+      memberId,
+      handicap,
+      // The same index the roster row was just asked to take: with no 9/18 cell, the nine-hole figure a member
+      // holds is still that, and any other figure is an eighteen's (`kindOfFigure`).
+      kind: kindOfFigure(handicap, said, memberId ? nineHoleMembers.get(memberId) : null),
+      handicapSource,
+      standing: p.standing,
+      email: emailKey,
+      phone,
+      ghin,
+      homeClub,
+      gender: (await memberGender(memberId)) || cell(table, cols, "gender"),
+      guest,
+      emailDropped: p.emailDropped,
     });
+  }
+
+  /**
+   * COUNTED AND ENTERED UNDER THE ENTRY LOCK (QA, 22 Dec 2026, condition 7), as Add player and the entry link are. The
+   * list counted the field with no lock, so an Add at the other desk between that count and these writes was confirmed
+   * into a place the list then filled too: the field went over its limit and everybody was told they were in. Now the
+   * list's people take what is free when the lock is had, in the file's order, and the rest wait.
+   */
+  await withEventIntakeLock(eventId, async (tx) => {
+    let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+    const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
+    let seed = (agg._max.seed ?? 0) + 1;
+    for (const line of lines) {
+      const status = unlimited || confirmedCount < capacity ? "confirmed" : "waitlisted";
+      if (status === "confirmed") confirmedCount += 1;
+      await tx.player.create({
+        data: {
+          eventId,
+          memberId: line.memberId,
+          name: line.name,
+          ...storedIndex(line.handicap, line.kind, line.handicapSource),
+          seed: seed++,
+          status,
+          standing: line.standing,
+          email: line.email,
+          phone: line.phone,
+          ghin: line.ghin,
+          homeClub: line.homeClub,
+          gender: line.gender,
+        },
+      });
+    }
+  });
+  for (const line of lines) {
     // A no-op for a blank address, which is what makes an email-less entry a
     // Round Code player rather than a broken sign-in.
-    await syncPlayerAccount(eventId, name, emailKey);
+    await syncPlayerAccount(eventId, line.name, line.email);
     imported += 1;
-    if (guest) guests += 1;
+    if (line.guest) guests += 1;
     else members += 1;
-    if (p.emailDropped) emailsDropped += 1;
+    if (line.emailDropped) emailsDropped += 1;
   }
 
   await refresh();

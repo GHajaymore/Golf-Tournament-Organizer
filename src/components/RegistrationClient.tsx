@@ -509,8 +509,21 @@ export function RegistrationClient({
     const ids = rows.filter((r) => selected.has(r.id)).map((r) => r.id);
     if (ids.length === 0) return;
     const names = ids.map((id) => rows.find((r) => r.id === id)?.name ?? "").filter(Boolean);
+    /**
+     * WHO MOVES IN, SAID FIRST (Golf, 22 Dec 2026, Q1): the waiting list moves once, after the removals, and the server
+     * does it; the question says so before the press. Places freed are the confirmed entries removed, against the limit.
+     */
+    const freeing = confirmed.filter((r) => ids.includes(r.id)).length;
+    const room = event.capacity <= 0 ? freeing : Math.max(0, Math.min(freeing, event.capacity - (confirmed.length - freeing)));
+    const moving = Math.min(room, waitlist.filter((r) => !ids.includes(r.id)).length);
+    const whoMoves =
+      moving === 0
+        ? ""
+        : moving === 1
+          ? "1 place will be free, so the first on the waiting list moves in and is emailed."
+          : `${moving} places will be free, so the first ${moving} on the waiting list move in and are emailed.`;
     // Deleting a signup can end someone's tournament. It is worth a sentence.
-    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`} from this tournament?\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
+    if (!window.confirm(`Remove ${names.length === 1 ? names[0] : `${names.length} players`}${whoMoves ? `? ${whoMoves}` : " from this tournament?"}\n\nAnyone who has already played is withdrawn instead, so their results stay.`)) {
       return;
     }
     startTransition(async () => {
@@ -521,10 +534,17 @@ export function RegistrationClient({
       }
       // It WORKED, so the note is not a refusal: said as a note, and the badge says Saved.
       setRowError("");
+      const removed = res.deleted + res.withdrawn;
       setRemoveNote(
-        res.withdrawn
-          ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
-          : "",
+        [
+          removed ? `${removed} removed.` : "",
+          res.movedIn?.length ? `Moved in from the waiting list: ${res.movedIn.join(", ")}.` : "",
+          res.withdrawn
+            ? `${res.withdrawn} ${res.withdrawn === 1 ? "player has" : "players have"} played, so ${res.withdrawn === 1 ? "that entry was" : "those entries were"} withdrawn rather than deleted — their results are kept.`
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" "),
       );
     });
     setSelected((prev) => {

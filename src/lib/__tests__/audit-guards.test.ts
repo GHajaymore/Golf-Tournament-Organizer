@@ -3322,7 +3322,9 @@ describe("every field action asks the one field rule", () => {
     applyManualCount: "the field limit, an entry term, never a lock",
   };
   // `tx` as well as `prisma` since J46: addSignup creates under the intake lock, on the transaction client.
-  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\bintoFlight\(/;
+  // `takeOut(` since Delete selected moved the waiting list once after all its removals: it takes each entry out through
+  // the one body it shares with removeSignup, rather than calling removeSignup (which moved the list once per entry).
+  const FIELD_WRITE = /\b(?:prisma|tx)\.player\.(create|createMany|delete|deleteMany)\(|prisma\.player\.update(Many)?\(\{[^;]*data: \{ (status|groupId)\b|\btx\.player\.update\(\{[^;]*data: \{\s*status\b|\bremoveSignup\(|\btakeOut\(|\bintoFlight\(/;
   const fieldActions = [...actions("tournament.ts"), ...actions("roster.ts")].filter((a) => FIELD_WRITE.test(a.body));
   const MUST = ["addSignup", "removeSignup", "removeSignups", "reinstateWithdrawn", "approveSignup", "movePlayerToGroup", "placeInFlight", "importCsvSignups", "addMembersToEvent"];
 

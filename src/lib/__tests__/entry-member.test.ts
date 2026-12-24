@@ -1,0 +1,146 @@
+import { describe, it, expect } from "vitest";
+import {
+  whoIsEntering,
+  sameEntrant,
+  personKey,
+  idKey,
+  numberKey,
+  namesakeInFieldWords,
+  heldIdWords,
+  type EntrantSays,
+  type MemberHeld,
+} from "../domain/entry-member";
+
+/**
+ * WHO AN ENTRANT IS ON THE MEMBERS LIST, AND WHETHER TWO ENTRIES OF ONE NAME ARE ONE PERSON (the Entries doors,
+ * 22 Dec 2026). Each expectation is worked from the ruling in words (a club with a father and a son of one name, a
+ * family on one address, a typed handicap far from the one held), not from the function's table, so a change that
+ * quietly re-orders the table goes red here. The doors themselves are `entries-doors-*.audit.test.ts`.
+ */
+
+const says = (over: Partial<EntrantSays> = {}): EntrantSays => ({ name: "Zz Tom Hale", email: "", ghin: "", memberNumber: "", handicap: null, ...over });
+const held = (id: string, over: Partial<MemberHeld> = {}): MemberHeld => ({ id, name: "Zz Tom Hale", email: "", ghin: "", memberNumber: "", handicap: null, ...over });
+
+describe("the keys two entries are compared by", () => {
+  it("a name: capitals, accents and spaces aside", () => {
+    expect(personKey("José  Núñez")).toBe("jose nunez");
+    expect(personKey(" TOM hale ")).toBe("tom hale");
+  });
+
+  it("a handicap ID: spaces, dots and front zeros aside; a cell that says nothing, or a spreadsheet figure, is blank", () => {
+    expect(idKey("007 002")).toBe(idKey("7002"));
+    expect(idKey("N/A")).toBe("");
+    expect(idKey("none")).toBe("");
+    expect(idKey("1.23E+11")).toBe("");
+  });
+
+  it("a member number: front zeros aside, never otherwise rewritten; all zeros is blank", () => {
+    expect(numberKey("00042")).toBe("42");
+    expect(numberKey("000")).toBe("");
+    expect(numberKey("A-12")).not.toBe(numberKey("A12"));
+  });
+});
+
+describe("two entries of one name (Add player, the entry list, an import's earlier lines)", () => {
+  it("are one person while nothing tells them apart", () => {
+    expect(sameEntrant({ name: "Zz Tom Hale", ghin: "", memberNumber: "" }, { name: "zz tom  HALE", ghin: "7001", memberNumber: "" })).toBe(true);
+    expect(sameEntrant({ name: "Zz Tom Hale", ghin: "", memberNumber: "0042" }, { name: "Zz Tom Hale", ghin: "", memberNumber: "42" })).toBe(true);
+  });
+
+  it("are two people when a handicap ID or a member number differs (a father and a son)", () => {
+    expect(sameEntrant({ name: "Zz Tom Hale", ghin: "7001", memberNumber: "" }, { name: "Zz Tom Hale", ghin: "7002", memberNumber: "" })).toBe(false);
+    expect(sameEntrant({ name: "Zz Tom Hale", ghin: "", memberNumber: "41" }, { name: "Zz Tom Hale", ghin: "", memberNumber: "42" })).toBe(false);
+  });
+
+  it("are never one person by an ID alone when the names differ", () => {
+    expect(sameEntrant({ name: "Zz Tom Hale", ghin: "7001", memberNumber: "" }, { name: "Zz Tim Hale", ghin: "7001", memberNumber: "" })).toBe(false);
+  });
+});
+
+describe("a staff door: who this entrant is on the members list", () => {
+  it("the one member of the name, by an email that agrees", () => {
+    expect(whoIsEntering(says({ email: "zz-tom@example.invalid" }), [held("m1", { email: "zz-tom@example.invalid" })], "staff")).toEqual({ is: "member", id: "m1" });
+  });
+
+  it("the one member of the name, by the handicap ID alone", () => {
+    expect(whoIsEntering(says({ ghin: "7001" }), [held("m1", { ghin: "7001" })], "staff")).toEqual({ is: "member", id: "m1" });
+  });
+
+  it("of two members of the name, the one whose handicap ID agrees — never the first the list gives", () => {
+    const club = [held("father", { ghin: "7001" }), held("son", { ghin: "7002" })];
+    expect(whoIsEntering(says({ ghin: "7002" }), club, "staff")).toEqual({ is: "member", id: "son" });
+    expect(whoIsEntering(says({ ghin: "7001" }), club, "staff")).toEqual({ is: "member", id: "father" });
+  });
+
+  it("of two members of the name and nothing typed to choose between them: unsure, so neither is written", () => {
+    expect(whoIsEntering(says(), [held("father"), held("son")], "staff")).toEqual({ is: "unsure" });
+  });
+
+  it("the son, typed with his own ID against a club holding only his father: not the father", () => {
+    const who = whoIsEntering(says({ ghin: "7002" }), [held("father", { ghin: "7001" })], "staff");
+    expect(who).not.toEqual({ is: "member", id: "father" });
+  });
+
+  it("an agreeing email and number with a differing ID holds only while the typed index is near the one held", () => {
+    const club = [held("m1", { email: "zz-tom@example.invalid", memberNumber: "42", ghin: "7001", handicap: 10 })];
+    const typed = { email: "zz-tom@example.invalid", memberNumber: "42", ghin: "7009" };
+    expect(whoIsEntering(says({ ...typed, handicap: 12 }), club, "staff")).toEqual({ is: "member", id: "m1" });
+    expect(whoIsEntering(says({ ...typed, handicap: 16.1 }), club, "staff")).toEqual({ is: "unsure" });
+  });
+
+  it("a member number alone does not settle a line whose index is nearer the other member of the name", () => {
+    const club = [held("father", { memberNumber: "42", handicap: 10 }), held("son", { handicap: 19 })];
+    expect(whoIsEntering(says({ memberNumber: "42", handicap: 20 }), club, "staff")).toEqual({ is: "unsure" });
+  });
+
+  it("a member already filed by this press is never chosen twice", () => {
+    expect(whoIsEntering(says({ ghin: "7001" }), [held("m1", { ghin: "7001" })], "staff", new Set(["m1"]))).toEqual({ is: "unsure" });
+  });
+
+  it("somebody new on a family's address is made without it; the same first name on it is left unsure", () => {
+    // The first name is the name's first word (`firstName`, format.ts), so these names do not lead with the "Zz" mark:
+    // led by it, every name here would share the first name "zz" and the first row could never be "new". Nothing here is
+    // written to a database, so nothing needs the mark to be found and cleared.
+    const club = [held("ann", { name: "Ann Hale", email: "zz-hales@example.invalid" })];
+    expect(whoIsEntering(says({ name: "Ben Hale", email: "zz-hales@example.invalid" }), club, "staff")).toEqual({ is: "new", email: "" });
+    expect(whoIsEntering(says({ name: "Ann Smith", email: "zz-hales@example.invalid" }), club, "staff")).toEqual({ is: "unsure" });
+    expect(whoIsEntering(says({ name: "ANN  Smith", email: "ZZ-HALES@example.invalid" }), club, "staff")).toEqual({ is: "unsure" });
+    expect(whoIsEntering(says({ name: "Ben Hale", email: "zz-ben@example.invalid" }), club, "staff")).toEqual({ is: "new", email: "zz-ben@example.invalid" });
+  });
+});
+
+describe("the public door (the entry link): by the proved address only, never by the name", () => {
+  const club = [held("m1", { email: "zz-tom@example.invalid" })];
+
+  it("links the member who holds the address under the same name", () => {
+    expect(whoIsEntering(says({ name: "zz tom hale", email: "ZZ-TOM@example.invalid" }), club, "public")).toEqual({ is: "member", id: "m1" });
+  });
+
+  it("never links somebody of another name who holds the address", () => {
+    expect(whoIsEntering(says({ name: "Zz Tim Hale", email: "zz-tom@example.invalid" }), club, "public")).toEqual({ is: "unsure" });
+  });
+
+  it("makes a member of an address nobody holds, even where the name is a member's", () => {
+    expect(whoIsEntering(says({ email: "zz-other@example.invalid" }), club, "public")).toEqual({ is: "new", email: "zz-other@example.invalid" });
+  });
+
+  it("finds nobody without an address", () => {
+    expect(whoIsEntering(says(), club, "public")).toEqual({ is: "unsure" });
+  });
+});
+
+describe("the words a refusal says (Golf, 22 Dec)", () => {
+  it("a name already in the field: what to give, and to whom", () => {
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "7001", memberNumber: "" })).toBe(
+      "Zz Tom Hale is already in the field under that name. If this is a different Zz Tom Hale, add his handicap ID or member number and press Add again.",
+    );
+    expect(namesakeInFieldWords("Zz Tom Hale", "Zz Tom Hale", { ghin: "", memberNumber: "" })).toMatch(/first give the one entered his handicap ID or member number/);
+  });
+
+  it("a handicap ID another member holds: the namesake is named as such, anybody else is not named", () => {
+    expect(heldIdWords("7002", "Zz Tom Hale", "zz tom hale")).toMatch(/^7002 is the handicap ID of the other Zz Tom Hale on your members list, so it was not saved\./);
+    const other = heldIdWords("7002", "Zz Tom Hale", "Zz Ann Hale");
+    expect(other).toBe("7002 is the handicap ID of another member on your members list, so it was not saved.");
+    expect(other).not.toMatch(/Ann/);
+  });
+});

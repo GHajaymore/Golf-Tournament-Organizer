@@ -1,0 +1,236 @@
+import { firstName } from "../format";
+import { handicapIdKey } from "./entry-standing";
+
+/**
+ * WHO IS THIS ENTRANT ON THE CLUB'S MEMBERS LIST? THE ENTRIES DOORS' ONE ANSWER (22 Dec 2026).
+ *
+ * Every door that puts somebody in a tournament also finds them on the members list (`upsertMember`), and the entry
+ * list and Add player also ask whether they are already in the field. Each of those had its own finding: by email
+ * without looking at the name, or by the name alone, taking whichever member of the name the database gave first. So a
+ * club holding a father and a son of one name had one written over by an entry that was the other's, an entry list
+ * dropped the second person of a name as a "duplicate", and somebody on a shared family address was filed on the other
+ * person's record. This file is the one place those doors ask now. Pure: no database, no clock.
+ *
+ * The rule is the members import's (product ruling 4a to 4d, 20 Dec): the name first (capitals and accents aside), then
+ * the handicap ID, the email and the member number, each compared as same, different or silent; and where the import
+ * would ASK, a door that cannot ask answers "unsure": the entry stands, and no member is written, linked or made
+ * (design 6.2). A PUBLIC door (the entry link) never finds anybody by name: it links only the member who holds the
+ * address it has proved, and makes a member only when nobody holds it (Security, 22 Dec, 4.1 and 7).
+ *
+ * HAND-OVER TO THE IMPORT: design piece 8 says these doors call the import's `whoIsWho` (`who-is-who.ts`), which is
+ * being built on its own branch. When it lands, `whoIsEntering` either calls it with one row (its "ask" is this
+ * "unsure") or is replaced by it at its three callers (`upsertMember`, `sameEntrant` in Add player and the entry list),
+ * and `personKey`, `idKey` and `numberKey` give way to its exported keys. `entry-member.test.ts` holds the answers either
+ * way, and the `entries-doors-*.audit.test.ts` cases hold the doors.
+ */
+
+/** A handicap ID longer than this is not one (Security, 22 Dec, 7a): said, never stored. */
+export const HANDICAP_ID_MAX = 40;
+
+/** What a spreadsheet writes in a number cell that holds none: blank, as the ruling has it (4c). */
+const SAYS_NOTHING = new Set(["na", "n/a", "none", "nil", "-", "--", "tbc", "tba"]);
+/** "1.23E+11": a number Excel has turned into a figure nobody can read back. Blank (4c). */
+const SPREADSHEET_FIGURE = /^\d+(\.\d+)?e\+\d+$/i;
+
+/** A name as a key: capitals, accents and spaces aside ("José  Núñez" is "jose nunez"). */
+export function personKey(name: string): string {
+  return (name ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+
+/** A handicap ID as a key: without spaces, dots, hyphens or the zeros a spreadsheet puts in front ("007 002" is "7002"). */
+export function idKey(raw: string): string {
+  const t = (raw ?? "").trim();
+  if (!t || SAYS_NOTHING.has(t.toLowerCase()) || SPREADSHEET_FIGURE.test(t)) return "";
+  return handicapIdKey(t).replace(/^0+/, "");
+}
+
+/** A member number as a key: as written, except the zeros in front, which never make another number (Golf, Q4). */
+export function numberKey(raw: string): string {
+  const t = (raw ?? "").trim().toLowerCase();
+  if (!t || SAYS_NOTHING.has(t) || SPREADSHEET_FIGURE.test(t) || /^0+$/.test(t)) return "";
+  return t.replace(/^0+/, "");
+}
+
+const addressKey = (email: string) => (email ?? "").trim().toLowerCase();
+/** A first name as a key: the one `firstName` (format.ts), of the name as a key, so "ANN Hale" and "Ann Smith" share it. */
+const firstNameKey = (name: string) => firstName(personKey(name));
+
+/**
+ * How far a typed index is from one held: how near this line is to that member (4b's "moves by more than 5.0", design
+ * 1.4's "nearer the other member"). A distance, never an order: two players are put in handicap order only by
+ * `lower-index.ts`. Infinite where either has no figure, so a missing index never reads as near.
+ */
+const indexGap = (typed: number | null, heldFigure: number | null): number =>
+  typed === null || heldFigure === null || !Number.isFinite(typed) || !Number.isFinite(heldFigure) ? Number.POSITIVE_INFINITY : Math.abs(typed - heldFigure);
+
+/** What the person at the door gave. */
+export interface EntrantSays {
+  name: string;
+  email: string;
+  ghin: string;
+  memberNumber: string;
+  /** The index typed, or null where none was. */
+  handicap: number | null;
+}
+
+/** A member the club holds. */
+export interface MemberHeld {
+  id: string;
+  name: string;
+  email: string;
+  ghin: string;
+  memberNumber: string;
+  handicap: number | null;
+}
+
+export type EntrantIs =
+  /** This member: the entry is filed under them, and what may be written on them is. */
+  | { is: "member"; id: string }
+  /** Somebody new: a member of their own, carrying `email` (blank where another member holds the address). */
+  | { is: "new"; email: string }
+  /** Nothing settles it: the entry stands, filed under nobody, and no member is written or made. */
+  | { is: "unsure" };
+
+/** Who is at the door: the club's staff, or the public at the entry link. */
+export type EntryDoor = "staff" | "public";
+
+type Sign = "same" | "different" | "silent";
+const compare = (a: string, b: string): Sign => (!a || !b ? "silent" : a === b ? "same" : "different");
+
+/**
+ * One line against one member of the same name (product ruling 4b): email, number, ID. "or ask" asks where the index
+ * moves by more than 5.0. Its 27 rows, in its order.
+ */
+type Verdict = "same" | "same-or-ask" | "ask" | "new";
+const TABLE: Record<string, Verdict> = {
+  "same same same": "same", "same same silent": "same", "same same different": "same-or-ask",
+  "same silent same": "same", "same silent silent": "same", "same silent different": "same-or-ask",
+  "same different same": "same", "same different silent": "same-or-ask", "same different different": "ask",
+  "silent same same": "same", "silent same silent": "same", "silent same different": "ask",
+  "silent silent same": "same", "silent silent silent": "same", "silent silent different": "ask",
+  "silent different same": "same", "silent different silent": "ask", "silent different different": "ask",
+  "different same same": "same", "different same silent": "same-or-ask", "different same different": "new",
+  "different silent same": "same", "different silent silent": "ask", "different silent different": "new",
+  "different different same": "ask", "different different silent": "new", "different different different": "new",
+};
+
+const JUMP = 5.0;
+
+interface Weighed {
+  m: MemberHeld;
+  email: Sign;
+  number: Sign;
+  id: Sign;
+  verdict: "same" | "ask" | "new";
+  /** A "SAME, said" row without the ID (3, 6, 8, 20): it holds only while no other member of the name could be the one. */
+  loose: boolean;
+}
+
+/** 4d steps 2 to 4, as one figure to compare: two things one of them the ID; nothing against; how many agree. */
+const rank = (w: Weighed): number[] => {
+  const agree = [w.email, w.number, w.id].filter((s) => s === "same").length;
+  const against = [w.email, w.number, w.id].some((s) => s === "different");
+  return [w.id === "same" && agree >= 2 ? 1 : 0, against ? 0 : 1, agree];
+};
+function compareRank(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i += 1) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
+/**
+ * WHO THIS ENTRANT IS: a member, somebody new, or unsure. `taken` is members this press has already filed an entry under
+ * (an earlier line of the same list, or somebody already in the field): never chosen twice.
+ */
+export function whoIsEntering(says: EntrantSays, held: readonly MemberHeld[], door: EntryDoor, taken: ReadonlySet<string> = new Set()): EntrantIs {
+  const name = personKey(says.name);
+  if (!name) return { is: "unsure" };
+  const email = addressKey(says.email);
+  const holder = email ? held.find((m) => addressKey(m.email) === email) : undefined;
+
+  // THE PUBLIC DOOR: by the proved address only, and never onto an address somebody else of the club holds.
+  if (door === "public") {
+    if (!email) return { is: "unsure" };
+    if (!holder) return { is: "new", email };
+    return personKey(holder.name) === name && !taken.has(holder.id) ? { is: "member", id: holder.id } : { is: "unsure" };
+  }
+
+  // Somebody new, for a staff door: the address only where nobody else holds it (4c, Security 4.4).
+  const somebodyNew = (): EntrantIs => {
+    // The address is another first name's (a family's): a person of their own, without it (4a). The same first name with
+    // another surname on that address might be the one member married: not settled here, so nothing is written.
+    if (holder && personKey(holder.name) !== name && firstNameKey(holder.name) === firstNameKey(says.name)) return { is: "unsure" };
+    return { is: "new", email: holder ? "" : email };
+  };
+
+  const id = idKey(says.ghin);
+  const number = numberKey(says.memberNumber);
+  const namesakes = held.filter((m) => personKey(m.name) === name);
+  const weighed: Weighed[] = namesakes.map((m) => {
+    const signs = { email: compare(email, addressKey(m.email)), number: compare(number, numberKey(m.memberNumber)), id: compare(id, idKey(m.ghin)) };
+    const row = TABLE[`${signs.email} ${signs.number} ${signs.id}`];
+    // Moved only where both figures are there: no index on either side is no jump.
+    const moved = indexGap(says.handicap, m.handicap);
+    const jumped = Number.isFinite(moved) && moved > JUMP;
+    const verdict = row === "same-or-ask" ? (jumped ? "ask" : "same") : row;
+    return { m, ...signs, verdict, loose: row === "same-or-ask" };
+  });
+  const live = weighed.filter((w) => w.verdict !== "new");
+  if (live.length === 0) return somebodyNew();
+
+  const ordered = [...live].sort((a, b) => compareRank(rank(b), rank(a)));
+  const best = ordered[0];
+  // A tie is asked (4d step 5), and "ask" beats "same": either way, nothing is settled.
+  if (ordered.length > 1 && compareRank(rank(best), rank(ordered[1])) === 0) return { is: "unsure" };
+  if (best.verdict !== "same") return { is: "unsure" };
+  if (best.loose && ordered.length > 1) return { is: "unsure" };
+  // A NUMBER ALONE (design 1.4): for a name held twice or more, it does not settle a line whose index is nearer another
+  // member of the name. Families share numbers, and a club renumbers.
+  const onlyTheNumber = best.number === "same" && best.id !== "same" && best.email !== "same";
+  if (onlyTheNumber && namesakes.length > 1 && says.handicap !== null && Number.isFinite(says.handicap)) {
+    const gap = (m: MemberHeld): number => indexGap(says.handicap, m.handicap);
+    if (namesakes.some((m) => m.id !== best.m.id && gap(m) < gap(best.m))) return { is: "unsure" };
+  }
+  if (taken.has(best.m.id)) return { is: "unsure" };
+  return { is: "member", id: best.m.id };
+}
+
+/** Somebody already in the field, or an earlier line of the same list: their name and what tells them apart. */
+export interface EntrantKeys {
+  name: string;
+  ghin: string;
+  memberNumber: string;
+}
+
+/**
+ * NOTHING TELLS THESE TWO APART (Golf, 22 Dec, Q3): the same name (capitals and accents aside), and no handicap ID or
+ * member number that differs. A differing ID or number makes another person, who enters; zeros in front never do.
+ */
+export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
+  const name = personKey(a.name);
+  if (!name || name !== personKey(b.name)) return false;
+  return compare(idKey(a.ghin), idKey(b.ghin)) !== "different" && compare(numberKey(a.memberNumber), numberKey(b.memberNumber)) !== "different";
+}
+
+/** Whether an entry carries anything that tells a namesake apart from it: a handicap ID or a member number. */
+const carriesASign = (e: Pick<EntrantKeys, "ghin" | "memberNumber">): boolean => !!idKey(e.ghin) || !!numberKey(e.memberNumber);
+
+/**
+ * WHAT ADD PLAYER SAYS WHEN THE NAME IS ALREADY IN THE FIELD AND NOTHING TELLS THE TWO APART (Golf, 22 Dec, Q3): the
+ * way out, in the ruled words. `entered` carries a sign: give this one his; it carries none: give the one entered his first.
+ */
+export function namesakeInFieldWords(enteredName: string, typedName: string, entered: Pick<EntrantKeys, "ghin" | "memberNumber">): string {
+  const lead = `${enteredName} is already in the field under that name.`;
+  return carriesASign(entered)
+    ? `${lead} If this is a different ${typedName}, add his handicap ID or member number and press Add again.`
+    : `${lead} If this is a different ${typedName}, first give the one entered his handicap ID or member number (Edit, on Entries), then add this one with his.`;
+}
+
+/**
+ * WHAT EDIT SAYS OF A HANDICAP ID ANOTHER MEMBER HOLDS (Golf, 22 Dec, Q2; Security 7b): not saved, on the entry or on
+ * anybody. The other person of the entry's name is named as such; somebody of another name is not named.
+ */
+export function heldIdWords(typed: string, entryName: string, holderName: string): string {
+  return personKey(holderName) === personKey(entryName)
+    ? `${typed} is the handicap ID of the other ${entryName} on your members list, so it was not saved. If this entry is the other ${entryName}, remove it and add him with his handicap ID.`
+    : `${typed} is the handicap ID of another member on your members list, so it was not saved.`;
+}
