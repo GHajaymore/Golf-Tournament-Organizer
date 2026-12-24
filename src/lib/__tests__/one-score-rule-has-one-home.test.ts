@@ -42,11 +42,14 @@ const ASK_THE_RULE = [
 /**
  * Writes of a score that say nothing of the rule: how many, and why the score they leave is judged rightly all the same. None of
  * them leaves a stamp behind that the hole does not hold, for a stamp is believed only with its own value.
+ *
+ * THE GUARANTEE: every write of a score either says its order or is here with why the score it leaves is judged rightly all the
+ * same. Four writes left this list on 24 Dec 2026 (serious row 49) because they now say it: a round's Clear of its matches, and
+ * the blank cards it, a round dealt again and a cut give out, which start from the number the card before them left.
  */
 const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
   "src/app/actions/tournament.ts: importScores": { writes: 3, why: "a file of results goes over what is there, as its screen says" },
   "src/app/actions/tournament.ts: importTeamScores": { writes: 1, why: "the same, for a side's cards" },
-  "src/app/actions/tournament.ts: clearRoundScores": { writes: 2, why: "an organizer empties a round, naming all it shows; the cards that come back are new rows" },
   "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "a concession: who gave the match up, and no hole is written" },
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "a pair that did not come: no hole was played" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "the same matches, when the club changes what an absence is worth" },
@@ -58,8 +61,6 @@ const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
   "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { writes: 1, why: "worked again from the cards, on the course they were played on" },
   "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { writes: 1, why: "where it is played, never a hole" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played, never a hole" },
-  "src/lib/services/regroup.ts: generateCutRound": { writes: 1, why: "blank cards for a round just drawn: new rows" },
-  "src/lib/services/stroke-cut.ts: applyStrokeCut": { writes: 1, why: "blank cards for the players who made the cut: new rows" },
 };
 
 /**
@@ -76,7 +77,7 @@ const TAKES_A_CARD_AWAY: Record<string, { removes: number; leaves: boolean; why:
   "src/lib/services/match-started-from.ts: takeCardsOff": { removes: 2, leaves: false, why: "a Clear of a match, itself in order: it is kept on the match, and a card begun after it starts from there (`sendsOfANewCard`)" },
   "src/lib/services/round-cards.ts: redrawMatchSides": { removes: 1, leaves: false, why: "a match given other players, and only blank cards: a page that drew the old pair is refused by the pair it drew (`asDrawn`)" },
   "src/lib/services/regroup.ts: generateCutRound": { removes: 1, leaves: true, why: "a round's cards dealt again, refused under the lock where one has a score (`redrawRefusalUnderLock`): one whose score was taken off is dealt again too" },
-  "src/lib/services/stroke-cut.ts: applyStrokeCut": { removes: 1, leaves: false, why: "the card of a player who missed the cut: that player is out of the round, and the holes are put on the record" },
+  "src/lib/services/stroke-cut.ts: applyStrokeCut": { removes: 1, leaves: true, why: "the card of a player who missed the cut. The player can come back (the cut made again after a correction, or entered again by the committee), and the card then given is another card: `a-card-a-cut-took-out-stays-out.audit.test.ts`" },
   "src/lib/services/purge.ts: deleteRoundRows": { removes: 2, leaves: false, why: "the round or the tournament is deleted, and a save for it finds neither" },
   "src/lib/services/demo-club.ts: advanceDemoReplay": { removes: 1, leaves: false, why: "the invented club's day begun again: no person keeps a card in it" },
 };
@@ -281,8 +282,9 @@ describe("every write of a score stamps it, or is named with why it need not", (
     // The exact number, so a writer that comes or goes is looked at. By hand: one side's card three (whole, over a card,
     // the first), a team's card three (whole, over a card, the first), a whole stroke card two (over a card, the first: both in `swapCard`,
     // which every such card goes through now, so none has a write of its own), a match at the desk three (its holes, its result, Clear) and
-    // at the round code two (its holes, its result), and the one writer of tapped holes.
-    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(14);
+    // at the round code two (its holes, its result), and the one writer of tapped holes. And four that say what a Clear left
+    // (24 Dec 2026): each match of a round cleared, and the blank cards given out by a round's Clear, a round dealt again and a cut.
+    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(18);
   });
 
   it("and every function that takes a card away is named, with what a press from before it meets", () => {
