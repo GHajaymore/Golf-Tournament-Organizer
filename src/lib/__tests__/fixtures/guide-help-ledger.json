@@ -1494,5 +1494,13 @@
 {"k":"help:sent:scores still on this phone show","t":"scores still on this phone show above your match. they send by themselves.","w":13},
 {"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10},
 {"k":"guide:start:steps:a line is saved only when the app","t":"a line is saved only when the app is sure who it is. one it is not sure of is left out and named, and nothing ","w":146},
-{"k":"guide:field:steps:two players with one name (a father and","t":"two players with one name (a father and son, say) are told apart by a handicap id or a member number, never by","w":258}
+{"k":"guide:field:steps:two players with one name (a father and","t":"two players with one name (a father and son, say) are told apart by a handicap id or a member number, never by","w":258},
+{"k":"guide:faq:faq:something is wrong and i need to write to somebody","t":"Something is wrong and I need to write to somebody","w":10},
+{"k":"guide:faq:faq:something is wrong and i need to write to somebody:answer:open your account (your name, at the foot ~aec7f16c4a","t":"open your account (your name, at the foot of the sidebar) and press contact support, under need a hand?. it op","w":48},
+{"k":"help:contact-support","t":"I'm stuck and need a person.","w":6},
+{"k":"help:contact-support:tap the sign-out button, top right.","t":"tap the sign-out button, top right.","w":6},
+{"k":"help:contact-support:open your account.","t":"open your account.","w":3},
+{"k":"help:contact-support:under need a hand? tap contact","t":"under need a hand? tap contact support.","w":7},
+{"k":"help:contact-support:your email app opens, ready to","t":"your email app opens, ready to write to us.","w":9},
+{"k":"help:contact-support:say what you were doing and","t":"say what you were doing and what you saw.","w":9}
 ]
