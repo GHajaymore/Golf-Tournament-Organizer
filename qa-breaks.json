@@ -1,0 +1,51 @@
+[
+  {
+    "what": "RB2d a refusal naming the figure held leaves every older figure seen as well, on a box: refused naming 46, a third screen puts 44 back, and 50 typed goes over it (RL-5)",
+    "file": "src/components/useTypedBoxes.ts",
+    "from": "    sawUnsettled.current.delete(row);\n    keep(row, answeredChanged(now(row), held, shownFor(row)));",
+    "to": "    sawUnsettled.current.set(row, [held, ...list]);\n    keep(row, { ...answeredChanged(now(row), held, shownFor(row)), notSaved: { value: held, words: \"\", unsure: false } });",
+    "unit": [
+      "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+    ]
+  },
+  {
+    "what": "FX12 a player's own index sent again is refused as changed meanwhile, not Saved",
+    "file": "src/app/actions/player-index.ts",
+    "from": "    if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== \"none\" && membersHoldIt) return { ok: true };",
+    "to": "    if (index === f.from && kind === f.fromKind && f.stored.handicapSource.length < 0 && membersHoldIt) return { ok: true };",
+    "audit": [
+      "src/lib/__tests__/an-entry-index-refusal-redraws-its-row.audit.test.ts"
+    ],
+    "reanchored": "re-anchored on the correction pass (23 Dec): the resend line now also asks whether Members holds it (review item 7)."
+  },
+  {
+    "what": "FX18 (review 2, RV2) Save tees sends the rating and slope though only the name was touched: the 131 nobody typed goes over another organizer's 135",
+    "file": "src/components/TeeEditor.tsx",
+    "from": "    const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box);",
+    "to": "    const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box) || box !== \"par\";",
+    "also": [
+      {
+        "from": "      if (!res.ok && res.changed) theClubsFiguresInUntypedBoxes(res.changed);",
+        "to": "      if (!res.ok && res.changed && res.ok) theClubsFiguresInUntypedBoxes(res.changed);"
+      }
+    ],
+    "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+    "project": "desktop",
+    "grep": "tees RV2"
+  },
+  {
+    "what": "FX19 (review 2, RV3) Save course sends every row of the card though only the name was touched: the stroke indexes nobody typed go over another organizer's",
+    "file": "src/components/CourseLibrary.tsx",
+    "from": "    const sends = (row: \"pars\" | \"yards\" | \"strokeIndex\") => !editing || typedRows.current.has(row);",
+    "to": "    const sends = (row: \"pars\" | \"yards\" | \"strokeIndex\") => !editing || typedRows.current.has(row) || row.length > 0;",
+    "also": [
+      {
+        "from": "      if (!res.ok && res.changed) theClubsCardInUntypedHoles(res.changed);",
+        "to": "      if (!res.ok && res.changed && res.ok) theClubsCardInUntypedHoles(res.changed);"
+      }
+    ],
+    "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+    "project": "desktop",
+    "grep": "course card RV3"
+  }
+]
