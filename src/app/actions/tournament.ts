@@ -4742,7 +4742,8 @@ export async function saveScorecard(
     await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));
     await refresh(eventId);
   }
-  return result.ok ? { ...result, ...drawForStaff(session, draw) } : result;
+  if (result.ok) return { ...result, ...drawForStaff(session, draw) };
+  return result;
 }
 
 /** One card's answer from a batch: the card as stored, or the newer one a conflict found, with the marks beside either. */
