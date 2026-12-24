@@ -939,6 +939,14 @@ describe("the review's lesser points", () => {
     expect(await said(), "taken back: staff, players").toEqual([{ won: false, alone: true }, { won: false, alone: true }]);
   });
 
+  it("L9: the medal has never been closed: she is not recorded, and it is not said to be open AGAIN", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE], open: true });
+    const answer = await record(t, 1);
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toMatch(/^(.+) is not closed yet, so this draw may still change\. Close \1 first, then record the result\.$/);
+    expect(await results(t)).toEqual([]);
+  });
+
   /** "The flight then goes: no draw, no prize line, no place kept." Two ways it goes. */
   it.each([
     { how: "she is moved out of it", open: false, goes: async (t: Club) => taken(await moveFlightPlayer(t.id.Dee, 0), "she is moved") },
