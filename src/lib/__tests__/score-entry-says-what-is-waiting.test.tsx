@@ -1206,19 +1206,19 @@ describe("a Final result on the desk", () => {
       /** The line above the card in its two parts: the one that says Saving or Saved, with the height it keeps, and what is under it. */
       const statusLine = () => {
         const [line, ...under] = phone.find("the status line", (x) => x.nodeName === "DIV" && x.props.role === "status").children;
-        return { line: line.textContent.trim(), under: under.map((x) => x.textContent.trim()), height: [line.style.lineHeight, line.style.minHeight] };
+        return { line: line.textContent.trim(), icons: line.children.length, under: under.map((x) => x.textContent.trim()), height: [line.style.lineHeight, line.style.minHeight] };
       };
 
       // Above the card, whatever comes and goes at a figure moves the boxes she is typing in, twice: a tap meant for one lands on another.
       it.each(["taken", "not taken for want of signal"])("a figure on its way, and then %s: the sentence stays in its own place, and the line over it keeps the height of one line", async (how) => {
         await firstFigure();
         const still = statusLine();
-        expect(still, "taken: there is nothing to say but the sentence").toMatchObject({ line: "", under: [OFF] });
+        expect(still, "taken: there is nothing to say but the sentence").toMatchObject({ line: "", icons: 0, under: [OFF] });
         expect(still.height, "with no word in it the line is not there, and the boxes move up").toEqual(["1.55", "1.55em"]);
         club.hold = "strokes";
         if (how !== "taken") says("nosignal");
         await figure("A", 2, 6);
-        expect(statusLine(), "the sentence went while the figure was on its way, and the boxes with it").toEqual({ ...still, line: "Saving…" });
+        expect(statusLine(), "the sentence went while the figure was on its way, and the boxes with it").toEqual({ ...still, line: "Saving…", icons: 1 });
         await arrives();
         if (how === "taken") return expect(statusLine(), "the answer moved the boxes").toEqual(still);
         expect(statusLine().line, "why it is not saved").toContain("That score is not saved, because there is no signal.");
