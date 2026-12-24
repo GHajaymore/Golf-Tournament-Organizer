@@ -535,6 +535,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Only people playing in the event can add a cost.",
       "A card in dispute holds its games until it is settled.",
       "Games pay once every card is signed or approved. Closing the round pays too.",
+      "In pairs or a team, each with your own ball? In stroke play, games pay when the round is closed.",
       "A casual round pays once every hole is in.",
       "A new tee sheet never moves a group's game to others.",
       "Splitting a cost by percent? Use up to 2 decimal places.",
