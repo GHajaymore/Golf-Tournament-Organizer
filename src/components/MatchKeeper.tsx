@@ -463,7 +463,6 @@ function TapCard(props: MatchKeeperProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notTaken]);
 
-
   /** The holes to go on with, and what they have read: on the screen and in the queue in one breath. */
   function goOn(cells: HoleResult[], read: HoleResult[]) {
     setTheirs(null);
