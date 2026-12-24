@@ -12,6 +12,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
 import { CONTEST_WINNERS } from "@/lib/domain/confirm-again";
+import { namesTouched, shownLists, type PotPress } from "@/lib/domain/who-is-in";
 import { money } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 
@@ -115,22 +116,23 @@ export async function addContest(input: {
 /**
  * Who is in.
  *
- * Replaced wholesale rather than merged, and re-queried against the field so
- * an id the client invented cannot enter a stranger into a pot. Winners that
- * are no longer entrants are dropped with them — a contest cannot be won by
- * somebody who is not in it once the organizer has taken them out.
+ * Only the names this press ticked or unticked are changed (`namesTouched`):
+ * `press` says who the page showed as in. Without it, the whole list is taken
+ * against who is in now. A name ticked in is re-queried against the field, so an
+ * id the client invented cannot enter a stranger into a pot. A winner taken out
+ * goes with their row — a contest cannot be won by somebody who is not in it once
+ * the organizer has taken them out — and nobody else's win is written here.
  */
-export async function setContestEntrants(contestId: string, playerIds: string[]): Promise<ContestResult> {
+export async function setContestEntrants(contestId: string, playerIds: string[], press?: PotPress): Promise<ContestResult> {
   const { eventId } = await requireStaff();
   const contest = await contestInEvent(eventId, contestId);
 
-  const ids = await fieldIds(eventId, playerIds);
-  const stillWinning = new Set(
-    contest.entrants.filter((e) => e.won).map((e) => e.playerId).filter((id) => ids.includes(id)),
-  );
+  const inNow = contest.entrants.filter((e) => e.confirmed && !e.excluded).map((e) => e.playerId);
+  const { added, takenOut } = namesTouched(playerIds, shownLists(press) ?? [inNow]);
+  const ids = await fieldIds(eventId, added);
 
   /**
-   * Replaces the CONFIRMED entrants, and leaves everybody else where they are.
+   * Writes the names this press touched, and leaves everybody else where they are.
    *
    * This used to delete every row for the contest and recreate the ids it was
    * given, which destroyed two kinds of row that were not its business:
@@ -149,24 +151,29 @@ export async function setContestEntrants(contestId: string, playerIds: string[])
    * confirmed-defaults-true rule is actually documented, is the one reader
    * that never got it.
    *
-   * An id explicitly passed in IS confirmed: an organizer ticking somebody in
-   * is the confirmation.
+   * An id ticked in IS confirmed: an organizer ticking somebody in is the
+   * confirmation.
+   *
+   * `skipDuplicates` because another desk may have made the row since: the same
+   * person ticked in twice is in once. The record says who is in when this has
+   * been written, not how many names were sent.
    */
-  await prisma.$transaction([
+  const [, , , inPot] = await prisma.$transaction([
     prisma.contestEntry.deleteMany({
-      where: { contestId, OR: [{ confirmed: true, excluded: false }, { playerId: { in: ids } }] },
+      where: { contestId, playerId: { in: takenOut }, confirmed: true, excluded: false },
+    }),
+    prisma.contestEntry.updateMany({
+      where: { contestId, playerId: { in: ids } },
+      data: { confirmed: true, excluded: false },
     }),
     prisma.contestEntry.createMany({
-      data: ids.map((playerId) => ({
-        contestId,
-        playerId,
-        won: stillWinning.has(playerId),
-        confirmed: true,
-      })),
+      data: ids.map((playerId) => ({ contestId, playerId, confirmed: true })),
+      skipDuplicates: true,
     }),
+    prisma.contestEntry.count({ where: { contestId, confirmed: true, excluded: false } }),
   ]);
 
-  await logAudit(eventId, "contest.entrants", `${contest.name}: ${ids.length} in`);
+  await logAudit(eventId, "contest.entrants", `${contest.name}: ${inPot} in`);
   revalidatePath("/", "layout");
   return { ok: true };
 }

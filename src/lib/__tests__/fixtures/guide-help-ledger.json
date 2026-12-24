@@ -1434,5 +1434,6 @@
 {"k":"help:card:the app says an earlier round","t":"the app says an earlier round is closed? ask your {organizer} to open it, then choose your course again.","w":19},
 {"k":"help:suspended:tap the alert. it opens the","t":"tap the alert. it opens the event it is about.","w":10},
 {"k":"help:suspended:not in that event any more?","t":"not in that event any more? it says so.","w":9},
-{"k":"help:money:in pairs or a team, each","t":"in pairs or a team, each with your own ball? in stroke play, games pay when the round is closed.","w":20}
+{"k":"help:money:in pairs or a team, each","t":"in pairs or a team, each with your own ball? in stroke play, games pay when the round is closed.","w":20},
+{"k":"guide:money:steps:mark who has paid in: press change, tick","t":"mark who has paid in: press change, tick the names, then save who paid in. everyone with a card ticks everybod","w":91}
 ]

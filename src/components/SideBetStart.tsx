@@ -203,9 +203,10 @@ export function SideBetStart({
           setError(made.error ?? "Couldn't start that.");
           return;
         }
+        // This screen showed nobody as in, so it only adds: a bet already running under this name keeps its people.
         // Named in a second call, which is also the moment the bet stops being
         // open to everyone and belongs to the people in it.
-        const entered = await setSkinsEntrants(stageId, true, "full", ids, trimmed);
+        const entered = await setSkinsEntrants(stageId, true, "full", ids, trimmed, { saw: { playerIds: [] } });
         if (!entered.ok) {
           setError(entered.error ?? "Started it, but couldn't add everyone.");
           return;
@@ -216,7 +217,7 @@ export function SideBetStart({
           setError(made.error ?? "Couldn't start that.");
           return;
         }
-        const entered = await setSideGameEntrants(made.id, ids);
+        const entered = await setSideGameEntrants(made.id, ids, { saw: { playerIds: [] } });
         if (!entered.ok) {
           setError(entered.error ?? "Started it, but couldn't add everyone.");
           return;

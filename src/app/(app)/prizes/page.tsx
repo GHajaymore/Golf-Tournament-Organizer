@@ -16,6 +16,7 @@ import { isHeadToHead } from "@/lib/stage-types";
 import { needsTeams } from "@/lib/formats";
 import { perPlayerPotRefusal, sharedBallRound } from "@/lib/domain/shared-ball";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
+import { stakesKept } from "@/lib/domain/who-is-in";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
 import { potCents } from "@/lib/domain/money";
 import { MoneySetup } from "@/components/MoneySetup";
@@ -424,6 +425,7 @@ export default async function PrizesPage({
               sponsorUrl: c.sponsorUrl,
               entryMode: modeOf(c.entryMode),
               entrantIds: m.entrants,
+              stakesKept: stakesKept(m.entrants, fieldIds, state.players),
               winnerIds,
               state: contestStateOf({ id: c.id, stageId: c.stageId, winnerIds }),
               confirmAgain: contestsAgain.get(c.id),
@@ -455,6 +457,7 @@ export default async function PrizesPage({
              * split more ways than there was cash.
              */
             entrantIds: m.entrants,
+            stakesKept: stakesKept(m.entrants, fieldIds, state.players),
             // And who still owes, so there is somewhere to collect it from.
             pending: m.pending.map((playerId) => ({ playerId, name: nameOf(playerId) })),
             excluded: m.excluded.map((playerId) => ({ playerId, name: nameOf(playerId) })),

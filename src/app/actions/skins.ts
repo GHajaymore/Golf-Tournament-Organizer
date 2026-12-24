@@ -16,7 +16,7 @@ import { logAudit } from "@/lib/services/action-shared";
 import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { money } from "@/lib/domain/money-format";
 import { isMatch } from "@/lib/tournament-shape";
-import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
+import { namesTouched, shownLists, type PotPress } from "@/lib/domain/who-is-in";
 import { currencyForEvent } from "@/lib/services/organization";
 
 /**
@@ -204,8 +204,10 @@ export async function saveSkinsPot(
  * never paid produces a settlement sheet that is wrong in the way that loses
  * a club's trust.
  *
- * Replaces the whole list rather than adding one at a time, because the screen
- * is a set of tick-boxes confirmed in one go.
+ * The screen is a set of tick-boxes confirmed in one go, and it changes only the
+ * names this person ticked or unticked (`namesTouched`): `press` says who the
+ * page showed as in when the list was opened. Without it, the whole list is
+ * taken against who is in now.
  */
 export async function setSkinsEntrants(
   stageId: string,
@@ -220,6 +222,7 @@ export async function setSkinsEntrants(
   playerIds: string[],
   /** Which pot again: the field's, or one fourball's. Empty is the field's. */
   groupKey: string = "",
+  press?: PotPress,
 ): Promise<SkinsResult> {
   const key = (groupKey ?? "").trim();
   const access = await requirePotAccess(stageId, key);
@@ -242,28 +245,23 @@ export async function setSkinsEntrants(
     select: { id: true },
   });
   /**
-   * AND A LEAVER WHOSE STAKE IS ALREADY IN (QA and Test Director with the Golf Pro, 5 Dec 2026, section 1).
+   * WHO IS IN NOW (QA and Test Director with the Golf Pro, 5 Dec 2026, section 1).
    *
-   * Withdrawing is not a refund: a stake is paid or it is not, and TourneyHQ only records it. The list above is the field,
-   * and every confirmed row is replaced below, so ticking in one late payer took a withdrawn (or disqualified) player's
-   * paid stake out of the pot unseen. A leaver named in the list keeps their place ONLY when they already hold a
-   * confirmed entry in THIS pot: never added new (a player who has left is asked into nothing), and leaving them out is
-   * the record of the money handed back.
+   * Withdrawing is not a refund: a stake is paid or it is not, and TourneyHQ only records it. So a payer who has left stays
+   * in until somebody unticks them, which is the record of the money handed back. They are never added new (a player who
+   * has left is asked into nothing): `valid` above is the field.
    */
-  const keptLeavers = new Set(
-    (
-      await prisma.skinsEntry.findMany({
-        where: {
-          confirmed: true,
-          playerId: { in: [...new Set(playerIds)] },
-          pot: { eventId, stageId, net, scope, groupKey: key },
-          player: { eventId, status: { in: LEFT_THE_FIELD } },
-        },
-        select: { playerId: true },
-      })
-    ).map((e) => e.playerId),
-  );
-  let ids = [...valid.map((p) => p.id), ...keptLeavers];
+  const entered = await prisma.skinsEntry.findMany({
+    where: { confirmed: true, pot: { eventId, stageId, net, scope, groupKey: key } },
+    select: { playerId: true },
+  });
+  const inNow = entered.map((e) => e.playerId);
+  const { added, takenOut } = namesTouched(playerIds, shownLists(press) ?? [inNow]);
+  const inField = new Set(valid.map((p) => p.id));
+  const ids = added.filter((id) => inField.has(id));
+  // The two questions below are asked of the names this press brings in, never of a payer who is in already: a sheet that no
+  // longer holds him must not turn "Save who paid in" into a refusal, nor drop his stake.
+  const broughtIn = ids.filter((id) => !inNow.includes(id));
 
   /**
    * And for a FOURBALL's pot, only that fourball.
@@ -281,11 +279,8 @@ export async function setSkinsEntrants(
     const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { teeSheet: true } });
     const group = parseTeeSheet(stage?.teeSheet ?? "")?.groups.find((g) => g.name === key);
     if (group) {
-      // A leaver already paid in stays past this check: a sheet that no longer holds them must not turn "Save who paid
-      // in" into a refusal, nor drop their stake.
-      const inGroup = new Set([...group.playerIds, ...keptLeavers]);
-      const dropped = ids.filter((id) => !inGroup.has(id));
-      ids = ids.filter((id) => inGroup.has(id));
+      const inGroup = new Set(group.playerIds);
+      const dropped = broughtIn.filter((id) => !inGroup.has(id));
       if (dropped.length > 0) {
         return {
           ok: false,
@@ -321,7 +316,7 @@ export async function setSkinsEntrants(
       });
       const consented = new Set(asked.flatMap((p) => p.entrants.map((e) => e.playerId)));
       if (access.playerId) consented.add(access.playerId);
-      const uninvited = ids.filter((id) => !consented.has(id));
+      const uninvited = broughtIn.filter((id) => !consented.has(id));
       if (uninvited.length > 0) {
         return {
           ok: false,
@@ -351,31 +346,36 @@ export async function setSkinsEntrants(
   });
 
   /**
-   * Replaces the CONFIRMED entrants, and leaves people still waiting to pay
-   * exactly where they are.
+   * Writes the names this press touched and no others, the same shape as
+   * `setSideGameEntrants`.
    *
-   * The same shape `setSideGameEntrants` already had to be taught, for the
-   * same reason and now that skins entries carry `confirmed` too. This used to
-   * delete every row not in the list — so somebody nudging one chip silently
-   * wiped every outstanding request to join, and the player's ask vanished
-   * with nothing to show they had made it. It went the other way as well: an
-   * id passed in overwrote a pending row as confirmed, which is right when a
-   * human ticks somebody in and wrong when it happens as a side effect.
+   * It used to replace the whole list, so a page drawn before somebody else's
+   * tick took that person's stake out again unseen; and before that, every
+   * outstanding request to join went with it.
    *
-   * An id explicitly passed in IS confirmed — ticking somebody in is the
-   * confirmation. Anyone pending and not named keeps their unconfirmed row and
-   * stays on the list of people to collect from.
+   * An id ticked in IS confirmed — ticking somebody in is the confirmation.
+   * Anyone pending and not named keeps their unconfirmed row and stays on the
+   * list of people to collect from.
+   *
+   * `skipDuplicates` because another desk may have made the row since: the same
+   * person ticked in twice is in once. The record says who is in when this has
+   * been written, not how many names were sent.
    */
-  await prisma.$transaction([
+  const [, , , inPot] = await prisma.$transaction([
     prisma.skinsEntry.deleteMany({
-      where: { potId: pot.id, OR: [{ confirmed: true }, { playerId: { in: ids } }] },
+      where: { potId: pot.id, playerId: { in: takenOut }, confirmed: true },
+    }),
+    prisma.skinsEntry.updateMany({
+      where: { potId: pot.id, playerId: { in: ids } },
+      data: { confirmed: true },
     }),
     prisma.skinsEntry.createMany({
       data: ids.map((playerId) => ({ potId: pot.id, playerId, confirmed: true })),
       skipDuplicates: true,
     }),
+    prisma.skinsEntry.count({ where: { potId: pot.id, confirmed: true } }),
   ]);
-  await logAudit(eventId, "skins.entrants", `${potName(net, scope, key)}: ${ids.length} in`);
+  await logAudit(eventId, "skins.entrants", `${potName(net, scope, key)}: ${inPot} in`);
   refresh();
   return { ok: true };
 }

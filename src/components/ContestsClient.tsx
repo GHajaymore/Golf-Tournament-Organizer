@@ -29,6 +29,7 @@ import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
+import { stakeKeptName, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -84,6 +85,8 @@ export interface ContestView {
   hole: number;
   buyInCents: number;
   entrantIds: string[];
+  /** Whose stake is in and who is not in `field`: they have a chip too, because only a chip takes a stake out. */
+  stakesKept?: StakeKept[];
   winnerIds: string[];
   potCents: number;
   /** Where it stands: `contestStatesFor`, the reader the ledger pays by, so this card and the settle-up agree. */
@@ -129,6 +132,8 @@ export interface SideGameView {
   stakeNote: string;
   /** Confirmed stakes — the pot. */
   entrantIds: string[];
+  /** Whose stake is in and who is not in `field`: they have a chip too. */
+  stakesKept?: StakeKept[];
   /** Put their own name down from the app and still owe the cash. */
   pending: { playerId: string; name: string }[];
   /**
@@ -143,7 +148,15 @@ export interface SideGameView {
   excluded: { playerId: string; name: string }[];
 }
 
-export function ContestsClient({
+/**
+ * ONE CARD FOR ONE ROUND. The round is changed from inside the page, so nothing typed or pressed for one round is left on
+ * the next one's card: its stake boxes, a half-made game, what a refusal said.
+ */
+export function ContestsClient(props: Parameters<typeof RoundGames>[0]) {
+  return <RoundGames key={props.stageId} {...props} />;
+}
+
+function RoundGames({
   roundLabel,
   stageId,
   contests,
@@ -155,7 +168,6 @@ export function ContestsClient({
   contestsApply = true,
   rows = "all",
   title,
-  departed = [],
   groupKey = "",
   locked = false,
 }: {
@@ -174,8 +186,6 @@ export function ContestsClient({
    * re-priced, joined late or taken off: no screen showed it at all.
    */
   groupKey?: string;
-  /** Players no longer in the field, by name — for a stake they left in a pot. */
-  departed?: Array<{ id: string; name: string }>;
   /**
    * WHICH OF THE CARD-SETTLED GAMES TO LIST (2026-10-07). "all" everywhere it
    * always was. A casual round's money screen lists the games being PLAYED
@@ -302,7 +312,7 @@ export function ContestsClient({
     playerId: string,
     isIn: boolean,
     entrantIds: string[],
-    setEntrants: (id: string, ids: string[]) => Promise<{ ok: boolean; error?: string }>,
+    setEntrants: (id: string, ids: string[], press: PotPress) => Promise<{ ok: boolean; error?: string }>,
   ) => {
     // An unrecognised stored mode reads as opt-in, the same fallback every
     // other reader of this column uses.
@@ -311,7 +321,8 @@ export function ContestsClient({
       return;
     }
     const next = isIn ? entrantIds.filter((id) => id !== playerId) : [...entrantIds, playerId];
-    run(() => setEntrants(potId, next));
+    // Who this chip was drawn beside, so the save changes this one name and nobody else's.
+    run(() => setEntrants(potId, next, { saw: { playerIds: entrantIds } }));
   };
 
   const modeToggle = (potType: "contest" | "sideGame", potId: string, mode: string) => (
@@ -705,15 +716,22 @@ export function ContestsClient({
                       })}
                       {/* WHO LEFT WITH THEIR STAKE IN (2026-10-07). "In the pot
                           (4)" over three names: a player who withdrew after
-                          paying is still in the count — see `keepDefaultStakes`
-                          — and was in no chip, because the chips are the field. */}
-                      {departed
-                        .filter((p) => entered.has(p.id))
-                        .map((p) => (
-                          <span key={p.id} className="tag tag-neutral" style={{ alignSelf: "center" }}>
-                            {p.name} — left, stake kept
-                          </span>
-                        ))}
+                          paying is still in the count — see `keepDefaultStakes`.
+                          A chip and not a plain tag, because the stake given
+                          back is recorded by taking them out. */}
+                      {(game?.stakesKept ?? []).map((p) => (
+                        <PersonChip
+                          key={p.id}
+                          name={stakeKeptName(p)}
+                          on
+                          tone="in"
+                          disabled={pending}
+                          onClick={() => {
+                            if (!game) return;
+                            togglePot("sideGame", game.id, game.entryMode, p.id, true, game.entrantIds, setSideGameEntrants);
+                          }}
+                        />
+                      ))}
                     </div>
                   )}
                   {/* WHAT IT PAID, once the round is final (grid cell T59): the
@@ -854,6 +872,16 @@ export function ContestsClient({
                     />
                   );
                 })}
+                {(c.stakesKept ?? []).map((p) => (
+                  <PersonChip
+                    key={p.id}
+                    name={stakeKeptName(p)}
+                    on
+                    tone="in"
+                    disabled={pending}
+                    onClick={() => togglePot("contest", c.id, c.entryMode, p.id, true, c.entrantIds, setContestEntrants)}
+                  />
+                ))}
               </div>
             </div>
 

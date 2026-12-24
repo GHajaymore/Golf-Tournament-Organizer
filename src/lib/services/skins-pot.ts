@@ -32,6 +32,7 @@ import { anyNotStarted, roundFieldFor } from "./round-field";
 import { loadEventState } from "./tournament";
 import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
+import { stakesKept, type StakeKept } from "../domain/who-is-in";
 
 /**
  * A week's skins pot, resolved into money.
@@ -61,6 +62,8 @@ export interface SkinsPotView {
    * leaves whoever holds it personally short the difference.
    */
   readonly entrantIds: readonly string[];
+  /** The ones among them who are not in `field` below (left, or not in this group now): the picker gives them a box too. */
+  readonly stakesKept: readonly StakeKept[];
   /**
    * Asked to join and not yet paid. Listed so somebody in the bet can see the
    * request and take the money — an ask nobody is shown is an ask that was
@@ -685,6 +688,7 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
     // So the card can stop asking "which holes" of a round that has only nine.
     roundHoles: stage.holes,
     entrantIds,
+    stakesKept: stakesKept(entrantIds, offered.map((p) => p.id), players),
     pendingIds,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
