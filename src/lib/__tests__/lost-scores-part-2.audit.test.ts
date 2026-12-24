@@ -696,3 +696,16 @@ describe("D19-AFTER-CLEAR at Score entry's card in a match (kept on stroke cards
     expect(await matchCardRow.held(), "the score after the lost Clear sent the old card back").toEqual(withHole(new Array<number | null>(18).fill(null), 3, 5));
   });
 });
+
+/** A singles card's row is in `a-press-on-the-whole-match-in-its-order.audit.test.ts`. */
+describe("D19-AFTER-CLEAR at a side's card in a four-ball match", () => {
+  it("a stroke from before the Clear arrives after it: it is named as not in, and no blank card is made for it", async () => {
+    const none = new Array<number | null>(18).fill(null);
+    await prisma.teamScorecard.deleteMany({ where: { matchId: ids.sideMatch } });
+    asDesk();
+    expect(await clear(ids.sideMatch), "CONTROL: the club ran the Clear").toEqual({ ok: true });
+    const late = await deskSideCard(withHole(none, 0, 4), none, by("page 1", { 1: 1 }));
+    expect([late.ok, late.notIn]).toEqual([true, [1]]);
+    expect(await prisma.teamScorecard.count({ where: { matchId: ids.sideMatch } }), "a card nobody has a score on").toBe(0);
+  });
+});

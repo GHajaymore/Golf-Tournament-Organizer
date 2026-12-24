@@ -205,8 +205,8 @@ describe("a Clear", () => {
     expect(await numberOf(ids.cardMatch), "above every number a card of it has had").toBeGreaterThan(40);
     const late = await stroke();
     expect([late.ok, (late as { notIn?: number[] }).notIn]).toEqual([true, [1]]);
-    const now = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true, writeNo: true } });
-    expect(now === null ? blank : JSON.parse(now.strokes), "the stroke from before the Clear came back").toEqual(blank);
+    const now = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true } });
+    expect(now, "the stroke from before the Clear came back, or a blank card was made for it").toBeNull();
     const next = await saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 3, 40, 18));
     expect(next.ok, "a stroke after the Clear is the next press").toBe(true);
     expect((await prisma.matchScorecard.findFirstOrThrow({ where: { matchId: ids.cardMatch }, select: { writeNo: true } })).writeNo).toBeGreaterThan(41);

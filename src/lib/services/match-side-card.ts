@@ -145,6 +145,8 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
       next = base.map((stroke, i) => (judged.write.includes(i) ? (strokes[i] ?? null) : stroke));
       took = judged.took;
       named = namedNotIn(matchId, judged.notIn, firstHole);
+      // Every press here is an old one, and a Clear took the card away: no blank card is made for them.
+      if (!existing && took.length === 0) return { ok: true, stored: base, then: "leave", over: "", ...named };
     } else if (read !== null) {
       const verdict = writeWhatChanged({ read, sent: strokes, stored: base });
       // Said with both numbers; nothing is written.

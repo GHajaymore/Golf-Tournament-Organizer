@@ -154,6 +154,8 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
     }
     const took = judged ? judged.took : [];
     const named = judged ? namedNotIn(matchId || round.id, judged.notIn, firstHole) : {};
+    // Every press here is an old one, and a Clear took the card away: no blank card is made for them.
+    if (judged && !existing && took.length === 0) return { ok: true, stored: base, then: "leave", over: "", ...named };
     const verdict = judged ? { ok: true as const, card: base.map((c, i) => (judged.write.includes(i) ? said[i] : c)) } : writeWhatChanged<CardCell>({ read: read ?? base, sent, stored: base });
     if (!verdict.ok) return { ok: false, words: cardConflictWords(verdict.conflicts, firstHole), theirs: base };
     const card = strokesOfCells(verdict.card);
