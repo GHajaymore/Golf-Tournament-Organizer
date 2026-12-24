@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildBracket, byeLine, tieNotReady, type BracketView } from "../domain/bracket";
+import { buildBracket, byeLine, tieHadNoMatch, tieNotReady, type BracketView } from "../domain/bracket";
 import { tieReportRefusal } from "../domain/my-tie";
 import type { Player } from "../domain/types";
 import { readSource } from "./source";
@@ -68,6 +68,16 @@ describe("a tie is won against somebody", () => {
     expect(tieNotReady(tie(draw, 1, 0))).toBe("Both players in that tie aren't known yet.");
     expect(tieNotReady(tie(draw, 0, 1))).toBeNull();
     expect(tieNotReady(tie(draw, 1, 1))).toBeNull();
+  });
+
+  it("a bye and a flight's only player had no match to have a margin of; a tie waiting on TBD will be played, and two players' was", () => {
+    // A field of three: the first seed has the bye, 2 v 3 is played, and the Final waits on it.
+    const three = buildBracket("winners", field(3), {});
+    expect([[0, 0], [0, 1], [1, 0]].map(([round, m]) => tieHadNoMatch(tie(three, round, m)))).toEqual([true, false, false]);
+    expect(tieHadNoMatch(tie(buildBracket("consolation", field(1), {}), 0, 0)), "alone in a flight").toBe(true);
+    // The bye on either side of the sheet.
+    const { a, b } = tie(three, 0, 0);
+    expect(tieHadNoMatch({ a: b, b: a })).toBe(true);
   });
 
   it("the screen says the byes of THIS draw, worked out by hand", () => {

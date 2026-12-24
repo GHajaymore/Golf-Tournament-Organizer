@@ -99,6 +99,8 @@ describe("a margin typed, the margins its page saw, and the margin that is in", 
     ["CONTROL. 3&2, 3&2, the box emptied", "3&2", ["3&2"], "", "change"],
     ["none, 3&2, the box emptied: two desks agree", "", ["3&2"], "", "in already"],
     ["M11. 3&2 landed and its answer was lost, over none; 3&1: she typed the 3&2 herself", "3&2", ["3&2", ""], "3&1", "change"],
+    ["3d. 1 up, and her own 3&2 was lost and never landed over it; 3&1", "1 up", ["3&2", "1 up"], "3&1", "change"],
+    ["5b. W/O, W/O, 3&2: a walkover is put right like any margin", "W/O", ["W/O"], "3&2", "change"],
   ];
   it.each(TAKEN)("%s", (_, now, seen, typed, does) => {
     expect(asThePageShowed(holds(ANN, now), box(ANN, seen, typed))).toEqual({ ok: true, does });
@@ -110,6 +112,8 @@ describe("a margin typed, the margins its page saw, and the margin that is in", 
     ["M5. 2&1, 3&2, the box emptied", "2&1", ["3&2"], "", CLEARED("2&1")],
     ["M7. 2&1, its own 3&2, 3&1", "2&1", ["3&2"], "3&1", TYPED("2&1", "3&1")],
     ["M8. 1 up on another record, none, 2&1", "1 up", [""], "2&1", TYPED("1 up", "2&1")],
+    ["CONTROL 3d. a colleague's 2&1, over her own lost 3&2 and none; 3&1", "2&1", ["3&2", ""], "3&1", TYPED("2&1", "3&1")],
+    ["CONTROL 5b. W/O, none, 3&2", "W/O", [""], "3&2", TYPED("W/O", "3&2")],
   ];
   it.each(REFUSED)("REFUSED, and what is in goes back with it: %s", (_, now, seen, typed, error) => {
     expect(asThePageShowed(holds(ANN, now), box(ANN, seen, typed))).toEqual({ ok: false, error, changed: { result: now } });

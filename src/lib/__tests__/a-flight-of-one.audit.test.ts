@@ -717,6 +717,48 @@ describe("recording her as the winner without a match", () => {
     expect(await results(plate)).toEqual(["winners-0-0 Ann"]);
   });
 
+  /**
+   * A MARGIN NEEDS A MATCH (Golf Product Lead, 24 Dec 2026, seventeenth sheet, 5a). It is holes up with holes to play, against an opponent
+   * (Rule 3.2a(3)); Dee had none, and neither has a bye. No screen has a box there, so each is sent as a request would send it.
+   */
+  const NOBODY_PLAYED = "Nobody played that tie, so there is no margin to record.";
+  const marginSent = (key: string, typed: string, winnerId: string) => tournamentActions.setBracketResult(key, typed, winnerId, { saw: { result: "" } });
+  const whatIsIn = async (t: Club) => ({ rows: await prisma.bracketWinner.findMany({ where: { eventId: t.eventId }, select: { key: true, winnerId: true, result: true } }), lines: await linesOf(t) });
+
+  it.each([
+    { row: "recorded as its winner", recorded: true },
+    { row: "not recorded yet, so it is not said that a winner was changed", recorded: false },
+  ])("a margin beside Dee, alone in her flight and $row: nobody played, whatever is typed, and nothing is written", async ({ recorded }) => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    if (recorded) taken(await record(t, 1), "SET-UP: she is recorded");
+    const before = await whatIsIn(t);
+    expect(before.rows, "SET-UP: with no margin").toEqual(recorded ? [{ key: "consolation-0-0", winnerId: t.id.Dee, result: "" }] : []);
+    for (const typed of ["3&2", ""]) expect(await marginSent("consolation-0-0", typed, t.id.Dee), `typed "${typed}"`).toEqual({ ok: false, error: NOBODY_PLAYED });
+    expect(await whatIsIn(t)).toEqual(before);
+  });
+
+  // Three in Flight A, so its first seed goes through to the Final with nobody to beat.
+  it("a margin beside Gil's first-round bye: nobody played, nobody is recorded, and there is no line", async () => {
+    const t = await tournament({ flights: [["Gil", "Hal", "Ida"], OTHER_FOUR] });
+    const first = bracketDraws((await stateOf(t)).brackets)[0].view.rounds[0].matches[0];
+    expect([first.key, short(first.a.name), short(first.b.name)], "SET-UP: his bye").toEqual(["winners-0-0", "Gil", "Bye"]);
+    const before = await whatIsIn(t);
+    expect(before.rows).toEqual([]);
+    expect(await marginSent("winners-0-0", "3&2", t.id.Gil)).toEqual({ ok: false, error: NOBODY_PLAYED });
+    expect(await whatIsIn(t)).toEqual(before);
+  });
+
+  it("CONTROL a margin beside Ann in a Final whose other player is not known yet: somebody will play it, so it is the winner's sentence", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    await wins(t, "winners-0-0", "Ann", "Gus");
+    const before = await whatIsIn(t);
+    expect(await marginSent("winners-1-0", "3&2", t.id.Ann)).toEqual({
+      ok: false,
+      error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again.",
+    });
+    expect(await whatIsIn(t)).toEqual(before);
+  });
+
   it("a player cannot press it", async () => {
     const t = await tournament({ flights: [OTHER_FOUR, ONE] });
     const door = press("recordWinnerWithoutAMatch");
