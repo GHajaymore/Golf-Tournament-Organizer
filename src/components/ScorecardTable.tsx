@@ -5,7 +5,7 @@ import { cardWorking, type HandicapParts } from "@/lib/domain/figure-working";
 import { useFormatting } from "./CurrencyProvider";
 import { cardGrossTotal } from "@/lib/domain/card-gross";
 import { cardHeading } from "@/lib/domain/card-heading";
-import { scoreMark, scoreWord } from "@/lib/domain/score-payload";
+import { scoreMark, scoreWord, type TypedScore } from "@/lib/domain/score-payload";
 import { useTypedScore } from "./useTypedScore";
 import type { PointsTable } from "@/lib/domain/card-points";
 import { useDistanceWords } from "./DistanceUnitProvider";
@@ -286,6 +286,20 @@ export function ScoreCell({
     );
   }
 
+  /** What was typed, put on the card. */
+  const take = (said: TypedScore, box: HTMLInputElement) => {
+    // No score at all ("0", "99", a letter, a space) changes nothing and moves nowhere: the box goes back to what it held.
+    if (said.kind === "nothing") return;
+    // "X", picked up, where a card offers it. A score typed over an X, or the X deleted, takes the pick-up back.
+    if (said.kind === "picked-up") {
+      onPickUp?.(true);
+      return;
+    }
+    if (pickedUp) onPickUp?.(false);
+    onSet(said.kind === "score" ? said.strokes : null);
+    if (said.kind === "score") moveOn(said.strokes, box);
+  };
+
   return (
     <td style={{ padding: 2, position: "relative" }}>
       <input
@@ -303,23 +317,14 @@ export function ScoreCell({
         }}
         onClick={entry.open}
         aria-describedby={[onExplain && explained ? explainId : "", shotWords ? shotsId : ""].filter(Boolean).join(" ") || undefined}
-        // The score it already holds, typed again, is that hole done too.
+        // Only what `onChange` is not told. The score it already holds, typed again, is that hole done too, and nothing is sent.
         onInput={(e) => {
-          if (entry.again(e) && !pickedUp && value !== null) moveOn(value, e.currentTarget);
+          const said = entry.unheard(e);
+          if (!said) return;
+          if (said.kind === "score" && said.strokes === value && !pickedUp) moveOn(said.strokes, e.currentTarget);
+          else take(said, e.currentTarget);
         }}
-        onChange={(e) => {
-          const said = entry.read(e);
-          // No score at all ("0", "99", a letter, a space) changes nothing and moves nowhere: the box goes back to what it held.
-          if (said.kind === "nothing") return;
-          // "X", picked up, where a card offers it. A score typed over an X, or the X deleted, takes the pick-up back.
-          if (said.kind === "picked-up") {
-            onPickUp?.(true);
-            return;
-          }
-          if (pickedUp) onPickUp?.(false);
-          onSet(said.kind === "score" ? said.strokes : null);
-          if (said.kind === "score") moveOn(said.strokes, e.target);
-        }}
+        onChange={(e) => take(entry.read(e), e.target)}
       />
       {shotWords && (
         <span id={shotsId} className="sr-only">
