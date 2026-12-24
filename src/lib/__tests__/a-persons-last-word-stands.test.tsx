@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, club, clubWrites, DESK_GRID, DESK_SAVED, DESK_TAPPED, doing, drawn, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
-  ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, tryAgain, wait, phone,
+  aFreshPhoneForEachRow, asking, backTo, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, doing, drawn, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut,
+  ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, post, press, pressSave, put, reload, ROUND_CODE, says, screen, secondOut, settle, SIDE_CARD, TAPPED, TEAM, tryAgain, wait, phone,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, sayingItsOrder, theClubPuts } from "./ordered-doors";
 import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
 import { PlayCardStep } from "@/components/PlayCardStep";
@@ -21,6 +22,9 @@ import { answersOf, keptCard } from "@/lib/domain/phone-card";
  *
  * "Unheard" is a save the club stored and the phone never heard of. "Never arrived" is one the club never had.
  * Unless a row says so, hole 1 holds `mine`, this phone has seen it, and the other holes are blank.
+ *
+ * Since 24 Dec 2026 a page says the order of its presses. The rows of Part 2 that this cures are here on a page that says it, with a
+ * club that reads it (`ordered-doors.tsx`); every other row is a page from before that, which is still judged as it was.
  */
 parkedRows("a-persons-last-word-stands.test.tsx");
 aFreshPhoneForEachRow();
@@ -38,6 +42,39 @@ const sends = async (hole: number, v: Cell) => {
 };
 const stands = (card: Card) => ({ club: card, screen: card, asked: false });
 
+/** Three scores for hole 1, and where each save falls at the club. What is not named never arrived; what follows `four` comes in late. */
+const threeScores = async (d: Door, order: ("five" | "six" | "four")[]) => {
+  const late = order.slice(order.indexOf("four") + 1);
+  const early = order.slice(0, order.indexOf("four"));
+  await start(d);
+  const five = await sends(1, d.other);
+  if (early[0] === "five") await doing(five.arrive);
+  await doing(five.lose);
+  const six = await sends(1, d.third);
+  const saves = { five, six, four: { arrive: () => {} } };
+  for (const name of early) await doing(saves[name].arrive);
+  await doing(six.lose);
+  await enter(1, d.mine);
+  await settle();
+  for (const name of late) await doing(saves[name].arrive);
+  await settle();
+  return end();
+};
+/** A save is lost, the page is loaded again and the hole put back, and the save arrives after that. */
+const arrivesAfterAReload = async (d: Door) => {
+  await start(d);
+  const five = await sends(1, d.other);
+  await doing(five.lose);
+  await reload();
+  if (screen()[0] !== d.mine) await enter(1, d.mine);
+  await settle();
+  await doing(five.arrive);
+  await settle();
+  return end();
+};
+/** These two never put a copy back over the club's score, so after a reload nobody has pressed again, and there is nothing to say an order of. */
+const NOT_PUT_BACK = [PARTNER, DESK_TAPPED];
+
 describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
   it(`case 1 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: a blank hole given a score, unheard, then taken off again: blank, and nobody is asked`, async () => {
     await start(d, n);
@@ -47,36 +84,12 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
     expect(end()).toEqual(stands([n, n, n, n]));
   });
 
-  /** Where each of the three saves falls at the club. What is not named never arrived; what follows `four` comes in late. */
-  const threeScores = async (order: ("five" | "six" | "four")[]) => {
-    const late = order.slice(order.indexOf("four") + 1);
-    const early = order.slice(0, order.indexOf("four"));
-    await start(d);
-    const five = await sends(1, d.other);
-    if (early[0] === "five") await doing(five.arrive);
-    await doing(five.lose);
-    const six = await sends(1, d.third);
-    const saves = { five, six, four: { arrive: () => {} } };
-    for (const name of early) await doing(saves[name].arrive);
-    await doing(six.lose);
-    await enter(1, d.mine);
-    await settle();
-    for (const name of late) await doing(saves[name].arrive);
-    await settle();
-    return end();
-  };
   it.each([{ order: ["four"] as const }, { order: ["five", "four"] as const }, { order: ["six", "four"] as const }, { order: ["five", "six", "four"] as const }, { order: ["six", "five", "four"] as const }])(
     `case 2 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: three scores for one hole, two of them unheard, reaching the club as $order: the last one entered stands`,
     async ({ order }) => {
-      expect(await threeScores([...order])).toEqual(stands([d.mine, n, n, n]));
+      expect(await threeScores(d, [...order])).toEqual(stands([d.mine, n, n, n]));
     },
   );
-  it.each([
-    { order: ["four", "five"] as const }, { order: ["four", "six"] as const }, { order: ["five", "four", "six"] as const },
-    { order: ["six", "four", "five"] as const }, { order: ["four", "five", "six"] as const }, { order: ["four", "six", "five"] as const },
-  ])("case 2 (Part 2) RED: the same, reaching the club as $order: the last one entered stands", async ({ order }) => {
-    expect(await threeScores([...order])).toEqual(stands([d.mine, n, n, n]));
-  });
 
   it(`case 3 (Part 1) ${onMain(d, DESK_TAPPED, MY_CARD)}: put back while the save is still out, and that save is stored and unheard: put back`, async () => {
     await start(d);
@@ -155,16 +168,26 @@ describe.each(EVERY_DOOR)("one phone and its own saves, $name", (d) => {
     expect(end()).toEqual(stands([d.mine, n, n, n]));
   });
 
-  it("case 8c (Part 2) RED: no answer, the page loaded again and put back, and the first save arrives after that: put back", async () => {
-    await start(d);
-    const five = await sends(1, d.other);
-    await doing(five.lose);
-    await reload();
-    if (screen()[0] !== d.mine) await enter(1, d.mine);
-    await settle();
-    await doing(five.arrive);
-    await settle();
-    expect(end()).toEqual(stands([d.mine, n, n, n]));
+  if (NOT_PUT_BACK.includes(d)) {
+    it("case 8c (Part 2) RED: no answer, the page loaded again and put back, and the first save arrives after that: put back", async () => {
+      expect(await arrivesAfterAReload(d)).toEqual(stands([d.mine, n, n, n]));
+    });
+  }
+});
+
+describe.each(EVERY_DOOR.map(sayingItsOrder))("one phone and its own saves, and the order they were entered in is said, $name", (d) => {
+  aClubThatReadsTheOrder();
+  it.each([
+    { order: ["four", "five"] as const }, { order: ["four", "six"] as const }, { order: ["five", "four", "six"] as const },
+    { order: ["six", "four", "five"] as const }, { order: ["four", "five", "six"] as const }, { order: ["four", "six", "five"] as const },
+  ])("case 2 (Part 2): three scores for one hole, two of them unheard, reaching the club as $order: the last one entered stands", async ({ order }) => {
+    expect(await threeScores(d, [...order])).toEqual(stands([d.mine, n, n, n]));
+  });
+});
+describe.each(EVERY_DOOR.filter((d) => !NOT_PUT_BACK.includes(d)).map(sayingItsOrder))("one phone and its own saves, and the order they were entered in is said, $name", (d) => {
+  aClubThatReadsTheOrder();
+  it("case 8c (Part 2): no answer, the page loaded again and put back, and the first save arrives after that: put back", async () => {
+    expect(await arrivesAfterAReload(d)).toEqual(stands([d.mine, n, n, n]));
   });
 });
 
@@ -197,43 +220,63 @@ describe("one phone and its own saves, a partner's card kept by a marker who is 
   });
 });
 
-describe.each(CHOOSES)("one phone and its own saves, $name", (d) => {
-  /** Hole 3 is the other phone's third figure. Hole 1 was changed, unheard, and put back; hole 3 is given this person's own. */
-  const refusedOnHole3 = async () => {
-    await start(d);
-    const five = await sends(1, d.other);
-    club.held = [d.mine, n, d.other, n];
-    await enter(1, d.mine);
-    // A phone sends a second save beside the first only for a score entered over twenty seconds after the first went.
-    await wait(21_000);
-    await enter(3, d.three);
-    let second = await secondOut(five);
-    if (!second) {
-      // Score entry sends one save at a time: the first is given up, and the card is sent again.
-      await doing(five.lose);
-      await tryAgain();
-      second = await nextOut(20_000);
-    }
-    await doing(second.answer);
-    expect([asking(), named(3), club.held[2]], "CONTROL: asked about hole 3, and nothing written over it").toEqual([true, true, d.other]);
-    return five;
-  };
-  it("case 35 (Part 1) NEW: put back, another hole refused, the first save arrives, and \"Keep mine\": both are this person's, asked about the other hole only", async () => {
-    const five = await refusedOnHole3();
-    const askedAboutHole1 = named(1);
-    await unheard(five);
-    await press("Keep mine");
-    await settle();
-    expect({ ...end(), askedAboutHole1 }).toEqual({ ...stands([d.mine, n, d.three, n]), askedAboutHole1: false });
-  });
-  it("case 35 (Part 2) NEW: the same, the first save arriving after the choice: both are this person's", async () => {
-    const five = await refusedOnHole3();
+/** Hole 3 is the other phone's third figure. Hole 1 was changed, unheard, and put back; hole 3 is given this person's own. */
+const refusedOnHole3 = async (d: Door, theyScoreHole3: () => void) => {
+  await start(d);
+  const five = await sends(1, d.other);
+  theyScoreHole3();
+  await enter(1, d.mine);
+  // A phone sends a second save beside the first only for a score entered over twenty seconds after the first went.
+  await wait(21_000);
+  await enter(3, d.three);
+  let second = await secondOut(five);
+  if (!second) {
+    // Score entry sends one save at a time: the first is given up, and the card is sent again.
+    await doing(five.lose);
+    await tryAgain();
+    second = await nextOut(20_000);
+  }
+  await doing(second.answer);
+  expect([asking(), named(3), club.held[2]], "CONTROL: asked about hole 3, and nothing written over it").toEqual([true, true, d.other]);
+  return five;
+};
+/** The four cards of Score entry, whose first save could still land over the hole put back after the choice. */
+const ONE_AT_A_TIME = [DESK_CASUAL, DESK_SAVED, DESK_SIDE, TEAM];
+describe.each(ONE_AT_A_TIME.map(sayingItsOrder))("one phone and its own saves, and the order they were entered in is said, $name", (d) => {
+  aClubThatReadsTheOrder();
+  it("case 35 (Part 2): put back, another hole refused, \"Keep mine\", and the first save arrives after the choice: both are this person's", async () => {
+    const five = await refusedOnHole3(d, () => theClubPuts(3, d.other));
     await press("Keep mine");
     await settle();
     await unheard(five);
     await settle();
     expect(end()).toEqual(stands([d.mine, n, d.three, n]));
   });
+});
+
+describe.each(CHOOSES)("one phone and its own saves, $name", (d) => {
+  const theirsOnHole3 = () => {
+    club.held = [d.mine, n, d.other, n];
+  };
+  it("case 35 (Part 1) NEW: put back, another hole refused, the first save arrives, and \"Keep mine\": both are this person's, asked about the other hole only", async () => {
+    const five = await refusedOnHole3(d, theirsOnHole3);
+    const askedAboutHole1 = named(1);
+    await unheard(five);
+    await press("Keep mine");
+    await settle();
+    expect({ ...end(), askedAboutHole1 }).toEqual({ ...stands([d.mine, n, d.three, n]), askedAboutHole1: false });
+  });
+  // Score entry's four are above, on a page that says its order.
+  if (!ONE_AT_A_TIME.includes(d)) {
+    it("case 35 (Part 2) NEW: the same, the first save arriving after the choice: both are this person's", async () => {
+      const five = await refusedOnHole3(d, theirsOnHole3);
+      await press("Keep mine");
+      await settle();
+      await unheard(five);
+      await settle();
+      expect(end()).toEqual(stands([d.mine, n, d.three, n]));
+    });
+  }
 
   it.each([{ again: "on Keep mine, asked once more at most", reloaded: false }, { again: "from the page loaded again", reloaded: true }])("case 36 (Part 1) STAY: refused over the other phone's figure, which they then take off, and the same card goes again $again: it is written", async ({ reloaded }) => {
     await start(d);
@@ -251,26 +294,33 @@ describe.each(CHOOSES)("one phone and its own saves, $name", (d) => {
   });
 });
 
+/** The first save takes over twenty seconds, so a second goes with the hole put back. */
+const twoOut = async (d: Door, lands: "in order" | "second first", heard: "in order" | "second first") => {
+  await start(d);
+  const five = await sends(1, d.other);
+  await wait(21_000);
+  await enter(1, d.mine);
+  const four = await secondOut(five);
+  const went = four !== undefined;
+  for (const s of lands === "in order" ? [five, four] : [four, five]) if (s) await doing(s.arrive);
+  for (const s of heard === "in order" ? [five, four] : [four, five]) if (s) await doing(s.answer);
+  await settle();
+  return { ...end(), aSecondSaveWent: went };
+};
+describe.each(ON_A_PHONE.map(sayingItsOrder))("one phone, two saves out at once, and the order they were entered in is said, $name", (d) => {
+  aClubThatReadsTheOrder();
+  it("case 4 (Part 2): the second save lands first, the answers are heard in order: put back", async () => {
+    expect(await twoOut(d, "second first", "in order")).toEqual({ ...stands([d.mine, n, n, n]), aSecondSaveWent: true });
+  });
+});
+
 describe.each(ON_A_PHONE)("one phone, two saves out at once, $name", (d) => {
-  /** The first save takes over twenty seconds, so a second goes with the hole put back. */
-  const twoOut = async (lands: "in order" | "second first", heard: "in order" | "second first") => {
-    await start(d);
-    const five = await sends(1, d.other);
-    await wait(21_000);
-    await enter(1, d.mine);
-    const four = await secondOut(five);
-    const went = four !== undefined;
-    for (const s of lands === "in order" ? [five, four] : [four, five]) if (s) await doing(s.arrive);
-    for (const s of heard === "in order" ? [five, four] : [four, five]) if (s) await doing(s.answer);
-    await settle();
-    return { ...end(), aSecondSaveWent: went };
-  };
   const right = { ...stands([d.mine, n, n, n]), aSecondSaveWent: true };
   it.each([{ heard: "in order" as const }, { heard: "second first" as const }])("case 4 (Part 1) NEW: the saves land in order, the answers are heard $heard: put back", async ({ heard }) => {
-    expect(await twoOut("in order", heard)).toEqual(right);
+    expect(await twoOut(d, "in order", heard)).toEqual(right);
   });
-  it.each([{ heard: "in order" as const }, { heard: "second first" as const }])("case 4 (Part 2) NEW: the second save lands first, the answers are heard $heard: put back", async ({ heard }) => {
-    expect(await twoOut("second first", heard)).toEqual(right);
+  it("case 4 (Part 2) NEW: the second save lands first, the answers are heard 'second first': put back", async () => {
+    expect(await twoOut(d, "second first", "second first")).toEqual(right);
   });
 
   it.each([{ hole: 2, card: (): Card => [d.mine, n, n, n] }, { hole: 4, card: (): Card => [d.mine, d.third, d.third, n] }])(
@@ -371,20 +421,22 @@ describe("a copy the release before left on the phone, a partner's card with ano
 });
 
 /** PICKED UP, AND HOLED. One hole, one figure, and what is said of it changes. */
-describe("picked up, and holed", () => {
-  const pickUp = async (id: string) => {
-    act(() => drawn.pages[0].onPickUp!(id, 0, true));
-    await wait(0);
-  };
-  it("case 15 (Part 2) RED: a side's ball holed, unheard, then picked up: picked up", async () => {
-    await open(SIDE_CARD, [n, n, n, n]);
+const pickUp = async (id: string) => {
+  act(() => drawn.pages[0].onPickUp!(id, 0, true));
+  await wait(0);
+};
+describe("a side's ball picked up, and holed, and the order that was entered in is said", () => {
+  const sideCard = sayingItsOrder(SIDE_CARD);
+  aClubThatReadsTheOrder();
+  it("case 15 (Part 2): holed, unheard, then picked up: picked up", async () => {
+    await open(sideCard, [n, n, n, n]);
     await unheard(await sends(1, 5));
     await pickUp("me");
     await settle();
     expect({ club: club.held, asked: asking() }).toEqual({ club: ["P", n, n, n], asked: false });
   });
-  it("case 15 (Part 2) RED: a side's ball picked up, unheard, then holed: holed", async () => {
-    await open(SIDE_CARD, [n, n, n, n]);
+  it("case 15 (Part 2): picked up, unheard, then holed: holed", async () => {
+    await open(sideCard, [n, n, n, n]);
     await pickUp("me");
     await unheard(await nextOut());
     expect(club.held[0], "CONTROL: the club has the pick-up").toBe("P");
@@ -392,7 +444,8 @@ describe("picked up, and holed", () => {
     await settle();
     expect({ club: club.held, asked: asking() }).toEqual({ club: [5, n, n, n], asked: false });
   });
-
+});
+describe("picked up, and holed", () => {
   /** The player's own card in a Stableford round: 6 on a par 4 is what a pick-up is recorded as, and 6 can be holed too. */
   const ownCard = async () => {
     let row: CardCell[] = [n, n, n, n];
@@ -430,21 +483,31 @@ describe("picked up, and holed", () => {
 });
 
 /** CLEAR ON SCORE ENTRY: the one button that takes every hole off. */
+const clearedUnheard = async (d: Door) => {
+  await open(d, [d.mine, d.third, n, n]);
+  await press("Clear");
+  await unheard(await nextOut());
+  expect(club.held, "CONTROL: the club has cleared the match").toEqual([n, n, n, n]);
+};
+describe("Clear pressed, and its answer lost, and the order of the two is said", () => {
+  aClubThatReadsTheOrder();
+  it("case 63 (Part 2): then hole 1 is given a score, and nobody else acted: that hole, and nothing else", async () => {
+    const d = sayingItsOrder(DESK_GRID);
+    await clearedUnheard(d);
+    await press("Hole 1 halved");
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [d.oneAgain, n, n, n], asked: false });
+  });
+});
 describe("Clear pressed, and its answer lost", () => {
-  it.each([{ there: "nobody else acted", asked: false }, { there: "the other phone has since given the hole a score", asked: true }])(
-    "case 63 (Part 2) NEW: then hole 1 is given a score, and $there",
-    async ({ asked }) => {
-      const d = DESK_GRID;
-      await open(d, [d.mine, d.third, n, n]);
-      await press("Clear");
-      await unheard(await nextOut());
-      expect(club.held, "CONTROL: the club has cleared the match").toEqual([n, n, n, n]);
-      if (asked) club.held = [d.other, n, n, n];
-      await press("Hole 1 halved");
-      await settle();
-      expect({ club: club.held, asked: asking() }).toEqual({ club: [asked ? d.other : d.oneAgain, n, n, n], asked });
-    },
-  );
+  it("case 63 (Part 2) NEW: then hole 1 is given a score, and the other phone has since given the hole a score", async () => {
+    const d = DESK_GRID;
+    await clearedUnheard(d);
+    club.held = [d.other, n, n, n];
+    await press("Hole 1 halved");
+    await settle();
+    expect({ club: club.held, asked: asking() }).toEqual({ club: [d.other, n, n, n], asked: true });
+  });
 });
 
 /** FOUR CARDS UNDER ONE SAVE. Each card is its own save: what becomes of one says nothing of the others. */

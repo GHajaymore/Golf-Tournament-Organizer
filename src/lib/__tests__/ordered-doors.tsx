@@ -1,6 +1,6 @@
 import { beforeEach } from "vitest";
 // First, before any screen: its stand-ins are what the screens below are built on.
-import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
+import { byRoundCode, club, clubWrites, DESK_CASUAL, DESK_GRID, DESK_SAVED, DESK_SIDE, DESK_TAPPED, deskStrokes, MATCH_CARD, MY_CARD, pair, PARTNER, PARTNER_SIGNED_IN, post, ROUND_CODE, SIDE_CARD, sideEntry, TAPPED, TEAM, type Card, type Door, type Said, type Sent } from "./lost-score-doors";
 import type { ComponentProps } from "react";
 import { GroupScoring } from "@/components/GroupScoring";
 import { MatchKeeper } from "@/components/MatchKeeper";
@@ -154,7 +154,7 @@ export const partnersCard = (savePartner: ComponentProps<typeof GroupScoring>["s
 );
 
 /** Score entry's match, on the card its round is kept on. One row stands for the match and Ann's card, so one number is drawn with both. */
-const atTheDesk = (keptBy: "hole-results" | "gross-cards", numbered: boolean) => {
+const atTheDesk = (keptBy: "hole-results" | "gross-cards", numbered: boolean, casual = false) => {
   const none = [null, null, null, null];
   const onStrokes = keptBy === "gross-cards";
   const match: EntryMatch = {
@@ -162,10 +162,12 @@ const atTheDesk = (keptBy: "hole-results" | "gross-cards", numbered: boolean) =>
     holes: onStrokes ? none : (club.held as HoleResult[]), aStrokes: onStrokes ? (club.held as (number | null)[]) : none, bStrokes: none,
     ...(numbered ? { writeNo: row.writeNo, aWriteNo: row.writeNo, bWriteNo: row.writeNo } : {}),
   };
-  return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[match]} format="Match Play" isStaff scoreInput={keptBy} />;
+  return <ScoreEntryClient pars={four.pars} strokeIndex={four.strokeIndex} matches={[match]} format="Match Play" isStaff scoreInput={keptBy} casual={casual} />;
 };
 /** Who won each hole, tapped on the grid: its holes are read off its buttons (`onTheGrid`). */
 export const DESK_IN_ORDER: Door = { ...DESK_GRID, screen: () => atTheDesk("hole-results", true) };
+/** The same match in a casual round, one hole at a time. */
+const DESK_TAPPED_IN_ORDER: Door = { ...DESK_TAPPED, screen: () => atTheDesk("hole-results", true, true) };
 /** Ann's strokes in the match. */
 export const DESK_STROKES_IN_ORDER: Door = { ...MATCH_CARD, key: "desk strokes", name: "Score entry's stroke card in a match", id: "A", screen: () => atTheDesk("gross-cards", true) };
 export const DESK_FROM_BEFORE: Door[] = [
@@ -193,6 +195,13 @@ export const PARTNERS_IN_ORDER: Door[] = [
   { ...PARTNER, screen: () => partnersCard(savePartnerByCode) },
   { ...PARTNER_SIGNED_IN, screen: () => partnersCard(undefined) },
 ];
+const TOLD_THE_NUMBER: Door[] = [...IN_ORDER, ...PARTNERS_IN_ORDER, ...DESK_CARDS_IN_ORDER, DESK_IN_ORDER, DESK_TAPPED_IN_ORDER];
+/** This door on a page that was told the club's number, and so says its order. For the rows written ahead of it (`parked-rows.ts`). */
+export const sayingItsOrder = (d: Door): Door => {
+  const told = TOLD_THE_NUMBER.find((one) => one.key === d.key);
+  if (told === undefined) throw new Error(`No page of "${d.name}" is told the club's number.`);
+  return told;
+};
 /** The same doors on a page drawn before the club said its number. */
 export const FROM_BEFORE: Door[] = [
   { ...TAPPED, screen: () => tapped(false) },

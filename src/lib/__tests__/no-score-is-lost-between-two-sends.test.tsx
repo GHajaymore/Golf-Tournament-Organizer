@@ -3,6 +3,7 @@ import {
   aFreshPhoneForEachRow, asking, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, doing, enter, MATCH_CARD, n, nextOut, open, pair, phone, post, press, ROUND_CODE, screen, settle, SIDE_CARD, TAPPED, wait,
   type Cell, type Door,
 } from "./lost-score-doors";
+import { aClubThatReadsTheOrder, sayingItsOrder } from "./ordered-doors";
 import { act } from "./pressable";
 import { parkedRows } from "./parked-rows";
 import { MatchKeeper } from "@/components/MatchKeeper";
@@ -189,11 +190,15 @@ const backAgain = async (d: Door, then: Cell, the5: "never arrives" | "arrives f
 };
 const EVERY_DOOR = [TAPPED, MATCH_CARD, SIDE_CARD, ROUND_CODE, DESK_CASUAL, DESK_SAVED, DESK_SIDE];
 
-describe.each(EVERY_DOOR)("3. a save whose answer was lost: $name", (d) => {
-  it("EXPECTED RED TODAY: changed and changed back, the lost save arriving LAST: the last score typed stands (today the club ends on the one taken back, and this screen says nothing)", async () => {
+/** Told by the order the two were entered in, which a page says since 24 Dec 2026 (`ordered-doors.tsx`). */
+describe.each(EVERY_DOOR.map(sayingItsOrder))("3. a save whose answer was lost, and the order of the two is said: $name", (d) => {
+  aClubThatReadsTheOrder();
+  it("changed and changed back, the lost save arriving LAST: the last score typed stands", async () => {
     expect(await backAgain(d, d.mine, "arrives last")).toEqual({ club: d.mine, screen: d.mine });
   });
+});
 
+describe.each(EVERY_DOOR)("3. a save whose answer was lost: $name", (d) => {
   it("EXPECTED RED TODAY: changed and changed back, the lost save having arrived FIRST: the last score typed stands (today changing it back is read as no change, and the club keeps the one taken back)", async () => {
     expect(await backAgain(d, d.mine, "arrives first")).toEqual({ club: d.mine, screen: d.mine });
   });
