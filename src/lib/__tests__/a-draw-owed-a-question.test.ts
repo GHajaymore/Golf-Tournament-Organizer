@@ -79,7 +79,7 @@ describe("a draw owed a question", () => {
     published();
     fifthIsFirst();
     busy();
-    expect(await drawAgainIfClosed("e", "s0")).toBe("The knockout draw could not be checked just now. Save this card again to check it.");
+    expect(await drawAgainIfClosed("e", "s0")).toBe("The knockout draw could not be checked just now, so the Bracket may be out of date. Press Check the draw on the Bracket.");
     expect(drawn()).toEqual(OLD);
     expect(medal().drawOwedAt).toBeInstanceOf(Date);
     expect(lines()).toEqual([`zz Sec: ${BUSY_LINE}`]);
@@ -103,12 +103,12 @@ describe("a draw owed a question", () => {
     }
   });
 
-  it("a cut changed while it is busy: owed the same check, told in its own words, and the press they name answers for it", async () => {
+  it("a cut changed while it is busy: owed the same check, told in the same sentence, and the press it names answers for it", async () => {
     published();
     fifthIsFirst();
     busy();
     expect(await drawAgainAfterACut("e", "s0")).toBe(
-      "The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press Check the draw there.",
+      "The knockout draw could not be checked just now, so the Bracket may be out of date. Press Check the draw on the Bracket.",
     );
     expect([drawn(), medal().drawOwedAt]).toEqual([OLD, expect.any(Date)]);
     expect(lines()).toEqual(["zz Sec: The knockout draw could not be checked after the cut into Round 1 was changed. It is checked before the next knockout result is recorded."]);

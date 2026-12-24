@@ -116,7 +116,7 @@ describe("the flights panel after a cut made again: the press its words name is 
 });
 
 const CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
-const NOT_CHECKED = "The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press Check the draw there.";
+const NOT_CHECKED = "The knockout draw could not be checked just now, so the Bracket may be out of date. Press Check the draw on the Bracket.";
 const saidIn = (mark: string) => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute(mark) !== null).map((n) => `${n.getAttribute("role")}: ${n.textContent}`);
 
 describe("drawing the round after a round robin says what became of the knockout's draw", () => {
@@ -137,7 +137,7 @@ describe("drawing the round after a round robin says what became of the knockout
 describe("a cut whose draw could not be checked: the press its words name is the Bracket's", () => {
   it("it is there by that name, it is the only one, and pressing it asks the draw and shows the answer", async () => {
     screen = await pressable(<DrawNotChecked owed="2026-06-06T19:00:00.000Z" />);
-    expect(buttons().map((b) => NOT_CHECKED.includes(`Press ${b} there.`))).toEqual([true]);
+    expect(buttons().map((b) => NOT_CHECKED.includes(`Press ${b} on the Bracket.`))).toEqual([true]);
     expect(NOT_CHECKED, "never the round's own tick: that is another press for the same state").not.toMatch(/untick|This round is finished|Save this card/i);
     club.answer = { ok: true, said: CHANGED };
     screen.press(screen.button(buttons()[0]));

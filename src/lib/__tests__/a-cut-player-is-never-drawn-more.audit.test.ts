@@ -1217,7 +1217,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     const answer = await whileAnotherSaveGoesOn<{ ok: boolean; said?: string }>(t, () => press(t));
     expect(answer).toEqual({
       ok: true,
-      said: "The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press Check the draw there.",
+      said: "The knockout draw could not be checked just now, so the Bracket may be out of date. Press Check the draw on the Bracket.",
     });
     await sentOn(t, into, now);
     expect((await drawOf(t)).writtenDown, "CONTROL: the old draw is what is written down").toEqual(was);

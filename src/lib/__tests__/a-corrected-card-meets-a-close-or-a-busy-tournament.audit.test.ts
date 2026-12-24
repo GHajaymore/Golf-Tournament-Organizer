@@ -76,12 +76,14 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
+const { recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
 const { savePlayCard, savePlayMatchCard, savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { correctRoundStrokes } = await import("@/app/actions/committee-figure");
+const { checkTheDraw } = await import("@/app/actions/knockout-results");
 const { askTheDrawAgain } = await import("@/lib/services/knockout-result");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { cutNowOf } = await import("@/lib/services/cut-now");
+const { CHECK_THE_DRAW, drawFollowsTheScores } = await import("@/lib/domain/bracket");
 
 /** Fixtures, reads, the other desk's hold and the lock watch: a plain client, so nothing here ever fires an arm. */
 const watch = new PrismaClient();
@@ -454,7 +456,8 @@ const atTheRoundCode = (w: { eventId: string; stageId: string }, playerId: strin
 /* THE RULING'S WORDS (Golf Product Lead, 23 Dec 2026), written out. */
 /** When a draw nobody could check is checked: the second pull request's, where every result asks first. */
 const CHECKED_AT = "It is checked before the next knockout result is recorded.";
-const STAFF_ARE_TOLD = "Saved. The knockout draw could not be checked just now. Save this card again to check it.";
+/** One sentence for a card, a match and a cut (Golf Product Lead, 24 Dec 2026, section 3). It named another save of the card, which a match has not. */
+const STAFF_ARE_TOLD = "Saved. The knockout draw could not be checked just now, so the Bracket may be out of date. Press Check the draw on the Bracket.";
 const NOT_CHECKED = `The knockout draw could not be checked after a card in Round 1 was corrected. ${CHECKED_AT}`;
 const PHONE = "A phone at the round code";
 const CAME_IN = "A card for Round 1 came in from the round code as the round was being closed.";
@@ -901,14 +904,36 @@ describe("ROW 7. a round opened again while its draw is owed a check", () => {
 });
 
 describe("ROW 8. the words (the desk's own are in M1), and what they promise", () => {
-  // BASE: RED. "Save this card again to check it" is said of a match too (F2-b), and a match saved again is the match stored:
-  // `saveMatchHoles` answers Saved before it reaches the draw. The ruling: "if it does not today, it is made to".
+  // The words no longer promise this (24 Dec 2026, section 3), and it stands: what is stored saved again asks the draw, unsaid.
   inAClub("W1. Cal's win saved again, unchanged, after the draw could not be checked: Save again checks it", async () => {
     const w = await matches();
     await closed(w.stageId);
     await leftOwed(w.stageId, () => watch.match.update({ where: { id: w.bobCal }, data: { holes: JSON.stringify(wonBy("B")) } }));
     expect(await answered(() => saveMatchHoles(w.bobCal, wonBy("B"), [wonBy("B")])), "Save pressed again on the same match").toMatchObject({ ok: true });
-    expect(await ties(w.eventId), "the desk was told to save it again to check the draw, did, and the draw was not checked").toEqual(["Ann v Cal"]);
+    expect(await ties(w.eventId), "saved again at the desk, and the draw was not checked").toEqual(["Ann v Cal"]);
+  });
+
+  // BASE (24 Dec 2026): RED at the words, which send her to save a card again, of a match that has none. The rest is as it is today.
+  inAClub("W2. Cal's win over Bob, saved while the tournament is busy: the match is told in the same sentence as a card, and the button it names is on the Bracket and answers", async () => {
+    const w = await matches();
+    await closed(w.stageId);
+    const letGo = await holdTheTournament(w.eventId);
+    const save = start(() => calBeatBob(w));
+    await untilItsAskGivesUp(save);
+    await letGo();
+    const answer = await save.done;
+    await calsWinIsStored(w);
+    expect(await ties(w.eventId), "STAGING: the tournament was busy, so the draw is as it was").toEqual(["Ann v Bob"]);
+    expect.soft(["Saved.", answer.said ?? ""].join(" ").trim(), "beside the button").toBe(STAFF_ARE_TOLD);
+
+    // The Bracket has its line and its button while a round is owed a check and the scores decide the draw (`bracket/page.tsx`).
+    expect(await owedACheck(w.stageId)).toBe(true);
+    const page = (await loadEventStateUncached(w.eventId))!;
+    expect([page.event.status !== "completed", drawFollowsTheScores(page.event, page.stages)], "the Bracket has the button").toEqual([true, true]);
+    expect(/Press (.+) on the Bracket\.$/.exec(answer.said ?? "")?.[1], "the button by the name it has").toBe(CHECK_THE_DRAW);
+    expect(await answered(() => checkTheDraw())).toEqual({ ok: true, said: "The draw has changed. Look at the Bracket and tell the players." });
+    expect(await ties(w.eventId)).toEqual(["Ann v Cal"]);
+    expect(await owedACheck(w.stageId)).toBe(false);
   });
 
   /** Eve's phone sends `to` over her 78 as the round is being closed. */
@@ -1061,5 +1086,76 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     expect.soft(await owedACheck(w.stageId), "Round 1 was closed over a corrected card, the draw was not asked, and nothing says so").toBe(true);
     expect(await answered(() => setEventStatus(w.eventId, "live")), "STAGING: reopened").toMatchObject({ ok: true });
     await askedFirst(w, await answered(() => recordTieResult({ key: tie.key, players: tie.players, winnerId: w.id.Ann, how: "played", margin: "3&2" })));
+  });
+});
+
+/* ════════════ SEVERAL CARDS IN ONE PRESS (Golf Product Lead, 24 Dec 2026, section 7). What each screen then shows is
+   `what-one-press-says-of-the-draw.test.tsx`, which needs the club to answer what these rows ask of it. ════════════ */
+
+describe("ROW 10. the draw asked, and it stands: the answer says that it was asked, so a screen can stop saying that it was not", () => {
+  /** What an answer holds beside the card itself: the field that says it is the builder's to name. */
+  const THE_CARD = ["stored", "storedPickUps", "revision", "status", "holes", "replaced"];
+  const beside = (answer: Answer) => Object.fromEntries(Object.entries(answer).filter(([k, v]) => v !== undefined && !THE_CARD.includes(k)));
+  type Kept = { eventId: string; stageId: string };
+  /** `there` is saved with the round closed and moves nobody; `back` is the same kind of save once the round is open again, where no draw is asked. */
+  async function saysItWasAsked(w: Kept, there: () => Promise<Answer>, back: () => Promise<Answer>) {
+    const before = await ties(w.eventId);
+    const asked = await answered(there);
+    expect([asked.ok, asked.said ?? ""], `CONTROL: taken, with nothing to tell. It answered ${JSON.stringify(asked)}`).toEqual([true, ""]);
+    expect(await ties(w.eventId), "CONTROL: the draw stands").toEqual(before);
+    expect(await owedACheck(w.stageId), "CONTROL: and it was asked").toBe(false);
+    expect(await answered(() => setRoundClosed(w.stageId, false)), "STAGING: the round opened again").toMatchObject({ ok: true });
+    const unasked = await answered(back);
+    expect(unasked, "STAGING").toMatchObject({ ok: true });
+    expect(beside(asked), "the screen cannot tell a draw that was checked and stands from one nobody asked").not.toEqual(beside(unasked));
+  }
+
+  // BASE: RED at the last line of it: the second card's answer is a plain yes, so the screen keeps the first one's sentence.
+  inAClub("A1. TC-4 on real rows: Eve's 79 could not be checked, Dee's 76 is, and nobody moves", async () => {
+    const w = await medal();
+    await closed(w.stageId);
+    const first = await correctedWhileBusy(w.eventId, () => saveScorecard(w.stageId, w.id.Eve, card(79), undefined, card(78)));
+    expect.soft(["Saved.", first.said ?? ""].join(" ").trim(), "the first card").toBe(STAFF_ARE_TOLD);
+    expect(await owedACheck(w.stageId), "STAGING: nobody has checked it").toBe(true);
+    await saysItWasAsked(
+      w,
+      () => saveScorecard(w.stageId, w.id.Dee, card(76), undefined, card(77)),
+      () => saveScorecard(w.stageId, w.id.Dee, card(77), undefined, card(76)),
+    );
+    expect(await ties(w.eventId)).toEqual(OLD);
+  });
+
+  // BASE: RED, both. Bob still beats Cal, by a hole less; Cal still loses, by a stroke less.
+  inAClub("A2. a match, tapped", async () => {
+    const w = await matches();
+    await closed(w.stageId);
+    const byOneLess: ("A" | "H")[] = ["H", ...new Array<"A">(17).fill("A")];
+    await saysItWasAsked(w, () => saveMatchHoles(w.bobCal, byOneLess, [wonBy("A")]), () => saveMatchHoles(w.bobCal, wonBy("A"), [byOneLess]));
+  });
+  inAClub("A3. a match, on its cards", async () => {
+    const w = await matchesOnCards();
+    await closed(w.stageId);
+    await saysItWasAsked(w, () => saveMatchScorecard(w.bobCal, "B", card(89)), () => saveMatchScorecard(w.bobCal, "B", card(90)));
+  });
+
+  /**
+   * BASE: RED. A four-ball medal is played before the medal, everybody round in 72. Dee's 5 and 3 were on each other's holes: her
+   * total and the side's are what they were, so nobody can move, whichever rounds the four are taken from.
+   */
+  inAClub("A4. a side's card", async () => {
+    const w = await medal();
+    await watch.stage.updateMany({ where: { eventId: w.eventId }, data: { position: { increment: 1 } } });
+    const sides = (await watch.stage.create({ data: { eventId: w.eventId, position: 0, type: "Stroke Play Round", format: "Four-Ball", holes: 18, scoringBasis: "gross" } })).id;
+    const side = async (name: string, a: string, b: string) =>
+      (await watch.team.create({ data: { eventId: w.eventId, stageId: sides, name: `${TAG} ${name}`, members: { create: [{ playerId: a, position: 0 }, { playerId: b, position: 1 }] } }, select: { id: true } })).id;
+    const one = await side("one", w.id.Ann, w.id.Bob);
+    const two = await side("two", w.id.Cal, w.id.Dee);
+    const fives = (first: number, second: number): (number | null)[] => [first, second, ...new Array<number>(16).fill(4)];
+    for (const [team, who, strokes] of [[one, w.id.Ann, card(72)], [one, w.id.Bob, card(72)], [two, w.id.Cal, card(72)], [two, w.id.Dee, fives(5, 3)]] as const)
+      expect(await answered(() => saveTeamScorecard(team, who, "", [...strokes])), "STAGING: a side's card").toMatchObject({ ok: true });
+    await closed(sides);
+    await closed(w.stageId);
+    expect(await ties(w.eventId), "STAGING: the draw is the medal's").toEqual(OLD);
+    await saysItWasAsked({ eventId: w.eventId, stageId: sides }, () => saveTeamScorecard(two, w.id.Dee, "", fives(3, 5)), () => saveTeamScorecard(two, w.id.Dee, "", fives(5, 3)));
   });
 });
