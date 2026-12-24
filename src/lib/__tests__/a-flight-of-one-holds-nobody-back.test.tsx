@@ -3,8 +3,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * A FLIGHT THAT HOLDS ONE PLAYER (the Golf Product Lead's ruling of 24 Dec 2026, section 6): the places, the move and the words.
- * What the presses do on real rows is `a-flight-of-one.audit.test.ts`'s.
+ * A FLIGHT THAT HOLDS ONE PLAYER (the Golf Product Lead's rulings of 24 Dec 2026, section 6 of the third sheet as corrected by
+ * section 8 of the fourth): the places, the move and the words. What the presses do on real rows is `a-flight-of-one.audit.test.ts`'s.
  *
  * The player of a flight of one has no match to play. The app never makes her the winner; the other flights' places stand without
  * hers; her own place is kept, so nobody moves when the club records her; and a flight whose Final is still to be played holds
@@ -38,7 +38,8 @@ import { BracketClient } from "@/components/BracketClient";
 import { BracketFlights } from "@/components/BracketFlights";
 import { BracketPrint } from "@/components/BracketPrint";
 import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, flightKind, plateField, type BracketView } from "@/lib/domain/bracket";
-import { parseFlightPlan, planWithPlayerMoved, serializeFlightPlan, type FlightPlan } from "@/lib/domain/bracket-flights";
+import { parseFlightPlan, planWithPlayerAdded, planWithPlayerMoved, serializeFlightPlan, type FlightPlan } from "@/lib/domain/bracket-flights";
+import { myTieCard } from "@/lib/domain/knockout-play-by";
 import { myTie, myTieLine } from "@/lib/domain/my-tie";
 import type { Player } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
@@ -143,10 +144,11 @@ describe("a plate is not a flight", () => {
 describe("moving the last player out of a flight", () => {
   const ids = (names: readonly string[]) => names.map((n) => n.toLowerCase());
   /** As the app keeps it: a flight left short by a cut made again carries the mark. */
-  const planOf = (...flights: ReadonlyArray<readonly string[]>): FlightPlan =>
+  const namedPlan = (names: readonly string[], ...flights: ReadonlyArray<readonly string[]>): FlightPlan =>
     parseFlightPlan(
-      JSON.stringify({ v: 2, criterion: "handicap", flights: flights.map((f, i) => ({ name: `Flight ${"ABC"[i]}`, playerIds: ids(f), ...(f.length < 2 ? { cutShort: true } : {}) })) }),
+      JSON.stringify({ v: 2, criterion: "handicap", flights: flights.map((f, i) => ({ name: names[i], playerIds: ids(f), ...(f.length < 2 ? { cutShort: true } : {}) })) }),
     )!;
+  const planOf = (...flights: ReadonlyArray<readonly string[]>): FlightPlan => namedPlan(["Flight A", "Flight B", "Flight C"], ...flights);
 
   it("she joins the other flight as its last seed, and the division can still be read back", () => {
     const moved = planWithPlayerMoved(planOf(OTHER_FOUR, ONE), "dee", 0);
@@ -169,18 +171,34 @@ describe("moving the last player out of a flight", () => {
     expect(planWithPlayerMoved(planOf(OTHER_FOUR, ["Eve", "Fay"]), "eve", 0)).toEqual({ ok: false, error: "Flight B would be left with one player, who would have nobody to play." });
     expect(planWithPlayerMoved(planOf(OTHER_FOUR, ["Eve", "Fay", "Gil"]), "eve", 0).ok).toBe(true);
   });
+
+  const GONE = "Flight B has nobody in it any more. Choose another flight, or make the flights again.";
+  it("H20: nobody is moved into a flight that has gone, nor a late entry put in it", () => {
+    const plan = planOf(OTHER_FOUR, [], FOUR);
+    expect(planWithPlayerMoved(plan, "hal", 1)).toEqual({ ok: false, error: GONE });
+    expect(planWithPlayerAdded(plan, "ida", 1)).toEqual({ ok: false, error: GONE });
+    const championship = namedPlan(["Championship flight", "First flight"], [], FOUR);
+    expect(planWithPlayerAdded(championship, "ida", 0)).toEqual({ ok: false, error: GONE.replace("Flight B", "The Championship flight") });
+  });
+
+  it("CONTROL a flight that still holds one takes another player: she has somebody to play", () => {
+    const joined = planWithPlayerMoved(planOf(OTHER_FOUR, ONE), "gus", 1);
+    expect(joined.ok && joined.plan.brackets.map((b) => b.playerIds)).toEqual([ids(["Ann", "Ben", "Cal"]), ids(["Dee", "Gus"])]);
+    expect(planWithPlayerAdded(planOf(OTHER_FOUR, ONE), "ida", 1).ok).toBe(true);
+  });
 });
 
 describe("the words", () => {
   const ALONE = "zz-Dee is the only player in Flight B. No match to play.";
+  const HERS = "You are the only player in Flight B, so you have no match to play. The club will tell you what happens next.";
   const text = (html: string) => html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const B = { label: "Flight B", view: flight(1, ONE) };
   const A = { label: "Flight A", view: flight(0, OTHER_FOUR) };
 
-  it("the draw says it where the tie would be, and prints no bye", () => {
+  // Her tab and her sheet are EMPTY without it (a bye is not drawn), so the sentence is asked for, never only that no bye is printed.
+  it("FO-1: the draw says it, where it would otherwise show nothing", () => {
     const shown = text(renderToStaticMarkup(<BracketClient winners={A.view} consolation={B.view} draws={[B, A]} seeded={[true, true]} readOnly />));
     expect(shown).toContain(ALONE);
-    expect(shown).not.toMatch(/\bbye\b/i);
   });
 
   it("the printed sheet says it too", () => {
@@ -205,7 +223,35 @@ describe("the words", () => {
 
   it("her own line says she has no match, and does not promise an opponent", () => {
     const mine = myTie([A, B], "dee");
-    expect(mine && myTieLine(mine)).toBe("You are the only player in Flight B, so you have no match to play. The club will tell you what happens next.");
+    expect(mine && myTieLine(mine)).toBe(HERS);
+  });
+
+  /** Her card as the player's board draws it, the Final to be played by the 14th and the club's day the 20th. */
+  const cardOf = (draws: Array<{ label: string; view: BracketView }>, playerId: string) =>
+    myTieCard({ draws, playerId, results: {}, dates: { 0: "2026-11-14", 1: "2026-11-07" }, today: "2026-11-20", locale: "en-GB", net: true, playing: () => 9 });
+
+  it("H22: her card says that and nothing else: no opponent, no title to win, no strokes and no day to play by", () => {
+    expect(cardOf([A, B], "dee")).toMatchObject({ line: HERS, intoThePlate: "", strokes: "", playBy: null, next: "" });
+  });
+
+  it("CONTROL a player with a Final to play is told whom, by when, and what it is for", () => {
+    const final = { label: "Flight B", view: flight(1, ["Dee", "Eve"]) };
+    expect(cardOf([A, final], "dee")).toMatchObject({ line: "Final (Flight B) v zz-Eve", next: "Win, and you are the champion.", playBy: { iso: "2026-11-14", overdue: true } });
+  });
+
+  /** "The" before a name that ends in "flight"; none before "Flight B", nor before a name the club chose. */
+  it.each([
+    { label: "Championship flight", inWords: "the Championship flight" },
+    { label: "First flight", inWords: "the First flight" },
+    { label: "Seniors", inWords: "Seniors" },
+  ])("H21: $label is $inWords on the draw, on the sheet and on her own line", ({ label, inWords }) => {
+    const alone = `zz-Dee is the only player in ${inWords}. No match to play.`;
+    const hers = { label, view: flight(0, ONE) };
+    const below = { label: "Flight B", view: flight(1, FOUR) };
+    expect(text(renderToStaticMarkup(<BracketClient winners={hers.view} consolation={below.view} draws={[hers, below]} seeded={[true, true]} readOnly />))).toContain(alone);
+    const sheet = { view: hers.view, results: {}, title: `zz Cup: ${label}`, printedOn: "", seeded: true, label };
+    expect(text(renderToStaticMarkup(<BracketPrint {...sheet} />))).toContain(alone);
+    expect(myTieLine(myTie([hers, below], "dee")!)).toBe(`You are the only player in ${inWords}, so you have no match to play. The club will tell you what happens next.`);
   });
 });
 
@@ -251,6 +297,22 @@ describe("the flights panel", () => {
     await act(() => new Promise<void>((r) => void setTimeout(r, 0)));
     expect(club.sent).toHaveLength(1);
     expect(club.sent[0]).toMatch(/^recordWinnerWithoutAMatch \[.*"dee".*\]$/);
+  });
+
+  it("H21: the Championship flight is said with \"the\", at the start of a sentence too, on the panel and in the confirm", async () => {
+    const flights = [summary("Championship flight", "winners-0-0", ...ONE), summary("First flight", "consolation-0-0", ...FOUR)];
+    const has = "The Championship flight has one player, zz-Dee, so there is no match to play.";
+    screen = await pressable(panel({ flights }));
+    expect(times(`${has} Move zz-Dee to another flight, or record zz-Dee as the winner of the Championship flight.`)).toBe(1);
+    screen.press(screen.button(/Record zz-Dee as the winner$/));
+    expect(times("zz-Dee wins the Championship flight without a match. The flights cannot be changed after this, unless you take it back.")).toBe(1);
+    screen.show(panel({ flights, lockBy: "results" }));
+    expect(times(`${has} Record zz-Dee as the winner of the Championship flight, or leave the flight with no winner.`)).toBe(1);
+  });
+
+  it("H21: a name the club chose takes none", async () => {
+    screen = await pressable(panel({ flights: [summary("Ladies", "winners-0-0", ...ONE), summary("Seniors", "consolation-0-0", ...FOUR)] }));
+    expect(times("Ladies has one player, zz-Dee, so there is no match to play. Move zz-Dee to another flight, or record zz-Dee as the winner of Ladies.")).toBe(1);
   });
 
   it("CONTROL two flights of players who all have a match: no sentence and no press", async () => {

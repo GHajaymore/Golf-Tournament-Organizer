@@ -5,8 +5,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 /**
- * A KNOCKOUT FLIGHT THAT HOLDS ONE PLAYER, ON REAL ROWS (the Golf Product Lead's ruling of 24 Dec 2026, section 6, rows FO-1 to
- * FO-10; the harder cases are the Test Engineer's). Written before the cure, by somebody who does not build it.
+ * A KNOCKOUT FLIGHT THAT HOLDS ONE PLAYER, ON REAL ROWS (the Golf Product Lead's ruling of 24 Dec 2026, section 6 of the third
+ * sheet, rows FO-1 to FO-10, as corrected and added to by section 8 of the fourth: H18 to H22; the other harder cases, H1 to H16
+ * and H23 on, are the Test Engineer's). Written before the cure, by somebody who does not build it.
  *
  * Dee is alone in her flight, so she has no match to play. The app never makes her the winner. The secretary moves her, or records
  * her as the flight's winner without a match. The other flights' places stand without hers, and hers is kept.
@@ -31,10 +32,14 @@ vi.mock("next/navigation", async (original) => ({
 vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof import("@/lib/services/push")>()), sendPushTo: async () => {} }));
 
 import * as knockoutResults from "@/app/actions/knockout-results";
+import { confirmChampion } from "@/app/actions/roster";
 import * as tournamentActions from "@/app/actions/tournament";
 import { BracketFlights } from "@/components/BracketFlights";
 import { BracketView } from "@/components/boards/BracketView";
+import { STAND_IN_MARK } from "@/lib/domain/attendance";
 import { bracketDraws } from "@/lib/domain/my-tie";
+import * as ruleDates from "@/lib/domain/rule-dates";
+import { seriesStandings } from "@/lib/domain/series";
 import { bracketFlightsPropsOf } from "../services/bracket-flights-props";
 import { bracketViewFor } from "../services/bracket-view";
 import { eventReport } from "../services/event-report";
@@ -43,8 +48,9 @@ import { championSuggestions } from "../services/honours";
 import { finishOrderFor } from "../services/series";
 import { loadEventStateUncached } from "../services/tournament";
 import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
+import { pressable } from "./pressable";
 
-const { divideIntoFlights, moveFlightPlayer, recordTieResult, setEventStatus, setRoundClosed, setStageCut } = tournamentActions;
+const { divideIntoFlights, moveFlightPlayer, recordTieResult, removeSignup, setEventStatus, setRoundClosed, setStageCut } = tournamentActions;
 
 const prisma = new PrismaClient();
 const TAG = "zz-flight-of-one";
@@ -54,9 +60,10 @@ const OTHER_FOUR = ["Ann", "Ben", "Cal", "Gus"];
 /** Everybody, best medal first; Dee's is the worst, so a place she has can only be her flight's. */
 const EVERYBODY = [...OTHER_FOUR, ...FOUR, "Ida", ...ONE];
 const STROKE_INDEX = [7, 3, 15, 11, 1, 9, 17, 5, 13, 8, 4, 16, 12, 2, 10, 18, 6, 14];
-/** Completed long after any day the rule may be given, and before the rule was written. */
+/** Completed long after any day the rule may be given. */
 const LONG_AFTER = new Date("2030-06-01T12:00:00.000Z");
-const BEFORE_THE_RULE = new Date("2026-12-20T12:00:00.000Z");
+/** The day the rule begins, off its own line and never a second copy of the date; not a number while there is none. */
+const THE_DAY = Date.parse(String((ruleDates as Record<string, unknown>).RULES_CORRECTED_AGAIN_ON));
 /** The word each flight's results are filed under, in order. */
 const KEY = ["winners", "consolation", "flight3"];
 
@@ -93,9 +100,9 @@ const as = (eventId: string, role: string) => {
 
 /**
  * A medal, whole cards in, and the knockout after it. `flights`: the division as it is written down, a flight of fewer than two
- * marked as a cut made again leaves it. Without them, `field` in the arrangement `mode`. The medal is closed unless `open`.
+ * marked as a cut made again leaves it, called Flight A, B and C or by `names`. Without them, `field` in the arrangement `mode`. The medal is closed unless `open`.
  */
-const tournament = async (o: { flights?: string[][]; field?: string[]; mode?: "split" | "plate"; open?: boolean }): Promise<Club> => {
+const tournament = async (o: { flights?: string[][]; names?: string[]; field?: string[]; mode?: "split" | "plate"; open?: boolean }): Promise<Club> => {
   made += 1;
   const field = EVERYBODY.filter((w) => (o.flights?.flat() ?? o.field ?? []).includes(w));
   const { id: eventId } = await prisma.event.create({
@@ -119,7 +126,7 @@ const tournament = async (o: { flights?: string[][]; field?: string[]; mode?: "s
     await prisma.scorecard.create({ data: { eventId, stageId: medalRound.id, playerId: id[w], strokes: JSON.stringify(over(at)), status: "approved" } });
   }
   if (o.flights) {
-    const flights = o.flights.map((who, i) => ({ name: `Flight ${"ABC"[i]}`, playerIds: who.map((w) => id[w]), ...(who.length < 2 ? { cutShort: true } : {}) }));
+    const flights = o.flights.map((who, i) => ({ name: o.names?.[i] ?? `Flight ${"ABC"[i]}`, playerIds: who.map((w) => id[w]), ...(who.length < 2 ? { cutShort: true } : {}) }));
     await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: JSON.stringify({ v: 2, criterion: "handicap", flights }) } });
   }
   as(eventId, "admin");
@@ -132,15 +139,28 @@ const read = (places: ReadonlyArray<{ name: string; rank: number }>) => places.m
 const places = async (t: Club) => read(finishingPositions(await stateOf(t)));
 const season = async (t: Club) => ((await finishOrderFor(t.eventId))?.finishers ?? []).map((f) => `${f.rank} ${EVERYBODY.find((w) => members[w] === f.memberId) ?? "?"}`).sort();
 const honours = async (t: Club) => (await championSuggestions(organizationId)).find((p) => p.eventId === t.eventId)?.suggestion;
+/** Whom the committee may name where nobody is first, in the order the honours board offers them. */
+const mayBeNamed = async (t: Club) => {
+  const said = await honours(t);
+  return said && !said.ok ? (said.choices ?? []).map((p) => short(p.name)) : [];
+};
 const labels = async (t: Club) => bracketDraws((await stateOf(t)).brackets).map((d) => d.label);
 const results = async (t: Club) => (await prisma.bracketWinner.findMany({ where: { eventId: t.eventId }, orderBy: { key: "asc" } })).map((r) => `${r.key} ${Object.keys(t.id).find((w) => t.id[w] === r.winnerId) ?? "?"}`);
 const linesOf = async (t: Club) => (await prisma.auditLog.findMany({ where: { eventId: t.eventId }, orderBy: { createdAt: "asc" } })).map((l) => short(l.detail));
 /** The lines of the record that say a player won a flight without a match. */
 const withoutAMatch = async (t: Club) => (await linesOf(t)).filter((l) => /without a match/i.test(l));
 
-const wordsOf = (html: string) => short(html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " "));
-const panel = async (t: Club, drawLock: Parameters<typeof bracketFlightsPropsOf>[1]["drawLock"] = null) =>
-  wordsOf(renderToStaticMarkup(createElement(BracketFlights, bracketFlightsPropsOf(await stateOf(t), { isAdmin: true, drawLock }))));
+const wordsOf = (html: string) => short(html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " "));
+type DrawLock = Parameters<typeof bracketFlightsPropsOf>[1]["drawLock"];
+/** The draw's lock once a result is in, as far as the panel reads it. */
+const RESULTS_ARE_IN = { scope: "draw", by: "results" } as unknown as DrawLock;
+const panelOf = async (t: Club, drawLock: DrawLock = null) => createElement(BracketFlights, bracketFlightsPropsOf(await stateOf(t), { isAdmin: true, drawLock }));
+const panel = async (t: Club, drawLock: DrawLock = null) => wordsOf(renderToStaticMarkup(await panelOf(t, drawLock)));
+/** The flights a player may be moved to, as the panel lists them: the number each is sent as, its name, and the one it opens on. */
+const moveTo = async (t: Club) => {
+  const listed = [...renderToStaticMarkup(await panelOf(t)).matchAll(/<option value="(\d+)"( selected="")?>([^<]*)<\/option>/g)];
+  return { flights: listed.map(([, sent, , name]) => `${sent} ${name}`), opensOn: listed.find(([, , selected]) => selected)?.[1] };
+};
 const page = async (t: Club, isStaff: boolean) => {
   const drawn = await BracketView({ view: await bracketViewFor(await stateOf(t), { isStaff }), readOnly: !isStaff, isStaff, setupMoved: false });
   return wordsOf(renderToStaticMarkup(drawn));
@@ -160,6 +180,17 @@ const plays = async (t: Club, at: number, [one, two, three, four]: string[], fin
 /** The row the press is to write: her flight's one key, her name, and she and nobody as the tie's two players. */
 const recordedAlready = (t: Club, at: number, who = "Dee") =>
   prisma.bracketWinner.create({ data: { eventId: t.eventId, key: `${KEY[at]}-0-0`, winnerId: t.id[who], players: `${t.id[who]}|` } });
+/** A tie played, found in the draw by its two players. */
+const beats = async (t: Club, winner: string, loser: string) => {
+  const pair = [t.id[winner], t.id[loser]];
+  const tie = bracketDraws((await stateOf(t)).brackets)
+    .flatMap((d) => d.view.rounds.flatMap((r) => r.matches))
+    .find((m) => pair.includes(m.a.playerId ?? "") && pair.includes(m.b.playerId ?? ""));
+  expect(tie, `SET-UP: ${winner} and ${loser} are drawn together`).toBeDefined();
+  await wins(t, tie!.key, winner, loser);
+};
+const statusOf = (t: Club, who: string, status: "withdrawn" | "disqualified") => prisma.player.update({ where: { id: t.id[who] }, data: { status } });
+const reported = async (t: Club) => (await eventReport(t.eventId))!;
 const completed = (t: Club, completedAt: Date = LONG_AFTER) => prisma.event.update({ where: { id: t.eventId }, data: { status: "completed", completedAt } });
 
 type Answer = { ok: boolean; error?: string; said?: string };
@@ -205,7 +236,7 @@ describe("the places, the season and the honours", () => {
     const t = await tournament({ flights: [ONE, FOUR] });
     await plays(t, 1, FOUR);
     await recordedAlready(t, 0);
-    await prisma.player.update({ where: { id: t.id.Dee }, data: { status: "disqualified" } });
+    await statusOf(t, "Dee", "disqualified");
     await completed(t);
     expect(await places(t)).toEqual(["2 Eve", "3 Fay", "4 Gil", "4 Hal"]);
     expect(await honours(t)).toMatchObject({ ok: false, reason: "vacant" });
@@ -232,10 +263,28 @@ describe("the places, the season and the honours", () => {
     expect({ season: await season(t), honours: await honours(t) }).toEqual({ season: [], honours: expect.objectContaining({ ok: false }) });
   });
 
-  it("a flight all of whose players were cut holds nothing: it is not in the draw, and the places start without it", async () => {
+  it("H3: a first flight all of whose players were cut has gone: it is not in the draw, and the next flight's winner is 1st, and champion", async () => {
     const t = await tournament({ flights: [[], FOUR] });
     await plays(t, 1, FOUR);
     expect({ draws: await labels(t), places: await places(t) }).toEqual({ draws: ["Flight B"], places: ["1 Eve", "2 Fay", "3 Gil", "3 Hal"] });
+    await completed(t);
+    expect(await honours(t), "nobody finished ahead of him").toMatchObject({ ok: true, playerId: t.id.Eve });
+  });
+
+  it("H3: the only player of the first flight moved down: whoever wins with her in the field is 1st and champion, and vacant if he is ruled out", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    taken(await moveFlightPlayer(t.id.Dee, 1), "she is moved down, the last seed of five");
+    await beats(t, "Hal", "Dee");
+    await beats(t, "Eve", "Hal");
+    await beats(t, "Fay", "Gil");
+    await beats(t, "Eve", "Fay");
+    // Hal and Gil are beaten in the semi-finals, and Dee a round before them: four finished ahead of her.
+    expect({ draws: await labels(t), places: await places(t) }).toEqual({ draws: ["Flight B"], places: ["1 Eve", "2 Fay", "3 Gil", "3 Hal", "5 Dee"] });
+    expect(short((await stateOf(t)).brackets.winners.champion?.name ?? "nobody"), "the first draw, for every screen that reads one").toBe("Eve");
+    await completed(t);
+    expect(await honours(t)).toMatchObject({ ok: true, playerId: t.id.Eve });
+    await statusOf(t, "Eve", "disqualified");
+    expect({ places: await places(t), honours: await honours(t) }).toEqual({ places: ["2 Fay", "3 Gil", "3 Hal", "5 Dee"], honours: expect.objectContaining({ ok: false, reason: "vacant" }) });
   });
 
   it("the middle flight empty: the third flight keeps the results filed under its own number", async () => {
@@ -259,11 +308,89 @@ describe("the places, the season and the honours", () => {
     expect(await places(t)).toEqual(["1 Eve", "2 Fay", "3 Gil", "4 Hal", "5 Dee"]);
   });
 
-  it("CONTROL a tournament completed before the rule keeps what it published: no places, so no season points appear", async () => {
+  it.each([
+    { holds: "one player", flights: [ONE, FOUR], after: ["2 Eve", "3 Fay", "4 Gil", "4 Hal"] },
+    { holds: "nobody", flights: [[], FOUR], after: ["1 Eve", "2 Fay", "3 Gil", "3 Hal"] },
+  ])("H14: the first flight holds $holds: completed a minute before the rule's day it keeps what it published, a minute after it has the places", async ({ flights, after }) => {
+    expect(THE_DAY, "the rule has a day, RULES_CORRECTED_AGAIN_ON").not.toBeNaN();
+    const t = await tournament({ flights });
+    await plays(t, 1, FOUR);
+    await completed(t, new Date(THE_DAY - 60_000));
+    expect({ places: await places(t), season: await season(t), honours: await honours(t) }).toEqual({ places: [], season: [], honours: { ok: false, reason: "no-results", tied: [] } });
+    expect(JSON.stringify(await reported(t)), "nor a line on its report that was not there").not.toContain("no winner recorded");
+    await completed(t, new Date(THE_DAY + 60_000));
+    expect({ places: await places(t), season: await season(t) }).toEqual({ places: after, season: after });
+  });
+
+  it("H19: with nobody recorded the committee may still name her: she is offered first, and naming her moves no place and no season point", async () => {
     const t = await tournament({ flights: [ONE, FOUR] });
     await plays(t, 1, FOUR);
-    await completed(t, BEFORE_THE_RULE);
-    expect({ places: await places(t), season: await season(t) }).toEqual({ places: [], season: [] });
+    await completed(t);
+    const offered = await mayBeNamed(t);
+    expect([...offered.slice(0, 3), ...offered.slice(3).sort()]).toEqual(["Dee", "Eve", "Fay", "Gil", "Hal"]);
+    expect(await confirmChampion(t.eventId, t.id.Dee)).toEqual({ ok: true, championName: `${TAG} Dee` });
+    const four = ["2 Eve", "3 Fay", "4 Gil", "4 Hal"];
+    expect({ places: await places(t), season: await season(t) }).toEqual({ places: four, season: four });
+    const { lead } = await reported(t);
+    expect(short(JSON.stringify(lead[0].lines[0]))).toContain('"place":"Champion","names":["Dee"]');
+  });
+
+  it("H19: the first flight has gone and the next holds one: she is the lone player of the first flight still drawn", async () => {
+    const t = await tournament({ flights: [[], ONE, FOUR] });
+    await plays(t, 2, FOUR);
+    await completed(t);
+    expect(await honours(t)).toMatchObject({ ok: false, reason: "unsettled" });
+    expect((await mayBeNamed(t))[0]).toBe("Dee");
+  });
+
+  it("CONTROL H19: hers is a lower flight: the first flight's winner is proposed, and nobody is asked", async () => {
+    const t = await tournament({ flights: [FOUR, ONE] });
+    await plays(t, 0, FOUR);
+    await completed(t);
+    expect(await honours(t)).toMatchObject({ ok: true, playerId: t.id.Eve });
+  });
+
+  it.each([{ status: "withdrawn" as const }, { status: "disqualified" as const }])(
+    "H18: the only player of the first flight has left ($status): no press, the door refuses, and the others' places and the title are as if she were there",
+    async ({ status }) => {
+      const t = await tournament({ flights: [ONE, FOUR] });
+      await statusOf(t, "Dee", status);
+      const left = "Dee was the only player in Flight A and has left the tournament. Flight A has no winner.";
+      const onThePanel = await panel(t);
+      expect([onThePanel.includes(left), onThePanel.includes("there is no match to play"), onThePanel.includes(PRESS)]).toEqual([true, false, false]);
+      expect(onThePanel, "she had no opponent to go through").not.toContain("the opponent goes through by walkover");
+      const [staff, players] = [await page(t, true), await page(t, false)];
+      expect([staff.includes(left), staff.includes(PRESS)], "the draw, staff").toEqual([true, false]);
+      expect([players.includes("No match to play in Flight A."), players.includes("has left the tournament")], "the draw, players").toEqual([true, false]);
+      expect(await record(t, 0)).toMatchObject({ ok: false, error: `${TAG} Dee has left the tournament, so ${TAG} Dee cannot be recorded as the winner of Flight A.` });
+      expect({ results: await results(t), lines: await withoutAMatch(t) }).toEqual({ results: [], lines: [] });
+
+      await plays(t, 1, FOUR);
+      await completed(t);
+      expect(await places(t)).toEqual(["2 Eve", "3 Fay", "4 Gil", "4 Hal"]);
+      expect(await honours(t)).toMatchObject({ ok: false, reason: "unsettled" });
+      expect((await mayBeNamed(t)).sort(), "never one who has left").toEqual(["Eve", "Fay", "Gil", "Hal"]);
+      expect(await confirmChampion(t.eventId, t.id.Dee)).toEqual({ ok: false, error: "Choose who has the title." });
+    },
+  );
+
+  it("H18: she left before the draw was published: the flight has gone, and publishing the draw does not bring it back", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE], open: true });
+    expect(await removeSignup(t.id.Dee), "SET-UP: she withdraws").toMatchObject({ ok: true, outcome: "withdrawn" });
+    expect(await labels(t), "the medal still open").toEqual(["Flight A"]);
+    taken(await setRoundClosed(t.medalId, true, true), "SET-UP: the medal closes, and the draw is published");
+    expect(await labels(t), "published").toEqual(["Flight A"]);
+  });
+
+  it("H26: a guest who stood in finished behind Flight B's winner: he is still 2nd in the season, because hers is a place and not a gap", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await prisma.player.update({ where: { id: t.id.Fay }, data: { standing: "guest" } });
+    await prisma.roundAttendance.create({ data: { eventId: t.eventId, stageId: t.medalId, playerId: t.id.Fay, status: "in", decidedBy: `zz Desk ${STAND_IN_MARK}zz Ida)` } });
+    await completed(t);
+    // 80 for 2nd. The guest's 3rd is taken out, so the two level on 4th are level on 3rd: 65 and 55 between them.
+    const table = seriesStandings([(await finishOrderFor(t.eventId))!], { pointsTable: [100, 80, 65, 55], bestOf: 0, minEvents: 0 });
+    expect(table.map((m) => `${EVERYBODY.find((w) => members[w] === m.memberId)} ${m.total}`).sort()).toEqual(["Eve 80", "Gil 60", "Hal 60"]);
   });
 
   it("CONTROL a flight of one never stops the tournament being completed", async () => {
@@ -308,12 +435,12 @@ describe("the secretary is told, and the player is", () => {
     expect([shown.includes(BEFORE_A_RESULT), shown.includes(PRESS)], "said on the panel, with the press").toEqual([true, true]);
   });
 
-  it("the draw says it to staff and to players, and prints no bye", async () => {
+  // Today her tab is empty: a bye is not drawn, so the sentence is asked for, never only that no bye is printed.
+  it("FO-1: the draw says it to staff and to players, where it would otherwise show nothing", async () => {
     const t = await tournament({ flights: [ONE, FOUR] });
     for (const isStaff of [true, false]) {
       const shown = await page(t, isStaff);
       expect(shown, isStaff ? "staff" : "players").toContain("Dee is the only player in Flight A. No match to play.");
-      expect(shown).not.toMatch(/Dee v Bye/i);
     }
   });
 
@@ -336,6 +463,38 @@ describe("the secretary is told, and the player is", () => {
     expect(recorded).not.toContain("no winner recorded");
   });
 
+  it("H23: nobody recorded: the report names nobody the winner. Recorded: she is, and she beat nobody in a final", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await completed(t);
+    const before = await reported(t);
+    expect({ first: before.first, lead: before.lead, ribbon: before.ribbon }, "Flight B's winner is not the tournament's").toEqual({ first: null, lead: [], ribbon: "" });
+    await recordedAlready(t, 0);
+    const { first, lead } = await reported(t);
+    expect(first?.names.map(short)).toEqual(["Dee"]);
+    const said = short(JSON.stringify(lead));
+    expect(said, "CONTROL: the result is led with").toContain('"place":"Champion","names":["Dee"]');
+    // Eve is 2nd and Fay 3rd because of the flight they were in: neither played Dee, and Fay lost a final, not a semi-final.
+    expect([said.includes("in the final"), said.includes("Semi-finalist")]).toEqual([false, false]);
+  });
+
+  it("H24: a first flight of two: the winner of the flight below is no semi-finalist of theirs", async () => {
+    const t = await tournament({ flights: [["Ann", "Ben"], FOUR] });
+    await wins(t, "winners-0-0", "Ann", "Ben");
+    await plays(t, 1, FOUR);
+    await completed(t);
+    const said = short(JSON.stringify((await reported(t)).lead));
+    expect(said, "CONTROL: the final of the first flight").toContain("beat Ben in the final 3&2");
+    expect(said).not.toContain("Semi-finalist");
+  });
+
+  it("H25: she is recorded while every tie of the flight below is still to be played: the report is not of a finished knockout", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await recordedAlready(t, 0);
+    const { completed: over, first, lead } = await reported(t);
+    expect({ over, first, lead }).toEqual({ over: false, first: null, lead: [] });
+  });
+
   it("FO-9: Two flights and three qualifiers: one bracket is offered instead of a move, with the press, and players see no press", async () => {
     const t = await tournament({ mode: "split", field: ["Ann", "Ben", "Dee"] });
     const staff = await page(t, true);
@@ -345,6 +504,25 @@ describe("the secretary is told, and the player is", () => {
     await wins(t, "winners-0-0", "Ann", "Ben");
     const after = await page(t, true);
     expect([after.includes(BY_NUMBER), after.includes(AFTER_A_RESULT)], "once the other flight's Final is in").toEqual([false, true]);
+    taken(await record(t, 1), "she is recorded");
+    const [done, players] = [await page(t, true), await page(t, false)];
+    expect([done.includes(PRESS), done.includes("Take back Dee's win"), players.includes("Take back")]).toEqual([false, true, false]);
+  });
+
+  it("H21: the Championship flight is said with \"the\" on the panel, the draw, the record and the report", async () => {
+    const t = await tournament({ flights: [ONE, FOUR], names: ["Championship flight", "First flight"] });
+    expect(await panel(t)).toContain("The Championship flight has one player, Dee, so there is no match to play. Move Dee to another flight, or record Dee as the winner of the Championship flight.");
+    expect(await page(t, false)).toContain("Dee is the only player in the Championship flight. No match to play.");
+    taken(await record(t, 0), "she is recorded");
+    expect(await withoutAMatch(t)).toEqual([expect.stringContaining("Dee won the Championship flight without a match")]);
+    taken(await takeBack(t, 0), "and it is taken back");
+    expect((await linesOf(t)).at(-1)).toContain("Dee's win of the Championship flight without a match was taken back.");
+    await plays(t, 1, FOUR);
+    await completed(t);
+    const report = async () => short(JSON.stringify(await reported(t)));
+    expect(await report()).toContain("Championship flight: no winner recorded.");
+    await recordedAlready(t, 0);
+    expect(await report()).toContain("Dee won the Championship flight without a match.");
   });
 
   it("CONTROL FO-7: a plate holding one player so far says nothing of the kind and has no press", async () => {
@@ -380,6 +558,22 @@ describe("moving her", () => {
     expect({ draws: await labels(t), winner: (await third()).find((m) => m.key === tie.key)?.winnerId }).toEqual({ draws: ["Flight A", "Flight C"], winner: t.id.Hal });
   });
 
+  it("H20: into a flight that has gone, from an older page: refused in the words given, nobody moved, and it is not in the list", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE, FOUR] });
+    taken(await moveFlightPlayer(t.id.Dee, 0), "SET-UP: the last player of Flight B moves");
+    const stored = async () => (await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { bracketDraw: true } })).bracketDraw;
+    const was = await stored();
+    expect(await moveFlightPlayer(t.id.Hal, 1)).toEqual({ ok: false, error: "Flight B has nobody in it any more. Choose another flight, or make the flights again." });
+    expect(await stored()).toBe(was);
+    // Flight C is still sent as the third: the list leaves one out and numbers nobody again.
+    expect(await moveTo(t)).toEqual({ flights: ["0 Flight A", "2 Flight C"], opensOn: "0" });
+  });
+
+  it("H20: the first flight has gone: the list opens on one that is there, so Move sends what is shown", async () => {
+    const t = await tournament({ flights: [[], OTHER_FOUR, FOUR] });
+    expect(await moveTo(t)).toEqual({ flights: ["1 Flight B", "2 Flight C"], opensOn: "1" });
+  });
+
   it("CONTROL a flight of two is not left with one", async () => {
     const t = await tournament({ flights: [OTHER_FOUR, ["Dee", "Ida"]] });
     expect(await moveFlightPlayer(t.id.Dee, 0)).toEqual({ ok: false, error: "Flight B would be left with one player, who would have nobody to play." });
@@ -399,9 +593,18 @@ describe("recording her as the winner without a match", () => {
     const t = await tournament({ flights: [OTHER_FOUR, ONE] });
     taken(await record(t, 1), "she is recorded");
     expect((await moveFlightPlayer(t.id.Dee, 0)).ok, "the flights cannot be changed after it").toBe(false);
+    const screen = await pressable(await panelOf(t, RESULTS_ARE_IN));
+    try {
+      expect(short(screen.text()), "recorded, so not offered again").not.toContain(PRESS);
+      screen.press(screen.button(new RegExp(`Take back ${TAG} Dee's win$`)));
+      expect(short(screen.text()), "asked first").toContain("Flight B has no winner again. If no other result is in, the flights can be changed.");
+    } finally {
+      screen.close();
+    }
     const seen = (await linesOf(t)).length;
     taken(await takeBack(t, 1), "it is taken back");
-    expect({ results: await results(t), lines: (await linesOf(t)).length - seen }).toEqual({ results: [], lines: 1 });
+    const lines = (await linesOf(t)).slice(seen);
+    expect({ results: await results(t), lines }).toEqual({ results: [], lines: [expect.stringContaining("Dee's win of Flight B without a match was taken back.")] });
     taken(await moveFlightPlayer(t.id.Dee, 0), "and she is moved");
   });
 

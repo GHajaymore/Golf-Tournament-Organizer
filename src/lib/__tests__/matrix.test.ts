@@ -3162,24 +3162,28 @@ describe("a bracket never crowns a champion of a final nobody played", () => {
  * three flights of one, two and four, her flight first, in the middle and last, two of them of one, and in every order they
  * can be finished in. She has no match, so her flight is finished only when the club records her.
  *
+ * AND ONE THAT HOLDS NOBODY HAS GONE (sheet of 24 Dec, section 8): it keeps no place, and where it was the first, the next flight
+ * with somebody in it is the first now, whose own Final still to be played holds the list back.
+ *
  * The place is counted, never offset: how many finished ahead of him, plus one. Ahead are everybody in the flights above and,
  * in his own flight, whoever won more ties. Nobody has a place while his own flight is unfinished, nor while the first flight
  * has a Final still to be played.
  */
 describe("a flight of one player holds nobody else back, and her place is kept", () => {
-  const SHAPES = [[1, 4, 4], [4, 1, 4], [4, 4, 1], [1, 1, 4], [1, 4, 1], [4, 1, 1], [1, 2, 4], [2, 1, 4], [1, 4], [4, 1], [1, 1]];
+  const SHAPES = [[1, 4, 4], [4, 1, 4], [4, 4, 1], [1, 1, 4], [1, 4, 1], [4, 1, 1], [1, 2, 4], [2, 1, 4], [1, 4], [4, 1], [1, 1], [0, 4], [0, 1, 4], [1, 0, 4], [0, 4, 4], [4, 0, 1]];
   const ORDERS = (n: number): number[][] => (n === 1 ? [[0]] : ORDERS(n - 1).flatMap((o) => Array.from({ length: n }, (_, at) => [...o.slice(0, at), n - 1, ...o.slice(at)])));
   /** The better seed wins every tie, so in a flight of four the seeds win 2, 1, 0 and 0; the one player of a flight of one, none. */
-  const TIES_WON: Record<number, number[]> = { 1: [0], 2: [1, 0], 4: [2, 1, 0, 0] };
+  const TIES_WON: Record<number, number[]> = { 0: [], 1: [0], 2: [1, 0], 4: [2, 1, 0, 0] };
   const playersOf = (flight: number, size: number): Player[] => Array.from({ length: size }, (_, i) => ({ id: `f${flight}s${i}`, name: `Flight ${flight} seed ${i + 1}`, handicap: i, seed: i + 1 }));
   const drawn = (flight: number, size: number, finished: boolean) => {
     const at = (round: number, tie: number) => `${flightKind(flight)}-${round}-${tie}`;
     const seed = (i: number) => `f${flight}s${i}`;
     const won: Record<string, string> = size === 4 ? { [at(0, 0)]: seed(0), [at(0, 1)]: seed(1), [at(1, 0)]: seed(0) } : { [at(0, 0)]: seed(0) };
-    return buildBracket(flightKind(flight), playersOf(flight, size), finished ? won : {});
+    return buildBracket(flightKind(flight), playersOf(flight, size), finished && size > 0 ? won : {});
   };
   const byHand = (shape: number[], done: ReadonlySet<number>) => {
-    if (shape[0] > 1 && !done.has(0)) return [];
+    const first = shape.findIndex((n) => n > 0);
+    if (shape[first] > 1 && !done.has(first)) return [];
     return shape.flatMap((size, flight) => {
       if (!done.has(flight)) return [];
       const above = shape.slice(0, flight).reduce((all, n) => all + n, 0);
