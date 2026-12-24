@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@prisma/client";
+import { isPotEntryMode, potMembership } from "@/lib/domain/pot-entry";
 import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
 import { moneyFor } from "@/lib/services/expenses";
 import { LEVEL, moneyClub, WHO, type MoneyEvent } from "./money-fixture";
@@ -61,6 +62,13 @@ export function winnersDesk(prisma: PrismaClient, mark: string, doors: Doors, si
       /** Who is in it, and paid. */
       whoIsIn: async (contest: string): Promise<string[]> =>
         (await prisma.contestEntry.findMany({ where: { contestId: contest, confirmed: true, excluded: false }, select: { playerId: true } })).map((r) => nameOf(r.playerId)).sort(),
+      /** Which of the three are in it as the app itself reads a pot, where nobody need have a row (`Everyone in the field`). */
+      inThePot: async (contest: string): Promise<string[]> => {
+        const { entryMode, entrants } = await prisma.contest.findUniqueOrThrow({ where: { id: contest }, include: { entrants: true } });
+        const field = await prisma.player.findMany({ where: { eventId: e.eventId, status: "confirmed" }, select: { id: true } });
+        const { entrants: isIn } = potMembership(isPotEntryMode(entryMode) ? entryMode : "opt-in", field.map((p) => p.id), entrants);
+        return THREE.filter((w) => isIn.includes(id[w]));
+      },
       /** Every row of the contest and every line the record keeps of its winner: what a refused press leaves exactly as it was. */
       written: async (contest: string) => ({
         rows: await prisma.contestEntry.findMany({ where: { contestId: contest }, orderBy: { playerId: "asc" }, select: { playerId: true, won: true, confirmed: true, excluded: true } }),
@@ -91,5 +99,7 @@ export function winnersDesk(prisma: PrismaClient, mark: string, doors: Doors, si
     pot: (contest: string, playerIds: readonly string[], ...trailing: unknown[]) => (doors.setContestEntrants as Door)(contest, [...playerIds], ...trailing),
     /** The chip of a pot that is `Everyone in the field`: another door, and the same untick. */
     takeOut: (contest: string, playerId: string, ...trailing: unknown[]) => (doors.setPotExcluded as Door)("contest", contest, playerId, true, ...trailing),
+    /** The same chip pressed again: back in. */
+    putBack: (contest: string, playerId: string, ...trailing: unknown[]) => (doors.setPotExcluded as Door)("contest", contest, playerId, false, ...trailing),
   };
 }

@@ -54,6 +54,7 @@ describe("the winner's chip, pressed on a page that is up to date", () => {
     expect(await d.winners(pin), "the committee's way out of the refusal does not work").toEqual(["Lettice"]);
   });
 
+  // CW-3 and CK-1: what the record keeps of them is one line, and is in the other file, because it keeps two today.
   it("CW-3 both desks name Ambrose, one after the other: Saved, and he has won it once", async () => {
     const d = await desk.day();
     const pin = await d.contest();
@@ -174,7 +175,8 @@ describe("CW-6 a disqualification took the winner back, and the committee answer
 });
 
 describe("unticking somebody from the pot (`setContestEntrants`)", () => {
-  it("CK-9 the page already showed Perpetua as the winner: as today, she is out, the win goes with her, and the others stay", async () => {
+  // The same press on a pot of `Everyone in the field` is CK-9b, in the other file: there she keeps the win today.
+  it("CK-9 the page already showed Perpetua as the winner: she is out, the win goes with her, and the others stay", async () => {
     const d = await desk.day();
     const pin = await d.contest(["Perpetua"]);
     expect(await desk.pot(pin, d.ids(["Ambrose", "Lettice"]), showedPot(d.ids(THREE), [d.id.Perpetua]))).toMatchObject({ ok: true });

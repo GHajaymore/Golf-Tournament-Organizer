@@ -9,7 +9,7 @@
  */
 export type Names = readonly string[];
 
-// ── THE ADAPTER. The builder changes these four to the shape chosen, never a row. ─────────────────────────────────────────────
+// ── THE ADAPTER. The builder changes these five to the shape chosen, never a row. ─────────────────────────────────────────────
 
 /**
  * One more trailing argument: `{ saw: { winnerIds } }`; after a lost answer a list of them, the newest first (the shape of every other
@@ -36,14 +36,32 @@ export const handedBack = (said: { changed?: Record<string, unknown> }): string[
   const ids = said.changed?.winnerIds;
   return Array.isArray(ids) ? ids.map(String) : undefined;
 };
+/**
+ * How a contest's card is told of somebody who has LEFT the tournament and has a stake in it or its prize (fifth sheet, 3.2): beside
+ * slot 13b's `stakesKept`, which is the pot's chip and holds only those whose stake is in. What the real page hands its card is
+ * `a-leaver-can-still-be-named-the-winner.audit.test.ts`, which knows nothing of this shape.
+ */
+export const withLeavers = <V extends { entrantIds: string[] }>(view: V, leavers: readonly { id: string; name: string }[]): V => ({
+  ...view,
+  stakesKept: leavers.filter((p) => view.entrantIds.includes(p.id)).map((p) => ({ ...p, left: true })),
+  left: leavers.map((p) => ({ ...p })),
+});
 
 // ── The words, exactly as ruled ───────────────────────────────────────────────────────────────────────────────────────────────
 
 const NOT_SAVED = "since this page was opened, so your choice was not saved. Choose again if that is wrong.";
-/** One name, or two: the ruling writes no sentence for three. */
-export const somebodyNamed = (first: string, second?: string): string =>
-  second === undefined ? `Somebody named ${first} the winner ${NOT_SAVED}` : `Somebody named ${first} and ${second} the winners ${NOT_SAVED}`;
+/** The winners the club holds, in the field's order: up to three by name; four or more, the first three and how many more (fifth sheet, 3.4). */
+export const somebodyNamed = (...names: string[]): string => {
+  const [a, b, c] = names;
+  if (names.length === 1) return `Somebody named ${a} the winner ${NOT_SAVED}`;
+  if (names.length === 2) return `Somebody named ${a} and ${b} the winners ${NOT_SAVED}`;
+  if (names.length === 3) return `Somebody named ${a}, ${b} and ${c} the winners ${NOT_SAVED}`;
+  return `Somebody named ${a}, ${b}, ${c} and ${names.length - 3} more the winners ${NOT_SAVED}`;
+};
 export const TOOK_THE_WINNER_OFF = `Somebody took the winner off ${NOT_SAVED}`;
+/** The winner's chip of somebody who has left; one who was disqualified keeps the chip he has. */
+export const leftChip = (name: string): string => `${name} — left`;
+export const disqualifiedChip = (name: string): string => `${name} · DQ`;
 export const stillInThePot = (name: string): string =>
   `Somebody named ${name} the winner since this page was opened, so ${name} is still in the pot. Take the winner off first if that is wrong.`;
 

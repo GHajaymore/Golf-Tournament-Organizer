@@ -12,7 +12,9 @@ import { PrismaClient } from "@prisma/client";
  * page then shows the winner the club holds. The committee has to look.
  *
  * CW-* and PT-9 are Golf's rows; CX-* are the Test Engineer's, worked from the same ruling. RED today, every one, because the door is
- * told nothing of what the page showed. What must stay as it is today (CW-2, CW-3, CW-4, CW-6, CW-7 among it) is in the controls file.
+ * told nothing of what the page showed; the record's line (CW-3 and CK-1, CX-20) because one is always written; CK-9b because that door
+ * never looks at who has won. These, and three names or more, are the Golf Product Lead's fifth sheet (24 Dec 2026, section 3).
+ * What must stay as it is today (CW-2, CW-3, CW-4, CW-6, CW-7 among it) is in the controls file.
  *
  *   npx vitest run --config vitest.audit.config.ts a-contest-winner-is-refused-when-the-page-is-behind
  */
@@ -25,7 +27,7 @@ import { setContestEntrants, setContestWinners } from "@/app/actions/contests";
 import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { setPotExcluded } from "@/app/actions/money-setup";
 import { prisma as appPrisma } from "@/lib/db";
-import { THREE, winnersDesk, type Answer, type Named } from "./contest-winner-fixture";
+import { PIN, THREE, winnersDesk, type Answer, type Named } from "./contest-winner-fixture";
 import { landsFreely } from "./lands-in-between";
 import { handedBack, showedPot, showedWinners, somebodyNamed, stillInThePot, TOOK_THE_WINNER_OFF } from "./who-was-shown-as-the-winner";
 
@@ -94,11 +96,14 @@ describe("the winner's chip (`setContestWinners`), pressed on a page that is beh
     expect(await d.winners(pin), "somebody the committee had just taken off was put back by a press on somebody else").toEqual([]);
   });
 
-  it("CX-1 the page shows nobody, Ambrose and Perpetua were named level since, Lettice is pressed: refused, naming both, and the tie stands", async () => {
-    const d = await desk.day();
-    const pin = await d.contest(["Ambrose", "Perpetua"]);
-    await refused(d, pin, () => desk.name(pin, [d.id.Lettice], showedWinners([])), somebodyNamed(d.full("Ambrose"), d.full("Perpetua")));
-  });
+  it.each<{ held: Named[] }>([{ held: ["Ambrose", "Perpetua"] }, { held: ["Ambrose", "Lettice", "Perpetua"] }])(
+    "CX-1 the page shows nobody, $held were named level since, Lettice is pressed: refused, naming every one of them, and the tie stands",
+    async ({ held }) => {
+      const d = await desk.day();
+      const pin = await d.contest(held);
+      await refused(d, pin, () => desk.name(pin, [d.id.Lettice], showedWinners([])), somebodyNamed(...held.map(d.full)));
+    },
+  );
 
   it("CX-2 the page shows Ambrose, Perpetua was named level since, Ambrose is pressed off: refused, and Perpetua is not taken off with him", async () => {
     const d = await desk.day();
@@ -169,7 +174,7 @@ describe("the winner's chip (`setContestWinners`), pressed on a page that is beh
     await refused(d, pin, () => desk.name(pin, [d.id.Lettice], showedWinners([])), somebodyNamed(d.full("Ambrose")));
   });
 
-  it("CX-10 nineteen shown as sharing it, Ambrose named with them since, one is pressed off: refused, and all twenty stand", async () => {
+  it("CX-10 nineteen shown as sharing it, Ambrose named with them since, one is pressed off: refused, naming three and 17 more, and all twenty stand", async () => {
     const d = await desk.day();
     const { e } = d;
     await prisma.player.createMany({
@@ -182,6 +187,9 @@ describe("the winner's chip (`setContestWinners`), pressed on a page that is beh
     await prisma.contestEntry.createMany({ data: nineteen.map((playerId) => ({ contestId: green, playerId, won: true, confirmed: true })) });
     const said = await desk.name(green, nineteen.slice(1), showedWinners(nineteen));
     expect(said.ok, "a long list of who was shown was read as a page that says nothing").toBe(false);
+    // Twenty, in the order they entered: Ambrose, then the members. Twenty names would be a paragraph on a phone.
+    expect(said.error).toBe(somebodyNamed(d.full("Ambrose"), ...nineteen.map((_, n) => `${MARK} member ${n + 1}`)));
+    expect(said.error).toContain("member 2 and 17 more the winners since");
     expect(await prisma.contestEntry.count({ where: { contestId: green, won: true } })).toBe(20);
   });
 
@@ -190,6 +198,57 @@ describe("the winner's chip (`setContestWinners`), pressed on a page that is beh
     const pin = await d.contest([], [], { entryMode: "opt-out" });
     await desk.name(pin, [d.id.Ambrose], showedWinners([]));
     await refused(d, pin, () => desk.name(pin, [d.id.Lettice], showedWinners([])), somebodyNamed(d.full("Ambrose")));
+  });
+});
+
+/**
+ * WHERE THE CLUB HOLDS ALREADY WHAT WAS SENT, the record's line is written only if the page showed that same list. `Nobody won it` from a
+ * page that shows no winner is an answer (CW-6 and CK-7, controls). These are not.
+ */
+describe("the club holds already what was pressed, and the page showed something else: Saved, and no line on the record", () => {
+  it("CX-20 the page shows Ambrose, he was disqualified since, he is pressed off: Saved, and the contest still asks who won it", async () => {
+    const d = await desk.day();
+    const pin = await d.contest(["Ambrose"]);
+    expect(await disqualifyPlayer(d.id.Ambrose, "zz signed for a lower score"), "STAGING").toMatchObject({ ok: true });
+    const before = await d.written(pin);
+    expect(await d.waits(pin), "STAGING: his disqualification took the winner back").toBe(true);
+    expect(await desk.name(pin, [], showedWinners([d.id.Ambrose])), "it is so already, so there is nothing to refuse").toMatchObject({ ok: true });
+    expect(await d.waits(pin), "she said Ambrose did not win, and it was taken for nobody: every stake would go back").toBe(true);
+    expect(await d.written(pin), "a line on the record of something she did not say").toEqual(before);
+    // And the question can still be answered, from the page as it now is.
+    expect(await desk.name(pin, [], showedWinners([]))).toMatchObject({ ok: true });
+    expect([await d.waits(pin), await d.lastLine(pin)]).toEqual([false, `${PIN}: nobody won it`]);
+  });
+
+  it.each([
+    { row: "CW-3 one after the other", together: false },
+    { row: "CK-1 at the same moment", together: true },
+  ])("$row, two desks name Ambrose, neither page showing him: Saved both times, and one line, not two", async ({ together }) => {
+    const d = await desk.day();
+    const pin = await d.contest();
+    const press = () => desk.name(pin, [d.id.Ambrose], showedWinners([]));
+    const said = together ? await Promise.all([press(), press()]) : [await press(), await press()];
+    expect(said).toMatchObject([{ ok: true }, { ok: true }]);
+    expect(await d.winners(pin)).toEqual(["Ambrose"]);
+    expect((await d.written(pin)).lines).toBe(1);
+  });
+});
+
+describe("unticking from a pot of `Everyone in the field` somebody the page showed as the winner", () => {
+  /** One press, one meaning: `Players opt in` takes the win with her (CK-9). Left the winner here, she is paid a pot she has no stake in. */
+  it.each<{ held: Named[]; left: Named[] }>([
+    { held: ["Perpetua"], left: [] },
+    { held: ["Ambrose", "Perpetua"], left: ["Ambrose"] },
+  ])("CK-9b $held shown as winning, Perpetua taken out: out, the win goes with her, the others stay; put back, she is in and has not won", async ({ held, left }) => {
+    const d = await desk.day();
+    const pin = await d.contest(held, held, { entryMode: "opt-out" });
+    expect(await d.inThePot(pin), "STAGING").toEqual([...THREE]);
+    expect(await desk.takeOut(pin, d.id.Perpetua, showedPot(d.ids(THREE), d.ids(held)))).toMatchObject({ ok: true });
+    expect(await d.inThePot(pin)).toEqual(["Ambrose", "Lettice"]);
+    expect(await d.winners(pin), "she is out of the pot, and is still paid it out of everybody else's stakes").toEqual(left);
+    expect(await desk.putBack(pin, d.id.Perpetua, showedPot(d.ids(["Ambrose", "Lettice"]), d.ids(left)))).toMatchObject({ ok: true });
+    expect(await d.inThePot(pin)).toEqual([...THREE]);
+    expect(await d.winners(pin), "put back in the pot, she was made the winner again").toEqual(left);
   });
 });
 

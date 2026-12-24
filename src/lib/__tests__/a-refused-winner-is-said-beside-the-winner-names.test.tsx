@@ -39,7 +39,7 @@ vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it mea
 import { ContestsClient, type ContestView } from "@/components/ContestsClient";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { afterNaming, shownAsWinners, somebodyNamed, stillInThePot, type Names } from "./who-was-shown-as-the-winner";
+import { afterNaming, disqualifiedChip, leftChip, shownAsWinners, somebodyNamed, stillInThePot, withLeavers, type Names } from "./who-was-shown-as-the-winner";
 
 /**
  * A REFUSED WINNER IS SAID WHERE THE PRESS WAS (slot 17; the Golf Product Lead's ruling of 24 Dec 2026, third sheet, 1b). Hard cases
@@ -66,7 +66,8 @@ const contest = (name: string, winnerIds: string[], over: Partial<ContestView> =
   id: `c-${name}`, kind: "other", name, hole: 0, buyInCents: 1000, entrantIds: [A, L, P], winnerIds, potCents: 3000,
   state: winnerIds.length > 0 ? "leading" : "open", eventWide: false, pending: [], entryMode: "opt-in", excluded: [], ...over,
 });
-const drawing = (...contests: ContestView[]) => <ContestsClient roundLabel="Round 1" stageId="s1" field={FIELD} contests={contests} sideGames={[]} />;
+const drawingFor = (field: typeof FIELD, ...contests: ContestView[]) => <ContestsClient roundLabel="Round 1" stageId="s1" field={field} contests={contests} sideGames={[]} />;
+const drawing = (...contests: ContestView[]) => drawingFor(FIELD, ...contests);
 
 let card: Awaited<ReturnType<typeof pressable>>;
 const drawnWith = async (...contests: ContestView[]) => void (card = await pressable(drawing(...contests)));
@@ -218,6 +219,49 @@ describe("after an answer that was lost", () => {
     drawnAgain(contest(PIN, [A])); // any other press on this screen draws every card again
     await press(chip("winner", P));
     expect(pressedOver([A]), "what the card showed before was said, and not what it shows").toEqual({ taken: true, winners: [A, P] });
+  });
+});
+
+/**
+ * SOMEBODY WHO HAS LEFT HAS A WINNER'S CHIP WHILE THE STAKE IS IN THE POT OR THE PRIZE IS HELD (fifth sheet, 24 Dec 2026, 3.2). She hits the
+ * closest ball and goes home hurt before the winner is named: what was measured stands, and today nobody can name her. The field no
+ * longer holds her, so the card is told of her (`withLeavers`).
+ */
+describe("the winner's chip of somebody who has left", () => {
+  const STILL_HERE = FIELD.filter((p) => p.id !== P);
+  const PERPETUA = [{ id: P, name: NAME[P] }];
+  /** Every chip of this name on the card, whatever stands after it, and whether it is on. */
+  const chipsOf = (id: string) =>
+    card.box
+      .all()
+      .filter((n) => n.nodeName === "BUTTON" && n.getAttribute("aria-pressed") !== null && n.textContent.trim().startsWith(NAME[id]))
+      .map((n) => ({ at: n, says: n.textContent.trim(), on: n.getAttribute("aria-pressed") === "true" }));
+  /** Among the winners: not `left, stake kept`, which is the pot's own chip (slot 13b). */
+  const winnerChips = (id: string) => chipsOf(id).filter((c) => !c.says.includes("stake kept"));
+
+  it("CX-18 Perpetua paid and withdrew, and no winner is named: her chip is there and off, and pressing it names her", async () => {
+    const pin = withLeavers(contest(PIN, []), PERPETUA);
+    card = await pressable(drawingFor(STILL_HERE, pin));
+    expect(winnerChips(P).map(({ says, on }) => ({ says, on })), "nobody can name her").toEqual([{ says: leftChip(NAME[P]), on: false }]);
+    await press(winnerChips(P)[0].at);
+    expect(pressedOver([])).toEqual({ taken: true, winners: [P] });
+  });
+
+  it("CX-19 she holds the prize and has no stake in: her chip is there and on; pressed off, it goes", async () => {
+    const noStake = { entrantIds: [A, L], potCents: 2000 };
+    card = await pressable(drawingFor(STILL_HERE, withLeavers(contest(PIN, [P], noStake), PERPETUA)));
+    expect(winnerChips(P).map(({ says, on }) => ({ says, on })), "`Take the winner off first` cannot be done").toEqual([{ says: leftChip(NAME[P]), on: true }]);
+    await press(winnerChips(P)[0].at);
+    expect(pressedOver([P])).toEqual({ taken: true, winners: [] });
+    card.show(drawingFor(STILL_HERE, withLeavers(contest(PIN, [], noStake), PERPETUA)));
+    expect(chipsOf(P), "neither a stake nor the prize, and still offered").toEqual([]);
+    expect(winnerPartOf(PIN), "CONTROL: the others are still there to press").toContain(NAME[A]);
+  });
+
+  it("CX-19 CONTROL a player disqualified with a stake in has one winner's chip, and it says DQ and not that he left", async () => {
+    const ambrose = [{ id: A, name: NAME[A] }];
+    card = await pressable(drawingFor(FIELD.filter((p) => p.id !== A), { ...withLeavers(contest(PIN, []), ambrose), disqualified: ambrose }));
+    expect(winnerChips(A).map((c) => c.says)).toEqual([disqualifiedChip(NAME[A])]);
   });
 });
 
