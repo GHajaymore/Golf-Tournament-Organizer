@@ -19,3 +19,10 @@ export async function playEndedWords(): Promise<string> {
     return EXPIRED;
   }
 }
+
+/** The same answer as a match card's save gives it, with its mark (`RefusalMarks`). */
+export async function playEnded(): Promise<{ error: string; wait?: "code" }> {
+  const error = await playEndedWords();
+  // Only a session that ran out is mended by the code: a match card waits on the phone for that, and for nothing else.
+  return error === EXPIRED ? { error, wait: "code" } : { error };
+}
