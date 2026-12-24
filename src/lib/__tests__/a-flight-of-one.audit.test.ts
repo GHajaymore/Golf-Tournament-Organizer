@@ -961,3 +961,65 @@ describe("the review's lesser points", () => {
     expect(await lines()).toEqual(stay);
   });
 });
+
+/** Three answers given while the eighth sheet of 24 Dec 2026 was built. The sheet's own rows are `a-flight-of-one-her-prizes-and-the-news.audit.test.ts`'s. */
+describe("prizes: a skill prize, a line won already, and a flight said to be the tournament's own", () => {
+  const offered = async (t: Club, lines: string[]) => {
+    for (const [position, category] of lines.entries()) await prisma.prize.create({ data: { eventId: t.eventId, position, category, amount: 10 } });
+  };
+  const give = async (t: Club, category: string, who: string) => {
+    const { id } = await prisma.prize.findFirstOrThrow({ where: { eventId: t.eventId, category }, select: { id: true } });
+    taken(await setPrizeWinner(id, t.id[who]), `SET-UP: "${category}" is given to ${who}`);
+  };
+  const held = async (t: Club) =>
+    Object.fromEntries((await prisma.prize.findMany({ where: { eventId: t.eventId }, orderBy: { position: "asc" } })).map((p) => [p.category, Object.keys(t.id).find((w) => t.id[w] === p.winnerId) ?? "nobody"]));
+  /** The tournament's own flights, as the Flights screen stores them: the first takes the place of the one that held everybody. */
+  const itsOwnFlights = async (t: Club, [first, second]: [string, string]) => {
+    await prisma.group.updateMany({ where: { eventId: t.eventId }, data: { name: first } });
+    const { id: groupId } = await prisma.group.create({ data: { eventId: t.eventId, name: second, position: 1 } });
+    await prisma.player.update({ where: { id: t.id.Dee }, data: { groupId } });
+  };
+
+  // The tape, or the hole, decided each of these. That its name says "winner" makes it no prize for 1st place.
+  it("she is recorded in the first flight: a skill prize whose name says winner is not asked again, and the prize for 1st is", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    const skill = ["Longest drive winner", "Nearest the pin champion", "Twos winner", "Flight A — Longest drive winner"];
+    await offered(t, ["Winner", ...skill]);
+    for (const category of ["Winner", ...skill]) await give(t, category, "Hal");
+    taken(await record(t, 0), "she is recorded");
+    expect(await held(t)).toEqual({ Winner: "nobody", ...Object.fromEntries(skill.map((category) => [category, "Hal"])) });
+  });
+
+  // The measured prize is given once the one Final is in, and that result is then taken back, so the flights may be changed again.
+  it("her flight goes, and the tournament has its own of that name: a line with a winner is said once, as won, and only the other as the tournament's own", async () => {
+    const t = await tournament({ flights: [["Ann", "Ben"], ONE] });
+    await itsOwnFlights(t, ["A", "B"]);
+    await offered(t, ["Flight B — Nearest the pin", "Flight B — Winner"]);
+    await wins(t, `${KEY[0]}-0-0`, "Ann", "Ben");
+    await give(t, "Flight B — Nearest the pin", "Ann");
+    taken(await knockoutResults.undoTieResult({ key: `${KEY[0]}-0-0`, players: [t.id.Ann, t.id.Ben] }), "SET-UP: the Final is taken back");
+    const answer: Answer = await moveFlightPlayer(t.id.Dee, 0);
+    taken(answer, "she is moved");
+    expect(answer.said).toBe("The prize “Flight B — Nearest the pin” already has a winner, so it stays on Prizes. The prize “Flight B — Winner” stays: the tournament has its own Flight B. Check it on Prizes.");
+    expect(await held(t)).toEqual({ "Flight B — Nearest the pin": "Ann", "Flight B — Winner": "nobody" });
+  });
+
+  it.each([
+    { how: "one line", lines: ["Championship flight — Winner"], said: "The prize “Championship flight — Winner” stays: the tournament has its own Championship flight. Check it on Prizes." },
+    {
+      how: "two",
+      lines: ["Championship flight — Winner", "Championship flight — Runner-up"],
+      said: "2 prize lines named for the Championship flight stay: the tournament has its own Championship flight. Check them on Prizes.",
+    },
+  ])("the Championship flight goes ($how), and the tournament has its own: \"its own\" is never followed by \"the\"", async ({ lines, said }) => {
+    const names: [string, string] = ["Championship flight", "First flight"];
+    const t = await tournament({ flights: [ONE, FOUR], names });
+    await itsOwnFlights(t, names);
+    await offered(t, lines);
+    const answer: Answer = await moveFlightPlayer(t.id.Dee, 1);
+    taken(answer, "she is moved");
+    expect(answer.said).toBe(said);
+    expect(Object.keys(await held(t))).toEqual(lines);
+  });
+});
