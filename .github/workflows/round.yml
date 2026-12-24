@@ -92,6 +92,13 @@ on:
         description: "auto (a TARGETED round when every changed file is in one area of scripts/qa/specs-by-area.mjs), or full"
         required: true
         default: "auto"
+      only:
+        # To try one layer's parts on GitHub without the other seventy machines (the mutation ratchet's, say, with
+        # schedule nightly). The verdict still expects every part of the round, so it reads INCOMPLETE and is
+        # evidence about that layer only. By hand only: the nightly and the weekly cannot pass it.
+        description: "one layer of scripts/qa/layers.mjs to try on its own (mutation); empty is the whole round. Never clean"
+        required: false
+        default: ""
   workflow_call:
     inputs:
       round:
@@ -162,6 +169,7 @@ jobs:
           COUNTRIES_ASKED: ${{ inputs.countries }}
           CRAWL_ASKED: ${{ inputs.crawl }}
           TARGET_ASKED: ${{ inputs.target }}
+          ONLY_ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.only || '' }}
           REF: ${{ github.ref_name }}
           RUN: ${{ github.run_number }}
         run: |
@@ -197,9 +205,10 @@ jobs:
           echo "round=$ROUND" >> "$GITHUB_OUTPUT"
           echo "tag=G${RUN}-${ROUND}${SUFFIX}" >> "$GITHUB_OUTPUT"
           echo "planargs=$ARGS" >> "$GITHUB_OUTPUT"
-          PARTS=$(node scripts/qa/round.mjs --parts --round=$ROUND $ARGS)
+          PARTS=$(node scripts/qa/round.mjs --parts --round=$ROUND $ARGS "--only=$ONLY_ASKED")
           echo "parts=$PARTS" >> "$GITHUB_OUTPUT"
           echo "### Round $ROUND: $ARGS — $(node -p "JSON.parse(process.argv[1]).length" "$PARTS") parts" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$ONLY_ASKED" ]; then echo "**Only the \`$ONLY_ASKED\` layer, by hand: a trial of that layer, not a round. Its verdict is INCOMPLETE.**" >> "$GITHUB_STEP_SUMMARY"; fi
           if [ -n "$TARGET" ]; then
             echo "**$(node -e 'import("./scripts/qa/layers.mjs").then((m) => console.log(m.targetLine(process.argv[1])))' "$TARGET").**" >> "$GITHUB_STEP_SUMMARY"
           elif [ "$SCHEDULE" = "pr" ] && [ -f change-plan.json ]; then
@@ -349,8 +358,10 @@ jobs:
     # from the mirror as it always did.
     if: ${{ !cancelled() && needs.plan.result == 'success' && needs.build.result == 'success' }}
     runs-on: ubuntu-latest
-    # The mutation ratchet's cold night is the longest part there is (scripts/qa/layers.mjs, `mutation`).
-    timeout-minutes: ${{ matrix.part.id == 'mutation' && 200 || 100 }}
+    # The mutation ratchet's parts are the longest there are on a night with nothing remembered
+    # (scripts/qa/layers.mjs, `jobMinutes`). Asked by the part's LAYER here and below, never by its id:
+    # there are several, and one that missed a line would get Node 20 or the short limit.
+    timeout-minutes: ${{ matrix.part.layer == 'mutation' && 130 || 100 }}
     # A part that fails says so on its own line and stops nothing: the point of
     # a round is everything it found, not the first thing.
     strategy:
@@ -402,7 +413,7 @@ jobs:
         uses: ./.github/actions/setup
         with:
           # StrykerJS 10 needs Node 22; every other part keeps the app's 20 (.github/actions/setup).
-          node-version: ${{ matrix.part.id == 'mutation' && '22' || '20' }}
+          node-version: ${{ matrix.part.layer == 'mutation' && '22' || '20' }}
           # In the container its database is the service's name; the action forwards localhost to it.
           database-host: ${{ matrix.part.image && 'postgres' || '' }}
       - name: Take the build
@@ -456,20 +467,25 @@ jobs:
           echo "::error::The browser this part drives could not be installed in three attempts."
           exit 1
       - name: Take the last night's mutation results
-        # The mutation ratchet's part only (the `mutation` layer, nightly). Stryker's incremental file
+        # The mutation ratchet's parts only (the `mutation` layer, nightly). Stryker's incremental file
         # lets a night re-test only the mutants whose code or covering tests changed since the last one;
-        # without it the run is a full one, which is slower and no less right.
-        if: matrix.part.id == 'mutation'
+        # without it the run is a full one, which is slower and no less right. Each part keeps a file of its
+        # own under its own name. `stryker-incremental-` is the ONE file the whole night kept until 23 Dec
+        # 2026: a part with none of its own yet starts from that, and mutation-part.mjs takes out of it everything
+        # that is not this part's (`keepPieces`), so nothing another part breaks is reported here.
+        if: matrix.part.layer == 'mutation'
         continue-on-error: true
         uses: actions/cache/restore@v4
         with:
           path: reports/stryker-incremental.json
-          key: stryker-incremental-${{ github.run_id }}
-          restore-keys: stryker-incremental-
+          key: stryker-part-${{ matrix.part.id }}-${{ github.run_id }}
+          restore-keys: |
+            stryker-part-${{ matrix.part.id }}-
+            stryker-incremental-
       - name: ${{ matrix.part.id }}
         id: run
-        # B171-b (1 Dec 2026): a stuck part ends HERE, with its evidence, not at the job's 100 minutes (200 for
-        # mutation) where GitHub cancels the job and this step has no log. The limit is per part and is written
+        # B171-b (1 Dec 2026): a stuck part ends HERE, with its evidence, not at the job's 100 minutes (130 for
+        # a mutation part) where GitHub cancels the job and this step has no log. The limit is per part and is written
         # into the part by scripts/qa/layers.mjs (`limitsFor`, from the slowest step of each part over five
         # complete rounds): Playwright's --global-timeout (round.mjs) comes first and names the test in
         # flight; this is the backstop for a hang that stops the runner answering, and leaves at least ten
@@ -477,19 +493,20 @@ jobs:
         timeout-minutes: ${{ matrix.part.stepMinutes }}
         run: node scripts/qa/round.mjs ${{ needs.plan.outputs.tag }} --round=${{ needs.plan.outputs.round }} --id=${{ matrix.part.id }} ${{ needs.plan.outputs.planargs }} ${{ matrix.part.args }}
       - name: Keep this night's mutation results
-        if: always() && matrix.part.id == 'mutation' && hashFiles('reports/stryker-incremental.json') != ''
+        if: always() && matrix.part.layer == 'mutation' && hashFiles('reports/stryker-incremental.json') != ''
         continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: reports/stryker-incremental.json
-          key: stryker-incremental-${{ github.run_id }}-${{ github.run_attempt }}
+          key: stryker-part-${{ matrix.part.id }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Keep the mutation report
         # Which mutants survived, line by line (reports/mutation/mutation.html), and Stryker's own log.
-        if: always() && matrix.part.id == 'mutation'
+        # Named by the part: with one name for all of them, `overwrite` would keep the last part's only.
+        if: always() && matrix.part.layer == 'mutation'
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
-          name: mutation-report
+          name: report-${{ matrix.part.id }}
           path: reports/mutation/
           retention-days: 14
           overwrite: true

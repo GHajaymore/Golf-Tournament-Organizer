@@ -74,6 +74,8 @@ const SHARD = value("shard");
 // One share of the console crawl (`--crawl=2/4`), or none of it (`--crawl=0/4`): see e2e/every-control.spec.ts.
 const CRAWL = value("crawl");
 const CRAWL_ONLY = Boolean(CRAWL) && !CRAWL.startsWith("0/");
+/** Which of the mutation ratchet's parts this machine is (MUTATION_PARTS), and none on a machine that runs the whole core. */
+const MUTATION_PART = value("mutation-part");
 const SCENARIO = value("scenario") ? value("scenario").split(",") : null;
 /** Which round this is, or is a part of: see SCHEDULES in layers.mjs. */
 const PLAN = { schedule: value("schedule") || "all", countries: value("countries") || "trio", crawl: !flag("no-crawl"), target: value("target") || null };
@@ -91,7 +93,10 @@ if (flag("list")) {
   process.exit(0);
 }
 if (flag("parts")) {
-  console.log(JSON.stringify(longestFirst(partsFor(ROUND, PLAN))));
+  // `--parts --only=mutation` prints that layer's parts and no others: how round.yml's hand-run input `only` tries
+  // one layer. The verdict still expects every part of the round, so such a run can never be called clean.
+  const wantedParts = longestFirst(partsFor(ROUND, PLAN)).filter((p) => !ONLY || ONLY.includes(p.layer));
+  console.log(JSON.stringify(wantedParts));
   process.exit(0);
 }
 if (!TAG) {
@@ -305,7 +310,10 @@ for (const layer of layers) {
   const t0 = Date.now();
   if (layer.kind === "command") {
     const log = join(OUT, `${partFile(layer.key, PART)}.log`);
-    const code = await run(layer.command, { log, minutes: layer.minutes });
+    const command = layer.partCommand && MUTATION_PART ? `${layer.partCommand} --part=${MUTATION_PART}` : layer.command;
+    // A part is stopped here five minutes before its workflow step would stop it, so it still says what it did.
+    const minutes = PART ? Math.min(layer.minutes, limitsFor({ id: PART, layer: layer.key }).stepMinutes - 5) : layer.minutes;
+    const code = await run(command, { log, minutes });
     const lines = strip(readFileSync(log, "utf8")).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     const failures = lines.filter((l) => l.startsWith("✗")).map((l) => l.slice(1).trim().slice(0, 220));
     // Exit 2 is "could not ask" — it did not run, which is not the same as nothing found.
@@ -315,7 +323,7 @@ for (const layer of layers) {
       say(`${layer.key}: NOT RUN — ${lines.slice(-1)[0] ?? "it could not ask"}`);
       continue;
     }
-    results.push({ ...row(layer), ran: true, exit: code, passed: failures.length ? 0 : 1, failed: failures.length, failures, flaky: 0, didNotRun: 0, hydration: 0, said: lines.slice(0, 1), empty: false, minutes: Math.round((Date.now() - t0) / 60_000), unit: "checks", partial: "" });
+    results.push({ ...row(layer), ran: true, exit: code, passed: failures.length ? 0 : 1, failed: failures.length, failures, flaky: 0, didNotRun: 0, hydration: 0, said: lines.slice(0, 1), empty: false, minutes: Math.round((Date.now() - t0) / 60_000), unit: "checks", partial: MUTATION_PART });
     say(`${layer.key}: ${lines.slice(-1)[0] ?? ""} — exit ${code}`);
     continue;
   }
