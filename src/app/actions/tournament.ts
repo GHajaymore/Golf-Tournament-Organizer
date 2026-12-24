@@ -6557,7 +6557,7 @@ export async function createEventFromAnswers(input: {
   if (res.ok && created?.keep) {
     try {
       const refused = await keepStandingTees(created.organizationId, created.keep.courseId, created.keep.teeId);
-      if (refused) console.error(`[create] the standing tees were not kept: ${refused}`);
+      if (refused) console.error(`[create] the standing tees were not kept: ${refused.error}`);
     } catch (e) {
       console.error(`[create] the standing tees were not kept: ${e instanceof Error ? e.message : "unknown"}`);
     }

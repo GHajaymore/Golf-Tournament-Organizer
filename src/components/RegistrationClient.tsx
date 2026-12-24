@@ -50,6 +50,7 @@ import { hasIndex, indexLabel, indexFigure } from "@/lib/domain/handicap-label";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { Icon } from "./Icon";
 import { SeenLine } from "./SeenLine";
+import { useForgetWhenRedrawn, useSeenFigures } from "./useStoredFacts";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { SignUpPoster } from "./SignUpPoster";
 import { GuestApprovals, GuestEntrySwitch, type GuestWaitingRow } from "./GuestEntryStaff";
@@ -440,9 +441,14 @@ export function RegistrationClient({
   // Its own action rather than updateSignup: a tee is scoped to the club’s
   // courses and checked against them, which updateSignup has no business
   // knowing about.
-  const commitTee = (playerId: string, teeId: string | null) =>
+  const seen = useSeenFigures();
+  const teesOf = (playerId: string) => `tees-${playerId}`;
+  useForgetWhenRedrawn(seen, Object.fromEntries([...confirmed, ...waitlist].map((p) => [teesOf(p.id), p.teeId ?? null])));
+  // `showed`: the set the row's box showed at the press, so one another organizer chose since is never written over unseen.
+  const commitTee = (playerId: string, teeId: string | null, showed: string | null) =>
     startTransition(async () => {
-      const result = await setPlayerTee(playerId, teeId);
+      const what = { sent: { [teesOf(playerId)]: { teeId } }, shown: { [teesOf(playerId)]: { teeId: showed } } };
+      const result = await seen.press(what, (saw) => setPlayerTee(playerId, teeId, { saw }));
       setRowError(result.ok ? "" : result.error ?? "Couldn’t save those tees.", playerId);
     });
   /**
@@ -923,7 +929,7 @@ export function RegistrationClient({
                         // “Bl…” and “Re”, which is a tee nobody can read and a
                         // choice nobody can make.
                         style={{ width: 100, padding: "3px 4px", fontSize: 13 }}
-                        onChange={(e) => commitTee(p.id, e.target.value || null)}
+                        onChange={(e) => commitTee(p.id, e.target.value || null, p.teeId ?? null)}
                       >
                         {/* WHAT THIS PLAYER PLAYS IF LEFT ALONE, and whose decision
                             that is: their flight's set, the course's ladies' set, or

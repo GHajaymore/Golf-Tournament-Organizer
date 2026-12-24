@@ -183,6 +183,17 @@ export const winnersNamedSince = (held: readonly string[]): string =>
 /** Somebody taken out of a contest's pot by a page that never showed they had won it: they stay in, and the way out is said. */
 export const wonSinceStaysIn = (name: string): string =>
   `Somebody named ${name} the winner since this page was opened, so ${name} is still in the pot. Take the winner off first if that is wrong.`;
+/** Whose tees were chosen: the tournament's, a flight's or a player's by name; or a course's standard set. */
+export type WhoseTees = { readonly playedBy: string } | { readonly standardAt: string };
+/** The set of tees the club holds, by name, over a choice made on a page that never showed it; null is the tees taken off. */
+export const teesChosenSince = (held: string | null, whose: WhoseTees): string => {
+  if ("standardAt" in whose) {
+    return held === null
+      ? `Somebody set ${whose.standardAt}'s standard tees back to Not chosen yet ${choiceNotSaved("that")}`
+      : `Somebody chose ${held} as ${whose.standardAt}'s standard tees ${choiceNotSaved(held)}`;
+  }
+  return held === null ? `Somebody took the tees off ${whose.playedBy} ${choiceNotSaved("that")}` : `Somebody chose ${held} for ${whose.playedBy} ${choiceNotSaved(held)}`;
+};
 
 /** A whole form refused for one fact (Q2): "The course was changed to Fellside on another screen. Look again before saving." */
 export const lookAgain = (subject: string, now: string, plural = false): string =>
@@ -218,9 +229,11 @@ export const indexWithKind = (figure: string, kind: "9" | "18", named: boolean):
 export const indexChangedMeanwhile = (name: string, now: string): string => `${name}'s index was changed to ${now} meanwhile. Look again before saving.`;
 /**
  * Words that say a figure was changed on another screen (a refusal by rule 2), whichever door said them; `setPlayerIndex`'s own
- * "… meanwhile. Look again before saving." among them.
+ * "… meanwhile. Look again before saving." among them, and a choice that was not saved (`choiceNotSaved`).
  */
 export const saysChangedElsewhere = (words: string | undefined | null): boolean =>
-  !!words && / (on another screen|meanwhile)\. (Look again before saving\.|You (typed|cleared|chose|pressed) |Your \S+ was not saved\.)/.test(words);
+  !!words &&
+  (/ (on another screen|meanwhile)\. (Look again before saving\.|You (typed|cleared|chose|pressed) |Your \S+ was not saved\.)/.test(words) ||
+    / since this page was opened, so your choice was not saved\. Choose again if .+ is wrong\.$/.test(words));
 /** "Saved." with each kept sentence after it, or null when nothing was kept. */
 export const savedKeeping = (sentences: readonly string[]): string | null => (sentences.length ? `Saved. ${sentences.join(" ")}` : null);

@@ -1,7 +1,10 @@
 "use client";
 import { useState, useTransition } from "react";
 import { setFlightTee } from "@/app/actions/courses";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
 import { Icon } from "./Icon";
+import { SeenLine } from "./SeenLine";
+import { useForgetWhenRedrawn, useSeenFigures } from "./useStoredFacts";
 
 /**
  * THE TEES A FLIGHT PLAYS, ON FLIGHTS THE APP DREW (2026-10-10).
@@ -16,6 +19,9 @@ import { Icon } from "./Icon";
  *
  * The same select `FlightBoard` draws, through the same action, for the grid
  * of generated flights. The organizer's, as `setFlightTee` is.
+ *
+ * It shows the set the CLUB holds, never one it keeps for itself: it was filled once, when first drawn, so a set another organizer
+ * chose, or a refusal named, stayed hidden behind the old one. The set just chosen is shown only while it is on its way.
  */
 export function FlightTeeSelect({
   groupId,
@@ -44,7 +50,9 @@ export function FlightTeeSelect({
   defaultTeeName: string;
   disabled?: boolean;
 }) {
-  const [value, setValue] = useState(teeId ?? "");
+  const seen = useSeenFigures();
+  useForgetWhenRedrawn(seen, { teeId });
+  const [onItsWay, setOnItsWay] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   /** The rounds rule's refusal, or null: an empty sentence is never a reason to shut anything. */
@@ -58,16 +66,16 @@ export function FlightTeeSelect({
           className="input"
           aria-label={`Tees for ${label}`}
           style={{ width: "auto", fontSize: 13, padding: "2px 6px" }}
-          value={value}
+          value={pending ? onItsWay : (teeId ?? "")}
           disabled={disabled || pending || shutBy !== null}
           aria-describedby={shutBy !== null ? doorId : undefined}
           onChange={(e) => {
             const next = e.target.value;
             setError("");
+            setOnItsWay(next);
             startTransition(async () => {
-              const res = await setFlightTee(groupId, next || null);
-              if (res.ok) setValue(next);
-              else setError(res.error ?? "Couldn't set those tees.");
+              const res = await seen.press({ sent: { teeId: next || null }, shown: { teeId } }, (saw) => setFlightTee(groupId, next || null, { saw }));
+              if (!res.ok) setError(res.error ?? "Couldn't set those tees.");
             });
           }}
         >
@@ -84,7 +92,8 @@ export function FlightTeeSelect({
           <Icon name="lock-simple" /> {shutBy}
         </span>
       )}
-      {error && <span className="form-error">{error}</span>}
+      {/* A set another organizer chose is information, never an alert. */}
+      {saysChangedElsewhere(error) ? <SeenLine words={error} /> : error && <span className="form-error">{error}</span>}
     </>
   );
 }

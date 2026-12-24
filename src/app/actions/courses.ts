@@ -25,7 +25,8 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { acrossRoundsRefusal, acrossRoundsRefusalUnderLock, roundRefusal } from "@/lib/services/round-change";
 import { putTheSetOnItsRounds, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { chooseTheCourseItWasPlayedOn, type CourseChosenAnswer } from "@/lib/services/round-course-put-right";
-import { removalRefusalFor, roundsThatKeepTheirTees } from "@/lib/services/tees-in-use";
+import { removalRefusalFor, roundsThatKeepTheirTees, roundsThatKeepTheirTeesUnderLock } from "@/lib/services/tees-in-use";
+import { chosenOverUnseen, type TeePress } from "@/lib/services/tee-press";
 import { sameFigures, typedTeesRefusal } from "@/lib/domain/tees-held";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -57,7 +58,7 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { chosenEventTee, importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -1042,8 +1043,13 @@ const NOT_ON_THIS_COURSE = "Those tees aren't on this tournament's course.";
  * Null means "no choice made". It is the answer only where the card offers one
  * set (`onlySetAt`); anywhere else publishing is refused until somebody chooses
  * (`teesOwedFact`, RD-39).
+ *
+ * TWO DESKS, ONE SET (the Golf Product Lead, 23 Dec 2026; this door, a flight's and a player's alike). `press` says the set the
+ * control showed. What the club holds is read AGAIN as the first thing behind the Event lock, and decides everything after it:
+ * held is what was asked, Saved and nothing written; then the rounds rule, in its own words; then a set the control never showed is
+ * refused, named and handed back; else written. The control shows a choice, so it is compared with `chosenEventTee`, never the column.
  */
-export async function setEventDefaultTee(teeId: string | null): Promise<CourseResult> {
+export async function setEventDefaultTee(teeId: string | null, press?: TeePress): Promise<CourseResult> {
   const { eventId } = await requireOrganizerOrg();
   if (teeId) {
     // Scoped to THIS tournament's course. An unscoped read would let another
@@ -1075,28 +1081,46 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
    * #1892, item 1, SERIOUS): the set goes on the rounds and matches at its course, never on the tournament, and the mark is left
    * as it is. Written over it, every round naming no course was given every set again: 20.6 was 29 for 21. Rounds there that have
    * started keep the set they started on, written first; then the set goes on the rest (`putTheSetOnItsRounds`, the one write).
+   *
+   * THE SET HELD MOVED WHILE THIS WAITED (row 51): which rounds keep theirs was worked out of a set that is not there any more, so it
+   * is worked out again here. Round 1, frozen off White behind the ask, was excused as "its set does not move" and given Blue.
    */
+  const asRead = { was, keeps, excused, said, noSet };
   const written = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+        async (tx: Prisma.TransactionClient): Promise<{ ok: true; said: string | null } | { ok: false; error: string; changed?: { teeId: string | null } }> => {
           await lockEventFirst(tx, eventId);
+          const was = await tx.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
+          const held = was ? chosenEventTee(was) : null;
+          if (held === (teeId ?? null)) return { ok: true, said: asRead.said };
+          const moved = was?.defaultTeeId !== asRead.was?.defaultTeeId || was?.defaultTeeKept !== asRead.was?.defaultTeeKept;
+          const { keeps, excused, said, noSet } = moved ? await roundsThatKeepTheirTeesUnderLock(tx, eventId, teeId) : asRead;
           const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }, excused) : null;
           if (frozen) return { ok: false, error: frozen };
+          const unseen = await chosenOverUnseen(tx, held, teeId, press, { playedBy: "the tournament" });
+          if (unseen) return unseen;
+          if (noSet?.refused) return { ok: false, error: noSet.refused };
           // The set asked again behind the lock (F3): one removed since the read above is refused in words, never a raw P2003.
           if (teeId && !(await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) } }))) return { ok: false, error: NOT_ON_THIS_COURSE };
           for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
           if (noSet && teeId) await putTheSetOnItsRounds(tx, eventId, noSet.courseId, teeId, noSet.leave);
           else await tx.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
-          return null;
+          return { ok: true, said };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
     EVENT_BUSY_REFUSAL,
   );
-  if (written) return written;
+  if (!written.ok) return refusedAndDrawnAgain(written);
   await refresh();
-  return said ? { ok: true, said } : { ok: true };
+  return written.said ? { ok: true, said: written.said } : { ok: true };
+}
+
+/** A refusal that names what the club holds is drawn again with it; any other changed nothing the page shows. */
+async function refusedAndDrawnAgain(refused: { ok: false; error: string; changed?: { teeId: string | null } }): Promise<CourseResult> {
+  if (refused.changed) await refresh();
+  return refused;
 }
 
 const SET_AT_ITS_COURSE = { name: true, courseId: true, course: { select: { name: true } } } as const;
@@ -1115,7 +1139,7 @@ const setOf = (tee: { name: string; courseId: string; course: { name: string } }
  * ONE SET, AT ONE COURSE (golf ruling, 2026-12-20): a set at a second course is refused while the flight plays off one at the first
  * (`flightTeeRefusal`).
  */
-export async function setFlightTee(groupId: string, teeId: string | null): Promise<CourseResult> {
+export async function setFlightTee(groupId: string, teeId: string | null, press?: TeePress): Promise<CourseResult> {
   const { eventId } = await requireOrganizerOrg();
   // A flight, not a match carrier — a carrier has no players to play off any
   // tees it claimed. See Group.stageId.
@@ -1136,11 +1160,16 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
   // again behind it (F-R6, 23 Dec 2026): a first card that landed since the ask above is seen, and refused in the rule's words.
   const kept = await refusedIfBusy(
     () =>
-      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string; changed?: { teeId: string | null } } | null> => {
         await lockEventFirst(tx, eventId);
+        const flight = await tx.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { name: true, teeId: true, tee: { select: SET_AT_ITS_COURSE } } });
+        if (!flight) return { ok: false, error: "Flight not found." };
+        if (flight.teeId === (teeId ?? null)) return null;
         const frozen = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }) : null;
         if (frozen) return { ok: false, error: frozen };
-        const has = (await tx.group.findUnique({ where: { id: groupId }, select: { tee: { select: SET_AT_ITS_COURSE } } }))?.tee ?? null;
+        const unseen = await chosenOverUnseen(tx, flight.teeId, teeId, press, { playedBy: flight.name });
+        if (unseen) return unseen;
+        const has = flight.tee;
         const asked = teeId ? await tx.tee.findUnique({ where: { id: teeId }, select: SET_AT_ITS_COURSE }) : null;
         if (teeId && !asked) return { ok: false, error: NOT_ON_THIS_COURSE };
         const t = has && asked ? await tournamentRead(tx, eventId) : null;
@@ -1151,7 +1180,7 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
-  if (kept) return kept;
+  if (kept) return refusedAndDrawnAgain(kept);
   await refresh();
   return { ok: true };
 }
@@ -1168,7 +1197,7 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
  * player reaching this is a public HTTP caller who can pass any playerId, so
  * the ownership test has to be here rather than assumed from the screen.
  */
-export async function setPlayerTee(playerId: string, teeId: string | null): Promise<CourseResult> {
+export async function setPlayerTee(playerId: string, teeId: string | null, press?: TeePress): Promise<CourseResult> {
   const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Not signed in." };
 
@@ -1222,10 +1251,15 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
   // above is seen, and the put is refused in the rule's words instead of saved over a round frozen off the set he had.
   const kept = await refusedIfBusy(
     () =>
-      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string; changed?: { teeId: string | null } } | null> => {
         await lockEventFirst(tx, eventId);
+        const player = await tx.player.findFirst({ where: { id: playerId, eventId }, select: { name: true, teeId: true } });
+        if (!player) return { ok: false, error: "Player not found." };
+        if (player.teeId === (teeId ?? null)) return null;
         const frozen = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }) : null;
         if (frozen) return { ok: false, error: frozen };
+        const unseen = await chosenOverUnseen(tx, player.teeId, teeId, press, { playedBy: player.name });
+        if (unseen) return unseen;
         const onIt = teeId ? await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) }, select: { id: true } }) : null;
         if (teeId && !onIt) return { ok: false, error: NOT_ON_THIS_COURSE };
         await tx.player.update({ where: { id: playerId }, data: { teeId } });
@@ -1233,7 +1267,7 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
-  if (kept) return kept;
+  if (kept) return refusedAndDrawnAgain(kept);
   await refresh();
   return { ok: true };
 }

@@ -162,6 +162,19 @@ export function useSeenFigures(): SeenFigures {
   );
 }
 
+/**
+ * WHAT THE PAGE SHOWS IS WHAT A PRESS NOW SEES. The hook is not told when a page is drawn again, so a box that saves as it is chosen
+ * would go on saying a set it no longer shows. `drawn`: each fact by name as this page draws the club's own; one that is drawn
+ * differently, or is gone, is forgotten. Never for a form with a Save: what was seen there is what was shown when it was typed.
+ */
+export function useForgetWhenRedrawn(seen: SeenFigures, drawn: Readonly<Record<string, unknown>>): void {
+  const was = useRef(drawn);
+  useLayoutEffect(() => {
+    for (const fact of Object.keys(was.current)) if (text(was.current[fact]) !== text(drawn[fact])) seen.forget(fact);
+    was.current = drawn;
+  });
+}
+
 export function useStoredFacts<F extends object>(stored: F): StoredFacts<F> {
   /** What each fact knows, for a press: always the newest. Written when something happens, NEVER while a screen is being drawn. */
   const facts = useRef(new Map<string, TypedBox<string>>());

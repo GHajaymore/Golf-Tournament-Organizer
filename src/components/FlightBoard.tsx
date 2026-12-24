@@ -7,6 +7,9 @@ import { setFlightCaptain } from "@/app/actions/attendance";
 import { setFlightTee } from "@/app/actions/courses";
 import { Icon } from "./Icon";
 import { useCaughtUp } from "./useAction";
+import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { SeenLine } from "./SeenLine";
+import { useForgetWhenRedrawn, useSeenFigures } from "./useStoredFacts";
 
 export interface FlightPlayer {
   id: string;
@@ -111,6 +114,10 @@ export function FlightBoard({
   const caughtUp = useCaughtUp();
   /** The rounds rule's refusal of a flight's tees, or null: an empty sentence is never a reason to shut anything. */
   const teesShutBy = teesDoor || null;
+  /** What each flight's Tees box showed, said with the press: a set another organizer chose since is never written over unseen. */
+  const seen = useSeenFigures();
+  const teesOf = (flightId: string) => `tees-${flightId}`;
+  useForgetWhenRedrawn(seen, Object.fromEntries(cards.map((g) => [teesOf(g.id), g.teeId ?? null])));
 
   // A confirmed draw is finished work. It stays visible and stays reopenable,
   // but it is no longer one stray drag from being different.
@@ -318,7 +325,9 @@ export function FlightBoard({
               </div>
             )}
 
-            {error && errorAt === g.id && (
+            {/* A set another organizer chose is information, never an alert. */}
+            {errorAt === g.id && saysChangedElsewhere(error) && <SeenLine words={error} />}
+            {error && errorAt === g.id && !saysChangedElsewhere(error) && (
               // Brought into view, only as far as it needs: a flight at the foot of the screen put its
               // own refusal just below the fold.
               <p role="alert" ref={bringIntoView} style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
@@ -386,7 +395,8 @@ export function FlightBoard({
                     setError("");
                     const teeId = e.target.value || null;
                     startTransition(async () => {
-                      const res = await setFlightTee(g.id, teeId);
+                      const what = { sent: { [teesOf(g.id)]: { teeId } }, shown: { [teesOf(g.id)]: { teeId: g.teeId ?? null } } };
+                      const res = await seen.press(what, (saw) => setFlightTee(g.id, teeId, { saw }));
                       if (!res.ok) refuse(res.error ?? "Couldn't set those tees.", g.id);
                     });
                   }}

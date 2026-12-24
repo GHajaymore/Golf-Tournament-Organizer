@@ -300,7 +300,7 @@ function arrowBody(src: string, arrowAt: number): { body: string; at: number; ex
   return { body: src.slice(start, i), at: start, expression: true };
 }
 
-function scopesIn(src: string, file: string): Scope[] {
+function scopesIn(src: string, file: string, clientType: RegExp = CLIENT_TYPE): Scope[] {
   const scopes: Scope[] = [];
 
   // 1. Every interactive transaction's callback.
@@ -328,7 +328,7 @@ function scopesIn(src: string, file: string): Scope[] {
     const params = splitTop(src.slice(open + 1, close), true);
     const client = params
       .map((p) => /^([\w$]+)\s*\??\s*:\s*([\s\S]+)$/.exec(p))
-      .find((p) => p && CLIENT_TYPE.test(p[2]));
+      .find((p) => p && clientType.test(p[2]));
     if (!client) continue;
     const start = bodyStart(src, close + 1);
     if (!start) continue;
@@ -509,6 +509,83 @@ describe("a transaction stays on its own connection", () => {
     // That the one named as pure is pure is read in `the-pots-nine-holes-question-waits-for-nothing.test.ts`.
     // The three words calls of `knockout-result.ts` are `domain/bracket.ts`'s, which reaches no database: that is read in
     // `the-bracket-words-a-transaction-returns-reach-no-database.test.ts` (a module under mutation, so out of the sandbox).
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A reader handed `LockDb`: the client of whoever asks, a transaction's or the app's own.
+// ---------------------------------------------------------------------------
+
+/**
+ * THE SHAPE THE TYPE NAME HID (row 51, 24 Dec 2026). `readCore(…, db: LockDb)` was handed a tee press's transaction and called
+ * `lastScoredAt(found)`, which read the last score on the shared client: a press holding the tournament's lock waited for a second
+ * connection while everybody who wanted that tournament waited for the press. `CLIENT_TYPE` does not know the name `LockDb`, and its
+ * rules 2 and 3 are too blunt for these functions, most of which return words and sums; so they are read by two rules of their own:
+ *
+ *   1. the bare `prisma` is named only where the function is asking whether it was handed a transaction at all;
+ *   2. a function that CAN be handed a client IS handed it, awaited or not, and inside a `Promise.all` too.
+ */
+const LOCK_DB = /^\s*LockDb\b/;
+const ANY_CLIENT = new RegExp(`${CLIENT_TYPE.source}|${LOCK_DB.source}|^\\s*Pick<\\s*Prisma\\.TransactionClient\\b`);
+const ASKS_WHICH: Record<string, string> = {
+  "src/lib/services/round-course-put-right.ts  const on: LockDb = db ?? prisma;": "read with no transaction by the screen, and on it by the press",
+  "src/lib/services/stroke-cut.ts  db === prisma && left.size === 0 && pair.feeder.closedAt": "the standing a draw remembers is asked only where there is no transaction",
+  "src/lib/services/tournament.ts  const timeZone = db === prisma ? await zoneOfOrganization(event.organizationId) : await zoneOfEventOn(db, eventId);": "the same, of the club's zone",
+};
+/** Handed on under another name: each says why. */
+const HANDED_ANOTHER_WAY: Record<string, string> = {
+  "src/lib/services/round-course-put-right.ts  const others = (await otherRoundsGivenACard(eventId, stageId, on)).filter((r) => closed.has(r.stageId));":
+    "handed on as `on`, which is that transaction where there is one",
+  "src/lib/services/round-course-put-right.ts  const moved = await whatACardWouldChange(on, eventId, others.map((r) => ({ ...r, results: r.toPutRight || r.decided })));":
+    "handed on as `on`, which is that transaction where there is one",
+};
+
+const labelFile = (s: Scope) => s.label.split(" ")[0].replace(/:\d+$/, "");
+const lineAt = (body: string, i: number) => body.slice(body.lastIndexOf("\n", i) + 1, body.indexOf("\n", i) < 0 ? undefined : body.indexOf("\n", i)).trim();
+
+/** Every function's name that has a client among its parameters. */
+const takesAClient = (src: string, file: string): string[] =>
+  scopesIn(src, file, ANY_CLIENT)
+    .map((s) => /^\S+ ([\w$]+)\(/.exec(s.label)?.[1] ?? "")
+    .filter((name) => name !== "" && name !== "$transaction");
+
+function lockDbOffences(src: string, file: string, readers: ReadonlySet<string>): string[] {
+  const out: string[] = [];
+  for (const s of scopesIn(src, file, LOCK_DB).filter((x) => !x.label.includes("$transaction"))) {
+    const said = (i: number) => `${labelFile(s)}  ${lineAt(s.body, i)}`;
+    for (const m of s.body.matchAll(/(?<!typeof\s)(?<![\w$.])prisma(?![\w$])/g)) if (!(said(m.index) in ASKS_WHICH)) out.push(said(m.index));
+    for (const m of s.body.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\(/g)) {
+      if (!readers.has(m[1])) continue;
+      const open = m.index + m[0].length - 1;
+      const handed = new RegExp(`(?<![\\w$.])${s.client}(?![\\w$])`).test(s.body.slice(open + 1, closerOf(s.body, open)));
+      if (!handed && !(said(m.index) in HANDED_ANOTHER_WAY)) out.push(said(m.index));
+    }
+  }
+  return out;
+}
+
+describe("a reader handed LockDb hands it on (row 51)", () => {
+  const read = FILES.map((file) => ({ file, src: readSource(file) }));
+  const readers = new Set(read.flatMap(({ file, src }) => takesAClient(src, file)));
+
+  it("no reader handed one names the shared client, or calls a reader that takes one without it", () => {
+    expect([...readers], "the sweep does not see the readers it is about").toEqual(expect.arrayContaining(["lastScoredAt", "readCore", "tournamentStatusUnderLock", "roundCardLines"]));
+    expect(read.flatMap(({ file, src }) => lockDbOffences(src, file, readers))).toEqual([]);
+  });
+
+  it("CONTROL: it sees the bare client, and the reader called without its client inside a Promise.all", () => {
+    const asked = (body: string) => lockDbOffences(`async function readCore(ids: string[], db: LockDb = prisma) { ${body} }`, "planted.ts", new Set(["lastScoredAt"]));
+    expect(asked("return Promise.all([db.match.findMany(), lastScoredAt(ids)]);")).toHaveLength(1);
+    expect(asked("return prisma.match.findMany();")).toHaveLength(1);
+    expect(asked("return Promise.all([db.match.findMany(), lastScoredAt(ids, db)]);")).toEqual([]);
+    expect(takesAClient('export async function lastScoredAt(ids: string[], db: Pick<Prisma.TransactionClient, "auditLog"> = prisma) { return db.auditLog.findMany(); }', "planted.ts")).toEqual(["lastScoredAt"]);
+  });
+
+  it("the lines named are still there", () => {
+    for (const key of [...Object.keys(ASKS_WHICH), ...Object.keys(HANDED_ANOTHER_WAY)]) {
+      const [file, text] = key.split("  ");
+      expect(readSource(file).split("\n").map((l) => l.trim()), key).toContain(text);
+    }
   });
 });
 

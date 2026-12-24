@@ -329,7 +329,7 @@ export async function venueAsked(
    */
   if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {
     const moved = { stageId: from.id, courseId, format: from.format, scoringBasis: from.scoringBasis };
-    const line = (await roundCardLines(at.eventId, moved)).find((l) => l.stageId === from.id);
+    const line = (await roundCardLines(at.eventId, moved, db)).find((l) => l.stageId === from.id);
     if (line?.status === "missing") return { ok: false, error: movedCardRefusal(line) };
   }
   const to: RoundVenue = {

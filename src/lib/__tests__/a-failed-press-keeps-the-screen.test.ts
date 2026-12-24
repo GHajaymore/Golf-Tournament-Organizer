@@ -260,8 +260,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/DraftAssistant.tsx": 1,
   "src/components/DrawRound.tsx": 1,
   "src/components/EnterButton.tsx": 1,
-  "src/components/FlightBoard.tsx": 5,
-  "src/components/FlightTeeSelect.tsx": 1,
+  "src/components/FlightBoard.tsx": 4,
   "src/components/FoursomeMaker.tsx": 6,
   "src/components/GolfTermsPicker.tsx": 1,
   "src/components/GroupScoring.tsx": 1,
@@ -308,7 +307,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayoffDecision.tsx": 1,
   "src/components/PrizesClient.tsx": 7,
   "src/components/RegisterClient.tsx": 3,
-  "src/components/RegistrationClient.tsx": 13,
+  "src/components/RegistrationClient.tsx": 12,
   "src/components/ReplacePlayer.tsx": 1,
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
@@ -342,7 +341,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/WeekField.tsx": 1,
   "src/components/WithdrawButton.tsx": 1,
   "src/components/WithdrawnList.tsx": 1,
-  "src/components/courses/StandingTeesForm.tsx": 1,
   "src/components/create/CreateEvent.tsx": 1,
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
@@ -361,7 +359,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 281;
+const STILL_BARE_IN_ALL = 277;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through
