@@ -239,6 +239,30 @@ describe("a sign-off in between", () => {
   });
 });
 
+/**
+ * A page from before the order is judged by what it read, and asks nothing of the presses. One of Ann's says what the hole holds
+ * already: nothing is written for it but the press itself. It must not be lost to a write that began before it and never knew of it,
+ * or her older tap, still on its way, lands over it.
+ */
+describe("a save that says no order, and a press taken while it is written", () => {
+  it.each<[string, () => Promise<object>]>([
+    ["Score entry's tapped match", () => saveMatchHoles(ids.match, card("A", "B"), [card("A")])],
+    ["a page that does not say what it started from", () => saveMatchHoles(ids.match, card("A", "B"))],
+    ["a round code's page from before it said what it read", () => savePlayMatchHoles(ids.match, card("A", "B"))],
+  ])("%s: hole 2 is in, and the press is still known, so the older one writes nothing", async (_door, send) => {
+    const at = await given(card("A"));
+    const answer = await together(send, async () => {
+      expect((await said(savePlayMatchHoles(ids.match, card("A"), { readHoles: card("A"), from: tapOn1(8, at) }))).ok, "CONTROL: press 8 is taken").toBe(true);
+      expect(await held(), "CONTROL: it changes nothing").toEqual(card("A"));
+    });
+    expect([answer.ok, answer.error]).toEqual([true, ""]);
+    expect(await held()).toEqual(card("A", "B"));
+    const older = await said(savePlayMatchHoles(ids.match, card("B"), { readHoles: card("A"), from: tapOn1(7, at) }));
+    expect(await held(), "press 8 was forgotten, and press 7 went over it").toEqual(card("A", "B"));
+    expect([older.ok, older.notIn]).toEqual([true, [1]]);
+  });
+});
+
 /** The Clear holds the tournament while it runs, so what lands inside it is the desk's result, which waits for nothing (`aResultStands` marks the day first). */
 describe("a Clear (clearMatch)", () => {
   it("press 7 is the Clear, and press 8, the result the club holds, lands in between: the result stays, and the Clear is named as not in", async () => {

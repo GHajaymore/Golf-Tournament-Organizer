@@ -203,6 +203,24 @@ describe.each([TAPPED, READ, REVISION, DESK_MATCH])("the same save sent again: $
     expect([await d.save(save), d.holds()]).toEqual([true, mine]);
   });
 });
+describe("a whole stroke card that names nothing it was built on, and a press taken while it is written", () => {
+  it("the card is in, and the press is still known, so the older one writes nothing", async () => {
+    putCard(4);
+    const between = vi.fn(async () => expect(await READ.save({ nth: 1, sent: 4, read: 4, before: [5] }), "CONTROL: the second press is taken").toBe(true));
+    const write = fake.scorecard.updateMany;
+    const first = vi.spyOn(fake.scorecard, "updateMany").mockImplementationOnce(async (a) => {
+      await between();
+      return write(a);
+    });
+    const whole = [4, 3, ...new Array<null>(NINE - 2).fill(null)];
+    const answer = await writeScorecard({ ...card, strokes: whole });
+    first.mockRestore();
+    expect(between, "CONTROL: it landed between the read and the write").toHaveBeenCalledTimes(1);
+    expect([answer.ok, fake.scorecard.t.row!.strokes]).toEqual([true, JSON.stringify(whole)]);
+    expect(await READ.save({ nth: 0, sent: 5, read: 4, before: [] })).toBe(true);
+    expect(holdsCard(), "the second press was forgotten, and the first went over it").toBe(4);
+  });
+});
 describe("the row is busy, and the save fails every time it is tried", () => {
   const busy = [
     { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" } }) },
