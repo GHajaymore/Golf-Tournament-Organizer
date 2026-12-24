@@ -309,6 +309,38 @@ describe("a round played in pairs", () => {
     expect(await holesOf(id)).toBe(BLANK);
   });
 
+  /** A result the club keeps under a match whose card is `over` (`Match.under`). */
+  const keptUnder = (over: string) =>
+    JSON.stringify({ by: "cards", cards: {}, over, entry: { holes: firstHole("B"), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", enteredBy: "", enteredById: "" } });
+
+  it.each([
+    ["pairs, kept on cards", "Round Robin", "Four-Ball", "", [0, 1, 2, 3], true],
+    ["pairs, kept by tapping", "Round Robin", "Four-Ball", "holes", [0, 1, 2, 3], true],
+    ["a cup's singles, kept by tapping", "Team Session", "Match Play", "", [0, 1], false],
+  ] as const)("%s: the clear is told of a result kept under a match, whose tick takes it, and of the players' cards holding a score", async (_what, type, format, keptBy, who, inSides) => {
+    const id = await matchIn(type, format, keptBy, BLANK);
+    const card = (player: number, strokes: string) => prisma.scorecard.create({ data: { eventId, stageId: pairs, playerId: people[player], strokes } });
+    await card(0, JSON.stringify([5, ...new Array(17).fill(null)]));
+    await card(1, BLANK);
+    try {
+      const told = async () => (await partsAt(pairs)).find((p) => "resultsUnder" in p.props && "sideCards" in p.props)?.props;
+      expect(await told(), "a blank card is no score").toMatchObject({ resultsUnder: [], inSides, sideCards: 0, playerCards: 1 });
+      await prisma.match.update({ where: { id }, data: { under: keptUnder(BLANK) } });
+      const under = (await told())?.resultsUnder as string[][];
+      expect(under.map((ids) => [...ids].sort())).toEqual([who.map((i) => people[i]).sort()]);
+    } finally {
+      await prisma.scorecard.deleteMany({ where: { stageId: pairs } });
+    }
+  });
+
+  it("the list of rounds hands Clear scores the result kept under a match of two players", async () => {
+    await prisma.match.update({ where: { id: blank }, data: { under: keptUnder(BLANK) } });
+    const screen = (await partsAt(stageId)).find((p) => "scoresShown" in p.props && "rounds" in p.props);
+    const matches = (screen?.props.rounds as { stageId: string; matches: { id: string; kept?: object | null }[] }[]).find((r) => r.stageId === stageId)!.matches;
+    expect(matches.filter((m) => m.kept).map((m) => m.id)).toEqual([blank]);
+    expect(await openedAt(stageId, stageId), "and its mark").toMatchObject({ offered: true, marks: [expect.any(String), expect.any(String)] });
+  });
+
   it.each([
     ["cards", "signed off"],
     ["cards", "in dispute"],

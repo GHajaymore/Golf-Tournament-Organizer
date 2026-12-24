@@ -29,11 +29,14 @@ const club = vi.hoisted(() => ({
   rowOf: { ann: "one", ben: "two" } as Record<string, string>,
   clears: 0,
   went: [] as string[],
+  /** No signal: a save never reaches the club. */
+  deaf: false,
 }));
 const pad = vi.hoisted(() => ({ now: null as null | { cards: Record<string, (number | null)[]>; onSet: (id: string, hole: number, v: number | null) => void } }));
 
 /** A card kept as the club keeps one: only the holes changed here, and none of them where the club's has changed since it was read. */
 function keep(row: string, sent: (number | null)[], read: (number | null)[]) {
+  if (club.deaf) throw new TypeError("Failed to fetch");
   const stored = club.held[row] as (number | null)[];
   const write = writeWhatChanged<number | null>({ read, sent, stored });
   if (write.ok) club.held[row] = write.card;
@@ -177,7 +180,7 @@ beforeEach(async () => {
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
   vi.stubGlobal("location", { href: "https://zz.example.invalid/entry?m=one#top", assign: (to: string) => void club.went.push(to) });
-  Object.assign(club, { held: { one: [n, n, n, n], two: [n, n, n, n] }, clears: 0, went: [] });
+  Object.assign(club, { held: { one: [n, n, n, n], two: [n, n, n, n] }, clears: 0, went: [], deaf: false });
   pad.now = null;
 });
 afterEach(() => {
@@ -265,6 +268,44 @@ describe.each(Object.entries(SCREENS))("%s", (_name, { page, late, sees, types, 
     expect(club.held.one).toEqual([5, 5, n, n]);
     expect(phone.text(), "still said once the club has the card").not.toContain("hole 1: 6");
   });
+
+  it.runIf(types)("and a save the club never heard settles nothing: its score is still said", async () => {
+    await opened();
+    types!(1, 5);
+    await settled();
+    elsewhere("one");
+    await opened();
+    expect(phone.text(), "CONTROL: it is said").toContain("hole 1: 6");
+    club.deaf = true;
+    await scores();
+    expect(club.held.one, "CONTROL: the save never reached the club").toEqual([late, n, n, n]);
+    expect(phone.text(), "Clear would take a score this screen no longer says").toContain("hole 1: 6");
+  });
+});
+
+it("a match in the list of rounds holds a result entered before its scores: the confirm says it, to a clear that takes that match", async () => {
+  const screen = entryModes("Match Play") as ReactElement<{ rounds: { matches: object[] }[] }>;
+  const [round] = screen.props.rounds;
+  const [first, second] = round.matches;
+  const kept = { by: "cards", cards: {}, holes: JSON.stringify(["A", "A", "A", n]), resultOnly: "", forfeitedBy: "", absentSide: "" };
+  phone.show(cloneElement(screen, { rounds: [{ ...round, matches: [{ ...first, aStrokes: [4, n, n, n], kept }, second] }] }));
+  await settled();
+  await press(/Clear scores$/);
+  for (let i = 0; i < 50 && !phone.text().includes("Clear scores — Round 1"); i++) await settled();
+  const SAID = "This also removes 1 result entered before the scores now on its match.";
+  const tick = (who: string) => phone.fire(phone.find(`${who}'s box`, (b) => b.nodeName === "INPUT" && b.props.type === "checkbox" && b.parentNode!.textContent.trim() === who), "onChange");
+
+  await press(/Clear the whole round/);
+  expect(phone.text()).toContain(SAID);
+  await press(/^Cancel$/);
+  tick("Zz cal");
+  await press(/Clear 1 selected/);
+  expect(phone.text(), "CONTROL: the question is asked").toContain("Yes — clear 1 player");
+  expect(phone.text(), "Cal's match holds none").not.toContain(SAID);
+  await press(/^Cancel$/);
+  tick("Zz ben");
+  await press(/Clear 2 selected/);
+  expect(phone.text()).toContain(SAID);
 });
 
 describe("another round chosen in the list of rounds", () => {
