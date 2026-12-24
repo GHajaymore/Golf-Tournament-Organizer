@@ -29,7 +29,7 @@ import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
-import { stakeKeptName, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
+import { stakeKeptName, takeOutWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -146,6 +146,26 @@ export interface SideGameView {
   inDispute?: boolean;
   entryMode: string;
   excluded: { playerId: string; name: string }[];
+}
+
+/**
+ * SOMEBODY WHOSE STAKE IS IN AND WHO IS NOT IN THE LIST: left, or in another group now. A chip like the others, and pressed it asks
+ * first, because no screen can put them back. The wrapper keeps the question together among the other chips and lets a long name
+ * wrap on a narrow phone.
+ */
+function StakeKeptChip({ who, winGoesToo = false, disabled, onTakeOut }: { who: StakeKept; winGoesToo?: boolean; disabled: boolean; onTakeOut: () => void }) {
+  return (
+    <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: 6, minWidth: 0, overflowWrap: "anywhere" }}>
+      <ConfirmButton
+        rest={(ask) => <PersonChip name={stakeKeptName(who)} on tone="in" disabled={disabled} onClick={ask} />}
+        icon="x"
+        confirmLabel="Take out of the pot"
+        note={takeOutWords(who, winGoesToo)}
+        disabled={disabled}
+        onConfirm={onTakeOut}
+      />
+    </span>
+  );
 }
 
 /**
@@ -720,13 +740,11 @@ function RoundGames({
                           A chip and not a plain tag, because the stake given
                           back is recorded by taking them out. */}
                       {(game?.stakesKept ?? []).map((p) => (
-                        <PersonChip
+                        <StakeKeptChip
                           key={p.id}
-                          name={stakeKeptName(p)}
-                          on
-                          tone="in"
+                          who={p}
                           disabled={pending}
-                          onClick={() => {
+                          onTakeOut={() => {
                             if (!game) return;
                             togglePot("sideGame", game.id, game.entryMode, p.id, true, game.entrantIds, setSideGameEntrants);
                           }}
@@ -872,14 +890,14 @@ function RoundGames({
                     />
                   );
                 })}
+                {/* The win goes with the row where players opt in. In an opt-out pot it stays with them, so it is not said. */}
                 {(c.stakesKept ?? []).map((p) => (
-                  <PersonChip
+                  <StakeKeptChip
                     key={p.id}
-                    name={stakeKeptName(p)}
-                    on
-                    tone="in"
+                    who={p}
+                    winGoesToo={won.has(p.id) && c.entryMode !== "opt-out"}
                     disabled={pending}
-                    onClick={() => togglePot("contest", c.id, c.entryMode, p.id, true, c.entrantIds, setContestEntrants)}
+                    onTakeOut={() => togglePot("contest", c.id, c.entryMode, p.id, true, c.entrantIds, setContestEntrants)}
                   />
                 ))}
               </div>

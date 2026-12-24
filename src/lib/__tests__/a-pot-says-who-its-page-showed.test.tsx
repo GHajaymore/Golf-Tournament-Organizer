@@ -659,28 +659,73 @@ describe("every screen that names who is in says who it showed", () => {
     readdirSync(join(process.cwd(), dir), { withFileTypes: true }).flatMap((entry) =>
       entry.isDirectory() ? files(`${dir}/${entry.name}`) : /\.tsx?$/.test(entry.name) ? [`${dir}/${entry.name}`] : [],
     );
+  /** What stands from just inside a bracket to the one that closes it. */
+  const insideFrom = (src: string, from: number) => {
+    let open = 1;
+    let to = from;
+    while (open > 0 && to < src.length) {
+      if (src[to] === "(") open += 1;
+      if (src[to] === ")") open -= 1;
+      to += 1;
+    }
+    return src.slice(from, to - 1);
+  };
   /** Each call of `door` in `src`, from its bracket to the one that closes it. Its own definition is not a call. */
   const callsOf = (door: string, src: string) =>
-    [...src.matchAll(new RegExp(`(?<!function )\\b${door}\\(`, "g"))].map((m) => {
-      const from = (m.index ?? 0) + m[0].length;
-      let open = 1;
-      let to = from;
-      while (open > 0 && to < src.length) {
-        if (src[to] === "(") open += 1;
-        if (src[to] === ")") open -= 1;
-        to += 1;
+    [...src.matchAll(new RegExp(`(?<!function )\\b${door}\\(`, "g"))].map((m) => insideFrom(src, (m.index ?? 0) + m[0].length));
+  /** What stands between commas that are inside no bracket of their own. */
+  const parted = (list: string): string[] => {
+    const parts = [""];
+    let open = 0;
+    for (const c of list) {
+      if ("([{".includes(c)) open += 1;
+      if (")]}".includes(c)) open -= 1;
+      if (c === "," && open === 0) parts.push("");
+      else parts[parts.length - 1] += c;
+    }
+    return parts;
+  };
+  /**
+   * A door handed on by name (`togglePot(…, setSideGameEntrants)`): the calls that helper makes of it, under the name it has there. One
+   * that cannot be followed to a call in the same file is a call that says nothing, so a new way of handing on is asked about.
+   */
+  const handedOn = (door: string, src: string) => {
+    const body = src.replace(/^import\s[^;]*;/gm, "");
+    return [...body.matchAll(new RegExp(`\\b${door}\\b(?!\\s*\\()`, "g"))].map((m) => {
+      let from = m.index ?? 0;
+      for (let shut = 0; from > 0; from -= 1) {
+        if (")]}".includes(body[from - 1])) shut += 1;
+        else if ("([{".includes(body[from - 1]) && --shut < 0) break;
       }
-      return src.slice(from, to - 1);
+      const helper = /(\w+)\($/.exec(body.slice(0, from))?.[1] ?? "";
+      const place = parted(body.slice(from, m.index)).length - 1;
+      const taken = helper ? body.match(new RegExp(`(?:\\bconst ${helper} = (?:async )?|\\bfunction ${helper})\\(`)) : null;
+      const itsOwn = taken ? /^\s*(\w+)/.exec(parted(insideFrom(body, (taken.index ?? 0) + taken[0].length))[place] ?? "")?.[1] : undefined;
+      const made = itsOwn ? callsOf(itsOwn, body) : [];
+      return { helper, args: made.length > 0 ? made : [""] };
     });
+  };
   const calls = ["src/components", "src/app"].flatMap(files).flatMap((file) => {
     const src = readSource(file);
-    return DOORS.flatMap((door) => callsOf(door, src).map((args) => ({ at: `${file} ${door}`, args })));
+    return DOORS.flatMap((door) => [
+      ...callsOf(door, src).map((args) => ({ at: `${file} ${door}`, args })),
+      ...handedOn(door, src).flatMap(({ helper, args }) => args.map((a) => ({ at: `${file} ${door}, handed to ${helper || "something else"}`, args: a }))),
+    ]);
   });
 
   it("CONTROL the sweep reads the calls that are there, and a call that says nothing is seen", () => {
     expect(calls.map((c) => c.at)).toContain("src/components/SkinsPotClient.tsx setSkinsEntrants");
     expect(callsOf("setSkinsEntrants", "run(() => setSkinsEntrants(id, chosen.filter((x) => ok(x)), key));")).toEqual(["id, chosen.filter((x) => ok(x)), key"]);
     expect(callsOf("setSkinsEntrants", "export async function setSkinsEntrants(id: string) {}")).toEqual([]);
+  });
+
+  it("CONTROL a door handed on by name is followed to the call that is made of it, and one that cannot be followed says nothing", () => {
+    expect(calls.map((c) => c.at)).toContain("src/components/ContestsClient.tsx setSideGameEntrants, handed to togglePot");
+    expect(calls.map((c) => c.at)).toContain("src/components/ContestsClient.tsx setContestEntrants, handed to togglePot");
+    const put = 'import { setSkinsEntrants } from "x";\nconst put = (id: string, ids: string[], to: (id: string, ids: string[]) => void) => run(() => to(id, ids));\n';
+    expect(handedOn("setSkinsEntrants", `${put}put("g1", now.filter((x) => ok(x, 1)), setSkinsEntrants);`)).toEqual([{ helper: "put", args: ["id, ids"] }]);
+    expect(handedOn("setSkinsEntrants", "<Chips save={setSkinsEntrants} />")).toEqual([{ helper: "", args: [""] }]);
+    expect(handedOn("setSkinsEntrants", "setSkinsEntrants(id, ids, key);")).toEqual([]);
   });
 
   it("each of them hands `saw` to the door", () => {

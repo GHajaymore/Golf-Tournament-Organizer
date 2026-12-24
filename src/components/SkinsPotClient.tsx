@@ -1,7 +1,7 @@
 "use client";
 import { useOrgProfile } from "@/components/OrgProfileProvider";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ConfirmButton } from "./ConfirmButton";
 import { RoundPicker } from "./RoundPicker";
 import { saveSkinsPot, setSkinsEntrants, removeSkinsPot, confirmSkinsEntry } from "@/app/actions/skins";
@@ -93,9 +93,33 @@ export interface SkinsView {
 /**
  * ONE CARD FOR ONE ROUND. The round is changed from inside the card, so nothing typed or ticked for one round is left on the
  * next one's: an open list, a buy-in, a new name.
+ *
+ * AND THE KEYBOARD STAYS ON THE PICKER THAT CHANGED IT. The picker is inside what is drawn new, so without this the arrow keys worked
+ * once and a screen reader began the page again. Several cards share a page, each with a picker: only the one that was used takes the
+ * keyboard, and only where she has not gone on to something else that is still on the page.
  */
-export function SkinsPotClient(props: Parameters<typeof RoundSkins>[0]) {
-  return <RoundSkins key={props.activeStageId} {...props} />;
+export function SkinsPotClient(props: Omit<Parameters<typeof RoundSkins>[0], "picker" | "onPickRound">) {
+  const { activeStageId } = props;
+  const picker = useRef<HTMLSelectElement>(null);
+  /** The round this card's own picker asked for, until any round has come. */
+  const asked = useRef("");
+  useEffect(() => {
+    const mine = asked.current === activeStageId;
+    asked.current = "";
+    const at = document.activeElement;
+    if (!mine || (at?.isConnected && at !== document.body)) return;
+    picker.current?.focus();
+  }, [activeStageId]);
+  return (
+    <RoundSkins
+      key={props.activeStageId}
+      {...props}
+      picker={picker}
+      onPickRound={(stageId) => {
+        asked.current = stageId;
+      }}
+    />
+  );
 }
 
 function RoundSkins({
@@ -106,7 +130,12 @@ function RoundSkins({
   groupLabel = "",
   locked = false,
   overAllEighteen = false,
+  picker,
+  onPickRound,
 }: {
+  /** This card's round picker, and what it says when it is used: see `SkinsPotClient`. */
+  picker: React.Ref<HTMLSelectElement>;
+  onPickRound: (stageId: string) => void;
   /** Its round was made eighteen holes after the pot was: the card says what it is played over now, until it settles (ruling 10). */
   overAllEighteen?: boolean;
   /**
@@ -179,7 +208,10 @@ function RoundSkins({
      table and the settle-up (the text-box crawl, 2026-10-21: "abc" saved as nothing, unsaid). */
   const [setupPressed, setSetupPressed] = useState(false);
   const [setupError, setSetupError] = useState("");
+  /* And who paid in, beside its own Save: the list stays open after a refusal or a lost answer, and the line is why. */
+  const [listPressed, setListPressed] = useState(false);
   const saveSetup = () => {
+    setListPressed(false);
     setSetupPressed(true);
     const cents = parseBuyIn(buyIn);
     const refused = moneyBoxRefusal(buyIn, cents, MAX_EXPENSE_CENTS);
@@ -202,6 +234,7 @@ function RoundSkins({
     if (!list) return;
     const { ticks, shown } = list;
     setSetupPressed(false);
+    setListPressed(true);
     setList({ ...list, sending: true });
     run(
       async () => {
@@ -297,6 +330,8 @@ function RoundSkins({
           rounds={rounds}
           activeStageId={activeStageId}
           style={{ marginLeft: "auto", maxWidth: 260 }}
+          ref={picker}
+          onPick={onPickRound}
         />
       </div>
 
@@ -322,6 +357,7 @@ function RoundSkins({
             disabled={pending || !newName.trim() || !facts.owes("name", newName.trim())}
             onClick={() => {
               setRenamePressed(true);
+              setListPressed(false);
               run(
                 // A lost answer is said here, where Save name was pressed.
                 () => facts.send({ name: newName.trim() }, () => renameBet(activeStageId, groupKey, newName.trim())).catch((e: unknown) => ({ ok: false, error: pressFailure(e, FORM_MAY_NOT_HAVE_SAVED) })),
@@ -460,6 +496,7 @@ function RoundSkins({
                   style={{ fontSize: 13, padding: "6px 12px" }}
                   onClick={() => {
                     setSetupPressed(false);
+                    setListPressed(false);
                     run(() =>
                       confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true),
                     );
@@ -531,6 +568,11 @@ function RoundSkins({
               </button>
             </div>
           </div>
+        )}
+        {listPressed && error && (
+          <p className="form-error" role="alert" style={{ margin: "8px 0 0" }} ref={bringIntoView}>
+            <Icon name="warning-circle" /> {error}
+          </p>
         )}
       </div>
 
@@ -692,7 +734,7 @@ function RoundSkins({
         </div>
       )}
 
-      {error && !(renaming && renamePressed) && !setupPressed && (
+      {error && !(renaming && renamePressed) && !setupPressed && !listPressed && (
         <p className="form-error" role="alert" ref={bringIntoView}>
           <Icon name="warning-circle" /> {error}
         </p>
@@ -713,6 +755,7 @@ function RoundSkins({
           disabled={pending || locked}
           onConfirm={() => {
             setSetupPressed(false);
+            setListPressed(false);
             run(() => removeSkinsPot(activeStageId, view.net, view.scope, groupKey));
           }}
         />
