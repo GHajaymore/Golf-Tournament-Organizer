@@ -11,7 +11,8 @@
  *   no pair:                                taken only while it has never been drawn again;
  *   a pair the door cannot read:            "bad", refused at the door, never read as none.
  *
- * A KNOCKOUT TIE HAS A THIRD FACT ON IT: WHO HAS WON. A press on one says that too (`showed`), at the foot of this file.
+ * A KNOCKOUT TIE HAS A THIRD FACT ON IT: WHO HAS WON. A press on one says that too (`showed`), at the foot of this file; and a press
+ * on a player's report says which report it was.
  *
  * Pure. Every door and page asks it; `drawn-as-seen-and-its-words.test.ts` holds it to a table worked by hand.
  */
@@ -187,4 +188,37 @@ export function asThePageShowed(tie: { now: string; stands: string }, pressed: P
   const does = resultAsShown(tie.now, pressed);
   if (does === "record" || does === "change" || does === "take back" || does === "in already") return { ok: true, does };
   return { ok: false, error: refusedWords(does, tie.stands) };
+}
+
+/* ── A PLAYER'S REPORT THAT WAITS (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1) ─────────────────────────────
+ *
+ * A tie holds one report, and a second is written over the first. So Approve and Turn down say which report their page showed, and are
+ * taken only while the report that waits is that one. Compared with what the page showed and never with the clock: replaced, and then
+ * filed again exactly as it was, it is the one the page showed.
+ */
+
+/** A report as a page showed it: who reported it, who won, and the margin AS THE ROW HOLDS IT ("3 and 2", and never the "3&2" it is drawn as). */
+export type ReportShown = { by: string; winnerId: string; margin: string };
+
+/** The ONE reader of a report's row for that: the two screens that send it and the club that compares it. */
+export function reportShown(row: { reportedById: string; winnerId: string; result: string }): ReportShown {
+  return { by: row.reportedById, winnerId: row.winnerId, margin: row.result };
+}
+
+/** What a door was sent, made safe. Null where any of the three is not said: a page loaded before this was sent, refused as out of date. */
+export function cleanReportShowed(raw: unknown): ReportShown | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const sent = raw as Record<string, unknown>;
+  const [by, winnerId, margin] = [cleanShowed(sent.by), cleanShowed(sent.winnerId), cleanShowed(sent.margin)];
+  return by === null || winnerId === null || margin === null ? null : { by, winnerId, margin };
+}
+
+/**
+ * THE ONE COMPARISON, for Approve and Turn down: asked on the transaction that holds the event's lock, of the report read there.
+ * `said`: what the report waiting says, "Dee reported beating Ann 1 up".
+ */
+export function reportAsThePageShowed(waiting: ReportShown & { said: string }, showed: ReportShown, press: "approve" | "turn down"): { ok: true } | { ok: false; error: string } {
+  if (waiting.by === showed.by && waiting.winnerId === showed.winnerId && waiting.margin === showed.margin) return { ok: true };
+  const not = press === "approve" ? "nothing was recorded" : "nothing was turned down";
+  return { ok: false, error: `That report has changed since this page was loaded: ${waiting.said}, so ${not}. Reload to see the report as it is.` };
 }

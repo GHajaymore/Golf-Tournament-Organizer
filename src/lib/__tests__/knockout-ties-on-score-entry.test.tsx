@@ -182,7 +182,7 @@ describe("the ties as Score entry lists them", () => {
     const draws = threeFlights({ "winners-0-0": "f0p1" });
     const { ties, waiting } = scoreEntryTies(
       draws,
-      [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4" }],
+      [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4", reportedById: "f2p4" }],
       { "winners-0-0": "3 and 2" },
     );
     expect(ties.map((t) => `${t.state}:${t.key}`)).toEqual([
@@ -196,7 +196,7 @@ describe("the ties as Score entry lists them", () => {
     // Three finals, each with a TBD seat.
     expect(waiting).toBe(3);
     expect(ties[0].round).toBe("Flight 3 · Semi-finals");
-    expect(ties[0].report).toEqual({ winnerId: "f2p4", winner: "F2P Invented 4", margin: " 2&1", reportedBy: "F2P Invented 4" });
+    expect(ties[0].report).toEqual({ winnerId: "f2p4", winner: "F2P Invented 4", margin: " 2&1", reportedBy: "F2P Invented 4", reportedById: "f2p4", result: "2&1" });
     expect(ties.at(-1)?.margin).toBe(" 3&2");
   });
 
@@ -209,7 +209,7 @@ describe("the ties as Score entry lists them", () => {
   });
 
   it("sets aside a report whose winner is no longer in the tie", () => {
-    const { ties } = scoreEntryTies([{ label: "", view: buildBracket("winners", field("p", 4), {}) }], [{ key: "winners-0-0", winnerId: "p2", result: "", reportedBy: "x" }], {});
+    const { ties } = scoreEntryTies([{ label: "", view: buildBracket("winners", field("p", 4), {}) }], [{ key: "winners-0-0", winnerId: "p2", result: "", reportedBy: "x", reportedById: "p2" }], {});
     expect(ties.find((t) => t.key === "winners-0-0")?.state).toBe("to-play");
   });
 
@@ -251,7 +251,7 @@ describe("a report put over the other player's says so, on Score entry's card an
 describe("the list on the screen", () => {
   const { ties, waiting } = scoreEntryTies(
     threeFlights({ "winners-0-0": "f0p1" }),
-    [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4" }],
+    [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4", reportedById: "f2p4" }],
     {},
   );
   const html = renderToStaticMarkup(<KnockoutTies ties={ties} waiting={waiting} />);

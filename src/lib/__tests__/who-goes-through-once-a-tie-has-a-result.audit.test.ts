@@ -76,6 +76,7 @@ import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { loadEventStateUncached } from "../services/tournament";
 import { saveWhoGoesThrough } from "../services/who-goes-through";
 import { byHand, dayFromNow, knockout, knockoutDrawClub, medal, type Club, type Figure, type SetUp } from "./knockout-draw-club";
+import { reportOnThePage } from "./report-on-the-page";
 
 const TAG = "zz-who-goes-through";
 const rows = new PrismaClient();
@@ -232,7 +233,7 @@ describe.each(HOW)("w: the qualifying round is %s, and a tie is reported and not
     const { key, named } = await aReport(t);
     await correction();
     const refused = told(await setQualifyMode("overall", 2));
-    expect(told(await rejectBracketReport(key))).toEqual(taken("Report set aside. The draw stands."));
+    expect(told(await rejectBracketReport(key, await reportOnThePage(rows, t.eventId, key)))).toEqual(taken("Report set aside. The draw stands."));
     expect({ refused, taken: told(await setQualifyMode("overall", 2)), ...(await club.draw(t)) }).toEqual({
       refused: { ok: false, error: REPORTED(named), said: "", lock: undefined },
       taken: taken(how === "a medal" ? DRAWN : HAND),

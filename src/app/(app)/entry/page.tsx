@@ -1106,7 +1106,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             prisma.bracketReport.findMany({
               where: { eventId: session.eventId },
               orderBy: { createdAt: "asc" },
-              select: { key: true, winnerId: true, result: true, reportedBy: true },
+              select: { key: true, winnerId: true, result: true, reportedBy: true, reportedById: true },
             }),
             prisma.bracketWinner.findMany({ where: { eventId: session.eventId }, select: { key: true, result: true } }),
           ]);

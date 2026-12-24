@@ -99,7 +99,7 @@ export default async function BracketPage() {
     ? (await prisma.bracketReport.findMany({ where: { eventId: session.eventId }, orderBy: { createdAt: "asc" } }))
         .map((r) => {
           const open = openTieReport(draws, r);
-          return open ? { key: r.key, ...open, result: r.result, reportedBy: r.reportedBy } : null;
+          return open ? { key: r.key, ...open, winnerId: r.winnerId, result: r.result, reportedBy: r.reportedBy, reportedById: r.reportedById } : null;
         })
         .filter((r): r is BracketReportRow => r !== null)
     : [];

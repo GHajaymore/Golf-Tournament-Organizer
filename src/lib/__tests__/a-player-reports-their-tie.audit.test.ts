@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { loadEventState } from "../services/tournament";
+import { reportOnThePage } from "./report-on-the-page";
 
 /**
  * A PLAYER MAY REPORT THEIR KNOCKOUT TIE; THE CLUB APPROVES IT (Ajay,
@@ -105,7 +106,7 @@ describe("a player's report is a request, not a result", () => {
     await reportBracketResult(first.key, first.a.playerId!, "2 up", [first.a.playerId!, first.b.playerId!]);
 
     staff(eventId);
-    expect(await approveBracketReport(first.key)).toEqual({ ok: true });
+    expect(await approveBracketReport(first.key, await reportOnThePage(prisma, eventId, first.key))).toEqual({ ok: true, winnerId: first.a.playerId });
 
     const won = await prisma.bracketWinner.findFirst({ where: { eventId, key: first.key } });
     expect(won?.winnerId).toBe(first.a.playerId);
@@ -123,7 +124,7 @@ describe("a player's report is a request, not a result", () => {
     as(eventId, playerOf(players, first.a.playerId));
     await reportBracketResult(first.key, first.a.playerId!, "", [first.a.playerId!, first.b.playerId!]);
     staff(eventId);
-    expect(await rejectBracketReport(first.key)).toMatchObject({ ok: true });
+    expect(await rejectBracketReport(first.key, await reportOnThePage(prisma, eventId, first.key))).toMatchObject({ ok: true });
     expect(await prisma.bracketReport.count({ where: { eventId } })).toBe(0);
     expect(await prisma.bracketWinner.count({ where: { eventId } })).toBe(0);
   });

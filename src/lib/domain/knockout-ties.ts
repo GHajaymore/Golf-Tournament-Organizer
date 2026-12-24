@@ -244,8 +244,11 @@ export interface EntryTie {
   winnerId: string;
   /** How a decided tie was won, in golf's words with its leading space (" 3&2", " by walkover"), or "". */
   margin: string;
-  /** A player's report waiting on staff, on a reported tie. */
-  report: { winnerId: string; winner: string; margin: string; reportedBy: string } | null;
+  /**
+   * A player's report waiting on staff, on a reported tie. `margin` is how it is drawn (" 3&2"); `result`, who reported and who won are
+   * its row's own, which a press on it says it showed (`reportShown`).
+   */
+  report: { winnerId: string; winner: string; margin: string; reportedBy: string; reportedById: string; result: string } | null;
 }
 
 /**
@@ -257,7 +260,7 @@ export interface EntryTie {
  */
 export function scoreEntryTies(
   draws: Draws,
-  reports: readonly { key: string; winnerId: string; result: string; reportedBy: string }[],
+  reports: readonly { key: string; winnerId: string; result: string; reportedBy: string; reportedById: string }[],
   results: Readonly<Record<string, string>>,
 ): { ties: EntryTie[]; waiting: number } {
   const reportByKey = new Map(reports.map((r) => [r.key, r]));
@@ -290,7 +293,7 @@ export function scoreEntryTies(
             state: "reported",
             winnerId: "",
             margin: "",
-            report: { winnerId: r.winnerId, winner, margin: marginWords(r.result), reportedBy: r.reportedBy },
+            report: { winnerId: r.winnerId, winner, margin: marginWords(r.result), reportedBy: r.reportedBy, reportedById: r.reportedById, result: r.result },
           });
         } else {
           toPlay.push({ ...base, state: "to-play", winnerId: "", margin: "", report: null });

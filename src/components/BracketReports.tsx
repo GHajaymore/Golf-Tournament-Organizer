@@ -1,6 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { approveBracketReport, rejectBracketReport } from "@/app/actions/tournament";
+import { reportShown } from "@/lib/domain/drawn-as-seen";
 
 export interface BracketReportRow {
   key: string;
@@ -9,8 +10,11 @@ export interface BracketReportRow {
   a: string;
   b: string;
   winner: string;
+  winnerId: string;
+  /** The margin as the player typed it. */
   result: string;
   reportedBy: string;
+  reportedById: string;
 }
 
 /**
@@ -20,6 +24,10 @@ export interface BracketReportRow {
  * Above the draw, because it is the thing on this screen that is waiting on
  * somebody. Approving records the result exactly as clicking the winner on the
  * draw would, margin included; turning it down leaves the tie open.
+ *
+ * Both presses say which report was on the page (`reportShown`), so one the other
+ * player has put over it since is answered by nobody who has not read it: the
+ * refusal says what waits now (24 Dec 2026).
  */
 export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
   const [pending, startTransition] = useTransition();
@@ -79,7 +87,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
                 className="btn btn-primary"
                 disabled={pending}
                 aria-label={`Approve: ${r.winner} won ${r.a} v ${r.b}`}
-                onClick={() => act(() => approveBracketReport(r.key))}
+                onClick={() => act(() => approveBracketReport(r.key, reportShown(r)))}
               >
                 Approve
               </button>
@@ -88,7 +96,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
                 className="btn btn-ghost"
                 disabled={pending}
                 aria-label={`Turn down the report of ${r.a} v ${r.b}`}
-                onClick={() => act(() => rejectBracketReport(r.key))}
+                onClick={() => act(() => rejectBracketReport(r.key, reportShown(r)))}
               >
                 Turn down
               </button>

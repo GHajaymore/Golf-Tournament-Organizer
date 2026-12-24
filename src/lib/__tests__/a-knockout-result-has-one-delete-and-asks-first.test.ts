@@ -23,7 +23,9 @@ import { readSource, stripComments } from "./source";
  *   5. the winner of a flight that holds one player is written by `recordLoneWinnerUnderLock` (24 Dec 2026), which nobody played
  *      for: under the event's lock too, and one already recorded is asked of the same check;
  *   6. every one of them, the margin and the play-off for third included, asks `asThePageShowed` of the result as it is under the
- *      lock, before it writes: two staff on the same tie, and one result replaced or deleted the other's (24 Dec 2026).
+ *      lock, before it writes: two staff on the same tie, and one result replaced or deleted the other's (24 Dec 2026);
+ *   7. a player's report is approved or turned down through `reportAsSeenUnderLock`, which asks `reportAsThePageShowed`, after the
+ *      lock and before anything is written or a draw is asked.
  *
  * Read through `readSource`, comments stripped: prose naming a gate is not one.
  * The control at the foot proves the check sees a door that does not ask.
@@ -163,6 +165,19 @@ describe("a knockout result has one delete, and nothing changes one without aski
     const clears = body("src/app/actions/tournament.ts", "clearMatch");
     expect(clears.indexOf("await playOffRefusedUnderLock(tx,"), "Clear the result on the play-off for third").toBeGreaterThan(clears.indexOf("await lockEventFirst(tx, eventId);"));
     expect(clears.indexOf("await playOffRefusedUnderLock(tx,")).toBeLessThan(clears.indexOf("tx.match.updateMany("));
+  });
+
+  it("a report is approved or turned down only as the page showed it, asked under the lock and before anything else", () => {
+    const fns = functionsOf(readSource("src/lib/services/knockout-result.ts"));
+    const body = (name: string) => fns.find((f) => f.name === name)?.body ?? "";
+    const FIRST = /await lockEventFirst\(tx, input\.eventId\);\s*const asSeen = await reportAsSeenUnderLock\(tx, input, "(approve|turn down)"\);\s*if \(!asSeen\.ok\) return asSeen;/;
+    expect(FIRST.exec(body("approveTieReportUnderLock"))?.[1]).toBe("approve");
+    expect(FIRST.exec(body("setTieReportAsideUnderLock"))?.[1]).toBe("turn down");
+    const asks = body("reportAsSeenUnderLock");
+    expect(asks).toMatch(/\breportAsThePageShowed\(/);
+    expect(asks, "it reads, and writes nothing").not.toMatch(/\.(create|update|upsert|delete)\w*\(|askTheOwedDraw|keepPublishedDraw/);
+    // CONTROL: the draw asked before the report is not this.
+    expect(FIRST.test('await lockEventFirst(tx, input.eventId);\nawait askTheOwedDraw(tx, input.eventId, input.actor);\nconst asSeen = await reportAsSeenUnderLock(tx, input, "approve");\nif (!asSeen.ok) return asSeen;')).toBe(false);
   });
 
   it("CONTROL: a writer that never asks what the page showed is found, one that asks after it has written too, and one that asks first passes", () => {

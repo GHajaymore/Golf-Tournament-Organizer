@@ -81,6 +81,7 @@ import { levelForTheLastPlace, playOffAtTheCutWords } from "../services/bracket-
 import { bracketFlightsPropsOf } from "../services/bracket-flights-props";
 import { divisionFollowsTheCut } from "../services/cut-record";
 import { loadEventStateUncached } from "../services/tournament";
+import { reportOnThePage } from "./report-on-the-page";
 
 const prisma = new PrismaClient();
 const TAG = "zz-cut-more";
@@ -980,7 +981,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     const waiting = await drawOf(t);
     expect({ ties: waiting.ties, byes: waiting.byes, writtenDown: waiting.writtenDown }, "they say they have played it, so it is kept").toEqual({ ...FLIGHTS_OF_FIVE, writtenDown: FIVE });
 
-    expect((await rejectBracketReport(tie.key)).ok, "the report is turned down").toBe(true);
+    expect((await rejectBracketReport(tie.key, await reportOnThePage(prisma, t.eventId, tie.key))).ok, "the report is turned down").toBe(true);
     const after = await drawOf(t);
     expect(after.writtenDown, "Eve is still in the division written down").toEqual(FOUR);
     expect(after.inTheDraw, "Eve is still drawn").not.toContain("Eve");

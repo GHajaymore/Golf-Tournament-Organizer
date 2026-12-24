@@ -612,5 +612,11 @@ says which WINNER its page showed, a player or nobody (`showed`), and is taken o
 asked under the lock (`asThePageShowed`): otherwise the result in stands, nothing is written, no line goes on Recent
 changes, and the presser reads who beat whom. A press for the winner already in is answered yes and writes nothing, so a
 second press of a name is a take-back only on a page that shows that name; never read which press it is off the result
-that happens to be in. A page loaded before `showed` was sent is out of date. Not covered: an approval names no report, so
-one filed again between the page and the press is the one approved.
+that happens to be in. A page loaded before `showed` was sent is out of date.
+
+**The report a page showed (24 Dec 2026).** A tie holds ONE report and a second is written over it, so the desk read Ann's
+3&2, pressed Approve, and Dee's 1 up was recorded. Approve and Turn down send the report their page showed (`reportShown`:
+who reported, who won, the margin as the row holds it) and are taken only while that is the one that waits
+(`reportAsThePageShowed`, through `reportAsSeenUnderLock`). It is asked straight after the lock, before an owed draw is
+asked: a refused press writes nothing at all. After a refusal the page is NOT refreshed, so a second press can never
+approve a report nobody has read. Never compare by the clock: replaced and then filed again as it was, it is the one shown.

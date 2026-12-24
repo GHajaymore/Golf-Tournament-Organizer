@@ -216,7 +216,8 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 - the draw's press, the To play list and an approved report write a FIRST result through `tieWriteUnderLock`
   (`recordTieUnderLock`, `approveTieReportUnderLock`); a changed or taken-back result re-reads the tie under the lock
   that `takeBackAwardsWith` takes (`tieAsSeenUnderLock`), the bracket's press and Undo on Score entry alike. Both then ask
-  whether the result in is the one the page showed (`asThePageShowed`, 24 Dec 2026: two staff on one tie);
+  whether the result in is the one the page showed (`asThePageShowed`, 24 Dec 2026: two staff on one tie). Approve and Turn
+  down ask first of all whether the report waiting is the one the page showed (`reportAsSeenUnderLock`);
 - a player's report is filed under the lock (`fileTieReportUnderLock`) and written down with its tie; one from a page
   drawn before the change is refused, with one Recent changes line written first ("Report not taken: ...") that
   records the draw as held;

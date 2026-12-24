@@ -1,5 +1,5 @@
 import "server-only";
-import type { Prisma } from "@prisma/client";
+import type { BracketReport, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { disqualifiedInDrawWords, drawnWithoutWords, type DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
 import {
@@ -45,7 +45,10 @@ import { drawRoundWords, laterTieHold, playOffShows, thirdPlaceCard, thirdPlaceF
 import { beatWords } from "@/lib/domain/knockout-play-by";
 import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
-import { asThePageShowed, cleanShowed, drawnAsSeen, sidesRead, sidesWritten, type PressedAs, type Sides, type TieDoes } from "@/lib/domain/drawn-as-seen";
+import {
+  asThePageShowed, cleanShowed, drawnAsSeen, reportAsThePageShowed, reportShown, sidesRead, sidesWritten,
+  type PressedAs, type ReportShown, type Sides, type TieDoes,
+} from "@/lib/domain/drawn-as-seen";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
 import { pairsDrawRefusal } from "@/lib/domain/round-shape";
 import { outOfDateWords } from "@/lib/domain/card-write";
@@ -181,9 +184,12 @@ function reportTurnedDownLine(said: ReportSaid & { clock: string; draw: string }
   return [`Report set aside: ${reportedHow(said)} at ${said.clock}; the tie stays open.`, said.draw].filter(Boolean).join(" ");
 }
 
-/** A player's name as the state holds it, or the words every line uses for somebody whose row is gone. */
+/** What every line calls somebody whose row is gone. */
+const NOBODY_IN_THE_FIELD = "somebody no longer in the field";
+
+/** A player's name as the state holds it, or the words for somebody whose row is gone. */
 function nameIn(state: EventState, id: string): string {
-  return state.players.find((p) => p.id === id)?.name ?? "somebody no longer in the field";
+  return state.players.find((p) => p.id === id)?.name ?? NOBODY_IN_THE_FIELD;
 }
 
 /** The two players at a tie now, named. */
@@ -666,7 +672,30 @@ async function notTakenUnderLock(
 }
 
 /**
- * APPROVE A PLAYER'S REPORT, UNDER THE EVENT'S LOCK (n14, design 5.2, 23 Dec 2026). The report is read again on the
+ * THE REPORT A PRESS IS FOR, READ UNDER THE EVENT'S LOCK (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1): Approve's and
+ * Turn down's first question, before a draw is asked or a row is touched, so a press that is refused writes nothing at all. Gone: a
+ * colleague has dealt with it. Another than the page showed: `reportAsThePageShowed` says what waits now, and it goes on waiting
+ * (`changed`: the page is left as it is, so a second press is never on a report nobody has read).
+ */
+async function reportAsSeenUnderLock(
+  tx: Prisma.TransactionClient,
+  input: { eventId: string; key: string; showed: ReportShown },
+  press: "approve" | "turn down",
+): Promise<{ ok: true; report: BracketReport } | { ok: false; error: string; changed?: true }> {
+  const report = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
+  if (!report) return { ok: false, error: "That report has already been dealt with." };
+  // The other player of the tie it was filed on. One filed before the tie was kept names only a winner.
+  const otherId = sidesRead(report.players)?.find((id) => id !== report.reportedById) ?? (report.winnerId === report.reportedById ? "" : report.winnerId);
+  const row = otherId ? await tx.player.findFirst({ where: { id: otherId, eventId: input.eventId }, select: { name: true } }) : null;
+  const other = otherId ? (row?.name ?? NOBODY_IN_THE_FIELD) : "the other player";
+  const said = reportedHow({ reporter: report.reportedBy, won: report.winnerId === report.reportedById, other, margin: report.result });
+  const asked = reportAsThePageShowed({ ...reportShown(report), said }, input.showed, press);
+  return asked.ok ? { ok: true, report } : { ...asked, changed: true };
+}
+
+/**
+ * APPROVE A PLAYER'S REPORT, UNDER THE EVENT'S LOCK (n14, design 5.2, 23 Dec 2026). It is the report the page showed, or nothing is
+ * recorded (`reportAsSeenUnderLock`), asked before the draw is asked anything. It is read on this
  * transaction, and recorded only on the tie it was filed on: its own `players`, or for a report filed before A074 the
  * tie at that place in the draw as it was before it changed (`tieInTheDrawBefore`, 5.4), or, where neither can be said,
  * today's check that the winner is still in the tie. A tie that has changed since: the report is SET ASIDE, off the
@@ -676,18 +705,21 @@ async function notTakenUnderLock(
 export async function approveTieReportUnderLock(input: {
   eventId: string;
   key: string;
+  /** The report its page showed, made safe at the door (`cleanReportShowed`). */
+  showed: ReportShown;
   actor: string;
 }): Promise<
   | { ok: true; tie: NonNullable<ReturnType<typeof tieByKey>>; winnerId: string; result: string; reportedBy: string; draw: string }
-  | { ok: false; error: string }
+  | { ok: false; error: string; changed?: true }
 > {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
+        const asSeen = await reportAsSeenUnderLock(tx, input, "approve");
+        if (!asSeen.ok) return asSeen;
         const draw = await askTheOwedDraw(tx, input.eventId, input.actor);
-        const report = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
-        if (!report) return { ok: false as const, error: "That report has already been dealt with." };
+        const { report } = asSeen;
         const state = await loadEventStateUncached(input.eventId, undefined, tx);
         const tie = state ? tieByKey(bracketDraws(state.brackets), input.key) : null;
         const m = tie?.match;
@@ -726,14 +758,16 @@ export async function approveTieReportUnderLock(input: {
  * THE CLUB SETS A REPORT ASIDE (the press "Turn down"; n14 2d, 5.2-d, 23 Dec 2026), under the event's lock. The draw may
  * have been kept only for this report (a close or a correction that found it waiting), so with it gone the draw is asked
  * again there and then (`keepPublishedDraw`, `again`), and the answer says which it did: made again, or it stands.
+ * It is the report the page showed, or nothing is set aside and the draw is asked nothing (`reportAsSeenUnderLock`).
  */
-export async function setTieReportAsideUnderLock(input: { eventId: string; key: string; actor: string }): Promise<{ ok: true; said: string } | { ok: false; error: string }> {
+export async function setTieReportAsideUnderLock(input: { eventId: string; key: string; showed: ReportShown; actor: string }): Promise<{ ok: true; said: string } | { ok: false; error: string }> {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, input.eventId);
-        const report = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });
-        if (!report) return { ok: false as const, error: "That report has already been dealt with." };
+        const asSeen = await reportAsSeenUnderLock(tx, input, "turn down");
+        if (!asSeen.ok) return asSeen;
+        const { report } = asSeen;
         const before = await loadEventStateUncached(input.eventId, undefined, tx);
         await tx.bracketReport.delete({ where: { id: report.id } });
         const asked = await keepPublishedDraw(tx, input.eventId, { again: true });

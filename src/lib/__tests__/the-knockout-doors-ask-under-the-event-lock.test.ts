@@ -124,8 +124,8 @@ function pairsNotSent(files: readonly Code[]): { met: Record<PairDoor, number>; 
   return { met, found };
 }
 
-/** Where each press on a tie says which winner its page showed: an argument, or a field of its one argument. */
-const SHOWED_AT: Record<string, number | "field"> = { setBracketWinner: 3, recordTieResult: "field", undoTieResult: "field" };
+/** Where each press on a tie says what its page showed (who had won it, or the report that waits): an argument, or a field of its one argument. */
+const SHOWED_AT: Record<string, number | "field"> = { setBracketWinner: 3, recordTieResult: "field", undoTieResult: "field", approveBracketReport: 1, rejectBracketReport: 1 };
 
 function winnersNotSent(files: readonly Code[]): { met: string[]; found: string[] } {
   const met: string[] = [];
@@ -140,7 +140,7 @@ function winnersNotSent(files: readonly Code[]): { met: string[]; found: string[
         const field = input && ts.isObjectLiteralExpression(input) ? input.properties.find((p) => p.name?.getText(sf) === "showed") : undefined;
         const said = where === "field" ? (field && ts.isPropertyAssignment(field) ? field.initializer : field) : call.arguments[where];
         if (!said || said.kind === ts.SyntaxKind.NullKeyword || (ts.isIdentifier(said) && said.text === "undefined")) {
-          found.push(`${c.path}:${lineOf(sf, call)}: ${name}(...) does not say which winner the page showed`);
+          found.push(`${c.path}:${lineOf(sf, call)}: ${name}(...) does not say what the page showed`);
         }
       }
     }
@@ -316,11 +316,11 @@ describe("the knockout's doors ask under the event's lock (n14, design section 6
   );
 
   it(
-    "1. every press on a tie says which winner its page showed",
+    "1. every press on a tie says what its page showed: who had won, or which report waits",
     () => {
       const { met, found } = winnersNotSent(tree());
       expect([...new Set(met)].sort(), "a door with no call met: the sweep is not looking").toEqual(Object.keys(SHOWED_AT).sort());
-      expect(found, "send who the page showed as the winner, or nobody: two staff on the same tie (24 Dec 2026)").toEqual([]);
+      expect(found, "send who the page showed as the winner, or nobody, or the report it showed: two staff on the same tie (24 Dec 2026)").toEqual([]);
     },
     WHOLE_TREE_SWEEP_TIMEOUT,
   );
@@ -331,10 +331,13 @@ describe("the knockout's doors ask under the event's lock (n14, design section 6
     expect(find("await setBracketWinner(key, winner, [a, b], undefined);")).toBe(1);
     expect(find('await recordTieResult({ key, players: [a, b], winnerId, how: "played" });')).toBe(1);
     expect(find("await undoTieResult({ key, players: [a, b] });")).toBe(1);
+    expect(find("await approveBracketReport(tie.key);")).toBe(1);
+    expect(find("await rejectBracketReport(tie.key, undefined);")).toBe(1);
     // And lets through what is right.
     expect(find('await setBracketWinner(key, winner, [a, b], m.winnerId ?? "");')).toBe(0);
     expect(find('await recordTieResult({ key, players: [a, b], winnerId, how: "played", showed: "" });')).toBe(0);
     expect(find("await undoTieResult({ key, players: [a, b], showed });")).toBe(0);
+    expect(find("await approveBracketReport(tie.key, reportShown(tie.report));")).toBe(0);
   });
 
   it("1. CONTROL: sees a call with no pair, one with nothing for it, one of one player, and the door handed on as a value", () => {

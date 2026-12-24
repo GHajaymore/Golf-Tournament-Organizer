@@ -799,6 +799,28 @@ describe("Approve and Turn down, on a report that may have been replaced since t
     expect(await linesOf(w, "knockout.reject")).toHaveLength(1);
   });
 
+  /**
+   * NOTHING AT ALL (24 Dec 2026): a draw that is owed a question is asked it by the next press on it, which writes a line. A press that is
+   * refused for the report it showed is refused before that, so the question waits, with its mark, for one that is taken.
+   */
+  const owedAQuestion = async () => {
+    const w = await heldByTheReport();
+    await watch.stage.update({ where: { id: w.stageId }, data: { drawOwedAt: new Date("2026-12-23T19:05:00Z") } });
+    return w;
+  };
+  it.each(VERBS)("%s, from the page that shows Ann's, on a draw that is owed a question: refused, and the draw is asked nothing", async (verb) => {
+    const w = await owedAQuestion();
+    const before = await everything(w);
+    expect(await verdict(verb, w, ANNS)).toEqual({ ok: false, error: REPLACED(verb, DEES_SAID) });
+    expect(await everything(w), "a refused press asked the draw its question, and wrote what came of it").toEqual(before);
+  });
+  it("CONTROL. Approve, from the page that shows Dee's, on a draw that is owed a question: it is asked, and Dee is recorded", async () => {
+    const w = await owedAQuestion();
+    expect(await verdict("Approve", w, DEES)).toMatchObject({ ok: true, winnerId: w.id.Dee });
+    expect(await scores(w)).toEqual([{ key: FIRST, winnerId: w.id.Dee, result: "1 up" }]);
+    expect((await watch.stage.findUniqueOrThrow({ where: { id: w.stageId }, select: { drawOwedAt: true } })).drawOwedAt).toBeNull();
+  });
+
   it.each(VERBS)("CONTROL R6. Dee's was put over Ann's, and then Ann's again exactly as it was: it is the one the page showed, so %s is taken", async (verb) => {
     const w = await reported(ANNS, DEES, ANNS);
     expect(await verdict(verb, w, ANNS)).toMatchObject({ ok: true });

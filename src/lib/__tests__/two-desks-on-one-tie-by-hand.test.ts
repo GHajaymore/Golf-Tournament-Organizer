@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asThePageShowed, cleanShowed, NOTHING_TO_TAKE_BACK, resultAsShown, type PressedAs } from "@/lib/domain/drawn-as-seen";
+import { asThePageShowed, cleanReportShowed, cleanShowed, NOTHING_TO_TAKE_BACK, reportAsThePageShowed, reportShown, resultAsShown, type PressedAs, type ReportShown } from "@/lib/domain/drawn-as-seen";
 import { playOffShows } from "@/lib/domain/knockout-ties";
 
 /**
@@ -134,10 +134,42 @@ describe("a margin typed, the margin its box showed, and the margin that is in",
   });
 });
 
+/** The fourteenth sheet, section 1: eight reports a tie of two players may hold (who reported, who won, one of two margins), each against each. */
+describe("the report a page showed, and the one that waits", () => {
+  const all: ReportShown[] = [ANN, DEE].flatMap((by) => [ANN, DEE].flatMap((winnerId) => ["3&2", ""].map((margin) => ({ by, winnerId, margin }))));
+  const said = "zz-Dee reported beating zz-Ann 1 up";
+
+  it("only the very same report is answered for: 8 of the 64, for either press", () => {
+    for (const press of ["approve", "turn down"] as const) {
+      const taken = all.flatMap((waiting) => all.filter((showed) => reportAsThePageShowed({ ...waiting, said }, showed, press).ok).map((showed) => [waiting, showed]));
+      expect(taken).toEqual(all.map((one) => [one, one]));
+    }
+  });
+  it("the sentences: what waits now, what was not done, and what to do", () => {
+    const [waiting, showed] = [{ by: DEE, winnerId: DEE, margin: "1 up", said }, { by: ANN, winnerId: ANN, margin: "3&2" }];
+    expect(reportAsThePageShowed(waiting, showed, "approve")).toEqual({
+      ok: false, error: "That report has changed since this page was loaded: zz-Dee reported beating zz-Ann 1 up, so nothing was recorded. Reload to see the report as it is.",
+    });
+    expect(reportAsThePageShowed(waiting, showed, "turn down")).toEqual({
+      ok: false, error: "That report has changed since this page was loaded: zz-Dee reported beating zz-Ann 1 up, so nothing was turned down. Reload to see the report as it is.",
+    });
+  });
+});
+
 describe("what a page sends", () => {
   it("a player's id or nobody is read; anything else does not say, and is never read as nobody", () => {
     expect([cleanShowed(ANN), cleanShowed("")]).toEqual([ANN, ""]);
     for (const raw of [undefined, null, 0, false, [], [ANN], { not: "" }, "x".repeat(10_000)]) expect(cleanShowed(raw), String(raw).slice(0, 20)).toBeNull();
+  });
+
+  it("a report is read only where all three of its facts are said, and nothing sent beside them is kept", () => {
+    const shown: ReportShown = { by: DEE, winnerId: ANN, margin: "" };
+    expect(cleanReportShowed(shown)).toEqual(shown);
+    expect(cleanReportShowed({ ...shown, extra: "x" })).toEqual(shown);
+    for (const raw of [undefined, null, "", ANN, 0, [], [DEE, ANN, ""], {}, { by: DEE, winnerId: ANN }, { by: DEE, margin: "" }, { winnerId: ANN, margin: "" }, { ...shown, margin: null }, { ...shown, by: [DEE] }]) {
+      expect(cleanReportShowed(raw), JSON.stringify(raw)).toBeNull();
+    }
+    expect(reportShown({ reportedById: DEE, winnerId: ANN, result: "3 and 2" }), "the margin as the row holds it").toEqual({ by: DEE, winnerId: ANN, margin: "3 and 2" });
   });
 
   /** The play-off for third is a match, so it may be halved or part played: neither is nobody's result in the sense of none. */

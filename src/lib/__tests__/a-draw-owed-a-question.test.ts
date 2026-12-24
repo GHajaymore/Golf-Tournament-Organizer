@@ -348,7 +348,13 @@ describe("a result, a report and an approval ask an owed draw first", () => {
     fake.add("BracketReport", { eventId: "e", key: KEY, winnerId: P(1), result: "3&2", reportedById: P(1), reportedBy: `zz ${P(1)}`, players: PAIR.join("|") });
     fifthIsFirst();
     mark();
-    expect(await approveTieReportUnderLock({ eventId: "e", key: KEY, actor: "zz Sec" })).toMatchObject({ ok: true, draw: "" });
+    // On another report than the page showed it is refused, and the draw is asked nothing: a refused press writes nothing at all.
+    const showed = { by: P(1), winnerId: P(1), margin: "3&2" };
+    const another = await approveTieReportUnderLock({ eventId: "e", key: KEY, showed: { ...showed, margin: "2&1" }, actor: "zz Sec" });
+    expect(another).toMatchObject({ ok: false, changed: true, error: expect.stringMatching(/^That report has changed since this page was loaded: zz p01 reported beating zz p04 3&2, so nothing was recorded\./) });
+    expect([results(), reports(), drawn(), lines()]).toEqual([0, 1, OLD, []]);
+    expect(medal().drawOwedAt, "the question still waits for a press that is taken").not.toBeNull();
+    expect(await approveTieReportUnderLock({ eventId: "e", key: KEY, showed, actor: "zz Sec" })).toMatchObject({ ok: true, draw: "" });
     expect([results(), reports(), drawn(), medal().drawOwedAt]).toEqual([1, 0, OLD, null]);
     expect(lines()).toHaveLength(1);
     expect(lines()[0]).toContain("The draw was kept: a result has been reported for zz p01 v zz p04.");
@@ -368,8 +374,9 @@ describe("a result, a report and an approval ask an owed draw first", () => {
         .flatMap((src) => src.split(/\n(?=(?:export )?(?:async )?function )/).slice(1))
         .map((b) => ({ name: /function (\w+)/.exec(b)![1], body: b.split(/\n\}\r?\n/)[0] }))
         .filter((b) => !THE_WRITES.includes(b.name) && WRITES_ONE.test(b.body));
+    // Approve first asks whether it is the report the page showed, which reads one row and writes nothing (24 Dec 2026).
     const ASKS =
-      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:if \(!input\.seen\.some\(\(id\) => input\.reporterIds\.has\(id\)\)\) return \{ ok: false as const, error: NOT_IN_THE_TIE \};\s*)?(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
+      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:const asSeen = await reportAsSeenUnderLock\(tx, input, "approve"\);\s*if \(!asSeen\.ok\) return asSeen;\s*)?(?:if \(!input\.seen\.some\(\(id\) => input\.reporterIds\.has\(id\)\)\) return \{ ok: false as const, error: NOT_IN_THE_TIE \};\s*)?(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
     const everywhere = ["src/app/actions", "src/lib/services"].flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => readSource(`${dir}/${f}`)));
     const doors = doorsIn(everywhere);
     expect(doors.map((d) => d.name).sort()).toEqual(["approveTieReportUnderLock", "fileTieReportUnderLock", "recordLoneWinnerUnderLock", "recordTieUnderLock", "setBracketWinner"]);

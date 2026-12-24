@@ -2,6 +2,7 @@ import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { loadEventState } from "../services/tournament";
+import { reportOnThePage } from "./report-on-the-page";
 
 /**
  * A COMPLETED EVENT'S RESULT CANNOT BE CHANGED, CLEARED, DISPUTED OR DISQUALIFIED OUT OF THE BOARD
@@ -154,6 +155,7 @@ describe("a completed knockout keeps its result", () => {
     const report = { eventId, key: final.key, winnerId: first.a.playerId!, result: "1 up", reportedById: reporter.id, reportedBy: reporter.name };
     await prisma.bracketReport.create({ data: report });
 
+    const page = await reportOnThePage(prisma, eventId, final.key);
     // recordTieResult on the unplayed final, approving and rejecting the pending report: all refused, nothing moves.
     const state = async () => ({ winners: await winnerRows(eventId), reports: await reportRows(eventId) });
     await refusedWhileCompleted(
@@ -162,8 +164,8 @@ describe("a completed knockout keeps its result", () => {
       state,
       closed("record a tie's result"),
     );
-    await refusedWhileCompleted(eventId, () => approveBracketReport(final.key), state, closed("approve a reported result"));
-    await refusedWhileCompleted(eventId, () => rejectBracketReport(final.key), state, closed("turn down a reported result"));
+    await refusedWhileCompleted(eventId, () => approveBracketReport(final.key, page), state, closed("approve a reported result"));
+    await refusedWhileCompleted(eventId, () => rejectBracketReport(final.key, page), state, closed("turn down a reported result"));
     // A player's own report of a result is refused too: nothing for the committee to approve after the close.
     await prisma.bracketReport.deleteMany({ where: { eventId } });
     session = { eventId, email: reporter.email, viewRole: "player", name: reporter.name, role: "player" };
@@ -173,7 +175,7 @@ describe("a completed knockout keeps its result", () => {
     expect(await said(() => reportBracketResult(final.key, first.a.playerId!, "1 up", pairOf(final)))).toBe("");
     expect(await reportRows(eventId)).toHaveLength(1);
     asStaff(eventId);
-    expect(await said(() => approveBracketReport(final.key))).toBe("");
+    expect(await said(async () => approveBracketReport(final.key, await reportOnThePage(prisma, eventId, final.key)))).toBe("");
     expect((await winnerRows(eventId)).some((r) => r.key === final.key)).toBe(true);
   });
 });

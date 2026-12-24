@@ -24,6 +24,7 @@ vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof 
 import { undoTieResult } from "@/app/actions/knockout-results";
 import { approveBracketReport, recordTieResult, reportBracketResult, saveScorecard, setBracketWinner, setRoundClosed } from "@/app/actions/tournament";
 import { byHand, knockout, knockoutDrawClub, medal, over, type Club, type Round } from "./knockout-draw-club";
+import { reportOnThePage } from "./report-on-the-page";
 
 const prisma = new PrismaClient();
 const TAG = "zz-open-round-waits";
@@ -105,10 +106,10 @@ describe("the first result waits until the round is closed", () => {
     const t = await published();
     taken(await reports(t, FIRST, "Ann", "Dee"), "SET-UP: Ann reports");
     expect(await opens(t), "a report holds the draw, so the press that opens the round says nothing of it").toEqual({ ok: true });
-    expect(await approveBracketReport(FIRST)).toEqual({ ok: false, error: AGAIN() });
+    expect(await approveBracketReport(FIRST, await reportOnThePage(prisma, t.eventId, FIRST))).toEqual({ ok: false, error: AGAIN() });
     expect(await held(t)).toEqual({ results: [], reports: [`${FIRST} Ann`], ties: OLD });
     taken(await closes(t), "Round 1 closes");
-    taken(await approveBracketReport(FIRST), "approved");
+    taken(await approveBracketReport(FIRST, await reportOnThePage(prisma, t.eventId, FIRST)), "approved");
     expect(await held(t)).toEqual({ results: [`${FIRST} Ann`], reports: [], ties: OLD });
   });
 
@@ -120,7 +121,7 @@ describe("the first result waits until the round is closed", () => {
     taken(await opens(t), "SET-UP: Round 1 opens");
     taken(await reports(t, FIRST, "Ann", "Dee"), "Ann reports it again");
     taken(await records(t, SECOND, "Bob", "Cal"), "Bob beat Cal");
-    taken(await approveBracketReport(FIRST), "and now a result holds the draw, so hers is approved");
+    taken(await approveBracketReport(FIRST, await reportOnThePage(prisma, t.eventId, FIRST)), "and now a result holds the draw, so hers is approved");
     expect(await held(t)).toEqual({ results: [`${FIRST} Ann`, `${SECOND} Bob`], reports: [], ties: OLD });
   });
 

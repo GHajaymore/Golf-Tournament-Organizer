@@ -234,7 +234,7 @@ import {
 } from "@/lib/domain/bracket-flights";
 import { closedWithoutAsking, reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
-import { asDrawn, asThePageShowed, cleanSeen, cleanShowed, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, asThePageShowed, cleanReportShowed, cleanSeen, cleanShowed, drawnAsSeen, sidesOf, STAMPED, type ReportShown, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
 import type { WhoGoesThrough } from "@/lib/services/who-goes-through";
 // The boundary's one margin rule — a player's report and the console's result
@@ -5859,16 +5859,23 @@ export async function reportBracketResult(
  * the report and the approval an organizer may have recorded a result by hand, or a close or a corrected card may have
  * made the draw again, and a report is recorded only on the tie it was filed on. One whose tie has changed is set
  * aside, on the record, and nothing is recorded (Q2, Q4). `draw` as at the other two doors (`TieRecorded`).
+ *
+ * `showed`: the report the page showed (`reportShown`; 24 Dec 2026). A tie holds one report and the other player's is written over
+ * it, so a press on the first recorded the second, and the desk was told the first one's winner goes through. It is recorded only while
+ * it is the one that waits. `winnerId`, on a yes: whom the club recorded, for the screen to name.
  */
-export async function approveBracketReport(key: string): Promise<{ ok: boolean; error?: string; draw?: string }> {
+export async function approveBracketReport(key: string, showed?: ReportShown): Promise<{ ok: boolean; error?: string; winnerId?: string; draw?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string") return { ok: false, error: "That report has already been dealt with." };
+  const report = cleanReportShowed(showed);
+  if (report === null) return { ok: false, error: outOfDateWords("press") };
   const { approveTieReportUnderLock } = await import("@/lib/services/knockout-result");
-  const approved = await approveTieReportUnderLock({ eventId, key, actor: await actorName() });
+  const approved = await approveTieReportUnderLock({ eventId, key, showed: report, actor: await actorName() });
   if (!approved.ok) {
-    await refresh();
+    // Another report waits now: the page keeps the one it showed until somebody reloads it, or a second press would approve one unread.
+    if (!approved.changed) await refresh();
     return { ok: false, error: approved.error };
   }
   const m = approved.tie.match;
@@ -5881,20 +5888,23 @@ export async function approveBracketReport(key: string): Promise<{ ok: boolean; 
     `${approved.tie.round}: ${winner} beat ${loser}${approved.result ? ` ${approved.result}` : ""} — approved, as reported by ${approved.reportedBy}`,
   );
   await refresh();
-  return approved.draw ? { ok: true, draw: approved.draw } : { ok: true };
+  return { ok: true, winnerId: approved.winnerId, ...(approved.draw ? { draw: approved.draw } : {}) };
 }
 
 /**
  * Staff set a player's report aside (the press "Turn down"); the tie stays waiting on a result. Under the event's lock,
  * and the draw is asked again there and then: it may have been kept only for this report (5.2-d). The answer says which.
+ * `showed` as for Approve: a report the page never showed is not turned down.
  */
-export async function rejectBracketReport(key: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+export async function rejectBracketReport(key: string, showed?: ReportShown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "turn down a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string") return { ok: false, error: "That report has already been dealt with." };
+  const report = cleanReportShowed(showed);
+  if (report === null) return { ok: false, error: outOfDateWords("press") };
   const { setTieReportAsideUnderLock } = await import("@/lib/services/knockout-result");
-  const aside = await setTieReportAsideUnderLock({ eventId, key, actor: await actorName() });
+  const aside = await setTieReportAsideUnderLock({ eventId, key, showed: report, actor: await actorName() });
   if (!aside.ok) return { ok: false, error: aside.error };
   await refresh();
   return { ok: true, said: aside.said };
