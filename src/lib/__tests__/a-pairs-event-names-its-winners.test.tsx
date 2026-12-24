@@ -209,7 +209,7 @@ describe("the season", () => {
       expect(p.suggestion, format).toMatchObject({ ok: false, reason: "tied" });
       // Everybody level is named on the screen, in the sentence; the press that opens one "... won" for each of them is fixed words.
       const page = await screen();
-      expect(page.replace(/<[^>]*>/g, ""), format).toContain("zz a1, zz a2 and zz a3 finished level. The committee decides this one");
+      expect(page, format).toMatch(/>zz a1, zz a2 and zz a3<\/b> finished level\. The committee decides this one/);
       expect(page, format).toMatch(/ Choose who won<\/button>/);
       expect(await confirmChampion("e", "a1"), format).toEqual({ ok: true, championName: "zz a1" });
       expect(await onTheBoard(), format).toEqual(["zz a1"]);
