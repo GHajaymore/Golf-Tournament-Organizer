@@ -1,0 +1,32 @@
+[
+  {
+    "what": "NB9 the names go back on the button that opens the choice",
+    "file": "src/components/HonoursBoard.tsx",
+    "from": "Choose who won",
+    "to": "Decide between{\" \"}\n                      {p.suggestion.tied.map((t) => t.name).join(\" and \")}",
+    "note": "landsWithBuild: true. Expected red: everybody level is told by a button of fixed words.",
+    "unit": [
+      "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+    ]
+  },
+  {
+    "what": "NB10 the sentence no longer names who is level",
+    "file": "src/components/HonoursBoard.tsx",
+    "from": "namesOf(p.suggestion.tied)",
+    "to": "\"Two players\"",
+    "note": "landsWithBuild: true. Anchored on the call the design asks for (namesOf). Expected red: the sentence with zz a1, zz a2 and zz a3.",
+    "unit": [
+      "src/lib/__tests__/a-pairs-event-names-its-winners.test.tsx"
+    ]
+  },
+  {
+    "what": "NB14 Add N to <tournament> loses btn-name",
+    "file": "src/components/RosterClient.tsx",
+    "from": "btn btn-name",
+    "to": "btn",
+    "note": "landsWithBuild: true. Expected red: the 320 measurement says the button \"Add 2 to …\" runs past the edge.",
+    "spec": "e2e/roster.spec.ts",
+    "project": "small-phone",
+    "grep": "the button that adds the ticked members to a tournament with a long name stays on a screen 320 wide"
+  }
+]
