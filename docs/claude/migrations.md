@@ -142,7 +142,9 @@ under the rule), and two more triggers, the schema's third and fourth:
   it; and a result (`holes`, `resultOnly`, `forfeitedBy`, `absentSide`) written on a match drawn again, by a write that does
   not move `writeNo`, is refused with SQLSTATE `TQ013`. A match of sides is let through: it is never drawn again in place.
 - `match_card_says_its_pair` (`BEFORE INSERT OR UPDATE OF "strokes"` on `MatchScorecard`): the same for a stroke card. It
-  takes `FOR SHARE` on the match first, so it waits for a draw in flight and reads what that left.
+  takes `FOR SHARE` on the match, so it waits for a draw in flight and reads what that left. For a card that is new it takes
+  the event `FOR KEY SHARE` before that (the order every press takes them in): the card's foreign key would take it after, and
+  a writer that had not taken it itself then met a clear or a redraw the wrong way round, and the card was the one ended (40P01).
 
 What goes with them:
 

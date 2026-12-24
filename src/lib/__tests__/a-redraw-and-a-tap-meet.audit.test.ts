@@ -18,6 +18,7 @@ import { randomBytes } from "node:crypto";
  *      told (P2025), never silently lost. (autoDrawTeams leaves matches alone, so there the tap simply lands.)
  *   3. a match card updated in flight (generateTeamMatches, drawLeagueWeek): the redraw waits on the card's MATCH, then refuses.
  *   3b. the card's row alone held, by a write that is not a score: the redraw waits on the card's own lock, then goes on.
+ *   3c. a side's FIRST card, by a writer that takes no event itself: it waits for the event before it holds the match.
  *   4. a team card inserted in flight (autoDrawTeams): the Team lock waits, then refuses.
  *   5. CONTROLS: no racer, the redraw runs; two first "Generate" presses together draw ONE round robin.
  *
@@ -326,6 +327,37 @@ for (const door of ["drawLeagueWeek", "generateTeamMatches"] as const) {
     }, 30_000);
   });
 }
+
+/**
+ * The build before A075 stores a side's first card with one INSERT and takes no event itself; A075's trigger is what it meets in
+ * the minutes of a deploy. A clear and a redraw hold the event and then ask for the match. Holding the match while it waited for
+ * the event, the card and that press waited for each other, and the database ended the card (40P01).
+ */
+describe("a side's first card, stored by the build before, while a press holds the event", () => {
+  it("3c. the card waits holding nothing: the press gets its match and is not ended, and then the card lands", async () => {
+    const s = await scenario("generateTeamMatches");
+    const id = `${TAG}-first-card-${counter}`;
+    let card: Promise<string> = Promise.resolve("never sent");
+    const press = holdWrite(async (t) => {
+      await t.$queryRaw`SELECT id FROM "Event" WHERE id = ${s.eventId} FOR UPDATE`;
+      const [{ pid }] = await t.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
+      card = prisma.$executeRaw`INSERT INTO "MatchScorecard" ("id", "eventId", "matchId", "slot", "strokes")
+        VALUES (${id}, ${s.eventId}, ${s.matchId}, 'A', ${ONE_STROKE})`.then(
+        () => "stored",
+        (e: unknown) => String(e),
+      );
+      await waitBlockedBy(pid, /INSERT INTO "MatchScorecard"/);
+      await t.$queryRaw`SELECT id FROM "Match" WHERE id = ${s.matchId} FOR UPDATE`;
+    });
+    press.release();
+    const pressed = await press.done.then(
+      () => "went through",
+      (e: unknown) => String(e),
+    );
+    expect({ pressed, card: await card }).toEqual({ pressed: "went through", card: "stored" });
+    expect((await prisma.matchScorecard.findUniqueOrThrow({ where: { id } })).strokes).toBe(ONE_STROKE);
+  }, 30_000);
+});
 
 describe("autoDrawTeams: a team card inserted in flight", () => {
   it("4. the Team lock waits, then the redraw is refused and the sides stand", async () => {
