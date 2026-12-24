@@ -77,6 +77,63 @@ describe("what the page showed, what is in, and the press", () => {
   });
 });
 
+/**
+ * A MARGIN SAYS THE MARGIN ITS BOX SHOWED (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 2). `stands` gains the margin that is
+ * in; the press gains the margin its box showed and what was typed. The winner is asked first; then the margin already in, typed again,
+ * is a yes that writes nothing; then the margin shown has to be the margin in.
+ */
+describe("a margin typed, the margin its box showed, and the margin that is in", () => {
+  const holds = (now: string, margin: string) => ({ ...stands(now), margin });
+  const box = (showed: string, margin: string, typed: string) => ({ press: "margin" as const, showed, margin, typed });
+  const CHANGED = (now: string, not: string) => `That tie's margin has changed since this page was loaded: zz-Ann beat zz-Dee ${now}, so ${not}. Reload the draw and type it again if it needs changing.`;
+  const TAKEN_OFF = "That tie's margin was taken off since this page was loaded, so 2&1 was not kept. Reload the draw and type it again if it needs changing.";
+  const ANOTHER_WINNER = "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again.";
+
+  /** What is in, what the box showed, what was typed: all beside Ann. */
+  const TAKEN: [string, string, string, string, string][] = [
+    ["CONTROL M1. none, none, 3&2", "", "", "3&2", "change"],
+    ["M3. 3&2, none, 3&2: two desks agree", "3&2", "", "3&2", "in already"],
+    ["CONTROL M6. 3&2, its own 3&2, 3&1", "3&2", "3&2", "3&1", "change"],
+    ["CONTROL. 3&2, 3&2, the box emptied", "3&2", "3&2", "", "change"],
+    ["none, 3&2, the box emptied: two desks agree", "", "3&2", "", "in already"],
+  ];
+  it.each(TAKEN)("%s", (_, now, showed, typed, does) => {
+    expect(asThePageShowed(holds(ANN, now), box(ANN, showed, typed))).toEqual({ ok: true, does });
+  });
+
+  const REFUSED: [string, string, string, string, string][] = [
+    ["M2. 3&2, none, 2&1", "3&2", "", "2&1", CHANGED("3&2", "2&1 was not kept")],
+    ["M4. none, 3&2, 2&1", "", "3&2", "2&1", TAKEN_OFF],
+    ["M5. 2&1, 3&2, the box emptied", "2&1", "3&2", "", CHANGED("2&1", "it was not taken off")],
+    ["M7. 2&1, its own 3&2, 3&1", "2&1", "3&2", "3&1", CHANGED("2&1", "3&1 was not kept")],
+    ["M8. 1 up on another record, none, 2&1", "1 up", "", "2&1", CHANGED("1 up", "2&1 was not kept")],
+    ["M11. 3&2 whose answer was lost, none, 3&1", "3&2", "", "3&1", CHANGED("3&2", "3&1 was not kept")],
+  ];
+  it.each(REFUSED)("REFUSED: %s", (_, now, showed, typed, error) => {
+    expect(asThePageShowed(holds(ANN, now), box(ANN, showed, typed))).toEqual({ ok: false, error });
+  });
+
+  it("CONTROL M9. the winner is asked first, whatever the margins are, the very one typed among them", () => {
+    for (const winner of [DEE, NOBODY]) {
+      for (const margin of ["", "3&2"]) expect(asThePageShowed(holds(winner, margin), box(ANN, "3&2", "3&2")), `${winner}/${margin}`).toEqual({ ok: false, error: ANOTHER_WINNER });
+    }
+  });
+
+  /** Every winner and margin that is in, shown and typed: what the ruling says of all of them at once. */
+  it("a margin is changed only where the page showed that winner and that margin, and a yes that writes nothing is for what is in", () => {
+    const MARGINS = ["", "3&2", "2&1"];
+    const met = { change: 0, "in already": 0, refused: 0 };
+    for (const now of [NOBODY, ANN, DEE]) for (const showed of [NOBODY, ANN, DEE]) for (const margin of MARGINS) for (const shows of MARGINS) for (const typed of MARGINS) {
+      const answer = asThePageShowed(holds(now, margin), box(showed, shows, typed));
+      const right = now === NOBODY || now !== showed ? "refused" : typed === margin ? "in already" : shows === margin ? "change" : "refused";
+      met[right] += 1;
+      expect(answer.ok ? answer.does : "refused", JSON.stringify({ now, margin, showed, shows, typed })).toBe(right);
+    }
+    // Two winners a page may show rightly. Of each: 9 typed what is in; of the other 18, one in three was shown it.
+    expect(met).toEqual({ change: 12, "in already": 18, refused: 213 });
+  });
+});
+
 describe("what a page sends", () => {
   it("a player's id or nobody is read; anything else does not say, and is never read as nobody", () => {
     expect([cleanShowed(ANN), cleanShowed("")]).toEqual([ANN, ""]);

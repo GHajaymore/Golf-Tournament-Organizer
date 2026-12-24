@@ -407,6 +407,80 @@ describe("a margin belongs to the winner it was typed for", () => {
   });
 });
 
+/**
+ * A MARGIN GOES WITH THE MARGIN ITS BOX SHOWED (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 2), so the club can refuse one
+ * typed over a colleague's. What a box showed follows the desk's OWN saves: once the club has said yes to 2&1, that is what the next one
+ * was typed over, though the draw on the screen has not been told. What the club does with it is `two-desks-on-one-tie.audit.test.ts`'s.
+ */
+describe("a margin says which margin its box showed", () => {
+  const over = () => club.sent.filter(([what]) => what === "margin").map(([, , typed, , showed]) => [typed, showed]);
+
+  it("M1. it is sent after the winner: the stored margin, or none", async () => {
+    await leaveWith("2&1");
+    expect(club.sent).toEqual([["margin", first.key, "2&1", first.a.playerId, "3&2"]]);
+    await answer({ ok: true });
+    await show(BOTH, { [first.key]: "2&1" });
+    await leaveWith("1 up", second);
+    expect(club.sent.at(-1)).toEqual(["margin", second.key, "1 up", second.a.playerId, ""]);
+  });
+
+  it("M5. a box emptied says what it showed too", async () => {
+    await leaveWith("");
+    expect(over()).toEqual([["", "3&2"]]);
+  });
+
+  it("M6. its own 2&1 was kept and the screen is not told yet: the next one was typed over 2&1", async () => {
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    await leaveWith("1 up");
+    expect(over(), "the desk's own correction would be refused as a colleague's").toEqual([["2&1", "3&2"], ["1 up", "2&1"]]);
+  });
+
+  it("M6. two left one after the other, the first not answered yet: the second says what the first's answer made true", async () => {
+    await leaveWith("2&1");
+    await leaveWith("1 up");
+    expect(over(), "CONTROL: one at a time").toHaveLength(1);
+    await answer({ ok: true });
+    expect(over()).toEqual([["2&1", "3&2"], ["1 up", "2&1"]]);
+  });
+
+  it("the first of the two is refused: nothing of its own was kept, so the second still says 3&2", async () => {
+    await leaveWith("2&1");
+    await leaveWith("1 up");
+    await answer({ ok: false, error: "This tournament is completed." });
+    expect(over()).toEqual([["2&1", "3&2"], ["1 up", "3&2"]]);
+  });
+
+  it("M7. the draw drawn again with a colleague's margin: that is what the box shows, and what it says", async () => {
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    await show(A, { [first.key]: "4&3" });
+    expect(box().value, "CONTROL: the colleague's margin is in the box").toBe("4&3");
+    await leaveWith("1 up");
+    expect(over().at(-1)).toEqual(["1 up", "4&3"]);
+  });
+
+  it("M11. the answer was lost, so nobody knows whether 2&1 is in: the next one says what it knew, 3&2, and the club's refusal is read beside its tie", async () => {
+    await leaveWith("2&1");
+    await answerIsLost();
+    expect(beside(), "CONTROL: it is not called saved").toBe("Not sure");
+    await leaveWith("1 up");
+    expect(over()).toEqual([["2&1", "3&2"], ["1 up", "3&2"]]);
+    const refused = `That tie's margin has changed since this page was loaded: ${first.a.name} beat ${first.b.name} 2&1, so 1 up was not kept. Reload the draw and type it again if it needs changing.`;
+    await answer({ ok: false, error: refused });
+    expect(alerts()).toEqual([`Result of ${FIRST}: ${refused}`]);
+    expect(beside()).not.toContain("Saved");
+  });
+
+  it("another winner's box starts from what is stored for that winner, never from the first one's", async () => {
+    await leaveWith("2&1");
+    await answer({ ok: true });
+    await show(B, {});
+    await leaveWith("1 up");
+    expect(club.sent.at(-1)).toEqual(["margin", first.key, "1 up", first.b.playerId, ""]);
+  });
+});
+
 describe("a winner pressed", () => {
   const DROPPED = () => new TypeError("Failed to fetch");
   const FAULT = () => new Error("An unexpected response was received from the server.");

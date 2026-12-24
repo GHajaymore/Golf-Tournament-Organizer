@@ -322,6 +322,132 @@ describe("Ann's result is in; one desk takes it back while the other records Dee
   });
 });
 
+const { setBracketResult } = await import("@/app/actions/tournament");
+
+/**
+ * A MARGIN IS FOR THE MARGIN ITS BOX SHOWED, as well as for the winner beside it (Golf Product Lead, 24 Dec 2026, fourteenth sheet,
+ * section 2, rows M1 to M12). Desk 1 types 3&2 and it is kept; desk 2, whose box is still empty, types 2&1 over it and neither is told.
+ * What a box says it showed once its own margin has been kept (M6, M7, M11) is the draw's own:
+ * `a-knockout-result-put-back-is-sent.test.tsx`.
+ */
+describe("a margin typed on a page that shows another margin", () => {
+  /** A margin as the draw sends it: what was typed, the winner it stands beside, and the margin its box showed. A door that takes three reads past the last. */
+  const MARGIN: (key: string, typed: string, winnerId: string, showed?: string) => Promise<Answer> = setBracketResult;
+  const types = (w: World, typed: string, showed: string, beside: Finalist = "Ann") => answered(() => MARGIN(FIRST, typed, w.id[beside], showed));
+  /** Ann has won with no margin, and then these margins, each typed at a desk whose box showed what was in. */
+  async function kept(...margins: string[]): Promise<World> {
+    const w = await annIsIn(true);
+    let was = "";
+    for (const margin of margins) {
+      expect(await types(w, margin, was), `FIXTURE: the margin was "${was}" and is now "${margin}"`).toEqual({ ok: true });
+      was = margin;
+    }
+    return w;
+  }
+  const isIn = (w: World) => watch.bracketWinner.findMany({ where: { eventId: w.eventId }, select: { key: true, winnerId: true, result: true } });
+  const written = async (w: World) => ({ in: await isIn(w), lines: await lines(w.eventId) });
+  const marginLines = async (w: World) => (await lines(w.eventId)).filter((l) => l.action === "knockout.margin").map((l) => l.detail);
+  const wasNow = (was: string, now: string) => `Semi-finals: the result's margin was ${was}, now ${now}, changed on the draw`;
+
+  /** The ruling's sentences, written out and not imported. */
+  const CHANGED = (now: string, not: string) => `That tie's margin has changed since this page was loaded: ${beat("Ann")} ${now}, so ${not}. Reload the draw and type it again if it needs changing.`;
+  const TAKEN_OFF = (typed: string) => `That tie's margin was taken off since this page was loaded, so ${typed} was not kept. Reload the draw and type it again if it needs changing.`;
+  const ANOTHER_WINNER = "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again.";
+
+  it("CONTROL M1. the box showed none and none is in: 3&2 is kept, with one line", async () => {
+    const w = await kept();
+    expect(await types(w, "3&2", "")).toEqual({ ok: true });
+    expect(await isIn(w)).toEqual([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+    expect(await marginLines(w)).toEqual([wasNow("none", "3&2")]);
+  });
+
+  it("CONTROL M6. one desk, two margins: the second says it showed the first, and is kept", async () => {
+    const w = await kept("3&2");
+    expect(await types(w, "3&1", "3&2")).toEqual({ ok: true });
+    expect(await isIn(w)).toEqual([{ key: FIRST, winnerId: w.id.Ann, result: "3&1" }]);
+    expect(await marginLines(w)).toEqual([wasNow("none", "3&2"), wasNow("3&2", "3&1")]);
+  });
+
+  const REFUSED: { row: string; in: string[]; showed: string; typed: string; says: string }[] = [
+    { row: "M2. it showed none and 3&2 is in; 2&1 typed", in: ["3&2"], showed: "", typed: "2&1", says: CHANGED("3&2", "2&1 was not kept") },
+    { row: "M4. it showed 3&2 and a colleague emptied it; 2&1 typed", in: ["3&2", ""], showed: "3&2", typed: "2&1", says: TAKEN_OFF("2&1") },
+    { row: "M5. it showed 3&2 and 2&1 is in; the box emptied", in: ["3&2", "2&1"], showed: "3&2", typed: "", says: CHANGED("2&1", "it was not taken off") },
+    { row: "M7. its own 3&2 was kept and a colleague made it 2&1 since; 3&1 typed", in: ["3&2", "2&1"], showed: "3&2", typed: "3&1", says: CHANGED("2&1", "3&1 was not kept") },
+    { row: "M11. its own 3&2 landed and the answer was lost, so it still shows none; 3&1 typed", in: ["3&2"], showed: "", typed: "3&1", says: CHANGED("3&2", "3&1 was not kept") },
+  ];
+  it.each(REFUSED)("REFUSED: $row", async ({ in: margins, showed, typed, says }) => {
+    const w = await kept(...margins);
+    const before = await written(w);
+    expect(await types(w, typed, showed), "a margin this page never showed was replaced").toEqual({ ok: false, error: says });
+    expect(await written(w), "something was written for a margin that was refused").toEqual(before);
+  });
+
+  const SO_ALREADY: { row: string; in: string[]; showed: string; typed: string }[] = [
+    { row: "M3. it showed none and 3&2 is in; 3&2 typed", in: ["3&2"], showed: "", typed: "3&2" },
+    { row: "it showed 3&2 and a colleague emptied it; the box emptied", in: ["3&2", ""], showed: "3&2", typed: "" },
+  ];
+  it.each(SO_ALREADY)("CONTROL, yes and nothing written: $row", async ({ in: margins, showed, typed }) => {
+    const w = await kept(...margins);
+    const before = await written(w);
+    expect(await types(w, typed, showed)).toEqual({ ok: true });
+    expect(await written(w), "two desks agreeing wrote a second line").toEqual(before);
+  });
+
+  it("M8. Ann was taken back and recorded again from the To play list, 1 up; 2&1 typed where the box showed none: refused, for it is another record", async () => {
+    const w = await kept();
+    expect(await answered(() => TAKE_BACK["Undo on Score entry"](w)), "FIXTURE").toMatchObject({ ok: true });
+    expect(await answered(() => recordTieResult({ key: FIRST, players: pair(w), winnerId: w.id.Ann, how: "played", margin: "1 up", showed: "" })), "FIXTURE").toMatchObject({ ok: true });
+    const before = await written(w);
+    expect(await types(w, "2&1", "")).toEqual({ ok: false, error: CHANGED("1 up", "2&1 was not kept") });
+    expect(await written(w)).toEqual(before);
+  });
+
+  it.each([
+    { row: "Dee has no margin yet", dees: "" },
+    { row: "Dee's margin is the very one the box showed and the one typed", dees: "3&2" },
+  ])("CONTROL M9. the winner is asked first. Changed to Dee, and $row: 3&2 typed for Ann is refused in the winner's own sentence", async ({ dees }) => {
+    const w = await kept(...(dees ? [dees] : []));
+    expect(await answered(() => DOORS["the draw"](w, "Dee", "Ann")), "FIXTURE: changed to Dee").toMatchObject({ ok: true });
+    // Changing the winner on the draw takes the margin off, for it was the win of the other player.
+    expect((await isIn(w)).map((r) => r.result), "FIXTURE: Ann's margin went with her").toEqual([""]);
+    if (dees) expect(await types(w, dees, "", "Dee"), "FIXTURE: Dee's own margin").toEqual({ ok: true });
+    const before = await written(w);
+    expect(await types(w, "3&2", dees)).toEqual({ ok: false, error: ANOTHER_WINNER });
+    expect(await written(w)).toEqual(before);
+  });
+
+  it("M10. a colleague's 3&2 lands while 2&1 waits for the lock: 3&2 stands, and the second desk is told what is in", async () => {
+    const w = await kept();
+    const met = await meet(atTheLock, () => types(w, "2&1", ""), () => types(w, "3&2", ""));
+    expect(met.landed, "STAGING").toEqual({ ok: true });
+    expect(await isIn(w), "a margin that landed while this one waited was replaced unread").toEqual([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+    expect(met.first).toEqual({ ok: false, error: CHANGED("3&2", "2&1 was not kept") });
+    expect(await marginLines(w)).toEqual([wasNow("none", "3&2")]);
+  });
+  it("CONTROL M10. the same 3&2 lands while 3&2 waits for the lock: both are told yes, with one line", async () => {
+    const w = await kept();
+    const met = await meet(atTheLock, () => types(w, "3&2", ""), () => types(w, "3&2", ""));
+    expect([met.landed, met.first]).toEqual([{ ok: true }, { ok: true }]);
+    expect(await marginLines(w)).toEqual([wasNow("none", "3&2")]);
+  });
+
+  /** M12. A page loaded before this went live sends no margin, and a request may send anything as it. "" is said: the box showed none. */
+  it("M12. a margin that does not say what its box showed is out of date, whatever is in and whoever has won", async () => {
+    const none = await kept();
+    const some = await kept("3&2");
+    const dees = await kept();
+    expect(await answered(() => DOORS["the draw"](dees, "Dee", "Ann")), "FIXTURE: changed to Dee").toMatchObject({ ok: true });
+    for (const w of [none, some, dees]) {
+      session = { ...session, eventId: w.eventId };
+      const before = await written(w);
+      for (const showed of [undefined, null as unknown as string, 0 as unknown as string, ["3&2"] as unknown as string, { not: "" } as unknown as string]) {
+        for (const typed of ["2&1", ""]) expect(await types(w, typed, showed as string), `typed "${typed}", sent ${JSON.stringify(showed)}`).toEqual({ ok: false, error: OUT_OF_DATE });
+      }
+      expect(await written(w)).toEqual(before);
+    }
+  });
+});
+
 /**
  * NOBODY MEETS ANYBODY: the page is minutes old, which is the same case, because the press is compared with the page and not with the
  * clock. The table of the ruling, a row for each line of it that is not a meeting's above.
