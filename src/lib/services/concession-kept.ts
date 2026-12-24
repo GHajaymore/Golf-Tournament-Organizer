@@ -46,7 +46,8 @@ const isApproved = (row: Signed, terms: ConcessionTerms): boolean => ["confirmed
 export const overTheConcession = (
   terms: ConcessionTerms,
   input: { row: ConcessionRow & Signed; holes: HoleResult[]; startHole: number; entryUnder: string },
-): OverTheConcession => scoreOverConcession({ ...input, cup: terms.cup, approved: isApproved(input.row, terms), now: new Date() });
+): OverTheConcession =>
+  scoreOverConcession({ ...input, cup: terms.cup, approved: concessionUnder(input.row) !== "" && isApproved(input.row, terms), now: new Date() });
 
 /**
  * `Match.under` as it may still be read: without the concession where the clock has approved the result since. Asked by a press that
@@ -71,7 +72,7 @@ export const concessionLine = (
   match: Parameters<typeof concessionBeneathWords>[0] & Signed,
   startHole: number,
   names: { a: string; b: string },
-): string | null => (terms.cup || isApproved(match, terms) ? null : concessionBeneathWords(match, startHole, names));
+): string | null => (terms.cup || concessionUnder(match) === "" || isApproved(match, terms) ? null : concessionBeneathWords(match, startHole, names));
 
 /** The history's line, once a write that set a concession aside or brought one back has landed. Nothing for any other write. */
 export async function recordConcession(
