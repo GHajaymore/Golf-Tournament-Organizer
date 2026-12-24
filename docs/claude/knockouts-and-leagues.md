@@ -209,7 +209,8 @@ is the one answer to what it is to the draw:
   level on nought, and the draw waited for good. Beside a medal it does not count, and the Bracket says so (`qualifiedDrawWords`).
 - **Where it decides, the order is the handicaps'** (`byHandicapThenEntry`): lowest first, to one decimal, strokes given where
   there is no index, nobody's figure last, then the order of entry. NEVER the club's tie-breakers. So is the order for now,
-  before any qualifying round has a score. A straight knockout is seeded as before.
+  before any qualifying round has a score. A straight knockout is seeded as before. In flights the Bracket says so too, "by handicap
+  for now, lowest first"; "drawn by lot" is said only of flights divided "Evenly, at random" (`flightsDrawWords`, 24 Dec 2026).
 - **Once that draw is out, only a press made to move it moves it:** a changed setting, a close after somebody in it was
   disqualified, or a close that finds another setting than the one it was made with. A new index, strokes given or a late
   entry never does. So the draw is stored WITH its setting, last in the `Event.bracketDraw` list (`serializeBracketDraw`,
@@ -598,7 +599,8 @@ The Golf Product Lead's ruling, held by `overallRounds` in `domain/overall-round
 
 A place in the draw is not a tie. Every knockout door is sent the two players its page drew and records only while
 that place still holds them, under the event's lock: otherwise it names the tie as it is now and records nothing
-(Q2: never "record it again", which invites recording a match nobody played). A press with no pair is refused as out
+(Q2: never "record it again", which invites recording a match nobody played; since 24 Dec 2026 no refusal of a winner says it, but
+"Reload the draw to see what is recorded", because a recorded winner pressed again is taken back). A press with no pair is refused as out
 of date. A report a player has filed counts as PLAYED (Q3) until the club approves it or sets it aside: the close and
 a corrected card keep the draw for it and say which ties were reported; the arrangement, the flights and how many qualify wait for it.
 Setting a report aside asks the draw again. A report whose tie changed is set aside on Approve, on the record (Q4).

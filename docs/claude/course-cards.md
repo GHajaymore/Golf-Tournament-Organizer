@@ -251,8 +251,31 @@ is now the one write of a course's pars and index on a course already held, from
 given (`teeForPlay`). `saveTee` and `nameMatchVenue` both ask `nextTeePosition`; the second used to leave 0, so a set typed
 for one match could become the whole field's.
 
+**"Every round with a score in it keeps the card it was scored on" is said only where this press kept one** (24 Dec 2026). The door
+answers `kept`, and the screen's words read it (`afterKeepWords`). Keep sent for a card another desk had just re-scored, with a new name
+in the same press, writes the name and keeps nothing, and used to say it all the same.
+
 Tested: `a-corrected-card-works-its-matches-again.test.ts`, `how-a-card-is-kept.test.ts`, and on rows
 `kept-results-keep-their-card.audit.test.ts` and `a-corrected-card-leaves-what-was-played.audit.test.ts`.
+
+## A course keeps its card while a published round is still to be played on it (24 Dec 2026)
+
+Every stroke index box emptied on a course, or the whole card, with a published round still to be played there: the round was then
+scored on the tournament's other course, strokes on the wrong holes and par 70 for 73, and nothing said so. Golf's ruling: the whole
+press is refused, in words that name the round, and nothing of it is saved. Put the figures back, or move the round first.
+
+- **One question, launch's own** (`roundCardLines`), asked before the card is written (`toPlayOnTheCard`) and after it
+  (`cardStillNeeded`, `services/course-after-scores.ts`), inside `writeScoringCard`'s transaction and behind the lock of every
+  tournament at the course. A round that was not "missing" and is now stops the save. One that had no card before is Publish's to stop.
+- **Which rounds**: of a published tournament of the club's, not casual and not completed; played, with no score, not closed. A draft is
+  stopped by Publish and a casual round is told at Score entry. Scores there are asked about FIRST, in the words they always had; under
+  Keep the card is then refused for the round still to play, and nobody is kept by halves.
+- **A stored index of eighteen noughts** is "no index" already, so saving it again takes nothing away.
+- **Every way to overwrite a stored card** goes through that one write: the course editor and Take the directory's card. Adding a
+  course, importing one and typing one for a match only ever fill a course that has no card.
+- A MATCH standing at a course of its own is not in the sentence, which speaks of rounds: score entry stops it (L1).
+
+Tested on rows: `a-round-to-play-keeps-its-card.audit.test.ts`.
 
 ## A course with scores on it is not removed (20 Dec 2026)
 
