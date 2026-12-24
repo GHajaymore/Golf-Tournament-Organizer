@@ -367,3 +367,59 @@ describe("a refusal that is not about another screen keeps the margin typed (rev
     expect(screen.text(), "beside a lock, the screen speaks of another screen or tells them to type it again").not.toMatch(/Changed to|type it again|You typed/);
   });
 });
+
+/* 3&2 is in; 2&1 typed and left, 1 up typed and left before it is answered (Golf, 24 Dec 2026, seventeenth sheet, 3d). */
+describe("a second margin left before the first is answered", () => {
+  const twoQuickly = async () => {
+    for (const margin of ["2&1", "1 up"]) {
+      await enter(box(first));
+      await typeInto(box(first), margin);
+      await leave(box(first));
+    }
+    expect(firstTieSent(), "STAGING").toEqual(["2&1"]);
+  };
+
+  it.each([
+    { row: "never reached the club", first: () => theMarginsAnswerLost(false) },
+    { row: "was refused as busy", first: () => answer({ ok: false, error: "The tournament is busy." }) },
+  ])("the first $row: the second is kept, and another screen is never said", async ({ first: firstEnds }) => {
+    await twoQuickly();
+    await firstEnds();
+    await answerEveryOne();
+    expect([club.held.get(first.key), box(first).value], "1 up, typed over the 3&2 that is in, was refused").toEqual(["1 up", "1 up"]);
+    expect(screen.text()).not.toMatch(/another screen/);
+  });
+
+  it("CONTROL a colleague's 4&3 went in between: the second is refused, naming the 4&3", async () => {
+    await twoQuickly();
+    club.held.set(first.key, "4&3");
+    await answerEveryOne();
+    expect([club.held.get(first.key), box(first).value], "a margin nobody showed them was replaced").toEqual(["4&3", "4&3"]);
+    expect(screen.text()).toMatch(typeItAgain("4&3", "1 up"));
+  });
+});
+
+/* Another winner takes the box off the page. Back again it is a new box, and leaving it with nothing typed sends nothing (Q1). */
+describe("a margin typed and never left, in a box that went", () => {
+  it("Ann's box goes with her win and comes back empty; a colleague puts the 3&2 in while they are in it; left with nothing typed: nothing is sent", async () => {
+    await enter(box(first));
+    await typeInto(box(first), "2&1");
+    box(first).ownerDocument.activeElement = null; // a browser lets go of a box that is taken away
+    await show({ ...BOTH, [first.key]: first.b.playerId! }, { [first.key]: "", [second.key]: "4&3" });
+    await show(BOTH, { [first.key]: "", [second.key]: "4&3" });
+    await enter(box(first));
+    await show(BOTH, { [first.key]: "3&2", [second.key]: "4&3" });
+    await leave(box(first));
+    expect(margins(), "a box nobody typed in was sent").toEqual([]);
+    expect(box(first).value).toBe("3&2");
+  });
+
+  it("CONTROL the row stays, and the draw is drawn again round it: left, the 2&1 is sent, over the 3&2 they saw", async () => {
+    await enter(box(first));
+    await typeInto(box(first), "2&1");
+    await show(BOTH, { [first.key]: "3&2", [second.key]: "1 up" });
+    await leave(box(first));
+    expect(margins()).toEqual([[first.key, "2&1"]]);
+    expect(allSeenByTheNextMargin()).toEqual(["3&2"]);
+  });
+});

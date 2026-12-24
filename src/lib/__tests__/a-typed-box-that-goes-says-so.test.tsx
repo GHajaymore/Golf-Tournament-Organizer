@@ -27,7 +27,7 @@ function Part({ stored }: { stored: string }) {
       <button type="button" onClick={() => setOpen(!open)}>
         Section
       </button>
-      {open && <input aria-label="the box" ref={now.box("a")} defaultValue={stored} />}
+      {open && <input aria-label="the box" ref={now.box("a")} onInput={now.typing("a")} defaultValue={stored} />}
     </>
   );
 }
@@ -72,6 +72,24 @@ describe("a box taken off the page by a part of the screen", () => {
     box().focus();
     await section();
     expect([...now.notKept]).toEqual([]);
+  });
+
+  it.each([
+    { row: "the box goes and comes back", goes: true },
+    { row: "CONTROL the box stays", goes: false },
+  ])("typed and never left, and $row; another screen makes it 11: left, it is sent only where the typing is still in it", async ({ goes }) => {
+    const typed = box();
+    typed.focus();
+    typed.value = "12";
+    await act(async () => (typed.props.onInput as (e: unknown) => void)({ currentTarget: typed }));
+    for (let press = 0; goes && press < 2; press++) await section();
+    box().focus();
+    screen.show(<Screen stored="11" />);
+    await settled();
+    let sent = false;
+    await act(async () => void (sent = now.leave("a", box().value, async () => ({ ok: true }))));
+    await settled();
+    expect([sent, box().value], "a box nobody typed in was sent").toEqual(goes ? [false, "11"] : [true, "12"]);
   });
 
   it("put back, it shows what was typed and is not saved, not the stored figure beside the words", async () => {

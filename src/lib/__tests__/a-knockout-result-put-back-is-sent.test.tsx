@@ -443,22 +443,20 @@ describe("a margin says which margin its box showed", () => {
     expect(over(), "the desk's own correction would be refused as a colleague's").toEqual([["2&1", ["3&2"]], ["1 up", ["2&1"]]]);
   });
 
-  // The first is on its way by the time the second is left, and the box shows 2&1: that is the newest margin the second was typed over.
+  // Until the first is answered the club may hold it or the 3&2 before it, so the second says both, the newest first.
   it("M6. two left one after the other, the first not answered yet: the second waits its turn, and says it was typed over 2&1", async () => {
     await leaveWith("2&1");
     await leaveWith("1 up");
     expect(over(), "CONTROL: one at a time").toEqual([["2&1", ["3&2"]]]);
     await answer({ ok: true });
-    const [, [typed, [newest]]] = over();
-    expect([over().length, typed, newest]).toEqual([2, "1 up", "2&1"]);
+    expect(over()).toEqual([["2&1", ["3&2"]], ["1 up", ["2&1", "3&2"]]]);
   });
 
   it("the first of the two is refused: the second still goes, and says what it was typed over", async () => {
     await leaveWith("2&1");
     await leaveWith("1 up");
     await answer({ ok: false, error: "This tournament is completed." });
-    const [, [typed, [newest]]] = over();
-    expect([over().length, typed, newest]).toEqual([2, "1 up", "2&1"]);
+    expect(over(), "it does not say the 3&2 that is still in, so it would be refused as another screen's").toEqual([["2&1", ["3&2"]], ["1 up", ["2&1", "3&2"]]]);
   });
 
   it("M7. the draw drawn again with a colleague's margin: that is what the box shows, and what it says", async () => {
