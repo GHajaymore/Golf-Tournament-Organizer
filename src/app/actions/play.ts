@@ -1029,11 +1029,12 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   } catch (e) {
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
     if (e instanceof ClubNotTold) throw e;
-    // It waited too long behind another press, or the database ended one of the two: never the database's own text. No card
-    // goes back with it, so there is nothing to choose between, and the phone keeps its copy and sends it again.
+    // It waited too long behind another press, or the database ended one of the two: never the database's own text. The card
+    // may be in and only what follows it ended (the round's handicaps are kept after it), so the club may hold it: no card goes
+    // back with this, the phone asks and sends its copy again, and a hole put back is still sent.
     if (redrawBusy(e)) {
       reportBusy(e);
-      return { ok: false, error: EVENT_BUSY_REFUSAL };
+      return { ...notTaken(e, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };
     }
     // A net round with no course card, said by the deriver in words. The card itself is in by then, and the answer says so.
     return notTaken(e, "Couldn't save that card.");
