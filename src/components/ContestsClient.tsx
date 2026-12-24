@@ -151,6 +151,7 @@ export function ContestsClient({
   field,
   headToHead = true,
   noCardPots = false,
+  playedBySides = false,
   contestsApply = true,
   rows = "all",
   title,
@@ -213,6 +214,11 @@ export function ContestsClient({
    * hidden it could not be taken off. The contests and the match bets do not read a player's score, and stay.
    */
   noCardPots?: boolean;
+  /**
+   * The round's format is played by sides (`needsTeams`). In stroke play nobody can return a side's card before the
+   * round is closed, so a held pot says only that, and never "sooner" (Golf Product Lead, 24 Dec 2026).
+   */
+  playedBySides?: boolean;
   /**
    * Whether NAME-A-WINNER contests belong on this screen at all.
    *
@@ -730,7 +736,9 @@ export function ContestsClient({
                       for nobody in. */}
                   {contestsApply && !headToHead && !noCardPots && game && !game.result && !game.inDispute && game.buyInCents > 0 && entered.size > 0 && !betweenSides(row.kind) && (
                     <p className="text-muted" style={{ margin: "8px 0 0", fontSize: 13, lineHeight: 1.5 }}>
-                      Worked out when you close the round, or sooner once every card is in and returned.
+                      {playedBySides
+                        ? "Worked out when you close the round."
+                        : "Worked out when you close the round, or sooner once every card is in and returned."}
                     </p>
                   )}
                   {/* Every card can be in and the pot still wait: for a dispute, on a round of matches too. */}

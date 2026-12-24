@@ -10541,6 +10541,12 @@ describe("a settled side bet on the Prizes screen", () => {
     expect(draw({ kind: "nassau" }), "a game between sides pays as each is decided").not.toContain(WAITS);
     expect(draw({}, { contestsApply: false, groupKey: "The Thursday two", rows: "on" }), "Side games is never told what a pot paid").not.toContain(WAITS);
     expect(draw({}, { headToHead: true }), "matches may be kept without a card").not.toContain(WAITS);
+    // A side's stroke-play card is returned by the close alone (Golf Product Lead, 24 Dec 2026), so "sooner" would never come.
+    const sides = draw({}, { playedBySides: true });
+    expect(sides, "a round of sides").toContain("Worked out when you close the round.");
+    expect(sides, "a round of sides").not.toContain("or sooner once every card");
+    // And the Prizes screen says which kind of round it is.
+    expect(readSource("src/app/(app)/prizes/page.tsx")).toContain("playedBySides={needsTeams(week.format)}");
   });
 
   it("says a card is in dispute, on a round of matches too, and not that a card is missing", async () => {

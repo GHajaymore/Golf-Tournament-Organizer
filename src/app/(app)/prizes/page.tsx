@@ -13,6 +13,7 @@ import { PrizesClient } from "@/components/PrizesClient";
 import { ContestsClient } from "@/components/ContestsClient";
 import { MoreInfo } from "@/components/MoreInfo";
 import { isHeadToHead } from "@/lib/stage-types";
+import { needsTeams } from "@/lib/formats";
 import { perPlayerPotRefusal, sharedBallRound } from "@/lib/domain/shared-ball";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
@@ -403,6 +404,7 @@ export default async function PrizesPage({
       {fieldGamesHere && week && !sharedBallRound(week.format) && (
         <ContestsClient
           noCardPots={noCardPots !== null}
+          playedBySides={needsTeams(week.format)}
           roundLabel={roundLabel(weeks, week.id)}
           stageId={week.id}
           contests={contests.map((c) => {
