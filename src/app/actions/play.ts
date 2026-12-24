@@ -134,7 +134,7 @@ export interface ClaimResult {
    * Refused only for now, on a match card (`RefusalMarks`): the code's session has ended, or play has not begun, no course is
    * chosen, the lineup is not announced, or another save landed first. A copy with no card on the screen waits for it, and is not put away as not saved.
    */
-  wait?: "code" | "later";
+  wait?: "code" | "later" | "moment";
 }
 
 /**

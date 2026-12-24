@@ -71,10 +71,11 @@ export type RefusalMarks = {
   mayHold?: boolean;
   /**
    * Refused only FOR NOW: the same card is taken once something else has happened. `code`: the round code on this phone has
-   * ended, and entering it again is what helps. `later`: play has not begun, something is not decided yet, or another save landed
-   * first (said by the writer of the card; two different scores on one hole are never this).
+   * ended, and entering it again is what helps. `later`: play has not begun, or something is not decided yet.
+   * `moment`: another save landed first, or the tournament was busy, and nobody has to do anything: it goes again by itself, on
+   * the clock (said by the writer of the card; two different scores on one hole are never this).
    */
-  wait?: "code" | "later";
+  wait?: "code" | "later" | "moment";
 };
 
 /** Every mark there is. Carried by name, and read only where each means something (`sendFate`, and `notOkAnswer` for `mayHold`). */

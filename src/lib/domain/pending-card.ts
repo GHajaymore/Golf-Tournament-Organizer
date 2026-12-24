@@ -534,7 +534,7 @@ export function shouldRetry(s: {
   holding?: boolean;
   /** The club said the round was deleted: final, so sending again could only be refused again (`round-gone.ts`). */
   gone?: boolean;
-  /** Refused only for now (`wait`): what has to happen first is nothing a timer can bring about. */
+  /** Refused only for now (`wait`: "code" or "later"): what has to happen first is nothing a timer can bring about. */
   forNow?: boolean;
 }): boolean {
   if (s.gone) return false;

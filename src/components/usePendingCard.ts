@@ -262,8 +262,11 @@ export function usePendingCard<T>({
   const [stopped, setStopped] = useStateHere(false);
   const [notTaken, setNotTaken] = useStateHere<{ copy: T; words: string } | null>(null);
   const [answered, setAnswered] = useStateHere<PendingCard<T>["answered"]>(null);
-  /** Refused only for now: what has to happen first is nothing a timer brings about, so the signal, the page brought back to the front and the next opening try it. */
-  const forNow = answered?.wait !== undefined;
+  /**
+   * Refused only for now: what has to happen first is nothing a timer brings about, so the signal, the page brought back to the front
+   * and the next opening try it. Not `moment`: another save landed first, nobody has anything to do, and it goes again on the clock.
+   */
+  const forNow = answered?.wait === "code" || answered?.wait === "later";
   /** The device would not take the last write — private browsing, or a full store. */
   const [unkept, setUnkept] = useStateHere(false);
   /** The club said the round was deleted: final (`round-gone.ts`). */

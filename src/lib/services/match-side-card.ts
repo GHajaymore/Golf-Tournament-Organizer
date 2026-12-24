@@ -62,7 +62,7 @@ export type SideCardWrite =
    * `redrawn`: the match is no longer the one the page drew. No card goes back: it is another pair's (`drawn-again.ts` has the words).
    * `wait`: nothing is wrong with the card. Another save landed between this one's read and its write, or the tournament was busy: sent again, it is worked from the card as it is then.
    */
-  | { ok: false; theirs?: (number | null)[]; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; redrawn?: boolean; /** With `redrawn`: the event holds the match no more. */ gone?: boolean; wait?: "later" };
+  | { ok: false; theirs?: (number | null)[]; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; redrawn?: boolean; /** With `redrawn`: the event holds the match no more. */ gone?: boolean; wait?: "moment" };
 
 /** One side's card, and the pair whose match it is for. */
 type SideCard = {
@@ -102,7 +102,7 @@ export async function writeMatchSideCard(
   const held: Card | null = unmarked ? cardOfRow(await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } })) : null;
   // Somebody is changing the draw or the sides: nothing was stored, and the person is told to send it again.
   const wrote = await refusedIfBusy(() => putSideCard(input, { read, holes, firstHole, over, page: pageOf(input.order, holes, matchId) }), EVENT_BUSY_REFUSAL);
-  if ("error" in wrote) return { ok: false, words: wrote.error, wait: "later" };
+  if ("error" in wrote) return { ok: false, words: wrote.error, wait: "moment" };
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
   await goOnIfBusy(async () => {
@@ -181,7 +181,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
     if (!landed) {
       // The row moved between the read above and this write: never overwritten.
       const now = await tx.matchScorecard.findUnique({ where: key, select: { strokes: true, writeNo: true } });
-      return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, writeNo: now?.writeNo ?? was.writeNo, wait: "later" };
+      return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, writeNo: now?.writeNo ?? was.writeNo, wait: "moment" };
     }
     await ruled.finish();
     // Every write of this card moves its number on, a hole changed or not (`STAMPED`).

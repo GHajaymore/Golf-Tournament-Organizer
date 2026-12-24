@@ -49,7 +49,7 @@ import type { HoleResult } from "@/lib/domain/types";
  */
 export type TappedWrite =
   | { ok: true; holes: HoleResult[]; /** The match's number now, and the holes whose press here is an older one than what the club holds. */ writeNo: number; notIn?: number[] }
-  | { ok: false; error: string; /** The match's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "later" };
+  | { ok: false; error: string; /** The match's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "moment" };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -190,7 +190,7 @@ export async function writeTappedHoles(input: {
       return { ok: true, holes: verdict.card, writeNo: writeNo + 1, ...named };
     }
   }
-  return { ok: false, error: "This match is being changed on another phone. Try again in a moment.", wait: "later" };
+  return { ok: false, error: "This match is being changed on another phone. Try again in a moment.", wait: "moment" };
 }
 
 /**

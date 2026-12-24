@@ -35,7 +35,7 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
 export type TeamCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. "leave" where there is none. */
   | { ok: true; stored: CardCell[]; then: MatchThen; over: string; /** The card's number now, and the holes whose press here is an older one than what the card holds (`OrderAnswer`). */ writeNo: number; notIn?: number[] }
-  | { ok: false; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; theirs?: CardCell[]; /** Another save landed between this one's read and its write, or the tournament was busy (`SideCardWrite`). */ wait?: "later" };
+  | { ok: false; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; theirs?: CardCell[]; /** Another save landed between this one's read and its write, or the tournament was busy (`SideCardWrite`). */ wait?: "moment" };
 
 /** A save whose row moved while it was judged is judged again; more than this is a row that will not settle. */
 const TRIES = 8;
@@ -139,8 +139,8 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
     });
     const now = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
     // Somebody is changing the draw or the sides: nothing was stored, and he is told to send it again.
-    if (now !== null && "error" in now) return { ok: false, words: now.error, wait: "later" };
-    if (now === null) return triesLeft > 1 ? writeTeamCard(input, triesLeft - 1) : { ok: false, words: CHANGED_WHILE_SAVING, wait: "later" };
+    if (now !== null && "error" in now) return { ok: false, words: now.error, wait: "moment" };
+    if (now === null) return triesLeft > 1 ? writeTeamCard(input, triesLeft - 1) : { ok: false, words: CHANGED_WHILE_SAVING, wait: "moment" };
     wrote = now;
   } else {
     const read = readCard === undefined ? null : cleanRead(readCard, holes);
@@ -188,13 +188,13 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
       return { landed: made.count > 0, result: made.count > 0 ? saved : null };
     });
     const swapped = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
-    if (swapped !== null && "error" in swapped) return { ok: false, words: swapped.error, wait: "later" };
+    if (swapped !== null && "error" in swapped) return { ok: false, words: swapped.error, wait: "moment" };
     if (swapped === null) {
       const now = await prisma.teamScorecard.findUnique({ where: key, select: held });
       // A save that says its order is judged on the card as it is now. So is any other where nothing moved but what is kept of the presses.
       const onlyAPress = now && existing ? now.strokes === existing.strokes && now.pickedUp === existing.pickedUp && now.sends !== existing.sends : !now && !existing;
       if (triesLeft > 1 && (page !== null || onlyAPress)) return writeTeamCard(input, triesLeft - 1);
-      return { ok: false, words: CHANGED_WHILE_SAVING, theirs: cellsOfRow(now, holes), writeNo: now?.writeNo ?? was.writeNo, wait: "later" };
+      return { ok: false, words: CHANGED_WHILE_SAVING, theirs: cellsOfRow(now, holes), writeNo: now?.writeNo ?? was.writeNo, wait: "moment" };
     }
     wrote = swapped;
   }
