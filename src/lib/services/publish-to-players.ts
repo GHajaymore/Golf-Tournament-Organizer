@@ -10,6 +10,7 @@ import { sheetCutRefusal, sheetFieldFor } from "./sheet-field";
 import { NO_BRACKET_YET, allowanceOfEvent, longEventRefusal } from "./event-limit";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "./round-cards";
 import { logAudit } from "./action-shared";
+import { flightsNotFixedYet, leaversOutOfTheFlights } from "./knockout-result";
 
 /**
  * PUBLISH TO PLAYERS, DONE (S4 slice 1, 9 Dec 2026; the rule is `domain/publish-to-players.ts`).
@@ -70,6 +71,8 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
   const moved = await refusedIfBusy(() => prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
     if (await longEventRefusal(tx, allowance, eventId, { published: true })) return { ok: false as const, error: NO_BRACKET_YET };
+    // A straight knockout's flights are fixed by this press: a flight those who have left it have emptied stays empty.
+    const flightsOpen = await flightsNotFixedYet(tx, eventId);
     // Compare-and-set on the status the rule judged (a pre-launch one, or it would have refused): a press that read the
     // tournament before another press wrote finds the row moved and writes nothing.
     const live = await tx.event.updateMany({
@@ -77,6 +80,7 @@ export async function publishToPlayersNow(eventId: string, at: Date): Promise<Pu
       data: { status: "live", launchedAt: at },
     });
     if (live.count === 0) return null;
+    if (flightsOpen) await leaversOutOfTheFlights(tx, eventId, "published");
     await tx.account.updateMany({
       where: { eventId, role: { notIn: ["admin", "assistant"] } },
       data: { role: "player" },

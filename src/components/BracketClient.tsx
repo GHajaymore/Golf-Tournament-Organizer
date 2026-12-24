@@ -15,6 +15,7 @@ import {
 } from "@/lib/domain/bracket-layout";
 import { marginWords } from "@/lib/domain/my-tie";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
+import { emptyFlightWords, type FlightDrawn } from "@/lib/domain/flight-of-one";
 import { createPortal } from "react-dom";
 import { BracketPrint } from "./BracketPrint";
 import { inWords } from "./useAction";
@@ -184,7 +185,12 @@ export function BracketDrawing({
   printTitle = "",
   locale,
   margins,
+  label = "",
+  flight,
 }: {
+  /** The draw's own name, and that it is a FLIGHT: one that holds a single player says so where it has no tie to draw. */
+  label?: string;
+  flight?: FlightDrawn;
   /** The result boxes of every draw on the screen (`useMargins`); null where nothing is recorded. */
   margins: Margins | null;
   view: BracketView;
@@ -326,6 +332,8 @@ export function BracketDrawing({
     box.scrollTop += e.top - b.top - box.clientHeight / 2 + e.height / 2;
     box.scrollLeft += e.left - b.left - box.clientWidth / 2 + e.width / 2;
   }, [highlightId, sectionShown]);
+  /** What a flight of one says in place of its ties; "" where there are ties, and for a plate or the only bracket. */
+  const noTies = flight ? emptyFlightWords({ label, view }, flight) : "";
   const gap = readOnly ? 0.5 : 1;
   const layout = useMemo(() => layoutSection(view, current.keys, gap), [view, current.keys, gap]);
   const finalKey = view.rounds[view.rounds.length - 1]?.matches[0]?.key ?? "";
@@ -469,6 +477,8 @@ export function BracketDrawing({
             seeded={seeded}
             title={[printTitle, name].filter(Boolean).join(" · ") || "The draw"}
             printedOn={printedOn}
+            label={flight ? label : ""}
+            flight={flight}
           />,
           document.body,
         )}
@@ -600,7 +610,7 @@ export function BracketDrawing({
       >
         {layout.columns.length === 0 ? (
           <p className="text-muted" style={{ margin: 0, padding: "4px 14px 16px", fontSize: 13.5 }}>
-            {people.length === 1 ? `${people[0].name} is the only player in this draw, so there is no tie to play.` : "Nobody is in this draw yet."}
+            {noTies || (people.length === 1 ? `${people[0].name} is the only player in this draw, so there is no tie to play.` : "Nobody is in this draw yet.")}
           </p>
         ) : (
           <div style={{ position: "relative", width: width + 28, height, minWidth: "100%" }}>
@@ -785,7 +795,15 @@ export function BracketClient({
   toPlay,
   printTitle,
   locale,
+  byNumber = false,
+  hasLeft = [],
+  staff = false,
 }: {
+  /** The two draws are Two flights by number (`split`), not a main draw and its plate: `draws` says it for a division into flights. */
+  byNumber?: boolean;
+  /** The only players of a flight who have left the tournament (`whoHasLeft`), and whether staff are reading. */
+  hasLeft?: readonly string[];
+  staff?: boolean;
   /** The tournament's name and the club's locale, for the printed sheets. */
   printTitle?: string;
   locale?: string;
@@ -1007,6 +1025,8 @@ export function BracketClient({
               playBy={playBy?.[shown.view.kind]}
               printTitle={printTitle}
               locale={locale}
+              label={shown.label}
+              flight={inFlights || byNumber ? { hasLeft, staff } : undefined}
             />
           )}
         </div>

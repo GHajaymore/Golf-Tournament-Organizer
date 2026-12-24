@@ -1,4 +1,5 @@
 import { bracketSizeFor } from "./bracket";
+import { flightHasGone } from "./flight-of-one";
 import { flightLabel } from "./flight-label";
 import { lowerIndexFirst } from "./lower-index";
 
@@ -20,10 +21,12 @@ import { lowerIndexFirst } from "./lower-index";
  * to the top seeds by the same general numerical draw the Committee Procedures
  * set out for match play (Section 5G(1)).
  *
- * TWO THINGS IT REFUSES, because a knockout cannot contain them:
+ * TWO THINGS IT REFUSES TO MAKE, because a knockout cannot contain them:
  *
  *  - a flight of ONE. One player has nobody to play; `matrix.test.ts` has held
  *    "no flight of one" since the day a two-player event was drawn into two.
+ *    A cut made again, or players who leave, can still LEAVE a flight with one:
+ *    she may then be moved, or recorded as its winner (`flight-of-one.ts`).
  *  - a bye against a bye. A bracket's size is the next power of two above its
  *    field, so it always has more players than byes, and every first-round tie
  *    has at least one person in it.
@@ -85,9 +88,10 @@ export interface FlightBracket {
   /** Rounds to win it: a bracket of 16 is four. */
   rounds: number;
   /**
-   * Left with fewer than two by a cut made again after the field was divided (G4, 22 Dec 2026, `planHolding`): kept as it
-   * is until the organizer divides the field again or puts somebody in it. Only the app writes it; a plan stored with a
-   * flight of one and no such mark is still no plan.
+   * Left with fewer than two by a cut made again after the field was divided (G4, 22 Dec 2026, `planHolding`), by players who
+   * left (`planWithoutLeavers`) or by its last player moved out (24 Dec 2026): kept as it is until the organizer divides the
+   * field again or puts somebody in it. Only the app writes it; a plan stored with a flight of one and no such mark is still
+   * no plan. One with NOBODY in it keeps its number, because the results of the flights after it are filed under theirs.
    */
   cutShort?: true;
   /**
@@ -390,7 +394,9 @@ export function planFlights(
  * Both brackets are resized: a flight of sixteen that gains one is a bracket of
  * thirty-two with fifteen byes, and the plan says so rather than hiding it.
  *
- * Refused when it would leave the bracket they come from with one player.
+ * Refused when it would leave the bracket they come from with one player. Its LAST player may be moved (ruling of 24 Dec
+ * 2026): the flight then has nobody in it and has gone, and it keeps its place in the plan, because the results of the
+ * flights after it are filed under their numbers. Nobody is moved into a flight that has gone.
  */
 export function planWithPlayerMoved(plan: FlightPlan, playerId: string, toIndex: number): FlightPlanResult {
   const fromIndex = plan.brackets.findIndex((b) => b.playerIds.includes(playerId));
@@ -398,11 +404,14 @@ export function planWithPlayerMoved(plan: FlightPlan, playerId: string, toIndex:
   if (toIndex < 0 || toIndex >= plan.brackets.length) return { ok: false, error: "There is no such bracket." };
   if (toIndex === fromIndex) return { ok: true, plan };
   const from = plan.brackets[fromIndex];
-  if (from.playerIds.length - 1 < 2) {
+  const to = plan.brackets[toIndex];
+  if (to.playerIds.length === 0) return { ok: false, error: flightHasGone(to.name) };
+  const left = from.playerIds.filter((id) => id !== playerId);
+  if (left.length === 1) {
     return { ok: false, error: `${from.name} would be left with one player, who would have nobody to play.` };
   }
   const brackets = plan.brackets.map((b, i) => {
-    if (i === fromIndex) return bracketOf(b.name, b.playerIds.filter((id) => id !== playerId), marksOf(b));
+    if (i === fromIndex) return bracketOf(b.name, left, { ...marksOf(b), cutShort: true });
     if (i === toIndex) return bracketOf(b.name, [...b.playerIds, playerId], marksOf(b));
     return b;
   });
@@ -524,11 +533,13 @@ export function planAgainstField(plan: FlightPlan, fieldIds: string[]): { unplac
 
 /**
  * Put a player who is in no flight into one — a late entry. They join at the
- * foot, like anybody moved by hand. Refused for somebody already in the draw.
+ * foot, like anybody moved by hand. Refused for somebody already in the draw,
+ * and for a flight with nobody in it any more.
  */
 export function planWithPlayerAdded(plan: FlightPlan, playerId: string, toIndex: number): FlightPlanResult {
   if (plan.brackets.some((b) => b.playerIds.includes(playerId))) return { ok: false, error: "That player is already in the draw." };
   if (toIndex < 0 || toIndex >= plan.brackets.length) return { ok: false, error: "There is no such bracket." };
+  if (plan.brackets[toIndex].playerIds.length === 0) return { ok: false, error: flightHasGone(plan.brackets[toIndex].name) };
   const brackets = plan.brackets.map((b, i) => (i === toIndex ? bracketOf(b.name, [...b.playerIds, playerId], marksOf(b)) : b));
   return { ok: true, plan: { ...plan, brackets } };
 }
@@ -544,6 +555,24 @@ export function planHolding(plan: FlightPlan, playerIds: readonly (readonly stri
     const now = playerIds[i] ?? b.playerIds;
     if (now.length === b.playerIds.length && now.every((id, k) => id === b.playerIds[k])) return b;
     return bracketOf(b.name, [...now], { cutShort: true, cutOut: [...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.includes(id))] });
+  });
+  return { ...plan, brackets };
+}
+
+/**
+ * The plan with the flights that players LEAVING before the draw was published have left short (ruling of 24 Dec 2026): a flight
+ * that now holds one player still in the field is a flight of one, and one that holds none has gone. A flight with two or more
+ * still to play is left exactly as it stands, and so is every flight nobody has left.
+ *
+ * `stillIn` is everybody still in the field. Not asked once the draw stands: from then a player who leaves keeps the place, and
+ * the tie is a walkover.
+ */
+export function planWithoutLeavers(plan: FlightPlan, stillIn: readonly string[]): FlightPlan {
+  const field = new Set(stillIn);
+  const brackets = plan.brackets.map((b) => {
+    const now = b.playerIds.filter((id) => field.has(id));
+    if (now.length >= 2 || now.length === b.playerIds.length) return b;
+    return bracketOf(b.name, now, { cutShort: true, cutOut: b.cutOut });
   });
   return { ...plan, brackets };
 }
@@ -569,12 +598,15 @@ export interface DividedAgain {
 export function dividedAgainAs(plan: FlightPlan, entrants: FlightEntrant[]): DividedAgain {
   const { criterion, brackets } = plan;
   const here = new Set(entrants.map((e) => e.id));
+  // A flight that has gone (nobody in it, and nobody's place to give it back) is no part of the shape.
   const places = (cut: boolean, left: boolean): number[] =>
-    brackets.map((b) => {
-      const inIt = b.playerIds.filter((id) => here.has(id)).length;
-      const cutOut = cut ? (b.cutOut ?? []).length : 0;
-      return inIt + cutOut + (left ? b.playerIds.length - inIt : 0);
-    });
+    brackets
+      .map((b) => {
+        const inIt = b.playerIds.filter((id) => here.has(id)).length;
+        const cutOut = cut ? (b.cutOut ?? []).length : 0;
+        return inIt + cutOut + (left ? b.playerIds.length - inIt : 0);
+      })
+      .filter((n) => n > 0);
   const shapes = criterion === "flights" ? [[]] : [places(false, false), places(true, false), places(false, true), places(true, true)];
   const counts = shapes.find((s) => planFlights(entrants, criterion, s).ok);
   if (!counts) return { press: "start", criterion, counts: [] };

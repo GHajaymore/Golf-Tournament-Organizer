@@ -13,7 +13,7 @@ import { isFinished } from "./lifecycle-state";
  *
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
- * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
+ * ONE LINE TO CHANGE: every date below but the last (`RULES_CORRECTED_AGAIN_ON`) is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
  * UTC). The guide names the same day under Ties and under League (`guide-steps.ts`); `rule-dates.test.ts` is red until
  * it does, and refuses a date of this kind kept anywhere else.
  */
@@ -66,6 +66,19 @@ export const PAIRS_TABLE_BY_THE_CHAIN_FROM = new Date(RULES_CORRECTED_ON);
 
 /** Partners in a pairs event hold their side's place in a season (`finishOrderFor`). Asked of the completion. */
 export const SIDES_SCORE_IN_A_SEASON_FROM = new Date(RULES_CORRECTED_ON);
+
+/**
+ * THE SECOND DAY, for the corrections that came after the first (the rulings of 18 and 24 Dec 2026): `RULES_CORRECTED_ON` had already passed. 00:00 UTC on
+ * the day they reach the clubs, or later, and never earlier, and not after the first club can sign in. If the release is
+ * held past this day, move THIS LINE, and the day the guide names under League with it.
+ */
+export const RULES_CORRECTED_AGAIN_ON = "2027-01-25T00:00:00Z";
+
+/**
+ * A knockout flight that holds one player holds nobody back, and a place a visitor holds in a season moves nobody but those
+ * behind him (`finishOrderFor`, `rankAmong`). Asked of the completion.
+ */
+export const FLIGHT_OF_ONE_FROM = new Date(RULES_CORRECTED_AGAIN_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

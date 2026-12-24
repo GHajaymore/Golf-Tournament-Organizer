@@ -1,4 +1,5 @@
 import { tieNotReady, type BracketSlot, type BracketMatch, type BracketView } from "./bracket";
+import { loneFlightIn, loneOwnWords } from "./flight-of-one";
 
 /**
  * WHERE I AM IN THE DRAW — the knockout player's version of "who am I playing".
@@ -37,6 +38,8 @@ export interface MyTie {
    * sentence. Knocked into the plate is told both, the tie to play first.
    */
   intoThePlate?: string;
+  /** The only player of her flight, and nobody has recorded a winner: she has no match to play (ruling of 24 Dec 2026). */
+  alone?: true;
 }
 
 /**
@@ -160,6 +163,8 @@ function tieIn(
   if (latest.winnerId && latest.winnerId !== playerId) {
     return { ...base, state: "out", opponent: other.name, waitingOn: "" };
   }
+  // Nobody to play, and nobody will come: a lone player of a named draw. A plate of one never says it (`myTie` leaves her where she was).
+  if (loneFlightIn({ label, view }, [])?.playerId === playerId) return { ...base, state: "to-play", opponent: "", waitingOn: "", alone: true };
   // Still to play. The other seat is either a name or the tie that fills it.
   return { ...base, state: "to-play", opponent: other.playerId ? other.name : "", waitingOn: waitingWho(other) };
 }
@@ -290,6 +295,7 @@ function oneTie(round: string): string {
 
 /** One line a player can read: "Semi-final v Toby Marchetti". */
 export function myTieLine(t: MyTie): string {
+  if (t.alone) return loneOwnWords(t.draw);
   const round = oneTie(t.round);
   const draw = t.draw ? ` (${t.draw})` : "";
   if (t.state === "champion") return `Champion${draw}`;

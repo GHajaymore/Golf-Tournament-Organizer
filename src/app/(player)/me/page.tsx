@@ -974,7 +974,7 @@ export default async function PlayTodayPage() {
           {round?.tie && (
             <section className="card elev-sm" style={{ marginTop: 12 }}>
               <span className="card-kicker">
-                {round.tie.state === "to-play" ? "Your tie" : "Your knockout"}
+                {round.tie.state === "to-play" && !round.tie.alone ? "Your tie" : "Your knockout"}
               </span>
               <p style={{ margin: "4px 0 0", fontFamily: "var(--font-heading)", fontSize: 20, lineHeight: 1.25 }}>
                 {myTieLine(round.tie)}

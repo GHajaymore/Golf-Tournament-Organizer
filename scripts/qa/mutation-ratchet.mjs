@@ -44,6 +44,8 @@ export const ARITHMETIC_CORE = [
   "src/lib/domain/money.ts",
   "src/lib/domain/skins.ts",
   "src/lib/domain/skins-pot.ts",
+  // Who holds which place in a knockout, and who has none (the ruling on a flight of one, 24 Dec 2026).
+  "src/lib/domain/bracket.ts",
 ];
 
 /** The scopes a run can be asked for. "all" is every module in stryker.config.mjs. */

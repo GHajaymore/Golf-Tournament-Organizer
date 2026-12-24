@@ -24,7 +24,8 @@ import {
   type DrawAsked,
   type TieNamed,
 } from "@/lib/domain/bracket";
-import { dividedAgainAs, parseFlightPlan } from "@/lib/domain/bracket-flights";
+import { dividedAgainAs, parseFlightPlan, planWithoutLeavers, serializeFlightPlan } from "@/lib/domain/bracket-flights";
+import { loneFlightWords, loneHasLeftRefusal } from "@/lib/domain/flight-of-one";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -40,6 +41,8 @@ import { flightEntrants } from "./bracket-flights-props";
 import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
+import { loneFlightsOf } from "./lone-flights";
+import { refuseScoreWriteIfCompleted } from "./tournament-status";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawBusy, redrawMatchSides, refusedIfBusy, reportBusy } from "./round-cards";
 import { isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { loadEventState, loadEventStateUncached } from "./tournament";
@@ -192,18 +195,54 @@ function tieInTheDrawBefore(state: EventState, key: string): Sides | null {
  * A draw scored by hand keeps the setting it was made with (`drawMadeWith`); one written down here for the first time is made with
  * the one in use.
  *
- * A DIVISION INTO FLIGHTS is written down as the page drew it too (G4): less anybody the cut as it now stands leaves out.
- * From this row on the flight stands as it is stored, so a name still stored there would come back into a draw being played.
+ * A DIVISION INTO FLIGHTS is written down as the page drew it too (G4): less anybody the cut as it now stands leaves out, and
+ * less anybody who left a flight short before the draw was published (`leaversOutOfTheFlights`). From this row on the flight
+ * stands as it is stored, so a name still stored there would come back into a draw being played.
  */
 async function writeTheDrawDown(tx: Prisma.TransactionClient, eventId: string, state: EventState, by: "result" | "report"): Promise<void> {
   const stored = state.event.bracketDraw;
-  if (parseFlightPlan(stored)) return divisionFollowsTheCut(tx, eventId);
+  if (parseFlightPlan(stored)) {
+    if (by === "result" && (await flightsNotFixedYet(tx, eventId))) await leaversOutOfTheFlights(tx, eventId, "result");
+    return divisionFollowsTheCut(tx, eventId);
+  }
   if (stored && by === "report") return;
   const unplayed = (await knockoutHasBeenPlayed(tx, eventId)).results === 0;
   if (stored && !unplayed) return;
   if (state.qualifiers.length === 0) return;
   const setting = drawMadeWith(stored) ?? (state.scoredByHand?.decides && !stored ? settingInUse(state.event) : null);
   await tx.event.update({ where: { id: eventId }, data: { bracketDraw: serializeBracketDraw(state.qualifiers.map((p) => p.id), setting) } });
+}
+
+/**
+ * WHETHER A DIVISION INTO FLIGHTS IS STILL OPEN TO ANYBODY LEAVING (ruling of 24 Dec 2026): no tie has a result, and the players have
+ * never been shown the draw. A round opened again after it was shown takes nothing back (G1), so who left since keeps the place.
+ * Asked BEFORE the write that fixes it (a close, the launch, the first result), on that write's own transaction.
+ */
+export async function flightsNotFixedYet(tx: Prisma.TransactionClient, eventId: string): Promise<boolean> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
+  if (!event || event.bracketMode !== "flights" || !parseFlightPlan(event.bracketDraw)) return false;
+  if ((await knockoutHasBeenPlayed(tx, eventId)).results > 0) return false;
+  const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+  const closedBefore = await roundsOnceClosed(eventId, tx);
+  return !drawIsPublished(event, stages.map((s) => ({ type: s.type, closedAt: s.closedAt ?? closedBefore.get(s.id) ?? null })));
+}
+
+/**
+ * THE FLIGHTS AS THE PAGE DREW THEM, WRITTEN DOWN AS THEY ARE FIXED (ruling of 24 Dec 2026, `planWithoutLeavers`): a flight whose
+ * players had left before that holds one, or has gone, and publishing the draw does not bring them back. "published": only where
+ * the write just made has published it; closing one round of two has not. The caller asked `flightsNotFixedYet` before its write.
+ */
+export async function leaversOutOfTheFlights(tx: Prisma.TransactionClient, eventId: string, by: "published" | "result"): Promise<void> {
+  const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketDraw: true } });
+  const plan = event ? parseFlightPlan(event.bracketDraw) : null;
+  if (!event || !plan) return;
+  if (by === "published") {
+    const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
+    if (!drawIsPublished(event, stages)) return;
+  }
+  const stillIn = await tx.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } });
+  const bracketDraw = serializeFlightPlan(planWithoutLeavers(plan, stillIn.map((p) => p.id)));
+  if (bracketDraw !== serializeFlightPlan(plan)) await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
 }
 
 /**
@@ -282,6 +321,72 @@ export async function recordTieUnderLock(input: { eventId: string; key: string; 
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );
+}
+
+/** What the press on a flight of one answered: the flight and the player as the record names them, or the refusal in words. */
+export type LoneWinnerUnderLock = { ok: true; flight: string; player: string } | { ok: false; error: string };
+
+/**
+ * THE COMMITTEE RECORDS THE ONLY PLAYER OF A FLIGHT AS ITS WINNER, WITHOUT A MATCH (ruling of 24 Dec 2026), under the event's lock:
+ * a colleague moving her out, or pressing the same, waits for it or is judged first. Refused: over; not a flight, or not one that
+ * holds her and nobody else; she has left; recorded already; or a round before the knockout is open, when the cut may still put
+ * somebody in with her. The row is a result like any other, on the one tie of her flight, and names her and nobody (`players`).
+ *
+ * Not a server action: it trusts its caller to have asked who may. No day of play is marked, because nobody played.
+ */
+export async function recordLoneWinnerUnderLock(input: { eventId: string; key: string; playerId: string }): Promise<LoneWinnerUnderLock> {
+  const { eventId, key, playerId } = input;
+  return refusedIfBusy(
+    () =>
+      prisma.$transaction(async (tx): Promise<LoneWinnerUnderLock> => {
+        await lockEventFirst(tx, eventId);
+        const over = await refuseScoreWriteIfCompleted(eventId, "record a tie's result", tx);
+        if (over) return { ok: false, error: over };
+        const state = await loadEventStateUncached(eventId, undefined, tx);
+        const m = state ? tieByKey(bracketDraws(state.brackets), key)?.match : undefined;
+        if (!state || !m) return { ok: false, error: TIE_GONE_WORDS };
+        const notYet = pairsDrawRefusal(state);
+        if (notYet) return { ok: false, error: notYet };
+        if (m.a.playerId && m.b.playerId) return { ok: false, error: drawChangedWords(tieNamed(m)) };
+        const lone = loneFlightsOf(state).find((f) => f.lone.key === key && f.lone.playerId === playerId)?.lone;
+        if (!lone) return { ok: false, error: TIE_GONE_WORDS };
+        if (m.winnerId) return { ok: false, error: "That tie already has a result. Change it on the draw." };
+        if (lone.left) return { ok: false, error: loneHasLeftRefusal(lone.flight, lone.player) };
+        const open = roundOpenBeforeTheKnockout(state);
+        if (open) return { ok: false, error: `${open} is open again, so this draw may still change. Close ${open} first, then record the result.` };
+        await writeTheDrawDown(tx, eventId, state, "result");
+        await writeBracketWinner(tx, { eventId, key, winnerId: playerId, result: undefined, players: sidesWritten([playerId, ""]) });
+        return { ok: true, flight: lone.flight, player: lone.player };
+      }, UNDER_THE_EVENT_LOCK),
+    EVENT_BUSY_REFUSAL,
+  );
+}
+
+/** The first playing round before the knockout that is open, as the draw's sentences name it, or "". */
+function roundOpenBeforeTheKnockout(state: EventState): string {
+  const at = state.stages.findIndex((s) => isKnockoutRound(s.type));
+  const open = state.stages.slice(0, Math.max(at, 0)).find((s) => isPlayingRound(s.type) && !s.closedAt);
+  return open ? roundInTheDrawsWords(state, open.id) : "";
+}
+
+/**
+ * WHAT THE CLOSE OF A ROUND SAYS OF A FLIGHT LEFT WITH ONE PLAYER (ruling of 24 Dec 2026): the cut it made may have left her alone, and
+ * the secretary is told there and then what may be done. "" for a round that is not before the knockout, and where the flights are
+ * by number, until the draw is out: with a round still to close, nobody is in either flight yet. Read after the close has committed.
+ */
+export async function loneFlightsSaid(eventId: string, stageId: string): Promise<string> {
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true } });
+  if (!event || (event.bracketMode !== "flights" && event.bracketMode !== "split")) return "";
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
+  const closed = stages.findIndex((s) => s.id === stageId);
+  if (closed < 0 || closed > stages.findIndex((s) => isKnockoutRound(s.type))) return "";
+  if (event.bracketMode === "split" && !drawIsPublished(event, stages)) return "";
+  const state = await loadEventStateUncached(eventId);
+  if (!state) return "";
+  return loneFlightsOf(state)
+    .filter(({ lone }) => !lone.recorded && !lone.left)
+    .map(({ lone, choices }) => loneFlightWords(lone.flight, lone.player, choices))
+    .join(" ");
 }
 
 /**

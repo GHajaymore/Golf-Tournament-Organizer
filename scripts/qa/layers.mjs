@@ -922,6 +922,7 @@ export const ARITHMETIC = [
   "src/lib/services/course-resolution.ts", // which course, tee, pars and stroke indexes a round or match plays
   "src/lib/domain/team.ts", // allocatedStrokes, a side's strokes off the low handicap, matchStrokesPerHole
   "src/lib/domain/match.ts", // matchStrokesGiven: strokes in a net match
+  "src/lib/domain/bracket.ts", // the places a knockout gives, which a season's points and its prizes are worked from (in ARITHMETIC_CORE, 24 Dec 2026)
   "src/lib/domain/stroke-agg.ts", // gross, net and strokes received added up over the holes played
   "src/lib/domain/stroke-countback.ts", // the countback on net and gross holes
   "src/lib/domain/figure-working.ts", // strokesOnHole and the sentence that shows how a net figure was worked

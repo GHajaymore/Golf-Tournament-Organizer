@@ -7940,7 +7940,8 @@ export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Pr
   // A report waiting is a tie played (Q3): the flights are not moved under it (5.3-b).
   const held = await reportsHold(open.eventId, "flights");
   if (held) return { ok: false, error: held };
-  const plan = parseFlightPlan(open.stored);
+  // The flights as the panel shows them: one that a player left before the draw was published may hold fewer than are written down.
+  const plan = open.state.flights?.plan ?? parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof playerId !== "string" || typeof toFlight !== "number" || !Number.isInteger(toFlight)) {
     return { ok: false, error: "Choose a player and the flight to move them to." };
@@ -9987,7 +9988,7 @@ export async function setRoundClosed(
    * Nothing is written on a refusal; the record and the screens are told after it commits.
    */
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
-  const { closingAsksTheDraw } = await import("@/lib/services/knockout-result");
+  const { closingAsksTheDraw, flightsNotFixedYet, leaversOutOfTheFlights, loneFlightsSaid } = await import("@/lib/services/knockout-result");
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -10024,6 +10025,8 @@ export async function setRoundClosed(
             if (inNoFlight) return { ok: false, error: inNoFlight };
           }
 
+          // Asked before the mark: whether this close is the one that fixes the flights (`leaversOutOfTheFlights`).
+          const flightsOpen = closed && (await flightsNotFixedYet(tx, eventId));
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
           const marked = await tx.stage.updateMany({
             where: { id: stage.id, eventId },
@@ -10045,6 +10048,7 @@ export async function setRoundClosed(
           // And the draw is asked HERE, after the mark and the cut, on the close's own transaction (n14, 23 Dec 2026): a
           // result or a report landing this instant is counted by the close, or waits for it and is judged on its draw.
           const asked = closed ? await closingAsksTheDraw(tx, eventId) : "";
+          if (flightsOpen) await leaversOutOfTheFlights(tx, eventId, "published");
           return { ok: true, cut, notMade, asked };
         },
         { maxWait: 5_000, timeout: 15_000 },
@@ -10066,8 +10070,8 @@ export async function setRoundClosed(
   if (done.notMade) await logAudit(eventId, "cut-waits", done.notMade);
   const { asked } = done;
   if (asked) await logAudit(eventId, "round-closed", drawWordsForTheRecord(asked, "close"), { matchId: stage.id });
-  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
-  const said = [done.cut?.stays ?? "", done.notMade, asked].filter(Boolean).join(" ");
+  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked, then a flight left with one player.
+  const said = [done.cut?.stays ?? "", done.notMade, asked, closed ? await loneFlightsSaid(eventId, stage.id) : ""].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }

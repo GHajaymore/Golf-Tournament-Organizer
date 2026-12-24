@@ -1,3 +1,4 @@
+import { flightKind } from "@/lib/domain/bracket";
 import { dividedAgainAs, FLIGHT_CRITERIA, FLIGHTS_SEEDED_BY_QUALIFYING, proposeShapes, type FlightEntrant } from "@/lib/domain/bracket-flights";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
 import { flightLabel } from "@/lib/domain/flight-label";
@@ -6,6 +7,7 @@ import { isFinished } from "@/lib/domain/lifecycle-state";
 import { entryIndex } from "@/lib/domain/lower-index";
 import { isStraightKnockout } from "@/lib/stage-types";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
+import { loneFlightsOf } from "./lone-flights";
 import type { EventState } from "./tournament";
 
 /**
@@ -38,7 +40,7 @@ export function flightEntrants(state: EventState): FlightEntrant[] {
  * why in the place it would be chosen: "by qualifying score" with no qualifying round, "by your flights" with none made or
  * with somebody in none.
  */
-export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean; drawLock: ScopeLock | null }) {
+export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean; /** An assistant records results, and so a flight of one's winner; left out, only an organizer does. */ isStaff?: boolean; drawLock: ScopeLock | null }) {
   const straight = isStraightKnockout(state.stages);
   const playerRow = new Map(state.players.map((p) => [p.id, p]));
   const flightless = state.qualifiers.filter((q) => !playerRow.get(q.id)?.groupId).length;
@@ -56,18 +58,28 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
             ? `${flightless} of the field ${flightless === 1 ? "is" : "are"} in no flight yet.`
             : "",
   }));
+  // A flight of one, by the tie she stands in (24 Dec 2026). A flight that has gone keeps its place in this list, and is not drawn.
+  const alone = new Map(loneFlightsOf(state).map(({ lone }) => [lone.key, lone]));
   const flights = state.flights
-    ? state.flights.plan.brackets.map((b) => ({
-        name: b.name,
-        size: b.size,
-        byes: b.byes,
-        rounds: b.rounds,
-        players: b.playerIds.map((id) => {
-          const row = playerRow.get(id);
-          return { id, name: row?.name ?? "A player who has left", index: row ? indexLabel(row) : "" };
-        }),
-      }))
+    ? state.flights.plan.brackets.map((b, i) => {
+        const key = `${flightKind(i)}-0-0`;
+        const lone = alone.get(key);
+        return {
+          name: b.name,
+          key,
+          size: b.size,
+          byes: b.byes,
+          rounds: b.rounds,
+          players: (lone ? [lone.playerId] : b.playerIds).map((id) => {
+            const row = playerRow.get(id);
+            return { id, name: row?.name ?? "A player who has left", index: row ? indexLabel(row) : "" };
+          }),
+          ...(lone ? { recorded: lone.recorded, left: lone.left } : {}),
+        };
+      })
     : null;
+  // She had no opponent to go through, so she is told of in her own flight's words and never among these.
+  const aloneIds = new Set([...alone.values()].map((lone) => lone.playerId));
   return {
     fieldSize: state.qualifiers.length,
     criteria,
@@ -82,9 +94,10 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
     // Who that cut, made again, took out of a flight, and whether the players have already seen the draw (G4).
     cutOut: (state.flights?.cutOut ?? []).map((f) => ({ flight: f.flight, names: f.ids.map((id) => state.players.find((p) => p.id === id)?.name ?? "A player") })),
     published: !!state.flights?.published,
-    departed: (state.flights?.departedIds ?? []).map((id) => state.players.find((p) => p.id === id)?.name ?? "A player"),
+    departed: (state.flights?.departedIds ?? []).filter((id) => !aloneIds.has(id)).map((id) => state.players.find((p) => p.id === id)?.name ?? "A player"),
     lockBy: who.drawLock?.by === "results" || who.drawLock?.by === "completed" ? who.drawLock.by : null,
     readOnly: !who.isAdmin,
+    staff: who.isStaff ?? who.isAdmin,
     finished: isFinished(state.event.status),
   };
 }

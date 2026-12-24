@@ -7,6 +7,7 @@ import { flightsNote, type DividedAgain, type FlightCriterion } from "@/lib/doma
 import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { LoneFlightNote } from "./LoneFlightNote";
 
 /**
  * A KNOCKOUT IN SEVERAL FLIGHTS: dividing the field, and adjusting the division.
@@ -49,6 +50,11 @@ export interface FlightSummary {
   rounds: number;
   /** Each player's index as `indexLabel` writes it — never a bare number. */
   players: { id: string; name: string; index: string }[];
+  /** The tie its only player stands in alone, where it holds one (24 Dec 2026): what her record is filed under. */
+  key?: string;
+  /** That player: whether the committee has recorded her as the winner, and whether she has left the tournament since. */
+  recorded?: boolean;
+  left?: boolean;
 }
 
 const byesText = (n: number) => (n === 0 ? "no byes" : n === 1 ? "1 bye" : `${n} byes`);
@@ -68,7 +74,10 @@ export function BracketFlights({
   lockBy,
   readOnly,
   finished,
+  staff = !readOnly,
 }: {
+  /** Staff may record the winner of a flight of one, an assistant too; the players read no sentence and see no press. */
+  staff?: boolean;
   fieldSize: number;
   criteria: FlightChoice[];
   shapes: ShapeChoice[];
@@ -249,6 +258,14 @@ export function BracketFlights({
   const how = criteria.find((c) => c.key === criterion)?.label ?? "";
   const everyone = flights.flatMap((f, i) => f.players.map((p) => ({ ...p, flight: i })));
   const moverFlight = everyone.find((p) => p.id === mover)?.flight ?? -1;
+  /**
+   * THE FLIGHTS THERE ARE (24 Dec 2026). One with nobody in it any more has gone: it is not counted, listed, drawn or offered to
+   * move to. Each keeps its own number in the division (`at`), which is what every press sends, because the results of the flights
+   * after a gone one are filed under theirs.
+   */
+  const inIt = flights.map((flight, at) => ({ flight, at })).filter(({ flight }) => flight.players.length > 0);
+  const there = inIt.length > 0 ? inIt : flights.map((flight, at) => ({ flight, at }));
+  const sendTo = there.some(({ at }) => at === toFlight) ? toFlight : there[0].at;
   const swap = (flight: number, at: number, dir: -1 | 1) => {
     const ids = flights[flight].players.map((p) => p.id);
     const to = at + dir;
@@ -264,7 +281,7 @@ export function BracketFlights({
    */
   const cutMovedTheDivision = madeTheCut && (cutOut.length > 0 || unplaced.length > 0);
   const divideAgain = canChange && cutMovedTheDivision && again.press === "divide";
-  const drawnAgainAs = again.press === "draw" ? again.counts : flights.map((f) => f.players.length);
+  const drawnAgainAs = again.press === "draw" ? again.counts : there.map(({ flight }) => flight.players.length);
   const saidOfTheCut = madeTheCut ? cutMadeAgainWords({ out: cutOut, comeIn: unplaced.map((p) => p.name), published, canChange, again }) : [];
 
   return (
@@ -273,7 +290,7 @@ export function BracketFlights({
         <div>
           <span className="card-kicker">Flights</span>
           <h2 style={{ fontSize: 17, margin: "4px 0 0" }}>
-            {flights.length} flights{how ? ` · ${how.toLowerCase()}` : ""}
+            {there.length} {there.length === 1 ? "flight" : "flights"}{how ? ` · ${how.toLowerCase()}` : ""}
           </h2>
           <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
             {flightsNote(lockBy)}
@@ -336,6 +353,20 @@ export function BracketFlights({
           the opponent goes through by walkover.
         </p>
       )}
+      {/* A flight that holds one player: she has no match to play, and what the committee may do about it. */}
+      {staff &&
+        flights.flatMap(({ name, key, players, recorded = false, left = false }) =>
+          key && players.length === 1
+            ? [
+                <LoneFlightNote
+                  key={key}
+                  lone={{ flight: name, key, playerId: players[0].id, player: players[0].name, recorded, left }}
+                  choices={fixed ? "record" : "move"}
+                  finished={finished}
+                />,
+              ]
+            : [],
+        )}
       {error && errorAt === null && <p className="form-error" role="alert" ref={bringIntoView}>{error}</p>}
 
       {canChange && (
@@ -351,7 +382,7 @@ export function BracketFlights({
                   ))}
                 </optgroup>
               )}
-              {flights.map((f) => (
+              {there.map(({ flight: f }) => (
                 <optgroup key={f.name} label={f.name}>
                   {f.players.map((p) => (
                     <option key={p.id} value={p.id}>{p.name}{p.index ? ` (${p.index})` : ""}</option>
@@ -362,17 +393,17 @@ export function BracketFlights({
           </label>
           <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
             To
-            <select className="input" aria-label="To flight" value={toFlight} onChange={(e) => setToFlight(Number(e.target.value))} disabled={pending}>
-              {flights.map((f, i) => (
-                <option key={f.name} value={i}>{f.name}</option>
+            <select className="input" aria-label="To flight" value={sendTo} onChange={(e) => setToFlight(Number(e.target.value))} disabled={pending}>
+              {there.map(({ flight: f, at }) => (
+                <option key={f.name} value={at}>{f.name}</option>
               ))}
             </select>
           </label>
           <button
             type="button"
             className="btn btn-secondary"
-            disabled={pending || !mover || moverFlight === toFlight}
-            onClick={() => run(() => moveFlightPlayer(mover, toFlight), () => setMover(""))}
+            disabled={pending || !mover || moverFlight === sendTo}
+            onClick={() => run(() => moveFlightPlayer(mover, sendTo), () => setMover(""))}
           >
             Move
           </button>
@@ -380,12 +411,12 @@ export function BracketFlights({
       )}
 
       <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-        {flights.map((f, i) => (
+        {there.map(({ flight: f, at: i }) => (
           <details key={f.name} style={{ border: "1px solid var(--color-divider)", borderRadius: 10, padding: "10px 12px", minWidth: 0 }}>
             <summary style={{ cursor: "pointer", display: "grid", gap: 2 }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>{f.name}</span>
               <span className="text-muted" style={{ fontSize: 13 }}>
-                {f.players.length} players · bracket of {f.size} · {byesText(f.byes)} · {f.rounds} {f.rounds === 1 ? "round" : "rounds"}
+                {f.players.length === 1 ? "1 player" : `${f.players.length} players · bracket of ${f.size} · ${byesText(f.byes)} · ${f.rounds} ${f.rounds === 1 ? "round" : "rounds"}`}
               </span>
             </summary>
             {canChange &&

@@ -18,6 +18,9 @@ import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
 import { cutTieRuleOf } from "@/lib/domain/cut-ready";
 import { throughOnePlayOff, throughOnePlayOffWords } from "@/lib/domain/who-may-be-drawn";
+import { whoHasLeft } from "@/lib/domain/flight-of-one";
+import { isFinished } from "@/lib/domain/lifecycle-state";
+import { loneFlightsOf } from "@/lib/services/lone-flights";
 
 /**
  * WHAT A QUALIFIED DRAW IS MADE ON, in the one sentence (`qualifiedDrawWords`): under the Bracket's heading, and on the Draw line of the
@@ -306,6 +309,11 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     winners: state.brackets.winners,
     consolation: state.brackets.consolation,
     draws: state.brackets.draws,
+    /** The only players of a flight who have left the tournament, for the words its draw says. */
+    hasLeft: whoHasLeft(draws, state.players),
+    /** Staff only, in Two flights by number: a flight of one, and what the committee may do. A division into flights has its panel. */
+    lone: who.isStaff && mode === "split" ? loneFlightsOf(state) : [],
+    finished: isFinished(state.event.status),
     awaitingFlights: mode === "flights" && !state.flights,
     hasFlights: !!state.flights,
   };

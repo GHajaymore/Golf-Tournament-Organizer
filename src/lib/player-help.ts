@@ -390,6 +390,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Open Today.",
       "Your tie names the round and your opponent.",
       "In a big field it names your flight too.",
+      "Only player in your flight? You have no match to play. The club will tell you what happens next.",
       "Only players who made every cut are drawn.",
       "Cut made again before a tie is played? The draw is corrected.",
       "Played it? Tap [[Report the result]].",

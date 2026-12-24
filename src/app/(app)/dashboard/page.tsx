@@ -48,6 +48,7 @@ import { cupBoard, TEAM_SESSION } from "@/lib/services/cup";
 import { needsYouNow } from "@/lib/domain/needs-you-now";
 import { roundsStillToGetACourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { bracketScreenName } from "@/lib/domain/bracket-name";
+import { lonePlayerIn, type BracketView } from "@/lib/domain/bracket";
 import { navForRole, screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isPlayingRound, isStraightKnockout } from "@/lib/stage-types";
 import { navFlagsOf } from "@/lib/domain/default-board-is";
@@ -518,6 +519,8 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
    * over a club match play in three, with the bracket card below it naming all
    * three. Where the knockout is divided, that division is the answer.
    */
+  // A flight of one has no match, whatever its draw is made of (24 Dec 2026).
+  const matchesIn = (view: BracketView) => (lonePlayerIn(view) ? "no match" : plural(view.rounds[0].matches.length, "match", "matches"));
   const knockoutInFlights = event.bracketMode === "flights";
   const flightCount = brackets.draws ? brackets.draws.length : state.groups.length;
 
@@ -1507,7 +1510,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                       of this same page had "1 flights" fixed for exactly this
                       reason; the helper exists so the next one does not have
                       to be spotted by eye. */}
-                  <span className="text-muted">{brackets.winners.champion?.name ?? plural(state.brackets.winners.rounds[0].matches.length, "match", "matches")}</span>
+                  <span className="text-muted">{brackets.winners.champion?.name ?? matchesIn(brackets.winners)}</span>
                 </div>
                 {/* Every flight after the first where the knockout is divided into flights; otherwise
                     the one second draw the arrangement has, if it has one. */}
@@ -1519,7 +1522,7 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
                 ).map((d) => (
                   <div key={d.label} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", fontSize: 13 }}>
                     <span><Icon name="medal" style={{ color: "var(--color-accent-200)", marginRight: 6 }} />{d.label}</span>
-                    <span className="text-muted">{d.view.champion?.name ?? plural(d.view.rounds[0].matches.length, "match", "matches")}</span>
+                    <span className="text-muted">{d.view.champion?.name ?? matchesIn(d.view)}</span>
                   </div>
                 ))}
               </div>

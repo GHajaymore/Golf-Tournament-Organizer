@@ -1,6 +1,7 @@
 import type { BracketView } from "@/lib/domain/bracket";
 import { BracketDrawing } from "./BracketClient";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
+import type { FlightDrawn } from "@/lib/domain/flight-of-one";
 
 /**
  * A knockout's draw, read-only, for the people playing in it and following
@@ -18,8 +19,8 @@ export function TheDraw({
   /** The tournament's name and the club's locale, for the printed sheets. */
   printTitle?: string;
   locale?: string;
-  /** Each draw, whether it was seeded, and its rounds' play-by dates (`roundPlayBy`). */
-  draws: { label: string; view: BracketView; seeded: boolean; playBy?: Record<number, PlayBy> }[];
+  /** Each draw, whether it was seeded, whether it is a flight (`seededDraws`), and its rounds' play-by dates (`roundPlayBy`). */
+  draws: { label: string; view: BracketView; seeded: boolean; flight?: FlightDrawn; playBy?: Record<number, PlayBy> }[];
   results: Record<string, string>;
   /** The signed-in player, on the player app: their section opens and they are marked "You". */
   me?: string;
@@ -60,6 +61,8 @@ export function TheDraw({
             playBy={d.playBy}
             printTitle={printTitle}
             locale={locale}
+            label={d.label}
+            flight={d.flight}
           />
         </div>
       ))}

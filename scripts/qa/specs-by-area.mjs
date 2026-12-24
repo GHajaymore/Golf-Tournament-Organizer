@@ -101,6 +101,8 @@ export const AREAS = {
       "e2e/who-goes-through-on-a-published-draw.spec.ts",
       // 22 Dec 2026 (G4): a cut made again after the field was divided: the close refused, Divide again, the close taken.
       "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+      // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
+      "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",

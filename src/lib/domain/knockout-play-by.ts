@@ -252,7 +252,8 @@ export function myTieCard(input: {
   if (!t) return null;
   const draw = input.draws.find((d) => d.view.rounds.some((r) => r.matches.some((m) => m.key === t.key)));
   const m = draw?.view.rounds.flatMap((r) => r.matches).find((x) => x.key === t.key);
-  const toPlayNow = t.state === "to-play";
+  // The only player of her flight has no match, so no day to play it by and no title to win (ruling of 24 Dec 2026).
+  const toPlayNow = t.state === "to-play" && !t.alone;
   const playBy = toPlayNow && draw && m ? (roundPlayBy(draw.view, input.dates, input.today, input.locale)[m.roundIndex] ?? null) : null;
   return {
     heading: toPlayNow ? "Your tie" : "Your knockout",

@@ -6,12 +6,14 @@ import { assertEventWritable, archiveRefusalOf } from "@/lib/services/club-archi
 import { logAudit } from "@/lib/services/action-shared";
 import { boardChanged } from "@/lib/services/board-refresh";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
-import { loadEventState } from "@/lib/services/tournament";
-import { clearTieResult, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock } from "@/lib/services/knockout-result";
+import { loadEventState, loadEventStateUncached } from "@/lib/services/tournament";
+import { clearTieResult, recordLoneWinnerUnderLock, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock } from "@/lib/services/knockout-result";
+import { loneFlightsOf } from "@/lib/services/lone-flights";
 import { takeBackAwardsWith } from "@/lib/services/confirm-again";
 import { TIE_TAKEN_BACK } from "@/lib/domain/confirm-again";
 import { outOfDateWords } from "@/lib/domain/card-write";
 import { cleanSeen } from "@/lib/domain/drawn-as-seen";
+import { winTakenBack, wonWithoutAMatch } from "@/lib/domain/flight-of-one";
 import { drawRoundWords } from "@/lib/domain/knockout-ties";
 import { bracketDraws, tieByKey, marginWords } from "@/lib/domain/my-tie";
 import { resultLine, tieStillHolds } from "@/lib/domain/knockout-play-by";
@@ -91,4 +93,70 @@ export async function undoTieResult(input: { key: string; players: string[] }): 
   revalidatePath("/", "layout");
   boardChanged(eventId);
   return { ok: true, said: was };
+}
+
+/**
+ * THE ONLY PLAYER OF A FLIGHT IS RECORDED AS ITS WINNER, WITHOUT A MATCH (ruling of 24 Dec 2026). The app never does it by itself: it is
+ * the Committee's to say. Sent the one tie of her flight and her id, off the note that names her (`LoneFlightNote`), and everything is
+ * asked again under the event's lock (`recordLoneWinnerUnderLock`): a flight that holds anybody else, a plate, a player who has
+ * left, a round open again and a completed tournament are all refused in words. Two staff pressing at once record her once.
+ *
+ * Staff only, and on the record as every result is.
+ */
+export async function recordWinnerWithoutAMatch(key: string, playerId: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  let eventId: string;
+  try {
+    eventId = await requireStaffEvent();
+  } catch (e) {
+    const archived = archiveRefusalOf(e);
+    if (archived) return { ok: false, error: archived };
+    throw e;
+  }
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "record a tie's result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
+  if (typeof key !== "string" || typeof playerId !== "string" || !key || !playerId) return { ok: false, error: "Choose who won the tie." };
+  const written = await recordLoneWinnerUnderLock({ eventId, key, playerId });
+  if (!written.ok) return { ok: false, error: written.error };
+  const said = wonWithoutAMatch(written.flight, written.player);
+  await logAudit(eventId, "knockout.result", said);
+  revalidatePath("/", "layout");
+  boardChanged(eventId);
+  return { ok: true, said };
+}
+
+/**
+ * AND THAT RECORD IS TAKEN BACK (ruling of 24 Dec 2026): her flight has no winner again and, with no other result in, the flights may
+ * be changed. Only a win recorded without a match: a tie two players played is taken back where it was recorded (`undoTieResult`).
+ * Hers may be taken back after she has left the tournament too. A prize or the title won on it is confirmed again, as after any
+ * result (`takeBackAwardsWith`), and everything is asked on that transaction, behind the event's lock.
+ */
+export async function takeBackWinnerWithoutAMatch(key: string, playerId: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+  let eventId: string;
+  try {
+    eventId = await requireStaffEvent();
+  } catch (e) {
+    const archived = archiveRefusalOf(e);
+    if (archived) return { ok: false, error: archived };
+    throw e;
+  }
+  const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "take back a tie's result");
+  if (resultsClosed) return { ok: false, error: resultsClosed };
+  if (typeof key !== "string" || typeof playerId !== "string" || !key || !playerId) return { ok: false, error: "Choose the tie to take back." };
+  let said = "";
+  const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    const closedNow = await refuseScoreWriteIfCompleted(eventId, "take back a tie's result", tx);
+    if (closedNow) return { ok: false, error: closedNow };
+    const state = await loadEventStateUncached(eventId, undefined, tx);
+    const lone = state ? loneFlightsOf(state).find((f) => f.lone.key === key && f.lone.playerId === playerId)?.lone : undefined;
+    if (!state || !lone?.recorded) return { ok: false, error: "That tie has no result to take back." };
+    const held = resultHeldBecause(state, key);
+    if (held) return { ok: false, error: held.said };
+    if (!(await clearTieResult(eventId, key, tx))) return { ok: false, error: "That tie has no result to take back." };
+    said = winTakenBack(lone.flight, lone.player);
+  });
+  if (!back.ok) return back;
+  await logAudit(eventId, "knockout.undo", said);
+  revalidatePath("/", "layout");
+  boardChanged(eventId);
+  return { ok: true, said };
 }

@@ -29,6 +29,8 @@ vi.mock("@/app/actions/tournament", () => {
   return own;
 });
 
+vi.mock("@/app/actions/knockout-results", () => ({ recordWinnerWithoutAMatch: async () => club.answer, takeBackWinnerWithoutAMatch: async () => club.answer }));
+
 import { BracketFlights } from "@/components/BracketFlights";
 import { DrawRound } from "@/components/DrawRound";
 import { RemoveWarning } from "@/components/rounds/RemoveWarning";
