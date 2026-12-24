@@ -214,7 +214,6 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [notTaken]);
 
-
   /** The card to go on with, having read the club's own: on the screen and in the queue in one breath. */
   function goOn(next: QueuedMatchCard<CardCell>) {
     sender.holds(next.read, now.current.base);
