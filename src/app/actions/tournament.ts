@@ -4426,7 +4426,7 @@ export async function applyMatchResult(
   }
   const stood = await resultsUnderAwards(eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: match.forfeitedBy } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
+    where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
     data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   const again = savedResult.count === 0 ? await forThisDraw(press) : null;
@@ -4524,8 +4524,9 @@ export async function keepMyMatchResult(
     await assertOwnMatch(session, eventId, String(matchId));
     const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen);
     // An organizer keeping a match on a phone: its card words the question from the holes, which do not say who conceded. So it
-    // is not asked. The answer's own words say it, and pressing again replaces it.
-    return saved.changed?.conceded ? { ...saved, changed: undefined } : saved;
+    // is not asked. The answer's own words say it, and pressing again replaces it. `forGood`: this press was the club's own, so
+    // there is nobody left to tell, and the phone's queue must not send it again by itself over the concession.
+    return saved.changed?.conceded ? { ...saved, changed: undefined, forGood: true } : saved;
   } catch (err) {
     unstable_rethrow(err);
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.

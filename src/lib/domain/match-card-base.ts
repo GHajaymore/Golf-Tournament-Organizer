@@ -39,7 +39,7 @@ export type MatchCardSave<C extends AnyHole = CardCell> = (
 
 /** What a refusal can carry beside its words (n13): each is the door's to say, and none is worked out from the sentence. */
 export type RefusalMarks = {
-  /** It was for a pair no longer in the match, and the club has every figure on its record: the phone may forget it. */
+  /** The club has every figure on its record (a pair no longer in the match; a result sent as the match was conceded): the phone may forget it. */
   forGood?: true;
   /** No other try can change it, and the club holds nothing of it: the phone keeps the card and stops sending it. */
   stopped?: "kept";

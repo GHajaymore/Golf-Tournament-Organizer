@@ -155,11 +155,18 @@ describe("a result typed over a concession from a round code", () => {
     expect(await again()).toMatchObject({ ok: true });
     expect(only("Match").attestedBy, "CONTROL: nothing conceded, so it is already there and the signature stands").toBe('["ann"]');
   });
-  it("the same result and a concession, both landed while hers was on its way: she is asked, not told it is there", async () => {
+  // She was asked "Replace that?" until 24 Dec 2026. A player gets words only (Golf Product Lead, sheet r, section 3 rule 3, and
+  // sheet s, 1d point 2): what stands is the organizer's record, and hers to raise with him, never to replace.
+  it("the same result and a concession, both landed while hers was on its way: she is told who conceded, not asked, and not told it is there", async () => {
     const card = marginToHoles("A", "3&2", 18);
     single({});
     race.lands = () => void Object.assign(only("Match"), { holes: JSON.stringify(card), resultOnly: resultOnlyColumn(card, NO_NINES), forfeitedBy: "bea" });
-    expect(await P.savePlayMatchResult("m", "A", "3&2", { readHoles: READ })).toMatchObject({ ok: false, changed: { holes: card, result: true } });
+    const answer = await P.savePlayMatchResult("m", "A", "3&2", { readHoles: READ });
+    expect(answer).toMatchObject({
+      ok: false,
+      error: "Not saved. The organizer recorded that zz bea conceded this match while you were saving, so zz ann is the winner. Reload to see it. If that is wrong, tell the organizer.",
+    });
+    expect(answer.changed, "this is what makes a phone ask").toBeUndefined();
     expect(only("Match").forfeitedBy).toBe("bea");
   });
   it("a hole of her own that landed over a typed result and was taken off: naming both, the result goes back; naming one, she is asked", async () => {

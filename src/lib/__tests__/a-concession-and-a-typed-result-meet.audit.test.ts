@@ -70,7 +70,7 @@ const { applyMatchResult, forfeitMatch, keepMyMatchResult } = await import("@/ap
 const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { recentChanges } = await import("@/lib/services/recent-changes");
 const { readResultOnly } = await import("@/lib/domain/result-only");
-const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
+const { sendFate, SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
 
 type Won = "A" | "B" | "H" | null;
 /** What any of the doors answers. `match` is the match as the club holds it; `changed` is what makes a screen ask "Replace?". */
@@ -228,6 +228,7 @@ async function theConcessionStands(left: Row, gave: Who, answer: Answer) {
   expect.soft(answer.ok, "the phone was told it is saved").toBe(false);
   expect.soft(answer.error, "what the player reads").toBe(notTaken(gave));
   expect.soft(answer.changed, "a player is never asked whether to replace a concession").toBeUndefined();
+  expect.soft(sendFate(answer), "with no mark the phone sends it again by itself, over the concession it was told of").toBe("forgotten");
   expect.soft(answer.match, "the answer carries the match as the club holds it").toMatchObject({ forfeitedBy: p[gave], holes: left.holes });
   expect.soft(await linesOnTheRecord(), "Recent changes, once").toEqual([ON_THE_RECORD]);
 }

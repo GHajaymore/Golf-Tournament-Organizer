@@ -201,11 +201,11 @@ describe("the end-of-round check on a round code", () => {
 });
 
 describe("the play-off for third", () => {
-  it("is cleared by its card, by who conceded it and by the strokes the list was drawn with", async () => {
+  it("is cleared by its card, by who conceded it, by the strokes the list was drawn with and by the winner it showed", async () => {
     const thirdPlace = { matchId: "m1", a: { id: "a", name: "Ann Zz" }, b: { id: "b", name: "Ben Yy" }, state: "decided" as const, winnerId: "a", stands: [n, n, n, n], concededBy: "b", strokes: { A: [[4, n, n, n]], B: [] } };
     phone.show(<KnockoutTies ties={[]} waiting={0} thirdPlace={thirdPlace} />);
     await press("Change result, play-off for third");
     await press("Clear the result");
-    expect(sent("clearMatch")).toEqual([["m1", ["a", "b"], [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }]]);
+    expect(sent("clearMatch")).toEqual([["m1", ["a", "b"], [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }, "a"]]);
   });
 });

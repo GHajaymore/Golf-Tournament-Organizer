@@ -292,7 +292,10 @@ function TapCard(props: MatchKeeperProps) {
         }
         if (!back.changed || back.changed.result) {
           setOpenNow(back.open ?? null);
-          throw refusalThrown(refusalOf(back, "Couldn't save."));
+          const no = refusalOf(back, "Couldn't save.");
+          // Kept as the result it is. The card it was queued as has no hole on it, and would be read out as every hole taken off.
+          if (matchQueue.letGo(no, { ...value, ...stands.result }, "result")) no.forGood = true;
+          throw refusalThrown(no);
         }
         // Holes entered somewhere else since, and none of this phone's own to set against them: the club's card is drawn, and said.
         const held = fitCard<HoleResult>(back.changed.holes, holeCount);
@@ -669,7 +672,8 @@ function TapCard(props: MatchKeeperProps) {
       {entryMode === "result" && phonedOver && (
         <div className="card elev-sm" style={{ padding: "10px 12px", display: "flex", flexDirection: "column", gap: 8, marginBottom: 10 }}>
           <p role="status" style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>
-            Match over: {matchStandingText(resolveMatch(storedCard, 1), sideA, sideB)}. Nothing more to enter.
+            {/* Refused for good, the club holds something else by now, and its own sentence says what. */}
+            {matchQueue.noMoreTries ? matchQueue.status.label : <>Match over: {matchStandingText(resolveMatch(storedCard, 1), sideA, sideB)}. Nothing more to enter.</>}
           </p>
           {props.next}
         </div>
