@@ -233,10 +233,10 @@
 {"k":"guide:draw:steps:in a team round partners always go out","t":"in a team round partners always go out together, and where sides play a match — a cup's four-balls or foursome","w":36},
 {"k":"guide:draw:steps:save sheet keeps a draft. save & publish,","t":"save sheet keeps a draft. save & publish, then confirm publish the tee sheet. beside the confirm, a line such ","w":105},
 {"k":"guide:draw:steps:changing the sheet after it is published: you","t":"changing the sheet after it is published: you can, until the tournament is completed, and the screen says what","w":334},
-{"k":"guide:draw:steps:change a saved sheet without a re-draw: under","t":"change a saved sheet without a re-draw: under each group, a move [name] to… list moves one player to another g","w":270},
+{"k":"guide:draw:steps:change a saved sheet without a re-draw: under","t":"change a saved sheet without a re-draw: under each group, a move [name] to… list moves one player to another g","w":312},
 {"k":"guide:draw:steps:replace a player who will not play (a","t":"replace a player who will not play (a no-show, a cancellation on the morning): beside each player in a group t","w":504},
 {"k":"guide:draw:steps:a late entry or a reserve who moved","t":"a late entry or a reserve who moved in has no group yet: not in a group yet lists them over the saved sheet. c","w":92},
-{"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":93},
+{"k":"guide:draw:tip:on publish each player gets “your tee time","t":"on publish each player gets “your tee time is set” (or “has changed”) on their phone and sees their group on t","w":98},
 {"k":"guide:draw:h:print kit","t":"print kit","w":2},
 {"k":"guide:draw:where:the round in play → print kit (or","t":"the round in play → print kit (or print… on the tee sheet and the team cup)","w":18},
 {"k":"guide:draw:steps:choose the round, and paper: a4 or us","t":"choose the round, and paper: a4 or us letter (it starts on your club's country). every card is the normal scor","w":43},
@@ -1462,5 +1462,11 @@
 {"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82},
 {"k":"help:sent:scores still on this phone show","t":"scores still on this phone show above your match. they send by themselves.","w":13},
 {"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10},
-{"k":"help:sent:changed means the club or another","t":"changed means the club or another phone has a different score. enter yours again if it is right.","w":18}
+{"k":"help:sent:changed means the club or another","t":"changed means the club or another phone has a different score. enter yours again if it is right.","w":18},
+{"k":"guide:day:list:scores a phone kept for a player who","t":"scores a phone kept for a player who is no longer in its group. somebody keeps the group's cards with no signa","w":154},
+{"k":"help:sent:kept score for a player who","t":"kept score for a player who left your group?","w":9},
+{"k":"help:sent:scores you had not sent show","t":"scores you had not sent show at the top of my card.","w":12},
+{"k":"help:sent:the club is told what they","t":"the club is told what they were. the card says so.","w":11},
+{"k":"help:sent:tee sheet hidden? those scores wait","t":"tee sheet hidden? those scores wait on this phone.","w":9},
+{"k":"help:sent:they are sent when the club","t":"they are sent when the club shows the tee sheet again.","w":11}
 ]
