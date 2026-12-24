@@ -15,7 +15,6 @@ import parked from "./parked-rows.json";
 const PIECES = {
   "Part 2": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
   "Part 2, a race": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: false },
-  "round E": { owner: "whoever builds round E (a save names its match)", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
 } as const;
 type Piece = keyof typeof PIECES;
 type Parked = { piece: string; under: string; rows: string[] };
