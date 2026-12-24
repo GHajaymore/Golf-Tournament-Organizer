@@ -175,7 +175,7 @@ export async function roundsThatKeepTheirTees(eventId: string, teeId: string | n
   return teesKept(prisma, eventId, teeId, roundsFactsFor(eventId));
 }
 
-/** The same, on the caller's transaction, once it holds the Event lock and the set the tournament holds has moved since the ask outside. */
+/** The same, on the caller's transaction, once it holds the Event lock and the set the tournament holds, or a round, has moved since the ask outside. */
 export async function roundsThatKeepTheirTeesUnderLock(tx: Prisma.TransactionClient, eventId: string, teeId: string | null): Promise<TeesKept> {
   return teesKept(tx, eventId, teeId, roundsFactsOn(tx, eventId));
 }
@@ -185,7 +185,14 @@ interface TeesKept {
   excused: string[];
   said: string | null;
   noSet: KeptNoSet | null;
+  /** The rounds as this was worked out from them: where each is played and the tees of its own (`sameRounds`). */
+  rounds: RoundAsRead[];
 }
+type RoundAsRead = { id: string; courseId: string | null; teeId: string | null };
+
+/** No round was moved, given tees of its own or taken off them, added or removed between the two readings. */
+export const sameRounds = (before: readonly RoundAsRead[], now: readonly RoundAsRead[]): boolean =>
+  before.length === now.length && now.every((r) => before.some((b) => b.id === r.id && b.courseId === r.courseId && b.teeId === r.teeId));
 
 async function teesKept(db: Prisma.TransactionClient, eventId: string, teeId: string | null, asked: ReturnType<typeof roundsFactsFor>): Promise<TeesKept> {
   const offered = { course: playedOnBy(eventId) };
@@ -195,7 +202,7 @@ async function teesKept(db: Prisma.TransactionClient, eventId: string, teeId: st
     teesOf(db, offered),
     asked,
   ]);
-  if (!event || !facts) return { keeps: [], excused: [], said: null, noSet: null };
+  if (!event || !facts) return { keeps: [], excused: [], said: null, noSet: null, rounds: stages };
   const courses = await db.course.findMany({ where: { id: { in: [...new Set(tees.map((t) => t.courseId))] } }, select: { id: true, name: true } });
   const nameOf = (id: string) => tees.find((t) => t.id === id)?.name ?? "";
   const after = { ...event, defaultTeeId: teeId, defaultTeeKept: false };
@@ -249,9 +256,9 @@ async function teesKept(db: Prisma.TransactionClient, eventId: string, teeId: st
     const set = nameOf(teeId);
     const at = courses.find((c) => c.id === newCourse)?.name ?? "";
     const refused = taking.length === 0 ? nothingToPutOn(at, set) : null;
-    return { keeps, excused, said: refused ? null : teesPutOnRounds(set, at, taking, onTheIndex, lines), noSet: { courseId: newCourse, leave, refused } };
+    return { keeps, excused, said: refused ? null : teesPutOnRounds(set, at, taking, onTheIndex, lines), noSet: { courseId: newCourse, leave, refused }, rounds: stages };
   }
-  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null, noSet: null };
+  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null, noSet: null, rounds: stages };
 }
 
 /**

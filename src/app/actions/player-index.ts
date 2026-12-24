@@ -236,8 +236,9 @@ export async function setPlayerIndex(
    * line, or a second committee adjustment on the member's record. It is told what is held, because it was told nothing before.
    */
   // Asked "and on Members" as well, it is Saved only when Members holds it too (review of 23 Dec, item 7): otherwise a press that saw
-  // the entry's figure goes on and reaches Members, and one that did not is refused like any other.
-  const membersHoldIt = !input?.alsoMember || (!!f.member && f.member.handicap === index && f.member.handicapType === kind);
+  // the entry's figure goes on and reaches Members, and one that did not is refused like any other. And never for somebody who may not
+  // change Members: the answer says "and on Members", so that press goes on to its refusal, whatever Members holds.
+  const membersHoldIt = !input?.alsoMember || (!f.memberRefusal && !!f.member && f.member.handicap === index && f.member.handicapType === kind);
   if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== "none" && membersHoldIt) {
     revalidatePath("/", "layout"); // the answer that was lost would have drawn the row again
     return { ok: true, plan, said: indexChangeDone({ name: f.name, to: index, toKind: kind, plan, alsoMember: !!input?.alsoMember }) };

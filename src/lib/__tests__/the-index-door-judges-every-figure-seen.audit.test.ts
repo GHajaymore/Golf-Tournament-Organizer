@@ -22,6 +22,8 @@ import { PrismaClient } from "@prisma/client";
  *       another figure, the press still reaches Members (review of 23 Dec, item 7).
  *   D5  CONTROLS: `expectedFrom` alone still saves and still refuses; a press that says neither is refused (the door never stores
  *       a blind press); a `saw` of the wrong shape says nothing; of nine records the ninth is never read.
+ *   D6  the figure already held, sent "and on Members" by an assistant, who may not change Members: refused in that rule's words, as
+ *       any other figure of hers is, and never told it is done on Members. CONTROLS: the same without Members, and the organizer's.
  *
  * Every figure is a decimal index, worked by hand: no Course Handicap is asserted here (this door stores the index; the rounds
  * work their strokes from it elsewhere).
@@ -258,5 +260,42 @@ describe("D5 CONTROLS: the one figure the screens send today, and presses that s
     expect(said.ok, "a ninth record was read").toBe(false);
     expect(said.error).toBe(meanwhile("12.4"));
     expect(await entry()).toEqual({ handicap: 12.4, handicapType: "18" });
+  });
+});
+
+describe("D6 the figure already held, sent \"and on Members\" by somebody who may not change Members", () => {
+  const NOT_HERS = "Only the club's organizer can change an index on Members.";
+  /** 12.4 here and on Members, as `beforeEach` leaves it, and sent again having seen it. */
+  const again = (alsoMember: boolean) => press({ index: 12.4, kind: "18", saw: [rec(12.4, "18")], alsoMember, reason: alsoMember ? REASON : "" });
+  const asAssistant = async <T,>(run: () => Promise<T>): Promise<T> => {
+    const organizer = session;
+    session = { ...organizer!, role: "assistant", viewRole: "assistant" };
+    try {
+      return await run();
+    } finally {
+      session = organizer;
+    }
+  };
+
+  it("D6 the assistant's 12.4 \"and on Members\": refused, naming who may, with no word that Members holds it, and nothing written", async () => {
+    const said = await asAssistant(() => again(true));
+    expect(said.ok, `an assistant was told it is done on Members: ${said.said ?? ""}`).toBe(false);
+    expect(said.error).toBe(NOT_HERS);
+    expect(said.said).toBeUndefined();
+    expect(await onMembers()).toEqual({ handicap: 12.4, handicapType: "18" });
+    expect(await history()).toEqual([]);
+  });
+
+  it("D6 the same answer whatever Members holds: with 11.6 there, the same refusal, and 11.6 stands", async () => {
+    await plain.member.update({ where: { id: ids.member }, data: { handicap: 11.6 } });
+    const said = await asAssistant(() => again(true));
+    expect(said).toMatchObject({ ok: false, error: NOT_HERS });
+    expect(await onMembers()).toEqual({ handicap: 11.6, handicapType: "18" });
+  });
+
+  it("D6 CONTROLS the assistant's 12.4 for the tournament alone, and the organizer's \"and on Members\": Saved, and nothing written", async () => {
+    expect(await asAssistant(() => again(false))).toMatchObject({ ok: true });
+    expect(await again(true)).toMatchObject({ ok: true });
+    expect(await history()).toEqual([]);
   });
 });

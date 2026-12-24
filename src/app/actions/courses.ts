@@ -25,7 +25,7 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { acrossRoundsRefusal, acrossRoundsRefusalUnderLock, roundRefusal } from "@/lib/services/round-change";
 import { putTheSetOnItsRounds, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { chooseTheCourseItWasPlayedOn, type CourseChosenAnswer } from "@/lib/services/round-course-put-right";
-import { removalRefusalFor, roundsThatKeepTheirTees, roundsThatKeepTheirTeesUnderLock } from "@/lib/services/tees-in-use";
+import { removalRefusalFor, roundsThatKeepTheirTees, roundsThatKeepTheirTeesUnderLock, sameRounds } from "@/lib/services/tees-in-use";
 import { chosenOverUnseen, type TeePress } from "@/lib/services/tee-press";
 import { sameFigures, typedTeesRefusal } from "@/lib/domain/tees-held";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
@@ -1064,7 +1064,7 @@ export async function setEventDefaultTee(teeId: string | null, press?: TeePress)
   // "None chosen", said of tees the app kept and nobody chose, is what is stored already. The set stays in use.
   if (!teeId && was?.defaultTeeKept) return { ok: true };
   // A round that has started, or one at another course, keeps the tees it had (n6, N6f): written on the round, and said.
-  const { keeps, excused, said, noSet } = await roundsThatKeepTheirTees(eventId, teeId);
+  const { keeps, excused, said, noSet, rounds: roundsRead } = await roundsThatKeepTheirTees(eventId, teeId);
   // Kept no set, and no round at the set's course can take it: nothing saved ("Keeps no set", 23 Dec).
   if (noSet?.refused) return { ok: false, error: noSet.refused };
   // The tournament's tees reach every round (J12, PR 7b), and are asked of the rounds they still reach: a round that keeps its
@@ -1084,8 +1084,11 @@ export async function setEventDefaultTee(teeId: string | null, press?: TeePress)
    *
    * THE SET HELD MOVED WHILE THIS WAITED (row 51): which rounds keep theirs was worked out of a set that is not there any more, so it
    * is worked out again here. Round 1, frozen off White behind the ask, was excused as "its set does not move" and given Blue.
+   *
+   * A ROUND GIVEN TEES OF ITS OWN WHILE THIS WAITED (24 Dec 2026): the same, so the answer never says a round keeps a set it does not
+   * hold. And a set kept is written only on a round with none of its own: never over the one somebody just chose.
    */
-  const asRead = { was, keeps, excused, said, noSet };
+  const asRead = { was, keeps, excused, said, noSet, rounds: roundsRead };
   const written = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -1093,8 +1096,12 @@ export async function setEventDefaultTee(teeId: string | null, press?: TeePress)
           await lockEventFirst(tx, eventId);
           const was = await tx.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
           const held = was ? chosenEventTee(was) : null;
-          if (held === (teeId ?? null)) return { ok: true, said: asRead.said };
-          const moved = was?.defaultTeeId !== asRead.was?.defaultTeeId || was?.defaultTeeKept !== asRead.was?.defaultTeeKept;
+          const rounds = await tx.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, teeId: true } });
+          // Another desk's same choice is stored, and what each round keeps with it: said only while the rounds hold it.
+          const kept = asRead.keeps.every((k) => rounds.some((r) => r.id === k.stageId && r.teeId === k.teeId));
+          if (held === (teeId ?? null)) return { ok: true, said: kept ? asRead.said : null };
+          const moved =
+            was?.defaultTeeId !== asRead.was?.defaultTeeId || was?.defaultTeeKept !== asRead.was?.defaultTeeKept || !sameRounds(asRead.rounds, rounds);
           const { keeps, excused, said, noSet } = moved ? await roundsThatKeepTheirTeesUnderLock(tx, eventId, teeId) : asRead;
           const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }, excused) : null;
           if (frozen) return { ok: false, error: frozen };
@@ -1103,7 +1110,7 @@ export async function setEventDefaultTee(teeId: string | null, press?: TeePress)
           if (noSet?.refused) return { ok: false, error: noSet.refused };
           // The set asked again behind the lock (F3): one removed since the read above is refused in words, never a raw P2003.
           if (teeId && !(await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) } }))) return { ok: false, error: NOT_ON_THIS_COURSE };
-          for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
+          for (const k of keeps) await tx.stage.updateMany({ where: { id: k.stageId, teeId: null }, data: { teeId: k.teeId } });
           if (noSet && teeId) await putTheSetOnItsRounds(tx, eventId, noSet.courseId, teeId, noSet.leave);
           else await tx.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
           return { ok: true, said };

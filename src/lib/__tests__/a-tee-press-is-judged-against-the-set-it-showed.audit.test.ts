@@ -36,6 +36,10 @@ import { saw, type Seen } from "./a-press-says-what-it-saw";
  * would change is asked of the set read UNDER the lock. By hand (Rules of Handicapping 6.1a), Dan 12.4, par 71:
  *   White 70.1 / 125: 12.4 x 125 / 113 = 13.717, - 0.9 = 12.817 -> 13      Blue 73.5 / 139: 15.253 + 2.5 = 17.753 -> 18
  *
+ * A ROUND'S OWN SET CHOSEN WHILE THE TOURNAMENT'S WAITS (RK1 to RK5, 24 Dec 2026). The tournament's tees move to a set at zz Ardmore;
+ * Round 2, at zz Hollow Links, keeps the Blue it had, written on the round as the press is saved. Before the press holds the lock,
+ * another desk chooses Red for Round 2: Red stands, and the answer does not say Round 2 keeps Blue.
+ *
  * NOT HERE: who may play other tees (`saveTournamentSettings`, the fourth door by QA's count) is cured on this head (#1895): judged
  * with what was seen, and asked again behind the lock.
  *
@@ -356,5 +360,85 @@ describe("R51 whether anything would change is asked of the set read under the l
       expect(said.error).toBe(FROZEN_WORDS);
       expect(await EVENT.held(t)).toBe(t.tee.White);
     }
+  });
+});
+
+describe("a round keeps the set it had only where nobody has given it another meanwhile", () => {
+  const HOLLOW = `${MARK} Hollow Links`;
+  const KEEPS_BLUE = `Round 2 keeps Blue, because it is played at ${HOLLOW}.`;
+  /** The tournament is on Hollow Links' Blue; Round 1 is at Ardmore, Round 2 at Hollow Links with no tees of its own, nobody has started. */
+  const twoCourses = async () => {
+    const t = await club("one");
+    const hollow = await prisma.course.create({
+      data: { organizationId: org, name: HOLLOW, city: "", pars: JSON.stringify(PARS), strokeIndex: JSON.stringify(SI), yards: JSON.stringify(new Array(18).fill(380)) },
+    });
+    const set = async (name: string, position: number, courseRating: number, slopeRating: number): Promise<string> =>
+      (await prisma.tee.create({ data: { courseId: hollow.id, name, gender: "any", courseRating, slopeRating, par: 71, position } })).id;
+    const at = { White: await set("White", 0, 70.6, 127), Blue: await set("Blue", 1, 73.1, 137), Red: await set("Red", 2, 68.8, 119) };
+    await prisma.eventCourse.create({ data: { eventId: t.event, courseId: hollow.id } });
+    const two = (
+      await prisma.stage.create({
+        data: { eventId: t.event, position: 1, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "net", handicapAllowance: 100, courseId: hollow.id },
+      })
+    ).id;
+    await EVENT.holds(t, at.Blue);
+    /** Round 2's own tees, chosen at another desk. */
+    const gives = (teeId: string | null) => prisma.stage.update({ where: { id: two }, data: { teeId } });
+    const own = async () => (await prisma.stage.findUniqueOrThrow({ where: { id: two }, select: { teeId: true } })).teeId;
+    return { t, at, gives, own, press: () => EVENT.press(t, t.tee.Yellow, at.Blue) };
+  };
+
+  it("RK1 CONTROL nobody else about: Yellow is the tournament's, and Round 2 is written the Blue it had, and said", async () => {
+    const { t, at, own, press } = await twoCourses();
+    const said = await press();
+    expect(said).toMatchObject({ ok: true, said: `Saved: Yellow from Round 1. ${KEEPS_BLUE}` });
+    expect(await EVENT.held(t)).toBe(t.tee.Yellow);
+    expect(await own()).toBe(at.Blue);
+  });
+
+  it("RK2 another desk chooses Red for Round 2 before the lock: Red stands, Yellow is saved, and nothing says Round 2 keeps Blue", async () => {
+    const { t, at, gives, own, press } = await twoCourses();
+    between.run = () => gives(at.Red);
+    const said = await press();
+    expect(between.ran, "STAGING: the press never took the Event lock").toBe(1);
+    expect(await own(), "the Red somebody just chose was written over with the Blue the round had before").toBe(at.Red);
+    expect(said.ok, said.error ?? "").toBe(true);
+    expect(await EVENT.held(t)).toBe(t.tee.Yellow);
+    expect(said.said ?? "", "the answer names a set Round 2 was not left on").not.toContain("keeps Blue");
+  });
+
+  it("RK3 Round 2's own Red is taken off before the lock: it is written the Blue it would now be played off, and that is said", async () => {
+    const { at, gives, own, press } = await twoCourses();
+    await gives(at.Red);
+    between.run = () => gives(null);
+    const said = await press();
+    expect(between.ran, "STAGING: the press never took the Event lock").toBe(1);
+    expect(await own(), "left with none of its own, Round 2 moves to the first set of its course").toBe(at.Blue);
+    expect(said.said ?? "").toContain(KEEPS_BLUE);
+  });
+
+  it("RK4 CONTROL another desk saves the same Yellow before the lock: Saved, and the Blue that desk left Round 2 on is said", async () => {
+    const { t, at, own, press } = await twoCourses();
+    between.run = async () => expect(await press(), "STAGING: the other desk's Yellow did not land").toMatchObject({ ok: true });
+    const said = await press();
+    expect(between.ran, "STAGING: the press never took the Event lock").toBe(1);
+    expect(said.ok, said.error ?? "").toBe(true);
+    expect(await EVENT.held(t)).toBe(t.tee.Yellow);
+    expect(await own()).toBe(at.Blue);
+    expect(said.said ?? "").toContain(KEEPS_BLUE);
+  });
+
+  it("RK5 the same, and Round 2 is given Red after it: Saved, and nothing says Round 2 keeps Blue", async () => {
+    const { t, at, gives, own, press } = await twoCourses();
+    between.run = async () => {
+      expect(await press(), "STAGING: the other desk's Yellow did not land").toMatchObject({ ok: true });
+      await gives(at.Red);
+    };
+    const said = await press();
+    expect(between.ran, "STAGING: the press never took the Event lock").toBe(1);
+    expect(said.ok, said.error ?? "").toBe(true);
+    expect(await EVENT.held(t)).toBe(t.tee.Yellow);
+    expect(await own()).toBe(at.Red);
+    expect(said.said ?? "", "the answer names a set Round 2 does not hold").not.toContain("keeps Blue");
   });
 });
