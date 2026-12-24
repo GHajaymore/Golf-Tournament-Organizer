@@ -330,6 +330,13 @@ export function numberOfANewCard(column: unknown, key: string): number {
   return readCleared(column).get(key) ?? 0;
 }
 
+/** Every player whose stroke card a Clear took from the round, and the number it left: what Score entry tells a card nobody has begun since. */
+export function numbersLeftForPlayers(column: unknown): Record<string, number> {
+  const left: Record<string, number> = {};
+  for (const [key, no] of readCleared(column)) if (key.startsWith("p:")) left[key.slice(2)] = no;
+  return left;
+}
+
 /**
  * THE NUMBER OF ONE CLEAR, for the whole press: one more than the highest card it takes, and than what any of them left before.
  * So it never goes back below a number a page was told, whatever a card begun since was numbered from.

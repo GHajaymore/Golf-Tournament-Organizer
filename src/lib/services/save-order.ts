@@ -119,6 +119,21 @@ export async function orderOfANewCard(db: Pick<typeof prisma, "match" | "stage">
   return { writeNo: n, sends: clearedAt(n, holes) };
 }
 
+/**
+ * WHAT A ROUND'S CLEARED CARDS LEFT ON IT (`Stage.cleared`), for a page to tell a card nobody has begun since the number it starts
+ * from (`numberOfANewCard`). No ordinary read of a round is handed the column, so a loader with no round read of its own asks
+ * here, and only where a card it draws is missing: one read, and none where every card is there.
+ */
+export async function clearedOn(stageId: string): Promise<string> {
+  return (await prisma.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared ?? "";
+}
+
+/** The same for every round of an event in one read: Score entry draws them all, and asks once. */
+export async function clearedOnRoundsOf(eventId: string): Promise<ReadonlyMap<string, string>> {
+  const rounds = await prisma.stage.findMany({ where: { eventId }, select: { id: true, cleared: true } });
+  return new Map(rounds.map((round) => [round.id, round.cleared]));
+}
+
 /** A first card was begun from a number its round no longer says: a Clear landed between its judging and its write. Nothing of it is kept. */
 export class ClearedSince extends Error {}
 
