@@ -40,6 +40,31 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
   Second flight's winner as 9th and dropped them to 17th the afternoon the First flight finished.
   There is no order at all until the top flight has a champion, and no play-off for third.
 
+- **A FLIGHT OF ONE HOLDS NOBODY BACK, AND THE APP NEVER MAKES ITS PLAYER THE WINNER** (Golf, 24 Dec 2026). Nobody makes a
+  flight of one (`planFlights`), but a cut made again, or players leaving before the draw is published, can leave one.
+  - Her place is KEPT: with the first flight hers and nobody recorded, the list starts at 2nd. So **a reader that wants the
+    winner asks for rank 1, never the first name in the list**. In a season it is a place and not a gap (`EventFinish.placesKept`):
+    a member moves up by the stand-ins who finished ahead of him, and by nothing else.
+  - The Committee moves her (her flight has then GONE: an empty flight keeps its number in the plan, because the results of the
+    flights after it are filed under theirs, and is dropped from every draw in `loadEventState`) or records her:
+    `recordWinnerWithoutAMatch` / `takeBackWinnerWithoutAMatch`, on `recordLoneWinnerUnderLock`. Her row in `BracketWinner` names
+    her and nobody (`players: "<id>|"`), and it is a result: it fixes the flights.
+  - `loneFlightsOf` (`services/lone-flights.ts`) is the one answer to "which flights hold one"; a plate and one bracket never do.
+    Every sentence is in `domain/flight-of-one.ts`. **A draw still waiting for its players is not one**: `split` is cut from whoever holds
+    a qualifying place now, so with three cards in of eight Flight B holds one player and byes. `lonePlayerIn` answers nobody while the
+    draw `waitsForPlayers`: a round before the knockout is open, or there is none and it is not launched (`drawTakesMorePlayers`), or two are
+    level for the last place. Whether the players have been SHOWN the draw is another question (`drawIsPublished`).
+  - A player leaving takes a short flight with them only before the draw was ever published: `drawWasEverPublished`
+    (`services/flights-fixed.ts`), asked by the page and by every write, and a round opened again does not make it unpublished.
+  - Recording her asks again the prizes for 1st that SOMEBODY ELSE holds, and no others (`takeBackFirstPrizes`; hers stands). Which lines
+    are for 1st is `firstPlaceLineOf`: a word it does not know ("Ladies winner", "Nearest the line winner") means the line is LEFT, so add a
+    word to its list only where the line can mean nothing but 1st. Taking her back asks every award again (`takeBackAwards`).
+  - A flight that goes takes its prize lines with it when the division is WRITTEN without it (`takeOffLinesOfFlightsGone`), never at the
+    withdrawal: a line with a winner stays, and so does one the tournament's own flight of that name would claim. The press says so.
+  - Completed with only her record and no tie played, the knockout was abandoned, and the rounds before it decide.
+  - All of it from `FLIGHT_OF_ONE_FROM` (its own day, `FLIGHT_OF_ONE_RULE_ON`: the day it ships, which the guide names too), asked of the COMPLETION: a tournament read out before then keeps its places,
+    its season points and its report. Rows: `a-flight-of-one-holds-nobody-back.test.tsx`, `a-flight-of-one.audit.test.ts`.
+
 The seeded club carries "Club Match Play — Three Flights" (three flights at three different
 points) so the walks reach it, and `e2e/organizer-knockout-flights.spec.ts` builds one from
 nothing. **That spec holds TEN players because a new club's free plan does**: its first draft
@@ -90,6 +115,70 @@ A score corrected in a closed round asks the draw again (`drawAgainIfClosed`), a
 WHO QUALIFIED, or their order, has changed: `whoQualifiedNow` ranks those in the draw who have since left as if
 they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
 withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
+
+**The question is written down before it is put (23 Dec 2026).** Two ways it was lost. A score landing while its round was being
+closed read the round as open, so the draw was made without it and nobody asked. And an ask that found the tournament busy
+gave up, and nothing remembered it. Now `drawAgainIfClosed` reads the round behind any close of it under way
+(`roundIsClosed`, `FOR SHARE`), marks it (`Stage.drawOwedAt`, A080) and then asks. Only `keepPublishedDraw` with `again` takes a round's
+mark off (a division's own has its own answer, below), FIRST, before it reads a score: a mark it takes off was written after its score, so the scores it then reads have
+it, and one written meanwhile stays for the next to ask.
+**No wait after a score is saved fails the save** (24 Dec 2026): the read of the round and the mark each wait 8 s at most
+(`roundIsClosed`, `markTheDrawOwed`), a wait that ran out or that the database ended (`57014`) is busy like the others
+(`redrawBusy`), and so is the line of Recent changes behind it (`orBusy`); any other fault is thrown. A close holds the round from
+its mark to its commit, 15 s at the very most: past the first 8 s the round is taken for closed, so the question is put. Re-opening the round takes no mark off; the next close asks. Busy, the
+staff who pressed read it beside "Saved." and Recent changes keeps a line (`DRAW_NOT_CHECKED_WORDS`, `drawNotCheckedLine`).
+**One sentence for a card, a match and a cut** (Golf Product Lead, 24 Dec 2026): it names **Check the draw** on the Bracket and nothing
+else. Saving the same card again still asks the draw, unsaid (`savedAgain`); a sweep refuses a source that tells anybody to.
+**Several cards in one press say at most two things of the draw** (the same rulings; `drawSaidInOnePress`, one function for the three
+Score entry screens). First the news, once: that the draw has changed, or is made; in several wordings, the last one. Then the last
+answer's own sentence, if it is not the news. "Could not be checked" goes once a later card WAS checked. A draw made in the press and
+taken away again by a level place is not said: a card that leaves two level takes back whatever was said from the press's first "The draw
+is made." on, and what was said before it stands (changed, level, made, level says changed, then level). An answer with no words never takes the level sentence back,
+for there is no draw then to stand. So a save's answer carries `said: ""` where the draw was asked and has no words, and no `said` where it
+was not asked, was busy, or a player pressed (`drawForStaff`). A card refused, or whose answer was lost, says nothing and takes nothing
+back. Strokes tapped into a match while an earlier one is still being saved are one press. Tests:
+`what-one-press-says-of-the-draw.test.tsx`, `the-draw-not-checked-is-said-one-way.test.ts`.
+**A card from the round code that lands as its round is being closed is COUNTED** (Golf Product Lead, 23 Dec 2026): the four
+saves in `actions/play.ts` ask as the desk's do, the phone is told nothing of the draw, and Recent changes always says so, in the
+name of "A phone at the round code" (`cardAsRoundClosedLine`). The Committee's strokes for a player with no index ask too.
+**No knockout result is recorded on a draw owed a question** (Golf Product Lead, 23 Dec 2026). `recordTieUnderLock`,
+`fileTieReportUnderLock`, `approveTieReportUnderLock` and `recordLoneWinnerUnderLock` (the only player of a flight) ask it first
+(`askTheOwedDraw`), behind the event's lock and before they read
+the tie: a tie that has gone is refused in the words those doors already have, and the refusal is returned, so the new draw commits.
+A tie that is still there in a draw made again IS recorded, which holds the draw from then on; so the answer carries what the draw said
+(`draw`: "The draw has changed. ...") and every screen that records a result shows it. A player who reports is told nothing of it: the
+record has the line. The sweep in `a-draw-owed-a-question.test.ts` finds every function that writes a first result or a report.
+A result changed or taken back asks nothing: it stands on a tie with a result, which holds the draw. The Bracket says
+"The draw has not been checked against the latest scores." to staff, with **Check the draw** (`DrawNotChecked`, `checkTheOwedDraw`),
+never to a player and never on a completed tournament. **Complete asks no draw and moves none**, a knockout called off deciding
+nothing; the qualifying rounds it closes are left owed a check (`closedWithoutAsking`), so a result after Reopen asks first.
+**A DIVISION INTO FLIGHTS that no close and no result had fixed when Complete closed the last round is owed a check too, for who has
+left** (Golf Product Lead, 24 Dec 2026): Complete marks the KNOCKOUT'S OWN round (`flightsNotFixedYet`, `flightsOwedACheck`). A mark on
+the qualifying round says a score came in, which moves nobody in a division, so the two are never confused. **Check the draw**, or the
+next result, then takes out who left through `leaversOutOfTheFlights`, exactly as a close does, and that is what answers
+this mark; `drawMayBeChecked` is the page's question. Rows FL-1 to FL-6 in `a-flight-of-one.audit.test.ts`.
+**Nothing but Complete writes that mark** (24 Dec 2026): strokes given for the knockout, or a cut into it, are saved on a round that
+Complete has closed, so `markTheDrawOwed` leaves a division's own round alone, by the one constant `keepPublishedDraw` leaves it by
+(`A_DIVISIONS_OWN_ROUND`). And a mark found there once a result has fixed the flights comes off with nobody moved
+(`flightsAskedAsACloseAsks`). With no result in it cannot be told from Complete's: never write one from anywhere else.
+Dividing the field again takes it off too, in the same transaction (`aNewDivisionOwesNothing`, asked only by `keepDivision`): a new
+division holds the field as it stands. A player moved, a reseed and a division taken away leave it on.
+**THE FIRST RESULT WAITS FOR THE ROUNDS BEFORE THE KNOCKOUT** (Golf Product Lead, 24 Dec 2026, KO-1 to KO-10). A first result holds the
+draw for good, so while a playing round before the knockout is open it is refused, at the winner's press, at Approve and at a player's
+report (`openRoundThisWaitsFor`, asked behind the event's lock in `tieWriteUnderLock` and `fileTieReportUnderLock`). Once a result or a
+report waiting holds the draw, every result is recorded as always, whatever is open. The report on the very tie being answered does not
+count, for the answer takes it away. In flights with a cut between the open round and the knockout it is asked flight by flight, because
+`divisionFollowsTheCut` still moves a flight nobody has played in. The press that opens the round says so (`openingHoldsBackResults`).
+The words are `resultWaitsWords`, `reportWaitsWords` and `resultsWaitWords`. Rows: `a-result-waits-for-an-open-round.audit.test.ts`.
+Tests: `a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts`, `a-corrected-card-asks-the-draw-again.test.ts`,
+`a-draw-owed-a-question.test.ts`, `e2e/a-draw-owed-a-check.spec.ts`.
+
+**A cut asks the same question, and is owed the same check (24 Dec 2026).** A cut set, made again, or made by deleting the round
+before it asks through `drawAgainAfterACut`, which is `drawAgainIfClosed` for the round the cut is into: the same mark, the same line on
+the record, the same sentence to the person (`DRAW_NOT_CHECKED_WORDS`), and the same one press: never the round's own tick. A division into flights is owed nothing a person can
+see: it is read as the cut stands, the words there name how it is divided again (`dividedAgainAs`), and the first ask takes the mark
+off and writes the division down as the cut stands. Once any tie has been played, closing a round is never refused for a player in
+no flight: nobody could place him. A mark refuses no close either.
 
 **Re-opening the round takes nothing down (G1, 13 Dec 2026; Golf Product Lead).** It wiped the written draw, so the close
 had nothing to compare with and drew from the field as it stood: one withdrawal, the round re-opened and closed with no
@@ -518,3 +607,57 @@ never before it. The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts`
 `a-draw-moves-only-under-the-event-lock.audit.test.ts`; the database's half is migration A074. **A roll-back of
 production to a build from before A074 refuses every knockout result where a draw has changed** (the old build names
 no tie and the trigger stays): drop the trigger first (`docs/claude/migrations.md`, the A074 section).
+
+**Two staff on one tie (24 Dec 2026).** The two players do not tell two desks apart: Ann v Dee stays Ann v Dee while one
+page says Ann won and the other Dee, and one result replaced or deleted the other's with both told yes. So a press also
+says which WINNER its page showed, a player or nobody (`showed`), and is taken only while that is the result that is in,
+asked under the lock (`asThePageShowed`): otherwise the result in stands, nothing is written, no line goes on Recent
+changes, and the presser reads who beat whom. A press for the winner already in is answered yes and writes nothing, so a
+second press of a name is a take-back only on a page that shows that name; never read which press it is off the result
+that happens to be in. A page loaded before `showed` was sent is out of date.
+
+**A margin is for the margin its box showed (24 Dec 2026).** `setBracketResult` is told what the box showed as well as the
+winner beside it: `saw`, as every seen door is (`useTypedBoxes`, `domain/seen-figure.ts`), one margin, or after an answer that
+never came each one the club may hold, the newest first. "None" is said and is not the same as saying nothing. All of it is asked
+under the event's lock, and the first that applies is the answer: the tournament is completed (asked before the lock too); the press
+does not say what it saw, or beside whom, and is out of date (**this door refuses one, where the other seen doors store it**);
+nobody played that tie, a bye or a flight's only player (`tieHadNoMatch`; a "TBD" place is not one, and a walkover between two players
+takes any margin); the winner is not the one shown; the margin that is in is not one the page saw. The margin that is in, sent again, is a
+yes that writes nothing. A margin refused is handed back (`changed`), so the box shows it and the next press is judged like a first
+one; an empty one is "no margin" and never "no result" (`marginSaid`), for her win stands. The rows are
+`two-desks-on-one-tie.audit.test.ts` and `a-flight-of-one.audit.test.ts`; the table by hand is `two-desks-on-one-tie-by-hand.test.ts`.
+
+**The play-off for third holds its match too (24 Dec 2026).** Its result is a card of holes, and a hole is saved by one write of the
+match that never takes the event's lock. So `playOffRefusedUnderLock` holds the match's row (`FOR UPDATE`) before it reads the card.
+The order is Event, then Match, then the match's cards, at every door that takes more than one of them.
+
+**The report a page showed (24 Dec 2026).** A tie holds ONE report and a second is written over it, so the desk read Ann's
+3&2, pressed Approve, and Dee's 1 up was recorded. Approve and Turn down send the report their page showed (`reportShown`:
+who reported, who won, the margin as the row holds it) and are taken only while that is the one that waits
+(`reportAsThePageShowed`, through `reportAsSeenUnderLock`). It is asked straight after the lock, before an owed draw is
+asked: a refused press writes nothing at all. After a refusal the page is NOT refreshed, so a second press can never
+approve a report nobody has read. Never compare by the clock: replaced and then filed again as it was, it is the one shown.
+
+**The first report does not vanish (24 Dec 2026).** Where the OTHER player puts a different winner over a report that waits,
+`fileTieReportUnderLock` writes one Recent changes line ("Report replaced: …", `knockout.report-replaced`); a player's own
+correction writes none. And both screens say beside the report that waits who reported the other result and when, while the
+LAST thing each of the two reported names a different winner (`otherResultsReported`: one read of `AuditLog`, and none where
+no report waits). It reads the other player's last `knockout.report` line, whose `matchId` says by id what it is about
+(`reportSubject`: the report's own row, who reported, who won), never the names in its words: a club corrects a name, and two
+players may have one. A line without the ids, or from somebody no longer in the field, is said nothing of. The report's
+row goes when the report is approved, turned down or set aside, or when a report of another tie, left from before the draw changed,
+is written over: nothing said before that is said of the next one. That line is written in the report's own transaction.
+
+**A result recorded while a report waits says what the report said (24 Dec 2026).** A first result from the draw, To play or Score
+entry is stored whatever a player has reported (she is the Committee), and the report it answers never goes without a word.
+`reportAnswered` (`services/knockout-result.ts`), asked by `tieWriteUnderLock` alone, reads the report's own row under the event's lock,
+never what the page showed, and gives the words and the line. Another winner claimed: whose claim was set aside and when, and one
+Recent changes line (`knockout.set-aside`) in the result's own transaction. The same winner: the report is answered, and its margin was not
+recorded where the desk gave another or none (one margin in two spellings is one: `marginRead`, for this comparison only); no line. A
+report left from before the draw changed is said to be of the tie it was made for, never of this one; where nothing says against whom, the
+desk is told only that it was set aside, and the line is Approve's own ("zz-Bea's report of their tie, after the draw changed; ...",
+`reportOfTheirTieLine`). The margin a player reported is never copied into a result: Approve is the press that takes it, and it names the
+report it records (`own`), so the write says nothing of that one. The three doors hand the words back as `report`; a screen shows them after
+its own yes (`ReportAnswered`), through its own refresh, until the next answer to any press there. The Bracket's presses share one place for
+them, round the whole screen (`HoldsTheLastAnswer`), and its set-up presses (the flights, the arrangement, the play-by dates, the round
+opened again for a disqualified player) take them down too: one of those can make the draw again.

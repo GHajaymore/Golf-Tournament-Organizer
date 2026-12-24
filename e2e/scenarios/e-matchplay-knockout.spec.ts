@@ -153,26 +153,56 @@ test("five E", async ({ page, context, baseURL }, testInfo) => {
       note(`import: ${(await page.getByText(/Imported \d+ row/).first().textContent())?.trim()}`);
       await open(page, `/entry?round=${q.id}`);
       const panel = page.locator(".card", { hasText: "Approve this round" }).first();
-      const anyway = panel.getByRole("button", { name: "Approve anyway" });
       const t = Date.now();
+      // A file of finished cards arrives RETURNED (10 Oct 2026), so they are the clean ones and one press accepts them all. This phase
+      // looked only for "Approve anyway", found none, and left 120 cards not approved: the round was never ready to close.
+      const clean = panel.getByRole("button", { name: `Approve ${rows.length} clean cards`, exact: true });
+      await expect(clean, "the imported cards are not all clean").toBeVisible({ timeout: 30_000 });
+      await live(clean);
+      await clean.click();
+      await expect(panel.getByRole("button", { name: "Approve 0 clean cards", exact: true }), "the cards were not approved").toBeVisible({ timeout: 120_000 });
+      const anyway = panel.getByRole("button", { name: "Approve anyway" });
       for (let left = await anyway.count(); left > 0; left -= 1) {
         await anyway.first().click();
         await expect(anyway).toHaveCount(left - 1, { timeout: 20_000 });
       }
       note(`approved in ${Math.round((Date.now() - t) / 1000)}s`);
     });
+    await test.step("a winner pressed before the qualifier is closed is refused in words, and nothing is recorded", async () => {
+      await open(page, "/bracket?view=draw");
+      const main = page.getByRole("main");
+      await expect(main.locator("[data-bracket-provisional]"), "the draw does not say it may still change").toBeVisible({ timeout: 30_000 });
+      const seat = main.locator('[data-tie="winners-0-0"]').getByRole("button").first();
+      await live(seat);
+      await seat.click();
+      // The Golf Product Lead's words (24 Dec 2026): why, and the one thing to do first.
+      const told = main.getByRole("alert").filter({ hasText: "Round 1 is not closed yet, so this draw may still change. Close Round 1 first, then record the result." });
+      await expect(told, "a first result over an open qualifier was not refused in words").toBeVisible({ timeout: 20_000 });
+      note(`before the close: ${(await told.innerText()).trim()}`);
+      await open(page, "/bracket?view=draw");
+      await expect(main.getByRole("tab", { name: /^Whole draw\s+63 to play$/ }), "a refused press left a result on the draw").toBeVisible({ timeout: 30_000 });
+    });
     await test.step("close the qualifier", async () => {
       await open(page, "/dashboard");
       const ready = page.getByRole("region", { name: "The round is ready to close" });
-      note(`ready-to-close: ${await ready.count()}`);
-      if (await ready.count()) {
-        await ready.getByRole("button", { name: /^Close / }).click();
-        await ready.getByRole("button", { name: /Close the round/ }).click();
-        await page.waitForTimeout(3000);
-      }
+      // Never skipped: with the round open no result of the knockout can be recorded, so a card that is not here stops the club.
+      await expect(ready, "every card is in and approved, and the dashboard does not offer to close the round").toBeVisible({ timeout: 30_000 });
+      note(`ready-to-close: ${(await ready.innerText()).replace(/\s+/g, " ")}`);
+      const close = ready.getByRole("button", { name: "Close Round 1", exact: true });
+      await live(close);
+      await close.click();
+      await ready.getByRole("button", { name: "Close the round", exact: true }).click();
+      await expect(ready, "the round was not closed from its card").toHaveCount(0, { timeout: 30_000 });
+      expect((await eventFacts(E_NAME))!.stages[0].closedAt, "the card has gone and Round 1 is still open").not.toBeNull();
       await read(page, "/dashboard", "dashboard-qualified", 3000);
       await read(page, "/leaderboard", "board-qualifier", 3000);
       await read(page, "/bracket", "bracket-after-qualifier", 3500);
+      // The draw is made for good: it no longer says it may change, and nobody is level for the 64th place.
+      await open(page, "/bracket?view=draw");
+      const main = page.getByRole("main");
+      await expect(main.locator('[data-tie="winners-0-0"]').getByRole("button").first(), "closing the qualifier left no first tie to play").toBeEnabled({ timeout: 30_000 });
+      await expect(main.locator("[data-bracket-provisional]"), "Round 1 is closed, and the draw still says it may change").toHaveCount(0);
+      await expect(main.locator("[data-bracket-level]"), "two are level for the 64th place, so there is no draw yet").toHaveCount(0);
     });
   }
 

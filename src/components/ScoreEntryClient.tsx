@@ -23,6 +23,7 @@ import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/mat
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { NassauNinesField } from "./NassauNinesField";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
+import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { matchWord, typedForAnOldPairWords, type CardCell, type PairNames, type SentPress } from "@/lib/domain/card-write";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { namesOnTheCopy, pairDrawn, queuedForThisDraw, type DrawnSides } from "@/lib/domain/match-card-base";
@@ -842,6 +843,18 @@ function EntryScreen({
    *  words: an action that REFUSED is not an outage, and "check your connection" would send the scorer looking for the
    *  wrong problem. */
   const [saveNote, setSaveNote] = useState("");
+  /**
+   * What a save did to a knockout's draw (`said`, for staff alone), read after "Saved.": a card corrected in a closed round. Every answer
+   * since the last time nothing was out, as one press says them: a stroke tapped while another is being saved is the same press,
+   * and what the first one did has not been on the screen yet.
+   */
+  const [ofTheDraw, setOfTheDraw] = useState<string[]>([]);
+  const drawNote = drawSaidInOnePress(ofTheDraw);
+  const drawAnswered = (res: unknown) => {
+    if (!res || typeof res !== "object" || !("said" in res) || typeof res.said !== "string") return;
+    const said = res.said;
+    setOfTheDraw((before) => [...before, said]);
+  };
   /** The match as it is now, by name, where that reason was that it had been drawn again: the one press that opens it. */
   const [openAs, setOpenAs] = useState<{ note: string; name: string } | null>(null);
   /** Hears whether a refusal was for a match drawn again. Tied to its words (`failed`), so the press that answers it takes the button with it. */
@@ -883,7 +896,10 @@ function EntryScreen({
   const failures = useRef(new Map<string, FailedSave>());
   const [failed, setFailed] = useState<FailedSave[]>([]);
   const pressStarts = (at: NoteAt) => {
-    if (outstanding.current === 0) failures.current.clear();
+    if (outstanding.current === 0) {
+      failures.current.clear();
+      setOfTheDraw([]);
+    }
     outstanding.current += 1;
     setNoteAt(at);
     setSaveState("saving");
@@ -946,6 +962,7 @@ function EntryScreen({
           onOutcome?.("refused");
         } else {
           failures.current.delete(card);
+          drawAnswered(res);
           // The club works the match out from the two cards, so what was tapped before is not waiting on anything. A result it
           // refused is another matter: that is off the screen, and nothing but these words says so.
           const match = failures.current.get(holesCard);
@@ -1279,6 +1296,7 @@ function EntryScreen({
           hearOpen(res);
           return;
         }
+        drawAnswered(res);
         // Recording one settles the match; undoing restores whatever the card
         // already said, and a card still being played has nothing signed off.
         if (playerId || !resolution.complete) setStatus(id, "pending");
@@ -1377,11 +1395,11 @@ function EntryScreen({
     };
     return reasonsNotSaved(failed.map((f) => ({ who: whose(f), why: failedWords(f) }))).join(" ");
   };
-  /** "Saved" is said of the whole screen, so never while something on it is still waiting. */
+  /** "Saved" is said of the whole screen, so never while something on it is still waiting. What a save did to the draw is said all the same: that card is in. */
   const savedWords = (): string => {
-    if (notSaved.length === 0) return saveNote || "Saved";
+    if (notSaved.length === 0) return drawNote ? `${saveNote || "Saved."} ${drawNote}` : saveNote || "Saved";
     const done = saveNote.startsWith("Saved. ") ? saveNote.slice("Saved. ".length) : saveNote;
-    return [done, "Something on this screen is still not saved."].filter(Boolean).join(" ");
+    return [done, "Something on this screen is still not saved.", drawNote].filter(Boolean).join(" ");
   };
 
   /**
@@ -1412,7 +1430,7 @@ function EntryScreen({
             card that still needs other players is a SUCCESS that is
             not a confirmation, and "Saved" alone would read as one. */}
         {saveState === "saved" && (<><Icon name={notSaved.length === 0 ? "check" : "info"} /> {savedWords()}</>)}
-        {saveState === "failed" && (<><Icon name="warning-circle" /> {notTakenWords() || CANNOT_TELL_WHY}</>)}
+        {saveState === "failed" && (<><Icon name="warning-circle" /> {[notTakenWords() || CANNOT_TELL_WHY, drawNote].filter(Boolean).join(" ")}</>)}
       </div>
       {saveState === "failed" && openAs && failed.some((f) => f.raw === openAs.note) && (
         <div style={{ marginTop: 8, minWidth: 0 }}>

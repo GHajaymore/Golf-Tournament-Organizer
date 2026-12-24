@@ -3,7 +3,7 @@ import { flightNames, parseFlightPlan, type FlightPlan } from "@/lib/domain/brac
 import { flightLabel } from "@/lib/domain/flight-label";
 import { flightName } from "@/lib/domain/grouping";
 import { PRIZE_CATEGORY_MAX } from "@/lib/domain/prize-amount";
-import { prizeLineOf, prizeLineRenamed, type PrizeLineRenamed, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { prizeLineOf, prizeLineRenamed, prizeLinesGoneSaid, prizeRemovedWords, type PrizeLineRenamed, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import { refuseIfCompleted, type LockRefusal } from "@/lib/services/tournament-status";
 import type { LockDb } from "@/lib/services/tournament-facts";
 
@@ -116,6 +116,46 @@ export async function carryPrizeLines(tx: LockDb, eventId: string, made: Flights
   for (const l of lines) await tx.prize.updateMany({ where: { id: l.id, eventId, category: l.from, winnerId: null }, data: { category: l.to } });
   const left = named.filter((l) => !l.won && l.to === null);
   return { lines, awarded: named.filter((l) => l.won).map((l) => l.from), left: left.map((l) => l.from) };
+}
+
+/**
+ * A FLIGHT OF THE KNOCKOUT HAS GONE, AND THE PRIZE LINES NOBODY HAS WON GO WITH IT (Golf, 24 Dec 2026): its last player was moved out,
+ * or left before the draw was published. Left on the list, such a line opened its winner list on the whole tournament. Asked by the
+ * write that leaves the flight out of the division, on its own transaction and BEFORE it writes, so never at the withdrawal itself:
+ * that player may be put back before the draw is out. Answers what to say after the press, and the record says each line taken off.
+ *
+ * A prize somebody HAS won stays, with its winner and its amount. So does every line where the tournament's own flights hold one of that
+ * name: from now it is read as that flight's (`prizeFieldFor`), and which was meant is not the app's to guess. So does a line in the
+ * club's own words, as when a flight is renamed, and one given other words since it was read here: Prizes saves a line without waiting
+ * for this lock (`updatePrize`). Completed while this waited its turn, the list is left as it was.
+ */
+export async function takeOffLinesOfFlightsGone(tx: LockDb, eventId: string, before: FlightPlan, next: FlightPlan, actor: string): Promise<string> {
+  const gone = before.brackets.flatMap((b, i) => (b.playerIds.length > 0 && next.brackets[i]?.playerIds.length === 0 ? [b.name] : []));
+  // One flight alone is the whole field, with no line of its own; and a name another flight still drawn goes by is that flight's.
+  const names = gone.filter((name) => before.brackets.length > 1 && !next.brackets.some((b) => b.playerIds.length > 0 && same(name)(b.name)));
+  if (names.length === 0) return "";
+  const { labels, ofTheField } = await flightsNow(tx, eventId);
+  const prizes = await tx.prize.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, category: true, amount: true, winnerId: true } });
+  const found = names.map((flight) => {
+    const its = prizes.filter((p) => same(flight)(prizeLineOf(p.category, labels, []).flight ?? ""));
+    const open = its.filter((p) => p.winnerId === null);
+    const theFields = ofTheField.length > 1 && ofTheField.some(same(flight));
+    const mayGo = (p: { category: string }) => !theFields && prizeLineRenamed(p.category, labels, flight, flight, PRIZE_CATEGORY_MAX) !== null;
+    return { flight, given: its.filter((p) => p.winnerId !== null), going: open.filter(mayGo), staying: open.filter((p) => !mayGo(p)), theFields };
+  });
+  const mayAllGo = found.flatMap((f) => f.going);
+  if (mayAllGo.length > 0 && (await refuseIfCompleted(eventId, "money", "change the flights", tx))) return "";
+  const going: typeof mayAllGo = [];
+  for (const p of mayAllGo) {
+    const { count } = await tx.prize.deleteMany({ where: { eventId, id: p.id, category: p.category, winnerId: null } });
+    if (count > 0) going.push(p);
+  }
+  if (going.length > 0) await tx.auditLog.createMany({ data: going.map((p) => ({ eventId, actor, action: "prize.remove", detail: prizeRemovedWords(p.category, p.amount) })) });
+  const typed = (lines: ReadonlyArray<{ category: string }>) => lines.map((p) => p.category);
+  return found
+    .map((f) => prizeLinesGoneSaid({ flight: f.flight, gone: typed(f.going.filter((p) => going.includes(p))), given: typed(f.given), ownFlights: f.theFields ? typed(f.staying) : [], left: f.theFields ? [] : typed(f.staying) }))
+    .filter(Boolean)
+    .join(" ");
 }
 
 /**

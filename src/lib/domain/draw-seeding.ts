@@ -1,6 +1,7 @@
 import { isManualFormat } from "../formats";
 import { isKnockoutRound, isStraightKnockout, isStructuralStage } from "../stage-types";
 import { isBracketMode, type BracketMode, type BracketView } from "./bracket";
+import { inFlights, whoHasLeft, type FlightDrawn } from "./flight-of-one";
 import { lowerIndexFirst } from "./lower-index";
 
 /**
@@ -96,11 +97,13 @@ export function seededDraws<D extends { label: string; view: BracketView }>(
     roundsWithResults: ReadonlySet<string>;
     event: { bracketMode: string };
     flights?: { plan: { criterion: string } } | null;
+    players: ReadonlyArray<{ id: string; status: string }>;
   },
   draws: D[],
-): Array<D & { seeded: boolean }> {
+): Array<D & { seeded: boolean; flight?: FlightDrawn }> {
   const mode: BracketMode = isBracketMode(state.event.bracketMode) ? state.event.bracketMode : "split";
   const criterion = state.flights?.plan.criterion ?? null;
   const answers = drawsSeeded({ stages: state.stages, roundsWithResults: state.roundsWithResults, mode, criterion, draws });
-  return draws.map((d, i) => ({ ...d, seeded: answers[i] }));
+  const hasLeft = whoHasLeft(draws, state.players);
+  return draws.map((d, i) => ({ ...d, seeded: answers[i], ...(inFlights(mode) ? { flight: { hasLeft, staff: false } } : {}) }));
 }

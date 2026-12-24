@@ -82,7 +82,7 @@ describe("a result from the To-play list", () => {
   it("lands on the tie it was entered for, and says so naming the round and both players", async () => {
     const { eventId, view } = await seed();
     const [first] = view.rounds[0].matches;
-    const r = await recordTieResult({ key: first.key, players: [first.a.playerId!, first.b.playerId!], winnerId: first.b.playerId!, how: "played", margin: "3&2" });
+    const r = await recordTieResult({ key: first.key, players: [first.a.playerId!, first.b.playerId!], winnerId: first.b.playerId!, how: "played", margin: "3&2", showed: "" });
     expect(r).toEqual({ ok: true, said: `Semi-finals: ${first.b.name} beat ${first.a.name} 3&2` });
     expect(await rows(eventId)).toEqual([{ key: first.key, winnerId: first.b.playerId, result: "3&2" }]);
     const after = await loadEventState(eventId);
@@ -92,7 +92,7 @@ describe("a result from the To-play list", () => {
   it("is refused, and writes nothing, when the place now holds a different tie", async () => {
     const { eventId, view } = await seed();
     const [first, second] = view.rounds[0].matches;
-    const r = await recordTieResult({ key: first.key, players: [first.a.playerId!, second.a.playerId!], winnerId: first.a.playerId!, how: "played", margin: "" });
+    const r = await recordTieResult({ key: first.key, players: [first.a.playerId!, second.a.playerId!], winnerId: first.a.playerId!, how: "played", margin: "", showed: "" });
     expect(r.ok).toBe(false);
     expect(r.error).toMatch(/draw has changed/);
     expect(await rows(eventId)).toEqual([]);
@@ -102,19 +102,19 @@ describe("a result from the To-play list", () => {
     const { eventId, view } = await seed();
     const [first, second] = view.rounds[0].matches;
     const pair = [first.a.playerId!, first.b.playerId!];
-    expect((await recordTieResult({ key: first.key, players: pair, winnerId: second.a.playerId!, how: "played" })).ok).toBe(false);
+    expect((await recordTieResult({ key: first.key, players: pair, winnerId: second.a.playerId!, how: "played", showed: "" })).ok).toBe(false);
     expect(await rows(eventId)).toEqual([]);
     // The final waits on both semi-finals.
     const final = view.rounds[1].matches[0];
-    expect((await recordTieResult({ key: final.key, players: pair, winnerId: pair[0], how: "played" })).ok).toBe(false);
+    expect((await recordTieResult({ key: final.key, players: pair, winnerId: pair[0], how: "played", showed: "" })).ok).toBe(false);
     expect(await rows(eventId)).toEqual([]);
     // Decided once; a second entry is refused and the first stands.
-    expect((await recordTieResult({ key: first.key, players: pair, winnerId: pair[0], how: "conceded" })).ok).toBe(true);
-    const again = await recordTieResult({ key: first.key, players: pair, winnerId: pair[1], how: "played", margin: "1 up" });
+    expect((await recordTieResult({ key: first.key, players: pair, winnerId: pair[0], how: "conceded", showed: "" })).ok).toBe(true);
+    const again = await recordTieResult({ key: first.key, players: pair, winnerId: pair[1], how: "played", margin: "1 up", showed: "" });
     expect(again.ok).toBe(false);
     expect(await rows(eventId)).toEqual([{ key: first.key, winnerId: pair[0], result: "conceded" }]);
     // And how is one of the four ways a tie is settled, or nothing is written.
-    expect((await recordTieResult({ key: second.key, players: [second.a.playerId!, second.b.playerId!], winnerId: second.a.playerId!, how: "coin toss" })).ok).toBe(false);
+    expect((await recordTieResult({ key: second.key, players: [second.a.playerId!, second.b.playerId!], winnerId: second.a.playerId!, how: "coin toss", showed: "" })).ok).toBe(false);
   });
 
   it("records conceded, walkover and withdrawn in golf's words", async () => {
@@ -123,7 +123,7 @@ describe("a result from the To-play list", () => {
     const said: string[] = [];
     for (const [i, how] of (["conceded", "walkover", "withdrawn"] as const).entries()) {
       const m = ties[i];
-      const r = await recordTieResult({ key: m.key, players: [m.a.playerId!, m.b.playerId!], winnerId: m.a.playerId!, how });
+      const r = await recordTieResult({ key: m.key, players: [m.a.playerId!, m.b.playerId!], winnerId: m.a.playerId!, how, showed: "" });
       said.push(r.said ?? r.error ?? "");
     }
     expect(said[0]).toMatch(/ by concession$/);
@@ -136,7 +136,7 @@ describe("a result from the To-play list", () => {
     const [first] = view.rounds[0].matches;
     session = { ...session!, viewRole: "player", role: "player" };
     await expect(
-      recordTieResult({ key: first.key, players: [first.a.playerId!, first.b.playerId!], winnerId: first.a.playerId!, how: "played" }),
+      recordTieResult({ key: first.key, players: [first.a.playerId!, first.b.playerId!], winnerId: first.a.playerId!, how: "played", showed: "" }),
     ).rejects.toThrow();
     expect(await rows(eventId)).toEqual([]);
   });

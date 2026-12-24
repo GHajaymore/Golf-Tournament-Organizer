@@ -664,7 +664,7 @@ export default async function FoursomesPage({
     // Flights first (they ARE the draw), then the play-by dates (set once, early), then the play-off for third (a late job).
     const knockoutEl = bracketControls ? (
       <div style={{ display: "grid", gap: 12, minWidth: 0 }}>
-        {setup.flights && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, drawLock: flightsLock })} />}
+        {setup.flights && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, isStaff, drawLock: flightsLock })} />}
         {setup.playBy && (
           <KnockoutPlayByForm
             stageId={stage.id}

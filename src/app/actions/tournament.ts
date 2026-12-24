@@ -120,8 +120,8 @@ import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
 import { flightLabel } from "@/lib/domain/flight-label";
-import { carryPrizeLines, prizeLinesToRename, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
-import { prizeLinesRecorded, prizeLinesSaid, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
+import { carryPrizeLines, prizeLinesToRename, takeOffLinesOfFlightsGone, type RenamedFlight } from "@/lib/services/prize-lines-follow-a-flight";
+import { prizeLinesRecorded, prizeLinesSaid, prizeRemovedWords, prizesRenamedRecorded, wonPrizesRenamedSaid, type PrizeLinesMoved } from "@/lib/domain/prize-line";
 import {
   freezeRoundHandicaps,
   handicapsFollowAgain,
@@ -180,7 +180,7 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { ensureRegistrationCode, drawRegistrationCode } from "@/lib/services/guest-entry";
 import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
-import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isStraightKnockout, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
+import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
 import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
 import { changeCupFormat, changeRoundHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
@@ -229,13 +229,12 @@ import {
   planRenamed,
   planReseeded,
   serializeFlightPlan,
-  type FlightEntrant,
   type FlightPlan,
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
-import { reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
+import { closedWithoutAsking, NOBODY_PLAYED_THAT_TIE, reportsHoldWords, tieHadNoMatch, type DrawAsked } from "@/lib/domain/bracket";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
-import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, asThePageShowed, cleanReportShowed, cleanSeen, cleanShowed, drawnAsSeen, sidesOf, STAMPED, type ReportShown, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
 import type { WhoGoesThrough } from "@/lib/services/who-goes-through";
 // The boundary's one margin rule — a player's report and the console's result
@@ -250,7 +249,7 @@ import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, n
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
 import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
-import { entryIndex } from "@/lib/domain/lower-index";
+import { flightEntrants } from "@/lib/services/bracket-flights-props";
 import {
   marginRefusal,
   marginToHoles,
@@ -303,10 +302,10 @@ import {
   type Saw,
   type SeenFact,
 } from "@/lib/domain/seen-figure";
-import { onlyWritten, pressAsSeen, sawOf } from "@/lib/services/seen-press";
+import { onlyWritten, pressAsSeen, sawOf, seenOf } from "@/lib/services/seen-press";
 import { pointsProblem } from "@/lib/domain/points-problem";
 import { resultsTheRepairDiscards } from "@/lib/services/regroup";
-import { forgetTableCutsFrom } from "@/lib/services/cut-record";
+import { divisionFollowsTheCut, forgetTableCutsFrom } from "@/lib/services/cut-record";
 import { cardOnOtherTeesWords, PLACEMENT_WOULD_DISCARD, placementChangesTee, type FieldChange } from "@/lib/domain/field-change";
 import { teeForPlay } from "@/lib/services/handicaps";
 import { matchStartsFor } from "@/lib/services/match-start";
@@ -2624,7 +2623,7 @@ export async function regenGroups(
 export async function generateNextRound(
   stageId: string,
   replace = false,
-): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
+): Promise<{ ok: true; /** What the press did to a published draw, or that it could not be asked: read by staff. */ said?: string } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2708,8 +2707,10 @@ export async function generateNextRound(
     }
     return { ok: false as const, error: "That round can't be generated." };
   }
+  // The cut on a round robin's table is made by this press, so a draw already published is asked again (22 Dec 2026).
+  const said = await drawAgainAfterACut(eventId, stageId);
   await refresh();
-  return { ok: true as const };
+  return said ? { ok: true as const, said } : { ok: true as const };
 }
 
 /* ── Scoring rules ────────────────────────────────────────────────────── */
@@ -3043,8 +3044,11 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
   if (!set.ok) return set;
   const said = (await recordCutOwed(eventId, set.owed)) || set.stays;
   if (set.stays) await logAudit(eventId, "cut-applied", set.stays, { matchId: stageId });
+  // Set, moved or taken off a round already finished, it changes who may be drawn: a published draw is asked again, as by a card.
+  const drawSays = await drawAgainAfterACut(eventId, stageId);
   await refresh();
-  return said ? { ok: true, said } : { ok: true };
+  const told = [said, drawSays].filter(Boolean).join(" ");
+  return told ? { ok: true, said: told } : { ok: true };
 }
 
 /** The record of a cut that was owed: what was made, or what holds it. Returns the words for the person who pressed, "" when it was made. */
@@ -3985,7 +3989,7 @@ export async function addStage(
   return { id: firstId };
 }
 
-export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock }> {
+export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock; /** What its going did to a published draw. */ said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -4093,15 +4097,26 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
     await recordCutOwed(eventId, owed);
   }
   await followFlightDefault(eventId, flightsBefore);
-  await refresh();
-  return { ok: true as const };
+  // And where its going made that cut, a published draw is asked again: nobody the cut leaves out stays in it (22 Dec 2026). LAST,
+  // because the round is gone whatever becomes of the question: a throw here leaves nothing of the delete undone, nor the screens old.
+  let said = "";
+  try {
+    if (gone && (owed as CutOwed | null)?.cut) {
+      const after = await prisma.stage.findMany({ where: { eventId, position: { gt: owned.position } }, orderBy: { position: "asc" }, select: { id: true, type: true } });
+      const into = after.find((s) => isPlayingRound(s.type));
+      if (into) said = await drawAgainAfterACut(eventId, into.id);
+    }
+  } finally {
+    await refresh();
+  }
+  return said ? { ok: true as const, said } : { ok: true as const };
 }
 
 /* ── Match score entry ────────────────────────────────────────────────── */
 
 
-/** What a match's taps are answered (`saveMatchHoles`). */
-type MatchHolesAnswer = { ok: true; holes?: HoleResult[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] } | DrawnAgainRefusal;
+/** What a match's taps are answered (`saveMatchHoles`). `said`: what they did to a knockout's draw, for staff alone (`drawForStaff`). */
+type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; said?: string } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
   matchId: string,
@@ -4152,9 +4167,10 @@ export async function saveMatchHoles(
       enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
       also: await clearsConcession(matchId),
     });
+    let draw: string | null = null;
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
-      await drawAgainIfClosed(eventId, owner.stageId);
+      await drawAgainIfClosed(eventId, owner.stageId).then((words) => (draw = words));
       await refresh(eventId);
     }
     if (!wrote.ok && wrote.gone) throw await notInOpenEvent(eventId, "match");
@@ -4162,7 +4178,7 @@ export async function saveMatchHoles(
       const again = await forThisDraw(press);
       if (!again.ok) return again;
     }
-    return wrote;
+    return wrote.ok ? { ...wrote, ...drawForStaff(session, draw) } : wrote;
   }
   /**
    * A SAVE BASED ON AN OLDER CARD DOES NOT UNDO A NEWER ONE (2026-11-09).
@@ -4202,7 +4218,7 @@ export async function saveMatchHoles(
     }
     // The card arriving IS the card stored: nothing to write, and nothing to
     // send back through approval — a replay must not undo a sign-off either.
-    if (sent === stored) return { ok: true };
+    if (sent === stored) return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)) };
   } else {
     /**
      * A SAVE THAT DOES NOT SAY WHAT IT STARTED FROM DOES NOT UNDO A SIGN-OFF
@@ -4218,7 +4234,7 @@ export async function saveMatchHoles(
      */
     const verdict = unanchoredMatchSave(owner.scoreStatus, stored, sent);
     if (verdict === "refuse") throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
-    if (verdict === "same") return { ok: true };
+    if (verdict === "same") return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)) };
     if (blanksOverAReplacedResult(owner, clean)) throw new ScoreRefused(MATCH_CHANGED_ELSEWHERE);
   }
   const { startHole } = (await matchStartsFor(eventId))(owner, clean);
@@ -4267,10 +4283,10 @@ export async function saveMatchHoles(
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, owner.stageId);
+  const draw = await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /** A stored JSON list, or an empty one where it cannot be read. */
@@ -4348,7 +4364,7 @@ export async function applyMatchResult(
   const clears = concession.forfeitedBy !== undefined;
   const pressed = unpressed !== true;
   const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "", pressed });
-  if (over === "already") return { ok: true };
+  if (over === "already") return { ok: true, ...(await savedAgain(session, eventId, match.stageId)) };
   if (over !== "write") return refusedOver(over);
   /**
    * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
@@ -4375,9 +4391,9 @@ export async function applyMatchResult(
   }
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /**
@@ -4583,7 +4599,7 @@ export async function forfeitMatch(
   forfeitedBy: string,
   /** The two sides the page drew (a player's or a side's id each), as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string }> {
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; said?: string }> {
   /**
    * Admin only, and audited — because UNDOING a forfeit is a reopen.
    *
@@ -4649,7 +4665,7 @@ export async function forfeitMatch(
         "A team can't be recorded as forfeiting yet — team results aren't aggregated, so it wouldn't count for anything. Enter the concession as a match result instead.",
     };
   }
-  if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true };
+  if (forfeitedBy && match.forfeitedBy === forfeitedBy) return { ok: true, ...(await savedAgain(press.session, eventId, match.stageId)) };
   // A match already won on its card is over: nothing is left to concede (Rule 3.2b(1)).
   const holes = cleanHoleResults(parsedList(match.holes), matchHoleCount(match.holes)) ?? [];
   const { startHole } = (await matchStartsFor(eventId))(match, holes);
@@ -4692,9 +4708,9 @@ export async function forfeitMatch(
     forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || "none"})`,
     { matchId },
   );
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(press.session, draw) };
 }
 
 /**
@@ -4712,12 +4728,17 @@ export async function forfeitMatch(
  * The status is the EFFECTIVE one. A match left pending for a day in a
  * player-approval event is auto-confirmed — the column still reads "pending",
  * and reading the column is how the guard would have been true and useless.
+ *
+ * THE PLAY-OFF FOR THIRD is taken back here too, and like any tie of the draw only while its result is the one the card showed
+ * (`playOffRefusedUnderLock`, 24 Dec 2026): a colleague had cleared Ann's and recorded Dee's, and this took Dee's off unseen.
  */
 export async function clearMatch(
   matchId: string,
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string }> {
+  /** The play-off for third only: what its card showed (`playOffShows`). */
+  showed?: unknown,
+): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; said?: string }> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   const press = { eventId, session, matchId, seen, sent: { kind: "clear" }, from: "desk" } as const;
@@ -4746,6 +4767,7 @@ export async function clearMatch(
    */
   const round = await prisma.stage.findUnique({ where: { id: match.stageId }, select: { format: true } });
   const actor = await actorName();
+  const { playOffRefusedUnderLock } = await import("@/lib/services/knockout-result");
   const gone = await refusedIfBusy(
     () =>
       prisma.$transaction(
@@ -4753,6 +4775,8 @@ export async function clearMatch(
           await lockEventFirst(tx, eventId);
           const closedNow = await refuseScoreWriteIfCompleted(eventId, undefined, tx);
           if (closedNow) return { ok: false, error: closedNow };
+          const moved = match.round === 0 ? await playOffRefusedUnderLock(tx, { eventId, matchId, showed }) : "";
+          if (moved) return { ok: false, error: moved };
           // Asked in the write itself: a sign-off is one bare UPDATE, which waits for no Event lock.
           const cleared = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), scoreStatus: { not: "confirmed" } }, data: { ...noResult(matchHoleCount(match.holes)), ...STAMPED } });
           if (cleared.count === 0) return { ok: false, error: signedOff };
@@ -4779,9 +4803,9 @@ export async function clearMatch(
   // path that ends a result — forfeit, reopen, confirm, dispute — has left a
   // row since it was written.
   await logAudit(eventId, "match.clear", "Score cleared", { matchId });
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /* ── Stroke play ──────────────────────────────────────────────────────── */
@@ -5001,7 +5025,7 @@ export async function saveScorecard(
       }
     }
   }
-  let draw = "";
+  let draw: string | null = null;
   // The cache belongs to the caller: this action serves the console, and the
   // play surface revalidates something else entirely.
   if (result.ok) {
@@ -5009,8 +5033,7 @@ export async function saveScorecard(
     await drawAgainIfClosed(eventId, stageId).then((words) => (draw = words));
     await refresh(eventId);
   }
-  // The Committee reads what its correction did to the draw; a player's own save never carries it.
-  if (result.ok && draw && session.role !== "player") return { ...result, said: draw };
+  if (result.ok) return { ...result, ...drawForStaff(session, draw) };
   return result;
 }
 
@@ -5109,7 +5132,7 @@ export async function saveMatchScorecard(
   readCard?: (number | null)[],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-): Promise<{ ok: true } | { ok: false; error: string; theirs: (number | null)[] } | DrawnAgainRefusal> {
+): Promise<{ ok: true; said?: string } | { ok: false; error: string; theirs: (number | null)[] } | DrawnAgainRefusal> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
   const sent: HeldPress = { kind: "strokes", sent: strokes, read: readCard, ball: { slot: slot === "B" ? "B" : "A" } };
@@ -5178,9 +5201,9 @@ export async function saveMatchScorecard(
   // The round is frozen by the writer, as for a stroke card.
   await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) });
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, match.stageId);
+  const draw = await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true };
+  return { ok: true, ...drawForStaff(session, draw) };
 }
 
 /**
@@ -5383,14 +5406,14 @@ export async function saveTeamScorecard(
   }
 
   await takeBackAwardsIfChanged(eventId, stageId, stood, SCORE_CORRECTED);
-  await drawAgainIfClosed(eventId, stageId);
+  const draw = await drawAgainIfClosed(eventId, stageId);
   await refresh(eventId);
   // The card as it stands goes back to a screen that says what it read: it may hold another phone's holes.
-  return readCard === undefined ? { ok: true } : { ok: true, stored: wrote.stored };
+  return readCard === undefined ? { ok: true, ...drawForStaff(session, draw) } : { ok: true, stored: wrote.stored, ...drawForStaff(session, draw) };
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[] };
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; /** What it did to a knockout's draw, for staff alone (`drawForStaff`). */ said?: string };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,
@@ -5744,8 +5767,13 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
  * `seen`: the two players the page drew at that place (n14, 23 Dec 2026). A press with none, or with a pair that cannot
  * be read, is from a page that does not say which tie it was for, and is refused as out of date (7-b): taken on whoever
  * holds the place now, it was how "Ann won" on Ann v Dee was recorded as Ann beating Cal.
+ *
+ * `showed`: the winner the page showed on that tie, a player or "" for nobody (24 Dec 2026). It says which press this is, so it is
+ * never read off the result that happens to be in: named by a page that showed nobody, a player is a first result; the winner it
+ * showed, named again, is a take-back; the other player is a change. Each is taken only while that is still the result that is in,
+ * asked under the event's lock (`asThePageShowed`), and a press that does not say is out of date too.
  */
-export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[]): Promise<{ ok: boolean; error?: string }> {
+export async function setBracketWinner(key: string, winnerId: string, seen?: readonly string[], showed?: string): Promise<{ ok: boolean; error?: string; /** What this press did to the rest of the draw, where it was owed a check and was made again (`TieRecorded`). */ draw?: string; /** What a player's report said that this result answered (`reportAnswered`). */ report?: string }> {
   const eventId = await requireStaffEvent();
   // A completed knockout's result is final: the champion cannot be changed or cleared (that would reopen the draw). Reopen is the way out.
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
@@ -5769,62 +5797,79 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   if (tie.match.a.playerId !== winnerId && tie.match.b.playerId !== winnerId) {
     return { ok: false, error: "The winner of a tie is one of the two players in it." };
   }
-  const existing = await prisma.bracketWinner.findFirst({ where: { eventId, key } });
+  const shown = cleanShowed(showed);
   // Taking a result back is always allowed; recording one needs both players
   // (`tieNotReady` — the same rule a player's report is held to). A pairs knockout not published yet takes none
   // (`pairsDrawRefusal`), and a take-back is never asked it.
-  const notReady = existing?.winnerId === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
+  const notReady = shown && shown === winnerId ? null : (pairsDrawRefusal(state!) ?? tieNotReady(tie.match));
   if (notReady) return { ok: false, error: notReady };
   const sides = cleanSeen(seen);
-  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
-  const { clearTieResult, drawChangedWords, recordTieUnderLock, resultHeldBecause, syncThirdPlace, tieAsSeenUnderLock, tieRoundWords, writeBracketWinner } =
+  if (sides === null || sides === "bad" || shown === null) return { ok: false, error: outOfDateWords("press") };
+  const { clearTieResult, drawChangedWords, recordTieUnderLock, syncThirdPlace, tieAsSeenUnderLock, tieRoundWords, writeBracketWinner } =
     await import("@/lib/services/knockout-result");
   // The tie the page drew is still at that place (Q2): asked here, and again under the event's lock before any write.
   if (!tieStillHolds(tie.match, sides)) return { ok: false, error: drawChangedWords({ a: tie.match.a.name, b: tie.match.b.name }) };
-  // A result its winner has played on from is not changed or taken back here:
-  // the later result would leave the draw without a word (cut 3, 2026-11-14).
-  // The one rule, asked by Undo on Score entry too (`undoTieResult`).
-  const held = existing ? resultHeldBecause(state!, key) : null;
-  if (held) return { ok: false, error: held.said };
-  // Every press on the draw is on the record: who (the actor), when, and from what to what.
-  const round = tieRoundWords(state!, key);
-  const was = existing ? `${resultLine(round, { ...tie.match, winnerId: existing.winnerId })}${marginWords(existing.result)}` : "";
-  if (existing?.winnerId === winnerId) {
-    // Toggle off if the same slot is clicked again: the one delete, which
-    // re-opens a draw left with no results (`clearTieResult`).
-    const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-      const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
-      if (!asSeen.ok) return { ok: false, error: asSeen.error };
-      await clearTieResult(eventId, key, tx);
+
+  if (shown === "") {
+    // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
+    const written = await recordTieUnderLock({
+      eventId, key, winnerId, result: undefined, seen: sides, pressed: { press: "winner", winnerId, showed: "" }, actor: await actorName(), own: null,
     });
-    if (!back.ok) return back;
-    await logAudit(eventId, "knockout.undo", `${was}: taken back on the draw`);
-  } else {
-    // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
-    // and "B beat A 3&2" would be a false result (review of #1143). Recorded
-    // afresh it has none until the committee types one.
-    if (existing) {
-      const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
-        const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides });
-        if (!asSeen.ok) return { ok: false, error: asSeen.error };
-        await writeBracketWinner(tx, { eventId, key, winnerId, result: "", players: asSeen.players });
-      });
-      if (!back.ok) return back;
-    } else {
-      // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
-      const written = await recordTieUnderLock({ eventId, key, winnerId, result: undefined, seen: sides });
-      if (!written.ok) return { ok: false, error: written.error };
+    if (!written.ok) return { ok: false, error: written.error };
+    // A colleague had recorded the same winner: it is so, nothing was written, and the draw that shows it is sent.
+    if (written.does === "record") {
+      // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
+      await markKnockoutScoreDay(eventId);
+      // Every press on the draw is on the record: who (the actor), when, and from what to what.
+      const now = resultLine(tieRoundWords(written.state, key), { ...written.tie.match, winnerId });
+      await logAudit(eventId, "knockout.result", `${now}, recorded on the draw (it had no result)`);
     }
-    // A tie decided today is a day of play (`playDayOf`): the knockout reads Live on it, and Between rounds on the days between.
-    await markKnockoutScoreDay(eventId);
-    const now = resultLine(round, { ...tie.match, winnerId });
-    await logAudit(eventId, "knockout.result", existing ? `${now}, changed on the draw (was: ${was})` : `${now}, recorded on the draw (it had no result)`);
+    await refresh();
+    if (written.report) return { ok: true, report: written.report, ...(written.draw ? { draw: written.draw } : {}) };
+    return written.draw ? { ok: true, draw: written.draw } : { ok: true };
   }
-  // A play-off for third not yet played follows the semi-finals it is made from.
-  if (existing) await syncThirdPlace(eventId);
-  // Whatever a player reported for this tie, staff have now answered it
-  // themselves — a report left behind would ask them the same question again.
-  await prisma.bracketReport.deleteMany({ where: { eventId, key } });
+
+  // The page showed a winner: taken back where the same one is named, changed where the other is. The line for the record is written
+  // from the result as it is read under the lock; "" where nothing was written.
+  const line = { action: "", detail: "", soAlready: false };
+  const back = await takeBackAwardsWith(eventId, TIE_TAKEN_BACK, async (tx) => {
+    // A result its winner has played on from is not changed or taken back here:
+    // the later result would leave the draw without a word (cut 3, 2026-11-14).
+    // The one rule, asked by Undo on Score entry too (`undoTieResult`), inside this read (`resultHeldBecause`).
+    const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides, pressed: { press: "winner", winnerId, showed: shown } });
+    if (!asSeen.ok) return { ok: false, error: asSeen.error };
+    // Answered below, as yes: ended here, so that no award is taken back for a press that changes nothing.
+    if (asSeen.does === "in already") {
+      line.soAlready = true;
+      return { ok: false, error: "" };
+    }
+    const round = tieRoundWords(asSeen.state, key);
+    const m = asSeen.tie.match;
+    const was = `${resultLine(round, m)}${marginWords(asSeen.margin)}`;
+    if (asSeen.does === "take back") {
+      // The one delete, which re-opens a draw left with no results (`clearTieResult`).
+      await clearTieResult(eventId, key, tx);
+      line.action = "knockout.undo";
+      line.detail = `${was}: taken back on the draw`;
+    } else {
+      // A CHANGED winner does not inherit the margin: "3&2" was the other player's,
+      // and "B beat A 3&2" would be a false result (review of #1143). Recorded
+      // afresh it has none until the committee types one.
+      await writeBracketWinner(tx, { eventId, key, winnerId, result: "", players: asSeen.players });
+      line.action = "knockout.result";
+      line.detail = `${resultLine(round, { ...m, winnerId })}, changed on the draw (was: ${was})`;
+    }
+    // Whatever a player reported for this tie, staff have now answered it themselves. Behind the lock, so a report filed
+    // on the tie once it is free again is not taken off with it.
+    await tx.bracketReport.deleteMany({ where: { eventId, key } });
+  });
+  if (!back.ok && !line.soAlready) return back;
+  if (line.action) {
+    if (line.action === "knockout.result") await markKnockoutScoreDay(eventId);
+    await logAudit(eventId, line.action, line.detail);
+    // A play-off for third not yet played follows the semi-finals it is made from.
+    await syncThirdPlace(eventId);
+  }
   await refresh();
   return { ok: true };
 }
@@ -5838,71 +5883,123 @@ async function drawAgain(eventId: string): Promise<DrawAsked> {
   return askTheDrawAgain(eventId);
 }
 
-/** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
-async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
+/**
+ * The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`): the words; "" where the draw
+ * was asked and there is nothing to tell; null where nobody asked it.
+ */
+async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string | null> {
   const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
+  const draw = { answered: false };
+  const said = await ask(eventId, stageId, "desk", () => {
+    draw.answered = true;
+  });
+  return said || (draw.answered ? "" : null);
+}
+
+/**
+ * What a save did to the draw, on its answer, for the Committee who pressed: a player's own save never carries it, by any field. `said` is
+ * the words; "" says that the draw was asked and has none, so a screen that sent several cards in one press can take back "could not
+ * be checked" (`drawSaidInOnePress`). No `said` at all: it was not asked.
+ */
+function drawForStaff(session: { role: string }, said: string | null): { said?: string } {
+  return said !== null && session.role !== "player" ? { said } : {};
+}
+
+/**
+ * The Committee saved what is already there. Nothing is written; but the draw may be owed a check from the save before, so it is asked,
+ * and nobody is told to press Save for it (Golf Product Lead, 24 Dec 2026). A player sending the same again has changed nothing, and
+ * asks nothing.
+ */
+async function savedAgain(session: { role: string }, eventId: string, stageId: string): Promise<{ said?: string }> {
+  if (session.role === "player") return {};
+  const said = await drawAgainIfClosed(eventId, stageId);
+  await refresh(eventId);
+  return drawForStaff(session, said);
+}
+
+/** The draw asked after a press that set, moved or made a cut: told where it could not be asked (`knockout-result.ts`, F3). */
+async function drawAgainAfterACut(eventId: string, stageId: string): Promise<string> {
+  const { drawAgainAfterACut: ask } = await import("@/lib/services/knockout-result");
   return ask(eventId, stageId);
 }
 
-/** A tie's margin, as a press judges it: it decides the result (D19-UNTOUCHED-BOX, rule 2), compared as the club keeps it. */
-const MARGIN_FACTS: readonly SeenFact[] = [{ name: "result", parts: ["result"], decides: true, clean: (_p, v) => cleanMargin(String(v ?? "")) }];
+/**
+ * Every margin a press says its box showed, the newest first (`seenOf`, the boundary check every seen door has), each as the club keeps
+ * one; null where it says nothing that can be read. "None" is said ("") and is not the same. Never an empty list: to `judgePress` that
+ * is nothing to compare, and it would store the margin.
+ */
+function marginsSeen(seen: unknown): readonly [string, ...string[]] | null {
+  const [newest, ...before] = seenOf(seen) ?? [];
+  if (typeof newest?.result !== "string") return null;
+  return [cleanMargin(newest.result), ...before.flatMap((record) => (typeof record.result === "string" ? [cleanMargin(record.result)] : []))];
+}
 
 /**
- * The margin of a tie's result ("3&2"), for the winner the screen shows. It answers yes only when a row was written: the screen believes
- * a yes and says "Saved" (`useTypedBoxes`). The winner is asked of the row in the same write, because a margin is one player's win:
- * typed for a winner since changed or taken back, it would be a false result.
+ * The margin of a tie's result ("3&2"), typed beside the winner the screen shows (Golf Product Lead, 24 Dec 2026, seventeenth sheet). It
+ * answers yes only when the club holds what was typed: the screen believes a yes and says "Saved" (`useTypedBoxes`).
+ *
+ * `seen.saw`: the margin its box showed when the typing began, "" for none; after an answer that never came, a list, the newest first
+ * (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). A press that does not say is refused HERE, where the other seen doors store one: a margin
+ * put over a colleague's unread is the fault this door is asked about.
+ *
+ * THE FIRST THAT APPLIES IS THE ANSWER, and all but the first are asked once the event is held:
+ *   1. completed, asked before and again under the lock, or a margin that waited while a colleague pressed Complete would be written on a
+ *      result that is final;
+ *   2. the press does not say what it saw, or beside whom;
+ *   3. nobody played that tie: a bye, or a flight's only player (`tieHadNoMatch`);
+ *   4. the winner, then 5. the margin, by the check every press on a tie asks (`asThePageShowed`): a margin is one player's win, and one
+ *      typed for a winner since changed or taken back would be a false result. A margin changed since is refused once, and goes back in
+ *      `changed` for the box to show; the one that is in, typed again, is a yes that writes nothing.
  */
 export async function setBracketResult(
   key: string,
   result: string,
   winnerId: string,
-  /** `saw`: the margin the box showed when the typing began (D19-UNTOUCHED-BOX, `domain/seen-figure.ts`). */
-  seen?: { saw?: Saw },
-): Promise<{ ok: boolean; error?: string; changed?: Record<string, unknown> }> {
+  seen: { saw: Saw | undefined },
+): Promise<{ ok: boolean; error?: string; changed?: { result: string } }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "change a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
-  // Strings, whatever a request sends: an object here would be a filter of its own.
-  const [tie, winner] = [String(key), String(winnerId)];
+  // Strings, whatever a request sends: an object here would be a filter of its own. Judged below, after Completed.
+  const [tie, winner, sawList] = [String(key), cleanShowed(winnerId), marginsSeen(seen)];
   const now = cleanMargin(result);
-  const press = { result: now, saw: seen && typeof seen === "object" ? seen.saw : undefined };
-  // The margin decides the result: one typed over a margin the secretary never saw is refused, naming the one held (rule 2), and the
-  // same margin sent again is Saved (rule 4). The held margin is in the WHERE, so one landed between the read and the write is too.
-  let before: { result: string } | null = null;
-  let moved = { count: 0 };
-  // Refused over a margin never seen, naming the one held; a cleared margin is said as a Clear (the review of 23 Dec, item 9).
-  const marginRefusal = async (held: string) => {
-    await refresh();
-    return { ok: false, error: now ? typedOverUnseen(held || "no result", now) : clearedOverUnseen(held || "no result"), changed: { result: held } };
-  };
-  for (let attempt = 0; attempt < 2 && moved.count === 0; attempt++) {
-    before = await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
-    if (!before) break; // the winner moved: said below, before any word of a margin
-    const judged = pressAsSeen(MARGIN_FACTS, { result: before.result }, press);
-    if (!judged.ok) return marginRefusal(before.result);
-    if (judged.write.length === 0) return { ok: true }; // the club holds it already
-    moved = await prisma.bracketWinner.updateMany({
-      where: { eventId, key: tie, winnerId: winner, result: before.result },
-      data: { result: now },
-    });
-  }
-  if (moved.count === 0) {
-    // The winner still stands and its margin moved at both writes: that is the reason, said as one (review item 9).
-    const still = before ? await prisma.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } }) : null;
-    if (still) return marginRefusal(still.result);
-    return { ok: false, error: "That tie's winner was changed or taken back after this page was drawn, so this margin was not kept. Reload the draw and type it again." };
-  }
+  const { tieRoundWords, tieStands } = await import("@/lib/services/knockout-result");
+  const kept = await refusedIfBusy(
+    () =>
+      prisma.$transaction(
+        async (tx): Promise<{ ok: true; round: string; was: string; wrote: boolean } | { ok: false; error: string; changed?: { result: string } }> => {
+          await lockEventFirst(tx, eventId);
+          const closedNow = await refuseScoreWriteIfCompleted(eventId, "change a tie's result", tx);
+          if (closedNow) return { ok: false, error: closedNow };
+          if (winner === null || sawList === null) return { ok: false, error: outOfDateWords("press") };
+          const state = await loadEventStateUncached(eventId, undefined, tx);
+          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;
+          if (m && tieHadNoMatch(m)) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };
+          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });
+          // As its box draws it, or a margin with a space beside it could never be the one a page showed.
+          const held = cleanMargin(before?.result);
+          // With no row of that winner there is no result of hers for a margin to be of, whatever the draw reads.
+          const stood = m && before ? tieStands(m) : { now: "", stands: "" };
+          const asked = asThePageShowed({ ...stood, margin: held }, { press: "margin", showed: winner, seen: sawList, typed: now });
+          if (!asked.ok) return asked;
+          const wrote = asked.does === "change";
+          if (wrote) await tx.bracketWinner.updateMany({ where: { eventId, key: tie, winnerId: winner }, data: { result: now } });
+          const round = state ? tieRoundWords(state, tie) : "";
+          return { ok: true, round: round || "A knockout tie", was: held, wrote };
+        },
+        { maxWait: 5_000, timeout: 15_000 },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
   // A margin is part of the result, so changing it is on the record too (review of
   // #1143, F2): who, when, and from what to what. Nothing changed, nothing written.
-  if (before && before.result !== now) {
-    const { tieRoundWords } = await import("@/lib/services/knockout-result");
-    const state = await loadEventState(eventId);
-    const round = (state && tieRoundWords(state, tie)) || "A knockout tie";
+  if (kept.ok && kept.wrote) {
     // Worded "was … now …": the sweeps that read source take `from "…"` for an import.
-    await logAudit(eventId, "knockout.margin", `${round}: the result's margin was ${before.result || "none"}, now ${now || "none"}, changed on the draw`);
+    await logAudit(eventId, "knockout.margin", `${kept.round}: the result's margin was ${kept.was || "none"}, now ${now || "none"}, changed on the draw`);
   }
+  // Told no as well: the draw it was typed over is then the one that is in.
   await refresh();
-  return { ok: true };
+  return kept.ok ? { ok: true } : kept;
 }
 
 /** How a knockout tie was settled, as the "To play" list offers it. */
@@ -5919,6 +6016,12 @@ const TIE_SETTLED = { played: "", conceded: "conceded", walkover: "W/O", withdra
  * The winner, how it was settled (played, with its margin; conceded; a
  * walkover; withdrawn) and the margin go in one write, and the answer names
  * the round and both players, so the secretary reads back what was recorded.
+ * `showed`: the winner the list showed on that tie, which is nobody ("") on every
+ * tie it offers. A result in by then stands, and the refusal says whose it is; so
+ * is the SAME winner refused, because this margin was not recorded.
+ * `draw`: that this press found the draw owed a check and made it again, with
+ * this tie still in it (`TieRecorded`). `report`: what a player's report said
+ * that this result answered, for the screen to say after `said`.
  */
 export async function recordTieResult(input: {
   key: string;
@@ -5926,7 +6029,8 @@ export async function recordTieResult(input: {
   winnerId: string;
   how: string;
   margin?: string;
-}): Promise<{ ok: boolean; error?: string; said?: string }> {
+  showed?: string;
+}): Promise<{ ok: boolean; error?: string; said?: string; draw?: string; report?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "record a tie's result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
@@ -5936,15 +6040,16 @@ export async function recordTieResult(input: {
   }
   if (!Object.prototype.hasOwnProperty.call(TIE_SETTLED, how)) return { ok: false, error: "Say how the tie was settled." };
   const sides = cleanSeen(players);
-  if (sides === null || sides === "bad") return { ok: false, error: outOfDateWords("press") };
+  const showed = cleanShowed(input.showed);
+  if (sides === null || sides === "bad" || showed === null) return { ok: false, error: outOfDateWords("press") };
 
   const settled = TIE_SETTLED[how as keyof typeof TIE_SETTLED];
   const result = how === "played" ? cleanMargin(input.margin) : settled;
   // Every check of the tie is asked under the event's lock, on the draw a close or a correction waiting on it cannot
   // move (`tieWriteUnderLock`, n14): the place, not an unpublished pairs knockout, both players known, the two this list
-  // drew, the winner, no result yet.
+  // drew, the winner, no result in that it did not show.
   const { recordTieUnderLock } = await import("@/lib/services/knockout-result");
-  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides });
+  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, pressed: { press: "first", showed }, actor: await actorName(), own: null });
   if (!written.ok) return { ok: false, error: written.error };
   const { tie } = written;
   const m = tie.match;
@@ -5957,7 +6062,8 @@ export async function recordTieResult(input: {
   // ever recorded on a tie with no result (refused above otherwise).
   await logAudit(eventId, "knockout.result", `${said}, recorded (it had no result)`);
   await refresh();
-  return { ok: true, said };
+  if (written.report) return { ok: true, said, report: written.report, ...(written.draw ? { draw: written.draw } : {}) };
+  return written.draw ? { ok: true, said, draw: written.draw } : { ok: true, said };
 }
 
 /**
@@ -6021,20 +6127,10 @@ export async function reportBracketResult(
   const mine = await myPlayerIds(eventId, session.email);
   const margin = cleanMargin(result);
   // Every check of the tie, and the report's row, under the event's lock (`fileTieReportUnderLock`, 5.2).
+  // Its line on Recent changes too, in the same write.
   const { fileTieReportUnderLock } = await import("@/lib/services/knockout-result");
   const filed = await fileTieReportUnderLock({ eventId, key, winnerId, result: margin, seen: sides, reporterIds: mine, actor: session.name || "system", at: new Date() });
   if (!filed.ok) return { ok: false, error: filed.error };
-
-  const { tie, reporterId } = filed;
-  const m = tie.match;
-  const reporter = m.a.playerId === reporterId ? m.a.name : m.b.name;
-  const winner = m.a.playerId === winnerId ? m.a.name : m.b.name;
-  const loser = m.a.playerId === winnerId ? m.b.name : m.a.name;
-  await logAudit(
-    eventId,
-    "knockout.report",
-    `${tie.round}: ${winner} beat ${loser}${margin ? ` ${margin}` : ""}, reported by ${reporter} for approval`,
-  );
   await refresh();
   return { ok: true };
 }
@@ -6046,17 +6142,24 @@ export async function reportBracketResult(
  * The tie is checked again rather than trusted, and under the event's lock (`approveTieReportUnderLock`, n14): between
  * the report and the approval an organizer may have recorded a result by hand, or a close or a corrected card may have
  * made the draw again, and a report is recorded only on the tie it was filed on. One whose tie has changed is set
- * aside, on the record, and nothing is recorded (Q2, Q4).
+ * aside, on the record, and nothing is recorded (Q2, Q4). `draw` as at the other two doors (`TieRecorded`).
+ *
+ * `showed`: the report the page showed (`reportShown`; 24 Dec 2026). A tie holds one report and the other player's is written over
+ * it, so a press on the first recorded the second, and the desk was told the first one's winner goes through. It is recorded only while
+ * it is the one that waits. `winnerId`, on a yes: whom the club recorded, for the screen to name.
  */
-export async function approveBracketReport(key: string): Promise<{ ok: boolean; error?: string }> {
+export async function approveBracketReport(key: string, showed?: ReportShown): Promise<{ ok: boolean; error?: string; winnerId?: string; draw?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "approve a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string") return { ok: false, error: "That report has already been dealt with." };
+  const report = cleanReportShowed(showed);
+  if (report === null) return { ok: false, error: outOfDateWords("press") };
   const { approveTieReportUnderLock } = await import("@/lib/services/knockout-result");
-  const approved = await approveTieReportUnderLock({ eventId, key, actor: await actorName() });
+  const approved = await approveTieReportUnderLock({ eventId, key, showed: report, actor: await actorName() });
   if (!approved.ok) {
-    await refresh();
+    // Another report waits now: the page keeps the one it showed until somebody reloads it, or a second press would approve one unread.
+    if (!approved.changed) await refresh();
     return { ok: false, error: approved.error };
   }
   const m = approved.tie.match;
@@ -6069,20 +6172,23 @@ export async function approveBracketReport(key: string): Promise<{ ok: boolean; 
     `${approved.tie.round}: ${winner} beat ${loser}${approved.result ? ` ${approved.result}` : ""} — approved, as reported by ${approved.reportedBy}`,
   );
   await refresh();
-  return { ok: true };
+  return { ok: true, winnerId: approved.winnerId, ...(approved.draw ? { draw: approved.draw } : {}) };
 }
 
 /**
  * Staff set a player's report aside (the press "Turn down"); the tie stays waiting on a result. Under the event's lock,
  * and the draw is asked again there and then: it may have been kept only for this report (5.2-d). The answer says which.
+ * `showed` as for Approve: a report the page never showed is not turned down.
  */
-export async function rejectBracketReport(key: string): Promise<{ ok: boolean; error?: string; said?: string }> {
+export async function rejectBracketReport(key: string, showed?: ReportShown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireStaffEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "turn down a reported result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
   if (typeof key !== "string") return { ok: false, error: "That report has already been dealt with." };
+  const report = cleanReportShowed(showed);
+  if (report === null) return { ok: false, error: outOfDateWords("press") };
   const { setTieReportAsideUnderLock } = await import("@/lib/services/knockout-result");
-  const aside = await setTieReportAsideUnderLock({ eventId, key, actor: await actorName() });
+  const aside = await setTieReportAsideUnderLock({ eventId, key, showed: report, actor: await actorName() });
   if (!aside.ok) return { ok: false, error: aside.error };
   await refresh();
   return { ok: true, said: aside.said };
@@ -7257,7 +7363,7 @@ export async function setEventStatus(
   // among them.
   const current = await prisma.event.findUnique({
     where: { id: eventId },
-    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true },
+    select: { status: true, closesAt: true, organizationId: true, name: true, shape: true, bracketMode: true, bracketDraw: true },
   });
   if (!current) return { ok: false, error: "That tournament no longer exists." };
   /**
@@ -7405,6 +7511,11 @@ export async function setEventStatus(
    * card (a late one still counts the moment it is entered), and each round
    * can be re-opened on Rounds & formats, which is where a committee
    * correcting one round goes anyway.
+   *
+   * A PUBLISHED DRAW IS NOT ASKED, AND IS LEFT OWED A CHECK (Golf Product Lead, 23 Dec 2026): completing calls off a knockout
+   * nobody finished, so nobody's opponent is moved as the result is declared; reopened, the draw is asked before a result is
+   * recorded on it (`closedWithoutAsking`, `askTheOwedDraw`). A DIVISION INTO FLIGHTS nobody has fixed yet is owed the same, for whoever
+   * has left it: marked on the knockout's own round, before the rounds are closed (24 Dec 2026, `flightsOwedACheck`).
    */
   if (s === "completed") {
     // Every round, not only the open ones: a round is NAMED by where it sits in
@@ -7416,10 +7527,14 @@ export async function setEventStatus(
     });
     const open = all.filter((st) => st.closedAt === null && isPlayingRound(st.type));
     if (open.length > 0) {
-      await prisma.stage.updateMany({
-        where: { id: { in: open.map((st) => st.id) } },
-        data: { closedAt: now },
-      });
+      const { flightsNotFixedYet } = await import("@/lib/services/knockout-result");
+      const division = (await flightsNotFixedYet(prisma, eventId)) ? all.filter((st) => isKnockoutRound(st.type)).map((st) => st.id) : [];
+      if (division.length > 0) await prisma.stage.updateMany({ where: { id: { in: division } }, data: { drawOwedAt: now } });
+      const owed = closedWithoutAsking(current, all);
+      // One statement for each, a round's close and its mark in the same one: neither is ever there without the other.
+      if (owed.length > 0) await prisma.stage.updateMany({ where: { id: { in: owed } }, data: { closedAt: now, drawOwedAt: now } });
+      const rest = open.map((st) => st.id).filter((id) => !owed.includes(id));
+      if (rest.length > 0) await prisma.stage.updateMany({ where: { id: { in: rest } }, data: { closedAt: now } });
       await logAudit(
         eventId,
         "round-closed",
@@ -7861,7 +7976,7 @@ export async function removePrize(prizeId: string) {
   // is written. It used to log "Removed a prize" for a prize it never had.
   if (!gone) return;
   await prisma.prize.deleteMany({ where: { id: prizeId, eventId } });
-  await logAudit(eventId, "prize.remove", `Removed ${gone.category}${gone.amount > 0 ? ` — ${gone.amount}` : ""}`);
+  await logAudit(eventId, "prize.remove", prizeRemovedWords(gone.category, gone.amount));
   await refresh();
 }
 
@@ -8091,24 +8206,6 @@ async function flightsOpenForChange(eventId: string): Promise<
   return { ok: true, eventId, state, stored: event.bracketDraw };
 }
 
-/** The field as the dividing rules see it: who, their handicap if they have one, and the flight they are already in. */
-function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventState>>>): FlightEntrant[] {
-  const flightNames = new Map(state.groups.map((g, i) => [g.id, flightLabel(g.name, i)]));
-  const rows = new Map(state.players.map((p) => [p.id, p]));
-  // A draw fed by a qualifying round is already in qualifying order; a straight knockout has no such order.
-  const qualified = !isStraightKnockout(state.stages);
-  return state.qualifiers.map((q, i) => {
-    const row = rows.get(q.id);
-    return {
-      id: q.id,
-      name: q.name,
-      handicapIndex: row ? entryIndex(row) : null,
-      flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
-      qualifyingRank: qualified ? i + 1 : null,
-    };
-  });
-}
-
 type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };
 
 /**
@@ -8149,26 +8246,33 @@ async function renameFlightAndPrizes(
 /**
  * The flights as moved or reseeded, written under the event's lock, and only while nothing has been played: a report
  * filed while the door was deciding is asked again there (`drawHeldUnderLock`, 5.3), and the flights stay as they were.
+ * The prize lines of a flight left with nobody go with it (`takeOffLinesOfFlightsGone`), and `said` is for beside the press.
  */
-async function keepFlights(eventId: string, result: FlightPlanResult, said: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string }> {
+async function keepFlights(eventId: string, result: FlightPlanResult, recorded: (plan: FlightPlan) => string): Promise<{ ok: boolean; error?: string; said?: string }> {
   if (!result.ok) return { ok: false, error: result.error };
   const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
-  const bracketDraw = serializeFlightPlan(result.plan);
+  const { plan } = result;
+  const bracketDraw = serializeFlightPlan(plan);
+  const actor = await actorName();
   const kept = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
         const refused = await drawHeldUnderLock(tx, eventId, "flights", KNOCKOUT_HAS_RESULTS);
         if (refused) return { ok: false as const, error: refused };
+        const before = parseFlightPlan((await tx.event.findUnique({ where: { id: eventId }, select: { bracketDraw: true } }))?.bracketDraw ?? "");
+        const said = before ? await takeOffLinesOfFlightsGone(tx, eventId, before, plan, actor) : "";
         await tx.event.update({ where: { id: eventId }, data: { bracketDraw } });
-        return { ok: true as const };
+        // The flights were worked out before this lock: a cut made again meanwhile still takes out who it leaves out (G4).
+        await divisionFollowsTheCut(tx, eventId);
+        return { ok: true as const, said };
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (!kept.ok) return kept;
-  await logAudit(eventId, "knockout.flights", said(result.plan));
+  await logAudit(eventId, "knockout.flights", recorded(plan));
   await refresh();
-  return { ok: true };
+  return kept.said ? { ok: true, said: kept.said } : { ok: true };
 }
 
 /**
@@ -8177,13 +8281,20 @@ async function keepFlights(eventId: string, result: FlightPlanResult, said: (pla
  * only while nothing has been played: asked again there (`drawHeldUnderLock`, 5.3), in the words of the door (`held`).
  */
 async function keepDivision(eventId: string, data: { bracketDraw: string; bracketMode?: string }, what: string, held: "draw" | "flights") {
-  const { drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const { aNewDivisionOwesNothing, drawHeldUnderLock } = await import("@/lib/services/knockout-result");
+  const divided = parseFlightPlan(data.bracketDraw);
   return prisma.$transaction(async (tx) => {
     await lockEventForPrizes(tx, eventId);
     const stopped = await drawHeldUnderLock(tx, eventId, held, KNOCKOUT_HAS_RESULTS);
     if (stopped) return { ok: false as const, error: stopped };
-    const prizes = await carryPrizeLines(tx, eventId, { draw: parseFlightPlan(data.bracketDraw) }, what);
-    if (!("ok" in prizes)) await tx.event.update({ where: { id: eventId }, data });
+    const prizes = await carryPrizeLines(tx, eventId, { draw: divided }, what);
+    if (!("ok" in prizes)) {
+      await tx.event.update({ where: { id: eventId }, data });
+      // The field as it stands, so nothing is owed. Where the division is taken away the mark stays: the draw in its place may need asking.
+      if (divided) await aNewDivisionOwesNothing(tx, eventId);
+      // As in `keepFlights`: the division was worked out before this lock, and a cut made again meanwhile decides.
+      await divisionFollowsTheCut(tx, eventId);
+    }
     return prizes;
   });
 }
@@ -8241,16 +8352,18 @@ export async function clearFlights(): Promise<{ ok: boolean; error?: string; sai
  * The player is named by id and the flight by its place in the list, and both
  * are checked against THIS tournament: the plan (for a move) or its own field
  * (for somebody not yet in a flight). A player id from anywhere else matches
- * neither and is refused.
+ * neither and is refused. Moving the last player out of a flight says what became
+ * of its prize lines.
  */
-export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Promise<{ ok: boolean; error?: string }> {
+export async function moveFlightPlayer(playerId: unknown, toFlight: unknown): Promise<{ ok: boolean; error?: string; said?: string }> {
   const eventId = await requireAdminEvent();
   const open = await flightsOpenForChange(eventId);
   if (!open.ok) return open;
   // A report waiting is a tie played (Q3): the flights are not moved under it (5.3-b).
   const held = await reportsHold(open.eventId, "flights");
   if (held) return { ok: false, error: held };
-  const plan = parseFlightPlan(open.stored);
+  // The flights as the panel shows them: one that a player left before the draw was published may hold fewer than are written down.
+  const plan = open.state.flights?.plan ?? parseFlightPlan(open.stored);
   if (!plan) return { ok: false, error: "Divide the field into flights first." };
   if (typeof playerId !== "string" || typeof toFlight !== "number" || !Number.isInteger(toFlight)) {
     return { ok: false, error: "Choose a player and the flight to move them to." };
@@ -10367,6 +10480,7 @@ export async function setRoundClosed(
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const which = await roundWordsFor(eventId, stage.id);
   const actor = await actorName();
+  const { closingLeavesSomebodyInNoFlight } = await import("@/lib/services/knockout-result");
 
   /**
    * ONE TRANSACTION, THE EVENT LOCKED FIRST, EVERY CHECK ASKED INSIDE IT (T1, 11 Dec 2026). The mark was one bare write
@@ -10376,11 +10490,11 @@ export async function setRoundClosed(
    * Nothing is written on a refusal; the record and the screens are told after it commits.
    */
   // Closing the last round before a knockout publishes its draw, or asks the one the players hold; re-opening one moves nobody (G1).
-  const { closingAsksTheDraw } = await import("@/lib/services/knockout-result");
+  const { closingAsksTheDraw, flightsNotFixedYet, leaversOutOfTheFlights, loneFlightsSaid, openingHoldsBackResults } = await import("@/lib/services/knockout-result");
   const done = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string }> => {
+        async (tx): Promise<{ ok: false; error: string; needsUnsignedConfirm?: boolean; finishFirst?: { id: string; name: string } } | { ok: true; cut: StrokeCutMade | null; notMade: string; asked: string; ofThePrizes: string; waits: string }> => {
           await lockEventFirst(tx, eventId);
 
           // A completed tournament's rounds are closed and final: neither ticking nor unticking "finished" is open, Reopen is the way out (WA-7).
@@ -10408,8 +10522,13 @@ export async function setRoundClosed(
             // What the cut this makes would do, and nobody has been told (`StrokeCutJudged.ask`), then the round's own question: one flag, one sentence.
             const asks = [ask, check && "ask" in check ? check.ask : ask && "Finish the round and make the cut anyway?"].filter(Boolean).join(" ");
             if (asks && confirmUnsigned !== true) return { ok: false, needsUnsignedConfirm: true, error: asks };
+            // The close that would publish a knockout in flights waits for everybody who made the cut to have a flight (G4).
+            const inNoFlight = await closingLeavesSomebodyInNoFlight(tx, eventId, stage.id);
+            if (inNoFlight) return { ok: false, error: inNoFlight };
           }
 
+          // Asked before the mark: whether this close is the one that fixes the flights (`leaversOutOfTheFlights`).
+          const flightsOpen = closed && (await flightsNotFixedYet(tx, eventId));
           // Deleting a round waits for the same lock, so it may have gone while this waited: said in words, never thrown.
           const marked = await tx.stage.updateMany({
             where: { id: stage.id, eventId },
@@ -10431,7 +10550,10 @@ export async function setRoundClosed(
           // And the draw is asked HERE, after the mark and the cut, on the close's own transaction (n14, 23 Dec 2026): a
           // result or a report landing this instant is counted by the close, or waits for it and is judged on its draw.
           const asked = closed ? await closingAsksTheDraw(tx, eventId) : "";
-          return { ok: true, cut, notMade, asked };
+          const ofThePrizes = flightsOpen ? await leaversOutOfTheFlights(tx, eventId, "published", actor) : "";
+          // Opened, with nothing holding the draw yet: no knockout result can be recorded until it is closed again, and she is told now.
+          const waits = closed ? "" : await openingHoldsBackResults(tx, eventId, stage.id);
+          return { ok: true, cut, notMade, asked, ofThePrizes, waits };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
@@ -10452,8 +10574,9 @@ export async function setRoundClosed(
   if (done.notMade) await logAudit(eventId, "cut-waits", done.notMade);
   const { asked } = done;
   if (asked) await logAudit(eventId, "round-closed", drawWordsForTheRecord(asked, "close"), { matchId: stage.id });
-  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked.
-  const said = [done.cut?.stays ?? "", done.notMade, asked].filter(Boolean).join(" ");
+  // Who the cut did not send on and is in the next round all the same (H7 F7), then what the draw asked, then a flight left with one player,
+  // and the prize lines of one that has gone.
+  const said = [done.cut?.stays ?? "", done.notMade, asked, closed ? await loneFlightsSaid(eventId, stage.id) : "", done.ofThePrizes, done.waits].filter(Boolean).join(" ");
   await refresh();
   return said ? { ok: true, said } : { ok: true };
 }

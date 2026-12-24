@@ -5,7 +5,7 @@ import { SEASON_LOCKED } from "../plans";
 import { organizationAllows } from "./entitlements";
 import { finishingPositions } from "./finish-order";
 import { partnersPlaces, sidesFinish } from "./side-finish";
-import { completedBefore, SIDES_SCORE_IN_A_SEASON_FROM } from "../domain/rule-dates";
+import { completedBefore, FLIGHT_OF_ONE_FROM, SIDES_SCORE_IN_A_SEASON_FROM } from "../domain/rule-dates";
 import { cupResult } from "./cup";
 import { isGuestStandIn } from "../domain/attendance";
 import { isGuest } from "../domain/entry-standing";
@@ -142,7 +142,7 @@ export async function finishOrderFor(eventId: string): Promise<(EventFinish & { 
 
   // `placed` is everybody who holds a finishing place, roster record or not:
   // what separates "we could not track them" from "they did not finish".
-  return { eventId, eventName: state.event.name, finishers, placed: ordered.length };
+  return { eventId, eventName: state.event.name, finishers, placed: ordered.length, placesKept: !completedBefore(state.event, FLIGHT_OF_ONE_FROM) };
 }
 
 export interface SeriesTable {

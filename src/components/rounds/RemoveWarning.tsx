@@ -2,10 +2,12 @@
 import { removeStage } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { Icon } from "@/components/Icon";
+import { useRemovedSaid } from "./RemovedSaid";
 import type { RoundCtx } from "./use-round-ctx";
 
 export function RemoveWarning({ ctx }: { ctx: RoundCtx }) {
   const { stage, caughtUp, thisRound, deleteShut, removeCost, setRemoveCost, removeRefused, setRemoveRefused, removeWarningRef, pending, startTransition } = ctx;
+  const tellRemoved = useRemovedSaid();
   return (
     <>{removeRefused ? (
     <p role="alert" ref={bringIntoView} style={{ marginTop: 8, fontSize: 13, color: "var(--color-danger)" }}>
@@ -66,6 +68,7 @@ export function RemoveWarning({ ctx }: { ctx: RoundCtx }) {
             startTransition(async () => {
               // Said where the press was: a refusal comes back as words, never silence.
               const res = caughtUp(await removeStage(stage.id, true));
+              tellRemoved(res?.said ?? "");
               if (res && "refused" in res && res.refused) setRemoveCost({ cards: 0, stakes: 0, records: 0, refused: res.refused });
               else if (res && !res.ok && "error" in res) setRemoveRefused(res.error ?? "");
             });

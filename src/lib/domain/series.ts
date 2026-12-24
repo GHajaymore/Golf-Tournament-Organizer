@@ -47,6 +47,12 @@ export interface EventFinish {
      */
     standIn: boolean;
   }>;
+  /**
+   * A place nobody eligible holds stays a gap (`finishOrderFor`; H26, 24 Dec 2026): a member moves up by the number of stand-ins who
+   * finished ahead of him, and by nothing else. False, or absent, for a tournament completed before that day (`FLIGHT_OF_ONE_FROM`):
+   * one stand-in in it numbers everybody again from 1, as the season was read out.
+   */
+  placesKept?: boolean;
 }
 
 export interface SeriesEntry {
@@ -123,8 +129,11 @@ export function seriesStandings(events: EventFinish[], config: SeriesConfig): Se
     // place's points, and members tied with each other still split as they always did.
     const eligible = ev.finishers.filter((f) => !f.standIn);
     const reRanked = eligible.length < ev.finishers.length;
-    const rankAmong = (rank: number) =>
-      !reRanked || rank < 1 ? rank : 1 + eligible.filter((o) => o.rank >= 1 && o.rank < rank).length;
+    const aheadOf = (rank: number, standIn: boolean) => ev.finishers.filter((o) => o.standIn === standIn && o.rank >= 1 && o.rank < rank).length;
+    const rankAmong = (rank: number) => {
+      if (!reRanked || rank < 1) return rank;
+      return ev.placesKept ? rank - aheadOf(rank, true) : 1 + aheadOf(rank, false);
+    };
     // How many share each rank, so ties split correctly.
     const atRank = new Map<number, number>();
     for (const f of eligible) atRank.set(rankAmong(f.rank), (atRank.get(rankAmong(f.rank)) ?? 0) + 1);

@@ -17,6 +17,7 @@ import { teamMatchBoard } from "./teams";
 import { isKnockoutRound } from "../stage-types";
 import { drawnDraws } from "../domain/my-tie";
 import { seededDraws } from "../domain/draw-seeding";
+import type { FlightDrawn } from "../domain/flight-of-one";
 import { parsePlayBy, roundPlayBy, toPlay, latestResults, resultLine, type PlayBy } from "../domain/knockout-play-by";
 import { marginWords } from "../domain/my-tie";
 import { stillInTheDraw, TITLE_VACANT_WORDS } from "../domain/bracket";
@@ -120,7 +121,7 @@ export interface LiveBoardView {
    * share link is the page a knockout's members and families actually follow,
    * and it printed the qualifying table and nothing about who was still in.
    */
-  draws: { label: string; view: BracketView; seeded: boolean; playBy: Record<number, PlayBy> }[];
+  draws: { label: string; view: BracketView; seeded: boolean; flight?: FlightDrawn; playBy: Record<number, PlayBy> }[];
   bracketResults: Record<string, string>;
   /**
    * What the public board opens on for a knockout (the panel, 2026-10-23):
@@ -644,7 +645,7 @@ async function gather(eventId: string, roundId: string): Promise<LiveBoardView |
  * entries — the shape number is the backstop for a local server, which has
  * no deployment id and keeps its cache across restarts.
  */
-export const LIVE_BOARD_SHAPE = 17; // 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14). 16: `rows[].flightPlace`, and no places while nobody is first (2026-12-14). 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
+export const LIVE_BOARD_SHAPE = 18; // 18: `draws[].flight`, the flight a draw is, for the line said where it holds one player (2026-12-24). 17: `boardFacts` and `cupRounds`, what the board opens on beside a team cup (2026-12-14). 16: `rows[].flightPlace`, and no places while nobody is first (2026-12-14). 15: `awaitsFinal` (2026-12-14). 14: `noResult`, and `pairTotals.firstPlace` (2026-12-14). 13: `ownResult`, and `rows[].cutScore` (2026-12-13). 12: `totalNote`, and `shownStageId` may be "overall" (2026-12-13). 11: `teamRows[].noScore` and `cardIn`, `pairTotals` known flags, `teamRows[].notCounted`, `rows[].noStrokeTotal` (2026-12-12) and `pairTotals.rows[].place`, a pairs total placed by countback (2026-12-11). 10: `phase`, the event's one phase, for the board's word (2026-12-11); 9: `knockoutNews`, and each draw's `playBy` (2026-10-24); 8: `draws[].seeded`
 const deployment = process.env.VERCEL_DEPLOYMENT_ID ?? process.env.VERCEL_GIT_COMMIT_SHA ?? "local";
 
 /**

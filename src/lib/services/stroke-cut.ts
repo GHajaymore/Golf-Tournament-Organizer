@@ -24,7 +24,7 @@ import { isPlayingRound, isIndividualStrokeRound } from "../stage-types";
 import { holesPlayed } from "../domain/handicap";
 import { logAudit } from "./action-shared";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { madeTheCutAndLeft, roundsDrawn } from "./cut-record";
+import { divisionFollowsTheCut, madeTheCutAndLeft, roundsDrawn } from "./cut-record";
 
 /**
  * THE STROKE-PLAY CUT, APPLIED — Ajay's decisions of 2026-09-26.
@@ -440,6 +440,8 @@ export async function applyStrokeCut(tx: Prisma.TransactionClient, eventId: stri
   const stale = existing.filter((c) => !through.has(c.playerId) && (first || !hasStrokes(c.strokes))).map((c) => c.id);
   if (stale.length > 0) await tx.scorecard.deleteMany({ where: { id: { in: stale } } });
   if (first) await tx.stage.update({ where: { id: next.id }, data: { cutMadeAt: new Date() } });
+  // A knockout already divided into flights loses at once anybody this cut, as it now stands, leaves out (G4).
+  await divisionFollowsTheCut(tx, eventId);
 
   const said: string[] = [];
   // Each card taken out with holes on it, by name, with the holes: the record

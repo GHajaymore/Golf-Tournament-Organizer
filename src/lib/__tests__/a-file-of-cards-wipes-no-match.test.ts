@@ -47,7 +47,7 @@ vi.mock("@/lib/db", () => {
   } as never;
   const model = (name: string) =>
     new Proxy({}, { get: (_t, op: string) => async (a: never) => (answers[`${name}.${op}`] ? answers[`${name}.${op}`](a) : op === "findMany" ? [] : op.endsWith("Many") ? { count: 0 } : op === "count" ? 0 : null) });
-  const prisma: object = new Proxy({}, { get: (_t, name: string) => (name === "$transaction" ? async (f: (d: object) => unknown) => f(prisma) : name === "$executeRaw" ? async () => 1 : name === "then" ? undefined : model(name)) });
+  const prisma: object = new Proxy({}, { get: (_t, name: string) => (name === "$transaction" ? async (f: ((d: object) => unknown) | unknown[]) => (typeof f === "function" ? f(prisma) : Promise.all(f)) : name === "$queryRaw" ? async () => [] : name === "$executeRaw" ? async () => 1 : name === "then" ? undefined : model(name)) });
   return { prisma };
 });
 vi.mock("@/lib/auth", () => ({ getSession: async () => ({ eventId: "e", email: "zz-desk@example.invalid", name: "Desk", role: "admin", viewRole: "admin", userId: "", accountId: "" }) }));

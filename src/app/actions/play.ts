@@ -47,6 +47,9 @@ import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { keptByRefusal } from "@/lib/services/match-kept-by";
 import { clearsConcession, deriveMatchFromItsCards, recomputeTeamMatch } from "@/lib/services/match-from-cards";
 import { resultsUnderAwards, takeBackAwardsIfChanged } from "@/lib/services/confirm-again";
+// Every save below asks it: the round was open as the player pressed, and may have been closed as the score landed. The
+// player is told nothing of a draw; the Committee's record is.
+import { drawAgainIfClosed } from "@/lib/services/knockout-result";
 import { SCORE_CORRECTED } from "@/lib/domain/confirm-again";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { groupNeedsName, type PlayGroup, type PlayTarget } from "@/lib/domain/play-groups";
@@ -454,6 +457,7 @@ export async function savePlayMatchHoles(
     }
     await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
+    await drawAgainIfClosed(session.eventId, match.stageId, "round code");
     boardChanged(session.eventId);
     revalidatePath("/", "layout");
     return { ok: true, holes: wrote.holes, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
@@ -493,6 +497,7 @@ export async function savePlayMatchHoles(
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   if (clean.some((h) => h !== null) && JSON.stringify(clean) !== match.holes) await markScoreDay(session.eventId, match.stageId);
   await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
+  await drawAgainIfClosed(session.eventId, match.stageId, "round code");
 
   // The standings just moved, so the crowd watching the public board should
   // see it now rather than when its sixty-second backstop expires.
@@ -659,6 +664,7 @@ export async function savePlayMatchResult(
   await markScoreDay(session.eventId, match.stageId);
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
+  await drawAgainIfClosed(session.eventId, match.stageId, "round code");
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
@@ -810,6 +816,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
     asked === session.playerId ? "Card entered via round code" : `${asked}'s card entered via round code by the group's scorer`,
     { actor: session.playerName },
   );
+  await drawAgainIfClosed(session.eventId, session.stageId, "round code");
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   // The card as the row holds it, so the phone's "Sent" is the record's word.
@@ -1048,6 +1055,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
 
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", "Card entered via round code", { matchId: match.id, actor: session.playerName });
+  await drawAgainIfClosed(session.eventId, match.stageId, "round code");
   boardChanged(session.eventId);
   revalidatePath("/", "layout");
   return { ok: true, card: stored, ...(cells ? { cells } : {}), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };

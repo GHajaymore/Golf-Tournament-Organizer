@@ -201,7 +201,7 @@ const reopen = async (t: Made, round: number) => expect((await setRoundClosed(t.
 const correct = (t: Made, w: Who, strokes: number | (number | null)[]) =>
   press(t, () => saveScorecard(t.stages[0], playerId(t, w), typeof strokes === "number" ? over(strokes) : strokes));
 const sixHasWon = async (t: Made) =>
-  expect((await setBracketWinner("winners-0-0", playerId(t, "Six"), [playerId(t, "Six"), playerId(t, "Five")])).ok, "Six's win over Five is recorded").toBe(true);
+  expect((await setBracketWinner("winners-0-0", playerId(t, "Six"), [playerId(t, "Six"), playerId(t, "Five")], "")).ok, "Six's win over Five is recorded").toBe(true);
 
 /** The medal closed by the organizer's press, the knockout three days off: the draw is out, and written down. */
 async function drawIsOut(format: Format): Promise<Made> {

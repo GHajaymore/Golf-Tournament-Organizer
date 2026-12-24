@@ -58,6 +58,7 @@ import { playsOffForThird, resolveThirdPlace } from "@/lib/domain/third-place";
 import { flightCountFor, formGroups } from "@/lib/domain/grouping";
 import { groupByStandings, positionLookup, shotgunOverWarning, startSlots } from "@/lib/domain/draw";
 import { dealSeed, seededRandom } from "@/lib/domain/seeded-random";
+import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn } from "@/lib/domain/who-may-be-drawn";
 import {
   survivorCount,
   survivors,
@@ -3153,6 +3154,58 @@ describe("a bracket never crowns a champion of a final nobody played", () => {
     const draw = drawBrackets(field(3), "split");
     expect(draw.second.length).toBe(1);
     expect(buildBracket("consolation", draw.second, {}).champion).toBeNull();
+  });
+});
+
+/**
+ * A FLIGHT THAT HOLDS ONE PLAYER HOLDS NOBODY ELSE BACK, AND KEEPS HER PLACE (the Golf Product Lead, 24 Dec 2026, section 6):
+ * three flights of one, two and four, her flight first, in the middle and last, two of them of one, and in every order they
+ * can be finished in. She has no match, so her flight is finished only when the club records her.
+ *
+ * AND ONE THAT HOLDS NOBODY HAS GONE (sheet of 24 Dec, section 8): it keeps no place, and where it was the first, the next flight
+ * with somebody in it is the first now, whose own Final still to be played holds the list back.
+ *
+ * The place is counted, never offset: how many finished ahead of him, plus one. Ahead are everybody in the flights above and,
+ * in his own flight, whoever won more ties. Nobody has a place while his own flight is unfinished, nor while the first flight
+ * has a Final still to be played.
+ */
+describe("a flight of one player holds nobody else back, and her place is kept", () => {
+  const SHAPES = [[1, 4, 4], [4, 1, 4], [4, 4, 1], [1, 1, 4], [1, 4, 1], [4, 1, 1], [1, 2, 4], [2, 1, 4], [1, 4], [4, 1], [1, 1], [0, 4], [0, 1, 4], [1, 0, 4], [0, 4, 4], [4, 0, 1]];
+  const ORDERS = (n: number): number[][] => (n === 1 ? [[0]] : ORDERS(n - 1).flatMap((o) => Array.from({ length: n }, (_, at) => [...o.slice(0, at), n - 1, ...o.slice(at)])));
+  /** The better seed wins every tie, so in a flight of four the seeds win 2, 1, 0 and 0; the one player of a flight of one, none. */
+  const TIES_WON: Record<number, number[]> = { 0: [], 1: [0], 2: [1, 0], 4: [2, 1, 0, 0] };
+  const playersOf = (flight: number, size: number): Player[] => Array.from({ length: size }, (_, i) => ({ id: `f${flight}s${i}`, name: `Flight ${flight} seed ${i + 1}`, handicap: i, seed: i + 1 }));
+  const drawn = (flight: number, size: number, finished: boolean) => {
+    const at = (round: number, tie: number) => `${flightKind(flight)}-${round}-${tie}`;
+    const seed = (i: number) => `f${flight}s${i}`;
+    const won: Record<string, string> = size === 4 ? { [at(0, 0)]: seed(0), [at(0, 1)]: seed(1), [at(1, 0)]: seed(0) } : { [at(0, 0)]: seed(0) };
+    return buildBracket(flightKind(flight), playersOf(flight, size), finished && size > 0 ? won : {});
+  };
+  const byHand = (shape: number[], done: ReadonlySet<number>) => {
+    const first = shape.findIndex((n) => n > 0);
+    if (shape[first] > 1 && !done.has(first)) return [];
+    return shape.flatMap((size, flight) => {
+      if (!done.has(flight)) return [];
+      const above = shape.slice(0, flight).reduce((all, n) => all + n, 0);
+      return TIES_WON[size].map((won, i) => `f${flight}s${i} ${above + TIES_WON[size].filter((other) => other > won).length + 1}`);
+    });
+  };
+
+  it.each(SHAPES.map((shape) => ({ shape, called: shape.join(", ") })))("flights of $called, finished in every order", ({ shape }) => {
+    for (const order of ORDERS(shape.length)) {
+      const done = new Set<number>();
+      const given = new Map<string, number>();
+      for (const flight of order) {
+        done.add(flight);
+        const places = bracketFinishOrderAll(shape.map((size, i) => drawn(i, size, done.has(i))));
+        expect(places.map((p) => `${p.playerId} ${p.rank}`).sort(), `finished so far: ${[...done].join(", ")}`).toEqual(byHand(shape, done).sort());
+        for (const p of places) {
+          expect(given.get(p.playerId) ?? p.rank, `${p.playerId}'s place moved`).toBe(p.rank);
+          given.set(p.playerId, p.rank);
+        }
+      }
+      expect(given.size, "everybody ends with a place").toBe(shape.reduce((all, n) => all + n, 0));
+    }
   });
 });
 
@@ -8657,6 +8710,79 @@ describe("matrix: a draw that changes under a report, or under a press", () => {
       expect(wrong).toEqual([]);
       // CONTROL: the cell met both answers. Two players: the only change is which side each is on, so the tie always holds.
       expect(n === 2 ? refused === 0 && taken > 0 : refused > 0, `${n} players: taken ${taken}, refused ${refused}`).toBe(true);
+    });
+  }
+});
+
+/**
+ * NOBODY WHO MISSED A CUT THAT WAS MADE IS DRAWN (the Golf Professional's rulings of 20 Dec 2026, section 2, and 22 Dec, G2
+ * to G4; `whoMayBeDrawn`, the one answer). Every field size, a cut made or only set into each round before the knockout, in
+ * every combination, and one into a round after it. Worked here by another route than the code's: each player's count of
+ * the cuts made before the knockout that left him in, against the count of those cuts. Invariants, against the ruling:
+ *  - a player left out by any cut made before the knockout is never drawable, and the draw is never made up with him;
+ *  - a player in every such cut is drawable, whether or not he has played (a walkover is not a reason to drop him);
+ *  - a cut set and never made, and a cut into a round after the knockout, put nobody out;
+ *  - the words say the draw is short exactly where fewer can be drawn than the number, with the figures that are so;
+ *  - a flight with a result keeps everybody; any other only ever loses players, and loses exactly the ones a cut left out.
+ */
+describe("matrix: a player who missed a cut that was made is never drawn", () => {
+  const ROUNDS = [
+    { id: "r1", position: 0, type: "Stroke Play Round" },
+    { id: "r2", position: 1, type: "Stroke Play Round" },
+    { id: "r3", position: 2, type: "Round Robin" },
+    { id: "ko", position: 3, type: "Bracket Stage" },
+    { id: "after", position: 4, type: "Stroke Play Round" },
+  ];
+  const INTO = ["r2", "r3", "after"];
+  for (const n of FIELD_SIZES) {
+    it(`${n} players: drawable is exactly who made every cut made before the knockout`, () => {
+      const wrong: string[] = [];
+      const ids = field(n).map((p) => p.id);
+      const random = seededRandom(dealSeed(`cut-drawn-${n}`, 1));
+      // 0 no cut, 1 set and never made, 2 made: into r2, r3 and the round after the knockout.
+      for (let shape = 0; shape < 27; shape += 1) {
+        const kinds = [shape % 3, Math.floor(shape / 3) % 3, Math.floor(shape / 9) % 3];
+        const fields = new Map<string, Set<string> | null>();
+        for (const [i, round] of INTO.entries()) fields.set(round, kinds[i] === 2 ? new Set(ids.filter(() => random() < 0.6)) : null);
+        const cutMadeInto = (id: string) => fields.get(id) ?? null;
+        const madeBefore = INTO.slice(0, 2).filter((r) => fields.get(r));
+        const shown = `${n} players, cuts ${kinds.join("")}`;
+        const drawable = whoMayBeDrawn(ids, [...ROUNDS].reverse(), cutMadeInto);
+        for (const id of ids) {
+          const leftIn = madeBefore.filter((r) => fields.get(r)!.has(id)).length;
+          if ((leftIn === madeBefore.length) !== drawable.has(id)) wrong.push(`${shown}: ${id} drawable ${drawable.has(id)}, in ${leftIn} of ${madeBefore.length} cuts`);
+        }
+        if ([...drawable].some((id) => !ids.includes(id))) wrong.push(`${shown}: somebody drawn who is not in the field`);
+        if (aCutWasMadeBeforeTheKnockout(ROUNDS, cutMadeInto) !== madeBefore.length > 0) wrong.push(`${shown}: a cut was made before the knockout, or not`);
+        // With no knockout nobody is out, whatever was cut.
+        if (whoMayBeDrawn(ids, ROUNDS.filter((r) => r.id !== "ko"), cutMadeInto).size !== n) wrong.push(`${shown}: no knockout, and somebody is out`);
+
+        // The words, overall and in two flights: short exactly where fewer are left than the number.
+        const half = Math.ceil(n / 2);
+        for (const places of [1, 2, 4, 6, 8]) {
+          const left = drawable.size;
+          const [said] = drawIsShortWords([{ flight: null, places, left }]);
+          if ((said !== undefined) !== left < places) wrong.push(`${shown}, top ${places}: short words ${said ?? "none"} with ${left} left`);
+          if (said && left > 0 && !said.includes(`the draw has ${left} and not ${places}.`)) wrong.push(`${shown}, top ${places}: ${said}`);
+          const lines = [ids.slice(0, half), ids.slice(half)].map((f, i) => ({ flight: `F${i}`, places, left: f.filter((id) => drawable.has(id)).length }));
+          const flightWords = drawIsShortWords(lines);
+          if (flightWords.length !== lines.filter((l) => l.left < l.places).length) wrong.push(`${shown}, top ${places} of each: ${flightWords.length} flight sentences`);
+          if (flightWords.some((w) => !/can still be drawn/.test(w))) wrong.push(`${shown}: a flight sentence without "can still be drawn"`);
+        }
+
+        // A division into two flights, the first with a result in it.
+        const brackets = [{ playerIds: ids.slice(0, half) }, { playerIds: ids.slice(half) }];
+        const withResults: string[][] = [[], ["winners-0-0"]];
+        for (const resultKeys of withResults) {
+          const now = flightsAsTheCutStands(brackets, resultKeys, ROUNDS, cutMadeInto);
+          now.forEach((kept, i) => {
+            const was = brackets[i].playerIds;
+            const want = resultKeys.length > 0 && i === 0 ? was : was.filter((id) => drawable.has(id));
+            if (kept.join() !== want.join()) wrong.push(`${shown}, flight ${i}${resultKeys.length ? " (a result in flight 0)" : ""}: ${kept.join()} not ${want.join()}`);
+          });
+        }
+      }
+      expect(wrong).toEqual([]);
     });
   }
 });

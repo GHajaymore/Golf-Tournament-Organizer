@@ -219,9 +219,26 @@ export function thirdPlaceCard(
   return { matchId: p.id, a, b, state: "decided", winnerId };
 }
 
+/**
+ * WHAT THE PLAY-OFF'S CARD SHOWS, as a press on it says (`asThePageShowed`): who won; "halved" and "under way", which are nobody's and
+ * are not nothing; or "" where no score is in. The card and the door both read it here.
+ */
+export function playOffShows(p: Pick<ThirdPlaceCard, "state" | "winnerId">): string {
+  if (p.state === "to-play") return "";
+  return p.state === "under-way" ? "under way" : p.winnerId || "halved";
+}
+
 export interface TieSide {
   id: string;
   name: string;
+}
+
+/** The player whose report is not the one waiting, where his last named the other winner, and the club's time of it ("" where it is not known). */
+export type OtherResult = { by: string; at: string };
+
+/** The words beside a report the two players do not agree on, on Score entry's card and on the Bracket's list (24 Dec 2026). */
+export function otherResultWords({ by, at }: OtherResult): string {
+  return `${by} reported the other result${at ? ` at ${at}` : ""}. Ask both players before you approve.`;
 }
 
 export interface EntryTie {
@@ -235,8 +252,11 @@ export interface EntryTie {
   winnerId: string;
   /** How a decided tie was won, in golf's words with its leading space (" 3&2", " by walkover"), or "". */
   margin: string;
-  /** A player's report waiting on staff, on a reported tie. */
-  report: { winnerId: string; winner: string; margin: string; reportedBy: string } | null;
+  /**
+   * A player's report waiting on staff, on a reported tie. `margin` is how it is drawn (" 3&2"); `result`, who reported and who won are
+   * its row's own, which a press on it says it showed (`reportShown`).
+   */
+  report: { winnerId: string; winner: string; margin: string; reportedBy: string; reportedById: string; result: string; other?: OtherResult | null } | null;
 }
 
 /**
@@ -248,7 +268,7 @@ export interface EntryTie {
  */
 export function scoreEntryTies(
   draws: Draws,
-  reports: readonly { key: string; winnerId: string; result: string; reportedBy: string }[],
+  reports: readonly { key: string; winnerId: string; result: string; reportedBy: string; reportedById: string; other?: OtherResult | null }[],
   results: Readonly<Record<string, string>>,
 ): { ties: EntryTie[]; waiting: number } {
   const reportByKey = new Map(reports.map((r) => [r.key, r]));
@@ -281,7 +301,7 @@ export function scoreEntryTies(
             state: "reported",
             winnerId: "",
             margin: "",
-            report: { winnerId: r.winnerId, winner, margin: marginWords(r.result), reportedBy: r.reportedBy },
+            report: { winnerId: r.winnerId, winner, margin: marginWords(r.result), reportedBy: r.reportedBy, reportedById: r.reportedById, result: r.result, ...(r.other ? { other: r.other } : {}) },
           });
         } else {
           toPlay.push({ ...base, state: "to-play", winnerId: "", margin: "", report: null });

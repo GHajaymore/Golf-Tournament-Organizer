@@ -97,8 +97,14 @@ export const AREAS = {
       "e2e/a-disqualified-qualifier-and-the-draw.spec.ts",
       // 20 Dec 2026: the knockout's day arrives, and a medal card is corrected on it: the pairings on both screens.
       "e2e/the-knockout-draw-stays.spec.ts",
+      // 23 Dec 2026: a draw owed a check after a correction met a busy tournament: the line and Check the draw, for staff alone.
+      "e2e/a-draw-owed-a-check.spec.ts",
       // 20 Dec 2026: how many go through is changed once the draw is out: the answer on three screens, and the refusal.
       "e2e/who-goes-through-on-a-published-draw.spec.ts",
+      // 22 Dec 2026 (G4): a cut made again after the field was divided: the close refused, Divide again, the close taken.
+      "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+      // 24 Dec 2026: the only player of a flight is recorded as its winner without a match, and that is taken back.
+      "e2e/flight-of-one.spec.ts",
       "e2e/organizer-knockout-flights.spec.ts",
       "e2e/organizer-knockout-report.spec.ts",
       "e2e/knockout-flights-adjust.spec.ts",
@@ -109,7 +115,8 @@ export const AREAS = {
       "e2e/the-draw-prints.spec.ts",
     ],
     scenarios: ["e"],
-    dateSensitive: false,
+    // organizer-knockout-report.spec.ts reads the club's clock beside a report (24 Dec 2026).
+    dateSensitive: true,
     actions: [],
   },
   "print-kit": {
@@ -648,6 +655,8 @@ export const FULL_ONLY = [
   "e2e/sides-and-splits.spec.ts",
   "e2e/skins-pot.spec.ts",
   "e2e/slow-signal-scoring.spec.ts",
+  // 24 Dec 2026: a score typed as the save before it is answered stays on a match's full card, and is at the club.
+  "e2e/a-typed-figure-stays.spec.ts",
   // 19 Dec 2026: a score or a signature refused while the card is open (finished, approved, withdrawn, deleted, signed out) says why; two phones on one hole are asked.
   "e2e/a-refused-signature-says-why.spec.ts",
   // 6 Dec 2026: staff save a card they read before a phone saved a hole: the phone's hole survives, the same hole on both is chosen, never overwritten.

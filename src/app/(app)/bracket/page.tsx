@@ -17,8 +17,11 @@ import { BracketFlights } from "@/components/BracketFlights";
 import { ScopeLockBanner } from "@/components/ScopeLockBanner";
 import { BracketView } from "@/components/boards/BracketView";
 import { BracketReports, type BracketReportRow } from "@/components/BracketReports";
+import { HoldsTheLastAnswer } from "@/components/ReportAnswered";
 import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
-import { disqualifiedInDraw } from "@/lib/services/knockout-result";
+import { DrawNotChecked } from "@/components/DrawNotChecked";
+import { disqualifiedInDraw, otherResultsReported } from "@/lib/services/knockout-result";
+import { drawMayBeChecked } from "@/lib/domain/bracket";
 import { openTieReport } from "@/lib/domain/my-tie";
 import { toPlay, playByFormRounds } from "@/lib/domain/knockout-play-by";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
@@ -93,14 +96,20 @@ export default async function BracketPage() {
   // off the draw on screen, so the list and the bracket cannot disagree about
   // who is in the tie; a report for a tie the draw no longer holds is left out
   // here and set aside by `approveBracketReport` if anybody reaches it.
-  const reports: BracketReportRow[] = isStaff
-    ? (await prisma.bracketReport.findMany({ where: { eventId: session.eventId }, orderBy: { createdAt: "asc" } }))
-        .map((r) => {
-          const open = openTieReport(draws, r);
-          return open ? { key: r.key, ...open, result: r.result, reportedBy: r.reportedBy } : null;
-        })
-        .filter((r): r is BracketReportRow => r !== null)
-    : [];
+  const filed = isStaff ? await prisma.bracketReport.findMany({ where: { eventId: session.eventId }, orderBy: { createdAt: "asc" } }) : [];
+  // Where the other player says that the other one won: one read more, and only while a report waits.
+  const others = await otherResultsReported(session.eventId, state.timeZone, state.players, filed);
+  const reports: BracketReportRow[] = filed
+    .map((r): BracketReportRow | null => {
+      const open = openTieReport(draws, r);
+      return open ? { key: r.key, ...open, winnerId: r.winnerId, result: r.result, reportedBy: r.reportedBy, reportedById: r.reportedById, other: others.get(r.key) } : null;
+    })
+    .filter((r): r is BracketReportRow => r !== null);
+
+  // The latest score the draw was not asked about (`Stage.drawOwedAt`), or null: nothing is asked of a completed tournament's draw,
+  // nor of one there is nothing to check in (`drawMayBeChecked`).
+  const marks = state.stages.flatMap((s) => (s.drawOwedAt ? [new Date(s.drawOwedAt).toISOString()] : []));
+  const owed = state.event.status !== "completed" && drawMayBeChecked(state.event, state.stages) ? (marks.sort().at(-1) ?? null) : null;
 
   /**
    * WHERE THE KNOCKOUT'S SET-UP IS DRAWN (R9c): the flights, the play-by dates and the note about the play-off for third
@@ -135,7 +144,7 @@ export default async function BracketPage() {
       </>
     ) : undefined;
 
-  return (
+  const screen = (
     <BracketView
       view={view}
       readOnly={!isStaff}
@@ -144,6 +153,8 @@ export default async function BracketPage() {
       toPlay={toPlayPanel}
       lead={
         <>
+          {/* The Committee's alone: a player is told nothing of a check the draw is owed. */}
+          {isStaff && <DrawNotChecked owed={owed} />}
           {/* The rounds' lock (PR 5b) — the one `setBracketMode` asks (`refuseIfLocked(…, "rounds")`), and the one
               the same picker on Rounds & formats draws. Never the draw's: a knockout in flights keeps that open while live. */}
           <BracketModePicker mode={mode} secondLabel={secondLabel} readOnly={!isAdmin} locked={(await scopeLockFor(session.eventId, "rounds")) !== null} />
@@ -154,9 +165,11 @@ export default async function BracketPage() {
               machine's own `locks.draw` answer (`scopeLockFor`), never worked out here. The flights panel keeps its
               sentence beside the control it greys; this is the way out. */}
           {mode === "flights" && !setupMoved && <ScopeLockBanner locks={drawLock ? [drawLock] : []} isAdmin={isAdmin} />}
-          {mode === "flights" && !setupMoved && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, drawLock })} />}
+          {mode === "flights" && !setupMoved && <BracketFlights {...bracketFlightsPropsOf(state, { isAdmin, isStaff, drawLock })} />}
         </>
       }
     />
   );
+  // One place for what the last press here was told of a player's report, round the set-up, the reports, To play and the draw.
+  return <HoldsTheLastAnswer>{screen}</HoldsTheLastAnswer>;
 }

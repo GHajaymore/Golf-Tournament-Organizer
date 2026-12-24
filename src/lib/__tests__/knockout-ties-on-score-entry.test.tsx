@@ -182,7 +182,7 @@ describe("the ties as Score entry lists them", () => {
     const draws = threeFlights({ "winners-0-0": "f0p1" });
     const { ties, waiting } = scoreEntryTies(
       draws,
-      [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4" }],
+      [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4", reportedById: "f2p4" }],
       { "winners-0-0": "3 and 2" },
     );
     expect(ties.map((t) => `${t.state}:${t.key}`)).toEqual([
@@ -196,7 +196,7 @@ describe("the ties as Score entry lists them", () => {
     // Three finals, each with a TBD seat.
     expect(waiting).toBe(3);
     expect(ties[0].round).toBe("Flight 3 · Semi-finals");
-    expect(ties[0].report).toEqual({ winnerId: "f2p4", winner: "F2P Invented 4", margin: " 2&1", reportedBy: "F2P Invented 4" });
+    expect(ties[0].report).toEqual({ winnerId: "f2p4", winner: "F2P Invented 4", margin: " 2&1", reportedBy: "F2P Invented 4", reportedById: "f2p4", result: "2&1" });
     expect(ties.at(-1)?.margin).toBe(" 3&2");
   });
 
@@ -209,7 +209,7 @@ describe("the ties as Score entry lists them", () => {
   });
 
   it("sets aside a report whose winner is no longer in the tie", () => {
-    const { ties } = scoreEntryTies([{ label: "", view: buildBracket("winners", field("p", 4), {}) }], [{ key: "winners-0-0", winnerId: "p2", result: "", reportedBy: "x" }], {});
+    const { ties } = scoreEntryTies([{ label: "", view: buildBracket("winners", field("p", 4), {}) }], [{ key: "winners-0-0", winnerId: "p2", result: "", reportedBy: "x", reportedById: "p2" }], {});
     expect(ties.find((t) => t.key === "winners-0-0")?.state).toBe("to-play");
   });
 
@@ -218,10 +218,40 @@ describe("the ties as Score entry lists them", () => {
   });
 });
 
+/**
+ * THE OTHER PLAYER REPORTED THE OTHER RESULT (Golf Product Lead, 24 Dec 2026, fifteenth sheet, item 9): a tie holds one report, the
+ * last, and the desk is told before it approves where the other player's last names the other winner. `other`: who, and the club's time.
+ */
+describe("a report the other player disagrees with says so, on Score entry's card and on the Bracket's list", () => {
+  const TOLD = "P Invented 1 reported the other result at 14:05. Ask both players before you approve.";
+  const report = (other: { by: string; at: string } | null) => ({ key: "winners-0-0", winnerId: "p4", result: "1 up", reportedBy: "P Invented 4", reportedById: "p4", other });
+  const drawn = async (other: { by: string; at: string } | null) => {
+    const { BracketReports } = await import("@/components/BracketReports");
+    const waiting = report(other);
+    const rows = [{ ...waiting, round: "Semi-finals", a: "P Invented 1", b: "P Invented 4", winner: "P Invented 4" }];
+    const { ties } = scoreEntryTies([{ label: "", view: buildBracket("winners", field("p", 4), {}) }], [waiting], {});
+    return { "Score entry": renderToStaticMarkup(<KnockoutTies ties={ties} waiting={0} />), "the Bracket": renderToStaticMarkup(<BracketReports rows={rows} />) };
+  };
+  const SCREENS = ["Score entry", "the Bracket"] as const;
+
+  it.each(SCREENS)("%s: the words, once, under the report they are about", async (screen) => {
+    const html = (await drawn({ by: "P Invented 1", at: "14:05" }))[screen];
+    expect(html, "CONTROL: the report that waits").toContain("Reported by P Invented 4");
+    expect(html.split(TOLD).length - 1, "the desk sees one report and no sign that the players disagree").toBe(1);
+    expect(html.indexOf(TOLD)).toBeGreaterThan(html.indexOf("Reported by P Invented 4"));
+  });
+
+  it.each(SCREENS)("CONTROL. %s: nothing of it where nobody disagrees", async (screen) => {
+    const html = (await drawn(null))[screen];
+    expect(html).toContain("Reported by P Invented 4");
+    expect(html).not.toContain("the other result");
+  });
+});
+
 describe("the list on the screen", () => {
   const { ties, waiting } = scoreEntryTies(
     threeFlights({ "winners-0-0": "f0p1" }),
-    [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4" }],
+    [{ key: "flight3-0-0", winnerId: "f2p4", result: "2&1", reportedBy: "F2P Invented 4", reportedById: "f2p4" }],
     {},
   );
   const html = renderToStaticMarkup(<KnockoutTies ties={ties} waiting={waiting} />);

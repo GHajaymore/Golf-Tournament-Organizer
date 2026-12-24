@@ -2,7 +2,7 @@ import { isKnockoutRound } from "../stage-types";
 import { cleanIsoDate, shortDate } from "./round-dates";
 import { isByeTie } from "./bracket-layout";
 import { winnerOfWords, type BracketSlot, type BracketMatch, type BracketView } from "./bracket";
-import { myTie, myTieLine, waitingWho } from "./my-tie";
+import { myTie, myTieHeading, myTieLine, waitingWho } from "./my-tie";
 import { cleanSeen, drawnAsSeen } from "./drawn-as-seen";
 
 /**
@@ -173,11 +173,16 @@ export function tieStillHolds(m: Pick<BracketMatch, "a" | "b">, players: unknown
   return seen !== null && seen !== "bad" && drawnAsSeen({ now: [m.a.playerId ?? "", m.b.playerId ?? ""], seen, slotted: false, drawnAgain: true });
 }
 
-/** One knockout result in a sentence: "Round 2: Ann Ash beat Bob Birch". The margin is added by the caller. */
-export function resultLine(round: string, m: Pick<BracketMatch, "a" | "b" | "winnerId">): string {
+/** Who beat whom, by name: "Ann Ash beat Bob Birch". Of a tie that has a winner. */
+export function beatWords(m: Pick<BracketMatch, "a" | "b" | "winnerId">): string {
   const won = m.winnerId === m.a.playerId ? m.a : m.b;
   const lost = won === m.a ? m.b : m.a;
-  return `${round}: ${won.name} beat ${lost.name}`;
+  return `${won.name} beat ${lost.name}`;
+}
+
+/** One knockout result in a sentence: "Round 2: Ann Ash beat Bob Birch". The margin is added by the caller. */
+export function resultLine(round: string, m: Pick<BracketMatch, "a" | "b" | "winnerId">): string {
+  return `${round}: ${beatWords(m)}`;
 }
 
 /**
@@ -252,10 +257,11 @@ export function myTieCard(input: {
   if (!t) return null;
   const draw = input.draws.find((d) => d.view.rounds.some((r) => r.matches.some((m) => m.key === t.key)));
   const m = draw?.view.rounds.flatMap((r) => r.matches).find((x) => x.key === t.key);
-  const toPlayNow = t.state === "to-play";
+  // The only player of her flight has no match, so no day to play it by and no title to win (ruling of 24 Dec 2026).
+  const toPlayNow = t.state === "to-play" && !t.alone;
   const playBy = toPlayNow && draw && m ? (roundPlayBy(draw.view, input.dates, input.today, input.locale)[m.roundIndex] ?? null) : null;
   return {
-    heading: toPlayNow ? "Your tie" : "Your knockout",
+    heading: myTieHeading(t),
     line: myTieLine(t),
     intoThePlate: t.intoThePlate ?? "",
     strokes: toPlayNow && t.opponentId ? strokesWords(input.playing(input.playerId), input.playing(t.opponentId), input.net, t.opponent) : "",

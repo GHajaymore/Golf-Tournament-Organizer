@@ -14,7 +14,13 @@ import type { HoleResult } from "@/lib/domain/types";
 export type ResultOver = { holes: HoleResult[]; result: boolean };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
-export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver } & RefusalMarks;
+export type ResultSaved = {
+  ok: boolean;
+  error?: string;
+  changed?: ResultOver;
+  /** What the save did to a knockout's draw, for staff alone: "" where it was asked and has no words, absent where it was not (`drawForStaff`). */
+  said?: string;
+} & RefusalMarks;
 /** The match shown with a result has none now. One sentence for every way it went and every screen (Golf's words, 24 Dec 2026). */
 export const RESULT_TAKEN_OFF =
   "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";

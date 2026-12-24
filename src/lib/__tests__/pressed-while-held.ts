@@ -18,13 +18,26 @@ export async function pressedWhileHeld<T>(
   press: () => Promise<T>,
   looks = 100,
 ): Promise<{ answer: T; waited: boolean }> {
+  const holds = async (tx: Prisma.TransactionClient) => {
+    await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
+    await change(tx);
+  };
+  return pressedBehind(prisma, holds, press, looks);
+}
+
+/** The same behind a write that never asks for the event, as a hole saved on a match does not: `write` holds the rows it has written, and nothing else. */
+export async function pressedBehind<T>(
+  prisma: PrismaClient,
+  write: (tx: Prisma.TransactionClient) => Promise<unknown>,
+  press: () => Promise<T>,
+  looks = 100,
+): Promise<{ answer: T; waited: boolean }> {
   let pressed: Promise<T> | null = null;
   let waiting = 0;
   await prisma.$transaction(
     async (tx: Prisma.TransactionClient) => {
-      await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${eventId} FOR UPDATE`;
       const [{ pid }] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid() AS pid`;
-      await change(tx);
+      await write(tx);
       pressed = press();
       pressed.catch(() => {});
       // `pg_locks`, never `pg_stat_activity`: that is read once a transaction, so a connection opened since is not in it.

@@ -2142,6 +2142,13 @@ model Stage {
    */
   closedAt            DateTime?
 
+  /**
+   * A score in this round changed after it was closed, and the knockout draw it feeds has not answered for it yet
+   * (23 Dec 2026). Set by `drawAgainIfClosed` as it asks; taken off by `keepPublishedDraw` as it answers, so it is
+   * left only where the tournament was busy. A nullable column, never copied to another tournament.
+   */
+  drawOwedAt          DateTime?
+
   // Field cut entering this round (Round Robin stages after the first): only
   // the top cutCount / cutPercent players from the previous round's standings
   // are scheduled here. Generated separately from the global flight builder

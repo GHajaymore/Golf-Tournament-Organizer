@@ -27,6 +27,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { ClubhouseScreen } from "@/components/ClubhouseScreen";
 import { DemoClubLabel } from "@/components/DemoClubLabel";
 import { finalReportReady } from "@/lib/domain/event-page";
+import { isFinished } from "@/lib/domain/lifecycle-state";
 import { reportOpenToPublic } from "@/lib/domain/report-settings";
 import { BOARD_WORDS, boardWordOf } from "@/lib/domain/board-word";
 import { RoundPicker } from "@/components/RoundPicker";
@@ -364,7 +365,7 @@ export async function PublicBoard({
 
         {/* A knockout opens on its news — the latest results, who is still in and
             what is still to play — and then the drawing (the panel, 2026-10-23). */}
-        {!opensOnTheCup && board.knockoutNews && <KnockoutNews news={board.knockoutNews} />}
+        {!opensOnTheCup && board.knockoutNews && <KnockoutNews news={board.knockoutNews} completed={isFinished(event.status)} />}
         {!opensOnTheCup && board.draws.length > 0 && <TheDraw draws={board.draws} results={board.bracketResults} printTitle={board.name} />}
 
         {/* Closest to the pin, long drive, and who sponsors them — for the round

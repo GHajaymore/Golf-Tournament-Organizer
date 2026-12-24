@@ -465,6 +465,8 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
     "last year's date is never this year's. Set instead from the copy's first day, the same number of days after it as the original round was after the original's (`copiedCalendar`), and empty when the copy is given no day",
   closedAt:
     "when the organizer declared last year's round finished. A copy has not been played, let alone closed — and carrying it would start the new tournament with a round the board treats as settled, unranking every player in it for a card nobody has had the chance to return",
+  drawOwedAt:
+    "a score in last year's round changed after it was closed, and its knockout draw is owed a question. A copy has no scores and no draw",
   cutMadeAt:
     "when last year's cut was made into this round. A copy's cut has not been made — carrying it would read the copy's first cut as a re-made one, and keep the card of a player it leaves out",
   cutTieDecisions:

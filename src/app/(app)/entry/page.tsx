@@ -18,6 +18,7 @@ import { hasAnyStroke } from "@/lib/domain/cut-ready";
 import { canEnterScores, canSeeLeaderboard, allowsAutoConfirm } from "@/lib/tournament-settings";
 import { redirect } from "next/navigation";
 import { entitlementForEvent } from "@/lib/services/entitlements";
+import { otherResultsReported } from "@/lib/services/knockout-result";
 import { EntryModes, type EntryRound } from "@/components/EntryModes";
 import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
@@ -1106,13 +1107,16 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             prisma.bracketReport.findMany({
               where: { eventId: session.eventId },
               orderBy: { createdAt: "asc" },
-              select: { key: true, winnerId: true, result: true, reportedBy: true },
+              select: { id: true, key: true, winnerId: true, result: true, reportedBy: true, reportedById: true },
             }),
             prisma.bracketWinner.findMany({ where: { eventId: session.eventId }, select: { key: true, result: true } }),
           ]);
           const nameById = new Map(state.players.map((p) => [p.id, p.name]));
+          // Where the other player says that the other one won: one read more, and only while a report waits.
+          const others = await otherResultsReported(session.eventId, state.timeZone, state.players, reports);
+          const waiting = reports.map((r) => ({ ...r, other: others.get(r.key) }));
           return {
-            ...scoreEntryTies(bracketDraws(state.brackets), reports, Object.fromEntries(results.map((r) => [r.key, r.result]))),
+            ...scoreEntryTies(bracketDraws(state.brackets), waiting, Object.fromEntries(results.map((r) => [r.key, r.result]))),
             // The play-off for third, its own card in the list: the refusal that names it links there.
             thirdPlace: thirdPlaceCard(state.matches, (id) => nameById.get(id) ?? "A player no longer in the field", !!state.brackets.draws),
           };

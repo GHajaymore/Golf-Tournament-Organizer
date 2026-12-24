@@ -122,9 +122,12 @@ describe("targeted rounds (2026-11-01: specs-by-area.mjs)", () => {
     const p = roundPlan(["src/components/BracketReports.tsx", "e2e/bracket-sections.spec.ts", "src/lib/__tests__/qa-pipeline.test.ts", "docs/testing.md"]);
     expect([p.tier, p.rounds, p.target?.area, p.crawl, p.nightly]).toEqual(["function", 1, "bracket", true, true]);
     expect(p.target?.scenarios).toEqual(["e"]);
-    expect(p.countries).toBe("trio");
-    // An area whose specs read days visits all six.
+    // An area whose specs read days visits all six, as the bracket's do since 24 Dec 2026 (the club's time beside a report).
+    expect(p.countries).toBe("all");
     expect(roundPlan(["src/components/print/PrintPages.tsx"]).countries).toBe("all");
+    // CONTROL: one whose specs read none visits the three that round's number picks.
+    const interest = roundPlan(["src/components/InterestForm.tsx"]);
+    expect([interest.target?.area, interest.countries]).toEqual(["interest", "trio"]);
   });
 
   it("FAIL-SAFE: anything not plainly in one area is today's full round, and says which file", () => {

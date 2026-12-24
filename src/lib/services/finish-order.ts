@@ -1,6 +1,7 @@
 import "server-only";
 import { bracketFinishOrder, bracketFinishOrderAll, bracketFinishOrderCombined, knockoutPlacesRuleFor, knockoutProgress } from "../domain/bracket";
 import { bracketDraws } from "../domain/my-tie";
+import { completedBefore, FLIGHT_OF_ONE_FROM } from "../domain/rule-dates";
 import { hasKnockoutStage } from "../stage-types";
 import { thirdPlaceCard } from "../domain/knockout-ties";
 import { boardRulesFor } from "../domain/board-rules";
@@ -44,7 +45,7 @@ export const decidedOnCards = (state: EventState): boolean => publishedOnCards(s
  * Whether the places are the draw's: a knockout, unless it was published before that rule, or was COMPLETED with no tie ever
  * played (abandoned), which is decided on the rounds before it.
  */
-const placesAreTheDraws = (state: EventState): boolean =>
+export const placesAreTheDraws = (state: EventState): boolean =>
   hasKnockoutStage(state.stages) &&
   knockoutPlacesRuleFor(state.event) === "from-the-draw" &&
   !(state.event.status === "completed" && knockoutProgress(...bracketDraws(state.brackets).map((d) => d.view)).decided === 0);
@@ -102,7 +103,10 @@ export function flightDrawPlaces(state: EventState): { label: string; players: {
  *      knockout abandoned) is decided on the rounds before it, as Complete says.
  *      A disqualified player holds no place (Rule 1.3c), and nobody moves up into
  *      the one he had: that, and the title, are the Committee's to give.
- *      `knockoutPlacesRuleFor` keeps a result published before that day.
+ *      `knockoutPlacesRuleFor` keeps a result published before that day. A FLIGHT
+ *      OF ONE holds nobody back (24 Dec 2026): her place is kept, so the list may
+ *      have nobody 1st, and a reader who wants the winner asks for the place. A
+ *      tournament completed before `FLIGHT_OF_ONE_FROM` keeps what it was read out with.
  *   2. STROKE play ranks on the stroke standings, where `ranked` already means
  *      "holds a position" and a card that stopped short does not. On the event's own
  *      result (`resultView`), never the board round's: a scramble or a medal that stands
@@ -125,14 +129,23 @@ export function finishingPositions(state: EventState): FinishingPosition[] {
   // below everybody the flights above it placed. No play-off for third is read:
   // a knockout in flights is a pure knockout, and its beaten semi-finalists share
   // third in their own flight.
-  const fromBracket = state.brackets.draws
-    ? bracketFinishOrderAll(state.brackets.draws.map((d) => d.view))
-    : bracketFinishOrderCombined(state.brackets.winners, state.brackets.consolation, thirdPlaceWinner(state));
+  const readOut = completedBefore(state.event, FLIGHT_OF_ONE_FROM);
+  const { winners } = state.brackets;
+  // Read out before the day, with a first flight that had gone or held one player nobody recorded: nobody had a place, and nobody has.
+  const nobodyHadAPlace = readOut && ((!!state.brackets.draws && winners.kind !== "winners") || bracketFinishOrder(winners).length === 0);
+  const fromBracket = nobodyHadAPlace
+    ? []
+    : state.brackets.draws
+      ? bracketFinishOrderAll(state.brackets.draws.map((d) => d.view))
+      : bracketFinishOrderCombined(winners, state.brackets.consolation, thirdPlaceWinner(state));
   if (placesAreTheDraws(state)) {
     const ruledOut = disqualified(state);
     return fromBracket.filter((p) => !ruledOut.has(p.playerId));
   }
-  if (fromBracket.length > 0) return fromBracket;
+  // Completed with no tie ever played, the knockout is abandoned, and the winner of a flight of one played no tie: the rounds before it
+  // decide, recorded or not (FO-8, 24 Dec 2026).
+  const abandoned = hasKnockoutStage(state.stages) && !readOut;
+  if (fromBracket.length > 0 && !abandoned) return fromBracket;
 
   // The rounds make no total, or the final has still to be won, so nobody has a place in the event (`decidedBy`).
   if (decidedBy(state) === "nothing") return [];
