@@ -119,9 +119,10 @@ export async function scoresNotTaken(input: {
   refuseANewPickUp(stage, { clean, marks }, card);
   const has = cardCells(card.strokes, card.marks);
   const held = holesOfACopy({ cells: cardCells(clean, marks ?? []), read: readBy(sent, holes), pressed: pressedOn(sent.from, holes) });
-  const missing = held.filter(({ index, cell }) => !sameHole(cell, has[index]));
   // The club has exactly those scores, so there is nothing to tell and nothing to wait for.
-  if (missing.length === 0) return { is: "there", words: "", card };
+  if (held.every(({ index, cell }) => sameHole(cell, has[index]))) return { is: "there", words: "", card };
+  // A hole its keeper cleared is told with the rest, blank on the card or not: a Clear is a press.
+  const missing = held.filter(({ index, cell }) => cell === null || !sameHole(cell, has[index]));
   if (why === "waits") return { is: "waits", words: sheetHiddenWords(target.name), card };
 
   const about = { sender: sender.name, player: target.name, own: !!own, why };
@@ -227,26 +228,33 @@ async function tellTheClub(input: {
 /** What the notice on Score entry shows: the lines about one player, oldest first, and what is said once under the last of them. */
 export type ScoresNotTaken = { playerId: string; name: string; lines: string[]; tail: string; opens: boolean };
 
-/** This round's lines since staff last said Got it, by player. */
-export async function scoresNotTakenFor(eventId: string, stageId: string): Promise<ScoresNotTaken[]> {
+/** Each round's lines since staff last said Got it there, by player: one read, and a second only where there are some. */
+export async function scoresNotTakenFor(eventId: string): Promise<Record<string, ScoresNotTaken[]>> {
   const told = await prisma.auditLog.findMany({
-    where: { eventId, action: { in: [SCORES_NOT_TAKEN, SCORES_NOT_TAKEN_READ] }, OR: [{ id: { startsWith: lineOf(stageId) } }, { id: { startsWith: readOf(stageId) } }] },
+    where: { eventId, action: { in: [SCORES_NOT_TAKEN, SCORES_NOT_TAKEN_READ] } },
     orderBy: { createdAt: "asc" },
     select: { id: true, action: true, detail: true, createdAt: true },
   });
-  const read = told.filter((l) => l.action === SCORES_NOT_TAKEN_READ).pop()?.createdAt;
-  const lines = told.filter((l) => l.action === SCORES_NOT_TAKEN && (!read || l.createdAt > read));
-  if (lines.length === 0) return [];
-  // The id says whose card: `<kind>:<round>:<sender>:<player>:<n>`.
-  const playerOf = (id: string): string => id.slice(lineOf(stageId).length).split(":")[1] ?? "";
-  const ids = [...new Set(lines.map((l) => playerOf(l.id)))];
-  const names = new Map((await prisma.player.findMany({ where: { eventId, id: { in: ids } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
-  return ids.map((playerId) => {
-    const about = lines.filter((l) => playerOf(l.id) === playerId).map((l) => l.detail);
-    const name = names.get(playerId);
-    const { tail, opens } = toDoAbout(about[about.length - 1], name ?? "the player");
-    return { playerId, name: name ?? "", lines: about, tail, opens: opens && name !== undefined };
+  // The id says which round and whose card: `<kind>:<round>:<sender>:<player>:<n>`.
+  const rows = told.map((l) => {
+    const [, stageId = "", , playerId = ""] = l.id.split(":");
+    return { ...l, stageId, playerId };
   });
+  const read = new Map(rows.filter((l) => l.action === SCORES_NOT_TAKEN_READ).map((l) => [l.stageId, l.createdAt]));
+  const lines = rows.filter((l) => l.action === SCORES_NOT_TAKEN && !(l.createdAt <= (read.get(l.stageId) ?? new Date(0))));
+  if (lines.length === 0) return {};
+  const names = new Map((await prisma.player.findMany({ where: { eventId, id: { in: [...new Set(lines.map((l) => l.playerId))] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
+  const out: Record<string, ScoresNotTaken[]> = {};
+  for (const { stageId, playerId, detail } of lines) {
+    const ofRound = (out[stageId] ??= []);
+    const already = ofRound.find((p) => p.playerId === playerId);
+    const name = names.get(playerId);
+    const { tail, opens } = toDoAbout(detail, name ?? "the player");
+    // What is to be done is said once, by the newest line.
+    if (already) Object.assign(already, { lines: [...already.lines, detail], tail, opens: opens && name !== undefined });
+    else ofRound.push({ playerId, name: name ?? "", lines: [detail], tail, opens: opens && name !== undefined });
+  }
+  return out;
 }
 
 /**
@@ -254,7 +262,7 @@ export async function scoresNotTakenFor(eventId: string, stageId: string): Promi
  * read, so the notice stays and shows it: false.
  */
 export async function scoresNotTakenRead(eventId: string, stageId: string, shown?: readonly string[]): Promise<boolean> {
-  const now = (await scoresNotTakenFor(eventId, stageId)).flatMap((p) => p.lines);
+  const now = ((await scoresNotTakenFor(eventId))[stageId] ?? []).flatMap((p) => p.lines);
   if (now.length === 0) return true;
   if (shown && now.some((line) => !shown.includes(line))) return false;
   await logAudit(eventId, SCORES_NOT_TAKEN_READ, "Read the scores a phone sent for a player it no longer keeps score for", { id: `${readOf(stageId)}${randomUUID()}` });

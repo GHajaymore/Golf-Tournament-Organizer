@@ -53,7 +53,9 @@ export const READ_BUDGETS = {
   },
   "scored-entry": {
     what: "Score entry of a round scored on a typed card (/entry)",
-    ceiling: { Event: 19, Stage: 14, Player: 13, Organization: 8, Scorecard: 8, Course: 6, Group: 6, EventCourse: 5, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
+    // The scores a phone sent for a player it no longer keeps score for are one AuditLog read (golf ruling, 23 Dec 2026). The cards
+    // returned are counted from the rows the page already holds, one Scorecard read fewer, so the whole did not go up.
+    ceiling: { Event: 19, Stage: 14, Player: 13, Organization: 8, Scorecard: 7, Course: 6, Group: 6, EventCourse: 5, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 4, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
     hardTop: 126,
   },
 } as const satisfies Record<string, ReadBudget>;

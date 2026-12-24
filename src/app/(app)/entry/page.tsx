@@ -81,6 +81,7 @@ import { scoreEntryTies, thirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { strokesDrawn } from "@/lib/domain/match-started-from";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import { keepingPreview, screensShownFor } from "@/lib/services/screens-shown";
+import { scoresNotTakenFor } from "@/lib/services/scores-not-taken";
 import { strokeCutField } from "@/lib/services/stroke-cut";
 import { cutNowOf } from "@/lib/services/cut-now";
 import { CutOutOfStepCard } from "@/components/CutOutOfStepCard";
@@ -249,6 +250,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       payments: await paymentsRecorded(session.eventId),
     };
   };
+  /** A round's own cards, of the rows `state` was read with: the ones the list below draws, so the two say one thing and are read once. */
+  const cardsOf = (stageId: string) => (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stageId);
   const closingFor = async (markedOut: readonly string[]): Promise<ReactNode> => {
     if (!shown.has("scoreEntry") || !isStaff || casualRound || !activeStage || !isPlayingRound(activeStage.type)) return null;
     const launched = isLaunched(state.event.status);
@@ -276,10 +279,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     let missing: { id: string; name: string }[] = [];
     if (individual) {
       const cutField = await strokeCutField(session.eventId, activeStage.id);
-      const cards = await prisma.scorecard.findMany({
-        where: { eventId: session.eventId, stageId: activeStage.id },
-        select: { playerId: true, strokes: true },
-      });
+      const cards = cardsOf(activeStage.id);
       missing = playersWithNoCard(
         state.confirmed.filter((p) => !cutField || cutField.has(p.id)).map((p) => ({ id: p.id, name: p.name })),
         new Set(cards.filter((c) => hasAnyStroke(c.strokes)).map((c) => c.playerId)),
@@ -389,10 +389,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       return null;
     }
     const cutField = await strokeCutField(session.eventId, activeStage.id);
-    const cards = await prisma.scorecard.findMany({
-      where: { eventId: session.eventId, stageId: activeStage.id },
-      select: { playerId: true, status: true, strokes: true },
-    });
+    const cards = cardsOf(activeStage.id);
     return (
       <CardsReturnedPanel
         round={roundLabel(state.stages, activeStage.id) || activeStage.description}
@@ -1277,7 +1274,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const distanceUnit = await distanceUnitFor(roundCourse, state.event.organizationId);
 
       // The rows Clear scores marked above, not a read of this round's own: what is drawn is what a clear may take.
-      const cards = (state.scoreRows?.cards ?? []).filter((c) => c.stageId === stage.id);
+      const cards = cardsOf(stage.id);
       const cardsByPlayer: Record<string, KeptHole[]> = {};
       // Each card's number, from the row its scores are read from: what the screen says it had seen when a score is pressed.
       const writeNoByPlayer: Record<string, number> = Object.fromEntries(cards.map((c) => [c.playerId, c.writeNo]));
@@ -1737,6 +1734,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // Of the rounds it draws the cards of, and no other: a clear of one it does not draw is refused whatever its buttons say.
       scoresShown={Object.fromEntries(rrStages.filter((s) => listOffersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => [s.id, scoresShown[s.id] ?? []]))}
       paymentsRecorded={await paymentsRecorded(session.eventId)}
+      // What phones sent for players they no longer keep score for, until staff have read it. The club's, and never on a casual round.
+      scoresNotTaken={isStaff && !casualRound ? await scoresNotTakenFor(session.eventId) : {}}
       completedBecause={completedWords}
       meId={casualRound ? await hostPlayerId() : undefined}
       sessionNav={cupNav}
