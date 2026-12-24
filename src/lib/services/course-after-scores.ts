@@ -32,7 +32,8 @@ import {
   type CourseAskedFor,
   type RoundInTheWay,
 } from "../domain/course-after-scores-words";
-import { otherRoundsSideGamesRefusal, playersMatchSideGamesRefusal, removingSideGamesRefusal, typedCardSideGamesRefusal } from "../domain/course-put-right";
+import { atCourse } from "../domain/board-without-an-index";
+import { cardStillNeededRefusal, otherRoundsSideGamesRefusal, playersMatchSideGamesRefusal, removingSideGamesRefusal, typedCardSideGamesRefusal } from "../domain/course-put-right";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { expiryFrom } from "../domain/round-expiry";
 import { courseStillToChoose } from "./course-not-chosen";
@@ -41,7 +42,7 @@ import type { Session } from "../auth";
 import { prisma } from "../db";
 import { whatACardWouldChange } from "./games-off-the-card";
 import { organizationAccessFor } from "./org-access";
-import { roundCardLines, type RoundCardLine } from "./round-card-lines";
+import { cardSourceOf, roundCardLines, type RoundCardLine } from "./round-card-lines";
 import type { LockDb } from "./tournament-facts";
 import { TYPED, readingOf, sameReading, type CourseSaid, type Reading, type RoundRead, type StoredCard, type TournamentRead } from "./tournament-read";
 
@@ -94,9 +95,12 @@ export async function cardsBefore(db: LockDb, t: TournamentRead): Promise<RoundC
   return t.published && !t.casual ? roundCardLines(t.id, undefined, db) : null;
 }
 
+/** Its rounds somebody has still to play: no score in them, and not closed. */
+const stillToPlay = (t: TournamentRead): ReadonlySet<string> => new Set(t.rounds.filter((r) => r.playing && !r.scored && !r.closed).map((r) => r.id));
+
 export async function leftWithNoCard(db: LockDb, t: TournamentRead, before: readonly RoundCardLine[] | null, otherChanges: boolean): Promise<string | null> {
   if (before === null) return null;
-  const toPlay = new Set(t.rounds.filter((r) => r.playing && !r.scored && !r.closed).map((r) => r.id));
+  const toPlay = stillToPlay(t);
   const line = (await roundCardLines(t.id, undefined, db)).find((l) => {
     // "" is no course at all, or several and none chosen. Neither is a course with no card: the round is asked for its own.
     // The round ALONE (`itself`): a match standing at a course of its own is publishing's to stop, in words that name the match.
@@ -105,6 +109,65 @@ export async function leftWithNoCard(db: LockDb, t: TournamentRead, before: read
     return was?.itself !== "missing" || was.course !== l.course;
   });
   return line ? detailsNeedsACard(movedCardRefusal(line), otherChanges) : null;
+}
+
+/* ---- A course's card saved without its stroke index, or without its pars too ---- */
+
+/** The half of a course's card that scores a round, as it is stored. */
+interface ScoringHalf {
+  pars: string;
+  strokeIndex: string;
+}
+
+/** Does this save TAKE its pars or its stroke index from the card? As a round's own card is judged (`cardSourceOf`), so the two cannot differ. */
+function takesFromTheCard(old: ScoringHalf, next: ScoringHalf): boolean {
+  const [was, now] = [old, next].map(({ pars, strokeIndex }) => cardSourceOf({ name: "", source: "", verifiedAt: null, pars, strokeIndex }));
+  return (was.hasCard && !now.hasCard) || (was.hasIndex && !now.hasIndex);
+}
+
+/** A tournament with a round still to play, and each round's card as it was before the save. */
+export interface ToPlayAsItWas {
+  t: TournamentRead;
+  before: readonly RoundCardLine[];
+}
+
+/**
+ * A COURSE'S CARD LOSES NEITHER ITS PARS NOR ITS STROKE INDEX WHILE A PUBLISHED ROUND STILL TO BE PLAYED NEEDS THEM THERE (golf ruling,
+ * 24 Dec 2026, batch b, 1). Such a round was scored on the tournament's other course: strokes on the wrong holes, and par 70 for 73.
+ *
+ * Launch's own question once more (`roundCardLines`, as `leftWithNoCard` asks it), before the card is written and after it: here is before,
+ * and `cardStillNeeded` is after. Both on the save's transaction, once every tournament at the course is locked, so a Publish that landed
+ * while she was typing is seen. `tournaments` are those, as read behind the locks; a casual round, a draft and a completed tournament are
+ * not asked about. A save that takes nothing from the card, a rename or a corrected par, reads nothing here.
+ */
+export async function toPlayOnTheCard(db: LockDb, tournaments: readonly TournamentRead[], organizationId: string, old: ScoringHalf, next: ScoringHalf): Promise<ToPlayAsItWas[]> {
+  if (!takesFromTheCard(old, next)) return [];
+  const asked: ToPlayAsItWas[] = [];
+  for (const t of tournaments) {
+    if (t.organizationId !== organizationId || t.completed || stillToPlay(t).size === 0) continue;
+    const before = await cardsBefore(db, t);
+    if (before) asked.push({ t, before });
+  }
+  return asked;
+}
+
+/**
+ * The card is written: which of those rounds has none now, in words, or null. A round that had none before is Publish's to stop, and not
+ * this save's doing. The course is named as it was: a new name in the same press is not saved. The caller throws it (`CourseNotSaved`).
+ */
+export async function cardStillNeeded(db: LockDb, asked: readonly ToPlayAsItWas[], whole: boolean): Promise<string | null> {
+  const bare: { round: string; tournament: string; course: string }[] = [];
+  for (const { t, before } of asked) {
+    const toPlay = stillToPlay(t);
+    for (const line of await roundCardLines(t.id, undefined, db)) {
+      const was = before.find((b) => b.stageId === line.stageId);
+      // The round ALONE (`itself`), as above: a match standing at a course of its own is not the round's.
+      if (line.itself === "missing" && was && was.itself !== "missing" && toPlay.has(line.stageId)) bare.push({ round: line.label, tournament: t.name, course: was.course });
+    }
+  }
+  if (bare.length === 0) return null;
+  const [first] = bare;
+  return cardStillNeededRefusal({ ...first, course: atCourse(first.course), count: bare.length, whole });
 }
 
 /**

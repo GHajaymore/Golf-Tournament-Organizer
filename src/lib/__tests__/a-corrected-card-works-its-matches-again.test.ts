@@ -464,7 +464,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
       expect(match("m"), time).toEqual({ holes: CORRECTED, scoreStatus: "pending" });
       expect(fake.db.Event[0], time).toMatchObject({ courseId: "home", customPars: "", customStrokeIndex: "" });
       const notice = noticeSaveShows(said, "keep-history", "zz home");
-      expect(notice, "the screen says the scored rounds keep their card, and desk B re-scored them").not.toContain(afterKeepWords({}));
+      expect(notice, "the screen says the scored rounds keep their card, and desk B re-scored them").not.toContain(afterKeepWords({ kept: true }));
       expect(notice).toBe("zz home saved to the club library.");
     }
   });
@@ -472,7 +472,7 @@ describe("a stroke index corrected under matches scored from cards, and re-score
   it("the old card kept: no match is listed, worked or left on record, and the tournament holds the card it was signed on", async () => {
     let listed = 0;
     meanwhile.happens = () => void (listed += 1);
-    expect(await correct(PAR71, NEW, "keep-history")).toEqual({ ok: true, courseId: "home" });
+    expect(await correct(PAR71, NEW, "keep-history")).toEqual({ ok: true, courseId: "home", kept: true });
     expect(listed).toBe(0);
     expect(owed()).toEqual([]);
     expect(fake.db.Event[0]).toMatchObject({ courseId: null, customPars: JSON.stringify(PAR71), customStrokeIndex: JSON.stringify(SI) });
@@ -535,8 +535,11 @@ describe("a stroke index corrected under matches scored from cards, and re-score
       "zz day is completed. Its match results stay. Its other results, prizes and side games are worked out on the new card.",
     ]);
     expect(staysWords()).toEqual([]);
-    expect(afterKeepWords({ stillToPlay: true })).toBe("Every round with a score in it keeps the card it was scored on. Rounds still to play use the corrected card.");
-    expect(afterKeepWords({})).toBe("Every round with a score in it keeps the card it was scored on.");
+    expect(afterKeepWords({ kept: true, stillToPlay: true })).toBe("Every round with a score in it keeps the card it was scored on. Rounds still to play use the corrected card.");
+    expect(afterKeepWords({ kept: true })).toBe("Every round with a score in it keeps the card it was scored on.");
+    // Golf ruling, 24 Dec 2026, batch b, row 1: the first only where this press kept a round on its old card, and each alone where it is true.
+    expect(afterKeepWords({ stillToPlay: true })).toBe("Rounds still to play use the corrected card.");
+    expect(afterKeepWords({})).toBe("");
   });
 });
 

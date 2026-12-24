@@ -13,7 +13,7 @@ import { readSource } from "./source";
  *
  * `played` is what the screen pressed with: nothing on the first press ("ask"), else the organizer's answer about played rounds.
  */
-export type TakeAnswer = { already?: boolean; keptOwnIndex?: boolean };
+export type TakeAnswer = { already?: boolean; keptOwnIndex?: boolean; kept?: boolean; stillToPlay?: boolean };
 
 export function noticeTakeShows(res: TakeAnswer, played: "keep-history" | "rescore" | undefined, courseName: string): string {
   const src = readSource("src/components/CourseLibrary.tsx");
@@ -25,7 +25,7 @@ export function noticeTakeShows(res: TakeAnswer, played: "keep-history" | "resco
 }
 
 /** Save course's own first sentence, the same way (`const saved = …`): the twin of the above, for a press answered "already held". */
-export function noticeSaveShows(res: { already?: boolean; stillToPlay?: boolean }, played: "keep-history" | "rescore" | undefined, name: string): string {
+export function noticeSaveShows(res: { already?: boolean; kept?: boolean; stillToPlay?: boolean }, played: "keep-history" | "rescore" | undefined, name: string): string {
   const src = readSource("src/components/CourseLibrary.tsx");
   const found = /const saved =([\s\S]*?);\s*const left\b/.exec(src);
   if (!found) {

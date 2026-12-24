@@ -18,6 +18,8 @@ export interface CardCorrected {
   /** "zz cup, Round 2: A v B", or a round whose prizes and draw were not settled. */
   notFinished?: string[];
   leftAsTheyWere?: TournamentLeft[];
+  /** This press kept a tournament's scored rounds on the old card. Never said of a press that wrote nothing, or found none to keep. */
+  kept?: boolean;
   /** The results were kept, and a round still to play is on the corrected card. */
   stillToPlay?: boolean;
 }
@@ -40,9 +42,14 @@ export function notFinishedWords({ notFinished = [] }: CardCorrected, press: str
   return `The card is saved, but this could not be worked again just now: ${notFinished.join("; ")}. Press ${press} again to finish it.`;
 }
 
-/** The results were kept: what is on which card now. */
-export function afterKeepWords({ stillToPlay }: CardCorrected): string {
-  return `Every round with a score in it keeps the card it was scored on.${stillToPlay ? " Rounds still to play use the corrected card." : ""}`;
+/**
+ * After Keep: what is on which card now. That every scored round keeps its card is said ONLY where this press kept one (golf ruling, 24
+ * Dec 2026, batch b, row 1): another desk may just have re-scored them. Empty where there is nothing to say.
+ */
+export function afterKeepWords({ kept, stillToPlay }: CardCorrected): string {
+  return [kept ? "Every round with a score in it keeps the card it was scored on." : "", stillToPlay ? "Rounds still to play use the corrected card." : ""]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** Why Keep is not offered, and what to press instead. `refused` is the answer to Keep sent anyway. Empty when every card can be kept. */

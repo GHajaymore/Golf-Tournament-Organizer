@@ -98,7 +98,7 @@ describe("Take the directory's card, answered 'already held': the screen claims 
       expect(notice, "a press that wrote and stamped nothing claims a change, a check or a kept card").toBe(ALREADY);
       expect(notice).not.toMatch(/\bnow\b/);
       expect(notice).not.toMatch(/checked by you/);
-      expect(notice).not.toContain(afterKeepWords({}));
+      expect(notice).not.toContain(afterKeepWords({ kept: true }));
     });
 
     it(`LB-S3s-i already held, the directory with no stroke index, pressed ${played ?? "first (ask)"}: the no-index sentence and no keep-history tail`, () => {
@@ -112,11 +112,20 @@ describe("Take the directory's card, answered 'already held': the screen claims 
   });
 
   it("LB-S3s CONTROL a press that wrote the card with keep history chosen still says the rounds played keep their card, with or without the directory's index", () => {
-    expect(straight(noticeTakeShows({}, "keep-history", "Brackenholm"))).toBe(
+    expect(straight(noticeTakeShows({ kept: true }, "keep-history", "Brackenholm"))).toBe(
       "Brackenholm now matches the directory. Every round with a score in it keeps the card it was scored on.",
     );
-    expect(straight(noticeTakeShows({ keptOwnIndex: true }, "keep-history", "Brackenholm"))).toBe(
+    expect(straight(noticeTakeShows({ keptOwnIndex: true, kept: true }, "keep-history", "Brackenholm"))).toBe(
       `${NO_INDEX} Every round with a score in it keeps the card it was scored on.`,
+    );
+  });
+
+  /** Golf ruling, 24 Dec 2026, batch b, row 1: said only where the door answers that this press kept a round on its old card. */
+  it("keep history chosen and no round kept by this press: nothing is said of a kept card, with or without the directory's index", () => {
+    expect(straight(noticeTakeShows({}, "keep-history", "Brackenholm"))).toBe("Brackenholm now matches the directory.");
+    expect(straight(noticeTakeShows({ keptOwnIndex: true }, "keep-history", "Brackenholm"))).toBe(NO_INDEX);
+    expect(straight(noticeTakeShows({ stillToPlay: true }, "keep-history", "Brackenholm"))).toBe(
+      "Brackenholm now matches the directory. Rounds still to play use the corrected card.",
     );
   });
 });
@@ -135,6 +144,10 @@ describe("Save course, answered 'already held': the screen does not say the scor
   }
 
   it("LB-K3s CONTROL a press that wrote the card with keep history chosen still says the rounds played keep their card", () => {
-    expect(noticeSaveShows({}, "keep-history", "Brackenholm")).toBe(`Brackenholm updated. ${afterKeepWords({})}`);
+    expect(noticeSaveShows({ kept: true }, "keep-history", "Brackenholm")).toBe("Brackenholm updated. Every round with a score in it keeps the card it was scored on.");
+  });
+
+  it("keep history chosen and no round kept by this press, which wrote something else: updated, and nothing said of a kept card", () => {
+    expect(noticeSaveShows({}, "keep-history", "Brackenholm")).toBe("Brackenholm updated.");
   });
 });

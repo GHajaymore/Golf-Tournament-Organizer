@@ -404,7 +404,7 @@ export function CourseLibrary({
       // Already held as sent (rule 4): this press wrote nothing, so it says nothing of the scored rounds, which another desk may have re-scored.
       const saved =
         !res.already && played === "keep-history"
-          ? `${name.trim()} updated. ${afterKeepWords(res)}`
+          ? [`${name.trim()} updated.`, afterKeepWords(res)].filter(Boolean).join(" ")
           : `${name.trim()} saved to the ${org.noun} library.`;
       const left = leftAsTheyWereWords(res);
       const unfinished = notFinishedWords(res, "Save course");
@@ -465,11 +465,14 @@ export function CourseLibrary({
       // claims neither "now" nor "checked by you" nor anything kept (Golf, "Check source wording, 23 Dec").
       const taken =
         res.keptOwnIndex
-          ? `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.${played === "keep-history" && !res.already ? ` ${afterKeepWords(res)}` : ""}`
+          ? [
+              `${courseName} has the directory's pars. The directory has no stroke index for it, so yours is kept.`,
+              played === "keep-history" && !res.already ? afterKeepWords(res) : "",
+            ].filter(Boolean).join(" ")
           : res.already
             ? `${courseName} already matches the directory. Nothing was changed.`
             : played === "keep-history"
-              ? `${courseName} now matches the directory. ${afterKeepWords(res)}`
+              ? [`${courseName} now matches the directory.`, afterKeepWords(res)].filter(Boolean).join(" ")
               : `${courseName} now matches the directory, and is marked as checked by you.`;
       setNotice([taken, left].filter(Boolean).join(" "));
       setCheck(null);

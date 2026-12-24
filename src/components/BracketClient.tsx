@@ -78,8 +78,9 @@ function winnerRefusal({ error = "That result could not be recorded.", failed }:
     return `${why} Reload the draw before you press the name again: pressing a recorded winner takes the result back.`;
   }
   // A refusal that already says to reload (the draw has changed, a page out of date: n14) is said as it is: never "record it again" on a tie that was never played (Q2).
-  // Nor is a press that takes back a result already taken back told to record one.
-  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || error === NOTHING_TO_TAKE_BACK || /\bReload\b/.test(error) ? error : `${error} Reload the draw and record it again.`;
+  // Nor is a press that takes back a result already taken back. Of any other, one thing to do (golf ruling, 24 Dec 2026, batch b, row 4):
+  // "record it again" on a winner another desk has recorded takes that result back, as the words above warn.
+  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || error === NOTHING_TO_TAKE_BACK || /\bReload\b/.test(error) ? error : `${error} Reload the draw to see what is recorded.`;
 }
 
 /**
@@ -851,7 +852,7 @@ export function BracketClient({
    * drawing is all there is.
    */
   toPlay?: ReactNode;
-  /** What a qualified draw is made on, in a sentence (`qualifiedDrawWords`). Not read for a straight knockout or for flights. */
+  /** What the draw is made on, in a sentence (`drawMadeOn`; `flightsDrawWords` on the plain board). Not read for a straight knockout in one draw. */
   madeOn?: string;
   seeds?: Record<string, number>;
   /**
@@ -902,13 +903,7 @@ export function BracketClient({
   // "Seeded from qualification" was printed over a knockout nobody qualified
   // for — the bracket was the tournament's first round.
   const inFlights = !!draws && draws.length > 0;
-  const seededFrom = inFlights
-    ? seeded.every((x) => !x)
-      ? "Each flight is its own knockout, drawn by lot."
-      : "Each flight is its own knockout, seeded in order."
-    : straight
-      ? "The whole field, seeded in order."
-      : madeOn;
+  const seededFrom = straight && !inFlights ? "The whole field, seeded in order." : madeOn;
   // Which draw is on screen, by its place in the list.
   const [tab, setTab] = useState(0);
   /**

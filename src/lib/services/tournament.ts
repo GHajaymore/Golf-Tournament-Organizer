@@ -1054,8 +1054,8 @@ export interface EventState {
   qualifyingGroups: GroupStanding[];
   /**
    * Staff's words where the draw holds fewer than the number because players were cut (`drawIsShortWords`): overall, or one
-   * a flight; or one sentence alone, where the round it is drawn from has no stroke index (`nobodyDrawnWords`). Empty where no cut was
-   * made before the knockout, or nobody is short. Optional only for hand-built test states.
+   * a flight; or one sentence alone, cut or no cut, where the round it is drawn from has no stroke index (`nobodyDrawnWords`). Empty
+   * otherwise where no cut was made before the knockout, or nobody is short. Optional only for hand-built test states.
    */
   drawIsShort?: string[];
   /** A cut was made into a round before the knockout (`aCutWasMadeBeforeTheKnockout`). Optional only for hand-built test states. */
@@ -3423,12 +3423,6 @@ export async function loadEventStateUncached(
         ? [{ flight: null, places: event.qualifyOverall, left: stillIn(qualifyingOverall).length }]
         : qualifyingGroups.map((gs) => ({ flight: flightLabel(gs.group.name, groups.findIndex((g) => g.id === gs.group.id)), places: event.qualifyPerGroup, left: stillIn(gs.ranked).length }));
   }
-  /**
-   * Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). Where
-   * the card is why, that is said, once, and no line of the number: nobody has missed anything (ruling, 24 Dec 2026).
-   */
-  const whyShort = cardWaits ? [nobodyDrawnWords(cardWaits)] : drawIsShortWords(drawLines);
-  const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? whyShort : [];
 
   /**
    * A KNOCKOUT WITH NOTHING BEFORE IT: EVERY ENTRANT IS IN THE DRAW.
@@ -3820,6 +3814,15 @@ export async function loadEventStateUncached(
    */
   const held = flightDraws?.filter((d) => playersInDraw(d.view) > 0) ?? [];
   const shownDraws = flightDraws && held.length > 0 ? held : flightDraws;
+  /**
+   * Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). Where
+   * the card is why, that is said, once, cut or no cut, and no line of the number: nobody has missed anything (rulings, 24 Dec 2026). A
+   * draw already made is kept and still holds its players, so it is not said of that one that nobody can be drawn.
+   */
+  const drawHoldsPlayers = mode === "flights" ? held.length > 0 : qualifiers.length > 0;
+  const shortForTheCut = cutMadeBeforeTheKnockout ? drawIsShortWords(drawLines) : [];
+  const whyShort = cardWaits ? [nobodyDrawnWords(cardWaits, drawHoldsPlayers)] : shortForTheCut;
+  const drawIsShort = bracketIdx > 0 ? whyShort : [];
   const mainBracket = shownDraws ? shownDraws[0].view : buildBracket("winners", firstDraw.main, winnersMap);
   const secondField =
     mode === "plate"

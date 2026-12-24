@@ -221,6 +221,19 @@ export const courseNotReadyRefusal = (course: string, round: string, gross: bool
     ? `${course} needs its par and stroke index before ${round} can be scored there. Add them on its course card first.`
     : `${course} needs its par, stroke index and tee ratings before ${round} can be scored there. Add them on its course card first.`;
 export const TEES_NOT_CHOSEN = "Choose the tees it was played from too. They decide the handicap strokes.";
+/**
+ * A course's card saved without its stroke index, or without its pars too, while published rounds are still to be played on it (golf
+ * ruling, 24 Dec 2026, batch b, 1). `round` and `tournament` are the first of them, `count` is all of them, and `whole` is that the pars
+ * went as well. "Not saved." is of the whole press: a new name or a yardage in it is not saved either.
+ */
+export function cardStillNeededRefusal(f: { count: number; round: string; tournament: string; course: string; whole: boolean }): string {
+  const one = f.count === 1;
+  const where = one
+    ? `${f.round} of ${f.tournament} is still to be played at ${f.course} and needs`
+    : `${f.count} rounds are still to be played at ${f.course}, starting with ${f.round} of ${f.tournament}, and need`;
+  const what = f.whole ? "its par and stroke index. Put them back" : "its stroke index. Put the stroke index back";
+  return `Not saved. ${where} ${what} for every hole, or choose another course for ${one ? f.round : "each of them"} on Rounds & formats first.`;
+}
 export const alreadyChosenRefusal = (round: string): string => `${round} already has its course. To change it, clear ${round}'s scores first.`;
 export const ownCardRefusal = (round: string): string => `${round} is scored on the tournament's own scorecard, so there is no course to choose for it.`;
 export const nothingToPutRightRefusal = (round: string): string => `${round} has no scores waiting for a course. Choose its course on Rounds & formats as usual.`;

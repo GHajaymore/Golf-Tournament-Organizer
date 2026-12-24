@@ -35,7 +35,7 @@ export function whyNoStrokes(card: Card): WhyNoStrokes | null {
 }
 
 /** The course, as these sentences name it. "" where the tournament's own course has no name. */
-const atCourse = (course: string) => course || "the tournament's own course";
+export const atCourse = (course: string) => course || "the tournament's own course";
 const noIndex = (course: string) => `${atCourse(course)} has no stroke index on its card`;
 const lacks = (course: string, why: WhyNoStrokes) => (why === "no-index" ? noIndex(course) : `${atCourse(course)} ${HAS_NO_CARD}`);
 const MISSING: Record<WhyNoStrokes, string> = { "no-index": "the stroke index", "no-card": "the card" };
@@ -49,10 +49,12 @@ export function boardWaitsWords({ round, course, points, over }: { round: string
 }
 
 /**
- * On the Bracket after a cut, in place of how many can still be drawn (golf ruling, 24 Dec 2026): the board's own sentence for the round the
- * draw is made from (`boardWaitsWords`), and what puts it right. "Nobody who made the cut can still be drawn" sent her to undo the cut.
+ * On the Bracket, where the draw is made from cards with no stroke index (golf rulings, 24 Dec 2026): the board's own sentence for that
+ * round (`boardWaitsWords`), and what the draw does meanwhile. "Nobody who made the cut can still be drawn" sent her to undo the cut, and
+ * "Nobody can be drawn" stood over eight names. `drawStands`: the draw holds players already, so it is kept until the index is there.
  */
-export const nobodyDrawnWords = (boardWaits: string): string => `${boardWaits} Nobody can be drawn until the stroke index is added.`;
+export const nobodyDrawnWords = (boardWaits: string, drawStands: boolean): string =>
+  `${boardWaits} ${drawStands ? "The draw already made stays as it is" : "Nobody can be drawn"} until the stroke index is added.`;
 
 /** A round with scores in it that cannot be worked out: what it is called, where it is played, and what it is scored in. */
 export interface WaitingRound {

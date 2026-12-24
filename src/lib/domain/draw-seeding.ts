@@ -38,8 +38,27 @@ export function byHandicapThenEntry<R extends { player: { id: string; seed: numb
 }
 
 /**
+ * WHAT A FIELD DIVIDED INTO FLIGHTS IS DRAWN ON, the one sentence for every screen (golf ruling, 24 Dec 2026, batch b, row 2). "By lot"
+ * is true only of "Evenly, at random" (`criterion`). Seeded flights stand by handicap until a round places their players (G3), and
+ * the Bracket said "drawn by lot" of those. A knockout with nothing before it is in its own order from the start, and a round scored by
+ * hand never places anybody in the app, so neither is "for now".
+ */
+export function flightsDrawWords(
+  state: {
+    stages: ReadonlyArray<{ id: string; type: string }>;
+    roundsWithResults: ReadonlySet<string>;
+    scoredByHand?: { decides: string | null };
+  },
+  criterion: string,
+): string {
+  if (criterion === "random") return "Each flight is its own knockout, drawn by lot.";
+  const inOrder = isStraightKnockout(state.stages) || qualifyingPlayed(state.stages, state.roundsWithResults) || !!state.scoredByHand?.decides;
+  return inOrder ? "Each flight is its own knockout, seeded in order." : "Each flight is its own knockout, by handicap for now, lowest first.";
+}
+
+/**
  * WHAT A QUALIFIED DRAW IS MADE ON, the one sentence over it on the Bracket and on the board (ruling, 20 Dec 2026). Not asked of a
- * straight knockout or of flights, which have their own.
+ * straight knockout or of flights (`flightsDrawWords`), which have their own.
  */
 export function qualifiedDrawWords(f: {
   /** The name of the round that decides the draw where that round is scored by hand, or "". */

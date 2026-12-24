@@ -103,6 +103,31 @@ async function throughTwoRounds(o: SetUp): Promise<Told> {
   return made;
 }
 
+/** Eight cards in Round 1 on a whole card, and the knockout next: no cut is made anywhere. */
+async function noCutMade(scored: RoundData = NET_MEDAL, event: Record<string, unknown> = {}): Promise<Told> {
+  const { day: t, session: secretary } = await club.day("whole", [{ ...scored, playedOn: "2026-05-03" }, BRACKET], {
+    event: { shape: "series", bracketMode: "single", qualifyMode: "overall", qualifyOverall: 8, ...event },
+  });
+  session = { ...secretary, userId: "zz", accountId: "" };
+  const who: string[] = [];
+  for (let i = 0; i < 8; i += 1) who.push(await club.golfer(t.eventId, `N${i + 1}`, 0));
+  return { t, who };
+}
+const allReturn = async ({ t, who }: Told, round = 0) => {
+  for (const [i, id] of who.slice(0, 8).entries()) await returnsCard(t, round, id, over(i));
+};
+/** The press that closes a round, which writes the draw down when it is the last before the knockout. */
+const closes = async (t: Day, round: number) => {
+  const answer = await setRoundClosed(t.rounds[round], true, true);
+  expect(answer.ok, `SET-UP: the round closes: ${answer.error ?? ""}`).toBe(true);
+};
+/** Two flights of four written down, divided this way. */
+const divided = ({ t, who }: Told, criterion: string) =>
+  prisma.event.update({
+    where: { id: t.eventId },
+    data: { bracketDraw: J({ v: 2, criterion, flights: [{ name: "Championship", playerIds: who.slice(0, 4) }, { name: "First", playerIds: who.slice(4, 8) }] }) },
+  });
+
 const stateOf = async (t: Day) => (await loadEventStateUncached(t.eventId))!;
 const viewOf = async (t: Day, isStaff = true) => bracketViewFor(await stateOf(t), { isStaff });
 /** The lines on why the draw is short, as the Bracket is handed them. */
@@ -195,6 +220,84 @@ describe("the Bracket after a cut, where the round it is drawn from has no strok
     await club.completedOn(t.eventId, new Date("2026-11-01T18:00:00Z"));
     expect(await linesOn(t)).toEqual([]);
     expect(await drawn(t)).toBe(8);
+  });
+});
+
+/**
+ * THE DRAW ALREADY MADE, AND NO CUT AT ALL (golf rulings, 24 Dec 2026, batch b, rows 5 and 6). She read eight names under "Nobody can be
+ * drawn"; and with no cut before the knockout an empty draw said nothing of why.
+ */
+describe("a draw already made stays, and it is said cut or no cut", () => {
+  const STAYS = "The draw already made stays as it is until the stroke index is added.";
+  const staysSentence = (t: Day) => `${boardWords("Round 1", t.courseName, "net scores", false)} ${STAYS}`;
+
+  it("the draw was published before the index went: its eight stay, and staff read that it stays, once", async () => {
+    const told = await cutMade({ scored: NET_MEDAL });
+    await allReturn(told, 1);
+    await closes(told.t, 1);
+    expect([await drawn(told.t), await linesOn(told.t)], "FIXTURE: eight are drawn, with nothing to say").toEqual([8, []]);
+    await takeTheIndexOff(told.t);
+    expect([await drawn(told.t), await linesOn(told.t)]).toEqual([8, [staysSentence(told.t)]]);
+    const read = await page(told.t);
+    expect(times(STAYS, read)).toBe(1);
+    expect(read).not.toContain(ENDING);
+    expect(await linesOn(told.t, false), "a player reads neither").toEqual([]);
+  });
+
+  it("no cut, and nobody drawn yet: the same sentence as after a cut, and it goes with the index put back", async () => {
+    const told = await noCutMade();
+    await allReturn(told);
+    expect([await drawn(told.t), await linesOn(told.t)], "FIXTURE: with its index the round draws eight").toEqual([8, []]);
+    await takeTheIndexOff(told.t);
+    expect([await drawn(told.t), await linesOn(told.t)]).toEqual([0, [cardSentence(told.t)]]);
+    await putTheIndexBack(told.t);
+    expect([await drawn(told.t), await linesOn(told.t)]).toEqual([8, []]);
+  });
+
+  it("no cut, and the draw published: it stays", async () => {
+    const told = await noCutMade();
+    await allReturn(told);
+    await closes(told.t, 0);
+    await takeTheIndexOff(told.t);
+    expect([await drawn(told.t), await linesOn(told.t)]).toEqual([8, [staysSentence(told.t)]]);
+  });
+
+  it("divided into flights: the division holds its players, so it stays; not divided yet, nobody can be drawn", async () => {
+    const told = await noCutMade(NET_MEDAL, { bracketMode: "flights" });
+    await allReturn(told);
+    await takeTheIndexOff(told.t);
+    expect(await linesOn(told.t)).toEqual([cardSentence(told.t)]);
+    await divided(told, "handicap");
+    expect(await linesOn(told.t)).toEqual([staysSentence(told.t)]);
+  });
+
+  it("CONTROL no cut, on that same card: a gross medal needs no index, and two drawn where eight were asked for is nobody's news", async () => {
+    const told = await noCutMade(GROSS_MEDAL);
+    await returnsCard(told.t, 0, told.who[0], over(0));
+    await returnsCard(told.t, 0, told.who[1], over(1));
+    await takeTheIndexOff(told.t);
+    expect([await drawn(told.t), await linesOn(told.t)]).toEqual([2, []]);
+  });
+});
+
+/** Golf ruling, 24 Dec 2026, batch b, row 2: the sentence under the heading, off the tournament as it is stored. */
+describe("what a field in flights is drawn on", () => {
+  it("by handicap for now, until somebody has a card in the round before; at random, by lot before and after", async () => {
+    const told = await noCutMade(NET_MEDAL, { bracketMode: "flights" });
+    const saidOf = async (criterion: string) => {
+      await divided(told, criterion);
+      return (await viewOf(told.t)).madeOn;
+    };
+    expect([await saidOf("handicap"), await saidOf("random")]).toEqual([
+      "Each flight is its own knockout, by handicap for now, lowest first.",
+      "Each flight is its own knockout, drawn by lot.",
+    ]);
+    await allReturn(told);
+    expect([await saidOf("handicap"), await saidOf("random")]).toEqual([
+      "Each flight is its own knockout, seeded in order.",
+      "Each flight is its own knockout, drawn by lot.",
+    ]);
+    expect(await page(told.t)).toContain("Each flight is its own knockout, drawn by lot.");
   });
 });
 
