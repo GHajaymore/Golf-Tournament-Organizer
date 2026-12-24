@@ -58,12 +58,16 @@ const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
  * `omit: { sends: false }` on a read of the whole row. The write number that came with it on two tables is left out the same way
  * only because no ordinary read wants it: a door may name it in its answer to a page. `Match` and `MatchScorecard` keep theirs.
  * The clients are given as plain ones: a row's type still lists the columns, and a read that did not name them holds none.
+ *
+ * The same for the groups a round was drawn in before (A078): up to 300 of them, on a row every screen reads, for the tee
+ * sheet's own writers and the one door that asks who was once drawn together.
  */
 export const KEPT_FROM_READS = {
   match: { sends: true },
   matchScorecard: { sends: true },
   scorecard: { sends: true, writeNo: true },
   teamScorecard: { sends: true, writeNo: true },
+  stage: { teeGroupsWas: true },
 } as const;
 
 /**

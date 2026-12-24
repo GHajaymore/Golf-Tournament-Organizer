@@ -44,7 +44,7 @@
 import { isFinished } from "./lifecycle-state";
 import { teeTimeNotices } from "./tee-time-notice";
 import type { SlotLocks } from "./tee-sheet-moves";
-import type { TeeSheet } from "./tee-sheet";
+import { parseTeeSheet, type TeeSheet } from "./tee-sheet";
 import type { RoundFacts, TournamentFacts, WayOut } from "./tournament-status";
 
 /** What each of the tee sheet's writers does, as the rule is asked it. */
@@ -171,6 +171,92 @@ export function startedGroupsRefusal(previous: TeeSheet, next: TeeSheet, locks: 
 export function shownSheetStays(locks: SlotLocks): string | null {
   const [why] = Object.values(locks);
   return why ? `${why} The tee sheet stays shown once a group has started. To change a group that has not started, open this page again.` : null;
+}
+
+/* ── WHO WAS DRAWN TOGETHER (A078, 24 Dec 2026) ─────────────────────────────────────────────────────────────────────────
+ *
+ * A round's sheet is one column, written over by every change. A phone may hold scores for a player its keeper WAS drawn with, so
+ * the round keeps the groups a change to a SHOWN sheet leaves behind (`Stage.teeGroupsWas`). One maker, whose answer every writer
+ * of a sheet spreads into the same update (`actions/tee-sheet.ts`), and one reader.
+ */
+
+/** A group that was shown and then broken up, and when. */
+type GroupLeft = { at: string; players: string[] };
+/** How many a round keeps: the newest. */
+const GROUPS_KEPT = 300;
+
+/** What the column holds. Anything that cannot be read is no history, and never an error: a card is being saved by whoever asks. */
+function groupsWere(raw: string): GroupLeft[] {
+  try {
+    const found: unknown = JSON.parse(raw || "[]");
+    return Array.isArray(found)
+      ? found.flatMap((entry: { at?: unknown; players?: unknown } | null): GroupLeft[] =>
+          entry && Array.isArray(entry.players) ? [{ at: typeof entry.at === "string" ? entry.at : "", players: entry.players.filter((id): id is string => typeof id === "string") }] : [],
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * THE GROUPS A CHANGE LEAVES BEHIND, for the update that makes it: each group of two or more on a shown sheet that does not stay
+ * whole in `next`, and on a hide every one of them. Nothing to add leaves the column alone. `was` is the column as it stands.
+ */
+export function groupsLeftBehind(
+  previous: TeeSheet | null,
+  next: TeeSheet | null,
+  how: { wasPublished: boolean; hides: boolean; at: string; was: string },
+): { teeGroupsWas?: string } {
+  if (!how.wasPublished || !previous) return {};
+  const staysWhole = (group: readonly string[]): boolean => !how.hides && !!next && next.groups.some((g) => group.every((id) => g.playerIds.includes(id)));
+  const kept = groupsWere(how.was);
+  const before = kept.length;
+  for (const { playerIds } of previous.groups) {
+    const group = [...new Set(playerIds)];
+    if (group.length < 2 || staysWhole(group)) continue;
+    const newest = kept[kept.length - 1]?.players;
+    // Hidden and shown again: the one group is not written down twice.
+    if (newest && newest.length === group.length && group.every((id) => newest.includes(id))) continue;
+    kept.push({ at: how.at, players: group });
+  }
+  return kept.length === before ? {} : { teeGroupsWas: JSON.stringify(kept.slice(-GROUPS_KEPT)) };
+}
+
+/** Whether the club ever SHOWED these two in one group of the round: on the sheet as it stands, or on one a change left behind. */
+export function onceDrawnTogether(stage: { teeSheet: string; teeSheetPublished: boolean; teeGroupsWas: string }, a: string, b: string): boolean {
+  const shown = stage.teeSheetPublished ? (parseTeeSheet(stage.teeSheet)?.groups.map((g) => g.playerIds) ?? []) : [];
+  return [...shown, ...groupsWere(stage.teeGroupsWas).map((g) => g.players)].some((group) => group.includes(a) && group.includes(b));
+}
+
+/**
+ * WHOSE SCORES A CHANGE CAN STRAND, by id: those who had company on the shown sheet, lost some of it, and are not in the place they
+ * had. A whole group given another time keeps its scorer, and the players somebody left have not moved.
+ */
+export function movedOutOfTheirGroup(previous: TeeSheet | null, next: TeeSheet | null): string[] {
+  if (!previous || !next) return [];
+  const placeOf = (g: TeeSheet["groups"][number]): string => `${g.name}@${g.time}#${g.startHole}`;
+  return previous.groups.flatMap((was) => {
+    if (was.playerIds.length < 2) return [];
+    return was.playerIds.filter((id) => {
+      const now = next.groups.find((g) => g.playerIds.includes(id));
+      if (!now) return true;
+      return was.playerIds.some((other) => !now.playerIds.includes(other)) && placeOf(now) !== placeOf(was);
+    });
+  });
+}
+
+/**
+ * WHAT A MOVE CAN COST ON THE DAY OF PLAY (golf ruling, 23 Dec 2026, section 4), said under what the players were sent: on the
+ * round's own day, or for a round with none. A secretary moves players all week, and a warning on every press is one nobody reads.
+ * `moved`: names. `day`: the round's. `today`: the CLUB's (`clubToday`), told and never read off a clock here.
+ */
+export function movedPlayersNote({ moved, day, today }: { moved: readonly string[]; day: string; today: string }): string {
+  if (moved.length === 0 || (day !== "" && day !== today)) return "";
+  const told = "You will be told on Score entry if that happens.";
+  return moved.length === 1
+    ? `If ${moved[0]} had already teed off, scores entered for ${moved[0]} on the old group's phone will not be saved. ${told}`
+    : `If any player moved had already teed off, scores entered for them on their old group's phone will not be saved. ${told}`;
 }
 
 /** EVERY CHANGE'S REFUSAL AS A SENTENCE for one round, or null where open — what the screen draws its controls from. */

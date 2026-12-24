@@ -172,3 +172,15 @@ empty `sends` means nobody known, and is judged as every score was before.
   a door's answer, because it is what a page says it has seen.
 - **A roll-back past A079 is safe with the columns in place.** A build that does not know them writes the score alone, and a
   stamp is believed only while the hole holds the value it was stamped with.
+
+## A round remembers who was drawn together: A078 (24 Dec 2026)
+
+`A078_a_round_remembers_who_was_drawn_together` adds `Stage.teeGroupsWas`: the groups a change to a SHOWN tee sheet left behind,
+JSON `[{ at, players }]`, oldest first, the newest 300. Adding only, a constant default, no row filled in, no trigger, safe to run
+twice. `""` is a round nobody has been moved in.
+
+- **Every writer of a stored sheet spreads `groupsLeftBehind(...)` into the same update** and is conditional on the sheet, the shown
+  flag and this column as it read them (`actions/tee-sheet.ts`). `onceDrawnTogether` is the one reader.
+- **No read is handed it unless it names it** (`KEPT_FROM_READS`, as `sends` above).
+- **While the old build still answers, and after a roll-back past A078, a move leaves nothing behind.** Scores a phone then sends for
+  that player are refused in the words of a stranger, as they were before it, and stay on the phone.

@@ -478,6 +478,7 @@ export const NOT_CLONED_STAGE_FIELDS: Record<string, string> = {
   optDeadline: "a date, like the others",
   teeSheet: "last year's draw, made from last year's field",
   teeSheetPublished: "belongs to the tee sheet that was not copied",
+  teeGroupsWas: "the groups that sheet had before: last year's players, and nobody in the copy has been drawn with anybody",
   lineupPublished: "belongs to a cup lineup, and lineups are pairings — never copied, so a copy's sessions start as drafts",
   pinSheet: "where the holes were cut on last year's day — a committee moves them every round",
   printLog: "what the Print kit printed for last year's round — a copy has printed nothing yet",

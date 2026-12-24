@@ -289,7 +289,7 @@ describe("what is kept of the presses stays at the club", () => {
 
   it("every table that keeps an order leaves it out of a read that does not name it, at both clients", () => {
     expect(modelsWith("sends")).toEqual(["match", "matchScorecard", "scorecard", "teamScorecard"]);
-    expect(Object.entries(KEPT_FROM_READS).filter(([, kept]) => kept.sends).map(([model]) => model).sort()).toEqual(modelsWith("sends"));
+    expect(Object.entries(KEPT_FROM_READS).filter(([, kept]) => "sends" in kept && kept.sends).map(([model]) => model).sort()).toEqual(modelsWith("sends"));
     const db = sources.get("src/lib/db.ts")!;
     expect(db.match(/new PrismaClient\(/g)).toHaveLength(2);
     expect(db.match(/\bomit: KEPT_FROM_READS\b/g)).toHaveLength(2);

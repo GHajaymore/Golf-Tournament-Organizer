@@ -22,7 +22,7 @@ import { strokeCutField } from "@/lib/services/stroke-cut";
 import { fieldRefusal } from "@/lib/services/field-change";
 import { refuseIfCompleted } from "@/lib/services/tournament-status";
 import { afterTeeSheetChange, teeSheetVerdictFor } from "@/lib/services/tee-sheet-change";
-import { shownSheetStays, startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
+import { groupsLeftBehind, shownSheetStays, startedGroupsRefusal } from "@/lib/domain/tee-sheet-change";
 import { revokePlayerAccount } from "@/lib/services/player-access";
 import { withdrawEntry } from "@/lib/services/playing-history";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
@@ -107,22 +107,47 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
   return roundLabel(stages, stageId);
 }
 
+/** How often `showSheet` looks again at a sheet another press changed under it. More than this is a sheet that will not settle. */
+const SHOW_TRIES = 8;
+
 /**
- * SHOW OR HIDE A ROUND'S SHEET, and say whether THIS press moved it (S4, F1). The write is conditional on the flag still being the
- * other way, so of two presses at once exactly one is the edge, and only the edge tells anybody: a tap twice, a second desk or
+ * SHOW OR HIDE A ROUND'S SHEET, and say whether THIS press moved it (S4, F1). The write is conditional on the row still being the
+ * one read, so of two presses at once exactly one is the edge, and only the edge tells anybody: a tap twice, a second desk or
  * Publish to players a moment earlier never sends the field its times twice. `data` is the sheet saved with it; it is always
  * stored, edge or not. Asked only after `teeSheetVerdictFor` (`tee-sheet-writers-ask-the-rule.test.ts`), and to hide one only by
  * `hideSheet`.
+ *
+ * WHAT IT LEAVES BEHIND IS WORKED OUT FROM THE SHEET IT REPLACES (`groupsLeftBehind`), so a Move that lands in between is read and
+ * the write made again: written over unread, the group that Move broke up was known to nobody.
  */
 async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<boolean> {
-  const edge = await db.stage.updateMany({
-    where: { id: stageId, eventId, teeSheetPublished: !show },
-    data: { ...data, teeSheetPublished: show },
-  });
-  if (edge.count === 1) return true;
-  await db.stage.updateMany({ where: { id: stageId, eventId }, data: { ...data, teeSheetPublished: show } });
-  return false;
+  for (let i = 0; i < SHOW_TRIES; i += 1) {
+    const now = await db.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true, teeGroupsWas: true } });
+    if (!now) return false;
+    const left = groupsLeftBehind(parseTeeSheet(now.teeSheet), parseTeeSheet(data.teeSheet ?? now.teeSheet), {
+      wasPublished: now.teeSheetPublished,
+      hides: now.teeSheetPublished && !show,
+      at: new Date().toISOString(),
+      was: now.teeGroupsWas,
+    });
+    const written = await db.stage.updateMany({
+      where: { id: stageId, eventId, teeSheet: now.teeSheet, teeSheetPublished: now.teeSheetPublished, teeGroupsWas: now.teeGroupsWas },
+      data: { ...data, teeSheetPublished: show, ...left },
+    });
+    if (written.count === 1) return now.teeSheetPublished !== show;
+  }
+  throw new Error("The tee sheet kept changing under this press, so nothing was saved.");
 }
+
+/** What a change to a stored sheet writes beside it: the groups it leaves behind, from the row the press read. */
+const leftBy = (stage: { teeSheetPublished: boolean; teeGroupsWas: string }, sheet: TeeSheet, next: TeeSheet) =>
+  groupsLeftBehind(sheet, next, { wasPublished: stage.teeSheetPublished, hides: false, at: next.savedAt, was: stage.teeGroupsWas });
+/** And what it is conditional on: the sheet, whether it is shown, and that record, all as that press read them. */
+const asRead = (stage: { teeSheet: string; teeSheetPublished: boolean; teeGroupsWas: string }) => ({
+  teeSheet: stage.teeSheet,
+  teeSheetPublished: stage.teeSheetPublished,
+  teeGroupsWas: stage.teeGroupsWas,
+});
 
 /** A press that hides the sheet: refused in words, or made, with whether THIS press hid it and the sheet its players had. */
 type Hidden = { ok: false; error: string } | { ok: true; edge: boolean; was: TeeSheet | null };
@@ -371,7 +396,7 @@ export async function placeInTeeGroup(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId: session.eventId },
-    select: { id: true, teeSheet: true, teeSheetPublished: true },
+    select: { id: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const sheet = parseTeeSheet(stage.teeSheet ?? "");
@@ -394,8 +419,8 @@ export async function placeInTeeGroup(
   // Only if the stored sheet is still the one read above: two desks placing
   // into the same last place must not both succeed.
   const written = await prisma.stage.updateMany({
-    where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
-    data: { teeSheet: JSON.stringify(next) },
+    where: { id: stageId, eventId: session.eventId, ...asRead(stage) },
+    data: { teeSheet: JSON.stringify(next), ...leftBy(stage, sheet, next) },
   });
   if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
 
@@ -466,7 +491,7 @@ export async function moveInTeeSheet(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId: session.eventId },
-    select: { id: true, teeSheet: true, teeSheetPublished: true, type: true, format: true, holes: true, handicapAllowance: true, allowanceWeights: true },
+    select: { id: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true, type: true, format: true, holes: true, handicapAllowance: true, allowanceWeights: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const sheet = parseTeeSheet(stage.teeSheet ?? "");
@@ -519,8 +544,8 @@ export async function moveInTeeSheet(
   const next: TeeSheet = { ...settled.sheet, savedAt: new Date().toISOString() };
 
   const written = await prisma.stage.updateMany({
-    where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
-    data: { teeSheet: JSON.stringify(next) },
+    where: { id: stageId, eventId: session.eventId, ...asRead(stage) },
+    data: { teeSheet: JSON.stringify(next), ...leftBy(stage, sheet, next) },
   });
   if (written.count === 0) return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
 
@@ -609,7 +634,7 @@ export async function replaceInTeeSheet(
 
   const stage = await prisma.stage.findFirst({
     where: { id: stageId, eventId: session.eventId },
-    select: { id: true, type: true, format: true, teeSheet: true, teeSheetPublished: true, scoringBasis: true },
+    select: { id: true, type: true, format: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true, scoringBasis: true },
   });
   if (!stage) return { ok: false, error: "That round isn't in this tournament." };
   const sheet = parseTeeSheet(stage.teeSheet ?? "");
@@ -732,8 +757,8 @@ export async function replaceInTeeSheet(
       if (!final.ok) throw new ReplaceRefused(final.says);
       const next: TeeSheet = { ...final.sheet, savedAt: new Date().toISOString() };
       const written = await tx.stage.updateMany({
-        where: { id: stageId, eventId: session.eventId, teeSheet: stage.teeSheet },
-        data: { teeSheet: JSON.stringify(next) },
+        where: { id: stageId, eventId: session.eventId, ...asRead(stage) },
+        data: { teeSheet: JSON.stringify(next), ...leftBy(stage, sheet, next) },
       });
       if (written.count === 0) throw new ReplaceRefused("The sheet changed while you were choosing. Look again and choose.");
 
