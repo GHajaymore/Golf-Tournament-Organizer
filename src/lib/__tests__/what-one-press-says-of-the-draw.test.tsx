@@ -8,7 +8,7 @@ import { act, pressable } from "./pressable";
 
 /**
  * SEVERAL CARDS SAVED IN ONE PRESS, EACH WITH SOMETHING ABOUT THE DRAW (Golf Product Lead, 24 Dec 2026, section 7, TC-1
- * to TC-5; fifth sheet, section 4, TC-6 to TC-8).
+ * to TC-5; fifth sheet, section 4, TC-6 to TC-8; seventh sheet, sections 1 and 2, TC-9 to TC-11).
  * Written before it is built, by somebody who is not building it.
  *
  * THE RULE, worked by hand and not from the screens. Every card in a closed round asks the WHOLE draw again, so the last card that
@@ -17,8 +17,10 @@ import { act, pressable } from "./pressable";
  *      is made (they have none at all until they are told). Said in more than one wording, the LAST one: that is the draw as it is now;
  *   2. then the last answer's own sentence, if it is another one;
  *   3. nothing else, and "could not be checked" not at all once a later card WAS checked, also where that answer has no words.
- * One exception to the first: a draw MADE in this press, where the last card leaves two level for the last place. The app has taken it
- * away again and no player has heard of it, so only the level sentence is said. Changed and then level is both: they hold the old one.
+ * One exception to the first: a draw MADE in this press. When a card leaves two level for the last place the app has taken that draw away
+ * again and no player has heard of it, so whatever was said FROM THE FIRST "The draw is made." ON is forgotten, and what was said before
+ * it stands. Made and then level is the level sentence alone. Changed and then level is both, for the players hold the old draw, and a
+ * draw made and taken away in between changes nothing for them.
  *
  * A CARD THAT LEAVES TWO LEVEL AS THEY WERE HAS NO WORDS EITHER, and its draw does not stand: there is none. So an answer without words
  * takes back "could not be checked" and never the level sentence.
@@ -243,7 +245,7 @@ const press = async (name: string | RegExp) => {
   await wait();
 };
 const four = { pars: [4, 4, 4, 4], strokeIndex: [1, 2, 3, 4], holes: 4 };
-const NAMES = ["Ann Zz", "Bob Zz", "Cal Zz"];
+const NAMES = ["Ann Zz", "Bob Zz", "Cal Zz", "Dee Zz", "Fay Zz"];
 const side = (i: number) =>
   ({ teamId: `t${i}`, teamName: `Side ${i}`, matchId: "m1", playingHandicap: 0, grossTotal: 0, netTotal: 0, played: 0, cards: [{ playerId: `c${i}`, playerName: NAMES[i], handicap: 0, strokes: [n, n, n, n], pickedUp: [false, false, false, false] }] }) as never;
 const match: EntryMatch = {
@@ -262,12 +264,12 @@ interface Screen {
   adds: "card" | "match";
 }
 const STROKE_CARDS: Screen = {
-  called: "the stroke cards", cards: ["p0", "p1", "p2"], sends: /Save scorecard/, byItself: false, adds: "card",
-  show: <StrokePlayEntry {...four} yards={[]} stageId="r1" players={NAMES.map((name, i) => ({ id: `p${i}`, name, handicap: 0 })) as never} cardsByPlayer={{ p0: [n, n, n, n], p1: [n, n, n, n], p2: [n, n, n, n] }} />,
+  called: "the stroke cards", cards: ["p0", "p1", "p2", "p3", "p4"], sends: /Save scorecard/, byItself: false, adds: "card",
+  show: <StrokePlayEntry {...four} yards={[]} stageId="r1" players={NAMES.map((name, i) => ({ id: `p${i}`, name, handicap: 0 })) as never} cardsByPlayer={{ p0: [n, n, n, n], p1: [n, n, n, n], p2: [n, n, n, n], p3: [n, n, n, n], p4: [n, n, n, n] }} />,
 };
 const SIDES: Screen = {
-  called: "the sides' cards", cards: ["t0:m1:c0", "t1:m1:c1", "t2:m1:c2"], sends: /Save scores/, byItself: false, adds: "card",
-  show: <TeamEntryClient {...four} stageId="r1" round="Four-Ball" note="" pickUp teams={[0, 1, 2].map(side)} />,
+  called: "the sides' cards", cards: ["t0:m1:c0", "t1:m1:c1", "t2:m1:c2", "t3:m1:c3", "t4:m1:c4"], sends: /Save scores/, byItself: false, adds: "card",
+  show: <TeamEntryClient {...four} stageId="r1" round="Four-Ball" note="" pickUp teams={[0, 1, 2, 3, 4].map(side)} />,
 };
 const MATCH_CARD: Screen = {
   called: "the match card", cards: ["m1:A", "m1:B"], sends: /Save them now/, byItself: true, adds: "match",
@@ -360,8 +362,17 @@ const THREE: Case[] = [
   { called: "changed in two wordings, could not be checked: the later wording, then that", answers: [EVE_FOR_CAL, CHANGED, NOT_CHECKED], shown: [CHANGED, NOT_CHECKED] },
   { called: "made, changed, level: only level, for the players had no draw before this press", answers: [MADE, CHANGED, LEVEL], shown: [LEVEL] },
   { called: "made, level, and level as they were: only level, though the last answer has no words", answers: [MADE, LEVEL, "still level"], shown: [LEVEL] },
+  // The draw that was made is gone and nobody heard of it; level is how it stood before a card nobody has checked.
+  { called: "TC-9. made, level, could not be checked: only that it could not be checked", answers: [MADE, LEVEL, NOT_CHECKED], shown: [NOT_CHECKED] },
+  { called: "level, made, level: only level", answers: [LEVEL, MADE, LEVEL], shown: [LEVEL] },
+  { called: "changed, level, made: only that the draw is made", answers: [CHANGED, LEVEL, MADE], shown: [MADE] },
   { called: "could not be checked, refused, stands: the third checked for the first", answers: [NOT_CHECKED, "refused", "stands"], shown: [] },
   { called: "could not be checked, stands, lost: the second checked for the first", answers: [NOT_CHECKED, "stands", "lost"], shown: [] },
+];
+/** The players had a draw before this press and hold it still. The draw made between is gone, with everything said since it was made. */
+const MORE: Case[] = [
+  { called: "four cards. TC-10. changed, level, made, level: changed, then level", answers: [CHANGED, LEVEL, MADE, LEVEL], shown: [CHANGED, LEVEL] },
+  { called: "five cards. TC-11. changed, level, made, changed in other words, level: the FIRST change, then level", answers: [CHANGED, LEVEL, MADE, EVE_FOR_CAL, LEVEL], shown: [CHANGED, LEVEL] },
 ];
 const allTaken = (answers: Said[]) => !answers.some((a) => a === "refused" || a === "lost");
 
@@ -376,6 +387,7 @@ describe.each([STROKE_CARDS, SIDES, MATCH_CARD])("one press on $called", (screen
   it.each(TWO)("two cards. $called", says);
   it.each(ONE)("TC-5 CONTROL. one card, one sentence: $called", says);
   it.each(screen.cards.length < 3 ? [] : THREE)("three cards. $called", says);
+  it.each(screen.cards.length < 5 ? [] : MORE)("$called", says);
 
   /** The draw as it now is. In both orders, so neither the first one nor a favourite passes; and made then changed is one piece of news. */
   it.each([
