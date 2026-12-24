@@ -507,6 +507,16 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     );
     expect(cannotKeepWords({ away: [], noCard: ["zz Spring Medal"] }, true)).toContain("so it has no old card to keep. Nothing was saved. Re-score gives it this card.");
     expect(cannotKeepWords({ away: [], noCard: [] })).toBe("");
+    // Golf's words for a card with pars and no stroke index (24 Dec 2026), of one, of several, and where Keep was sent all the same.
+    const noIndex = "zz day was scored on a card with no stroke index, so it has no old card to keep. Re-score gives it this card. The scores entered stay as they are.";
+    expect(cannotKeepWords({ away: [], noCard: [], noIndex: ["zz day"] })).toBe(noIndex);
+    expect(cannotKeepWords({ away: [], noCard: [], noIndex: ["zz day", "zz cup"] })).toBe(
+      "zz day and zz cup were scored on a card with no stroke index, so they have no old card to keep. Re-score gives them this card. The scores entered stay as they are.",
+    );
+    expect(cannotKeepWords({ away: [], noCard: [], noIndex: ["zz day"] }, true)).toBe(
+      "zz day was scored on a card with no stroke index, so it has no old card to keep. Nothing was saved. Re-score gives it this card. The scores entered stay as they are.",
+    );
+    expect(cannotKeepWords({ away: ["zz Autumn Cup"], noCard: ["zz Spring Medal"], noIndex: ["zz day"] })).toBe(`${noIndex} ${noCard} ${away}`);
   });
 
   it("the question says what becomes of a tournament that is over, and after Keep which rounds are on which card", () => {
@@ -519,6 +529,10 @@ describe("a stroke index corrected under matches scored from cards, and re-score
     expect(staysWords([{ name: "zz Autumn Cup", why: "completed", moves: "away" }, { name: "zz Winter Cup", why: "completed", moves: "no-card" }])).toEqual([
       "zz Autumn Cup is completed, but it was played on this course away from its own course. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
       "zz Winter Cup is completed. Its match results stay. Its other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.",
+    ]);
+    // It waited for a stroke index, so it has no result to be left as it is (golf ruling, 24 Dec 2026).
+    expect(staysWords([{ name: "zz day", why: "completed", moves: "no-index" }])).toEqual([
+      "zz day is completed. Its match results stay. Its other results, prizes and side games are worked out on the new card.",
     ]);
     expect(staysWords()).toEqual([]);
     expect(afterKeepWords({ stillToPlay: true })).toBe("Every round with a score in it keeps the card it was scored on. Rounds still to play use the corrected card.");

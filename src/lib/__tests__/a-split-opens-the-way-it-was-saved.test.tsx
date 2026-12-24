@@ -77,7 +77,7 @@ const viewOf = (parts: readonly Part[]): MoneyView => ({
   rounds: [],
   contests: [],
   waitingContests: [],
-  gamesWait: false,
+  gamesWait: false, netSkinsWait: [],
   sideGames: [],
   gameLines: [],
   used: true,

@@ -263,6 +263,23 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **A score is refused where nobody has chosen the course** (19 Dec 2026): `courseNotChosenRefusal` in
   `services/course-not-chosen.ts`, asked by every writer of a score before its first write and by Score entry before it
   draws a box. `every-score-writer-asks-for-the-course.test.ts` finds the writers from source. A round that already has scores goes on.
+  The same question asks the second half since 24 Dec 2026 (golf ruling, thirteenth sheet, 3a): the first card of STROKES is refused where
+  the course has no card its format can be scored on (`courseWithNoCardFor`, which is `roundCardStatus` of the round alone; Score entry
+  asks it of what it has loaded). Each door says whether strokes or a result is coming in; a tapped hole and a typed result are taken.
+- **A published round is not made one its course card cannot score** (24 Dec 2026, the same sheet, 1): `cardStopsTheChange` in
+  `services/round-card-lines.ts` is `roundCardStatus` asked of the round as the press would leave it, by the format's own press, Save on the
+  round, a cup session's format and Net or Gross, on the write's own transaction where there is one. Each of those presses first asks
+  `roundChangedMeanwhile` (`services/round-as-read.ts`), straight after the event's lock: the format, Net or Gross, allowance or split another desk has
+  changed since the press read the round refuses it, for what it would write was worked out on that reading. A day or a course changed meanwhile does not. A draft is taken and publishing stops it. Its words
+  are `staysAsItIsRefusal`. `every-writer-of-a-format-asks-its-course-card.test.ts` finds the writers and names those that need not ask.
+- **A Stableford or net board worked with no strokes given shows words and no points** (24 Dec 2026, the same sheet, 3b): the table is
+  made with nobody ranked (`boardWaits` on `EventState`, from `givesNoStrokes` in `domain/board-without-an-index.ts`), so every reader of a place
+  gets none; what stands in its place is `boardWaitsFor` for the board on show and `roundWaitsFor` for one round, drawn by `BoardWaits`.
+  Not a gross table, nor a tournament completed before the day the rule began (`completedBefore`, `BOARDS_NEED_AN_INDEX_FROM`, on a day of its own): that one stays as
+  it was published. Whether a STORED round gives strokes is `givesStrokes` in `domain/week-basis.ts`, for the board, the course card and Keep: a Stableford stored gross does. Make results final asks first (`tournamentFacts`, the words `completingWithoutAnIndex`), and the prize list and a Best net line say why nobody has a place.
+- **Net skins need a stroke index; low net does not** (24 Dec 2026, the fifteenth sheet, 2): `whyNoStrokes` in `domain/board-without-an-index.ts`
+  is asked at the sink. `skinsPotFor` works no net pot there (`SkinsPotView.notWorkedOut`), `gameNets` hands on why and pays nothing, and
+  `netSkinsRefusal` refuses one being started or given a buy-in. Low net is the gross less the whole playing handicap, on a full card. Every sentence is in that one file.
 - **A round scored with no course is put right by one writer** (19 Dec 2026): `chooseTheCourseItWasPlayedOn` in
   `services/round-course-put-right.ts`, behind `chooseCoursePlayed`. One plan is made for the question and made again for the press,
   and only the plan that was seen is written. Which rounds those are is `courseStanding` (`domain/round-without-a-course.ts`), its

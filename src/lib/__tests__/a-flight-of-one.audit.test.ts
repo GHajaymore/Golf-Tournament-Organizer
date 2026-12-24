@@ -60,6 +60,7 @@ import { loadEventStateUncached } from "../services/tournament";
 import { wordsOnThePage } from "./drawn-words";
 import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
 import { pressable } from "./pressable";
+import { completeAnyway } from "./complete-anyway";
 
 const { divideIntoFlights, moveFlightPlayer, openCorrection, recordTieResult, removeSignup, setBracketMode, setEventStatus, setPrizeWinner, setRoundClosed, setStageCut } = tournamentActions;
 
@@ -430,7 +431,7 @@ describe("the places, the season and the honours", () => {
   it("CONTROL a flight of one never stops the tournament being completed", async () => {
     const t = await tournament({ flights: [ONE, FOUR] });
     await plays(t, 1, FOUR);
-    expect(await setEventStatus(t.eventId, "completed", true, true)).toEqual({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes))).toEqual({ ok: true });
   });
 });
 
@@ -1226,7 +1227,7 @@ describe("FL: a player leaves a flight, the tournament is completed with the med
     for (const w of leaves) await statusOf(t, w, "withdrawn");
     return t;
   };
-  const completes = async (t: Club) => expect(await setEventStatus(t.eventId, "completed", true, true), "SET-UP: completed").toEqual({ ok: true });
+  const completes = async (t: Club) => expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes)), "SET-UP: completed").toEqual({ ok: true });
   const reopens = async (t: Club) => expect(await setEventStatus(t.eventId, "live"), "SET-UP: reopened").toMatchObject({ ok: true });
   const reopened = async (leaves: string[], a: string[] = OTHER_FOUR) => {
     const t = await started(leaves, a);

@@ -6,6 +6,7 @@ import { watchPageErrors } from "./page-errors";
 import * as rf from "./rounds-fixture";
 import { PrizesScreen } from "./console/prizes";
 import { live } from "./live";
+import { overflowing } from "./overflow";
 
 /**
  * A SKINS POT: A PLAYER ASKS IN, THE ORGANIZER TAKES THE MONEY, OTHERS ARE
@@ -202,6 +203,65 @@ test.describe("@redesign", () => {
       await expect(pot.getByRole("button", { name: "Save", exact: true }), "the pot's Save is still busy").toBeEnabled();
       await page.reload();
       await expect(screen.skinsCard().getByLabel(/^Buy-in \(/), "the stake did not survive a reload").toHaveValue(/^5(\.00)?$/);
+    } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
+   * NET SKINS AT A COURSE WITH PARS AND NO STROKE INDEX (golf ruling, 24 Dec 2026). Nobody can say on which hole a stroke falls, so the
+   * secretary's Save is refused in words under the button, with the way on, and nothing is stored. A game already there shows why it
+   * waits in place of its skins and its money. Read at 320 wide, where the two sentences are longest. The money itself is held on real
+   * rows by `net-skins-without-an-index.audit.test.ts`.
+   */
+  test("net skins are not started at a course with no stroke index, and a game already there says it waits", async ({ page, context, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "small-phone", "the sentences are longest at 320 wide");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    watchPageErrors(page, errors);
+    const mark = "zz-skins-no-index";
+    const club = await rf.makeClub(mark);
+    try {
+      const links = await rf.prisma.course.create({
+        data: { organizationId: club.orgId, name: `${mark} links`, city: "", pars: JSON.stringify(rf.CARD_PARS), yards: "[]", strokeIndex: JSON.stringify(rf.CARD_PARS.map(() => 0)), source: "imported" },
+      });
+      const { event, stages, players } = await rf.makeEvent(club, "Spring Medal", {
+        status: "live",
+        stages: [{ scoringBasis: "gross" }],
+        event: { courseId: links.id, course: links.name, customPars: "", customStrokeIndex: "" },
+      });
+      await rf.prisma.eventCourse.create({ data: { eventId: event.id, courseId: links.id } });
+      await rf.signIn(context, baseURL!, club, event.id);
+      const screen = new PrizesScreen(page);
+      await screen.open(stages[0].id);
+      const pot = screen.skinsCard();
+      await expect(pot, "the game offered first is not the net one").toContainText("Skins — net");
+      const save = pot.getByRole("button", { name: "Save", exact: true });
+      await live(save, "the skins card");
+      await pot.getByLabel(/^Buy-in \(/).fill("5");
+      await save.click();
+      const refused = pot.getByText(
+        `Net skins can't be played on Round 1: ${links.name} has no stroke index on its card, so nobody can say where the strokes fall. Add the stroke index in the course library on Event details, or play gross skins.`,
+      );
+      await expect(refused, "the game was not refused in words").toBeVisible({ timeout: 20_000 });
+      await rf.saidBeside(refused, save, "net skins with no stroke index");
+      expect(await overflowing(page), "the refusal runs past the edge at 320 wide").toEqual([]);
+      expect(await rf.prisma.skinsPot.count({ where: { eventId: event.id } }), "a refused game was stored").toBe(0);
+
+      // A game made before this was asked, with two stakes in it and both cards in.
+      const [one, two] = players;
+      await rf.prisma.skinsPot.create({
+        data: { eventId: event.id, stageId: stages[0].id, net: true, scope: "full", buyInCents: 500, entrants: { create: [one, two].map((p) => ({ playerId: p.id, confirmed: true })) } },
+      });
+      for (const p of [one, two]) await rf.returnCard(event.id, stages[0].id, p.id);
+      await screen.open(stages[0].id);
+      await expect(screen.skinsCard().locator("[data-not-worked-out]"), "the waiting game does not say why").toHaveText(
+        `Net skins can't be worked out yet: ${links.name} has no stroke index on its card. Stakes are kept, and nobody owes anything on this game. Add the stroke index in the course library on Event details.`,
+        { timeout: 30_000 },
+      );
+      await expect(screen.skinsCard().locator("[data-net]"), "somebody is shown up or down on it").toHaveCount(0);
+      expect(await overflowing(page), "the words run past the edge at 320 wide").toEqual([]);
     } finally {
       await rf.dropClub(mark);
     }

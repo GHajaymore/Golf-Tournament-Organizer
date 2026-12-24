@@ -32,7 +32,7 @@ vi.mock("@/lib/services/entitlements", async (orig) => ({ ...(await orig<object>
 const { loadEventState } = await import("@/lib/services/tournament");
 const { prizeFieldFor, prizeAwardWhenNow } = await import("@/lib/services/prize-field");
 const { bracketDraws } = await import("@/lib/domain/my-tie");
-const { prizeLineOf, prizeLineRenamed, prizeLinesRecorded, prizeLinesSaid, prizeOrder } = await import("@/lib/domain/prize-line");
+const { prizeLineOf, prizeLineRenamed, prizeLinesRecorded, prizeLinesSaid, prizeOrder, prizeWaitsWords } = await import("@/lib/domain/prize-line");
 const { PrizesClient } = await import("@/components/PrizesClient");
 const T = await import("@/app/actions/tournament");
 
@@ -522,6 +522,25 @@ describe("H12-2: a round's own prize is offered on that round", () => {
     expect(f.awardRefusal).not.toBeNull();
     expect(f.rounds.map((r) => r.label)).toEqual(["Round 1", "Round 2"]);
     expect(f.rounds.flatMap((r) => [...r.players, ...r.byScore.gross!, ...r.byScore.net!]).filter((p) => p.place !== null)).toEqual([]);
+  });
+});
+
+/** Golf ruling, 24 Dec 2026, item 3. What is worked off a card with no stroke index is asked on real rows (`best-net-without-an-index`). */
+describe("why the list a line opens on gives nobody a place", () => {
+  const anyone = [{ id: "a", name: "zz A", place: 1 }];
+  const byScore = { gross: anyone, net: anyone };
+  const says = (category: string, waits: { nobody: string | null; net: string | null }, scores: typeof byScore | undefined = byScore) =>
+    prizeWaitsWords(category, { players: anyone, flights: [], byScore: scores, waits, rounds: [{ label: "Round 1", players: anyone, byScore, waits: { nobody: "R1", net: "R1 net" } }] });
+
+  it("a gross medal waits on net alone, and each round answers for its own lines", () => {
+    const grossMedal = { nobody: null, net: "no net order" };
+    expect(["Best net", "Best nett", "Best gross", "Winner"].map((c) => says(c, grossMedal))).toEqual(["no net order", "no net order", null, null]);
+    expect(["Round 1 — Best net", "Round 1 — Best gross", "Round 1 — Winner"].map((c) => says(c, grossMedal))).toEqual(["R1 net", null, "R1"]);
+  });
+
+  it("a net medal waits on both, and never on gross; CONTROL: nothing waits", () => {
+    expect(["Best net", "Winner", "Best gross"].map((c) => says(c, { nobody: "nobody", net: "no net order" }))).toEqual(["no net order", "nobody", null]);
+    expect(["Best net", "Winner"].map((c) => says(c, { nobody: null, net: null }))).toEqual([null, null]);
   });
 });
 

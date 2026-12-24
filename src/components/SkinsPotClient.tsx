@@ -20,6 +20,8 @@ import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
 import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
+import { netSkinsWords, type GameNotWorkedOut } from "@/lib/domain/board-without-an-index";
+import type { CourselessReader } from "@/lib/domain/round-without-a-course";
 import { TickIn } from "./TickIn";
 
 /**
@@ -84,6 +86,8 @@ export interface SkinsView {
   cardsNotReturned?: boolean;
   /** Provisional only until the round is closed: a side's cards (`SkinsPotView.finalAtTheClose`). Optional so a view built without it still asks. */
   finalAtTheClose?: boolean;
+  /** Its card cannot say where a stroke falls (`SkinsPotView.notWorkedOut`): the words stand in place of the skins and the money. Optional so a view built without it still asks. */
+  notWorkedOut?: GameNotWorkedOut | null;
   transfers: ReadonlyArray<{ fromPlayerId: string; toPlayerId: string; cents: number }>;
   nameById: Readonly<Record<string, string>>;
   holes: readonly SkinsHole[];
@@ -133,6 +137,7 @@ function RoundSkins({
   groupLabel = "",
   locked = false,
   overAllEighteen = false,
+  reader = null,
   picker,
   onPickRound,
 }: {
@@ -141,6 +146,8 @@ function RoundSkins({
   onPickRound: (stageId: string) => void;
   /** Its round was made eighteen holes after the pot was: the card says what it is played over now, until it settles (ruling 10). */
   overAllEighteen?: boolean;
+  /** Who is reading it, for what to do about a card with no stroke index. Left out, only that it cannot be worked out is said. */
+  reader?: CourselessReader | null;
   /**
    * The pot's definition is shut (the machine's \`money\` lock: a completed tournament, drawn by
    * \`ScopeLockBanner\` on the screen). Saving or removing the pot ask it; who is in it and who has paid
@@ -612,7 +619,15 @@ function RoundSkins({
       </div>
 
       {/* ── The money ─────────────────────────────────────────────────── */}
-      {r && (r.potCents > 0 || forSomethingElse) && (
+      {r && (r.potCents > 0 || forSomethingElse) && view.notWorkedOut && (
+        <div style={{ borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>
+          <span className="card-kicker">{forSomethingElse ? "The skins" : "The pot"}</span>
+          <p data-not-worked-out style={{ fontSize: 14, margin: "6px 0 0", lineHeight: 1.6 }}>
+            {netSkinsWords(view.notWorkedOut, reader)}
+          </p>
+        </div>
+      )}
+      {r && (r.potCents > 0 || forSomethingElse) && !view.notWorkedOut && (
         <div style={{ borderTop: "1px solid var(--color-divider)", paddingTop: 12 }}>
           <span className="card-kicker">{forSomethingElse ? "The skins" : "The pot"}</span>
           {/* The arithmetic, in full. A payout with no working shown is the

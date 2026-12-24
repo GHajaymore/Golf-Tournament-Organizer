@@ -14,8 +14,8 @@ import { isFinished } from "./lifecycle-state";
  * Never of the day a tournament was set up, which says nothing about what has been published.
  *
  * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
- * UTC), but for a rule that ships later: that one has its own line beside it (`FLIGHT_OF_ONE_RULE_ON`). The guide names each day where it says the
- * rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
+ * UTC), but for the rules that ship later: each has its own line (`FLIGHT_OF_ONE_RULE_ON`, `BOARDS_NEED_AN_INDEX_ON`). The guide names each day where it says
+ * the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
  */
 export const RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
 
@@ -85,6 +85,20 @@ export const FLIGHT_OF_ONE_RULE_ON = "2026-12-25T00:00:00Z";
  * behind him (`finishOrderFor`, `rankAmong`). Asked of the completion.
  */
 export const FLIGHT_OF_ONE_FROM = new Date(FLIGHT_OF_ONE_RULE_ON);
+
+/**
+ * THE DAY A BOARD AND ITS NET SKINS BEGIN TO NEED A STROKE INDEX (Golf, 24 Dec 2026): THE DAY IT SHIPS, 00:00 UTC. SET THIS LINE ON THE SHIP
+ * DAY, and the day the guide names under Make results final (`guide-steps.ts`) with it.
+ *
+ *   - TOO EARLY: a tournament completed after this day and before the release has published its table and paid its net skins. When the
+ *     release arrives both are taken back with nobody pressing anything. It read 12 December until this was said.
+ *   - TOO LATE: a tournament completed after the release and before this day was told "Completing now gives nobody a place", and is then
+ *     shown the made-up table for good. So never a day that is still to come: the tests that press Make results final complete one today.
+ */
+export const BOARDS_NEED_AN_INDEX_ON = "2026-12-24T00:00:00Z";
+
+/** Nothing is worked out hole by hole off a card with no stroke index (`board-without-an-index.ts`). Asked of the completion. */
+export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

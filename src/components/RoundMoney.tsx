@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { ninesWaitingMoneyLine } from "@/lib/domain/result-only";
 import { BOARD_POTS_WAIT } from "@/lib/domain/money-layout";
+import { netSkinsWords } from "@/lib/domain/board-without-an-index";
 
 /**
  * What the pots paid, round by round, with the outing underneath.
@@ -34,6 +35,7 @@ export function RoundMoney({
 }) {
   const [open, setOpen] = useState<string | null>(null);
   const held = view.heldPots ?? 0;
+  const notWorkedOut = view.netSkinsWait ?? [];
   // The club's currency from the provider, not a symbol threaded in as a
   // prop. The prop carried only the SYMBOL, so it could not say how many minor
   // units the currency has — and `/ 100` assumed a hundred, which yen has not.
@@ -201,6 +203,13 @@ export function RoundMoney({
         </p>
       )}
 
+      {/* Net skins on a card with no stroke index wait for the card, whether or not their round is over. */}
+      {notWorkedOut.map((game) => (
+        <p key={`${game.why} ${game.course}`} className="text-muted" data-not-worked-out style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
+          {netSkinsWords(game, "player")}
+        </p>
+      ))}
+
       {!view.playerId ? (
         /**
          * SCOPED TO THE POTS, because the page carries on underneath it.
@@ -275,7 +284,7 @@ export function RoundMoney({
               A round&rsquo;s pots are worked out once every hole is in — a skins pot can carry to the last
               green, so a running total would only be a different number that looked like the answer.
             </MoreInfo>
-          ) : held > 0 ? null : sharedBall.length > 0 ? (
+          ) : held > 0 || notWorkedOut.length > 0 ? null : sharedBall.length > 0 ? (
             <MoreInfo short="Every round is in, and no pot changed hands.">
               Rounds played with one ball per side have no individual scores, so no pot can run on them.
             </MoreInfo>

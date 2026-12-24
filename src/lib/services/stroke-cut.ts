@@ -236,6 +236,8 @@ export async function strokeCutJudged(eventId: string, feederId: string, db: Loc
     const says = finishFirstWords(earlier.map(name), feederName, !earlier.some((r) => toMakeAgain.has(r.id)));
     return { ...none, refusal: says, finishFirst: { id: earlier[0].id, name: name(earlier[0]) }, made };
   }
+  // Nor off scores nobody could be given strokes for: the reason is the card's, and not a round somebody has to finish.
+  if (state.boardWaits) return { ...none, refusal: state.boardWaits };
   if (made && made.outcome.undecided.length > 0) {
     return { ...none, refusal: cutTieRefusal(made.outcome.undecided, made.names, feederName, finished), tied: true, made };
   }

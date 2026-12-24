@@ -9,6 +9,9 @@ import { readSource } from "./source";
  * sent later from a phone with no signal. So the writers are found from source, as `every-score-writer-asks-the-completed-lock`
  * finds them: each asks `courseNotChosenRefusal` before its first write, goes through the card sink that does, or is named here with
  * the fact that makes it no score.
+ *
+ * AND WHAT IS COMING IN (golf ruling, 24 Dec 2026, thirteenth sheet, 3a). A course with no card for the format stops strokes and takes
+ * a tapped hole or a typed result, so every ask says which it is, and a door of strokes that said "holes" would let the first card in.
  */
 const WRITES =
   /\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|finalResultWrite)\(|\b(prisma|tx|db)\.match\.(update|updateMany)\([^;]*\bholes:|\b(prisma|tx|db)\.(scorecard|teamScorecard|matchScorecard)\.(upsert|create|createMany|update|updateMany)\(/;
@@ -24,6 +27,35 @@ const NOT_A_SCORE: Record<string, string> = {
   "league.ts markAbsentPair": "a pair that did not turn up: no hole was played, so no stroke is given",
   "league.ts setLeagueSettings": "the points of those absent pairs, worked again",
 };
+
+/** What each door stores. `coming`: a file is either, and its own shape says which. */
+const COMING_IN: Record<string, string> = {
+  "tournament.ts saveMatchHoles": '"holes"',
+  "tournament.ts applyMatchResult": '"holes"',
+  "tournament.ts keepMyMatchCard": '"strokes"',
+  "tournament.ts saveMatchScorecard": '"strokes"',
+  "tournament.ts saveTeamScorecard": '"strokes"',
+  "tournament.ts importScores": "coming",
+  "tournament.ts importTeamScores": '"strokes"',
+  "play.ts savePlayMatchHoles": '"holes"',
+  "play.ts savePlayMatchResult": '"holes"',
+  "play.ts savePlayMatchCard": '"strokes"',
+};
+/** The fourth thing each ask is told, wherever it is asked. */
+const saysIn = (text: string): string[] =>
+  [...text.matchAll(/\bcourseNotChosenRefusal\(/g)].map((m) => {
+    const from = (m.index ?? 0) + m[0].length;
+    const args = [""];
+    for (let i = from, depth = 0; i < text.length; i += 1) {
+      const c = text[i];
+      if (c === ")" && depth === 0) break;
+      if ("([{".includes(c)) depth += 1;
+      if (")]}".includes(c)) depth -= 1;
+      if (c === "," && depth === 0) args.push("");
+      else args[args.length - 1] += c;
+    }
+    return (args[3] ?? "").trim();
+  });
 
 const ACTIONS = "src/app/actions";
 const inActions = () => Object.fromEntries(readdirSync(ACTIONS).filter((n) => n.endsWith(".ts")).map((n) => [n, readSource(`${ACTIONS}/${n}`)]));
@@ -72,12 +104,29 @@ describe("no score goes into a round nobody has chosen a course for", () => {
 
   it("each asks before its first write, or is named with the reason it is no score", () => {
     const silent = writers.filter((w) => !asksFirst(w.body) && !(w.name in NOT_A_SCORE)).map((w) => w.name);
-    expect(silent, "ask courseNotChosenRefusal(stageId, matchId, reader) before the write, or name it above with its reason").toEqual([]);
+    expect(silent, "ask courseNotChosenRefusal(stageId, matchId, reader, coming) before the write, or name it above with its reason").toEqual([]);
   });
 
   it("a name above is still a writer, and still does not ask", () => {
     const still = writers.filter((w) => !asksFirst(w.body)).map((w) => w.name);
     for (const name of Object.keys(NOT_A_SCORE)) expect(still, name).toContain(name);
+  });
+
+  it("each door says whether strokes or a result is coming in, and says it truly", () => {
+    const asks = Object.entries(inActions()).flatMap(([file, src]) =>
+      src
+        .split(/\nexport async function /)
+        .slice(1)
+        .flatMap((body) => saysIn(body).map((coming) => [`${file} ${body.slice(0, body.indexOf("(")).trim()}`, coming] as const)),
+    );
+    expect(Object.fromEntries(asks)).toEqual(COMING_IN);
+    expect(asks, "a door asks once").toHaveLength(Object.keys(COMING_IN).length);
+    expect(saysIn(readSource("src/lib/services/scorecard-write.ts")), "a player's own card").toEqual(['"strokes"']);
+    expect(readSource("src/app/actions/tournament.ts")).toContain('const coming = isStrokeShape(shape as ScoreImportShape) ? "strokes" : "holes";');
+  });
+
+  it("CONTROL: an ask that does not say, and one whose reader is itself a call, are read as they are written", () => {
+    expect(saysIn('await courseNotChosenRefusal(id, null, "staff"); await courseNotChosenRefusal(id, m?.id ?? null, scoreReader(role, 1), "holes", tx);')).toEqual(["", '"holes"']);
   });
 
   it("the card's own sink asks before it writes, for every caller it has", () => {

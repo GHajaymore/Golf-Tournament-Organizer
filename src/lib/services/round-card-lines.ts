@@ -3,7 +3,8 @@ import { playedOnBy } from "./courses";
 import { prisma } from "../db";
 import { hasUsableIndex, needsCourseData, parseHoleArray } from "../courses";
 import { matchResultStored } from "../domain/committee-figure";
-import { asksItsMatches, matchesWithNoCard, roundCardStatus, type CardSource, type MatchesAtNoCard, type RoundCardStatus, type RoundWithoutCard } from "../domain/round-card-status";
+import { asksItsMatches, matchesWithNoCard, roundCardStatus, staysAsItIsRefusal, type CardSource, type MatchesAtNoCard, type RoundCardStatus, type RoundWithoutCard } from "../domain/round-card-status";
+import { isLaunched } from "../domain/lifecycle-state";
 import { courseModeOf } from "../domain/venue";
 import { isMatch } from "../tournament-shape";
 import { sideNamesOf } from "./side-names";
@@ -36,6 +37,26 @@ export const cardSourceOf = (c: { name: string; pars: string; strokeIndex: strin
   unchecked: c.source === "imported" && c.verifiedAt === null,
 });
 
+/** What `cardSourceOf` reads of a course, and all it reads. */
+export const CARD_SOURCE = { name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true } as const;
+
+/**
+ * THE TOURNAMENT'S OWN CARD, for a round that names no course: the course it points at, then a card typed onto it, then its only venue,
+ * in the order `fromEvent` walks it. A course with no card is still an answer, so that the words can name it.
+ */
+export function eventCardOf(
+  event: { course: string; customPars: string; customStrokeIndex: string; courseRef: Parameters<typeof cardSourceOf>[0] | null },
+  venues: readonly CardSource[],
+): CardSource | null {
+  const ref = event.courseRef ? cardSourceOf(event.courseRef) : null;
+  const custom: CardSource | null =
+    parseHoleArray(event.customPars) && parseHoleArray(event.customStrokeIndex)
+      ? { name: event.course, hasCard: true, hasIndex: hasUsableIndex(event.customStrokeIndex), unchecked: false }
+      : null;
+  const sole = venues.length === 1 ? venues[0] : null;
+  return ref?.hasCard ? ref : custom ?? (sole?.hasCard ? sole : ref ?? sole);
+}
+
 /** One round as a change not yet written would leave it: where it would be played, and what it would be scored as. */
 export interface RoundMoved {
   stageId: string;
@@ -64,7 +85,7 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved, db: Lo
       where: { id: eventId },
       select: {
         shape: true, course: true, courseId: true, courseMode: true, customPars: true, customStrokeIndex: true,
-        courseRef: { select: { name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true } },
+        courseRef: { select: CARD_SOURCE },
       },
     }),
     db.stage.findMany({
@@ -74,7 +95,7 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved, db: Lo
     }),
     db.course.findMany({
       where: moved?.courseId ? { OR: [playedOnBy(eventId), { id: moved.courseId }] } : { ...playedOnBy(eventId) },
-      select: { id: true, name: true, pars: true, strokeIndex: true, source: true, verifiedAt: true },
+      select: { id: true, ...CARD_SOURCE },
     }),
   ]);
   if (!event) return [];
@@ -84,15 +105,7 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved, db: Lo
 
   const venueById = new Map(venues.map((v) => [v.id, cardSourceOf(v)]));
 
-  // The tournament's own answer, in the order `fromEvent` walks it: the course
-  // it points at, then a card typed onto it, then its only venue.
-  const ref = event.courseRef ? cardSourceOf(event.courseRef) : null;
-  const custom: CardSource | null =
-    parseHoleArray(event.customPars) && parseHoleArray(event.customStrokeIndex)
-      ? { name: event.course, hasCard: true, hasIndex: hasUsableIndex(event.customStrokeIndex), unchecked: false }
-      : null;
-  const sole = venues.length === 1 ? cardSourceOf(venues[0]) : null;
-  const eventCard = ref?.hasCard ? ref : custom ?? (sole?.hasCard ? sole : ref ?? sole);
+  const eventCard = eventCardOf(event, [...venueById.values()]);
 
   const openCourse = courseModeOf(event.courseMode) === "open";
   // A round naming a venue this tournament is not attached to names
@@ -138,6 +151,46 @@ export async function roundCardLines(eventId: string, moved?: RoundMoved, db: Lo
       unchosen,
     };
   });
+}
+
+/** A round as a press would leave it. `courseId` only where the same press moves it; its own course is asked otherwise. */
+export interface RoundWritten {
+  format: string;
+  scoringBasis: string;
+  courseId?: string | null;
+}
+
+/**
+ * ONCE PUBLISHED, A ROUND IS NOT MADE ONE ITS COURSE CARD CANNOT SCORE (L2, and the golf ruling on formats, 24 Dec 2026): gross to net,
+ * or a format that needs par and a stroke index where the course has neither or only the pars. Launch's own question
+ * (`roundCardLines`), asked of the round as it would be, by every press that writes either on a round already there. Null: it may.
+ *
+ *   A draft may be changed first and given its card after: publishing stops it. A casual round is told at Score entry.
+ *   The way back is always taken: what needs less of the card has nothing missing.
+ *
+ * ONCE PUBLISHED, A FORMAT IS TAKEN ONLY IF THE ROUND CAN BE SCORED IN IT AFTERWARDS (golf ruling, 24 Dec 2026, fifteenth sheet, 4). A round
+ * already short of its card that is moved SIDEWAYS, Stableford to Modified Stableford or Four-Ball to Foursomes, is refused as well: the
+ * press would leave her a round nobody can score, and the card is the way out of both. The scoring press is let through sideways, net to
+ * points or back: it is the same strokes on the same holes.
+ *
+ * Said after the rounds rule's own refusal and BEFORE any question: nobody is asked to confirm what would then be refused.
+ */
+export async function cardStopsTheChange(
+  db: LockDb,
+  { eventId, stageId, to, asksAnOrganizer }: { eventId: string; stageId: string; to: RoundWritten; asksAnOrganizer: boolean },
+): Promise<string | null> {
+  const [event, stage] = await Promise.all([
+    db.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
+    db.stage.findFirst({ where: { id: stageId, eventId }, select: { courseId: true, format: true, scoringBasis: true } }),
+  ]);
+  if (!event || !stage || !isLaunched(event.status) || isMatch(event.shape)) return null;
+  const again = stage.format === to.format ? "scoring" : "format";
+  // Net to points, or back, asks no more of the card than it asked already.
+  if (again === "scoring" && (stage.scoringBasis !== "gross" || to.scoringBasis === "gross")) return null;
+  const moved = { stageId, courseId: to.courseId === undefined ? stage.courseId : to.courseId, format: to.format, scoringBasis: to.scoringBasis };
+  const line = (await roundCardLines(eventId, moved, db)).find((l) => l.stageId === stageId);
+  if (line?.status !== "missing") return null;
+  return staysAsItIsRefusal(line, line.itself === "missing", { as: again === "scoring" ? "gross" : stage.format, again, asksAnOrganizer });
 }
 
 type StandingAt = { venue: CardSource | null; playerAId: string; playerBId: string; teamAId: string; teamBId: string };

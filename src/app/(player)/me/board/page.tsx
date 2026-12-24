@@ -7,7 +7,7 @@ import { isMatch } from "@/lib/tournament-shape";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { redirect } from "next/navigation";
 import { requirePlayingViewer } from "@/lib/page-helpers";
-import { boardIsStableford, boardKindOf, loadEventState, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
+import { boardIsStableford, boardKindOf, boardWaitsFor, loadEventState, onARoundBesideTheCup, ownResultHeading, overallIsMatchPoints, shownRoundOf, standingRows, settingsOf, cutLineNote, withBoardRound } from "@/lib/services/tournament";
 import { cupRounds, leaderboardRounds } from "@/lib/domain/leaderboard-rounds";
 import { boardFactsOf, defaultBoardIs } from "@/lib/domain/default-board-is";
 import { RoundPicker } from "@/components/RoundPicker";
@@ -50,6 +50,7 @@ import { golfTermsFor } from "@/lib/domain/golf-terms";
 import { cupBoard } from "@/lib/services/cup";
 import { CupScoreboard } from "@/components/CupScoreboard";
 import { PlayerPrizes } from "@/components/PlayerPrizes";
+import { BoardWaits } from "@/components/BoardWaits";
 import { prizesForEntrant } from "@/lib/services/player-prizes";
 
 export const metadata = screenMetadata("/me/board");
@@ -230,6 +231,8 @@ export default async function PlayBoardPage({
   // MATCH (a round robin) to the stroke standings table, which the console
   // leaderboard, Reports and /live do not.
   const kind = boardKindOf(state);
+  // Its scores cannot be worked out: the words where the table would be, whichever kind of table it is.
+  const waits = boardWaitsFor(state);
   if (kind !== "standard") {
     /**
      * A TEAM ROUND HAS A BOARD; IT IS JUST NOT A BOARD OF PLAYERS.
@@ -260,7 +263,7 @@ export default async function PlayBoardPage({
      * nothing to show, and stayed after there was.
      */
     const points =
-      stage && roundCard
+      stage && roundCard && !waits
         ? kind === "skins"
           ? {
               kind,
@@ -283,7 +286,7 @@ export default async function PlayBoardPage({
               : null
         : null;
     const sides =
-      kind === "team" && stage && roundCard
+      kind === "team" && stage && roundCard && !waits
         ? await teamStandings(
             state.event.id,
             stage.id,
@@ -328,6 +331,8 @@ export default async function PlayBoardPage({
           <MoreInfo short="Scored by hand — no board for this round." style={{ marginTop: 10 }}>
             This round is scored by hand, so there is no board for it here — the committee works out the result.
           </MoreInfo>
+        ) : waits ? (
+          <BoardWaits words={waits} />
         ) : (
         <p style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.6, color: "var(--color-neutral-400)" }}>
           {kind === "team-match"
@@ -526,6 +531,9 @@ export default async function PlayBoardPage({
         )
       ) : (
         <>
+          {waits ? (
+            <BoardWaits words={waits} />
+          ) : (
           <PlayerLeaderboard
             isStroke={state.boardIsStroke}
             isStableford={boardIsStableford(state)}
@@ -540,6 +548,7 @@ export default async function PlayBoardPage({
             // rendered only on the organizer's console.
             cutNote={cutLineNote(state) ?? ""}
           />
+          )}
           <TotalNote note={await totalNoteOf(state)} />
           {drawSection}
         </>

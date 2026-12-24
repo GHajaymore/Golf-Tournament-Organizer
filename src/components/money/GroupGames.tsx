@@ -4,6 +4,7 @@ import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { skinsPotFor } from "@/lib/services/skins-pot";
 import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -382,6 +383,7 @@ export async function GroupGames({
    * SHOWN, by store, from the reads above (`groupPotRows`, `namedSideGames`, both through `games.shows`), cut to the field.
    */
   const asPlayer = session.viewRole === "player";
+  const reader = scoreReader(session.viewRole);
   const inField = new Set(fieldForBets.map((p) => p.id));
   const myIds = asPlayer ? (games.mine.size > 0 ? games.mine : await myPlayerIds(session.eventId, session.email)) : new Set<string>();
   const myPlayerId = [...myIds].find((id) => inField.has(id));
@@ -450,9 +452,10 @@ export async function GroupGames({
                     <li key={h}>{h}</li>
                   ))}
                 </ul>
-              ) : (
+              ) : cash.gamesNotWorkedOut ? null : (
                 <p style={{ margin: 0, fontSize: 15 }}>Everyone&rsquo;s square.</p>
               )}
+              {cash.gamesNotWorkedOut && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{cash.gamesNotWorkedOut}</p>}
             </>
           ) : (
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
@@ -531,6 +534,7 @@ export async function GroupGames({
           activeStageId={week.id}
           view={roundPot}
           overAllEighteen={isOverEighteen(roundPot)}
+          reader={reader}
           groupKey=""
           groupLabel="Everyone in this round"
         />
@@ -544,6 +548,7 @@ export async function GroupGames({
             activeStageId={week!.id}
             view={view}
             overAllEighteen={isOverEighteen(view)}
+            reader={reader}
             groupKey={group.name}
             groupLabel={group.name}
           />
@@ -580,6 +585,7 @@ export async function GroupGames({
             activeStageId={week!.id}
             view={view}
             overAllEighteen={isOverEighteen(view)}
+            reader={reader}
             groupKey={name}
             groupLabel={name}
           />
@@ -624,7 +630,7 @@ export async function GroupGames({
             <Icon name="plus" aria-hidden /> Add a game
           </summary>
           {roundPot && !potOn && (
-            <SkinsPotClient locked={moneyLocked} rounds={rounds} activeStageId={week.id} view={roundPot} overAllEighteen={isOverEighteen(roundPot)} groupKey="" groupLabel="Everyone in this round" />
+            <SkinsPotClient locked={moneyLocked} rounds={rounds} activeStageId={week.id} view={roundPot} overAllEighteen={isOverEighteen(roundPot)} reader={reader} groupKey="" groupLabel="Everyone in this round" />
           )}
           <ContestsClient locked={moneyLocked}
             roundLabel="this round"

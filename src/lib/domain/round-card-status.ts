@@ -1,4 +1,5 @@
 import { needsCourseData, type ScoringShape } from "../courses";
+import { givesStrokes } from "./week-basis";
 
 /**
  * WHETHER A ROUND HAS THE COURSE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28:
@@ -67,8 +68,8 @@ export interface CardSource {
   unchecked: boolean;
 }
 
-/** Can this round be scored off this card? A gross round needs par only; every other basis allocates strokes by stroke index. */
-const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!c?.hasCard && (round.scoringBasis === "gross" || c.hasIndex);
+/** Can this round be scored off this card? A round that gives no strokes needs par only; every other needs the stroke index (`givesStrokes`). */
+export const usableFor = (round: ScoringShape) => (c: CardSource | null): boolean => !!c?.hasCard && (!givesStrokes(round.scoringBasis, round.format) || c.hasIndex);
 
 /**
  * DOES THE ANSWER LIE WITH THE ROUND'S OWN MATCHES, each naming its course? Only where the round needs a card, names no venue of its
@@ -143,7 +144,7 @@ export function movedCardRefusal({ label, course, unchosen }: RoundWithoutCard, 
 
 /** The way out for a match at a course with no card: its card, or another course for the match. Said once, whatever stands before it. */
 const CARD_OR_ANOTHER_COURSE = "Add the card in the course library on Event details, or press Change for this match on Score entry and choose another course, then";
-const HAS_NO_CARD = "has no course card with par and stroke index";
+export const HAS_NO_CARD = "has no course card with par and stroke index";
 const standAt = (at: MatchesAtNoCard, inRound = ""): string =>
   at.count === 1 ? `${at.named || "A match"}${inRound} is at ${at.course}` : `${at.count} matches${inRound} are at ${at.course}`;
 
@@ -158,15 +159,29 @@ export function launchCardsRefusal(all: readonly RoundWithoutCard[]): string | n
   return [missingCardsRefusal(all), matchCoursesRefusal(all)].filter(Boolean).join(" ") || null;
 }
 
+/** What a published round was being made, as its refusal says it. */
+export interface RoundStays {
+  /** What it stays: "gross", or its format as the screen writes it ("Stroke Play"). */
+  as: string;
+  /** The control to press again once the card is there. */
+  again: "scoring" | "format";
+  /** An assistant has no course library, so he is told who has. */
+  asksAnOrganizer: boolean;
+}
+
 /**
- * A PUBLISHED GROSS ROUND IS NOT MADE NET WHERE IT CANNOT BE SCORED NET (L2). `itself`: the round's own course is what has no card, and
- * that is said first, because no match of it can be put right before. Otherwise its matches are at courses of their own.
+ * A PUBLISHED ROUND IS NOT MADE ONE ITS COURSE CARD CANNOT SCORE: gross to net (L2), or a format that needs more of the card (golf
+ * ruling, 24 Dec 2026, thirteenth sheet, 1). The one sentence for both. `itself`: the round's own course is what has no card, and that
+ * is said first, because no match of it can be put right before. Otherwise its matches are at courses of their own.
  */
-export function staysGrossRefusal({ label, course, unchosen, matches = [] }: RoundWithoutCard, itself: boolean): string {
-  const again = "then change the scoring again.";
-  if (itself && unchosen) return `${label} stays gross: the tournament has more than one course, so choose this round's by name, ${again}`;
-  if (itself) return `${label} stays gross: ${course || "the tournament's own course"} ${HAS_NO_CARD}. Add the card in the course library on Event details, ${again}`;
-  return `${label} stays gross: ${matches.map((at) => `${standAt(at)}, which ${HAS_NO_CARD}.`).join(" ")} ${CARD_OR_ANOTHER_COURSE} change the scoring again.`;
+export function staysAsItIsRefusal({ label, course, unchosen, matches = [] }: RoundWithoutCard, itself: boolean, { as, again, asksAnOrganizer }: RoundStays): string {
+  const stays = `${label} stays ${as}:`;
+  const then = `then change the ${again} again.`;
+  if (itself && unchosen) return `${stays} the tournament has more than one course, so choose this round's by name, ${then}`;
+  const library = asksAnOrganizer ? "Ask an Organizer to add its card in Event details → Courses," : "Add the card in the course library on Event details,";
+  if (itself) return `${stays} ${course || "the tournament's own course"} ${HAS_NO_CARD}. ${library} ${then}`;
+  const card = asksAnOrganizer ? "Ask an Organizer to add the card in Event details → Courses, or press Change for this match on Score entry and choose another course, then" : CARD_OR_ANOTHER_COURSE;
+  return `${stays} ${matches.map((at) => `${standAt(at)}, which ${HAS_NO_CARD}.`).join(" ")} ${card} change the ${again} again.`;
 }
 
 /** The sentence launch refuses with, naming every round that stops it. Its matches' own courses are `launchCardsRefusal`'s to add. */

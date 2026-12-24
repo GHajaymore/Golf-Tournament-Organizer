@@ -1,16 +1,31 @@
+import { HAS_NO_CARD } from "./round-card-status";
+
 /**
  * A ROUND NOBODY HAS CHOSEN A COURSE FOR, in words (the Golf Product Lead's ruling, 19 Dec 2026).
  *
  * `round` is the round as its own tournament names it: "Round 2", "Week 3". Two people read these. Whoever runs the tournament is
  * told what to do about it; a player cannot do it, so he is told who can, and to keep his scores.
  */
-export type CourselessReader = "staff" | "player";
+export type CourselessReader = "staff" | "assistant" | "player";
+
+/** Who a refused score is explained to. An assistant is staff, and has no course library. */
+export const scoreReader = (role: string): CourselessReader => (role === "player" ? "player" : role === "assistant" ? "assistant" : "staff");
 
 /** Said where a first score is refused. Nothing has been scored, so the course can simply be chosen. */
 export function scoresNeedACourse(round: string, reader: CourselessReader): string {
-  return reader === "staff"
-    ? `${round} has no course yet, so scores can't go in. Choose its course on Rounds & formats first.`
-    : `Scores can't go in yet, because no course has been chosen for ${round}. Ask the organizer to choose it. Write your scores down until then.`;
+  return reader === "player"
+    ? `Scores can't go in yet, because no course has been chosen for ${round}. Ask the organizer to choose it. Write your scores down until then.`
+    : `${round} has no course yet, so scores can't go in. Choose its course on Rounds & formats first.`;
+}
+
+/**
+ * Said where the first card of strokes is refused because the round's course has no card its format can be scored on (the Golf Product
+ * Lead, 24 Dec 2026, thirteenth sheet, 3a). `course`: "" where the tournament's own course has no name.
+ */
+export function scoresNeedACard(round: string, course: string, reader: CourselessReader): string {
+  const lacks = `${course || "the tournament's own course"} ${HAS_NO_CARD}`;
+  if (reader === "player") return `Scores can't go in yet, because ${lacks} for ${round}. Ask the organizer to add it. Write your scores down until then.`;
+  return `${round} can't take scores yet: ${lacks}. ${reader === "assistant" ? "Ask an Organizer to add its card in Event details → Courses first." : "Add the card in the course library on Event details first."}`;
 }
 
 /** The link beside it, which opens that round. */

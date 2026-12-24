@@ -36,7 +36,7 @@ const SETS = [
 ];
 
 const round = (n: number, more: Partial<Round> = {}): Round => ({
-  id: `r${n}`, name: `Round ${n}`, listed: `Round ${n}`, knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: false, scoredOffItsCard: false, readsACard: true, matches: [], ...more,
+  id: `r${n}`, name: `Round ${n}`, listed: `Round ${n}`, knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: false, scoredOffItsCard: false, readsACard: true, givesStrokes: true, matches: [], ...more,
 });
 /** Both ways the tournament can stand with no course of its own: its home taken off (one course left), or two ticked and none named. */
 const SAID: Record<string, TournamentRead["said"]> = {
@@ -44,7 +44,7 @@ const SAID: Record<string, TournamentRead["said"]> = {
   "two ticked, none named": { courseId: null, course: "", customPars: "", customStrokeIndex: "", venues: ["home", "second"] },
 };
 const tournament = (said: TournamentRead["said"], more: Partial<TournamentRead> = {}): TournamentRead => ({
-  id: "t1", name: "zz Winter Medal", organizationId: "club", createdAt: new Date(Date.UTC(2031, 0, 10)), published: true, completed: false, archived: false,
+  id: "t1", name: "zz Winter Medal", organizationId: "club", createdAt: new Date(Date.UTC(2031, 0, 10)), published: true, completed: false, publishedWithoutAnIndex: false, archived: false,
   casual: false, open: false, said, defaultTeeId: null, defaultTeeKept: true, rounds: [round(1), round(2)], cards: CARDS, sets: SETS, ...more,
 });
 const teesAt = (t: TournamentRead, r: Round) => readingOf(t, r, t.said).teesAt;

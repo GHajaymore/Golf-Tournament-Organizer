@@ -50,13 +50,21 @@ import { teesOwedFact, unratedTeesFact, hasTypedCard } from "../domain/launch-ch
 import { acrossRounds } from "../domain/round-change";
 import { needsStrokesFact } from "../domain/committee-figure";
 import { needsStrokesFor, type NeedsStrokesRound } from "./committee-figure";
-import { loadEventState, loadEventStateUncached, settingsOf } from "./tournament";
+import { loadEventState, loadEventStateUncached, notWorkedOutIn, roundsGivingNoStrokes, settingsOf, type EventState } from "./tournament";
+import { ALL_WORKED_OUT, type NetSkinsNotWorkedOut } from "../domain/board-without-an-index";
 import { cupBoard } from "./cup";
 import { clubToday } from "../domain/club-clock";
 import { lastScoredAt } from "./score-day";
 
 /** A pot or a side game with something to play for: a stake, or what is played for instead of one. One switched off keeps its row at 0. */
 export const SOMETHING_TO_PLAY_FOR = { OR: [{ buyInCents: { gt: 0 } }, { stakeNote: { not: "" } }] };
+
+/** Which of these rounds have net skins on them, the club's or a group's, with something to play for and somebody in it. */
+export async function roundsWithNetSkins(db: LockDb, stageIds: string[]): Promise<Set<string>> {
+  if (stageIds.length === 0) return new Set();
+  const pots = await db.skinsPot.findMany({ where: { stageId: { in: stageIds }, net: true, ...SOMETHING_TO_PLAY_FOR, entrants: { some: { confirmed: true } } }, select: { stageId: true } });
+  return new Set(pots.map((p) => p.stageId));
+}
 
 /**
  * ONE TOURNAMENT'S FACTS, READ ONCE A DRAW. The layout's context bar, What's next and the page each ask for them, by
@@ -749,6 +757,13 @@ async function unwonContestsOf(eventId: string, where: { stageId?: string }, db:
   );
 }
 
+/** The net skins on rounds whose card gives no strokes. Read only where a round is short of its card, which is hardly ever. */
+async function netSkinsNotWorkedOut(state: EventState, db: LockDb): Promise<NetSkinsNotWorkedOut[]> {
+  const short = roundsGivingNoStrokes(state);
+  const staked = await roundsWithNetSkins(db, short.map((r) => r.stageId));
+  return short.filter((r) => staked.has(r.stageId)).map(({ round, course, why, itsBoardWaits }) => ({ round, course, why, itsBoardWaits }));
+}
+
 /**
  * The three facts only a live tournament's whole state knows — see the note on `tournamentFactsFor`. `under`: the transaction
  * it is asked on (`tournamentStatusUnderLock`); then the state is read fresh there and the cup's board is not read.
@@ -801,6 +816,8 @@ async function withLiveFacts(eventId: string, c: Core, today: string, opts: { re
     cupSettles,
     unwonContests,
     halvedNines,
+    // As the nines are: off the state read for this, and never for the step alone.
+    notWorkedOut: live && opts.review && state ? { ...notWorkedOutIn(state), netSkins: await netSkinsNotWorkedOut(state, opts.under ?? prisma) } : ALL_WORKED_OUT,
     review: state
       ? { pendingConfirmations: state.pendingConfirmations, disputed: state.reviewing.disputed }
       : { pendingConfirmations: 0, disputed: 0 },

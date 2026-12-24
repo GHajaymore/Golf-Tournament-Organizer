@@ -144,6 +144,7 @@ import {
   handicapsFollowAgain,
   roundHandicapRows,
   roundHasReturnedCard,
+  SIDE_WRITE_TRANSACTION,
 } from "@/lib/services/round-handicap";
 import { cardOfRow, scoreWrite, sideStartsAgain, sidesLeftWithoutACardStartAgain, type ScoreDb } from "@/lib/services/side-in-round";
 import {
@@ -294,8 +295,9 @@ import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
-import { roundCardLines } from "@/lib/services/round-card-lines";
-import { staysGrossRefusal } from "@/lib/domain/round-card-status";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
+import { cardStopsTheChange } from "@/lib/services/round-card-lines";
+import { ROUND_TERMS, roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
@@ -417,6 +419,11 @@ async function staffEventOrRefusal(): Promise<{ eventId: string } | { refused: s
     if (refused) return { refused };
     throw e;
   }
+}
+
+/** An assistant has no course library, so words that send somebody to it send him to an Organizer (`cardStopsTheChange`). */
+async function pressedByAnAssistant(): Promise<boolean> {
+  return (await getSession())?.role === "assistant";
 }
 
 /** Organizer or Assistant Organizer — operational tasks. */
@@ -3144,22 +3151,6 @@ async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<str
 }
 
 /**
- * ONCE PUBLISHED, A GROSS ROUND IS NOT MADE NET WHERE IT HAS NO STROKE INDEX TO BE SCORED BY (L2, 24 Dec 2026): its own course's, or that
- * of a course one of its matches is at. Gross needs neither, so publishing let it through, and the shots then fell by the tournament's
- * card. Launch's own question (`roundCardLines`), asked of the round as it would be. A draft may be made net first and given its card
- * after: publishing stops it. A casual round is told at score entry. Null: it may go net.
- */
-async function cannotGoNet(eventId: string, stageId: string, value: string): Promise<string | null> {
-  const [event, stage] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { courseId: true, format: true, scoringBasis: true } }),
-  ]);
-  if (!event || !stage || stage.scoringBasis !== "gross" || !isLaunched(event.status) || isMatch(event.shape)) return null;
-  const line = (await roundCardLines(eventId, { stageId, courseId: stage.courseId, format: stage.format, scoringBasis: value })).find((l) => l.stageId === stageId);
-  return line?.status === "missing" ? staysGrossRefusal(line, line.itself === "missing") : null;
-}
-
-/**
  * WHAT THIS ROUND IS DECIDED ON — which is the competition, not a display
  * preference.
  *
@@ -3178,7 +3169,7 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
   const { eventId } = gate;
   const current = await prisma.stage.findFirst({
     where: { id: stageId, eventId },
-    select: { scoringBasis: true, format: true },
+    select: ROUND_TERMS,
   });
   // A Stableford round is always net — `basisFor` has the ruling. A caller
   // asking for gross on one gets net, because this is a public endpoint and the
@@ -3195,15 +3186,35 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
    */
   const changed = !!current && current.scoringBasis !== value && !isStablefordFormat(current.format);
   const term = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
-  // The rounds rule's own refusal is said first, and nobody is asked a question whose yes would be refused.
-  const cardless = changed && value !== "gross" && !("refused" in term) ? await cannotGoNet(eventId, stageId, value) : null;
-  if (cardless) return { ok: false, error: cardless };
+  const net = { format: current?.format ?? "", scoringBasis: value };
+  const asksAnOrganizer = await pressedByAnAssistant();
+  /**
+   * THE COURSE CARD IS ASKED UNDER THE EVENT'S LOCK, WITH THE WRITE, as the round's own Save asks it (`saveRound`): another desk may be
+   * moving the round to a course with no index at that moment. The rounds rule's own refusal is said first, and nobody is asked a
+   * question whose yes would be refused, so where it asks one nothing is written here.
+   *
+   * AND SO IS THE ROUND ITSELF, first of all: `value` and `changed` were worked out before the lock, so a round another desk has
+   * changed since is refused and not written over (`roundChangedMeanwhile`), also where nothing changed on the round as it was read.
+   */
+  const stopped =
+    "refused" in term
+      ? null
+      : await refusedIfBusy<{ ok: false; error: string } | null>(
+          () =>
+            prisma.$transaction(async (tx) => {
+              await lockEventFirst(tx, eventId);
+              const moved = current && (await roundChangedMeanwhile(tx, { eventId, stageId }, current));
+              if (moved) return { ok: false, error: moved };
+              const cardless = changed && value !== "gross" ? await cardStopsTheChange(tx, { eventId, stageId, to: net, asksAnOrganizer }) : null;
+              if (cardless) return { ok: false, error: cardless };
+              if ("go" in term) await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { scoringBasis: value } });
+              return null;
+            }, SIDE_WRITE_TRANSACTION),
+          EVENT_BUSY_REFUSAL,
+        );
+  if (stopped) return stopped;
   if ("refused" in term) return term.refused;
   if ("asked" in term) return term.asked;
-  await prisma.stage.updateMany({
-    where: { id: stageId, eventId },
-    data: { scoringBasis: value },
-  });
   await afterTermChange(eventId, term.go, `${await roundWordsFor(eventId, stageId)}: scored on ${current?.scoringBasis || "net"} → ${value}`);
   await refresh();
   return { ok: true as const };
@@ -3484,12 +3495,31 @@ export async function setStageFormat(
   const flightsBefore = await flightDefaultFor(eventId);
   // The basis goes with the format, and a committee's figure is kept only where it still means the same thing
   // (`roundAsFormat`): a medal's 95 is not 95% of a foursomes pair's combined handicaps.
-  const data = before ? roundAsFormat(before, value) : { format: value };
+  const as = before ? roundAsFormat(before, value) : null;
+  const data = as ?? { format: value };
+  const asksAnOrganizer = await pressedByAnAssistant();
   if (before && isCupSession(before) && before.format !== value) {
-    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer, read: before });
     if (asked) return asked;
   } else {
-    await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });
+    // A published round is not made one its course card cannot score: asked under the event's lock, with the write, as the round's own
+    // Save asks it (`saveRound`) and a cup session's format does above. What is written was worked out on `before`, so a round
+    // another desk has changed since is refused first.
+    const to = before && as && { ...before, ...as };
+    const stopped = await refusedIfBusy<{ ok: false; error: string } | null>(
+      () =>
+        prisma.$transaction(async (tx) => {
+          await lockEventFirst(tx, eventId);
+          const moved = before && (await roundChangedMeanwhile(tx, { eventId, stageId }, before));
+          if (moved) return { ok: false, error: moved };
+          const cardless = to && (await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer }));
+          if (cardless) return { ok: false, error: cardless };
+          await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
+          return null;
+        }, SIDE_WRITE_TRANSACTION),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (stopped) return stopped;
   }
   await followFlightDefault(eventId, flightsBefore);
   // The re-draw, said where the press was: what the new format needs drawn.
@@ -4254,7 +4284,7 @@ export async function saveMatchHoles(
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw await notInOpenEvent(eventId, "match");
-  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, scoreReader(session.role), "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -4446,7 +4476,7 @@ export async function applyMatchResult(
   const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
   if (!match) throw await notInOpenEvent(eventId, "match");
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, scoreReader(session.role), "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
@@ -4631,7 +4661,7 @@ export async function keepMyMatchCard(
   const match = await prisma.match.findFirst({ where: { id: String(matchId), eventId } });
   if (!match) return noMatchHere({ session, eventId, madeIn });
   // Asked here too, and answered with no card: a refusal carrying the club's card is taken in and sent again.
-  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player");
+  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player", "strokes");
   if (noCourse) return { ok: false, error: noCourse };
   const mine = await myPlayerIds(eventId, session.email);
   const stage = await prisma.stage.findUnique({
@@ -5258,7 +5288,7 @@ export async function saveMatchScorecard(
   const match = await prisma.match.findFirst({ where: { id: matchId, eventId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
   if (!match) throw await notInOpenEvent(eventId, "match");
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, scoreReader(session.role), "strokes");
   if (noCourse) {
     // With the side's card as it stands, which is nearly always empty: what was typed stays typed on the screen.
     const [row, round] = await Promise.all([
@@ -5397,7 +5427,7 @@ export async function saveTeamScorecard(
     if (keptByHoles) return { ok: false, error: keptByHoles };
   }
   if (!stageId) return { ok: false, error: "This card has no round to belong to." };
-  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, scoreReader(session.role), "strokes");
   if (noCourse) return { ok: false, error: noCourse };
 
   const stage = await prisma.stage.findUnique({
@@ -7493,8 +7523,12 @@ export async function setEventStatus(
    * crafted "false" or 1 is truthy, and is answered with the question, not taken as yes (#1553 security review).
    */
   confirmDelete = false,
-  /** Must be EXACTLY true to complete with rounds nobody has played (`completingCheckFor`), as above. */
-  confirmUnplayed = false,
+  /**
+   * The yes to what completing asks about (rounds nobody played, a result that cannot be worked out): THE QUESTION'S OWN WORDS, sent back.
+   * A bare yes was taken whatever had come up since the box was drawn, so a yes to a round nobody played completed past net skins that
+   * could not be worked out, and nobody was told their stakes were going back. Any other words, or a yes with none, are asked again.
+   */
+  agreedTo = "",
 ): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
   const gate = await adminForPress(shownEventId, STATUS_STALE_WORDS);
   if ("error" in gate) return { ok: false, error: gate.error };
@@ -7571,9 +7605,10 @@ export async function setEventStatus(
      * Asked rather than refused — a committee may abandon a round — and refused only when nothing
      * at all was scored. Before the free plan's question, one topic at a time: this one is about
      * the golf, that one about keeping the tournament. A public endpoint, so a caller that did not
-     * ask is answered with the question, as `confirmDelete` is.
+     * ask is answered with the question, as `confirmDelete` is; and so is a yes to another question,
+     * which is what a page left open sends once something else has come up (24 Dec 2026).
      */
-    if (request.asks && confirmUnplayed !== true) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
+    if (request.asks && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**
      * ON THE FREE PLAN, COMPLETING IS DELETING (Ajay, 2026-09-29) — for a club
@@ -9151,7 +9186,8 @@ export async function importScores(
 
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
-  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  const coming = isStrokeShape(shape as ScoreImportShape) ? "strokes" : "holes";
+  const noCourse = await courseNotChosenRefusal(stage.id, null, scoreReader((await getSession())?.role ?? ""), coming);
   if (noCourse) return { ok: false, written: 0, error: noCourse };
   // An imported card is a score reaching the club: a quick round's day runs from it.
   await scoreReachedTheRound(eventId, new Date());
@@ -9645,7 +9681,7 @@ export async function importTeamScores(
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
-  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  const noCourse = await courseNotChosenRefusal(stage.id, null, scoreReader((await getSession())?.role ?? ""), "strokes");
   if (noCourse) return { ok: false, written: 0, error: noCourse };
   await scoreReachedTheRound(eventId, new Date());
   if (!needsTeams(stage.format)) {
@@ -10770,7 +10806,7 @@ export async function setRoundClosed(
              * signed) is ASKED about, naming whose — closing leaves that card as it
              * stands, and it can still be approved or signed afterwards. A public
              * endpoint, so a caller that did not ask is answered with the question, as
-             * completing answers `confirmUnplayed`.
+             * completing answers a caller that never saw its question.
              */
             const facts = await roundCloseFactsFor(eventId, stage.id, tx);
             const check = facts ? roundCloseCheck(facts) : null;

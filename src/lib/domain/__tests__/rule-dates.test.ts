@@ -16,6 +16,11 @@ const DAY = new Date(dates.RULES_CORRECTED_ON);
  */
 const OWN_DAYS: ReadonlyArray<{ rule: string; line: string; guide: (day: string) => string }> = [
   { rule: "FLIGHT_OF_ONE_FROM", line: "FLIGHT_OF_ONE_RULE_ON", guide: (day) => `A tournament completed before ${day} keeps the places it was read out with.` },
+  {
+    rule: "BOARDS_NEED_AN_INDEX_FROM",
+    line: "BOARDS_NEED_AN_INDEX_ON",
+    guide: (day) => `A tournament completed before ${day} keeps the table it published and what its net skins paid.`,
+  },
 ];
 const every = Object.entries(dates).filter((e): e is [string, Date] => (e[1] as unknown) instanceof Date);
 const each = every.filter(([name]) => !OWN_DAYS.some((o) => o.rule === name));
@@ -71,9 +76,11 @@ describe("the one day", () => {
   it("completed between two rules' days: the new rule for the earlier of them, the old for the later", () => {
     const inOrder = [{ rule: "BOARD_RULES_FROM" }, ...OWN_DAYS].map((o) => o.rule).sort((a, b) => ruleDay(a) - ruleDay(b));
     expect(inOrder[0], "the first corrections came first").toBe("BOARD_RULES_FROM");
-    for (const [i, later] of inOrder.slice(1).entries()) {
+    for (const later of inOrder.slice(1)) {
+      // Two rules that ship on one day have nobody between them (24 Dec 2026): each is asked beside the last rule of an EARLIER day.
+      const earlier = inOrder.filter((r) => ruleDay(r) < ruleDay(later)).at(-1);
       const between = ruleDay(later) - 12 * HOUR;
-      expect([kept(inOrder[i], between), kept(later, between)], `${inOrder[i]} then ${later}`).toEqual([false, true]);
+      expect([earlier && kept(earlier, between), kept(later, between)], `${earlier} then ${later}`).toEqual([false, true]);
     }
   });
 

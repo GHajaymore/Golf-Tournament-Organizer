@@ -18,6 +18,8 @@ import { archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archi
 import { cupFormatOn, logLineupCleared, roundHolesOn } from "@/lib/services/cup-lineup";
 import { allowanceOfEvent, longEventRefusal } from "@/lib/services/event-limit";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
+import { roundChangedMeanwhile } from "@/lib/services/round-as-read";
+import { cardStopsTheChange } from "@/lib/services/round-card-lines";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { roundJudgeFor, roundRefusal } from "@/lib/services/round-change";
 import { onlyItsTeesOrNine, recordMovedRound, roundMayMove, type RoundMayMove } from "@/lib/services/round-course-saved";
@@ -152,6 +154,12 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
             const over = await longEventRefusal(tx, allowance, eventId, { rounds: (now) => now.map((r) => (r.id === stageId ? { ...r, playedOn: day } : r)) });
             if (over) throw new NotSaved({ ok: false, error: over });
           }
+          // A new format is worked out on the round as it was read above, and a new course was asked for the card that round needs. So a
+          // round another desk has changed since is not written over. A new day, or another number of holes, is worked out on neither.
+          if (format !== null || venue !== null) {
+            const moved = await roundChangedMeanwhile(tx, { eventId, stageId }, stage);
+            if (moved) throw new NotSaved({ ok: false, error: moved });
+          }
           // Before any part is written: a new format would change what a score on the round is.
           let from: RoundMayMove["from"] = null;
           if (venue !== null) {
@@ -161,12 +169,17 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
           }
           if (format !== null) {
             const data = roundAsFormat(stage, format);
+            // Asked of the course this same save gives the round, where it gives one.
+            const at = { courseId: venue === null ? undefined : venue.to.courseId, asksAnOrganizer: pressed.assistant };
             if (isCupSession(stage)) {
               // Not a number is no answer: the question is asked again.
-              const done = await cupFormatOn(tx, eventId, stageId, format, data, agreed === undefined ? null : agreed || 0);
+              const done = await cupFormatOn(tx, eventId, stageId, format, data, agreed === undefined ? null : agreed || 0, at);
               if (!done.ok) throw new NotSaved(done);
               cleared = done.cleared;
             } else {
+              const to = { format, scoringBasis: data.scoringBasis ?? stage.scoringBasis, courseId: at.courseId };
+              const cardless = await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer: at.asksAnOrganizer });
+              if (cardless) throw new NotSaved({ ok: false, error: cardless });
               await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
             }
             await followFlightDefault(eventId, flightsBefore, tx);

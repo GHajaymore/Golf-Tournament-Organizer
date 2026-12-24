@@ -12,7 +12,8 @@ import {
 } from "@/lib/domain/game-press";
 import { consentRefusal, isUniqueViolation, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { potScopeOn } from "@/lib/services/skins-pot";
+import { netSkinsRefusal, potScopeOn } from "@/lib/services/skins-pot";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import { getSession } from "@/lib/auth";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { potAudience } from "@/lib/domain/pot-audience";
@@ -185,6 +186,12 @@ export async function saveSkinsPot(
    */
   const refusal = (buyIn ?? 0) > 0 || note ? await potRefusalFor(stageId) : null;
   if (refusal) return { ok: false, error: refusal };
+  /**
+   * NOR NET, WHERE NOBODY CAN SAY ON WHICH HOLE A STROKE FALLS (golf ruling, 24 Dec 2026): a course with pars and no stroke index.
+   * Asked of the same presses, for the same reason: a stake set to nothing is always taken, and so are the people in it.
+   */
+  const noStrokes = net && ((buyIn ?? 0) > 0 || note) ? await netSkinsRefusal(stageId, scoreReader((await getSession())?.viewRole ?? "player")) : null;
+  if (noStrokes) return { ok: false, error: noStrokes };
   if (!isSkinsScope(input.scope)) {
     return { ok: false, error: "Choose the front nine, the back nine, or all eighteen." };
   }

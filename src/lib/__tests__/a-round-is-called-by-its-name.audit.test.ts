@@ -37,6 +37,7 @@ import { addCupMatch, hideCupLineup, nameCupSession, publishCupLineup } from "@/
 import { applySetupProposal } from "@/app/actions/setup-suggest";
 import { disqualifyPlayer } from "@/app/actions/disqualify";
 import { roundWordsFor } from "@/lib/services/action-shared";
+import { completeAnyway } from "./complete-anyway";
 
 const prisma = new PrismaClient();
 const TAG = "zz-round-called";
@@ -256,7 +257,7 @@ describe("what a person reads, and what is kept", () => {
     const first = await add("Stroke Play Round", "Stroke Play");
     await add("Stroke Play Round", "Stroke Play");
     await underWay(eventId, first);
-    expect(await setEventStatus(eventId, "completed", true, true)).toEqual({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", true, yes))).toEqual({ ok: true });
     expect(await kept(eventId, "round-closed")).toEqual([`Completing the tournament closed Round 1, Round 2. ${COMPLETED}`]);
   });
 
@@ -266,7 +267,7 @@ describe("what a person reads, and what is kept", () => {
     await underWay(eventId, first);
     expect(await setRoundClosed(first, true, true)).toEqual({ ok: true });
     expect(await setRoundClosed(first, false)).toEqual({ ok: true });
-    expect(await setEventStatus(eventId, "completed", true, true)).toEqual({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", true, yes))).toEqual({ ok: true });
     expect(await kept(eventId, "round-closed")).toEqual([
       `Closed Saturday morning foursomes. ${CLOSED}`,
       "Re-opened Saturday morning foursomes.",
