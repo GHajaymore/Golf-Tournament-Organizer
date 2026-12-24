@@ -15,7 +15,7 @@ import {
   STANDING_CHOICE,
   GUEST,
 } from "../domain/entry-standing";
-import { planCsvSignups, readChoices, maskEmail, maskHandicapId } from "../domain/csv-signups";
+import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId } from "../domain/csv-signups";
 import { parseCsv, matchColumn, standingCell, CSV_COLUMN_ALIASES } from "../csv";
 import { HANDICAP_BODIES } from "../domain/handicap-body";
 import { golfTermsFor } from "../domain/golf-terms";
@@ -156,6 +156,29 @@ describe("one reading of an entry list, for the preview and the import", () => {
     const t = parseCsv("name,phone,member or guest\nzz G,,guest\nzz M,,member")!;
     const plan = planCsvSignups(t, { existing: [], rosterNames: [], needsPhone: true }, {});
     expect(plan.map((p) => p.skip)).toEqual([null, "invalid"]);
+  });
+
+  it("N/A in the email or the handicap ID cell is a blank: never a broken email, and never what makes somebody a member", () => {
+    const t = parseCsv("name,email,handicap id\nzz A,N/A,1234567\nzz B,none,n/a\nzz C,-,-")!;
+    const plan = planCsvSignups(t, { existing: [], rosterNames: [], needsPhone: false }, {});
+    expect(plan.map((p) => [p.skip, p.standing, p.check, p.email, p.handicapId])).toEqual([
+      [null, "member", "handicap-id", "", "1234567"],
+      [null, "guest", null, "", ""],
+      [null, "guest", null, "", ""],
+    ]);
+  });
+
+  it("more than twenty rows of one name with no email are too many; with emails, or left out as today, they are not", () => {
+    const none = { existing: [], rosterNames: [], needsPhone: false };
+    const rows = (n: number, cells: (i: number) => string) => Array.from({ length: n }, (_, i) => `zz Tom,${cells(i)}`).join("\n");
+    const asked = (csv: string) => tooManyOfOneName(planCsvSignups(parseCsv(`name,email,handicap id,handicap\n${csv}`)!, none, {}));
+    expect(asked(rows(21, (i) => `,${8001 + i},10`))).toBe(
+      "The file has more than 20 rows for zz Tom with no email, so nothing was imported. Put an email on each of them, or take some out and add them by hand.",
+    );
+    expect(asked(rows(20, (i) => `,${8001 + i},10`))).toBeNull();
+    expect(asked(rows(30, (i) => `zz-tom${i}@example.invalid,,10`))).toBeNull();
+    // A placeholder typed thirty times: the first is entered and the rest are left out, as before.
+    expect(asked(rows(30, (i) => `,,${i}`))).toBeNull();
   });
 
   it("drops a switch it cannot trust", () => {

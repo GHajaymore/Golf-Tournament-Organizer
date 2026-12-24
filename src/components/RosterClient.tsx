@@ -20,6 +20,7 @@ import {
   IMPORT_NOT_HEARD,
   NEW_NUMBERS_WAY_OUT,
   TELL_TWO_APART,
+  checkTheNameSay,
   emailNotSavedSay,
   linesLeftOutSay,
   mayBeNewNumbers,
@@ -1109,7 +1110,7 @@ export function ImportSummary({
         boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${bad ? "var(--color-danger)" : "var(--color-accent-2)"} 30%, transparent)`,
       }}
     >
-      <Icon name={bad || leftOut ? "ph ph-warning-circle" : "ph ph-check-circle"}
+      <Icon name={bad || leftOut || result.checkTheName.length > 0 ? "ph ph-warning-circle" : "ph ph-check-circle"}
         style={{ fontSize: 15, marginTop: 1, flex: "none" }}
       />
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -1124,6 +1125,7 @@ export function ImportSummary({
             {result.sameNameTwice && <div style={{ fontSize: 13, marginTop: 4 }}>{TELL_TWO_APART}</div>}
             {mayBeNewNumbers(result.leftOut) && <div style={{ fontSize: 13, marginTop: 4 }}>{NEW_NUMBERS_WAY_OUT}</div>}
             {result.emailNotSaved.length > 0 && <NamesSaid say={emailNotSavedSay(result.emailNotSaved)} />}
+            {result.checkTheName.length > 0 && <NamesSaid say={checkTheNameSay(result.checkTheName)} />}
             {result.nineReplaced > 0 && (
               <div style={{ fontSize: 13, marginTop: 4 }}>
                 {`${result.nineReplaced} had a nine-hole index and now ${result.nineReplaced === 1 ? "has" : "have"} an 18-hole one, because the file does not say 9 or 18.`}

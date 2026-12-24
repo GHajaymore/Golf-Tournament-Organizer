@@ -50,7 +50,7 @@ afterEach(() => {
 
 const answer = (over: Partial<MemberImportResult> = {}): MemberImportResult => ({
   imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0,
-  leftOut: [], sameNameTwice: false, emailNotSaved: [], ...over,
+  leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [], ...over,
 });
 const who = (...names: string[]) => names.map((name) => ({ name, lines: 1 }));
 const summary = async (over: Partial<MemberImportResult>) => see(<ImportSummary result={answer(over)} onDismiss={() => {}} />);
@@ -84,6 +84,16 @@ describe("the member import's answer", () => {
     expect(said).toContain("The email was not saved for 2 members, because other members have them: zz-Pat Hale, zz-Lee Moss.");
     expect([said.indexOf("2 added"), said.indexOf("was left out"), said.indexOf(TELL_APART), said.indexOf("The email was not saved")]).toEqual(
       [said.indexOf("2 added"), said.indexOf("was left out"), said.indexOf(TELL_APART), said.indexOf("The email was not saved")].sort((a, b) => a - b),
+    );
+  });
+
+  it("a member known by the name alone, and what was filled in on him: one, and several", async () => {
+    const one = await summary({ updated: 1, checkTheName: [{ name: "zz-Tom Hale", filled: ["205 added"] }] });
+    expect(one.text()).toBe("1 updatedzz-Tom Hale, 205 added. Check it is the right zz-Tom Hale.");
+    one.close();
+    const s = await summary({ updated: 5, checkTheName: [{ name: "zz-Tom Hale", filled: ["205 and phone added"] }, { name: "zz-Ann Moss", filled: ["phone changed"] }] });
+    expect(s.text()).toBe(
+      "5 updated2 members were matched by name alone: zz-Tom Hale (205 and phone added), zz-Ann Moss (phone changed). Check each of them is the right person.",
     );
   });
 
@@ -208,15 +218,22 @@ describe("the way out of a name already in the field, which can be followed", ()
   const LEAD = "zz-Tom Hale is already in the field under that name. If this is a different zz-Tom Hale, ";
   const FIRST_THE_OTHER = `${LEAD}first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
 
-  it("the one entered has a handicap ID: give this one another", () => {
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "" })).toBe(`${LEAD}add a handicap ID and press Add again.`);
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "101" })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+  it("the one entered has a handicap ID: give this one another, whether or not he is in Members", () => {
+    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "101", inMembers: true })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+    expect(namesakeInFieldWords(TOM, TOM, { ghin: "7001", memberNumber: "", inMembers: false })).toBe(`${LEAD}add a handicap ID and press Add again.`);
+  });
+
+  it("he has none and is filed under nobody in Members: never sent there, where no handicap ID would reach his entry", () => {
+    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", inMembers: false })).toBe(
+      `${LEAD}add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.`,
+    );
   });
 
   it("he has none: give him one first, in Members. The same where he has only a member number, which Add has no box for", () => {
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "" })).toBe(FIRST_THE_OTHER);
+    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "", inMembers: true })).toBe(FIRST_THE_OTHER);
     // A handicap ID on this one alone would be compared with nothing, and the same refusal would come back.
-    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "101" })).toBe(FIRST_THE_OTHER);
+    expect(namesakeInFieldWords(TOM, TOM, { ghin: "", memberNumber: "101", inMembers: true })).toBe(FIRST_THE_OTHER);
   });
 
   it("a handicap ID the other member of the name holds", () => {

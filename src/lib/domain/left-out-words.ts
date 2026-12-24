@@ -71,6 +71,28 @@ export function emailNotSavedSay(who: readonly NameLines[]): NamesSay {
   };
 }
 
+/** A member the import knew by the name alone, and what it put on him (`filledIn`). */
+export interface NameFilled {
+  name: string;
+  filled: string[];
+}
+
+/**
+ * The member import: a member known by the name alone, who has an email the file does not give, and what was put on him (ruled
+ * 22 Dec 2026). It is saved, and named in sight for her to check: "zz-Tom Hale, 205 added. Check it is the right zz-Tom Hale."
+ */
+export function checkTheNameSay(who: readonly NameFilled[]): NamesSay {
+  if (who.length === 1) {
+    const { name, filled } = who[0];
+    return { lead: "", names: [`${name}, ${filled.join(", ")}`], tail: `. Check it is the right ${name}.` };
+  }
+  return {
+    lead: `${who.length} members were matched by name alone: `,
+    names: who.map((w) => `${w.name} (${w.filled.join(", ")})`),
+    tail: ". Check each of them is the right person.",
+  };
+}
+
 /** The member import, where no answer came back: it may have gone in, and sending it again is safe. */
 export const IMPORT_NOT_HEARD = "We did not hear back, so it may have gone in. Import the file again: nobody is added twice.";
 

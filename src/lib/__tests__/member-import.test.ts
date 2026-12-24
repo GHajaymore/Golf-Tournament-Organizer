@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { judgeMemberFile, type FileLine, type MemberOnFile } from "../domain/member-import";
+import { filledIn, judgeMemberFile, type FileLine, type MemberOnFile } from "../domain/member-import";
 
 /**
- * THE MEMBER IMPORT'S JUDGEMENT, WHERE THE RULING LEFT A CASE TO BE READ (24 Dec 2026). The ruled rows, RN-1 to RN-21, are pressed on
+ * THE MEMBER IMPORT'S JUDGEMENT, WHERE THE RULING LEFT A CASE TO BE READ (24 Dec 2026). The ruled rows, RN-1 to RN-27, are pressed on
  * real rows in `member-import-names-what-it-leaves.audit.test.ts`. These are the cases the code met beside them, each read the way
  * that writes LESS to a member's record. Worked by hand; each file is judged with its lines in both orders. Everybody is invented.
  */
@@ -91,6 +91,52 @@ describe("one name is judged whole", () => {
     const father = held("f", { email: "zz-tom@example.invalid", memberNumber: "101", ghin: "7001" });
     const lines = [line({ ghin: "7001", figure: 12.1 }), line({ email: "zz-son@example.invalid", memberNumber: "102", ghin: "7002", figure: 21.4 })];
     expect(is(lines, [father])).toEqual(["f", "new"]);
+  });
+});
+
+describe("a name on more lines than are read against each other", () => {
+  const toms = (n: number) => Array.from({ length: n }, (_, i) => line({ ghin: String(8001 + i) }));
+
+  it("20 lines are judged one by one, and 21 are all left out", () => {
+    expect(is(toms(20), [])).toEqual(Array(20).fill("new"));
+    const j = judged([...toms(21), line({ name: "zz-Ann Moss" })], []);
+    expect(j.lines.map((l) => l.is)).toEqual([...Array(21).fill("left-out"), "new"]);
+    expect(j.leftOut).toEqual([{ name: TOM, lines: 21 }]);
+  });
+
+  it("control: one line written 30 times over is one line", () => {
+    const j = judgeMemberFile(Array.from({ length: 30 }, () => line({ figure: 12 })), []);
+    expect(j.lines.map((l) => l.is)).toEqual(["new", ...Array(29).fill("same-line")]);
+  });
+});
+
+describe("a member known by the name alone, who has an email the line does not give", () => {
+  const checked = (l: Partial<FileLine>, m: Partial<MemberOnFile>) =>
+    judged([line(l)], [held("m", m)]).lines.map((x) => (x.is === "member" ? x.check === true : x.is));
+  const withEmail = { email: "zz-tom@example.invalid" };
+
+  it("is marked to be checked", () => {
+    expect(checked({ memberNumber: "101" }, withEmail)).toEqual([true]);
+  });
+
+  it("controls: not where he has none, the line gives it, or his number or handicap ID agrees", () => {
+    expect(checked({ memberNumber: "101" }, {})).toEqual([false]);
+    expect(checked({ ...withEmail, memberNumber: "101" }, withEmail)).toEqual([false]);
+    expect(checked({ memberNumber: "101", ghin: "7001" }, { ...withEmail, memberNumber: "0101" })).toEqual([false]);
+    expect(checked({ memberNumber: "101", ghin: "7001" }, { ...withEmail, ghin: "7001" })).toEqual([false]);
+  });
+
+  it("what was filled in is said: the first number, ID and phone, or another phone", () => {
+    const none = { memberNumber: "", ghin: "", phone: "" };
+    expect(filledIn({ memberNumber: "205", ghin: "", phone: "" }, none)).toEqual(["205 added"]);
+    expect(filledIn({ memberNumber: "", ghin: "7001", phone: "" }, none)).toEqual(["handicap ID 7001 added"]);
+    expect(filledIn({ memberNumber: "205", ghin: "7001", phone: "+1 555 0100" }, none)).toEqual(["205, handicap ID 7001 and phone added"]);
+    const his = { memberNumber: "101", ghin: "7001", phone: "+1 555 0100" };
+    expect(filledIn({ memberNumber: "101", ghin: "7001", phone: "1-555-0100" }, his)).toEqual([]);
+    expect(filledIn(none, his)).toEqual([]);
+    expect(filledIn({ memberNumber: "205", ghin: "", phone: "+1 555 0111" }, { ...his, memberNumber: "" })).toEqual(["205 added", "phone changed"]);
+    // Too short for a phone, and the same as the one held: not a change.
+    expect(filledIn({ ...none, phone: "555" }, { ...none, phone: "555" })).toEqual([]);
   });
 });
 

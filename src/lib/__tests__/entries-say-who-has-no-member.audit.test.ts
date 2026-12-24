@@ -20,7 +20,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
 }));
 
-import { addSignup, importCsvSignups } from "@/app/actions/tournament";
+import { addSignup, importCsvSignups, previewCsvSignups } from "@/app/actions/tournament";
 import { registerForEvent } from "@/app/actions/register";
 import { addFieldToRoster } from "@/app/actions/roster";
 import { MARK, at, TOM, cleanup, secretary, club, asTheSecretary, provedAs, member, entriesOf, twoToms, csv } from "./entries-doors-fixtures";
@@ -89,6 +89,37 @@ describe("the entry list", () => {
     const again = await importCsvSignups(csv("name,handicap", `${TOM},30.0`));
     expect([again.imported, again.sameName, again.skippedDuplicates]).toEqual([0, undefined, 1]);
     expect((await entriesOf(prisma, c)).map((e) => e.name).sort()).toEqual([ANN, TOM].sort());
+  });
+});
+
+describe("the entry list's cells and its length", () => {
+  it("N/A in the email, member number and handicap ID cells is a blank: everybody enters, nothing is stored, and nobody is a member for it", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say list n/a");
+    await asTheSecretary(jar, organizerId, t.eventId);
+    const r = await importCsvSignups(
+      csv("name,email,member number,handicap id,handicap", `${TOM},N/A,101,7001,12.4`, `${TOM},n/a,102,7002,20.1`, `${ANN},-,N/A,N/A,18`),
+    );
+    expect(r.error).toBeUndefined();
+    expect([r.imported, r.skippedInvalid, r.members, r.guests, r.notLinked]).toEqual([3, 0, 2, 1, undefined]);
+    const stored = await prisma.player.findMany({ where: { eventId: t.eventId }, orderBy: { seed: "asc" }, select: { email: true, ghin: true, standing: true, memberId: true } });
+    expect(stored.map((p) => [p.email, p.ghin, p.standing])).toEqual([["", "7001", "member"], ["", "7002", "member"], ["", "", "guest"]]);
+    expect(stored.slice(0, 2).map((p) => p.memberId)).toEqual([t.father, t.son]);
+  });
+
+  it("5,001 rows, or 21 people of one name with no email: refused in words before and at the import, and nobody is entered", async () => {
+    const c = await club(prisma, organizerId, "say list too long");
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const long = csv("name", ...Array.from({ length: 5001 }, (_, i) => `${MARK} Golfer ${i}`));
+    const toms = csv("name,handicap id", ...Array.from({ length: 21 }, (_, i) => `${TOM},${8001 + i}`));
+    const refusals: Array<[string, string]> = [
+      [long, "That file has more than 5,000 rows, which is too many to read in one go. Nothing was imported. Split it into a few smaller files and import them one after another."],
+      [toms, `The file has more than 20 rows for ${TOM} with no email, so nothing was imported. Put an email on each of them, or take some out and add them by hand.`],
+    ];
+    for (const [file, words] of refusals) {
+      expect(await previewCsvSignups(file)).toEqual({ ok: false, error: words });
+      expect(await importCsvSignups(file)).toMatchObject({ imported: 0, error: words });
+    }
+    expect(await entriesOf(prisma, c)).toEqual([]);
   });
 });
 

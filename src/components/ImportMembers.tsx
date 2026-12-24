@@ -29,7 +29,7 @@ export function ImportMembersButton({ primary = false }: { primary?: boolean }) 
     // Over the body limit the request never reaches the server, so this is the
     // only place it can be explained (the same rule as the Members screen).
     const tooBig = csvSizeRefusal(file.size);
-    const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [] };
+    const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [] };
     if (tooBig) {
       setResult({ ...empty, error: tooBig });
     } else {

@@ -1,5 +1,6 @@
-import { addressKey, idKey, movesTooFar, personKey, signsBetween, whoIsEntering, type MemberHeld } from "./entry-member";
+import { addressKey, idKey, movesTooFar, numberKey, personKey, ROWS_OF_ONE_NAME_MAX, signsBetween, whoIsEntering, type MemberHeld } from "./entry-member";
 import { tallyNames, type NameLines } from "./left-out-words";
+import { samePhone } from "./sms";
 import { eighteenHoleFigure, type IndexKind } from "./stored-index";
 
 /**
@@ -42,8 +43,11 @@ export interface MemberOnFile extends MemberHeld {
 }
 
 export type LineIs =
-  /** This member. `email` is the address to write: "" unless ours is blank and nobody else has it. */
-  | { is: "member"; id: string; email: string }
+  /**
+   * This member. `email` is the address to write: "" unless ours is blank and nobody else has it. `check` where only the name says so,
+   * and he has an email the line does not give: what the line fills in on him is named, for her to check it is the right person.
+   */
+  | { is: "member"; id: string; email: string; check?: true }
   /** Somebody new, on `email` ("" where another member has it). */
   | { is: "new"; email: string }
   /** Not sure: nothing is changed or added. */
@@ -69,9 +73,26 @@ function membersBy(held: readonly MemberOnFile[], key: (m: MemberOnFile) => stri
   const out = new Map<string, MemberOnFile[]>();
   for (const m of held) {
     const k = key(m);
-    if (k) out.set(k, [...(out.get(k) ?? []), m]);
+    const list = out.get(k);
+    if (list) list.push(m);
+    else if (k) out.set(k, [m]);
   }
   return out;
+}
+
+/** What a line puts on a member, in words: a first member number or handicap ID, a first phone, or another phone. Empty where nothing. */
+export function filledIn(
+  line: { memberNumber: string; ghin: string; phone: string },
+  ours: { memberNumber: string; ghin: string; phone: string },
+): string[] {
+  const added: string[] = [];
+  if (numberKey(line.memberNumber) && !numberKey(ours.memberNumber)) added.push(line.memberNumber);
+  if (idKey(line.ghin) && !idKey(ours.ghin)) added.push(`handicap ID ${line.ghin}`);
+  const phone = line.phone !== "" && line.phone !== ours.phone && !samePhone(line.phone, ours.phone);
+  if (phone && !ours.phone) added.push("phone");
+  const last = added.pop();
+  const said = last === undefined ? [] : [`${added.length ? `${added.join(", ")} and ${last}` : last} added`];
+  return phone && ours.phone ? [...said, "phone changed"] : said;
 }
 
 export function judgeMemberFile(lines: readonly FileLine[], held: readonly MemberOnFile[]): FileJudged {
@@ -117,9 +138,18 @@ export function judgeMemberFile(lines: readonly FileLine[], held: readonly Membe
     const onlyTheName = !agreeing.includes("same");
     if (onlyTheName && movesTooFar(typed(l), onRecord(l, m))) return { is: "left-out" };
     if (onlyTheName && m.status === "inactive") return { is: "left-out" };
+    if (onlyTheName && !addressKey(l.email) && addressKey(m.email)) return { is: "member", id: m.id, email: "", check: true };
     return { is: "member", id: m.id, email: "" };
   };
-  const answers = lines.map((l, i): LineIs => (l.refused ? { is: "refused" } : again[i] ? { is: "same-line" } : alone(l)));
+  // A name on more lines than anybody reads against each other: every one of them is left out, and none is matched.
+  const linesOf = new Map<string, number>();
+  lines.forEach((l, i) => {
+    if (!again[i]) linesOf.set(personKey(l.name), (linesOf.get(personKey(l.name)) ?? 0) + 1);
+  });
+  const tooMany = (l: FileLine) => (linesOf.get(personKey(l.name)) ?? 0) > ROWS_OF_ONE_NAME_MAX;
+  const answers = lines.map((l, i): LineIs =>
+    l.refused ? { is: "refused" } : again[i] ? { is: "same-line" } : tooMany(l) ? { is: "left-out" } : alone(l),
+  );
 
   // One handicap ID given to two names by the file itself, neither of whom holds it: nothing says whose it is.
   const givenTo = new Map<string, Set<string>>();
@@ -135,7 +165,10 @@ export function judgeMemberFile(lines: readonly FileLine[], held: readonly Membe
   // 5. One name is judged whole.
   const ofName = new Map<string, number[]>();
   lines.forEach((l, i) => {
-    if (answers[i].is !== "same-line") ofName.set(personKey(l.name), [...(ofName.get(personKey(l.name)) ?? []), i]);
+    if (answers[i].is === "same-line") return;
+    const at = ofName.get(personKey(l.name));
+    if (at) at.push(i);
+    else ofName.set(personKey(l.name), [i]);
   });
   let sameNameTwice = false;
   for (const [name, at] of ofName) {

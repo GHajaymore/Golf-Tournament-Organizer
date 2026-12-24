@@ -16,7 +16,7 @@ import { importCsvMembers, type MemberImportResult } from "@/app/actions/roster"
  * family's address renamed the member who held it. Now a line that is not certainly one member, or certainly somebody new, is left
  * out and named, and so is every other line of that name.
  *
- * Every row below is worked by hand from the ruling (RN-1 to RN-21), pressed through the real action on real rows, and played with
+ * Every row below is worked by hand from the ruling (RN-1 to RN-27), pressed through the real action on real rows, and played with
  * the file's lines in both orders: the answer must not depend on which came first. A club of its own for each play. Everybody is
  * invented (`zz-`), every address `@example.invalid`.
  *
@@ -31,7 +31,10 @@ interface Held {
   email?: string;
   number?: string;
   id?: string;
+  phone?: string;
   index: number;
+  /** The index is a nine-hole one. */
+  nine?: boolean;
   status?: "active" | "inactive";
 }
 const TOM = "zz-Tom Hale";
@@ -53,10 +56,11 @@ async function clubHolding(held: Held[]): Promise<string> {
         organizationId: org.id,
         name: m.name,
         email: m.email ?? "",
+        phone: m.phone ?? "",
         memberNumber: m.number ?? "",
         ghin: m.id ?? "",
         handicap: m.index,
-        handicapType: "18",
+        handicapType: m.nine ? "9" : "18",
         handicapSource: "manual",
         status: m.status ?? "active",
       })),
@@ -66,12 +70,12 @@ async function clubHolding(held: Held[]): Promise<string> {
   return org.id;
 }
 
-const line = (m: { name: string; email?: string; number?: string; id?: string; index: number | string; status?: string }) =>
-  [m.name, m.email ?? "", m.number ?? "", m.id ?? "", String(m.index), m.status ?? "active"].join(" | ");
+const line = (m: { name: string; email?: string; number?: string; id?: string; index: number | string; nine?: boolean; status?: string }) =>
+  [m.name, m.email ?? "", m.number ?? "", m.id ?? "", `${m.index}${m.nine ? " (9)" : ""}`, m.status ?? "active"].join(" | ");
 /** Every member of the club as a line, in one order whatever the database gives. */
 const membersOf = async (orgId: string) =>
   (await prisma.member.findMany({ where: { organizationId: orgId } }))
-    .map((m) => line({ name: m.name, email: m.email, number: m.memberNumber, id: m.ghin, index: m.handicapSource === "none" ? "no index" : m.handicap, status: m.status }))
+    .map((m) => line({ name: m.name, email: m.email, number: m.memberNumber, id: m.ghin, index: m.handicapSource === "none" ? "no index" : m.handicap, nine: m.handicapType === "9", status: m.status }))
     .sort();
 const asHeld = (...held: Held[]) => held.map(line).sort();
 
@@ -86,6 +90,8 @@ const answered = (r: MemberImportResult) => ({
   tellThemApart: r.sameNameTwice,
   emailNotSaved: r.emailNotSaved.map((w) => w.name),
 });
+/** Who was known by the name alone and named for her to check, with what was filled in. */
+const toCheck = (r: MemberImportResult) => r.checkTheName.map((w) => `${w.name}: ${w.filled.join(", ")}`);
 const NOTHING_SAID = { leftOut: [] as string[], tellThemApart: false, emailNotSaved: [] as string[] };
 
 interface Row {
@@ -95,6 +101,10 @@ interface Row {
   lines: string[];
   members: string[];
   says: ReturnType<typeof answered>;
+  /** Named for her to check. Left out: nobody. */
+  check?: string[];
+  /** Counted as a line with a bad email. Left out: none. */
+  badEmails?: number;
 }
 
 const ROWS: Row[] = [
@@ -282,6 +292,124 @@ const ROWS: Row[] = [
     members: asHeld({ name: TOM, index: 12.4 }, { name: "zz-Ann Moss", index: 18 }),
     says: { ...NOTHING_SAID, added: 2, updated: 0 },
   },
+  {
+    // 6.0 over nine holes is 12.0 over eighteen, 0.4 from the 12.4 he is on.
+    what: "RN-22 a nine-hole 6.0 for an eighteen-hole 12.4, on the name alone: he has not moved, and is updated",
+    held: [{ name: TOM, index: 12.4 }],
+    header: "name,handicap,9/18",
+    lines: [`${TOM},6.0,9`],
+    members: asHeld({ name: TOM, index: 6, nine: true }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
+    // 9.0 over nine holes is 18.0: 5.6 away.
+    what: "RN-22 a nine-hole 9.0 for an eighteen-hole 12.4, on the name alone: out",
+    held: [{ name: TOM, index: 12.4 }],
+    header: "name,handicap,9/18",
+    lines: [`${TOM},9.0,9`],
+    members: asHeld({ name: TOM, index: 12.4 }),
+    says: { added: 0, updated: 0, leftOut: [TOM], tellThemApart: false, emailNotSaved: [] },
+  },
+  {
+    what: "RN-23 the father by his ID beside a line of the name with a broken email: neither is saved, and the bad email is counted",
+    held: [FATHER],
+    header: "name,email,handicap id,handicap",
+    lines: [`${TOM},,7001,12.1`, `${TOM},tom@@example,,21.0`],
+    members: asHeld(FATHER),
+    says: { added: 0, updated: 0, leftOut: [TOM], tellThemApart: true, emailNotSaved: [] },
+    badEmails: 1,
+  },
+  {
+    what: "RN-24 two new names on one handicap ID: both out",
+    held: [],
+    header: "name,handicap id,handicap",
+    lines: ["zz-Ann Moss,9001,18.0", "zz-Lee Moss,9001,9.0"],
+    members: [],
+    says: { added: 0, updated: 0, leftOut: ["zz-Ann Moss", "zz-Lee Moss"], tellThemApart: false, emailNotSaved: [] },
+  },
+  {
+    what: "RN-25 a member with no ID, given the one another member holds: out",
+    held: [{ name: "zz-Bob Hale", id: "7001", index: 9.1 }, { name: TOM, index: 12.4 }],
+    header: "name,handicap id,handicap",
+    lines: [`${TOM},7001,12.1`],
+    members: asHeld({ name: "zz-Bob Hale", id: "7001", index: 9.1 }, { name: TOM, index: 12.4 }),
+    says: { added: 0, updated: 0, leftOut: [TOM], tellThemApart: false, emailNotSaved: [] },
+  },
+  {
+    what: "RN-26 N/A in the ID cell of a member who holds 7001: updated, and 7001 stays",
+    held: [FATHER],
+    header: "name,handicap id,handicap",
+    lines: [`${TOM},N/A,12.1`],
+    members: asHeld({ ...FATHER, index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
+    what: "RN-27 N/A down the email column: every line saved, no email written, and none counted as a bad one",
+    held: [],
+    header: "name,email,handicap id,handicap",
+    lines: [`${TOM},N/A,7001,12.4`, `${TOM},n/a,7002,21.4`, "zz-Ann Moss,N/A,,18.0"],
+    members: asHeld({ name: TOM, id: "7001", index: 12.4 }, { name: TOM, id: "7002", index: 21.4 }, { name: "zz-Ann Moss", index: 18 }),
+    says: { ...NOTHING_SAID, added: 3, updated: 0 },
+  },
+  {
+    what: "RN-27 N/A for a member who has an email: updated, and his email stays",
+    held: [FATHER],
+    header: "name,email,handicap id,handicap",
+    lines: [`${TOM},-,7001,12.1`],
+    members: asHeld({ ...FATHER, index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
+    what: "known by the name alone, with an email the file does not give: filled in, and named for her to check",
+    held: [{ name: TOM, email: FATHER.email, index: 12.4 }],
+    header: "name,phone,member number,handicap id,handicap",
+    lines: [`${TOM},+1 555 0100,101,7001,12.1`],
+    members: asHeld({ ...FATHER, index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+    check: [`${TOM}: 101, handicap ID 7001 and phone added`],
+  },
+  {
+    what: "the same with N/A in the email cell, which gives none: named",
+    held: [{ name: TOM, email: FATHER.email, index: 12.4 }],
+    header: "name,email,member number",
+    lines: [`${TOM},N/A,101`],
+    members: asHeld({ name: TOM, email: FATHER.email, number: "101", index: 12.4 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+    check: [`${TOM}: 101 added`],
+  },
+  {
+    what: "the same with another phone than the one he has: named",
+    held: [{ name: TOM, email: FATHER.email, phone: "+1 555 0100", index: 12.4 }],
+    header: "name,phone",
+    lines: [`${TOM},+1 555 0111`],
+    members: asHeld({ name: TOM, email: FATHER.email, index: 12.4 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+    check: [`${TOM}: phone changed`],
+  },
+  {
+    what: "control: his own phone written another way, and a new handicap: nothing to check",
+    held: [{ name: TOM, email: FATHER.email, phone: "+1 555 0100", index: 12.4 }],
+    header: "name,phone,handicap",
+    lines: [`${TOM},1-555-0100,12.1`],
+    members: asHeld({ name: TOM, email: FATHER.email, index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
+    what: "control: he has no email, so nothing on him disagrees with the file: filled in with nothing to check",
+    held: [{ name: TOM, index: 12.4 }],
+    header: "name,member number,handicap id,handicap",
+    lines: [`${TOM},101,7001,12.1`],
+    members: asHeld({ name: TOM, number: "101", id: "7001", index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
+    what: "control: his member number agrees too: filled in with nothing to check",
+    held: [{ name: TOM, email: FATHER.email, number: "101", index: 12.4 }],
+    header: "name,member number,handicap id,handicap",
+    lines: [`${TOM},101,7001,12.1`],
+    members: asHeld({ ...FATHER, index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
 ];
 
 async function scrub() {
@@ -308,7 +436,11 @@ describe("the member import, row by row, with the lines in both orders", () => {
         const r = await importCsvMembers(file(row.header, lines));
         expect(r.error, order).toBeUndefined();
         expect(await membersOf(orgId), `${order}: the members after`).toEqual(row.members);
-        expect(answered(r), `${order}: what was answered`).toEqual(row.says);
+        // Names are in the file's order, so the other way up they are too.
+        const says = i === 0 ? row.says : { ...row.says, leftOut: [...row.says.leftOut].reverse() };
+        expect(answered(r), `${order}: what was answered`).toEqual(says);
+        expect(toCheck(r), `${order}: who was named to be checked`).toEqual(row.check ?? []);
+        expect(r.skippedInvalid, `${order}: bad emails counted`).toBe(row.badEmails ?? 0);
       }
     });
   }
@@ -342,6 +474,33 @@ describe("a whole club's file", () => {
   });
 });
 
+describe("a file longer than the app reads", () => {
+  it("5,001 rows are refused in words, and nothing is saved", async () => {
+    const orgId = await clubHolding([FATHER]);
+    // Each with a broken email, so that a file read to its end would still write nobody: only the count of rows can refuse it.
+    const lines = Array.from({ length: 5001 }, (_, i) => `zz-Golfer ${i},zz@@broken`);
+    const r = await importCsvMembers(file("name,email", lines));
+    expect(r.error).toBe("That file has more than 5,000 rows, which is too many to read in one go. Nothing was imported. Split it into a few smaller files and import them one after another.");
+    expect([r.imported, r.updated]).toEqual([0, 0]);
+    expect(await membersOf(orgId)).toEqual(asHeld(FATHER));
+  });
+
+  it("21 lines of one name, each with an ID of its own: all left out, and the next name is added", async () => {
+    const orgId = await clubHolding([]);
+    const lines = [...Array.from({ length: 21 }, (_, i) => `${TOM},${8001 + i}`), "zz-Ann Moss,8100"];
+    const r = await importCsvMembers(file("name,handicap id", lines));
+    expect([r.imported, r.leftOut]).toEqual([1, [{ name: TOM, lines: 21 }]]);
+    expect((await membersOf(orgId)).map((m) => m.split(" | ")[0])).toEqual(["zz-Ann Moss"]);
+  });
+
+  it("what is sent is a list of letters and not a text: refused in words", async () => {
+    const orgId = await clubHolding([FATHER]);
+    const r = await importCsvMembers([..."name\nzz-Ann Moss"] as unknown as string);
+    expect(r.error).toBe("The file is empty.");
+    expect(await membersOf(orgId)).toEqual(asHeld(FATHER));
+  });
+});
+
 describe("RN-21 the same file sent again adds nobody", () => {
   it("after the son was added beside his father", async () => {
     const orgId = await clubHolding([FATHER]);
@@ -362,6 +521,13 @@ describe("RN-21 the same file sent again adds nobody", () => {
     // Pat is known by the name now. The file still gives Ann's address, so it is still not saved and still said.
     expect(answered(r)).toEqual({ added: 0, updated: 1, leftOut: [], tellThemApart: false, emailNotSaved: ["zz-Pat Hale"] });
     expect(await membersOf(orgId)).toEqual(once);
+  });
+
+  it("a member named to be checked is not named again: nothing is filled in the second time", async () => {
+    await clubHolding([{ name: TOM, email: FATHER.email, index: 12.4 }]);
+    const again = file("name,member number", [`${TOM},101`]);
+    expect(toCheck(await importCsvMembers(again))).toEqual([`${TOM}: 101 added`]);
+    expect(toCheck(await importCsvMembers(again))).toEqual([]);
   });
 
   it("a line with nothing new on it is already up to date, not updated", async () => {

@@ -26,10 +26,22 @@ import { handicapIdKey } from "./entry-standing";
 /** A handicap ID longer than this is not one (Security, 22 Dec, 7a): said, never stored. */
 export const HANDICAP_ID_MAX = 40;
 
-/** What a spreadsheet writes in a number cell that holds none: blank, as the ruling has it (4c). */
+/** What a spreadsheet writes in a cell that holds none: blank, as the ruling has it (4c). */
 const SAYS_NOTHING = new Set(["na", "n/a", "none", "nil", "-", "--", "tbc", "tba"]);
 /** "1.23E+11": a number Excel has turned into a figure nobody can read back. Blank (4c). */
 const SPREADSHEET_FIGURE = /^\d+(\.\d+)?e\+\d+$/i;
+
+/** A cell that says there is nothing in it. ONE list, for a handicap ID, a member number and an email (Golf, 24 Dec 2026). */
+export function saysNothing(raw: string): boolean {
+  const t = (raw ?? "").trim();
+  return !t || SAYS_NOTHING.has(t.toLowerCase()) || SPREADSHEET_FIGURE.test(t);
+}
+
+/**
+ * How many rows of ONE name a file may hold (22 Dec 2026). More is a slip in the file and not a family: the member import leaves the
+ * name out and names it, and the entry list is refused in words.
+ */
+export const ROWS_OF_ONE_NAME_MAX = 20;
 
 /** A name as a key: capitals, accents and spaces aside ("José  Núñez" is "jose nunez"). */
 export function personKey(name: string): string {
@@ -39,14 +51,14 @@ export function personKey(name: string): string {
 /** A handicap ID as a key: without spaces, dots, hyphens or the zeros a spreadsheet puts in front ("007 002" is "7002"). */
 export function idKey(raw: string): string {
   const t = (raw ?? "").trim();
-  if (!t || SAYS_NOTHING.has(t.toLowerCase()) || SPREADSHEET_FIGURE.test(t)) return "";
+  if (saysNothing(t)) return "";
   return handicapIdKey(t).replace(/^0+/, "");
 }
 
 /** A member number as a key: as written, except the zeros in front, which never make another number (Golf, Q4). */
 export function numberKey(raw: string): string {
   const t = (raw ?? "").trim().toLowerCase();
-  if (!t || SAYS_NOTHING.has(t) || SPREADSHEET_FIGURE.test(t) || /^0+$/.test(t)) return "";
+  if (saysNothing(t) || /^0+$/.test(t)) return "";
   return t.replace(/^0+/, "");
 }
 
@@ -231,12 +243,21 @@ export function sameEntrant(a: EntrantKeys, b: EntrantKeys): boolean {
  *
  * With only a member number on him it is the second as well: Add has no box for a number, and a handicap ID on this one alone has
  * nothing to be compared with, so "add a handicap ID and press Add again" would bring the same refusal back.
+ *
+ * And the one entered may be filed under nobody in Members (`inMembers` false: it was not clear which member he was, or his record
+ * has gone). A handicap ID put on somebody in Members never reaches his entry, so he is not sent there. An email on the new one is
+ * enough, because an entry with one is known by it; with no email, the two go in again, each with a handicap ID.
  */
-export function namesakeInFieldWords(enteredName: string, typedName: string, entered: Pick<EntrantKeys, "ghin" | "memberNumber">): string {
+export function namesakeInFieldWords(
+  enteredName: string,
+  typedName: string,
+  entered: Pick<EntrantKeys, "ghin" | "memberNumber"> & { inMembers: boolean },
+): string {
   const lead = `${enteredName} is already in the field under that name.`;
-  return idKey(entered.ghin)
-    ? `${lead} If this is a different ${typedName}, add a handicap ID and press Add again.`
-    : `${lead} If this is a different ${typedName}, first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`;
+  if (idKey(entered.ghin)) return `${lead} If this is a different ${typedName}, add a handicap ID and press Add again.`;
+  return entered.inMembers
+    ? `${lead} If this is a different ${typedName}, first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.`
+    : `${lead} If this is a different ${typedName}, add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.`;
 }
 
 /**

@@ -19,7 +19,7 @@ vi.mock("next/cache", () => ({
   unstable_cache: (fn: unknown) => fn,
 }));
 
-import { addSignup, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
+import { addSignup, removeSignup, updateSignup, importCsvSignups, type SignupPatch } from "@/app/actions/tournament";
 import { registerForEvent } from "@/app/actions/register";
 import {
   MARK,
@@ -215,17 +215,31 @@ describe("Add player: the father is already in the field", () => {
 
   it("a name with nothing else is refused, with the way out in words, and nothing is written", async () => {
     const wrong: string[] = [];
-    const cases: Array<{ entered: string; ghin: string; wayOut: string }> = [
-      { entered: "the father, with his handicap ID", ghin: "7001", wayOut: "If this is a different Tom Hale, add a handicap ID and press Add again." },
+    const cases: Array<{ entered: string; ghin: string; inMembers: boolean; wayOut: string }> = [
       {
-        entered: "a Tom Hale with no ID or number",
+        entered: "the father, with his handicap ID",
+        ghin: "7001",
+        inMembers: true,
+        wayOut: "If this is a different Tom Hale, add a handicap ID and press Add again.",
+      },
+      {
+        entered: "the father, with no handicap ID in Members",
         ghin: "",
+        inMembers: true,
         wayOut: "first put a handicap ID on the one already entered, in Members. Then add this one with a handicap ID.",
+      },
+      {
+        entered: "a Tom Hale filed under nobody in Members",
+        ghin: "",
+        inMembers: false,
+        wayOut: "add their email and press Add again. With no email, remove the one already entered and add both, each with a handicap ID.",
       },
     ];
     for (const c of cases) {
-      const t = await twoToms(prisma, organizerId, "father made first", `add name only ${c.ghin || "none"}`);
-      await enterTheFather(t, "confirmed", c.ghin);
+      const t = await twoToms(prisma, organizerId, "father made first", `add name only ${c.ghin || (c.inMembers ? "no id" : "nobody")}`);
+      if (c.inMembers && !c.ghin) await prisma.member.update({ where: { id: t.father }, data: { ghin: "" } });
+      const entered = await enterTheFather(t, "confirmed", c.ghin);
+      if (c.inMembers) await prisma.player.update({ where: { id: entered.id }, data: { memberId: t.father } });
       await asTheSecretary(jar, organizerId, t.eventId);
       const r = await addSignup({ name: TOM, handicap: 16.0 });
       if (r.ok) wrong.push(`${c.entered} entered: a second Tom Hale with nothing to tell him apart was added`);
@@ -238,6 +252,26 @@ describe("Add player: the father is already in the field", () => {
       if (entries.length !== 1) wrong.push(`${c.entered} entered: ${entries.length} entries after a refusal`);
     }
     expect(wrong, "the refusal does not tell the secretary how to add a different person of the name").toEqual([]);
+  });
+
+  it("one filed under nobody in Members is already in the field: each way out the words give lets the second person in", async () => {
+    // By an email on the new one.
+    const byEmail = await twoToms(prisma, organizerId, "father made first", "way out by email");
+    await enterTheFather(byEmail, "confirmed", "");
+    await asTheSecretary(jar, organizerId, byEmail.eventId);
+    expect((await addSignup({ name: TOM, handicap: 20.5 })).ok, "control: the name alone is still refused").toBe(false);
+    const son = await addSignup({ name: TOM, email: at("way-out-son"), handicap: 20.5 });
+    expect(son.ok, son.error).toBe(true);
+    expect(await entriesOf(prisma, byEmail)).toHaveLength(2);
+
+    // With no email: out, and both in again with their handicap IDs.
+    const byId = await twoToms(prisma, organizerId, "father made first", "way out by id");
+    const entered = await enterTheFather(byId, "confirmed", "");
+    await asTheSecretary(jar, organizerId, byId.eventId);
+    expect(await removeSignup(entered.id)).toMatchObject({ ok: true, outcome: "deleted" });
+    const both = [await addSignup({ name: TOM, ghin: "7001", handicap: 12.4 }), await addSignup({ name: TOM, ghin: "7002", handicap: 20.1 })];
+    expect(both.map((r) => r.error ?? "in")).toEqual(["in", "in"]);
+    expect((await entriesOf(prisma, byId)).map((e) => filedUnder(byId, e.memberId))).toEqual(["the father", "the son"]);
   });
 
   it("the father entered and withdrawn: the son, with his own ID, enters, is not told to Put back, and the father's entry stays withdrawn", async () => {

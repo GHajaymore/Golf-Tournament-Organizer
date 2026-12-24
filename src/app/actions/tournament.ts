@@ -149,8 +149,8 @@ import { closedRoundsMissedBy, fieldFactsFor, fieldRefusal, fieldVerdictFor } fr
 import { reserveWords, unplacedWords, warnWords, type FieldWarn } from "@/lib/domain/field-change";
 import { concessionRefusal, storedMatchIsOver } from "@/lib/domain/match";
 import { LEFT_THE_FIELD } from "@/lib/domain/left-the-field";
-import { parseCsv, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
-import { planCsvSignups, readChoices, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
+import { parseCsv, csvRowsRefusal, hasNameColumn, cell, type CsvTable } from "@/lib/csv";
+import { planCsvSignups, readChoices, tooManyOfOneName, maskEmail, maskHandicapId, type SignupRowPlan } from "@/lib/domain/csv-signups";
 import { GUEST, MEMBER, CODES_TURNED_ON, isGuest, readStanding, type EntryStanding, type StandingCheck } from "@/lib/domain/entry-standing";
 import { inOneLine, noMemberSay, tallyNames, type NameLines } from "@/lib/domain/left-out-words";
 import { HANDICAP_ID_MAX, heldIdWords, idKey, namesakeInFieldWords, personKey, sameEntrant } from "@/lib/domain/entry-member";
@@ -923,7 +923,7 @@ export async function addSignup(input: SignupInput): Promise<SignupResult> {
             : cleanEmail
               ? `${duplicate.name} is already in the field ${how}.`
               : // The way out, in Golf's words: what tells a second person of the name apart.
-                namesakeInFieldWords(duplicate.name, clean, enteredKeys(duplicate)),
+                namesakeInFieldWords(duplicate.name, clean, { ...enteredKeys(duplicate), inMembers: duplicate.member !== null }),
     };
   };
   const duplicate = await findDuplicate(prisma);
@@ -1629,6 +1629,8 @@ async function readEntryList(
    */
   const table = parseCsv(csv);
   if (!table) return { error: "The file is empty." };
+  const tooLong = csvRowsRefusal(table.rows.length);
+  if (tooLong) return { error: tooLong };
   if (!hasNameColumn(table)) {
     return {
       error:
@@ -1671,6 +1673,8 @@ async function readEntryList(
     { existing, rosterNames: roster.map((m) => m.name), needsPhone },
     readChoices(rawChoices, table.rows.length),
   );
+  const oneName = tooManyOfOneName(plan);
+  if (oneName) return { error: oneName };
   const filedUnder = entered.map((p) => p.memberId).filter((id): id is string => !!id);
   return { table, plan, filedUnder };
 }

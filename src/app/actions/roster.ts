@@ -11,8 +11,8 @@ import { upsertMember, entryContactNeeds } from "@/lib/services/roster";
 import { codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { MEMBER, isGuest } from "@/lib/domain/entry-standing";
 import { idKey, numberKey } from "@/lib/domain/entry-member";
-import { judgeMemberFile, type FileLine } from "@/lib/domain/member-import";
-import { tallyNames, type NameLines } from "@/lib/domain/left-out-words";
+import { filledIn, judgeMemberFile, type FileLine } from "@/lib/domain/member-import";
+import { tallyNames, type NameFilled, type NameLines } from "@/lib/domain/left-out-words";
 import { unlinkedPlayers } from "@/lib/domain/roster-link";
 import { memberHandicapRecord, type MemberRecord } from "@/lib/services/handicap-record";
 import { handicapPolicyOf, refuseHandByHand } from "@/lib/domain/handicap-policy";
@@ -25,7 +25,19 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { namesOf } from "@/lib/domain/first-place";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { HONOURS_LOCKED } from "@/lib/plans";
-import { parseCsv, hasNameColumn, nameFrom, cell, lineAsWritten, splitCsvLine, splitCsvRecords } from "@/lib/csv";
+import {
+  parseCsv,
+  csvRowsRefusal,
+  hasNameColumn,
+  nameFrom,
+  cell,
+  emailCell,
+  handicapIdCell,
+  memberNumberCell,
+  lineAsWritten,
+  splitCsvLine,
+  splitCsvRecords,
+} from "@/lib/csv";
 import { parseHandicapInput, saidHandicapType, contactGap } from "@/lib/domain/registration-intake";
 import { fieldLimitFor } from "@/lib/services/waitlist";
 import { organizationsForOrganizer } from "@/lib/services/organization";
@@ -211,6 +223,8 @@ export interface MemberImportResult {
   sameNameTwice: boolean;
   /** Who was saved without the email on their line, because another member has it. */
   emailNotSaved: NameLines[];
+  /** Who was known by the name alone and has an email the file does not give, and what was filled in on them: to be checked. */
+  checkTheName: NameFilled[];
   // There was a `missingMobile` count here, said at the import because Par
   // made every entrant give a mobile. Since 2026-10-21 (decisions review A7)
   // no plan does: a tournament asks only when its organizer turns it on, and a
@@ -244,14 +258,22 @@ export interface MemberImportResult {
  * one member, or surely somebody new, is left out and named. And a name, an
  * email, a member number or a handicap ID already on a member is never replaced.
  *
+ * A member known by the name ALONE, who has an email the file does not give, is
+ * saved and named with what was filled in on him, so she can check he is the
+ * right person (`filledIn`).
+ *
  * The members are read once, however long the file is.
  */
 export async function importCsvMembers(csv: string): Promise<MemberImportResult> {
   const { organizationId } = await requireRosterOrg();
-  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [] };
+  const empty = { imported: 0, updated: 0, skippedDuplicates: 0, skippedInvalid: 0, unknownColumns: [], nineReplaced: 0, leftOut: [], sameNameTwice: false, emailNotSaved: [], checkTheName: [] };
 
+  // A public endpoint: what arrives is checked here, not trusted to the screen that sends it.
+  if (typeof csv !== "string") return { ...empty, error: "The file is empty." };
   const table = parseCsv(csv);
   if (!table) return { ...empty, error: "The file is empty." };
+  const tooLong = csvRowsRefusal(table.rows.length);
+  if (tooLong) return { ...empty, error: tooLong };
   if (!hasNameColumn(table)) {
     return {
       ...empty,
@@ -269,7 +291,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
 
   const existing = await prisma.member.findMany({
     where: { organizationId },
-    select: { id: true, name: true, email: true, ghin: true, memberNumber: true, handicap: true, handicapType: true, handicapSource: true, status: true },
+    select: { id: true, name: true, email: true, phone: true, ghin: true, memberNumber: true, handicap: true, handicapType: true, handicapSource: true, status: true },
   });
   const memberById = new Map(existing.map((m) => [m.id, m]));
 
@@ -278,6 +300,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
   let skippedDuplicates = 0;
   let skippedInvalid = 0;
   let nineReplaced = 0;
+  const checkTheName: NameFilled[] = [];
 
   // READ FIRST, the whole file: who a line is depends on the other lines of that name.
   const lines: Array<FileLine & { data: ReturnType<typeof cleanMemberData> }> = [];
@@ -287,7 +310,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       skippedInvalid += 1;
       continue;
     }
-    const email = cell(table, row, "email").toLowerCase();
+    const email = emailCell(table, row);
     let refused = false;
     if (email && !EMAIL_RE.test(email)) {
       skippedInvalid += 1;
@@ -305,18 +328,18 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     // "9" or a column that literally says 9 holes is a nine-hole index; a cell that says anything else is an
     // eighteen's; a blank one, or no column, says nothing (`kindOfFigure` below).
     const said = saidHandicapType(cell(table, row, "handicapType"));
-    const ghin = cell(table, row, "ghin");
-    const memberNumber = cell(table, row, "memberNumber");
+    // "N/A" and "0" say there is none: read as none, and stored as none.
+    const ghin = handicapIdCell(table, row);
+    const memberNumber = memberNumberCell(table, row);
     const data = cleanMemberData({
       name,
       email,
       phone: cell(table, row, "phone"),
-      // "N/A" and "0" say there is none, and are stored as none.
-      ghin: idKey(ghin) ? ghin : "",
+      ghin,
       homeClub: cell(table, row, "homeClub"),
       gender: cell(table, row, "gender"),
       preferredTee: cell(table, row, "preferredTee"),
-      memberNumber: numberKey(memberNumber) ? memberNumber : "",
+      memberNumber,
       notes: cell(table, row, "notes"),
     });
     lines.push({ name, email, ghin, memberNumber, figure, said, written: lineAsWritten(row), refused, data });
@@ -356,6 +379,8 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
       const now = await prisma.member.update({ where: { id: ours.id }, data: patch });
       // Assumed, not said: the one change of kind a file makes silently, so it is counted and told.
       if (said === null && held.handicapSource !== "none" && held.handicapType === "9" && now.handicapType !== "9") nineReplaced += 1;
+      const filledOnHim = who.check ? filledIn(data, ours) : [];
+      if (filledOnHim.length) checkTheName.push({ name: ours.name, filled: filledOnHim });
       updated += 1;
       continue;
     }
@@ -379,6 +404,7 @@ export async function importCsvMembers(csv: string): Promise<MemberImportResult>
     leftOut: judged.leftOut,
     sameNameTwice: judged.sameNameTwice,
     emailNotSaved: judged.emailNotSaved,
+    checkTheName,
   };
 }
 
