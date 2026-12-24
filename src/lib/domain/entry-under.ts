@@ -57,6 +57,8 @@ export interface RowHeld extends MatchStands {
   absentSide: string;
   enteredBy: string;
   enteredById: string;
+  /** The match's write number, where the row was read with it (`domain/save-order.ts`). */
+  writeNo?: number;
 }
 export const ROW_HELD = { ...MATCH_STANDS, absentSide: true, enteredBy: true, enteredById: true } as const;
 /** The two sides a match is between: both empty between two players. */
@@ -273,6 +275,8 @@ export function rulingOnTappedHoles(row: RowHeld, sent: string, startedFrom: unk
 /** The match as the club holds it, in every answer to a save. `kept`: the entry that comes back when what went over it is taken off. */
 export interface HeldMatch extends Pick<Entry, "holes" | "resultOnly" | "forfeitedBy" | "absentSide" | "scoreStatus"> {
   kept: (Pick<Entry, "holes" | "resultOnly" | "forfeitedBy" | "absentSide"> & { by: EntryUnder["by"]; cards: MatchCards }) | null;
+  /** The number of the match shown here: what a page that takes this in has seen (`OrderAnswer`). */
+  writeNo?: number;
 }
 export function heldAs(row: RowHeld): HeldMatch {
   const { holes, resultOnly, forfeitedBy, absentSide, scoreStatus } = row;
@@ -285,5 +289,5 @@ export function heldAs(row: RowHeld): HeldMatch {
     by: under.by,
     cards: under.cards,
   };
-  return { holes, resultOnly, forfeitedBy, absentSide, scoreStatus, kept };
+  return { holes, resultOnly, forfeitedBy, absentSide, scoreStatus, kept, ...(row.writeNo !== undefined ? { writeNo: row.writeNo } : {}) };
 }

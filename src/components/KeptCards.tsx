@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
 import { onKeptChange, usePendingCard } from "./usePendingCard";
-import { keptCardWords, notSentYetWords, savedAfterAllWords, type AnyHole, type CardCell, type NotSentYet } from "@/lib/domain/card-write";
+import { changedElsewhereWords, keptCardWords, notSentYetWords, sameHole, savedAfterAllWords, type AnyHole, type CardCell, type NotSentYet, type SaidOver } from "@/lib/domain/card-write";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import { refusalOf, saidOnTheCopy, sendAsMade, type MatchCardSave, type MatchDoors, type QueuedMatchCard } from "@/lib/domain/match-card-base";
@@ -19,6 +19,7 @@ import {
   type MatchesOnThePage,
   type StrandedMatchCopy,
 } from "@/lib/domain/pending-card";
+import { ordered } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
 
 /** When the club did not take it, on the club's clock: "14:05 on Sat 19 Dec". Null where the record's moment cannot be read. */
@@ -72,11 +73,14 @@ function GotIt({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** The club took it after all. Got it draws the page again, so the match is on it: this page was drawn when it was not. */
-function Saved({ match, words, onDone }: { match: string; words: string; onDone: () => void }) {
+/**
+ * The club took it after all. Got it draws the page again, so the match is on it: this page was drawn when it was not. `changed`: but
+ * for these holes, where what was pressed here is older than what the club holds.
+ */
+function Saved({ match, words, changed, onDone }: { match: string; words: string; changed: string; onDone: () => void }) {
   const router = useRouter();
   return (
-    <Block heading="Saved: the club has it" lines={[match, words]} good>
+    <Block heading={changed ? "Saved, but not every hole" : "Saved: the club has it"} lines={[match, changed || words]} good={!changed}>
       <GotIt
         onClick={() => {
           onDone();
@@ -113,16 +117,16 @@ function NotSent({ found, reader, now }: { found: StrandedMatchCopy; reader: Kep
 /** The tapped card's door, answering as the one sender reads it. */
 const tapped =
   (doors: MatchDoors): MatchCardSave<HoleResult> =>
-  async (matchId, cells, read, seen, madeIn) => {
-    const answer = await doors.holes(matchId, cells, read, seen, madeIn);
-    return answer.ok ? { ok: true, card: answer.holes } : refusalOf(answer, "Couldn't save.");
+  async (matchId, cells, read, seen, madeIn, from) => {
+    const answer = await (from ? doors.holes(matchId, cells, read, seen, madeIn, from) : doors.holes(matchId, cells, read, seen, madeIn));
+    return answer.ok ? { ok: true, card: answer.holes, ...ordered(answer) } : { ...refusalOf(answer, "Couldn't save."), ...ordered(answer) };
   };
 
 /** The stroke card's. `ball`: whose strokes they are, said at the round code, where one phone may keep another player's. */
 const strokesOf =
   (doors: MatchDoors, ball: string | null): MatchCardSave<CardCell> =>
-  (matchId, cells, read, seen, madeIn) =>
-    ball ? doors.scores(matchId, cells, read, seen, madeIn, ball) : doors.scores(matchId, cells, read, seen, madeIn);
+  (matchId, cells, read, seen, madeIn, from) =>
+    ball ? doors.scores(matchId, cells, read, seen, madeIn, from, ball) : from ? doors.scores(matchId, cells, read, seen, madeIn, from) : doors.scores(matchId, cells, read, seen, madeIn);
 
 type Copy = StrandedMatchCopy["copy"];
 type FromCopy = {
@@ -147,6 +151,8 @@ type FromCopy = {
 function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
   const { key, stageId, id, matchId, kind, ball } = found;
   const kept = keptAsRead(found, reader);
+  /** The holes the club did not take from it, though it took the rest: said with the answer. */
+  const [changed, setChanged] = useState("");
   const { recovered, takeUp, push, answered, clearRecovered } = usePendingCard<Copy>({
     stageId,
     playerId: id,
@@ -163,6 +169,9 @@ function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
           : await sendAsMade<CardCell>({ ...asMade, copy: copy as QueuedMatchCard<CardCell>, save: strokesOf(doors, reader.door === "code" ? ball : null) });
       if (!res.ok) throw refusalThrown(res);
       const stored: (AnyHole | null)[] = res.serverHolds ?? copy.strokes;
+      const over = (res.notIn ?? []).flatMap((index): SaidOver[] => (sameHole(copy.strokes[index] ?? null, stored[index] ?? null) ? [] : [{ index, mine: copy.strokes[index] ?? null, now: stored[index] ?? null }]));
+      const names = copy.names ?? ["the first side", "the other side"];
+      setChanged(changedElsewhereWords(over, copy.firstHole ?? 1, kind === "holes" ? { a: names[0], b: names[1] } : null));
       // Another phone's holes on the stored card do not make this one unsent.
       return { serverHolds: { ...copy, strokes: stored }, theirsWins: true };
     },
@@ -184,7 +193,7 @@ function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
 
   const copy = keptCopy(kept, { copy: found.copy, words: "", at: "" });
   const { match } = keptCardWords(copy);
-  if (fate === "taken") return <Saved match={match} words={savedAfterAllWords(copy, reader.door === "me" ? "your" : "this phone's")} onDone={() => onDone(key)} />;
+  if (fate === "taken") return <Saved match={match} words={savedAfterAllWords(copy, reader.door === "me" ? "your" : "this phone's")} changed={changed} onDone={() => onDone(key)} />;
   if (fate === "forgotten") {
     // The phone's store would not keep the answer, so the copy is still in the queue: put away with the answer, or it is sent for ever.
     return (

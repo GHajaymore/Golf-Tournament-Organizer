@@ -143,7 +143,7 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
 
 /** The match as the club holds it now, for the answer to a save (`heldAs`). */
 export async function heldMatch(matchId: string): Promise<HeldMatch | undefined> {
-  const row = await prisma.match.findUnique({ where: { id: matchId }, select: ROW_HELD });
+  const row = await prisma.match.findUnique({ where: { id: matchId }, select: { ...ROW_HELD, writeNo: true } });
   return row ? heldAs(row) : undefined;
 }
 

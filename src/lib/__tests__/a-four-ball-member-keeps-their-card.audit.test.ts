@@ -125,7 +125,7 @@ afterAll(async () => {
 describe("a four-ball medal, scored by its players", () => {
   it("a member saves their own card — there is no match to ask about", async () => {
     await signIn("a1");
-    expect(await saveTeamScorecard(team.A, p.a1, "", card)).toEqual({ ok: true });
+    expect(await saveTeamScorecard(team.A, p.a1, "", card)).toEqual({ ok: true, writeNo: expect.any(Number) });
     const row = await prisma.teamScorecard.findFirst({ where: { stageId, teamId: team.A, playerId: p.a1 } });
     expect(row && JSON.parse(row.strokes)).toEqual(card);
   });
@@ -164,14 +164,14 @@ describe("a four-ball medal, scored by its players", () => {
 
     it("seventeen scores and one pick-up is a full card, and the hole has no score on it", async () => {
       await signIn("a1");
-      expect(await saveTeamScorecard(team.A, p.a1, "", card, up)).toEqual({ ok: true });
+      expect(await saveTeamScorecard(team.A, p.a1, "", card, up)).toEqual({ ok: true, writeNo: expect.any(Number) });
       expect(JSON.parse((await row()).strokes)).toEqual(withoutTheFifth);
       expect(JSON.parse((await row()).pickedUp)).toEqual(up);
     });
 
     it("the side's score on that hole is the partner's", async () => {
       await signIn("a2");
-      expect(await saveTeamScorecard(team.A, p.a2, "", card)).toEqual({ ok: true });
+      expect(await saveTeamScorecard(team.A, p.a2, "", card)).toEqual({ ok: true, writeNo: expect.any(Number) });
       const { teamStandingsWithCards } = await import("@/lib/services/teams");
       const side = (await teamStandingsWithCards(eventId, stageId, "Four-Ball", PARS, Array.from({ length: 18 }, (_, i) => i + 1), "gross")).find((s) => s.teamId === team.A)!;
       expect([side.holes[4].gross, side.holes[4].playerId]).toEqual([4, p.a2]);

@@ -60,6 +60,16 @@ export function namedNotIn(card: string, notIn: readonly number[], firstHole: nu
   return { notIn: holes };
 }
 
+/** The holes a refusal is about, by the number on the card. */
+export const namedDisputed = (disputed: readonly number[], firstHole: number): { disputed: number[] } => ({ disputed: disputed.map((i) => holeNumber(i, firstHole)) });
+
+/**
+ * A write that says no order is judged by its door's own question, which asks nothing of the presses. So where it missed because a
+ * press came in and nothing else of the row moved, it is right as it stands, over the presses as they are now (24 Dec 2026).
+ */
+export const onlyAPressCame = <R extends { sends: string } & MatchStands>(was: R, now: R | null): now is R =>
+  now !== null && now.sends !== was.sends && Object.entries(asRead(was)).every(([column, value]) => (now as Record<string, unknown>)[column] === value);
+
 /** A card as its writer read it: the number of its last write, what is kept of its presses, and its holes. */
 export interface CardInOrder {
   writeNo: number;
@@ -72,6 +82,9 @@ export function stampsOf(card: CardInOrder, after: readonly SavedCell[], page: P
   const sends = sendsColumn(sendsAfter({ sends: card.sends, no: card.writeNo + 1, before: card.before, after, page, took, whole: false }));
   return after.some((v, i) => v !== (card.before[i] ?? null)) ? { sends, writeNo: { increment: 1 } } : { sends };
 }
+
+/** The card's number once that write is in: moved on where a hole changed. */
+export const numberAfter = (card: CardInOrder, after: readonly SavedCell[]): number => (after.some((v, i) => v !== (card.before[i] ?? null)) ? card.writeNo + 1 : card.writeNo);
 
 /** The same, for the first write of a card: its number goes on from what it starts from, so it is never one the match or a card before it had. */
 export const stampsOfTheFirst = (card: CardInOrder, after: readonly SavedCell[], page: Page | null, took: readonly number[]): { sends: string; writeNo: number } => ({

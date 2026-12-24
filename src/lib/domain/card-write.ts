@@ -474,10 +474,15 @@ export function twoAnswers<C extends AnyHole>(input: {
   /** The card this screen had read. */
   base: readonly C[];
   stored: readonly C[];
+  /**
+   * The holes the club itself says are in dispute, by index (`OrderAnswer`): asked about wherever the two differ. One that was
+   * changed and put back reads just as this screen had it, so nothing here can tell, and it was sent and refused for ever.
+   */
+  disputed?: readonly number[];
 }): { mine: (C | null)[]; theirs: (C | null)[] } | null {
-  const { shown, base, stored } = input;
-  const adopted = adoptStored<C>(shown, base, stored);
-  const both = adopted.map((mine, i) => !sameHole(mine, stored[i]) && !sameHole(stored[i], base[i]));
+  const { shown, base, stored, disputed } = input;
+  const adopted = adoptStored<C>(shown, base, stored).map((mine, i) => (disputed?.includes(i) ? (shown[i] ?? null) : mine));
+  const both = adopted.map((mine, i) => !sameHole(mine, stored[i]) && (!sameHole(stored[i], base[i]) || disputed?.includes(i) === true));
   if (!both.some(Boolean)) return null;
   return { mine: adopted, theirs: adopted.map((mine, i) => (both[i] ? (stored[i] ?? null) : mine)) };
 }
@@ -489,6 +494,49 @@ export function twoAnswers<C extends AnyHole>(input: {
 export function askedNow<C extends AnyHole>(question: { mine: readonly C[]; theirs: readonly C[] }, shown: readonly C[]): { mine: C[]; theirs: C[] } | null {
   const mine = question.mine.map((was, i) => (sameHole(was, question.theirs[i]) ? was : shown[i]));
   return mine.some((m, i) => !sameHole(m, question.theirs[i])) ? { mine, theirs: [...question.theirs] } : null;
+}
+
+/** The holes those two answers differ on: what was asked, and what a press on Keep mine says again. */
+export const askedAbout = <C extends AnyHole>(question: { mine: readonly (C | null)[]; theirs: readonly (C | null)[] }): number[] =>
+  question.mine.flatMap((mine, i) => (sameHole(mine, question.theirs[i]) ? [] : [i]));
+
+/** A hole whose last press here is an older one than what the club holds (`notIn`, `domain/save-order.ts`): what was pressed, and what stands. */
+export type SaidOver = { index: number; mine: AnyHole | null; now: AnyHole | null };
+
+/**
+ * THAT PRESS IS NOT ON THE CARD, SAID (Golf Product Lead, 22 Dec 2026). `sides`: the two sides of a match kept by tapping, whose
+ * holes are won; without them the holes are scores. One hole is a sentence for the card; two or more are one for its status line.
+ */
+export function changedElsewhereWords(over: readonly SaidOver[], firstHole = 1, sides: PairNames | null = null): string {
+  const at = (h: SaidOver): number => holeNumber(h.index, firstHole);
+  const won = (v: AnyHole | null): string | null => (!isWon(v ?? undefined) ? null : v === "H" ? "halved" : `won by ${v === "A" ? sides?.a : sides?.b}`);
+  const stands = (v: AnyHole | null): string => won(v) ?? holeWords((v ?? undefined) as KeptHole | "P" | undefined);
+  const is = (h: SaidOver): string => {
+    const words = stands(h.now);
+    return words === "blank" ? `has no ${sides ? "result" : "score"}` : `is ${words}`;
+  };
+  if (over.length === 0) return "";
+  if (over.length > 1) {
+    const each = over.map((h) => `hole ${at(h)} ${is(h)} (yours ${stands(h.mine)})`).join(", ");
+    return `Holes ${holesListed(over.map(at))} were changed at the club or on another phone: ${each}. If yours are right, ${sides ? "tap" : "enter"} them again.`;
+  }
+  const [one] = over;
+  const mine = stands(one.mine);
+  const yours =
+    mine === "blank"
+      ? "Your blank is not on the card. If that is right, clear it again."
+      : won(one.mine) !== null
+        ? `Your "${mine}" is not on the card. If that is right, tap it again.`
+        : mine === "picked up"
+          ? "Your pick-up is not on the card. If that is right, enter it again."
+          : `Your ${mine} is not on the card. If ${mine} is right, enter it again.`;
+  return `Hole ${at(one)} ${is(one)}, changed at the club or on another phone. ${yours}`;
+}
+
+/** The card's status line once its save is in: the club took it, and these holes stand as somebody else has them. */
+export function savedButChangedWords(over: readonly SaidOver[], firstHole = 1, sides: PairNames | null = null): string {
+  if (over.length === 0) return "";
+  return over.length > 1 ? changedElsewhereWords(over, firstHole, sides) : `Saved. Hole ${holeNumber(over[0].index, firstHole)} was changed at the club or on another phone.`;
 }
 
 export type TakenIn<C extends KeptHole = KeptHole> = {

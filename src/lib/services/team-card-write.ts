@@ -5,7 +5,7 @@ import { writeWhatChanged, cardConflictWords, type CardCell } from "@/lib/domain
 import { sideCardKey } from "@/lib/domain/entry-under";
 import { judgeSave, readSends, sendsColumn } from "@/lib/domain/save-order";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
-import { namedNotIn, orderOfANewCard, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "@/lib/services/save-order";
+import { namedDisputed, namedNotIn, numberAfter, orderOfANewCard, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "@/lib/services/save-order";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { EVENT_BUSY_REFUSAL, goOnIfBusy, refusedIfBusy } from "@/lib/services/round-cards";
@@ -34,11 +34,12 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
  */
 export type TeamCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. "leave" where there is none. */
-  | { ok: true; stored: CardCell[]; then: MatchThen; over: string; /** The holes, by number, whose press here is an older one than what the card holds. */ notIn?: number[] }
-  | { ok: false; words: string; theirs?: CardCell[]; /** Another save landed between this one's read and its write, or the tournament was busy (`SideCardWrite`). */ wait?: "later" };
+  | { ok: true; stored: CardCell[]; then: MatchThen; over: string; /** The card's number now, and the holes whose press here is an older one than what the card holds (`OrderAnswer`). */ writeNo: number; notIn?: number[] }
+  | { ok: false; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; theirs?: CardCell[]; /** Another save landed between this one's read and its write, or the tournament was busy (`SideCardWrite`). */ wait?: "later" };
 
 /** A save whose row moved while it was judged is judged again; more than this is a row that will not settle. */
 const TRIES = 8;
+const CHANGED_WHILE_SAVING = "This card was changed elsewhere while you were saving. Nothing was overwritten.";
 
 /** The strokes of a row's cells, as `strokes` stores them: a picked-up hole has none. */
 export function strokesOfCells(cells: readonly CardCell[]): (number | null)[] {
@@ -119,25 +120,27 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
     const before = async (db: ScoreDb) => cardOfRow(await db.teamScorecard.findUnique({ where: key, select: { strokes: true } }));
     // Sent with no pick-ups shown, the stored ones stay as they are (below), so they are no change.
     const whole = (stored: readonly CardCell[]): CardCell[] => sent.map((s, i) => (!pickedUp && stored[i] === "P" ? "P" : s));
-    const save = () => scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite }> => {
+    const save = () => scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite | null }> => {
       const ruled = await rule(db, whole);
       if (ruled.may === "no") return { landed: false, result: { ok: false, words: ruled.words } };
-      const was = await inOrder(db, await db.teamScorecard.findUnique({ where: key, select: held }));
+      const found = await db.teamScorecard.findUnique({ where: key, select: held });
+      const was = await inOrder(db, found);
       const after = whole(was.before as CardCell[]);
-      const stored = await db.teamScorecard.upsert({
-        where: key,
-        // `pickedUp` only when the caller sent it: a save from a screen that knows
-        // nothing about picking up must not wipe the marks another one recorded.
-        update: { ...(pickedUp ? row(sent) : { strokes: row(sent).strokes }), ...stampsOf(was, after, null, []) },
-        create: { eventId, stageId: round.id, matchId, teamId, playerId, ...row(sent), ...stampsOfTheFirst(was, after, null, []) },
-        select: held,
-      });
+      // Over the presses it was read with, so one taken a moment ago is never wiped from what is kept: it is read, and written, again.
+      const put = found
+        ? // `pickedUp` only when the caller sent it: a save from a screen that knows
+          // nothing about picking up must not wipe the marks another one recorded.
+          await db.teamScorecard.updateMany({ where: { id: found.id, sends: found.sends }, data: { ...(pickedUp ? row(sent) : { strokes: row(sent).strokes }), ...stampsOf(was, after, null, []) } })
+        : await db.teamScorecard.createMany({ data: [{ eventId, stageId: round.id, matchId, teamId, playerId, ...row(sent), ...stampsOfTheFirst(was, after, null, []) }], skipDuplicates: true });
+      if (put.count === 0) return { landed: false, result: null };
+      const stored = await db.teamScorecard.findUnique({ where: key, select: held });
       await ruled.finish();
-      return { landed: true, result: { ok: true, stored: cellsOfRow(stored, holes), then: ruled.then, over: ruled.over } };
+      return { landed: true, result: { ok: true, stored: cellsOfRow(stored, holes), then: ruled.then, over: ruled.over, writeNo: stored?.writeNo ?? was.writeNo } };
     });
     const now = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
     // Somebody is changing the draw or the sides: nothing was stored, and he is told to send it again.
-    if ("error" in now) return { ok: false, words: now.error, wait: "later" };
+    if (now !== null && "error" in now) return { ok: false, words: now.error, wait: "later" };
+    if (now === null) return triesLeft > 1 ? writeTeamCard(input, triesLeft - 1) : { ok: false, words: CHANGED_WHILE_SAVING, wait: "later" };
     wrote = now;
   } else {
     const read = readCard === undefined ? null : cleanRead(readCard, holes);
@@ -150,21 +153,21 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
     const judged = page ? judgeSave({ page, writeNo: was.writeNo, sends: was.sends, sent: said, stored: base, read: read ?? base }) : null;
     if (judged && !judged.ok) {
       const conflicts = judged.disputed.map((index) => ({ index, read: null, theirs: base[index], mine: said[index] }));
-      return { ok: false, words: cardConflictWords(conflicts, firstHole), theirs: base };
+      return { ok: false, words: cardConflictWords(conflicts, firstHole), theirs: base, writeNo: was.writeNo, ...namedDisputed(judged.disputed, firstHole) };
     }
     const took = judged ? judged.took : [];
     const named = judged ? namedNotIn(matchId || round.id, judged.notIn, firstHole) : {};
     // Every press here is an old one, and a Clear took the card away: no blank card is made for them.
-    if (judged && !existing && took.length === 0) return { ok: true, stored: base, then: "leave", over: "", ...named };
+    if (judged && !existing && took.length === 0) return { ok: true, stored: base, then: "leave", over: "", writeNo: was.writeNo, ...named };
     const verdict = judged ? { ok: true as const, card: base.map((c, i) => (judged.write.includes(i) ? said[i] : c)) } : writeWhatChanged<CardCell>({ read: read ?? base, sent, stored: base });
-    if (!verdict.ok) return { ok: false, words: cardConflictWords(verdict.conflicts, firstHole), theirs: base };
+    if (!verdict.ok) return { ok: false, words: cardConflictWords(verdict.conflicts, firstHole), theirs: base, writeNo: was.writeNo };
     const card = strokesOfCells(verdict.card);
     // The strokes compared: the swap lands only while the row still holds them.
     const before = async () => (existing ? cardOfRow(existing) : null);
     const save = () => scoreWrite(eventId, round, { ...who, card, before }, async (db): Promise<{ landed: boolean; result: TeamCardWrite | null }> => {
       const ruled = await rule(db, () => verdict.card);
-      if (ruled.may === "no") return { landed: false, result: { ok: false, words: ruled.words } };
-      const saved: TeamCardWrite = { ok: true, stored: verdict.card, then: ruled.then, over: ruled.over, ...named };
+      if (ruled.may === "no") return { landed: false, result: { ok: false, words: ruled.words, writeNo: was.writeNo } };
+      const saved: TeamCardWrite = { ok: true, stored: verdict.card, then: ruled.then, over: ruled.over, writeNo: existing ? numberAfter(was, verdict.card) : was.writeNo + 1, ...named };
       if (existing) {
         const won = await db.teamScorecard.updateMany({
           where: { id: existing.id, strokes: existing.strokes, pickedUp: existing.pickedUp, sends: existing.sends },
@@ -191,7 +194,7 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
       // A save that says its order is judged on the card as it is now. So is any other where nothing moved but what is kept of the presses.
       const onlyAPress = now && existing ? now.strokes === existing.strokes && now.pickedUp === existing.pickedUp && now.sends !== existing.sends : !now && !existing;
       if (triesLeft > 1 && (page !== null || onlyAPress)) return writeTeamCard(input, triesLeft - 1);
-      return { ok: false, words: "This card was changed elsewhere while you were saving. Nothing was overwritten.", theirs: cellsOfRow(now, holes), wait: "later" };
+      return { ok: false, words: CHANGED_WHILE_SAVING, theirs: cellsOfRow(now, holes), writeNo: now?.writeNo ?? was.writeNo, wait: "later" };
     }
     wrote = swapped;
   }

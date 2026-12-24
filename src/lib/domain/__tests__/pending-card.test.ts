@@ -677,7 +677,7 @@ describe("where each hole is", () => {
   });
 
   it("has four words, and they are the ones on the screen", () => {
-    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent", notSaved: "Not saved" });
+    expect(HOLE_SYNC_WORDS).toEqual({ phone: "On your phone", sent: "Sent", refused: "Not sent", notSaved: "Not saved", changed: "Changed" });
   });
 });
 

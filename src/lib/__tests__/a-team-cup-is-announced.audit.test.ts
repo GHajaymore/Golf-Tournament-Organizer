@@ -142,7 +142,7 @@ describe("a lineup is hidden until it is announced", () => {
     await signIn("org");
     expect(await publishCupLineup(fourball)).toEqual({ ok: true });
     await signIn("a1");
-    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }))).toEqual({ ok: true, writeNo: expect.any(Number) });
     const after = await cupBoard(eventId);
     expect(after.ok && after.board.sessions[0].matches.length).toBe(1);
     // THE MATCH RECORDS WHO WROTE IT (2026-11-05): the end-of-round check keeps
@@ -156,7 +156,7 @@ describe("a lineup is hidden until it is announced", () => {
   it("CONTROL: staff may score a draft — entering the committee's cards is the job", async () => {
     const m = await matchIn(foursomes);
     await signIn("org");
-    expect(await saveTeamScorecard(m.teamAId, "", m.id, card({}))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, "", m.id, card({}))).toEqual({ ok: true, writeNo: expect.any(Number) });
   });
 
   it("announcing needs a lineup; taking it back is refused once the session is under way", async () => {
@@ -176,18 +176,18 @@ describe("a side that picks up has conceded the hole", () => {
   it("both partners out on the 2nd gives it to the other side, with nothing entered there", async () => {
     const m = await matchIn(fourball);
     await signIn("a1");
-    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }), picked(1))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }), picked(1))).toEqual({ ok: true, writeNo: expect.any(Number) });
     // One partner out is not the side out: still undecided.
     expect(JSON.parse((await matchIn(fourball)).holes)[1]).toBeNull();
     await signIn("a2");
-    expect(await saveTeamScorecard(m.teamAId, p.a2, m.id, card({}), picked(1))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, p.a2, m.id, card({}), picked(1))).toEqual({ ok: true, writeNo: expect.any(Number) });
     expect(JSON.parse((await matchIn(fourball)).holes)[1]).toBe("B");
   });
 
   it("a score typed on a picked-up hole is not stored — out of the hole has no score", async () => {
     const m = await matchIn(fourball);
     await signIn("a1");
-    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4, 1: 3 }), picked(1))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4, 1: 3 }), picked(1))).toEqual({ ok: true, writeNo: expect.any(Number) });
     const row = await prisma.teamScorecard.findFirstOrThrow({ where: { matchId: m.id, playerId: p.a1 } });
     expect(JSON.parse(row.strokes)[1]).toBeNull();
     expect(JSON.parse(row.pickedUp)[1]).toBe(true);
@@ -196,7 +196,7 @@ describe("a side that picks up has conceded the hole", () => {
   it("a save from a screen that sends no pick-ups keeps the ones on record", async () => {
     const m = await matchIn(fourball);
     await signIn("a1");
-    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, p.a1, m.id, card({ 0: 4 }))).toEqual({ ok: true, writeNo: expect.any(Number) });
     const row = await prisma.teamScorecard.findFirstOrThrow({ where: { matchId: m.id, playerId: p.a1 } });
     expect(JSON.parse(row.pickedUp)[1]).toBe(true);
   });
@@ -208,7 +208,7 @@ describe("a side that picks up has conceded the hole", () => {
     const sideOf = (name: string) =>
       prisma.team.create({ data: { eventId, stageId: medal, name: `${TAG} ${name}`, members: { create: [{ playerId: p.a1, position: 0 }] } } });
     const own = await sideOf("medal side");
-    expect(await saveTeamScorecard(own.id, p.a1, "", card({ 0: 4 }), picked(3))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(own.id, p.a1, "", card({ 0: 4 }), picked(3))).toEqual({ ok: true, writeNo: expect.any(Number) });
     await prisma.team.delete({ where: { id: own.id } });
 
     await prisma.stage.update({ where: { id: medal }, data: { format: "Foursomes" } });
@@ -236,7 +236,7 @@ describe("a pairs concession is the organizer's, and the cards do not undo it", 
 
     // A Blues player goes on saving their side's card, as decided.
     await signIn("a3");
-    expect(await saveTeamScorecard(m.teamAId, "", m.id, card({ 0: 4, 1: 4 }))).toEqual({ ok: true });
+    expect(await saveTeamScorecard(m.teamAId, "", m.id, card({ 0: 4, 1: 4 }))).toEqual({ ok: true, writeNo: expect.any(Number) });
     expect((await matchIn(foursomes)).forfeitedBy).toBe(m.teamAId);
   });
 

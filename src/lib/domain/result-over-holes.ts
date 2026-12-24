@@ -1,5 +1,5 @@
 import { cardRevision, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS } from "@/lib/domain/pending-card";
-import { readResultOnly } from "@/lib/domain/result-only";
+import { readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
 import { cleanHoleResults, cleanStartingCards } from "@/lib/domain/score-payload";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import type { HoleResult } from "@/lib/domain/types";
@@ -11,10 +11,10 @@ import type { HoleResult } from "@/lib/domain/types";
  * the other with nobody asked: the screen counted only its own holes. So a result names the match it was typed over, as a
  * tap does, and where the club holds anything else the person is asked, told how many holes are there or what result.
  */
-export type ResultOver = { holes: HoleResult[]; result: boolean };
+export type ResultOver = { holes: HoleResult[]; result: boolean; /** Of a result that stands instead (`stoodInstead`), who won each nine. */ nines?: ResultOnly };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
-export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver; /** Taken with nothing written: a later press of that page is in, and these holes say something else (`domain/save-order.ts`). */ notIn?: number[] } & RefusalMarks;
+export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver; /** The match's number now (`OrderAnswer`, `domain/save-order.ts`). */ writeNo?: number; /** Taken with nothing written: a later press of that page is in, and these holes say something else (`domain/save-order.ts`). */ notIn?: number[] } & RefusalMarks;
 export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed });
 
 /** A row's holes; none where it holds no card. */
@@ -59,6 +59,13 @@ export function resultOver(input: {
 export function changedSince(row: { holes: string; resultOnly?: string | null }, total: number): ResultSaved {
   const holes = holesOf(row, total);
   return holes.every((h) => h === null) ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : refusedOver({ holes, result: readResultOnly(row) !== null });
+}
+
+/** Taken, and not written, for a later press of that page is in (`notIn`): what stands instead, for a screen to draw. Nothing where the match says the same. */
+export function stoodInstead(row: { holes: string; resultOnly?: string | null }, total: number, notIn: readonly number[]): Pick<ResultSaved, "changed"> {
+  if (notIn.length === 0) return {};
+  const nines = readResultOnly(row);
+  return { changed: { holes: holesOf(row, total), result: nines !== null, ...(nines ? { nines } : {}) } };
 }
 
 /**

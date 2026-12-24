@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
  * A SAVE'S ORDER, AT THE DOOR (24 Dec 2026): what `services/save-order.ts` makes of what was posted, before the rule is asked
- * (`save-order.test.ts` has the rule). No phone sends one yet, so the first thing held here is that a save without one, or with one
+ * (`save-order.test.ts` has the rule). A page from before says none, so the first thing held here is that a save without one, or with one
  * that cannot be read, is a save as it always was.
  */
 vi.mock("server-only", () => ({}));

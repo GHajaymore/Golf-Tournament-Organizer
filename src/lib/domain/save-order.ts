@@ -25,10 +25,26 @@
  *
  * A save that says no order is judged by its own door as it always was, and only its stamps are kept (`page: null`).
  * Pure, and every argument is required. `sends` is read and written nowhere else, and never reaches a browser (`lib/db.ts`). The
- * write number does no harm there: it is what a page says it has `seen`, so a door may name it in its answer. None does yet.
+ * write number does no harm there: it is what a page says it has `seen`, so every door names it in its answer (`OrderAnswer`), and
+ * a page that keeps a score sends its order with it (`domain/page-presses.ts`).
  * `one-score-rule-has-one-home.test.ts` refuses a second copy.
  */
 export type SavedCell = string | number | null;
+
+/**
+ * WHAT A DOOR SAYS OF THE ORDER IN ITS ANSWER, taken or refused. The holes are the numbers on the card.
+ *   writeNo   the card's write number now: what the page says it has seen from here on. Absent where no card was read.
+ *   notIn     taken, but the press here on these is an older one than what the card holds: not written (line 2)
+ *   disputed  refused, and these are why (line 6). A hole cleared again since looks as the page read it, so only this says it.
+ */
+export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[] };
+
+/** Those three out of a writer's answer, for its door to hand on: every door names what it was told, and nothing it was not. */
+export const ordered = ({ writeNo, notIn, disputed }: OrderAnswer): OrderAnswer => ({
+  ...(writeNo !== undefined ? { writeNo } : {}),
+  ...(notIn ? { notIn } : {}),
+  ...(disputed ? { disputed } : {}),
+});
 
 /** A save's order as it was posted, once it is known to be one. */
 export interface SaveFrom {
@@ -83,6 +99,12 @@ export function cleanSaveFrom(raw: unknown, holes: number): SaveFrom | "none" | 
     presses.push(press);
   }
   return { p, seen, n: presses };
+}
+
+/** The order a copy kept on a phone was made with, or null where it says none that can be read: a copy from a page before this. */
+export function orderOnACopy(raw: unknown, holes: number): SaveFrom | null {
+  const order = cleanSaveFrom(raw, holes);
+  return typeof order === "string" ? null : order;
 }
 
 const isCell = (v: unknown): v is SavedCell => v === null || typeof v === "string" || typeof v === "number";

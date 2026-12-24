@@ -59,6 +59,8 @@ export interface KeptMatch {
   asksNines?: boolean;
   /** The position on the card its group went off (`MatchStart.wentOff`), 1 for the first tee and when absent. */
   startHole?: number;
+  /** The number of the match's last write, as these holes were read with it: what this page has `seen` (`domain/save-order.ts`). */
+  writeNo?: number;
 }
 
 /** Everything the match card (`MatchKeeper`) is drawn from. */
@@ -291,6 +293,7 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       startHole: matchStartsIn(event, [{ id: match.stageId, teeSheet: stage?.teeSheet }], (teamId) =>
         members.filter((x) => x.teamId === teamId).map((x) => x.playerId),
       )(match).wentOff,
+      writeNo: match.writeNo,
     },
     // The round's own hole count, sent explicitly rather than inferred from
     // the length of the card. A card can be absent, or a different length
@@ -324,6 +327,8 @@ export interface MatchStrokeCard {
   shots: number[];
   /** True where the side plays one ball and keeps one card between them. */
   sideBall: boolean;
+  /** This card's own number, as those strokes were read with it: what the page has `seen`. A card nobody has begun goes on from its match's. */
+  writeNo?: number;
 }
 
 /**
@@ -350,9 +355,9 @@ export async function matchStrokeCardFor(input: {
   };
   if (!data.match.side) {
     const slot = match.playerAId === holderId ? "A" : "B";
-    const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: match.id, slot } } });
+    const row = await prisma.matchScorecard.findUnique({ where: { matchId_slot: { matchId: match.id, slot } }, select: { strokes: true, writeNo: true } });
     // The ball being kept is this slot's, so its shots are this slot's: the card itself is never turned.
-    return { strokes: parse(row?.strokes), shots: (slot === "A" ? data.matchShots?.a : data.matchShots?.b) ?? [], sideBall: false, pickUps: false };
+    return { strokes: parse(row?.strokes), shots: (slot === "A" ? data.matchShots?.a : data.matchShots?.b) ?? [], sideBall: false, pickUps: false, writeNo: row?.writeNo ?? match.writeNo };
   }
   const mine = await prisma.teamMember.findFirst({
     where: { playerId: holderId, teamId: { in: [match.teamAId, match.teamBId] } },
@@ -361,7 +366,7 @@ export async function matchStrokeCardFor(input: {
   const row = mine
     ? await prisma.teamScorecard.findFirst({
         where: { stageId: match.stageId, matchId: match.id, teamId: mine.teamId, playerId: oneBallPerSide ? "" : holderId },
-        select: { strokes: true, pickedUp: true },
+        select: { strokes: true, pickedUp: true, writeNo: true },
       })
     : null;
   return {
@@ -371,5 +376,6 @@ export async function matchStrokeCardFor(input: {
     // four-ball partner's own ball takes their own, off the lowest of the four.
     shots: oneBallPerSide ? [] : (data.match.sideShots?.find((s) => s.playerId === holderId)?.perHole ?? []),
     sideBall: oneBallPerSide,
+    writeNo: row?.writeNo ?? match.writeNo,
   };
 }

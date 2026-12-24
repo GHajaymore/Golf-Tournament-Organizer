@@ -1211,9 +1211,10 @@ describe("an accepted result is only undone by someone entitled to undo it", () 
   });
 
   it("reads the card's state before it writes, not after", () => {
-    // A check that runs after the upsert is a comment.
+    // A check that runs after the write is a comment. The write is `swapCard`'s, for every caller (24 Dec 2026).
     const writer = cardWriter().body;
-    expect(writer.indexOf("isCardLocked")).toBeLessThan(writer.indexOf("scorecard.upsert"));
+    expect(writer.indexOf("isCardLocked")).toBeGreaterThan(-1);
+    expect(writer.indexOf("isCardLocked")).toBeLessThan(writer.indexOf("await swapCard("));
   });
 
   it("leaves exactly one way out of approved, and it is organizer-only", () => {
@@ -1718,7 +1719,8 @@ describe("a round freezes the handicaps it is scored against", () => {
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
   // `putSideCard` holds the write of a match's side card, for `writeMatchSideCard` and the results file (23 Dec 2026).
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(/.test(a.body));
+  // `swapCard` holds the write of a stroke card, for `writeScorecard`, and a side's first card is a `createMany` (24 Dec 2026).
+  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bteamScorecard\.createMany\(|\bputSideCard\(|\bawait swapCard\(/.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1744,7 +1746,9 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      expect(a.body.search(/scorecard\.upsert\(|\bputSideCard\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      const write = a.body.search(/scorecard\.upsert\(|teamScorecard\.createMany\(|\bputSideCard\(|\bawait swapCard\(/i);
+      expect(write, "the write is not found").toBeGreaterThan(-1);
+      expect(write).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {
@@ -1921,14 +1925,15 @@ describe("the pending-card queue never clears a card it did not send", () => {
     // `services/scorecard-write.ts` — see `cardWriter` — and this went red on
     // the move, which is the assertion working.
     const writer = cardWriter().body;
-    // Off the row the upsert returned. Re-applying `statusAfterEdit` here
-    // would be a third copy of the rule whose second copy is the bug.
-    // And the card as that same row holds it (`stored`, the honest card's read-back), never `clean`.
-    // Its marks too (A063): what was said of each hole, off the same row.
-    expect(writer).toMatch(/return \{\s*ok: true,\s*revision,\s*status: saved\.status,\s*stored: storedCard\(saved\.strokes, roundHoles\),\s*storedPickUps: storedPickUpMarks\(saved\.pickUpMarks, roundHoles\),?\s*\}/);
-    expect(writer).toMatch(/const revision = cardRevision\(cardCells\(clean, cleanMarks\)\);/);
-    // `saved` IS that row: the upsert's own answer, handed back through the one wrap of a card write (A062).
-    expect(writer).toMatch(/const saved = await scoreWrite\([^;]*?result: await db\.scorecard\.upsert\(/);
+    // Every card is written by `swapCard` (24 Dec 2026), which lands only while the row still holds the strokes, the marks and the
+    // status it was judged on, and says what it left there: the status it wrote, or the one the row had to have to be written.
+    expect(writer).toMatch(/where: \{ id: existing\.id, strokes: existing\.strokes, pickUpMarks: existing\.pickUpMarks, status: existing\.status, sends: existing\.sends \}/);
+    expect(writer).toMatch(/const status = reset \?\? existing\?\.status \?\? "entered";/);
+    expect(writer).toMatch(/return \{ ok: true, revision: cardRevision\(cardCells\(clean, cleanMarks\)\), status, stored: clean, storedPickUps: cleanMarks, writeNo \};/);
+    // `statusAfterEdit` is asked once. A second copy of that rule is the bug.
+    expect(writer.match(/\bstatusAfterEdit\(/g)).toHaveLength(1);
+    // And there is no write of the card beside it, which would answer for a row it never looked at.
+    expect(writer).not.toMatch(/\bscorecard\.(?:upsert|update)\(/);
     // And the action still hands that answer straight back, rather than
     // rebuilding one of its own on the way out.
     const save = actions("tournament.ts").find((a) => a.name === "saveScorecard")!.body;

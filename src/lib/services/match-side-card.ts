@@ -12,7 +12,7 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { cardOfRow, savesAHole, type Card } from "@/lib/services/side-in-round";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
 import { EVENT_BUSY_REFUSAL, goOnIfBusy, redrawBusy, refusedIfBusy, whileSidesStand } from "@/lib/services/round-cards";
-import { namedNotIn, orderOfANewCard, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "@/lib/services/save-order";
+import { namedDisputed, namedNotIn, orderOfANewCard, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "@/lib/services/save-order";
 import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
@@ -56,13 +56,13 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
  */
 export type SideCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. */
-  | { ok: true; stored: (number | null)[]; then: MatchThen; over: string; /** The holes, by number, whose press here is an older one than what the card holds. */ notIn?: number[] }
+  | { ok: true; stored: (number | null)[]; then: MatchThen; over: string; /** The card's number now, and the holes whose press here is an older one than what the card holds (`OrderAnswer`). */ writeNo: number; notIn?: number[] }
   /**
    * `theirs` where both changed a hole; none where the match is what refused it, or the tournament was busy.
    * `redrawn`: the match is no longer the one the page drew. No card goes back: it is another pair's (`drawn-again.ts` has the words).
    * `wait`: nothing is wrong with the card. Another save landed between this one's read and its write, or the tournament was busy: sent again, it is worked from the card as it is then.
    */
-  | { ok: false; theirs?: (number | null)[]; words: string; redrawn?: boolean; /** With `redrawn`: the event holds the match no more. */ gone?: boolean; wait?: "later" };
+  | { ok: false; theirs?: (number | null)[]; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; redrawn?: boolean; /** With `redrawn`: the event holds the match no more. */ gone?: boolean; wait?: "later" };
 
 /** One side's card, and the pair whose match it is for. */
 type SideCard = {
@@ -141,21 +141,21 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
       const judged = judgeSave({ page, writeNo: was.writeNo, sends: was.sends, sent: strokes, stored: base, read: read ?? base });
       if (!judged.ok) {
         const conflicts = judged.disputed.map((index) => ({ index, read: null, theirs: base[index], mine: strokes[index] ?? null }));
-        return { ok: false, theirs: base, words: cardConflictWords(conflicts, firstHole) };
+        return { ok: false, theirs: base, words: cardConflictWords(conflicts, firstHole), writeNo: was.writeNo, ...namedDisputed(judged.disputed, firstHole) };
       }
       next = base.map((stroke, i) => (judged.write.includes(i) ? (strokes[i] ?? null) : stroke));
       took = judged.took;
       named = namedNotIn(matchId, judged.notIn, firstHole);
       // Every press here is an old one, and a Clear took the card away: no blank card is made for them.
-      if (!existing && took.length === 0) return { ok: true, stored: base, then: "leave", over: "", ...named };
+      if (!existing && took.length === 0) return { ok: true, stored: base, then: "leave", over: "", writeNo: was.writeNo, ...named };
     } else if (read !== null) {
       const verdict = writeWhatChanged({ read, sent: strokes, stored: base });
       // Said with both numbers; nothing is written.
-      if (!verdict.ok) return { ok: false, theirs: base, words: cardConflictWords(verdict.conflicts, firstHole) };
+      if (!verdict.ok) return { ok: false, theirs: base, words: cardConflictWords(verdict.conflicts, firstHole), writeNo: was.writeNo };
       next = verdict.card;
     }
     const ruled = over === null ? FROM_A_FILE : await ruleOnTheCard(tx, over, slot, () => next, holes);
-    if (ruled.may === "no") return { ok: false, words: ruled.words };
+    if (ruled.may === "no") return { ok: false, words: ruled.words, writeNo: was.writeNo };
     let landed: boolean;
     if (read === null && page === null) {
       await tx.matchScorecard.upsert({
@@ -180,11 +180,12 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
     }
     if (!landed) {
       // The row moved between the read above and this write: never overwritten.
-      const now = await tx.matchScorecard.findUnique({ where: key, select: { strokes: true } });
-      return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, wait: "later" };
+      const now = await tx.matchScorecard.findUnique({ where: key, select: { strokes: true, writeNo: true } });
+      return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING, writeNo: now?.writeNo ?? was.writeNo, wait: "later" };
     }
     await ruled.finish();
-    return { ok: true, stored: next, then: ruled.then, over: ruled.over, ...named };
+    // Every write of this card moves its number on, a hole changed or not (`STAMPED`).
+    return { ok: true, stored: next, then: ruled.then, over: ruled.over, writeNo: was.writeNo + 1, ...named };
   });
 }
 

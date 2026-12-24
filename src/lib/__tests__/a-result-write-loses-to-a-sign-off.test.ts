@@ -42,9 +42,10 @@ describe("a player's Final result write is conditional on the result not being s
     const w = resultWrite(body("src/app/actions/play.ts", "savePlayMatchResult"));
     expect(w.startsWith("prisma.match.updateMany(")).toBe(true);
     expect(w.slice(0, w.indexOf("data:"))).toMatch(/scoreStatus:\s*\{\s*not:\s*"confirmed"\s*\}/);
-    // One that lands is answered there. Of those that do not, only one that says its order is judged again, and never over a sign-off.
+    // One that lands is answered there. Of those that do not, only one that says its order, or that a press alone beat to it, is
+    // judged again, and never over a sign-off.
     expect(w).toMatch(/if \(savedResult\.count > 0\) \{[^}]*markScoreDay\(/);
-    expect(w).toMatch(/const now = page \? [\s\S]*if \(now && now\.scoreStatus !== "confirmed"\) \{[^}]*\}[^}]*row = now;\s*continue;\s*\}\s*return \(await landedMeanwhile\([^)]*\)\) \?\? \{ ok: false, error: SIGNED_OFF_MATCH_REFUSAL \};\s*\}\s*$/);
+    expect(w).toMatch(/if \(now && now\.scoreStatus !== "confirmed" && \(page \|\| onlyAPressCame\(row, now\)\)\) \{[^}]*\}[^}]*row = now;\s*continue;\s*\}\s*return \(await landedMeanwhile\([^)]*\)\) \?\? \{ ok: false, error: SIGNED_OFF_MATCH_REFUSAL \};\s*\}\s*$/);
   });
 
   it("applyMatchResult (app and desk): updateMany where not confirmed for a player, and a lost write is refused", () => {
@@ -54,7 +55,7 @@ describe("a player's Final result write is conditional on the result not being s
     expect(w.slice(0, w.indexOf("data:"))).toMatch(/player \? \{ scoreStatus:\s*\{\s*not:\s*"confirmed"\s*\} \}/);
     expect(fn).toMatch(/const player = session\.role === "player";/);
     expect(w).toMatch(/if \(savedResult\.count > 0\) \{[^}]*markScoreDay\(/);
-    expect(w).toMatch(/const now = page \? [\s\S]*if \(now && !\(player && now\.scoreStatus === "confirmed"\)\) \{[^}]*\}[^}]*row = now;\s*continue;\s*\}\s*const meanwhile = await landedMeanwhile\([\s\S]{0,200}if \(meanwhile\) return meanwhile;\s*throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
+    expect(w).toMatch(/if \(now && !\(player && now\.scoreStatus === "confirmed"\) && \(page \|\| onlyAPressCame\(row, now\)\)\) \{[^}]*\}[^}]*row = now;\s*continue;\s*\}\s*const meanwhile = await landedMeanwhile\([\s\S]{0,200}if \(meanwhile\) return meanwhile;\s*throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
   });
 
   it("keepMyMatchResult returns that refusal in words rather than throwing it away", () => {
@@ -67,8 +68,8 @@ describe("a player's Final result write is conditional on the result not being s
     const fn = body("src/app/actions/tournament.ts", "saveMatchHoles");
     expect(fn).toMatch(/prisma\.match\.updateMany\(/);
     // Since 19 Dec 2026 it asks for the whole row as it was read, its sign-off included (`asRead`), whoever sends it.
-    // And, where it says its order, for what was kept of the presses it was judged on (24 Dec 2026, domain/save-order.ts).
-    expect(fn).toMatch(/where: \{ id: matchId, eventId, \.\.\.asDrawn\(drawn\.seen, owner\), \.\.\.asRead\(owner\), \.\.\.\(page \? \{ sends: owner\.sends \} : \{\}\) \}/);
+    // And for what was kept of the presses it was judged on (24 Dec 2026, domain/save-order.ts), whether or not it says its order.
+    expect(fn).toMatch(/where: \{ id: matchId, eventId, \.\.\.asDrawn\(drawn\.seen, owner\), \.\.\.asRead\(owner\), sends: row\.sends \}/);
     expect(fn).toMatch(/throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
   });
 });

@@ -43,8 +43,8 @@ const MatchStep = dynamic(() => untilItComes(() => import("./PlayMatchStep").the
 const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ KeptCards }) => KeptCards)));
 /** The two doors it sends a copy through, where no card on this page holds it: what it read, its own pair and where it was made, and whose ball. */
 const KEPT_LIST_DOORS: MatchDoors = {
-  holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn }),
-  scores: (matchId, cells, read, seen, madeIn, ball) => savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball }),
+  holes: (matchId, cells, read, seen, madeIn, from) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn, from }),
+  scores: (matchId, cells, read, seen, madeIn, from, ball) => savePlayMatchCard(matchId, cells, { read, seen, madeIn, from, playerId: ball }),
 };
 
 /** The same files, as the code page asks for them ahead of the tap. */

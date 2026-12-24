@@ -10,7 +10,7 @@ import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/
 import { hasTypedResultMark, readResultOnly } from "@/lib/domain/result-only";
 import { judgeSave, readSends, sendsAfter, sendsColumn, wholeIsOwn, type Page, type Sends } from "@/lib/domain/save-order";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
-import { keepThePress, namedNotIn, pageOf, type SaidOrder } from "@/lib/services/save-order";
+import { keepThePress, namedDisputed, namedNotIn, pageOf, type SaidOrder } from "@/lib/services/save-order";
 import { isResultWrittenOut } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -48,8 +48,8 @@ import type { HoleResult } from "@/lib/domain/types";
  * of the new match goes back. `redrawn` hands it to the door, whose own question has the words (`drawn-again.ts`).
  */
 export type TappedWrite =
-  | { ok: true; holes: HoleResult[]; /** The holes, by number, whose press here is an older one than what the club holds. */ notIn?: number[] }
-  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "later" };
+  | { ok: true; holes: HoleResult[]; /** The match's number now, and the holes whose press here is an older one than what the club holds. */ writeNo: number; notIn?: number[] }
+  | { ok: false; error: string; /** The match's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "later" };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -89,7 +89,7 @@ export function tapsInOrder(input: {
   /** The match holds a Final result: no hole of it was played, so its card is blank. */
   result: boolean;
   firstHole: number;
-}): { ok: true; card: HoleResult[]; wrote: number[]; took: number[]; notIn: number[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] } {
+}): { ok: true; card: HoleResult[]; wrote: number[]; took: number[]; notIn: number[] } | { ok: false; error: string; writeNo: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[] } {
   const { page, writeNo, sends, read, sent, stored, result, firstHole } = input;
   const readsAsStored = read !== null && stored.every((h, n) => h === read[n]);
   // Entered from this very page: its card is blank whatever it has heard since.
@@ -103,9 +103,9 @@ export function tapsInOrder(input: {
     const took = result && judged.write.length === 0 ? [] : judged.took;
     return { ok: true, card: under.map((h, n) => (judged.write.includes(n) ? sent[n] : h)), wrote: judged.write, took, notIn: judged.notIn };
   }
-  if (result) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
-  if (pageRead === null) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: stored };
-  return { ok: false, error: tapConflictWords(judged.disputed.map((index) => ({ index })), firstHole), holes: stored };
+  if (result) return { ok: false, error: FINAL_RESULT_ELSEWHERE, writeNo };
+  if (pageRead === null) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo, replaced: stored };
+  return { ok: false, error: tapConflictWords(judged.disputed.map((index) => ({ index })), firstHole), writeNo, ...namedDisputed(judged.disputed, firstHole), holes: stored };
 }
 
 /** Every other phone in the match can land between one read and its write once; more than this is a row that will not settle. */
@@ -141,29 +141,30 @@ export async function writeTappedHoles(input: {
     if (!row) return { ok: false, error: "Match not found.", gone: true };
     if (!stillThisDraw(row, input.seen)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, redrawn: true };
     const stored = storedHoles(row.holes, holes);
+    const { writeNo } = row;
     const kept = readSends(row.sends, holes);
-    const inOrder = page ? tapsInOrder({ page, writeNo: row.writeNo, sends: kept, read, sent: input.sent, stored, result: readResultOnly(row) !== null, firstHole: input.firstHole }) : null;
+    const inOrder = page ? tapsInOrder({ page, writeNo, sends: kept, read, sent: input.sent, stored, result: readResultOnly(row) !== null, firstHole: input.firstHole }) : null;
     if (inOrder && !inOrder.ok) return inOrder;
     const named = inOrder ? namedNotIn(matchId, inOrder.notIn, input.firstHole) : {};
     if (inOrder && inOrder.wrote.length === 0) {
       // Nothing to write. A press that says what the match holds is kept (`keepThePress`), and judged again where the match has moved.
       const pressed = sendsColumn(sendsAfter({ sends: kept, no: row.writeNo, before: stored, after: stored, page, took: inOrder.took, whole: false }));
       if (inOrder.took.length > 0 && !(await keepThePress({ ...row, id: matchId, eventId }, input.seen, pressed))) continue;
-      return { ok: true, holes: stored, ...named };
+      return { ok: true, holes: stored, writeNo, ...named };
     }
-    if (!inOrder && readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
+    if (!inOrder && readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE, writeNo };
     const holdsOtherThan = (card: HoleResult[]) => stored.some((h, n) => h !== card[n]);
     // The same card as is stored is this phone's own, landed with its answer lost: taken below, with nothing written.
-    if (!inOrder && isResultWrittenOut(read) && holdsOtherThan(read) && holdsOtherThan(input.sent)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: stored };
+    if (!inOrder && isResultWrittenOut(read) && holdsOtherThan(read) && holdsOtherThan(input.sent)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo, replaced: stored };
     // A Final result has no hole to take off, so a card with none on it says nothing about it.
-    if (!inOrder && readResultOnly(row) && input.sent.every((h) => h === null)) return { ok: true, holes: stored };
+    if (!inOrder && readResultOnly(row) && input.sent.every((h) => h === null)) return { ok: true, holes: stored, writeNo };
     const verdict = inOrder ?? writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
-    if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
+    if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), writeNo, holes: stored };
     // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
-    if (verdict.wrote.length === 0) return { ok: true, holes: stored };
-    if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+    if (verdict.wrote.length === 0) return { ok: true, holes: stored, writeNo };
+    if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL, writeNo };
     const { startHole } = startOf(row, verdict.card);
-    if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it." };
+    if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it.", writeNo };
     const won = await prisma.match.updateMany({
       // A concession recorded since the read leaves the holes as they were, so it is asked for by name.
       where: { id: matchId, eventId, ...asDrawn(input.seen, row), holes: row.holes, forfeitedBy: row.forfeitedBy, sends: row.sends, scoreStatus: { not: "confirmed" } },
@@ -186,7 +187,7 @@ export async function writeTappedHoles(input: {
     if (won.count > 0) {
       // A hole won, lost or halved is a day of play (`markScoreDay`); a hole only cleared is not. Both doors come through here.
       if (verdict.wrote.some((n) => verdict.card[n] !== null)) await markScoreDay(eventId, row.stageId);
-      return { ok: true, holes: verdict.card, ...named };
+      return { ok: true, holes: verdict.card, writeNo: writeNo + 1, ...named };
     }
   }
   return { ok: false, error: "This match is being changed on another phone. Try again in a moment.", wait: "later" };

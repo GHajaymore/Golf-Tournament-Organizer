@@ -117,7 +117,7 @@ afterAll(async () => {
 describe("a phone that hands in the whole match", () => {
   for (const [page, opts] of [["that says what it read", { readHoles: NONE }], ["from an older page", undefined]] as const) {
     it(`${page}: won on the 5th green is taken, and dormie after the 4th is not finished`, async () => {
-      expect(await savePlayMatchHoles(ids.match, DORMIE, opts)).toEqual({ ok: false, error: "Enter the full round, then submit it." });
+      expect(await savePlayMatchHoles(ids.match, DORMIE, opts)).toEqual({ ok: false, error: "Enter the full round, then submit it.", writeNo: expect.any(Number) });
       expect(await holesNow()).toEqual(NONE);
       expect(await savePlayMatchHoles(ids.match, WON, opts)).toMatchObject({ ok: true, holes: WON });
       expect((await row()).scoredAt).not.toBeNull();
@@ -126,7 +126,7 @@ describe("a phone that hands in the whole match", () => {
 
   it("CONTROL: the same card off the 1st has four holes to play, and is refused", async () => {
     await prisma.stage.update({ where: { id: ids.stage }, data: { teeSheet: JSON.stringify(sheet(1)) } });
-    expect(await savePlayMatchHoles(ids.match, WON, { readHoles: NONE })).toEqual({ ok: false, error: "Enter the full round, then submit it." });
+    expect(await savePlayMatchHoles(ids.match, WON, { readHoles: NONE })).toEqual({ ok: false, error: "Enter the full round, then submit it.", writeNo: expect.any(Number) });
   });
 
   it("the other side may then confirm it, and the round's line and the Nassau board read it as over", async () => {
@@ -151,7 +151,7 @@ describe("a final result is not holes to add to", () => {
       expect(await savePlayMatchHoles(ids.match, mine, { readHoles: NONE })).toMatchObject({ ok: true });
       expect((await savePlayMatchResult(ids.match, "A", "3&2")).ok).toBe(true);
       expect(await holesNow()).toEqual(THREE_AND_TWO);
-      expect(await savePlayMatchHoles(ids.match, card("AHA" + ".".repeat(15)), { readHoles: mine })).toEqual({ ok: false, error: FINAL_RESULT_ELSEWHERE });
+      expect(await savePlayMatchHoles(ids.match, card("AHA" + ".".repeat(15)), { readHoles: mine })).toEqual({ ok: false, error: FINAL_RESULT_ELSEWHERE, writeNo: expect.any(Number) });
       expect(await holesNow()).toEqual(THREE_AND_TWO);
       // A card opened on the result starts blank, and its first tap is the whole card.
       const first = card("B" + ".".repeat(17));

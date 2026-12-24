@@ -181,7 +181,7 @@ export function serverHoldsAfter<T>(outcome: SendOutcome<T>, sent: T): T | null 
  * not yet cleared on the server is "phone" too: the server still has the old
  * score, and that is the honest thing to say about it.
  */
-export type HoleSync = "none" | "phone" | "sent" | "refused" | "notSaved";
+export type HoleSync = "none" | "phone" | "sent" | "refused" | "notSaved" | "changed";
 
 /** What a golfer reads beside a hole. A few words, no jargon. "Not sent" is tried again; "Not saved" never is. */
 export const HOLE_SYNC_WORDS: Record<Exclude<HoleSync, "none">, string> = {
@@ -189,6 +189,7 @@ export const HOLE_SYNC_WORDS: Record<Exclude<HoleSync, "none">, string> = {
   sent: "Sent",
   refused: "Not sent",
   notSaved: "Not saved",
+  changed: "Changed",
 };
 
 export function holeSyncs(input: {
@@ -214,10 +215,11 @@ export function holeSyncs(input: {
  * One hole for several cards — the group's hole on a phone keeping the
  * foursome. The worst of them, because "Sent" for the hole must be true of
  * every card on it: one that is not sent any more outranks a refusal, which
- * outranks a hole still on the phone, which outranks a hole that is sent.
+ * outranks a hole still on the phone, which outranks one changed at the club,
+ * which outranks a hole that is sent.
  */
 export function combineHoleSyncs(cards: ReadonlyArray<readonly HoleSync[]>, holes: number): HoleSync[] {
-  const rank: Record<HoleSync, number> = { none: 0, sent: 1, phone: 2, refused: 3, notSaved: 4 };
+  const rank: Record<HoleSync, number> = { none: 0, sent: 1, changed: 2, phone: 3, refused: 4, notSaved: 5 };
   return Array.from({ length: holes }, (_, i) =>
     cards.reduce<HoleSync>((worst, c) => {
       const s = c[i] ?? "none";
@@ -225,6 +227,13 @@ export function combineHoleSyncs(cards: ReadonlyArray<readonly HoleSync[]>, hole
     }, "none"),
   );
 }
+
+/**
+ * "Changed" on a hole where the press here was an older one than what the club holds (`OrderAnswer`): the card is sent, and that
+ * press is not on it. Only over "Sent" and a blank: a hole pressed again since says where that press is.
+ */
+export const withChanged = (holes: readonly HoleSync[], changed: readonly number[]): HoleSync[] =>
+  holes.map((sync, i) => (changed.includes(i) && (sync === "sent" || sync === "none") ? "changed" : sync));
 
 /** How many holes are on the phone and not on the server. */
 export function unsentHoles(holes: readonly HoleSync[]): number {
