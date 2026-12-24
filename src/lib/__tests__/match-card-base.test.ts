@@ -597,7 +597,7 @@ describe("the keeper is wired to it (wiring)", () => {
     expect(src).toMatch(/queue\.push\(queued\(\{ strokes: nextCard, read: sender\.reading\(nextCard, screen\.base\) \}\)\)/);
     // The queued card goes, whole, to the one sender the card keeps for its life (which lifts the read past this
     // phone's own landed saves); the keeper does not build a read of its own beside it.
-    expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount, \{ writeNo: props\.card\.writeNo, firstHole: props\.firstHole \}\)\)/);
+    expect(src).toMatch(/useState\(\(\) => matchCardSender<CardCell>\(drawn, holeCount, \{ writeNo: props\.card\.writeNo \}\)\)/);
     expect(src).toMatch(/await sender\(\{ save: props\.save, matchId: props\.match\.id, value \}\)/);
     expect(src).not.toMatch(/sendAgainstBase\(/);
     expect(src).not.toMatch(/base\.current/);

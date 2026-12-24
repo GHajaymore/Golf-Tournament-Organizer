@@ -174,7 +174,7 @@ function TapCard(props: MatchKeeperProps) {
   /** The match as the club holds it, where another phone gave a hole tapped here a different result: the person is asked. */
   const [asked, setAsked] = useStateHere<{ theirs: HoleResult[]; /** By index, as the club named them. */ disputed?: number[] } | null>(null);
   // One sender for the life of the card: it remembers what the club last answered, which holes are its own and the order of its presses.
-  const [sender] = useState(() => matchCardSender<HoleResult>(drawn, holeCount, { writeNo: m.writeNo, firstHole: props.firstHole ?? 1 }));
+  const [sender] = useState(() => matchCardSender<HoleResult>(drawn, holeCount, { writeNo: m.writeNo }));
   /** Holes whose tap here is an older one than what the club holds: said until that hole is tapped again. */
   const said = useSaidOver(holes);
   const [error, setError] = useState("");

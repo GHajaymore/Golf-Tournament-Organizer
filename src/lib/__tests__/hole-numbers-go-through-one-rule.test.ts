@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
-import { readSource } from "./source";
+import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
  * EVERY HOLE NUMBER ON A CARD GOES THROUGH `holeNumber` (2026-09-29).
@@ -38,6 +38,19 @@ function components(dir = "src/components", out: string[] = []): string[] {
   return out;
 }
 
+/** Every source under a folder, and no test. */
+function sources(dir = "src", out: string[] = []): string[] {
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) {
+      if (e.name !== "__tests__") sources(rel, out);
+    } else if (/\.tsx?$/.test(e.name)) out.push(rel);
+  }
+  return out;
+}
+/** A first hole taken off a hole's number: how two readers of the club's answers found the place on the card (24 Dec 2026). */
+const TAKEN_OFF = /-\s*\(?(?:\w+\.)*firstHole\b/;
+
 /** Draws a card: prints a par against a hole index. */
 const drawsACard = (src: string) => /pars\[(i|hole|c\.i)\]/.test(src);
 
@@ -63,5 +76,18 @@ describe("hole numbers on a card go through one rule", () => {
   it("no card prints a hole as its index plus one", () => {
     const offenders = cards.filter((f) => RAW_HOLE.some((re) => re.test(readSource(f))));
     expect(offenders, "print it with holeNumber(i, firstHole) so a back nine reads 10-18").toEqual([]);
+  });
+
+  /**
+   * AND BACK AGAIN. The club names a hole by its round's nine; the card may be drawn by another (a match arranged on the other nine),
+   * so taking the page's first hole off gives no hole at all, and what the club said of it was dropped without a word.
+   */
+  it("a hole the club names is put on the card by its place, never by taking a first hole off", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+    expect(sources().filter((f) => TAKEN_OFF.test(readSource(f))), "ask `holesNamed` (domain/card-saves.ts)").toEqual([]);
+    for (const reader of ["src/lib/domain/match-card-base.ts", "src/components/useClubCard.ts", "src/lib/domain/match-presses.ts", "src/components/StrokePlayEntry.tsx", "src/components/TeamEntryClient.tsx"]) {
+      expect(readSource(reader), `${reader} reads the club's hole numbers some other way`).toMatch(/\bholesNamed\(/);
+    }
+    for (const copy of ["hole - firstHole", "n - props.firstHole", "h - (firstHole"]) expect(copy, "CONTROL").toMatch(TAKEN_OFF);
+    for (const other of ["firstHole - 1", "startHole - 1 + firstHole", "index + firstHole"]) expect(other, "CONTROL").not.toMatch(TAKEN_OFF);
   });
 });

@@ -1,4 +1,5 @@
 import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
+import { holesNamed } from "@/lib/domain/card-saves";
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
@@ -378,7 +379,7 @@ export function ownWritesAfter<C extends AnyHole>(input: {
  * over it. `tookUp`: a copy found on the phone is on this card, with its own order or none. `forgets`: that copy is done with, and
  * the club has all of it. Every way through a keeper that lays a copy down calls one of the two.
  */
-export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number, asDrawn: { writeNo: number | undefined; firstHole: number } = { writeNo: undefined, firstHole: 1 }) {
+export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C | null)[], holes: number, asDrawn: { writeNo: number | undefined } = { writeNo: undefined }) {
   let club: ClubCard<C> = clubHolds<C>(fitCard<C | null>(drawn, holes));
   const presses = pressesOnACard<C>({ holes, writeNo: asDrawn.writeNo, same: (a, b) => sameHole(a, b) });
   /** The card as the club last SAID it, before any refusal still being asked about. `club.read` moves at the refusal, and a kept copy's read can be the score in doubt. */
@@ -409,7 +410,7 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     };
     let res: MatchCardSent<C>;
     try {
-      res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, seen: input.value.seen, madeIn: input.value.madeIn, from, holes, firstHole: asDrawn.firstHole });
+      res = await sendAgainstBase({ save: input.save, matchId: input.matchId, sent, base: read, seen: input.value.seen, madeIn: input.value.madeIn, from, holes });
     } catch (e) {
       const was = thrownAnswer(e);
       if (n < sends.answered) return late(was);
@@ -493,11 +494,11 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
  */
 export function sendAsMade<C extends AnyHole = CardCell>(input: { save: MatchCardSave<C>; matchId: string; copy: QueuedMatchCard<C> & { over?: boolean }; holes: number }): Promise<MatchCardSent<C>> {
   const { save, matchId, copy, holes } = input;
-  const { from, firstHole = 1 } = copy;
+  const { from } = copy;
   const sent = fitCard<C | null>(copy.strokes, holes);
   const read = fitCard<C | null>(copy.read, holes);
   const base = copy.over ? read : cardToSend<C>(sent, { read, unheard: memoryFound<C>(copy.unheard) }).read;
-  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: copy.madeIn, from, holes, firstHole });
+  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: copy.madeIn, from, holes });
 }
 
 /**
@@ -521,21 +522,18 @@ export async function sendAgainstBase<C extends AnyHole = CardCell>(input: {
   /** The order of its presses, the same way. */
   from?: SaveFrom;
   holes: number;
-  /** The number of the card's first hole: the club names holes by the card. */
-  firstHole?: number;
 }): Promise<MatchCardSent<C>> {
-  const { save, matchId, sent, base, seen, madeIn, from, holes, firstHole = 1 } = input;
+  const { save, matchId, sent, base, seen, madeIn, from, holes } = input;
   const res = await (from ? save(matchId, sent, base, seen, madeIn, from) : madeIn ? save(matchId, sent, base, seen, madeIn) : seen ? save(matchId, sent, base, seen) : save(matchId, sent, base));
   const number = res.writeNo !== undefined ? { writeNo: res.writeNo } : {};
-  const byIndex = (named: readonly number[] | undefined): number[] => (named ?? []).map((hole) => hole - firstHole).filter((i) => i >= 0 && i < holes);
   if (!res.ok) {
-    const disputed = byIndex(res.disputed);
+    const disputed = holesNamed(res.disputed, holes);
     return { ...refusalOf(res, "Couldn't save that card."), ...number, ...(disputed.length > 0 ? { disputed } : {}), ...(res.theirs ? { theirs: fitCard<C | null>(res.theirs, holes) } : {}) };
   }
   const answered = (res.cells ?? res.card) as (C | null)[] | undefined;
   if (!answered) return { ok: true, base, serverHolds: null, theirsWins: false, adopt: (current) => fitCard<C | null>(current, holes), ...number };
   const stored = fitCard<C | null>(answered, holes);
-  const notIn = byIndex(res.notIn);
+  const notIn = holesNamed(res.notIn, holes);
   return {
     ok: true,
     base: stored,

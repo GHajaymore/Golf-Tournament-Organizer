@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { usePendingCard, type PendingCard } from "./usePendingCard";
 import { useSaidOver } from "./useSaidOver";
 import { useStateHere } from "./useStateHere";
+import { holesNamed } from "@/lib/domain/card-saves";
 import { takeInStored, type TakenIn } from "@/lib/domain/card-write";
 import {
   asideForgotten,
@@ -83,7 +84,6 @@ export function useClubCard({
   drawn,
   revision = "",
   writeNo,
-  firstHole = 1,
   enabled = true,
   holding,
   write,
@@ -99,8 +99,6 @@ export function useClubCard({
   revision?: string;
   /** The club's number for the card as it was drawn, 0 for a card nobody has begun. None: a page from before this, which says no order. */
   writeNo?: number;
-  /** The number of the card's first hole: the club names holes by the card. */
-  firstHole?: number;
   enabled?: boolean;
   holding: boolean;
   /** One save: the card, the card this phone read, that one's revision, and the order of its presses where it has one. */
@@ -378,10 +376,9 @@ export function useClubCard({
       }
     }
     sends.current.answered = mine;
-    const byIndex = (named: readonly number[] | undefined): number[] => (named ?? []).map((hole) => hole - firstHole).filter((i) => i >= 0 && i < sent.length);
-    const disputed = res.ok ? [] : byIndex(res.disputed);
+    const disputed = res.ok ? [] : holesNamed(res.disputed, sent.length);
     /** Taken, but the press here is an older one than what the card holds. */
-    const older = res.ok ? byIndex(res.notIn) : [];
+    const older = res.ok ? holesNamed(res.notIn, sent.length) : [];
     presses.answered(from, { taken: res.ok, writeNo: res.writeNo, ...(disputed.length > 0 ? { disputed } : {}) });
 
     // READ BACK: the card as the row holds it, at the length this phone holds cards.

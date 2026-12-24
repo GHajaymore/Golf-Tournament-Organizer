@@ -104,7 +104,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
   /** The club took that copy: the match holds that pair again, and this page is the old one. */
   const [pageIsOld, setPageIsOld] = useStateHere(false);
   // One sender for the life of the card: it remembers what the server last answered, which holes are its own and the order of its presses.
-  const [sender] = useState(() => matchCardSender<CardCell>(drawn, holeCount, { writeNo: props.card.writeNo, firstHole: props.firstHole }));
+  const [sender] = useState(() => matchCardSender<CardCell>(drawn, holeCount, { writeNo: props.card.writeNo }));
   const card = screen.cells;
   /** Holes whose score here is an older press than what the club holds: said until that hole is entered again. */
   const said = useSaidOver(card);

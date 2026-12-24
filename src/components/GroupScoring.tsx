@@ -210,7 +210,6 @@ function GroupCards({
           strokes={cards[p.id]}
           shown={() => cardsNow.current[p.id] ?? []}
           presses={presses}
-          firstHole={firstHole}
           holding={holding(figuresOf(cards[p.id] ?? []))}
           save={savePartner}
           onStatus={report}
@@ -299,7 +298,6 @@ function PartnerQueue({
   strokes,
   shown,
   presses,
-  firstHole,
   holding,
   save,
   onStatus,
@@ -314,7 +312,6 @@ function PartnerQueue({
   shown: () => KeptHole[];
   /** Where this card's queue is told of a press on one of its holes. */
   presses: RefObject<Record<string, (hole: number, card: KeptHole[]) => void>>;
-  firstHole: number;
   holding: boolean;
   /** Absent: the signed-in card's own `saveScorecard`, looked up only when a card is sent. */
   save?: PartnerSave;
@@ -335,7 +332,6 @@ function PartnerQueue({
     drawn,
     revision: partner.revision,
     writeNo: partner.writeNo,
-    firstHole,
     write: (card, read, revision, from) =>
       save
         ? from

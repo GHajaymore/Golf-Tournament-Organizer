@@ -361,7 +361,6 @@ function OneCard({
     drawn: drawnCard,
     revision: initialRevision,
     writeNo: initialWriteNo,
-    firstHole,
     enabled: !locked,
     // This tournament takes the whole card and this one is not whole yet. The
     // holes still go to the device on every tap; only the request waits, and

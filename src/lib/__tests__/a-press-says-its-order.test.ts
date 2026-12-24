@@ -120,7 +120,7 @@ describe("the place of the order in a save", () => {
 
   it("is the sixth, from the card on the screen and from a copy sent as it was made; and one that says none is told no more than before", async () => {
     told.length = 0;
-    const sender = matchCardSender<number>([null, null, null], HOLES, { writeNo: 5, firstHole: 1 });
+    const sender = matchCardSender<number>([null, null, null], HOLES, { writeNo: 5 });
     sender.pressed(0, 4);
     const copy = sender.copyOf({ strokes: [4, null, null], read: [null, null, null], seen: ["zz-a", "zz-b"], madeIn: "zz-e" });
     expect(copy.from).toBeDefined();

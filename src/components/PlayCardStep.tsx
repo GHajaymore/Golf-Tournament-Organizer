@@ -137,7 +137,6 @@ export function PlayCardStep(props: PlayProps) {
     enabled: !following,
     drawn: drawnCard,
     writeNo: props.cardWriteNo,
-    firstHole: props.firstHole ?? 1,
     // A tournament that takes whole cards: kept on the phone until the last
     // hole is in, then sent on its own.
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
