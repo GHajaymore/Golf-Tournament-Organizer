@@ -672,6 +672,8 @@ export const FULL_ONLY = [
   "e2e/two-phones-one-match.spec.ts",
   // 19 Dec 2026: a hole tapped while another tournament is open in the same browser: kept on neither, said, put in by doing what it says, and no stroke on the wrong card (match round and medal).
   "e2e/another-event-open-while-scoring.spec.ts",
+  // Lost scores Part 2, the hard cases (22 Dec): a late save, a tap while a hole saves, the tap after a lost Clear, staff cards with no signal.
+  "e2e/lost-scores-part-2.spec.ts",
   "e2e/staff-kept-cards.spec.ts",
   // The state machine's family walks (PR 3): the core lifecycle every tournament goes through.
   // PR 4: each action that now asks the machine, pressed once in the state it refuses (launch, complete, close a round, every door into scoring).

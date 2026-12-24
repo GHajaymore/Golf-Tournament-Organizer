@@ -21,6 +21,9 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
  *   66         her save was stored and its answer lost, the organizer put the hole back, she taps on: the organizer's
  *              hole stands, the screen names it, and 15 and 45 seconds later the phone has asked for nothing more
  *
+ * B6 and 66 are cured since 24 Dec 2026: the phone says the order of its taps, and a hole somebody else has given since reads
+ * "Changed", with a sentence that names it.
+ *
  * A late request is posted by hand, as `stale-match-save.spec.ts` says why. The service worker is blocked (a route does
  * not see what it handles). Its own club, one tapped match, four invented players and two accounts, deleted afterwards.
  */
@@ -29,8 +32,9 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 test.use({ serviceWorkers: "block" });
 
 /**
- * PARKED until Part 2 of the lost-score fix (aim 8 Jan 2027, latest 15 Jan 2027; whoever builds Part 2 owns them). Said just before
+ * PARKED until Part 2 of the lost-score fix (aim 8 Jan 2027, latest 15 Jan 2027; whoever builds Part 2 owns it). Said just before
  * the step that is wrong today, so a CONTROL that fails is still a red row, and so is a row that begins to pass: take its line out.
+ * One row is left, "patience": Next sends one page's saves one at a time, which the order of the taps does not change.
  */
 const PART_2 = "Part 2 of the lost-score fix: aim 8 Jan 2027, latest 15 Jan 2027";
 
@@ -274,11 +278,10 @@ async function lastHolePutRight(page: Page, baseURL: string) {
   return mistake;
 }
 
-test("B6 (Part 2) RED: the save of a mistake on the last hole lands after she put it right: her last word stands", async ({ page, baseURL }) => {
+test("B6 (Part 2): the save of a mistake on the last hole lands after she put it right: her last word stands", async ({ page, baseURL }) => {
   test.setTimeout(150_000);
   const mistake = await lastHolePutRight(page, baseURL!);
   await arrivesLate(page, mistake);
-  test.fail(true, PART_2);
   expect(await club(), "the old save took the last hole, and the match, from the side that won it").toBe("HHHHHHHHA");
   noOtherErrors();
 });
@@ -294,7 +297,7 @@ test("B6 (Part 2) STAY: the same save lands after the committee signed the match
   noOtherErrors();
 });
 
-test("case 66 (Part 2) NEW: the organizer put a hole back while her answer was lost: it stands, it is named, and the phone asks for nothing more", async ({ page, baseURL }) => {
+test("case 66 (Part 2): the organizer put a hole back while her answer was lost: it stands, it is named, and the phone asks for nothing more", async ({ page, baseURL }) => {
   test.setTimeout(180_000);
   await open(page, baseURL!, "A");
   const { out, seen } = await holdSaves(page, 1, true);
@@ -307,13 +310,12 @@ test("case 66 (Part 2) NEW: the organizer put a hole back while her answer was l
   await saysSent(page, 2);
   await nothingWaiting(page);
   const asked = seen.saves;
-  test.fail(true, PART_2);
   expect(await club(), "the organizer's hole 1 was written over by a save older than it").toBe("AA-------");
   const main = page.getByRole("main").first();
   // The one test that waits: what is on the screen 15 and 45 seconds on is the thing asked.
   for (const more of [15_000, 30_000]) {
     await page.waitForTimeout(more);
-    await expect(strip(page, 1)).toHaveAccessibleName(/won by .*Zz Ailsa.*, sent$/);
+    await expect(strip(page, 1)).toHaveAccessibleName(/won by .*Zz Ailsa.*, changed$/);
     await expect(main, "the screen does not say which hole is different").toContainText(/\bhole 1\b/i);
     expect(seen.saves, "the phone went on sending").toBe(asked);
   }
