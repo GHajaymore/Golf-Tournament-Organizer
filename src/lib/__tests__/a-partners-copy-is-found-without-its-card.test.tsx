@@ -44,7 +44,7 @@ vi.mock("@/app/actions/tournament", () => ({
   },
 }));
 const router = vi.hoisted(() => ({ refreshed: 0 }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => void (router.refreshed += 1) }) }));
+vi.mock("next/navigation", async (original) => ({ ...(await original<object>()), useRouter: () => ({ refresh: () => void (router.refreshed += 1) }) }));
 
 const n = null;
 const ANN: CardsKeptBy = { door: "me", eventId: "zz-e1", playerId: "ann", round: "Round 1" };
