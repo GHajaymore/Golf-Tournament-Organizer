@@ -9,6 +9,7 @@ import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
 import { LoneFlightNote } from "./LoneFlightNote";
+import { useLastAnswer } from "./ReportAnswered";
 
 /**
  * A KNOCKOUT IN SEVERAL FLIGHTS: dividing the field, and adjusting the division.
@@ -111,6 +112,7 @@ export function BracketFlights({
   const [error, setError] = useState("");
   /** What dividing the field, undoing it or renaming a flight did to the prize lines named after one, as the server says it. */
   const [said, setSaid] = useState("");
+  const last = useLastAnswer();
   const firstOpen = criteria.find((c) => !c.unavailable)?.key ?? "handicap";
   const [by, setBy] = useState<FlightCriterion>(firstOpen);
   const recommended = shapes.findIndex((s) => s.recommended);
@@ -133,6 +135,7 @@ export function BracketFlights({
     setSaid("");
     startTransition(async () => {
       const res = await action();
+      last.answered("");
       setSaid(res.ok ? (res.said ?? "") : "");
       if (!res.ok) {
         setErrorAt(at);

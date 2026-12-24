@@ -341,7 +341,7 @@ describe("a tie's result saved while a correction is being worked out", () => {
     let result: unknown = null;
     meanwhile.at = at;
     meanwhile.run = async () => {
-      result = await setBracketWinner("winners-0-0", t.id.Six, [t.id.Six, t.id.Five]);
+      result = await setBracketWinner("winners-0-0", t.id.Six, [t.id.Six, t.id.Five], "");
     };
     const answer = await saveScorecard(t.stages[0], t.id.Tomas, over(-1));
     expect(meanwhile.ran, "the result never landed between the two: this row did not run").toBe(1);

@@ -1,6 +1,9 @@
 "use client";
 import { useState, useTransition } from "react";
 import { approveBracketReport, rejectBracketReport } from "@/app/actions/tournament";
+import { reportShown } from "@/lib/domain/drawn-as-seen";
+import { otherResultWords, type OtherResult } from "@/lib/domain/knockout-ties";
+import { useLastAnswer } from "./ReportAnswered";
 
 export interface BracketReportRow {
   key: string;
@@ -9,8 +12,13 @@ export interface BracketReportRow {
   a: string;
   b: string;
   winner: string;
+  winnerId: string;
+  /** The margin as the player typed it. */
   result: string;
   reportedBy: string;
+  reportedById: string;
+  /** The other player, where the last thing he reported names the other winner. */
+  other?: OtherResult | null;
 }
 
 /**
@@ -20,12 +28,18 @@ export interface BracketReportRow {
  * Above the draw, because it is the thing on this screen that is waiting on
  * somebody. Approving records the result exactly as clicking the winner on the
  * draw would, margin included; turning it down leaves the tie open.
+ *
+ * Both presses say which report was on the page (`reportShown`), so one the other
+ * player has put over it since is answered by nobody who has not read it: the
+ * refusal says what waits now (24 Dec 2026).
  */
 export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   // What a press did to the draw (Set aside asks it again: "Report set aside. The draw stands."), kept after its row goes.
   const [said, setSaid] = useState("");
+  // An answer here is the screen's last one: what the draw or To play was saying of another report comes down with it.
+  const last = useLastAnswer();
   if (rows.length === 0) {
     return said ? (
       <p role="status" style={{ margin: "0 0 20px", fontSize: 14 }}>
@@ -39,6 +53,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
     setSaid("");
     startTransition(async () => {
       const r = await fn();
+      last.answered("");
       if (!r.ok) setError(r.error ?? "That didn't save. Try again.");
       else setSaid(r.said ?? r.draw ?? "");
     });
@@ -72,6 +87,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
                 {r.a} v {r.b}: <strong>{r.winner}</strong> won{r.result ? ` ${r.result}` : ""}
               </div>
               <div style={{ fontSize: 13, color: "var(--color-neutral-500)" }}>Reported by {r.reportedBy}</div>
+              {r.other && <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{otherResultWords(r.other)}</div>}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button
@@ -79,7 +95,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
                 className="btn btn-primary"
                 disabled={pending}
                 aria-label={`Approve: ${r.winner} won ${r.a} v ${r.b}`}
-                onClick={() => act(() => approveBracketReport(r.key))}
+                onClick={() => act(() => approveBracketReport(r.key, reportShown(r)))}
               >
                 Approve
               </button>
@@ -88,7 +104,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
                 className="btn btn-ghost"
                 disabled={pending}
                 aria-label={`Turn down the report of ${r.a} v ${r.b}`}
-                onClick={() => act(() => rejectBracketReport(r.key))}
+                onClick={() => act(() => rejectBracketReport(r.key, reportShown(r)))}
               >
                 Turn down
               </button>

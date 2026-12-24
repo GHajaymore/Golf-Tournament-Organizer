@@ -1020,7 +1020,7 @@ describe("the tournament's course on Event details (saveEvent), once there are s
   async function knockout(want: Wanted): Promise<Made> {
     const t = await tournament({ ...want, event: { bracketMode: "single", ...want.event }, rounds: [{ type: "Bracket Stage", format: "Match Play" }], golfers: [{}, {}, {}, {}] });
     const [tie] = (await loadEventState(t.event))!.brackets.winners.rounds[0].matches;
-    expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])), "fixture: a tie has its winner").toEqual(DONE);
+    expect(await press(() => setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], "")), "fixture: a tie has its winner").toEqual(DONE);
     expect(await prisma.bracketWinner.count({ where: { eventId: t.event } }), "fixture: one result").toBe(1);
     return t;
   }

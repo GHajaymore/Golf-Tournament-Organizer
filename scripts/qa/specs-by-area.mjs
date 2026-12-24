@@ -115,7 +115,8 @@ export const AREAS = {
       "e2e/the-draw-prints.spec.ts",
     ],
     scenarios: ["e"],
-    dateSensitive: false,
+    // organizer-knockout-report.spec.ts reads the club's clock beside a report (24 Dec 2026).
+    dateSensitive: true,
     actions: [],
   },
   "print-kit": {

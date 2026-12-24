@@ -607,3 +607,57 @@ never before it. The rows are `a-first-result-and-a-new-draw-meet.audit.test.ts`
 `a-draw-moves-only-under-the-event-lock.audit.test.ts`; the database's half is migration A074. **A roll-back of
 production to a build from before A074 refuses every knockout result where a draw has changed** (the old build names
 no tie and the trigger stays): drop the trigger first (`docs/claude/migrations.md`, the A074 section).
+
+**Two staff on one tie (24 Dec 2026).** The two players do not tell two desks apart: Ann v Dee stays Ann v Dee while one
+page says Ann won and the other Dee, and one result replaced or deleted the other's with both told yes. So a press also
+says which WINNER its page showed, a player or nobody (`showed`), and is taken only while that is the result that is in,
+asked under the lock (`asThePageShowed`): otherwise the result in stands, nothing is written, no line goes on Recent
+changes, and the presser reads who beat whom. A press for the winner already in is answered yes and writes nothing, so a
+second press of a name is a take-back only on a page that shows that name; never read which press it is off the result
+that happens to be in. A page loaded before `showed` was sent is out of date.
+
+**A margin is for the margin its box showed (24 Dec 2026).** `setBracketResult` is told what the box showed as well as the
+winner beside it: `saw`, as every seen door is (`useTypedBoxes`, `domain/seen-figure.ts`), one margin, or after an answer that
+never came each one the club may hold, the newest first. "None" is said and is not the same as saying nothing. All of it is asked
+under the event's lock, and the first that applies is the answer: the tournament is completed (asked before the lock too); the press
+does not say what it saw, or beside whom, and is out of date (**this door refuses one, where the other seen doors store it**);
+nobody played that tie, a bye or a flight's only player (`tieHadNoMatch`; a "TBD" place is not one, and a walkover between two players
+takes any margin); the winner is not the one shown; the margin that is in is not one the page saw. The margin that is in, sent again, is a
+yes that writes nothing. A margin refused is handed back (`changed`), so the box shows it and the next press is judged like a first
+one; an empty one is "no margin" and never "no result" (`marginSaid`), for her win stands. The rows are
+`two-desks-on-one-tie.audit.test.ts` and `a-flight-of-one.audit.test.ts`; the table by hand is `two-desks-on-one-tie-by-hand.test.ts`.
+
+**The play-off for third holds its match too (24 Dec 2026).** Its result is a card of holes, and a hole is saved by one write of the
+match that never takes the event's lock. So `playOffRefusedUnderLock` holds the match's row (`FOR UPDATE`) before it reads the card.
+The order is Event, then Match, then the match's cards, at every door that takes more than one of them.
+
+**The report a page showed (24 Dec 2026).** A tie holds ONE report and a second is written over it, so the desk read Ann's
+3&2, pressed Approve, and Dee's 1 up was recorded. Approve and Turn down send the report their page showed (`reportShown`:
+who reported, who won, the margin as the row holds it) and are taken only while that is the one that waits
+(`reportAsThePageShowed`, through `reportAsSeenUnderLock`). It is asked straight after the lock, before an owed draw is
+asked: a refused press writes nothing at all. After a refusal the page is NOT refreshed, so a second press can never
+approve a report nobody has read. Never compare by the clock: replaced and then filed again as it was, it is the one shown.
+
+**The first report does not vanish (24 Dec 2026).** Where the OTHER player puts a different winner over a report that waits,
+`fileTieReportUnderLock` writes one Recent changes line ("Report replaced: …", `knockout.report-replaced`); a player's own
+correction writes none. And both screens say beside the report that waits who reported the other result and when, while the
+LAST thing each of the two reported names a different winner (`otherResultsReported`: one read of `AuditLog`, and none where
+no report waits). It reads the other player's last `knockout.report` line, whose `matchId` says by id what it is about
+(`reportSubject`: the report's own row, who reported, who won), never the names in its words: a club corrects a name, and two
+players may have one. A line without the ids, or from somebody no longer in the field, is said nothing of. The report's
+row goes when the report is approved, turned down or set aside, or when a report of another tie, left from before the draw changed,
+is written over: nothing said before that is said of the next one. That line is written in the report's own transaction.
+
+**A result recorded while a report waits says what the report said (24 Dec 2026).** A first result from the draw, To play or Score
+entry is stored whatever a player has reported (she is the Committee), and the report it answers never goes without a word.
+`reportAnswered` (`services/knockout-result.ts`), asked by `tieWriteUnderLock` alone, reads the report's own row under the event's lock,
+never what the page showed, and gives the words and the line. Another winner claimed: whose claim was set aside and when, and one
+Recent changes line (`knockout.set-aside`) in the result's own transaction. The same winner: the report is answered, and its margin was not
+recorded where the desk gave another or none (one margin in two spellings is one: `marginRead`, for this comparison only); no line. A
+report left from before the draw changed is said to be of the tie it was made for, never of this one; where nothing says against whom, the
+desk is told only that it was set aside, and the line is Approve's own ("zz-Bea's report of their tie, after the draw changed; ...",
+`reportOfTheirTieLine`). The margin a player reported is never copied into a result: Approve is the press that takes it, and it names the
+report it records (`own`), so the write says nothing of that one. The three doors hand the words back as `report`; a screen shows them after
+its own yes (`ReportAnswered`), through its own refresh, until the next answer to any press there. The Bracket's presses share one place for
+them, round the whole screen (`HoldsTheLastAnswer`), and its set-up presses (the flights, the arrangement, the play-by dates, the round
+opened again for a disqualified player) take them down too: one of those can make the draw again.

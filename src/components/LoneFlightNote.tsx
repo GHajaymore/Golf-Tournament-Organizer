@@ -15,6 +15,7 @@ import {
 } from "@/lib/domain/flight-of-one";
 import { inWords } from "@/lib/press-in-words";
 import { ConfirmButton } from "./ConfirmButton";
+import { useLastAnswer } from "./ReportAnswered";
 
 /**
  * A FLIGHT THAT HOLDS ONE PLAYER, TOLD TO THE STAFF WITH ITS PRESS (ruling of 24 Dec 2026): on the flights panel, and on the Bracket
@@ -25,11 +26,13 @@ export function LoneFlightNote({ lone, choices, finished }: { lone: LoneFlight; 
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
   const [drawSaid, setDrawSaid] = useState("");
+  const last = useLastAnswer();
   const { flight, player } = lone;
   const run = (press: (key: string, playerId: string) => Promise<{ ok: boolean; error?: string; draw?: string }>, not: string) => {
     setError("");
     startTransition(async () => {
       const res = await inWords(() => press(lone.key, lone.playerId), { not, nothingTyped: true });
+      last.answered("");
       if (!res.ok) setError(res.error ?? "Couldn't save that.");
       else if (res.draw) setDrawSaid(res.draw);
     });

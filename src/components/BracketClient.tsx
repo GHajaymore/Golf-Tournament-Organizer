@@ -15,9 +15,11 @@ import {
 } from "@/lib/domain/bracket-layout";
 import { marginWords } from "@/lib/domain/my-tie";
 import type { PlayBy } from "@/lib/domain/knockout-play-by";
+import { NOTHING_TO_TAKE_BACK } from "@/lib/domain/drawn-as-seen";
 import { emptyFlightWords, type FlightDrawn } from "@/lib/domain/flight-of-one";
 import { createPortal } from "react-dom";
 import { BracketPrint } from "./BracketPrint";
+import { ReportAnswered, useLastAnswer } from "./ReportAnswered";
 import { inWords } from "./useAction";
 import { useSaveQueue } from "./useSaveQueue";
 import { useTypedBoxes } from "./useTypedBoxes";
@@ -30,7 +32,7 @@ import { bracketScreenName } from "@/lib/domain/bracket-name";
 import { Icon } from "./Icon";
 import { SeenLine } from "./SeenLine";
 import { leaveOnEnter } from "@/lib/leave-on-enter";
-import { cleanMargin, MAX_MARGIN } from "@/lib/domain/score-payload";
+import { cleanMargin, marginSaid, MAX_MARGIN } from "@/lib/domain/score-payload";
 
 /* The drawing's measures, in pixels. A seat is a tap target: 44px, the touch
    minimum (CLAUDE.md; `globals.css` holds `.bracket-seat` to it under a finger
@@ -76,7 +78,8 @@ function winnerRefusal({ error = "That result could not be recorded.", failed }:
     return `${why} Reload the draw before you press the name again: pressing a recorded winner takes the result back.`;
   }
   // A refusal that already says to reload (the draw has changed, a page out of date: n14) is said as it is: never "record it again" on a tie that was never played (Q2).
-  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || /\bReload\b/.test(error) ? error : `${error} Reload the draw and record it again.`;
+  // Nor is a press that takes back a result already taken back told to record one.
+  return failed || /^Locked/.test(error) || error === OTHER_EVENT_WORDS || error === NOTHING_TO_TAKE_BACK || /\bReload\b/.test(error) ? error : `${error} Reload the draw and record it again.`;
 }
 
 /**
@@ -103,13 +106,17 @@ interface Margins {
   recording: string;
   /** A winner pressed waits behind the margins already on their way, so a margin never lands on the other player's win. */
   press: (m: BracketMatch, work: () => Promise<void>) => void;
+  /** What the last answer on this screen said of a player's report, or ""; and the place an answer puts it (`useLastAnswer`). */
+  report: string;
+  tell: (report: string) => void;
 }
 
 function useMargins(views: BracketView[], results: Record<string, string>): Margins {
   const ties = views.flatMap((v) => v.rounds.flatMap((r) => r.matches));
   const decided = ties.filter((m) => m.winnerId !== null && !tieNotReady(m));
   const queue = useSaveQueue();
-  const boxes = useTypedBoxes(new Map(decided.map((m) => [marginRow(m), cleanMargin(results[m.key])] as const)), { read: marginIn, write: (margin) => margin, queue });
+  const last = useLastAnswer();
+  const boxes = useTypedBoxes(new Map(decided.map((m) => [marginRow(m), cleanMargin(results[m.key])] as const)), { read: marginIn, write: (margin) => margin, queue, say: marginSaid });
   const [savedRow, setSavedRow] = useState("");
   // "Saved" goes with the winner it was said of: come back to, that winner starts with no margin.
   if (savedRow && !decided.some((m) => marginRow(m) === savedRow)) setSavedRow("");
@@ -134,6 +141,7 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
       // With the result the box showed when the typing began: one another screen changed meanwhile is refused in words.
       const sent = boxes.leave(row, typed, async (saw) => {
         const res = await setBracketResult(m.key, typed, m.winnerId ?? "", { saw: saw((result) => ({ result })) });
+        last.answered("");
         if (res?.ok) setSavedRow(row);
         return res;
       });
@@ -155,6 +163,8 @@ function useMargins(views: BracketView[], results: Record<string, string>): Marg
       return words ? [{ tie, words }] : [];
     }),
     recording: pressing ? pressed : "",
+    report: last.words,
+    tell: last.answered,
     press: (m, work) => {
       answered(notKept(m));
       setPressed(m.key);
@@ -470,8 +480,11 @@ export function BracketDrawing({
         onClick={() =>
           clickable &&
           margins?.press(m, async () => {
-            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""]), { not: "Not recorded", nothingTyped: true });
+            // With the two players it was drawn with goes the winner it shows: that is what makes a second press of a name a take-back.
+            const result = await inWords(() => setBracketWinner(matchKey, slot.playerId!, [m.a.playerId ?? "", m.b.playerId ?? ""], m.winnerId ?? ""), { not: "Not recorded", nothingTyped: true });
             setRefused(result.ok ? "" : winnerRefusal(result));
+            // What a player's report said that this result answered; an answer that says nothing of one takes the last words down.
+            margins?.tell(result.ok ? (result.report ?? "") : "");
             // Kept while the screen is open: the next winner pressed is no reason to stop saying that the draw has changed.
             if (result.ok && result.draw) setDrawSaid(result.draw);
           })
@@ -503,6 +516,7 @@ export function BracketDrawing({
           {refused}
         </p>
       )}
+      <ReportAnswered words={margins?.report ?? ""} margin="12px 14px 0" />
       {drawSaid && (
         <p role="status" data-draw-said="" style={{ margin: "12px 14px 0", fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" }} ref={bringIntoView}>
           {drawSaid}

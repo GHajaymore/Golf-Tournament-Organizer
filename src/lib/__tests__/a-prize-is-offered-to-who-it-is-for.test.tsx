@@ -97,7 +97,7 @@ async function playTheDraw(champion: string) {
         if (!m.a.playerId || !m.b.playerId || m.winnerId) continue;
         const two = [m.a.playerId, m.b.playerId];
         const winnerId = two.includes(champion) ? champion : [...two].sort()[0];
-        expect(await T.recordTieResult({ key: m.key, players: [two[0], two[1]], winnerId, how: "played", margin: "3&2" })).toMatchObject({ ok: true });
+        expect(await T.recordTieResult({ key: m.key, players: [two[0], two[1]], winnerId, how: "played", margin: "3&2", showed: "" })).toMatchObject({ ok: true });
       }
     }
   }

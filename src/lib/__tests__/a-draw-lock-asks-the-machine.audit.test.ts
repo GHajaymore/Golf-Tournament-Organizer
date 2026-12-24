@@ -120,7 +120,7 @@ describe("the draw scope asks the machine (three flights, real rows)", () => {
   it("a result in the LAST flight shuts the draw in the machine and in every flight action, in the machine's words", async () => {
     const s = await state();
     const tie = bracketDraws(s.brackets)[2].view.rounds[0].matches.find((m) => m.a.playerId && m.b.playerId)!;
-    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!])).toEqual({ ok: true });
+    expect(await setBracketWinner(tie.key, tie.a.playerId!, [tie.a.playerId!, tie.b.playerId!], "")).toEqual({ ok: true });
 
     expect(await winners(), "a BracketWinner row is the result").toBeGreaterThan(0);
     const lock = await scopeLockFor(eventId, "draw");

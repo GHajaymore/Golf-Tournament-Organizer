@@ -85,7 +85,7 @@ const round = async (r = 0, draw = 0) => {
   return view.rounds[r].matches.map((m) => `${m.a.playerId ?? m.a.name} v ${m.b.playerId ?? m.b.name}${m.winnerId ? ` > ${m.winnerId}` : ""}`);
 };
 const win = async (key: string, a: string, b: string, w: string, how = "played", margin = "3&2") => {
-  const r = await T.recordTieResult({ key, players: [a, b], winnerId: w, how, margin });
+  const r = await T.recordTieResult({ key, players: [a, b], winnerId: w, how, margin, showed: "" });
   expect(r.ok, `${key} ${a} v ${b}: ${r.error}`).toBe(true);
 };
 const places = async () => finishingPositions(await state()).map((x) => `${x.playerId}:${x.rank}`);
@@ -162,7 +162,7 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
   // It fixed the draw from here until 24 Dec 2026: held by a card still open to correction, it held the wrong players in it.
   it("no result comes before the round is closed: it is refused, and fixes nothing", async () => {
     medalThenFour();
-    expect(await T.recordTieResult({ key: "winners-0-0", players: ["p01", "p04"], winnerId: "p04", how: "played", margin: "3&2" })).toEqual({
+    expect(await T.recordTieResult({ key: "winners-0-0", players: ["p01", "p04"], winnerId: "p04", how: "played", margin: "3&2", showed: "" })).toEqual({
       ok: false,
       error: "Round 1 is not closed yet, so this draw may still change. Close Round 1 first, then record the result.",
     });
@@ -184,7 +184,7 @@ describe("K2: a draw published to the players never moves (ruling 14)", () => {
     await T.publishToPlayers("e");
     await T.removeSignup("p05");
     await win("winners-0-1", "p04", "p05", "p04", "walkover");
-    expect((await undoTieResult({ key: "winners-0-1", players: ["p04", "p05"] })).ok).toBe(true);
+    expect((await undoTieResult({ key: "winners-0-1", players: ["p04", "p05"], showed: "p04" })).ok).toBe(true);
     expect(await round()).toEqual(EIGHT);
   });
 
@@ -306,9 +306,9 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
 
   it("a walkover taken back while the round is open does not take the published draw down, and is not given again until it is closed", async () => {
     await reopened(true, 71, true);
-    expect((await undoTieResult({ key: "winners-0-1", players: ["p02", "p03"] })).ok).toBe(true);
+    expect((await undoTieResult({ key: "winners-0-1", players: ["p02", "p03"], showed: "p02" })).ok).toBe(true);
     expect(event().bracketDraw).toBe(AS_PUBLISHED);
-    expect(await T.recordTieResult({ key: "winners-0-1", players: ["p02", "p03"], winnerId: "p02", how: "walkover" })).toEqual({
+    expect(await T.recordTieResult({ key: "winners-0-1", players: ["p02", "p03"], winnerId: "p02", how: "walkover", showed: "" })).toEqual({
       ok: false,
       error: "Round 1 is open again, so this draw may still change. Close Round 1 first, then record the result.",
     });
@@ -331,7 +331,7 @@ describe("the qualifying round re-opened and closed again asks the draw, and onl
     medalThenFour({ status: "draft" });
     s0Closed();
     await win("winners-0-0", "p01", "p04", "p04");
-    expect((await undoTieResult({ key: "winners-0-0", players: ["p01", "p04"] })).ok).toBe(true);
+    expect((await undoTieResult({ key: "winners-0-0", players: ["p01", "p04"], showed: "p04" })).ok).toBe(true);
     expect(event().bracketDraw).toBe("");
   });
 });
@@ -604,7 +604,7 @@ describe("K3: a plate's places are fixed by the draw sheet", () => {
     await win("winners-0-2", "p03", "p06", "p03");
     await win("winners-0-3", "p02", "p07", "p02");
     expect(await round(0, 1)).toEqual([`${A} v p07`, `${B} v p06`]);
-    const early = await T.recordTieResult({ key: "consolation-0-0", players: ["p07", "p06"], winnerId: "p07", how: "played", margin: "6&5" });
+    const early = await T.recordTieResult({ key: "consolation-0-0", players: ["p07", "p06"], winnerId: "p07", how: "played", margin: "6&5", showed: "" });
     expect(early.ok, "nobody's tie: p06 and p07 are in different halves").toBe(false);
     await win("winners-0-0", "p01", "p08", "p01");
     expect(await round(0, 1)).toEqual(["p08 v p07", `${B} v p06`]);
@@ -743,7 +743,7 @@ describe("K5: the arrangement is not changed once a result is in", () => {
     await win("winners-0-0", "p01", "p08", "p01", "played", "7&6");
     expect(await T.setBracketMode(mode)).toEqual({ ok: false, error: "This knockout has results. Clear them before changing how the field is divided." });
     expect(event().bracketMode).toBe("single");
-    await undoTieResult({ key: "winners-0-0", players: ["p01", "p08"] });
+    await undoTieResult({ key: "winners-0-0", players: ["p01", "p08"], showed: "p01" });
     expect((await T.setBracketMode(mode)).ok).toBe(true);
   });
 

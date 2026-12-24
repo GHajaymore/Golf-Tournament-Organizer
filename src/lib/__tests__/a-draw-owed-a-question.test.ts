@@ -53,7 +53,9 @@ const NEW = [5, 1, 2, 3].map(P);
 const event = () => fake.db.Event[0] as Row;
 const medal = () => fake.db.Stage[0] as Row;
 const drawn = () => JSON.parse(event().bracketDraw as string);
-const lines = () => ((fake.db.AuditLog ?? []) as Row[]).map((l) => `${l.actor}: ${l.detail}`);
+/** What the record says of the draw: a player's report writes a line of its own beside it (`reportLines`). */
+const lines = () => ((fake.db.AuditLog ?? []) as Row[]).filter((l) => l.action !== "knockout.report").map((l) => `${l.actor}: ${l.detail}`);
+const reportLines = () => ((fake.db.AuditLog ?? []) as Row[]).filter((l) => l.action === "knockout.report");
 const busy = () => {
   fake.hooks.onLock = () => {
     throw new Error("canceling statement due to lock timeout");
@@ -269,7 +271,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
   const reports = () => ((fake.db.BracketReport ?? []) as Row[]).length;
   const mark = () => void (medal().drawOwedAt = new Date("2026-06-06T19:00:00Z"));
   const DOORS = {
-    record: () => recordTieUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, actor: "zz Sec" }),
+    record: () => recordTieUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, pressed: { press: "first", showed: "" }, actor: "zz Sec" }),
     report: () =>
       fileTieReportUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, reporterIds: new Set([P(1)]), actor: "zz Sec", at: new Date("2026-06-07T09:00:00Z") }),
   };
@@ -295,7 +297,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
       published();
       cardOf(4, 80);
       mark();
-      const press = () => recordTieUnderLock({ eventId: "e", key: SECOND, winnerId: P(2), result: "3&2", seen: THEY, actor: "zz Sec" });
+      const press = () => recordTieUnderLock({ eventId: "e", key: SECOND, winnerId: P(2), result: "3&2", seen: THEY, pressed: { press: "first", showed: "" }, actor: "zz Sec" });
       expect(await press()).toMatchObject({ ok: true, players: THEY.join("|"), draw: CHANGED });
       expect([results(), drawn(), medal().drawOwedAt, lines()]).toEqual([1, NOW, null, [`zz Sec: ${CHANGED}`]]);
     });
@@ -308,6 +310,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
       expect(answer).toMatchObject({ ok: true });
       expect(JSON.stringify(answer)).not.toContain("draw has changed");
       expect([reports(), drawn(), lines()]).toEqual([1, NOW, [`zz Sec: ${CHANGED}`]]);
+      expect(reportLines(), "the report's own line, about the row it is kept on, who reported and who won").toMatchObject([{ matchId: [(fake.db.BracketReport as Row[])[0].id, P(2), P(2)].join(":"), detail: expect.stringMatching(/: zz p02 beat zz p03 3&2, reported by zz p02 for approval$/) }]);
     });
   });
 
@@ -348,7 +351,13 @@ describe("a result, a report and an approval ask an owed draw first", () => {
     fake.add("BracketReport", { eventId: "e", key: KEY, winnerId: P(1), result: "3&2", reportedById: P(1), reportedBy: `zz ${P(1)}`, players: PAIR.join("|") });
     fifthIsFirst();
     mark();
-    expect(await approveTieReportUnderLock({ eventId: "e", key: KEY, actor: "zz Sec" })).toMatchObject({ ok: true, draw: "" });
+    // On another report than the page showed it is refused, and the draw is asked nothing: a refused press writes nothing at all.
+    const showed = { by: P(1), winnerId: P(1), margin: "3&2" };
+    const another = await approveTieReportUnderLock({ eventId: "e", key: KEY, showed: { ...showed, margin: "2&1" }, actor: "zz Sec" });
+    expect(another).toMatchObject({ ok: false, changed: true, error: expect.stringMatching(/^That report has changed since this page was loaded: zz p01 reported beating zz p04 3&2, so nothing was recorded\./) });
+    expect([results(), reports(), drawn(), lines()]).toEqual([0, 1, OLD, []]);
+    expect(medal().drawOwedAt, "the question still waits for a press that is taken").not.toBeNull();
+    expect(await approveTieReportUnderLock({ eventId: "e", key: KEY, showed, actor: "zz Sec" })).toMatchObject({ ok: true, draw: "" });
     expect([results(), reports(), drawn(), medal().drawOwedAt]).toEqual([1, 0, OLD, null]);
     expect(lines()).toHaveLength(1);
     expect(lines()[0]).toContain("The draw was kept: a result has been reported for zz p01 v zz p04.");
@@ -362,20 +371,24 @@ describe("a result, a report and an approval ask an owed draw first", () => {
     const WRITES_ONE = /\b(?:tieWriteUnderLock|writeBracketWinner)\(|\bbracket(?:Winner|Report)\.(?:upsert|create)\w*\(/;
     /** The two writes themselves, which take no lock of their own; and why the one function that changes a result needs no ask. */
     const THE_WRITES = ["tieWriteUnderLock", "writeBracketWinner"];
-    const HOLDS_THE_DRAW: Record<string, string> = { setBracketWinner: "what it writes itself changes a result that is there, which holds the draw; the first is `recordTieUnderLock`'s" };
+    const HOLDS_THE_DRAW: Record<string, string> = { setBracketWinner: "what it writes itself changes a result that is there (`tieAsSeenUnderLock`), which holds the draw; the first is `recordTieUnderLock`'s" };
     const doorsIn = (sources: string[]) =>
       sources
         .flatMap((src) => src.split(/\n(?=(?:export )?(?:async )?function )/).slice(1))
         .map((b) => ({ name: /function (\w+)/.exec(b)![1], body: b.split(/\n\}\r?\n/)[0] }))
         .filter((b) => !THE_WRITES.includes(b.name) && WRITES_ONE.test(b.body));
+    // Approve first asks whether it is the report the page showed, which reads one row and writes nothing (24 Dec 2026).
     const ASKS =
-      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:if \(!input\.seen\.some\(\(id\) => input\.reporterIds\.has\(id\)\)\) return \{ ok: false as const, error: NOT_IN_THE_TIE \};\s*)?(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
+      /await lockEventFirst\(tx, (?:input\.)?eventId\);\s*(?:const asSeen = await reportAsSeenUnderLock\(tx, input, "approve"\);\s*if \(!asSeen\.ok\) return asSeen;\s*)?(?:if \(!input\.seen\.some\(\(id\) => input\.reporterIds\.has\(id\)\)\) return \{ ok: false as const, error: NOT_IN_THE_TIE \};\s*)?(?:const over = await refuseScoreWriteIfCompleted\([^;]*\);\s*if \(over\) return \{ ok: false, error: over \};\s*)?(?:const draw = )?await askTheOwedDraw\(tx, (?:input\.)?eventId, (?:input\.)?actor\);/;
     const everywhere = ["src/app/actions", "src/lib/services"].flatMap((dir) => readdirSync(dir).filter((f) => f.endsWith(".ts")).map((f) => readSource(`${dir}/${f}`)));
     const doors = doorsIn(everywhere);
     expect(doors.map((d) => d.name).sort()).toEqual(["approveTieReportUnderLock", "fileTieReportUnderLock", "recordLoneWinnerUnderLock", "recordTieUnderLock", "setBracketWinner"]);
     for (const d of doors.filter((one) => !HOLDS_THE_DRAW[one.name])) expect(d.body, d.name).toMatch(ASKS);
     const changes = doors.find((d) => d.name === "setBracketWinner")!.body;
-    expect(changes, "its own write is behind a result that is there").toMatch(/if \(existing\) \{\s*const back = await takeBackAwardsWith\([\s\S]*?await writeBracketWinner\([\s\S]*?\} else \{\s*const written = await recordTieUnderLock\(/);
+    // A page that showed nobody sends a first result, and answers there; past it, the result the page showed is in (`asThePageShowed`), or nothing is written.
+    expect(changes, "a first result goes through the one write of one").toMatch(/if \(shown === ""\) \{\s*(?:\/\/[^\n]*\n\s*)*const written = await recordTieUnderLock\([\s\S]*?return written\.draw \? /);
+    expect(changes.split("await writeBracketWinner(").length - 1, "one write of its own").toBe(1);
+    expect(changes, "its own write is behind a result that is there").toMatch(/return written\.draw \? [\s\S]*?const asSeen = await tieAsSeenUnderLock\(tx, [\s\S]*?if \(!asSeen\.ok\) return [\s\S]*?await writeBracketWinner\(tx, /);
     // CONTROL: a door that writes a result and asks nothing is found, and is not one that asks.
     const [planted] = doorsIn(["\nasync function zzRecord(tx: Tx, eventId: string) {\n  await lockEventFirst(tx, eventId);\n  await writeBracketWinner(tx, row);\n}\n"]);
     expect([planted.name, ASKS.test(planted.body)]).toEqual(["zzRecord", false]);
@@ -399,7 +412,7 @@ describe("a first result waits for an open round", () => {
 
   it("one question, asked behind the lock and before anything is written", () => {
     expect(service.split(`await ${ASKED}`).length - 1, "asked by the one write of a first result, and by a report's door").toBe(2);
-    expect(inOrder(bodyOf("tieWriteUnderLock"), ["if (m.winnerId) return", ASKED, "await writeTheDrawDown(tx"])).toBe(true);
+    expect(inOrder(bodyOf("tieWriteUnderLock"), ["asThePageShowed(tieStands(m), input.pressed)", "if (!asked.ok) return asked", ASKED, "await writeTheDrawDown(tx"])).toBe(true);
     for (const door of ["recordTieUnderLock", "approveTieReportUnderLock"]) {
       expect(inOrder(bodyOf(door), [LOCK, "await askTheOwedDraw(tx", "await tieWriteUnderLock(tx"]), door).toBe(true);
     }

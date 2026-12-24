@@ -4,6 +4,7 @@ import { checkTheDraw } from "@/app/actions/knockout-results";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { CHECK_THE_DRAW, DRAW_OWED_WORDS } from "@/lib/domain/bracket";
 import { Icon } from "./Icon";
+import { useLastAnswer } from "./ReportAnswered";
 import { inWords, useAction } from "./useAction";
 
 const WORDS = { margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywhere" } as const;
@@ -19,6 +20,7 @@ const WORDS = { margin: 0, fontSize: 14, lineHeight: 1.5, overflowWrap: "anywher
 export function DrawNotChecked({ owed }: { owed: string | null }) {
   const { pending, error, setError, startTransition } = useAction();
   const [answer, setAnswer] = useState<{ to: string; said: string } | null>(null);
+  const last = useLastAnswer();
   const asks = owed !== null && owed !== answer?.to;
   if (!asks && !answer) return null;
 
@@ -26,6 +28,7 @@ export function DrawNotChecked({ owed }: { owed: string | null }) {
     startTransition(async () => {
       setError("");
       const res: Awaited<ReturnType<typeof checkTheDraw>> = await inWords(() => checkTheDraw());
+      last.answered("");
       if (res.ok) setAnswer({ to: owed ?? "", said: res.said ?? "" });
       else setError(res.error ?? "Couldn't save that.");
     });

@@ -4,6 +4,7 @@ import { setRoundClosed } from "@/app/actions/tournament";
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { DisqualifiedInDraw } from "@/lib/domain/disqualified-in-the-draw";
 import { Icon } from "./Icon";
+import { useLastAnswer } from "./ReportAnswered";
 import { RoundCloseAsk } from "./RoundCloseAsk";
 import { useAction } from "./useAction";
 
@@ -21,6 +22,7 @@ export function DisqualifiedInDrawAdvice({ rows, card = false }: { rows: Disqual
   const [done, setDone] = useState("");
   /** What opening it said: that no knockout result can be recorded until it is closed again. */
   const [waits, setWaits] = useState("");
+  const last = useLastAnswer();
   const round = rows.find((r) => r.round)?.round ?? null;
   const open = opened ?? round?.open ?? false;
 
@@ -30,6 +32,7 @@ export function DisqualifiedInDrawAdvice({ rows, card = false }: { rows: Disqual
       setError("");
       setAsking("");
       const res = await setRoundClosed(round.stageId, shut, confirmUnsigned);
+      last.answered("");
       if (res.needsUnsignedConfirm) setAsking(res.error ?? "");
       else if (!res.ok) setError(res.error ?? "Couldn't save that.");
       else {

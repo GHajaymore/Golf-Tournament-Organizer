@@ -395,6 +395,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Cut made again before a tie is played? The draw is corrected.",
       "Played it? Tap [[Report the result]]. Round before it still open? Wait until it is closed.",
       "The {organizer} confirms it, and the winner moves on.",
+      "One report a match: the last one sent. Agree it first.",
+      "Two different winners reported? The {organizer} is told.",
       "Draw changed since your page opened? Your result is not sent on.",
       "It names your match as it is now. The {organizer} is told.",
       "Lost in the first round? Your plate tie shows here.",

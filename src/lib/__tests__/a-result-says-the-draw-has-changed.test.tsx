@@ -83,13 +83,13 @@ const SCREENS: { where: string; drawn: ReactElement; records: () => void; sends:
   },
   {
     where: "a report approved on Score entry",
-    drawn: <KnockoutTies ties={[tie({ winnerId: ANN.id, winner: ANN.name, margin: " 3&2", reportedBy: DEE.name })]} waiting={0} />,
+    drawn: <KnockoutTies ties={[tie({ winnerId: ANN.id, winner: ANN.name, margin: " 3&2", reportedBy: DEE.name, reportedById: DEE.id, result: "3&2" })]} waiting={0} />,
     records: () => screen.press(screen.button("Approve: Ann Zed won Ann Zed v Dee Zed")),
     sends: "approveBracketReport",
   },
   {
     where: "a report approved on the Bracket",
-    drawn: <BracketReports rows={[{ key: "winners-0-0", round: "Semi-finals", a: ANN.name, b: DEE.name, winner: ANN.name, result: "3&2", reportedBy: DEE.name }]} />,
+    drawn: <BracketReports rows={[{ key: "winners-0-0", round: "Semi-finals", a: ANN.name, b: DEE.name, winner: ANN.name, winnerId: ANN.id, result: "3&2", reportedBy: DEE.name, reportedById: DEE.id }]} />,
     records: () => screen.press(screen.button("Approve: Ann Zed won Ann Zed v Dee Zed")),
     sends: "approveBracketReport",
   },

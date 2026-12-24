@@ -183,7 +183,7 @@ size). The always-on set, whatever the area (`ALWAYS_ON`):
 Kept exactly as in any change's round: somewhere else, the American club, the walks abroad, and
 Safari's and the iPad's screen layers. The scenarios are the area's own (a bracket change plays the
 matchplay knockout; a Rounds-screen change plays all eleven); an area with none plays none.
-**Countries:** all six when the area's specs read days, times or zones (`dateSensitive` — print kit,
+**Countries:** all six when the area's specs read days, times or zones (`dateSensitive` — brackets, print kit,
 rounds, registration, tee sheet, reports, the player app), otherwise the three that round's number
 picks, as any function round.
 

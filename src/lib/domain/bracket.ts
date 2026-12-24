@@ -1049,6 +1049,17 @@ export function tieNotReady(m: Pick<BracketMatch, "a" | "b">): string | null {
   return null;
 }
 
+/**
+ * NOBODY EVER PLAYS THIS TIE: a first-round bye, or the only player of a flight (`lonePlayerIn`), each against a place nobody can stand
+ * in. A margin is holes up with holes to play, against an opponent (Rule 3.2a(3)), so there is none to record here, whoever is through.
+ * A place still "TBD" is not one: somebody will stand in it.
+ */
+export function tieHadNoMatch(m: Pick<BracketMatch, "a" | "b">): boolean {
+  return Boolean(m.a.bye || m.b.bye);
+}
+/** What a margin sent beside such a tie is told (Golf Product Lead, 24 Dec 2026, seventeenth sheet, 5a). */
+export const NOBODY_PLAYED_THAT_TIE = "Nobody played that tie, so there is no margin to record.";
+
 export function buildBracket(
   kind: BracketKind,
   /** In seeding order. A plate's may hold places still waiting on a loser (`plateField`). */
