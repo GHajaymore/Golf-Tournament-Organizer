@@ -39,7 +39,7 @@ vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it mea
 import { ContestsClient, type ContestView } from "@/components/ContestsClient";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { afterNaming, disqualifiedChip, leftChip, shownAsWinners, somebodyNamed, stillInThePot, withLeavers, type Names } from "./who-was-shown-as-the-winner";
+import { afterNaming, disqualifiedChip, drawnAsWinners, leftChip, shownAsWinners, somebodyNamed, stillInThePot, withLeavers, type Names } from "./who-was-shown-as-the-winner";
 
 /**
  * A REFUSED WINNER IS SAID WHERE THE PRESS WAS (slot 17; the Golf Product Lead's ruling of 24 Dec 2026, third sheet, 1b). Hard cases
@@ -202,6 +202,16 @@ describe("after an answer that was lost", () => {
     await press(chip("winner", L));
     expect(pressedOver([]), "it never arrived").toEqual({ taken: true, winners: [L] });
     expect(pressedOver([L]), "it had arrived").toEqual({ taken: true, winners: [L] });
+  });
+
+  it("CX-21 Ambrose pressed off, the answer lost, pressed off again: both lists are said, and the club can tell which one the card drew", async () => {
+    await drawnWith(contest(PIN, [A]));
+    answers(WINNERS, lost());
+    await press(chip("winner", A));
+    await press(chip("winner", A));
+    const last = club.sent.filter(([door]) => door === WINNERS).at(-1)!.slice(1);
+    expect(shownAsWinners(last)).toEqual([[], [A]]);
+    expect(drawnAsWinners(last), "her own lost press was said as what the card drew, so nobody is taken for the answer").toEqual([A]);
   });
 
   it("CX-16 lost on one contest, then a press on the other, which Lettice has won since: refused, for that one's card never showed her", async () => {

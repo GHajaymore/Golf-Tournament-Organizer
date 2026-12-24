@@ -13,7 +13,8 @@ import { PrismaClient } from "@prisma/client";
  *
  * CW-* and PT-9 are Golf's rows; CX-* are the Test Engineer's, worked from the same ruling. RED today, every one, because the door is
  * told nothing of what the page showed; the record's line (CW-3 and CK-1, CX-20) because one is always written; CK-9b because that door
- * never looks at who has won. These, and three names or more, are the Golf Product Lead's fifth sheet (24 Dec 2026, section 3).
+ * never looks at who has won. These, and three names or more, are the Golf Product Lead's fifth sheet (24 Dec 2026, section 3); CX-21 and
+ * CX-22, the same press sent again after a lost answer, are the seventh (section 3).
  * What must stay as it is today (CW-2, CW-3, CW-4, CW-6, CW-7 among it) is in the controls file.
  *
  *   npx vitest run --config vitest.audit.config.ts a-contest-winner-is-refused-when-the-page-is-behind
@@ -202,8 +203,8 @@ describe("the winner's chip (`setContestWinners`), pressed on a page that is beh
 });
 
 /**
- * WHERE THE CLUB HOLDS ALREADY WHAT WAS SENT, the record's line is written only if the page showed that same list. `Nobody won it` from a
- * page that shows no winner is an answer (CW-6 and CK-7, controls). These are not.
+ * WHERE THE CLUB HOLDS ALREADY WHAT WAS SENT, the record's line is written only if the page HAD DRAWN that same list: her own press whose
+ * answer was lost is not one it drew. `Nobody won it` from a page that shows no winner is an answer (CW-6 and CK-7, controls). These are not.
  */
 describe("the club holds already what was pressed, and the page showed something else: Saved, and no line on the record", () => {
   it("CX-20 the page shows Ambrose, he was disqualified since, he is pressed off: Saved, and the contest still asks who won it", async () => {
@@ -218,6 +219,36 @@ describe("the club holds already what was pressed, and the page showed something
     // And the question can still be answered, from the page as it now is.
     expect(await desk.name(pin, [], showedWinners([]))).toMatchObject({ ok: true });
     expect([await d.waits(pin), await d.lastLine(pin)]).toEqual([false, `${PIN}: nobody won it`]);
+  });
+
+  // The fault these hold: the line judged on ANY list sent, the lost one among them.
+  it.each([
+    { first: "had arrived", arrived: true },
+    { first: "never arrived", arrived: false },
+  ])("CX-21 the page draws Ambrose, he was disqualified since, he is pressed off and the answer lost ($first); pressed off again: Saved, no line, and the contest still asks", async ({ arrived }) => {
+    const d = await desk.day();
+    const { Ambrose } = d.id;
+    const pin = await d.contest(["Ambrose"]);
+    expect(await disqualifyPlayer(Ambrose, "zz signed for a lower score"), "STAGING").toMatchObject({ ok: true });
+    const before = await d.written(pin);
+    expect(await d.waits(pin), "STAGING: his disqualification took the winner back").toBe(true);
+    if (arrived) await desk.name(pin, [], showedWinners([Ambrose]));
+    expect(await desk.name(pin, [], showedWinners([], [Ambrose]))).toMatchObject({ ok: true });
+    expect(await d.waits(pin), "her own lost press was taken for a page that showed nobody, and answered a question she never saw").toBe(true);
+    expect(await d.written(pin)).toEqual(before);
+    // The page is then drawn again, shows nobody and asks: now it is an answer.
+    expect(await desk.name(pin, [], showedWinners([]))).toMatchObject({ ok: true });
+    expect([await d.waits(pin), await d.lastLine(pin)]).toEqual([false, `${PIN}: nobody won it`]);
+  });
+
+  it("CX-22 the page draws Ambrose, who is not disqualified; pressed off, the answer lost but it had arrived; pressed off again: Saved twice, no winner, ONE line", async () => {
+    const d = await desk.day();
+    const { Ambrose } = d.id;
+    const pin = await d.contest(["Ambrose"]);
+    expect(await desk.name(pin, [], showedWinners([Ambrose]))).toMatchObject({ ok: true });
+    expect(await desk.name(pin, [], showedWinners([], [Ambrose])), "her own lost press was refused as somebody else's").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual([]);
+    expect((await d.written(pin)).lines).toBe(1);
   });
 
   it.each([

@@ -9,11 +9,14 @@
  */
 export type Names = readonly string[];
 
-// ── THE ADAPTER. The builder changes these five to the shape chosen, never a row. ─────────────────────────────────────────────
+// ── THE ADAPTER. The builder changes these six to the shape chosen, never a row. ─────────────────────────────────────────────
 
 /**
  * One more trailing argument: `{ saw: { winnerIds } }`; after a lost answer a list of them, the newest first (the shape of every other
  * press that says what it saw). An EMPTY list is a page that showed no winner, which is not a press that says nothing.
+ *
+ * THE LAST OF THE LISTS IS THE ONE THE PAGE DREW; any before it are her own presses whose answers were lost (seventh sheet, 3). For the
+ * refusal both count as shown; for the record's line only the drawn one does. If the order is not certain in the build, name it here.
  */
 export const showedWinners = (...lists: readonly Names[]): unknown => {
   const records = lists.map((ids) => ({ winnerIds: [...ids] }));
@@ -31,6 +34,8 @@ export function shownAsWinners(args: readonly unknown[]): string[][] | null {
   }
   return null;
 }
+/** Of those lists, the one the page had drawn when the press was made; null when the press says nothing. */
+export const drawnAsWinners = (args: readonly unknown[]): string[] | null => shownAsWinners(args)?.at(-1) ?? null;
 /** The winners a refusal hands back for the page to show; undefined when it hands back none. */
 export const handedBack = (said: { changed?: Record<string, unknown> }): string[] | undefined => {
   const ids = said.changed?.winnerIds;

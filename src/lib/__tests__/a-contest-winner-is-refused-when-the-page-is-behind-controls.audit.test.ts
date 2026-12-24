@@ -112,6 +112,16 @@ describe("the winner's chip, pressed on a page that is up to date", () => {
     expect(await d.winners(pin)).toEqual(["Ambrose"]);
   });
 
+  // Where the first HAD arrived the record holds two lines today, not one: that half is in the other file.
+  it("CX-22 the page draws Ambrose; pressed off, the answer lost and it never arrived; pressed off again: no winner, and one line on the record", async () => {
+    const d = await desk.day();
+    const { Ambrose } = d.id;
+    const pin = await d.contest(["Ambrose"]);
+    expect(await desk.name(pin, [], showedWinners([], [Ambrose]))).toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual([]);
+    expect((await d.written(pin)).lines, "a winner was taken off, and the record does not say so").toBe(1);
+  });
+
   it("CK-4 the winner on the page has withdrawn since, and Lettice was measured level: both, for what was measured stands", async () => {
     const d = await desk.day();
     const pin = await d.contest(["Ambrose"]);
