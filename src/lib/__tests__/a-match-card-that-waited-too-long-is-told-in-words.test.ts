@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * A side's stroke card now waits its turn behind any staff press that holds the tournament. A wait that runs out (P2028) and one of
  * two transactions the database ended (40P01) came back to the player as the database's own text, because the two doors a player
  * keeps a match card at RETURN what was thrown, and only a thrown message is hidden in production. They answer the busy sentence,
- * and with no card: a card beside a refusal opens the question "which card", with nothing on the other side of it. Without one the
- * answer carries no mark, so the phone keeps its copy and sends it again (`sendFate`).
+ * and with no card: a card beside a refusal opens the question "which card", with nothing on the other side of it. The card may be
+ * in and only what follows it ended, so the answer says the club may hold it (`mayHold`), and carries no mark that stops the phone
+ * sending its copy again (`sendFate`).
  *
  * The two doors over a database in memory, with the one writer of a side's card stood in to throw. That the lock is waited for at
  * all, and in which order, is on real rows and in `event-lock-is-taken-first.test.ts`.
@@ -78,13 +79,13 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe.each(DOORS)("a player's match card, by %s", (_door, send) => {
-  it.each(ENDED)("ended by the database (%s): the busy sentence and nothing else, so the phone keeps its copy", async (_code, thrown, logged) => {
+  it.each(ENDED)("ended by the database (%s): the busy sentence, and that the club may hold it, so the phone keeps its copy", async (_code, thrown, logged) => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     writer.throws = thrown;
     const answer = await send();
     expect(writer.asked, "CONTROL: the door reached the writer").toBe(1);
     // The whole answer: no `card`, no `theirs`, no mark that would stop the phone sending it.
-    expect(answer).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL });
+    expect(answer).toEqual({ ok: false, error: EVENT_BUSY_REFUSAL, mayHold: true });
     expect(answer.error, "the database's own text").not.toMatch(/prisma|raw query|transaction|40P01|P2028/i);
     expect(sendFate(answer), "it stays in the queue and is tried again").toBe("again");
     expect(beasFirst(), "nothing was written").toBe(5);
@@ -94,7 +95,8 @@ describe.each(DOORS)("a player's match card, by %s", (_door, send) => {
 
   it("CONTROL: a refusal of the app's own is still said in its own words", async () => {
     writer.throws = new Error("zz: this round has no stroke index");
-    expect(await send()).toEqual({ ok: false, error: "zz: this round has no stroke index" });
+    // A plain Error is no refusal made on purpose (`refusedOnPurpose`), so the card may be in.
+    expect(await send()).toEqual({ ok: false, error: "zz: this round has no stroke index", mayHold: true });
   });
 
   it("CONTROL: with nothing in the way the card is saved and comes back", async () => {

@@ -375,6 +375,8 @@ describe("rows 34 and 36: every push carries the pair; a refusal WITHOUT forGood
     await wait(1_000);
     pressResult();
     const before = club.calls.length;
+    // Her two answers are drawn first: one long wait holds every drawing to its end, and the retry would have nothing to send.
+    await wait(1_000);
     await wait(RETRY_EVERY_MS + 5_000);
     expect(asked, "CONTROL: the person was asked twice: over their own hole, then over the other phone's").toHaveLength(2);
     const after = club.calls.slice(before);

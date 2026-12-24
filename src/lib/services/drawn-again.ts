@@ -22,6 +22,7 @@ import { holeNumber } from "@/lib/domain/hole-number";
 import { marginRefusal } from "@/lib/domain/match";
 import { cleanMargin, isStroke } from "@/lib/domain/score-payload";
 import { matchCalledOf } from "@/lib/domain/title-match";
+import { logAudit } from "@/lib/services/action-shared";
 import { mayWriteMatch, playerRoundRefusal } from "@/lib/services/match-membership";
 import { myPlayerIds } from "@/lib/services/me";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
@@ -252,7 +253,7 @@ async function tellTheClub(eventId: string, matchId: string, who: string, line: 
   const detail = line(who);
   try {
     const already = await prisma.auditLog.findFirst({ where: { eventId, matchId, action: OLD_PAIR_SENT, detail }, select: { id: true } });
-    if (!already) await prisma.auditLog.create({ data: { eventId, matchId, actor: who, action: OLD_PAIR_SENT, detail } });
+    if (!already) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });
   } catch (cause) {
     throw new ClubNotTold("The club could not be told just now. Nothing was saved. Try again in a moment.", { cause });
   }

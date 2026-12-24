@@ -152,23 +152,34 @@ describe("the staff stroke card", () => {
     expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
   });
 
-  /** Two players, no tee sheet: the press saves the card that is chosen, Ann's, and Bob's hole is on this device alone. */
+  /**
+   * Save sends every card waiting (20 Dec 2026), one after the other. Ann's goes in and the signal drops before Bob's: hers did
+   * something to the draw, so that is said, with whose was saved. His is not at the club, so it is named with the reason.
+   */
   it("that correction, with another card on the screen not saved: what it did to the draw is said, and Saved. is not", async () => {
     const pair = [{ id: "ann", name: "Ann Zz", handicap: 0 }, { id: "bob", name: "Bob Zz", handicap: 0 }];
     await open(<StrokePlayEntry {...four} yards={[]} stageId="r1" players={pair as never} cardsByPlayer={{ ann: [n, n, n, n], bob: [n, n, n, n] }} />);
     club.said = "The draw has changed. Look at the Bracket and tell the players.";
     put("bob", 1, 5);
     put("ann", 1, 4);
+    const takes = club.save!;
+    club.save = (id, sent, read) => {
+      if (id === "bob") throw new TypeError("Failed to fetch");
+      return takes(id, sent, read);
+    };
     await press(/Save scorecard/);
     expect(club.held, "CONTROL: Ann's card is at the club and Bob's is not").toEqual({ ann: [4, n, n, n] });
+    expect(phone.text()).toContain("Bob Zz: not saved, because there is no signal.");
     expect(phone.text()).toContain("Not saved yet: Bob Zz (1 hole)");
-    expect(phone.text()).toContain("The draw has changed. Look at the Bracket and tell the players.");
+    expect(phone.text()).toContain("Saved: Ann Zz. The draw has changed. Look at the Bracket and tell the players.");
     expect(phone.text()).not.toContain("Saved.");
 
-    put("bob", 1, n); // taken off again, so everything on the screen is at the club
+    club.save = takes; // the signal is back, and one press puts everything on the screen at the club
     put("ann", 1, 5);
     await press(/Save scorecard/);
+    expect(club.held, "CONTROL: both cards are at the club").toEqual({ ann: [5, n, n, n], bob: [5, n, n, n] });
     expect(phone.text()).not.toContain("Not saved yet");
+    expect(phone.text()).not.toContain("Bob Zz: not saved");
     expect(phone.text()).toContain("Saved. The draw has changed. Look at the Bracket and tell the players.");
   });
 

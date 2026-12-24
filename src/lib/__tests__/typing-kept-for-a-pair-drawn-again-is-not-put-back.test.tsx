@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { typedKey } from "@/lib/domain/kept-typing";
 import { act, pressable } from "./pressable";
@@ -28,11 +28,14 @@ vi.mock("next/navigation", () => ({
   // A press that reads its answer in words rethrows Next's own signals through this (bare-nav, 19 Dec).
   unstable_rethrow: () => {},
 }));
+/** `has` as well as `get`: vitest asks whether a name is there before it hands it over. */
 function actionModule() {
-  return new Proxy({}, { get: (_t, key) => (typeof key === "string" && key !== "then" ? async () => ({ ok: true }) : undefined) }) as Record<string, unknown>;
+  return new Proxy({}, { has: (_t, key) => typeof key === "string" && key !== "then", get: (_t, key) => (typeof key === "string" && key !== "then" ? async () => ({ ok: true }) : undefined) }) as Record<string, unknown>;
 }
 vi.mock("@/app/actions/tournament", actionModule);
 vi.mock("@/app/actions/courses", actionModule);
+/** A plain link: Next's own asks the browser for things this stand-in page has not got. */
+vi.mock("@/components/RoomLink", () => ({ default: (p: { children?: ReactNode }) => createElement("a", null, p.children) }));
 
 const { ScoreEntryClient } = await import("@/components/ScoreEntryClient");
 
@@ -60,6 +63,8 @@ const page = (scoreInput = "hole-results") =>
   });
 async function reload(copies: Record<string, string>, scoreInput?: string) {
   desk = await pressable(createElement("i"));
+  // Score entry asks how wide the page is as it opens: the desk's width.
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
   for (const [k, v] of Object.entries(copies)) desk.kept.set(k, v);
   desk.show(page(scoreInput));
   await act(async () => {});
@@ -78,6 +83,7 @@ function typeOnce(): boolean {
 afterEach(() => {
   desk?.close();
   desk = null;
+  vi.unstubAllGlobals();
 });
 
 describe("row 54 (4.2-a): Score entry, typing kept for Ann v Bea, the final now Cat v Ann (RED on main)", () => {

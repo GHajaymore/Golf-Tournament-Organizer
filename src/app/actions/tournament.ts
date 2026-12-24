@@ -4329,10 +4329,11 @@ export async function keepMyMatchCard(
     unstable_rethrow(err);
     if (err instanceof ClubNotTold) throw err;
     if (err instanceof NoSuchMatch) return noMatchHere({ session, eventId, madeIn });
-    // As the round code's twin, `savePlayMatchCard`: in words, with no card, so the phone keeps its copy and sends it again.
+    // As the round code's twin, `savePlayMatchCard`: in words, with no card. The card may be in and only what follows it ended,
+    // so the club may hold it: the phone asks and sends its copy again, and a hole put back is still sent.
     if (redrawBusy(err)) {
       reportBusy(err);
-      return { ok: false, error: EVENT_BUSY_REFUSAL };
+      return { ...notTaken(err, EVENT_BUSY_REFUSAL), error: EVENT_BUSY_REFUSAL, mayHold: true };
     }
     return notTaken(err, "Couldn't save.");
   }
