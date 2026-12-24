@@ -57,6 +57,7 @@ import { finishingPositions, flightDrawPlaces } from "../services/finish-order";
 import { championSuggestions } from "../services/honours";
 import { finishOrderFor } from "../services/series";
 import { loadEventStateUncached } from "../services/tournament";
+import { wordsOnThePage } from "./drawn-words";
 import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
 import { pressable } from "./pressable";
 
@@ -160,7 +161,7 @@ const linesOf = async (t: Club) => (await prisma.auditLog.findMany({ where: { ev
 /** The lines of the record that say a player won a flight without a match. */
 const withoutAMatch = async (t: Club) => (await linesOf(t)).filter((l) => /without a match/i.test(l));
 
-const wordsOf = (html: string) => short(html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " "));
+const wordsOf = (html: string) => short(wordsOnThePage(html));
 type DrawLock = Parameters<typeof bracketFlightsPropsOf>[1]["drawLock"];
 /** The draw's lock once a result is in, as far as the panel reads it. */
 const RESULTS_ARE_IN = { scope: "draw", by: "results" } as unknown as DrawLock;

@@ -60,6 +60,7 @@ import { prizesToConfirmAgain } from "../services/confirm-again";
 import { meFor } from "../services/me";
 import { loadEventStateUncached } from "../services/tournament";
 import { tournamentStatusNow } from "../services/tournament-status";
+import { wordsOnThePage } from "./drawn-words";
 import { knockout, medal, over, PARS } from "./knockout-draw-club";
 
 const prisma = new PrismaClient();
@@ -83,7 +84,7 @@ interface Club {
 type Answer = { ok: boolean; error?: string; said?: string };
 
 const short = (words: string) => words.split(`${TAG} `).join("");
-const wordsOf = (html: string) => short(html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#x27;/g, "'").replace(/\s+/g, " "));
+const wordsOf = (html: string) => short(wordsOnThePage(html));
 
 /**
  * THE ONE PLACE TO POINT AT WHAT THE BUILDER CHOSE. Everything the cures may have renamed or handed over differently is reached from
