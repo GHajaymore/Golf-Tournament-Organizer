@@ -14,15 +14,17 @@ import {
   courseStanding,
   scoredBeforeItsCourse,
   scoredWithNoCourse,
+  scoresNeedACard,
   scoresNeedACourse,
   type CourseStandingFacts,
   type CourselessReader,
 } from "../domain/round-without-a-course";
+import { roundCardStatus, usableFor } from "../domain/round-card-status";
 import { courseModeOf } from "../domain/venue";
 import { filedOnMatches, isKnockoutRound } from "../stage-types";
 import { isMatch } from "../tournament-shape";
 import { courseAnswer } from "./course-resolution";
-import { roundsMissingCards } from "./round-card-lines";
+import { CARD_SOURCE, cardSourceOf, eventCardOf, roundsMissingCards } from "./round-card-lines";
 import { enteredCardCount, hasAStroke, playedOf } from "./round-cards";
 import { leagueOf, type LockDb } from "./tournament-facts";
 
@@ -67,6 +69,19 @@ const THE_ROUND = {
 const theRound = (stageId: string, db: LockDb) => db.stage.findUnique({ where: { id: stageId }, select: THE_ROUND });
 type TheRound = NonNullable<Awaited<ReturnType<typeof theRound>>>;
 
+/** The same round with its courses' cards, read once where a score is stored: no screen asks for it. */
+const THE_ROUND_AND_ITS_CARDS = {
+  ...THE_ROUND,
+  event: {
+    select: {
+      ...THE_ROUND.event.select, course: true, courseRef: { select: { id: true, ...CARD_SOURCE } },
+      courses: { select: { courseId: true, course: { select: { id: true, ...CARD_SOURCE } } } },
+    },
+  },
+} as const;
+const theRoundAndItsCards = (stageId: string, db: LockDb) => db.stage.findUnique({ where: { id: stageId }, select: THE_ROUND_AND_ITS_CARDS });
+type TheRoundAndItsCards = NonNullable<Awaited<ReturnType<typeof theRoundAndItsCards>>>;
+
 /** A course no longer on the tournament names nothing, as the card's own reader has it. */
 const onTheEvent = (event: TheRound["event"], id: string | null): string | null => (id !== null && event.courses.some((c) => c.courseId === id) ? id : null);
 
@@ -106,14 +121,19 @@ async function withNoCourse(stage: TheRound, matchId: string | null, db: LockDb)
     if (matchId !== null && matches.some((m) => m.id === matchId) && !bare.some((m) => m.id === matchId)) return null;
     scored = (await playedOf(db, bare)).length > 0;
   } else {
-    const [cards, sides] = await Promise.all([
-      db.scorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } }),
-      db.teamScorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } }),
-    ]);
-    scored = [...cards, ...sides].some((c) => hasAStroke(c.strokes));
+    scored = await aCardHasAStroke(eventId, stageId, db);
   }
   const round = await roundAsNamed(db, eventId, stageId, leagueOf(event), stage.description);
   return { eventId, stageId, round, at: answer.at, scored, gross: stage.scoringBasis === "gross" };
+}
+
+/** Is there a stroke on any card of the round, a player's or a side's? */
+async function aCardHasAStroke(eventId: string, stageId: string, db: LockDb): Promise<boolean> {
+  const [cards, sides] = await Promise.all([
+    db.scorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } }),
+    db.teamScorecard.findMany({ where: { eventId, stageId }, select: { strokes: true } }),
+  ]);
+  return [...cards, ...sides].some((c) => hasAStroke(c.strokes));
 }
 
 /** Another round with scores that gets its card from the press that chooses one round's course. */
@@ -345,8 +365,91 @@ async function roundAsNamed(db: LockDb, eventId: string, stageId: string, league
   return roundOrWeekLabel(stages, stageId, league) || description.trim() || "This round";
 }
 
-/** The sentence a score is refused with, or null. Asked by every writer of a score before its first write. */
-export async function courseNotChosenRefusal(stageId: string, matchId: string | null, reader: CourselessReader, db: LockDb = prisma): Promise<string | null> {
-  const bare = await roundWithNoCourse(stageId, matchId, db);
-  return bare && bare.at === "not-chosen" && !bare.scored ? scoresNeedACourse(bare.round, reader) : null;
+/**
+ * What is being stored. STROKES are scored off the course card: par, and the stroke index where the format gives strokes. A hole TAPPED
+ * as won, and a result typed in, are taken as they are and need no card.
+ */
+export type ScoreComingIn = "strokes" | "holes";
+
+/** A course as this question reads one. */
+type CardedCourse = { id: string } & Parameters<typeof cardSourceOf>[0];
+
+/**
+ * THE COURSE A ROUND WOULD BE SCORED AT WITH NO CARD FOR ITS FORMAT, by name ("" where it has none), or null where there is nothing in
+ * the way. `roundCardStatus` of the round alone, off rows already read: Score entry asks it of what it has loaded, and the doors below.
+ *
+ *   NOT a round that needs no card.
+ *   NOT a tournament with no course at all: Score entry has its own words for that, and there is no course to name.
+ *   NOT a casual round, which is told on Score entry and has no Event details to be sent to.
+ */
+export function courseWithNoCardFor(
+  round: { type: string; format: string; scoringBasis: string; courseId: string | null },
+  event: { shape: string; course: string; courseId: string | null; courseMode: string; customPars: string; customStrokeIndex: string },
+  courses: readonly CardedCourse[],
+): string | null {
+  if (isMatch(event.shape) || !needsCourseData([round])) return null;
+  const own = courses.find((c) => c.id === round.courseId) ?? null;
+  const { at } = courseAnswer({ match: null, round: own?.id ?? null, event, venues: courses.map((c) => c.id) });
+  if (at !== "course" && at !== "typed-card") return null;
+  const roundVenue = own && cardSourceOf(own);
+  const eventCard = eventCardOf({ ...event, courseRef: courses.find((c) => c.id === event.courseId) ?? null }, courses.map(cardSourceOf));
+  const matchVenues = filedOnMatches(round.type, round.format) ? [null] : null;
+  const status = roundCardStatus({ round, roundVenue, eventCard, matchVenues, unchosen: false, openCourse: courseModeOf(event.courseMode) === "open" });
+  return status === "missing" ? ((roundVenue ?? eventCard)?.name ?? "") : null;
+}
+
+/**
+ * THE FIRST CARD OF STROKES ON A ROUND WHOSE COURSE HAS NO CARD TO SCORE IT ON (the golf ruling of 24 Dec 2026, 3a), or null.
+ *
+ * The second half of the question above, "and a card": what a round needs of one is `roundCardStatus`, asked again where the score is
+ * stored, because a course changed after publishing brings a round back to the same place. NOT a round that already holds a score: it
+ * goes on taking them, as with no course chosen.
+ *
+ * A match that names a course is judged on that one, and the matches short of their card with it say whether scoring has begun. A file
+ * (`matchId` null) speaks for the whole round, as publishing does.
+ */
+async function withNoCard(stage: TheRoundAndItsCards, matchId: string | null, db: LockDb): Promise<{ round: string; course: string } | null> {
+  const { event, eventId, id: stageId } = stage;
+  if (isMatch(event.shape) || !needsCourseData([stage])) return null;
+  const attached = event.courses.map((c) => c.course);
+  const itself = courseWithNoCardFor(stage, event, attached.concat(event.courseRef && !attached.some((c) => c.id === event.courseId) ? [event.courseRef] : []));
+  let course: string | null = itself;
+  let scored: boolean;
+  if (filedOnMatches(stage.type, stage.format)) {
+    const matches = await db.match.findMany({
+      where: { eventId, stageId },
+      select: { id: true, courseId: true, holes: true, matchScorecards: { select: { strokes: true } } },
+    });
+    const lacks = (m: { courseId: string | null }): string | null => {
+      const own = attached.find((c) => c.id === m.courseId);
+      return own ? (usableFor(stage)(cardSourceOf(own)) ? null : own.name) : itself;
+    };
+    const asked = matchId === null ? matches : matches.filter((m) => m.id === matchId);
+    if (asked.length > 0) course = asked.map(lacks).find((name) => name !== null) ?? null;
+    if (course === null) return null;
+    scored = (await playedOf(db, matchId === null ? matches : matches.filter((m) => lacks(m) !== null))).length > 0;
+  } else {
+    if (course === null) return null;
+    scored = await aCardHasAStroke(eventId, stageId, db);
+  }
+  return scored ? null : { round: await roundAsNamed(db, eventId, stageId, leagueOf(event), stage.description), course };
+}
+
+/**
+ * The sentence a score is refused with, or null. Asked by every writer of a score before its first write: no course chosen, whatever is
+ * coming in, and no card its strokes can be scored on.
+ */
+export async function courseNotChosenRefusal(
+  stageId: string,
+  matchId: string | null,
+  reader: CourselessReader,
+  coming: ScoreComingIn,
+  db: LockDb = prisma,
+): Promise<string | null> {
+  const stage = await theRoundAndItsCards(stageId, db);
+  if (!stage) return null;
+  const bare = await withNoCourse(stage, matchId, db);
+  if (bare && bare.at === "not-chosen" && !bare.scored) return scoresNeedACourse(bare.round, reader);
+  const cardless = coming === "strokes" ? await withNoCard(stage, matchId, db) : null;
+  return cardless && scoresNeedACard(cardless.round, cardless.course, reader);
 }

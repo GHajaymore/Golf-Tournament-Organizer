@@ -18,6 +18,7 @@ import { archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archi
 import { cupFormatOn, logLineupCleared, roundHolesOn } from "@/lib/services/cup-lineup";
 import { allowanceOfEvent, longEventRefusal } from "@/lib/services/event-limit";
 import { flightDefaultFor, followFlightDefault } from "@/lib/services/flight-default";
+import { cardStopsTheChange } from "@/lib/services/round-card-lines";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
 import { roundJudgeFor, roundRefusal } from "@/lib/services/round-change";
 import { onlyItsTeesOrNine, recordMovedRound, roundMayMove, type RoundMayMove } from "@/lib/services/round-course-saved";
@@ -161,12 +162,17 @@ export async function saveRound(stageId: string, sent: RoundChangeSent, agreed?:
           }
           if (format !== null) {
             const data = roundAsFormat(stage, format);
+            // Asked of the course this same save gives the round, where it gives one.
+            const at = { courseId: venue === null ? undefined : venue.to.courseId, asksAnOrganizer: pressed.assistant };
             if (isCupSession(stage)) {
               // Not a number is no answer: the question is asked again.
-              const done = await cupFormatOn(tx, eventId, stageId, format, data, agreed === undefined ? null : agreed || 0);
+              const done = await cupFormatOn(tx, eventId, stageId, format, data, agreed === undefined ? null : agreed || 0, at);
               if (!done.ok) throw new NotSaved(done);
               cleared = done.cleared;
             } else {
+              const to = { format, scoringBasis: data.scoringBasis ?? stage.scoringBasis, courseId: at.courseId };
+              const cardless = await cardStopsTheChange(tx, { eventId, stageId, to, asksAnOrganizer: at.asksAnOrganizer });
+              if (cardless) throw new NotSaved({ ok: false, error: cardless });
               await tx.stage.updateMany({ where: { id: stageId, eventId }, data });
             }
             await followFlightDefault(eventId, flightsBefore, tx);

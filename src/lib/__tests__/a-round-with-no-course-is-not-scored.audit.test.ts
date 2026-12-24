@@ -52,6 +52,13 @@ const PLAYER_REFUSED = {
   ok: false,
   error: "Scores can't go in yet, because no course has been chosen for Round 1. Ask the organizer to choose it. Write your scores down until then.",
 };
+/** The same two people, where the round has its course and that course has no card (the golf ruling, 24 Dec 2026, 3a). */
+const NO_CARD = `zz-nocourse bare links has no course card with par and stroke index`;
+const CARD_REFUSED = { ok: false, error: `Round 1 can't take scores yet: ${NO_CARD}. Add the card in the course library on Event details first.` };
+const PLAYER_CARD_REFUSED = {
+  ok: false,
+  error: `Scores can't go in yet, because ${NO_CARD} for Round 1. Ask the organizer to add it. Write your scores down until then.`,
+};
 const HALVED = new Array<"H">(18).fill("H");
 
 const f = {} as { org: string; first: string; second: string };
@@ -320,6 +327,8 @@ describe("every other way a score comes in is refused the same, and takes it onc
     name: string;
     one: Record<string, unknown>;
     words: Answer;
+    /** Who won each hole, or a result, is taken as it is given: no card is needed for it. */
+    tapped?: boolean;
     /** Signs in as whoever presses it, then presses it. */
     act: (on: On) => Promise<{ ok: boolean; error?: string }>;
   }
@@ -330,8 +339,8 @@ describe("every other way a score comes in is refused the same, and takes it onc
   const sideOf = async (t: Made) =>
     (await prisma.team.create({ data: { eventId: t.event, stageId: t.one, name: `${TAG} side`, members: { create: [{ playerId: t.ann }, { playerId: t.ben }] } } })).id;
   const doors: Door[] = [
-    { name: "a round code's tapped holes", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchHoles(id, HALVED)) },
-    { name: "a round code's typed result", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchResult(id, "A", "2&1")) },
+    { name: "a round code's tapped holes", one: MATCHES, tapped: true, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchHoles(id, HALVED)) },
+    { name: "a round code's typed result", one: MATCHES, tapped: true, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchResult(id, "A", "2&1")) },
     { name: "a round code's card for a match", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (onHisPhone(t), savePlayMatchCard(id, FIVES)) },
     { name: "a signed-in player's card for a match", one: MATCHES, words: PLAYER_REFUSED, act: async ({ t, match: id }) => (asAnn(t), keepMyMatchCard(id, FIVES)) },
     { name: "a player's card for his side", one: SIDES, words: PLAYER_REFUSED, act: async ({ t, side }) => (asAnn(t), saveTeamScorecard(side, t.ann, "", FIVES)) },
@@ -351,6 +360,36 @@ describe("every other way a score comes in is refused the same, and takes it onc
         asSecretary(t);
         expect(await press(() => setStageCourse(t.one, f.second))).toEqual(DONE);
         expect(await press(() => door.act(on)), "refused with its course chosen").toEqual(DONE);
+        expect(await scores(t)).toBeGreaterThan(0);
+      } finally {
+        phone.current = null;
+      }
+    });
+  }
+
+  /** A second course of the same club, with no card until it is given one. */
+  async function atABareCourse(one: Record<string, unknown>) {
+    const { id } = await prisma.course.create({ data: { organizationId: f.org, name: `${TAG} bare links`, city: "" } });
+    const t = await tournament({ venues: [id], one });
+    const on: On = { t, side: one === SIDES ? await sideOf(t) : "", match: one === MATCHES ? await match(t) : "" };
+    return { t, on, giveItItsCard: () => prisma.course.update({ where: { id }, data: { pars: JSON.stringify(PAR_71), yards: YARDS, strokeIndex: INDEX } }) };
+  }
+  const desk: Door[] = [
+    { name: "the secretary's card", one: {}, words: REFUSED, act: ({ t }) => press(() => saveScorecard(t.one, t.ann, FIVES)) },
+    { name: "a player's own card", one: {}, words: PLAYER_REFUSED, act: ({ t }) => (asAnn(t), press(() => saveScorecard(t.one, t.ann, FIVES))) },
+    { name: "the secretary's card for a match", one: MATCHES, words: REFUSED, act: ({ match: id }) => press(() => saveMatchScorecard(id, "A", FIVES)) },
+  ];
+  for (const door of [...desk, ...doors]) {
+    it(`${door.name}, its course having no card: ${door.tapped ? "taken" : "refused, nothing stored, and taken once the card is in"}`, async () => {
+      const { t, on, giveItItsCard } = await atABareCourse(door.one);
+      try {
+        const { ok, error } = await press(() => door.act(on));
+        expect({ ok, error }).toEqual(door.tapped ? DONE : door.words === REFUSED ? CARD_REFUSED : PLAYER_CARD_REFUSED);
+        if (door.tapped) return;
+        expect(await scores(t)).toBe(0);
+        await giveItItsCard();
+        asSecretary(t);
+        expect(await press(() => door.act(on)), "refused with its card in").toEqual(DONE);
         expect(await scores(t)).toBeGreaterThan(0);
       } finally {
         phone.current = null;

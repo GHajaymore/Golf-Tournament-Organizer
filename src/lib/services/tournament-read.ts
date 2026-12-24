@@ -1,5 +1,5 @@
 import "server-only";
-import { isWholeCard, needsCourseData } from "../courses";
+import { hasUsableIndex, isWholeCard, needsCourseData } from "../courses";
 import { matchResultStored } from "../domain/committee-figure";
 import { isFinished, isLaunched } from "../domain/lifecycle-state";
 import { roundKicker, roundOrWeekLabel } from "../domain/round-label";
@@ -76,6 +76,8 @@ export interface RoundRead {
   scoredOffItsCard: boolean;
   /** Its scoring needs a course's card at all. Gross match play does not: who won each hole is told without one. */
   readsACard: boolean;
+  /** It is scored off handicap, so its strokes fall by the card's stroke index. A gross round needs par only. */
+  givesStrokes: boolean;
   matches: MatchRead[];
 }
 
@@ -141,6 +143,7 @@ export async function tournamentsRead(db: LockDb, where: { id: { in: string[] } 
         scored: (knockout && decided) || scoredOffItsCard,
         scoredOffItsCard,
         readsACard: needsCourseData([s]),
+        givesStrokes: s.scoringBasis !== "gross",
         matches,
       };
     });
@@ -187,15 +190,30 @@ export interface Reading {
 
 export const TYPED = "typed";
 
-export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" | "teeId">, said: CourseSaid): Reading {
+/** The course a round names, where it is still on the tournament. */
+const courseNamed = (round: Pick<RoundRead, "courseId">, said: CourseSaid): string | null =>
+  round.courseId !== null && said.venues.includes(round.courseId) ? round.courseId : null;
+
+/** The card a round is read off: its own course's, the tournament's, the one typed on it, its only course's. Each only where whole. */
+function cardRead(t: TournamentRead, round: Pick<RoundRead, "courseId">, said: CourseSaid): Pick<StoredCard, "id" | "pars" | "strokeIndex"> | null {
   const stored = (id: string | null): StoredCard | null => {
     const card = id === null ? undefined : t.cards.get(id);
     return card && isWholeCard(card.pars, card.strokeIndex) ? card : null;
   };
-  const named = round.courseId !== null && said.venues.includes(round.courseId) ? round.courseId : null;
   const typed = isWholeCard(said.customPars, said.customStrokeIndex) ? { id: TYPED, pars: said.customPars, strokeIndex: said.customStrokeIndex } : null;
   const only = said.venues.length === 1 ? stored(said.venues[0]) : null;
-  const card = stored(named) ?? stored(said.courseId) ?? typed ?? only;
+  return stored(courseNamed(round, said)) ?? stored(said.courseId) ?? typed ?? only;
+}
+
+/** Were this round's strokes given off a card that has its pars and no stroke index? Nobody can say where they fell. */
+export function strokesOffNoIndex(t: TournamentRead, round: RoundRead): boolean {
+  const card = round.readsACard && round.givesStrokes ? cardRead(t, round, t.said) : null;
+  return card !== null && !hasUsableIndex(card.strokeIndex);
+}
+
+export function readingOf(t: TournamentRead, round: Pick<RoundRead, "courseId" | "teeId">, said: CourseSaid): Reading {
+  const named = courseNamed(round, said);
+  const card = cardRead(t, round, said);
   const offered = t.sets.filter((s) => said.venues.includes(s.courseId) || s.courseId === said.courseId);
   return {
     at: courseAnswer({ match: null, round: named, event: said, venues: said.venues }).at,

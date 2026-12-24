@@ -11,7 +11,8 @@ type Round = Read["rounds"][number];
  *
  * The course corrected is "links" in every row, and the other is "home". What a round reads is its own course, then the tournament's,
  * then the card typed on the tournament, then its only course, each only where it holds a WHOLE card: eighteen pars and a stroke index
- * row. A row of noughts is one, and an empty one is not.
+ * row. A row of noughts is one, and an empty one is not. A round that gives strokes and was read off a row of noughts gave none: there is
+ * no card of it to keep (golf ruling, 24 Dec 2026). A gross round read the pars alone, and keeps them.
  */
 const PARS = JSON.stringify(new Array(18).fill(4));
 const WHOLE = { pars: PARS, strokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)) };
@@ -20,7 +21,7 @@ const NONE = { pars: "", strokeIndex: "" };
 const TYPED = { customPars: JSON.stringify(new Array(18).fill(5)), customStrokeIndex: WHOLE.strokeIndex };
 
 const round = (over: Partial<Round> = {}): Round => ({
-  id: "r1", name: "Round 1", listed: "Round 1", knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: true, scoredOffItsCard: true, readsACard: true, matches: [], ...over,
+  id: "r1", name: "Round 1", listed: "Round 1", knockout: false, closed: false, playing: true, courseId: null, teeId: null, scored: true, scoredOffItsCard: true, readsACard: true, givesStrokes: true, matches: [], ...over,
 });
 const toPlay = (over: Partial<Round> = {}) => round({ id: "r2", scored: false, scoredOffItsCard: false, ...over });
 const tournament = (links: { pars: string; strokeIndex: string }, said: Partial<Read["said"]>, rounds: Round[], over: Partial<Read> = {}): Read => ({
@@ -32,14 +33,22 @@ const tournament = (links: { pars: string; strokeIndex: string }, said: Partial<
 });
 const kept = (t: Read, away = false, games: [string, string[]][] = []) => howItIsKept(t, "links", away, new Map(games));
 const COPY = { how: "copy", card: WHOLE };
-const GROSS_SINGLES = round({ readsACard: false });
+const GROSS_SINGLES = round({ readsACard: false, givesStrokes: false });
+const GROSS_MEDAL = round({ givesStrokes: false });
+const PARS_KEPT = { how: "copy", card: NO_INDEX_GIVEN };
+const NO_INDEX = { how: "cannot", why: "no-index" };
 
 describe("a tournament of the club's", () => {
   const rows: [string, Read, unknown][] = [
     ["scored on the course's card: it is copied", tournament(WHOLE, {}, [round()]), COPY],
     ["with a typed card it does not use beside it: the course's is copied", tournament(WHOLE, TYPED, [round()]), COPY],
     ["scored on its only course, named nowhere else", tournament(WHOLE, { courseId: null }, [round()]), COPY],
-    ["a row of noughts for the stroke index is a card", tournament(NO_INDEX_GIVEN, {}, [round()]), { how: "copy", card: NO_INDEX_GIVEN }],
+    ["a gross medal on a row of noughts for the stroke index keeps the pars it was scored on", tournament(NO_INDEX_GIVEN, {}, [GROSS_MEDAL]), PARS_KEPT],
+    ["a round that gives strokes, on the same row", tournament(NO_INDEX_GIVEN, {}, [round()]), NO_INDEX],
+    ["one of each, on the same row", tournament(NO_INDEX_GIVEN, {}, [GROSS_MEDAL, round({ id: "r2" })]), NO_INDEX],
+    ["the round that gives strokes has no score in it", tournament(NO_INDEX_GIVEN, {}, [GROSS_MEDAL, toPlay()]), PARS_KEPT],
+    ["on the same row, the tournament completed", tournament(NO_INDEX_GIVEN, {}, [round()], { completed: true }), PARS_KEPT],
+    ["on the same row, the tournament archived", tournament(NO_INDEX_GIVEN, {}, [round()], { archived: true }), PARS_KEPT],
     ["the course has no card and it plays a typed one: that stays", tournament(NONE, TYPED, [round()]), { how: "typed" }],
     ["no card anywhere", tournament(NONE, {}, [round()]), { how: "cannot", why: "no-card" }],
     ["a typed card with no stroke index is none", tournament(NONE, { customPars: TYPED.customPars }, [round()]), { how: "cannot", why: "no-card" }],

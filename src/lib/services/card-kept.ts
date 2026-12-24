@@ -1,5 +1,5 @@
 import "server-only";
-import { readingOf, TYPED, type RoundRead, type TournamentRead } from "./tournament-read";
+import { readingOf, strokesOffNoIndex, TYPED, type RoundRead, type TournamentRead } from "./tournament-read";
 import type { LockDb } from "./tournament-facts";
 
 /**
@@ -16,7 +16,7 @@ export type Keeping =
   | { how: "typed" }
   /** Nothing in it is read off a card, or not through this course. */
   | { how: "nothing" }
-  | { how: "cannot"; why: "away" | "no-card" };
+  | { how: "cannot"; why: "away" | "no-card" | "no-index" };
 
 const NOTHING: Keeping = { how: "nothing" };
 
@@ -35,13 +35,20 @@ function cardOf(t: TournamentRead, rounds: readonly RoundRead[], courseId: strin
 /**
  * A tournament of the club's. `away` is a round or a match played there by its own choice, which has nowhere to hold a card
  * (`canKeepHistory`). `games` are the side games worked off the card in the rounds that have none (`roundsWithNoCard`).
+ *
+ * A round that gives strokes, scored on this card while it had no stroke index, has no card to keep (golf ruling, 24 Dec 2026, thirteenth
+ * sheet, 2): kept, the tournament holds a card it cannot be scored on, and one typed for it and a new course are both refused after
+ * that. A gross round needs par only, so its old card is a real one. A tournament that is over, or archived, is kept as it always was.
  */
 export function howItIsKept(t: TournamentRead, courseId: string, away: boolean, games: ReadonlyMap<string, string[]>): Keeping {
   if (away) return { how: "cannot", why: "away" };
   const scored = t.rounds.filter((r) => r.scoredOffItsCard);
   const noCard = scored.some((r) => readingOf(t, r, t.said).figures === "" && (r.readsACard || (games.get(r.id) ?? []).length > 0));
   if (noCard) return { how: "cannot", why: "no-card" };
-  return cardOf(t, scored, courseId, () => t.said.courseId === courseId);
+  const typedHere = () => t.said.courseId === courseId;
+  const onIt = scored.filter((r) => cardOf(t, [r], courseId, typedHere).how !== "nothing");
+  if (!t.completed && !t.archived && onIt.some((r) => strokesOffNoIndex(t, r))) return { how: "cannot", why: "no-index" };
+  return cardOf(t, scored, courseId, typedHere);
 }
 
 /** The rounds of a casual round's that hold a score, with a match that names this course as its own among them. */

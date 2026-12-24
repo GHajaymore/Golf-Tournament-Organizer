@@ -286,8 +286,8 @@ import { logAudit, roundWordsFor } from "@/lib/services/action-shared";
 import { acrossRoundsRefusal, afterTermChange, beforeTermChange, roundRefusal, roundVerdictFor } from "@/lib/services/round-change";
 import { filesMatches, goesWithItWords, redrawWords, SCHEDULES_WORDS } from "@/lib/domain/round-change";
 import { purgeEvent, purgeRound } from "@/lib/services/purge";
-import { roundCardLines } from "@/lib/services/round-card-lines";
-import { staysGrossRefusal } from "@/lib/domain/round-card-status";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
+import { cardStopsTheChange } from "@/lib/services/round-card-lines";
 import { archiveRefusalFor, archiveRefusalOf, assertEventWritable } from "@/lib/services/club-archive";
 import { holesChanged } from "@/lib/domain/card-correction";
 import { isFinished, isLaunched } from "@/lib/domain/lifecycle-state";
@@ -409,6 +409,11 @@ async function staffEventOrRefusal(): Promise<{ eventId: string } | { refused: s
     if (refused) return { refused };
     throw e;
   }
+}
+
+/** An assistant has no course library, so words that send somebody to it send him to an Organizer (`cardStopsTheChange`). */
+async function pressedByAnAssistant(): Promise<boolean> {
+  return (await getSession())?.role === "assistant";
 }
 
 /** Organizer or Assistant Organizer — operational tasks. */
@@ -3100,22 +3105,6 @@ async function recordCutOwed(eventId: string, owed: CutOwed | null): Promise<str
 }
 
 /**
- * ONCE PUBLISHED, A GROSS ROUND IS NOT MADE NET WHERE IT HAS NO STROKE INDEX TO BE SCORED BY (L2, 24 Dec 2026): its own course's, or that
- * of a course one of its matches is at. Gross needs neither, so publishing let it through, and the shots then fell by the tournament's
- * card. Launch's own question (`roundCardLines`), asked of the round as it would be. A draft may be made net first and given its card
- * after: publishing stops it. A casual round is told at score entry. Null: it may go net.
- */
-async function cannotGoNet(eventId: string, stageId: string, value: string): Promise<string | null> {
-  const [event, stage] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { status: true, shape: true } }),
-    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { courseId: true, format: true, scoringBasis: true } }),
-  ]);
-  if (!event || !stage || stage.scoringBasis !== "gross" || !isLaunched(event.status) || isMatch(event.shape)) return null;
-  const line = (await roundCardLines(eventId, { stageId, courseId: stage.courseId, format: stage.format, scoringBasis: value })).find((l) => l.stageId === stageId);
-  return line?.status === "missing" ? staysGrossRefusal(line, line.itself === "missing") : null;
-}
-
-/**
  * WHAT THIS ROUND IS DECIDED ON — which is the competition, not a display
  * preference.
  *
@@ -3152,7 +3141,11 @@ export async function setStageScoringBasis(stageId: string, basis: string, force
   const changed = !!current && current.scoringBasis !== value && !isStablefordFormat(current.format);
   const term = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
   // The rounds rule's own refusal is said first, and nobody is asked a question whose yes would be refused.
-  const cardless = changed && value !== "gross" && !("refused" in term) ? await cannotGoNet(eventId, stageId, value) : null;
+  const net = { format: current?.format ?? "", scoringBasis: value };
+  const cardless =
+    changed && value !== "gross" && !("refused" in term)
+      ? await cardStopsTheChange(prisma, { eventId, stageId, to: net, asksAnOrganizer: await pressedByAnAssistant() })
+      : null;
   if (cardless) return { ok: false, error: cardless };
   if ("refused" in term) return term.refused;
   if ("asked" in term) return term.asked;
@@ -3440,11 +3433,16 @@ export async function setStageFormat(
   const flightsBefore = await flightDefaultFor(eventId);
   // The basis goes with the format, and a committee's figure is kept only where it still means the same thing
   // (`roundAsFormat`): a medal's 95 is not 95% of a foursomes pair's combined handicaps.
-  const data = before ? roundAsFormat(before, value) : { format: value };
+  const as = before ? roundAsFormat(before, value) : null;
+  const data = as ?? { format: value };
   if (before && isCupSession(before) && before.format !== value) {
-    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null);
+    const asked = await changeCupFormat(eventId, stageId, value, data, force === true ? Number(told) || 0 : null, { asksAnOrganizer: await pressedByAnAssistant() });
     if (asked) return asked;
   } else {
+    // A published round is not made one its course card cannot score. A cup session is asked the same on its own transaction.
+    const to = before && { format: value, scoringBasis: as?.scoringBasis ?? before.scoringBasis };
+    const cardless = to && (await cardStopsTheChange(prisma, { eventId, stageId, to, asksAnOrganizer: await pressedByAnAssistant() }));
+    if (cardless) return { ok: false as const, error: cardless };
     await prisma.stage.updateMany({ where: { id: stageId, eventId }, data });
   }
   await followFlightDefault(eventId, flightsBefore);
@@ -4173,7 +4171,7 @@ export async function saveMatchHoles(
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, forfeitedBy: true, scoreStatus: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw new Error("Match not found.");
-  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, scoreReader(session.role), "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards: the next card would rebuild over it.
   const keptOnCards = await keptByRefusal(owner.stageId, "holes");
@@ -4344,7 +4342,7 @@ export async function applyMatchResult(
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: a bare return was read as "ok", and the screen showed Saved over a result nobody stored.
   if (!match || match.eventId !== eventId) throw new Error("Match not found.");
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, scoreReader(session.role), "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // A player on a round kept on stroke cards enters strokes, not a result.
   // Staff may still record one — a walkover, a committee's decision.
@@ -4486,7 +4484,7 @@ export async function keepMyMatchCard(
   const match = await prisma.match.findFirst({ where: { id: String(matchId), eventId } });
   if (!match) return { ok: false, error: "Match not found." };
   // Asked here too, and answered with no card: a refusal carrying the club's card is taken in and sent again.
-  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player");
+  const noCourse = await courseNotChosenRefusal(match.stageId, match.id, "player", "strokes");
   if (noCourse) return { ok: false, error: noCourse };
   const mine = await myPlayerIds(eventId, session.email);
   const stage = await prisma.stage.findUnique({
@@ -5048,7 +5046,7 @@ export async function saveMatchScorecard(
   const match = await prisma.match.findUnique({ where: { id: matchId } });
   // Said, as `saveMatchHoles` says it: "ok" here showed Saved over a card nobody stored (two tabs, staff).
   if (!match || match.eventId !== eventId) throw new Error("Match not found.");
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, scoreReader(session.role), "strokes");
   if (noCourse) {
     // With the side's card as it stands, which is nearly always empty: what was typed stays typed on the screen.
     const [row, round] = await Promise.all([
@@ -5180,7 +5178,7 @@ export async function saveTeamScorecard(
     if (keptByHoles) return { ok: false, error: keptByHoles };
   }
   if (!stageId) return { ok: false, error: "This card has no round to belong to." };
-  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, session.role === "player" ? "player" : "staff");
+  const noCourse = await courseNotChosenRefusal(stageId, match?.id ?? null, scoreReader(session.role), "strokes");
   if (noCourse) return { ok: false, error: noCourse };
 
   const stage = await prisma.stage.findUnique({
@@ -8829,7 +8827,8 @@ export async function importScores(
 
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
-  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  const coming = isStrokeShape(shape as ScoreImportShape) ? "strokes" : "holes";
+  const noCourse = await courseNotChosenRefusal(stage.id, null, scoreReader((await getSession())?.role ?? ""), coming);
   if (noCourse) return { ok: false, written: 0, error: noCourse };
 
   if (!Array.isArray(rows) || rows.length === 0) {
@@ -9292,7 +9291,7 @@ export async function importTeamScores(
   if (!stage) return { ok: false, written: 0, error: "That round isn't in this tournament." };
   const scoresClosed = await refuseScoreWriteIfCompleted(eventId);
   if (scoresClosed) return { ok: false, written: 0, error: scoresClosed };
-  const noCourse = await courseNotChosenRefusal(stage.id, null, "staff");
+  const noCourse = await courseNotChosenRefusal(stage.id, null, scoreReader((await getSession())?.role ?? ""), "strokes");
   if (noCourse) return { ok: false, written: 0, error: noCourse };
   if (!needsTeams(stage.format)) {
     return { ok: false, written: 0, error: "This round isn't played in sides." };

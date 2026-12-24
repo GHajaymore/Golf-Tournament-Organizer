@@ -74,13 +74,14 @@ function staysAsItIs({ t, keeping }: ScoredThere): TournamentLeft | null {
   const why = t.archived ? "archived" : "completed";
   // Kept whole on the card it was scored on. Where that cannot be, its match results are final and stay, and what is added up from its
   // cards as it is read follows the new card.
-  return { name: t.name, why, moves: keeping.how === "cannot" ? keeping.why : false };
+  return { name: t.name, why, moves: keeping.how !== "cannot" ? false : keeping.why === "away" ? "away" : "no-card" };
 }
 
 /** The tournaments whose old card cannot be kept, by why. */
 function cannotBeKept(scoredOn: readonly ScoredThere[]): CannotKeep {
-  const names = (why: "away" | "no-card") => scoredOn.flatMap(({ t, keeping }) => (keeping.how === "cannot" && keeping.why === why ? [t.name] : []));
-  return { away: names("away"), noCard: names("no-card") };
+  const names = (why: "away" | "no-card" | "no-index") => scoredOn.flatMap(({ t, keeping }) => (keeping.how === "cannot" && keeping.why === why ? [t.name] : []));
+  const noIndex = names("no-index");
+  return { away: names("away"), noCard: names("no-card"), ...(noIndex.length > 0 ? { noIndex } : {}) };
 }
 
 /** The question, whole: every tournament and every card, whichever of them made it be asked. */
@@ -153,7 +154,7 @@ export async function settlePlayedCards(
    * there was no card there is none to copy. Refused whole, writing nothing: keeping
    * SOME results and re-scoring the rest is the silent half-answer this exists to stop.
    */
-  if (mode === "keep-history" && cannot.away.length + cannot.noCard.length > 0) return { refused: { ok: false, error: cannotKeepWords(cannot, true) } };
+  if (mode === "keep-history" && scoredOn.some((e) => e.keeping.how === "cannot")) return { refused: { ok: false, error: cannotKeepWords(cannot, true) } };
   return { asked: scoredOn.map((e) => e.t.id) };
 }
 

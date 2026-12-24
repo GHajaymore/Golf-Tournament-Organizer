@@ -331,7 +331,7 @@ export async function savePlayMatchHoles(
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player", "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards (`matchKeptBy`).
   const keptOnCards = await keptByRefusal(match.stageId, "holes");
@@ -493,7 +493,7 @@ export async function savePlayMatchResult(
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player", "holes");
   if (noCourse) return { ok: false, error: noCourse };
   // A round kept on stroke cards takes strokes, not a phoned-in result.
   const keptOnCards = await keptByRefusal(match.stageId, "holes");
@@ -831,7 +831,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   if (match.eventId !== session.eventId || match.stageId !== session.stageId) {
     return { ok: false, error: "That match isn't in your round." };
   }
-  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player");
+  const noCourse = await courseNotChosenRefusal(match.stageId, matchId, "player", "strokes");
   if (noCourse) return { ok: false, error: noCourse };
   // A closed round is refused at the sink, `mayWriteMatch`, below (B128).
   const keptByHoles = await keptByRefusal(match.stageId, "cards");

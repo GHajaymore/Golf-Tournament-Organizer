@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksItsMatches, launchCardsRefusal, matchesWithNoCard, missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, staysGrossRefusal, type CardSource } from "../round-card-status";
+import { asksItsMatches, launchCardsRefusal, matchesWithNoCard, missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, staysAsItIsRefusal, type CardSource } from "../round-card-status";
 
 /**
  * WHETHER A ROUND HAS THE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28).
@@ -156,14 +156,37 @@ describe("a match at a course of its own (L1, L2)", () => {
     expect(launchCardsRefusal([])).toBeNull();
   });
 
+  const SCORING = { as: "gross", again: "scoring", asksAnOrganizer: false } as const;
+  const MEDAL = { as: "Stroke Play", again: "format", asksAnOrganizer: false } as const;
+
   it("a gross round that may not go net says it stays gross, and why: the round's own course first", () => {
-    expect(staysGrossRefusal(one, false)).toBe(`Round 1 stays gross: zz-Pat v zz-Quin is at zz-Bare, which has no course card with par and stroke index. ${TAIL} change the scoring again.`);
-    expect(staysGrossRefusal({ label: "Round 1", course: "zz-Moor" }, true)).toBe(
+    expect(staysAsItIsRefusal(one, false, SCORING)).toBe(`Round 1 stays gross: zz-Pat v zz-Quin is at zz-Bare, which has no course card with par and stroke index. ${TAIL} change the scoring again.`);
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "zz-Moor" }, true, SCORING)).toBe(
       "Round 1 stays gross: zz-Moor has no course card with par and stroke index. Add the card in the course library on Event details, then change the scoring again.",
     );
-    expect(staysGrossRefusal({ label: "Round 1", course: "", unchosen: true }, true)).toBe(
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "", unchosen: true }, true, SCORING)).toBe(
       "Round 1 stays gross: the tournament has more than one course, so choose this round's by name, then change the scoring again.",
     );
+  });
+
+  /** The words of the golf ruling of 24 Dec 2026, thirteenth sheet, 1, typed here and not built from the code's own pieces. */
+  it("a round whose new format its card cannot score says which format it stays, and the control to press again", () => {
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "zz links" }, true, MEDAL)).toBe(
+      "Round 1 stays Stroke Play: zz links has no course card with par and stroke index. Add the card in the course library on Event details, then change the format again.",
+    );
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "zz links" }, true, { ...MEDAL, asksAnOrganizer: true })).toBe(
+      "Round 1 stays Stroke Play: zz links has no course card with par and stroke index. Ask an Organizer to add its card in Event details → Courses, then change the format again.",
+    );
+    expect(staysAsItIsRefusal({ label: "Week 3", course: "" }, true, MEDAL)).toContain("Week 3 stays Stroke Play: the tournament's own course has no course card");
+  });
+
+  it("an assistant is never sent to a course library, whichever course has no card", () => {
+    for (const itself of [true, false]) {
+      const said = staysAsItIsRefusal(one, itself, { ...MEDAL, asksAnOrganizer: true });
+      expect(said).toContain("Ask an Organizer to add");
+      expect(said).not.toContain("library");
+      expect(said.endsWith("then change the format again.")).toBe(true);
+    }
   });
 });
 
