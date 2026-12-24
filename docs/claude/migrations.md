@@ -157,3 +157,15 @@ What goes with them:
   `DROP TRIGGER IF EXISTS "match_card_says_its_pair" ON "MatchScorecard";`), and when the new build is back put them back
   with the migration's own two `CREATE TRIGGER` statements.
 - `the-database-holds-the-tie-rule.audit.test.ts` asks `pg_trigger` for all four, and reads both files for replaying.
+
+## A score remembers which press put it there: A079 (24 Dec 2026)
+
+`A079_a_score_remembers_which_press_put_it_there` adds `sends` to `Match`, `MatchScorecard`, `Scorecard` and `TeamScorecard`,
+and `writeNo` to the two that had none. Adding only, constant defaults, no row filled in, no trigger, safe to run twice. An
+empty `sends` means nobody known, and is judged as every score was before.
+
+- **No read is handed `sends`, nor `writeNo` of a stroke card or a side's card, unless it names it** (`KEPT_FROM_READS` in
+  `lib/db.ts`, the client's own `omit`): `select: { sends: true }`, or `omit: { sends: false }` on a whole row. The row's TYPE still
+  lists them, so a read that forgot finds `undefined`, not a type error.
+- **A roll-back past A079 is safe with the columns in place.** A build that does not know them writes the score alone, and a
+  stamp is believed only while the hole holds the value it was stamped with.
