@@ -6,6 +6,7 @@ import {
   ROUND_COURSE_CHOSEN,
   ROUND_SCORED_WITHOUT,
   alreadyChosenRefusal,
+  cardStillNeededRefusal,
   courseQuestion,
   disputeEnded,
   matchLeft,
@@ -246,6 +247,41 @@ describe("the record", () => {
 
   it("is listed under a heading of its own kind, never Other", () => {
     expect([ROUND_COURSE_CHOSEN, ROUND_SCORED_WITHOUT, MATCH_WORKED_AGAIN].map(changeKind)).toEqual(["Rounds", "Rounds", "Scores & results"]);
+  });
+});
+
+/**
+ * A course's card emptied under a published round still to be played on it (golf rulings, 24 Dec 2026, batch b, 1, and sheet t, 2b). Each
+ * sentence is typed out from the ruling. She typed nothing at the directory's door and it has no boxes, so nothing is to be "put back".
+ */
+describe("a round still to be played needs the course's card", () => {
+  const said = (door: "editor" | "directory", taken: "index" | "both" | "par", count: number) =>
+    cardStillNeededRefusal({ door, taken, count, round: "Round 2", tournament: "zz-Spring Cup", course: "zz-Fairhaven" });
+
+  it("the editor's Save, one round: what was emptied is to be put back, and only that", () => {
+    const starts = "Not saved. Round 2 of zz-Spring Cup is still to be played at zz-Fairhaven and needs";
+    const ends = "for every hole, or choose another course for Round 2 on Rounds & formats first.";
+    expect(said("editor", "index", 1)).toBe(`${starts} its stroke index. Put the stroke index back ${ends}`);
+    expect(said("editor", "both", 1)).toBe(`${starts} its par and stroke index. Put them back ${ends}`);
+    expect(said("editor", "par", 1)).toBe(`${starts} its par. Put the par back ${ends}`);
+  });
+
+  it("the editor's Save, three rounds: they are counted, and the first is named", () => {
+    const starts = "Not saved. 3 rounds are still to be played at zz-Fairhaven, starting with Round 2 of zz-Spring Cup, and need";
+    const ends = "for every hole, or choose another course for each of them on Rounds & formats first.";
+    expect(said("editor", "index", 3)).toBe(`${starts} its stroke index. Put the stroke index back ${ends}`);
+    expect(said("editor", "both", 3)).toBe(`${starts} its par and stroke index. Put them back ${ends}`);
+    expect(said("editor", "par", 3)).toBe(`${starts} its par. Put the par back ${ends}`);
+  });
+
+  it("Take the directory's card, one round and three: it was not taken, and the card is to be left as it is", () => {
+    const one = "Not taken. Round 2 of zz-Spring Cup is still to be played at zz-Fairhaven and needs";
+    const three = "Not taken. 3 rounds are still to be played at zz-Fairhaven, starting with Round 2 of zz-Spring Cup, and need";
+    const leave = "which the directory's card does not have. Leave the card as it is, or choose another course for";
+    expect(said("directory", "index", 1)).toBe(`${one} its stroke index, ${leave} Round 2 on Rounds & formats first.`);
+    expect(said("directory", "both", 1)).toBe(`${one} its par and stroke index, ${leave} Round 2 on Rounds & formats first.`);
+    expect(said("directory", "par", 1)).toBe(`${one} its par, ${leave} Round 2 on Rounds & formats first.`);
+    expect(said("directory", "index", 3)).toBe(`${three} its stroke index, ${leave} each of them on Rounds & formats first.`);
   });
 });
 

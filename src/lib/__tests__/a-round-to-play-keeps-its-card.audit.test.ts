@@ -14,6 +14,9 @@ import { everyRowOf, tablesWritten } from "./every-row-of-a-club";
  * BY HAND: 4 4 3 4 4 4 3 4 5 is 35, and home 4 4 3 4 4 4 3 4 5 is 35: par 70. 4 5 3 4 4 5 3 4 4 is 36, and home 4 5 3 4 4 5 3 4 5 is 37:
  * par 73. Eighteen fives are 90: 17 over the 73, and 20 over the 70. Both players are off scratch.
  *
+ * At Take the directory's card she typed nothing and there are no boxes, so the same refusal says "Not taken" and to leave the card as it
+ * is (sheet t of the same day, 2b). A gross round on a card of pars and eighteen noughts is asked for its pars alone: there was no index.
+ *
  * The sentences are typed out as they were ruled, and never read from the code that says them. The rows are this file's own, under
  * `zz-keepscard`: a club for each test, deleted in its `finally`.
  *
@@ -202,12 +205,23 @@ const save = (change: Partial<Parameters<typeof saveClubCourse>[0]>, played?: "k
 /** Every stroke index box emptied, the pars kept; or every box of the card. */
 const empties = (what: Emptied, played?: "keep-history" | "rescore") => save(what === "index" ? { strokeIndex: EMPTY } : { pars: EMPTY, strokeIndex: EMPTY }, played);
 
+/** Take the directory's card, which is nine holes of pars and has no stroke index for them. */
+const takesNineHoles = (): Promise<Answer> => {
+  directory.card = { pars: PAR_73.slice(0, 9), index: new Array<number>(9).fill(0) };
+  return applySourceCard(f.high, "ask", { saw: { pars: PAR_73, strokeIndex: INDEX }, shown: { pars: directory.card.pars, strokeIndex: directory.card.index } });
+};
+
 const holds = (id = f.high) => prisma.course.findUniqueOrThrow({ where: { id }, select: { name: true, pars: true, strokeIndex: true } });
 
-const putBack = { index: "needs its stroke index. Put the stroke index back for every hole", card: "needs its par and stroke index. Put them back for every hole" };
-const oneRound = (what: Emptied, round: string, t: Made) =>
+/** What a save took from the card: `par` is a card that had no stroke index to lose. */
+type Taken = Emptied | "par";
+const putBack: Record<Taken, string> = { par: "needs its par. Put the par back for every hole", index: "needs its stroke index. Put the stroke index back for every hole", card: "needs its par and stroke index. Put them back for every hole" };
+const oneRound = (what: Taken, round: string, t: Made) =>
   `Not saved. ${round} of ${t.name} is still to be played at ${HIGH} and ${putBack[what]}, or choose another course for ${round} on Rounds & formats first.`;
 const putAllBack = { index: "need its stroke index. Put the stroke index back for every hole", card: "need its par and stroke index. Put them back for every hole" };
+/** And at Take the directory's card, whose card has no stroke index. */
+const notTaken = (round: string, t: Made) =>
+  `Not taken. ${round} of ${t.name} is still to be played at ${HIGH} and needs its stroke index, which the directory's card does not have. Leave the card as it is, or choose another course for ${round} on Rounds & formats first.`;
 const manyRounds = (what: Emptied, count: number, round: string, t: Made) =>
   `Not saved. ${count} rounds are still to be played at ${HIGH}, starting with ${round} of ${t.name}, and ${putAllBack[what]}, or choose another course for each of them on Rounds & formats first.`;
 
@@ -300,10 +314,16 @@ describe("a published round is still to be played there: nothing is saved", () =
     await refusedWhole(() => save({ name: `${HIGH} again`, strokeIndex: EMPTY }), oneRound("index", "Round 2", t));
   });
 
-  inAClub("a gross round needs the course's pars: refused where its course had pars and eighteen noughts, and both are emptied", async () => {
+  inAClub("as the screen sends it, the row she emptied alone and the card the editor was opened on: refused in the same words", async () => {
+    const t = await twoCourses();
+    const press = { id: f.high, name: HIGH, city: "", strokeIndex: EMPTY, saw: { pars: PAR_73, strokeIndex: INDEX } };
+    await refusedWhole(() => saveClubCourse(press), oneRound("index", "Round 2", t));
+  });
+
+  inAClub("a gross round needs the course's pars: refused where its course had pars and eighteen noughts, and its pars alone are asked for", async () => {
     await prisma.course.update({ where: { id: f.high }, data: { strokeIndex: JSON.stringify(EMPTY) } });
     const t = await tournament("scratch medal", { venues: [f.high], rounds: [{ scoringBasis: "gross" }] });
-    await refusedWhole(() => empties("card"), oneRound("card", "Round 1", t));
+    await refusedWhole(() => empties("card"), oneRound("par", "Round 1", t));
   });
 
   inAClub("it is published while the boxes are being saved: refused as well", async () => {
@@ -319,11 +339,17 @@ describe("a published round is still to be played there: nothing is saved", () =
     expect({ ok, error, written: tablesWritten(held, await everyRowOf(prisma, f.club)) }).toEqual({ ok: false, error: oneRound("index", "Round 2", t), written: [] });
   });
 
-  inAClub("the directory's card of nine holes has no stroke index: taking it is refused in the same words", async () => {
+  inAClub("the directory's card of nine holes has no stroke index: it is not taken, and the card is to be left as it is", async () => {
     const t = await twoCourses();
-    directory.card = { pars: PAR_73.slice(0, 9), index: new Array<number>(9).fill(0) };
-    const press = { saw: { pars: PAR_73, strokeIndex: INDEX }, shown: { pars: directory.card.pars, strokeIndex: directory.card.index } };
-    await refusedWhole(() => applySourceCard(f.high, "ask", press), oneRound("index", "Round 2", t));
+    await refusedWhole(takesNineHoles, notTaken("Round 2", t));
+  });
+
+  inAClub("two rounds at it, and the same card of the directory's: they are counted, and the first is named", async () => {
+    const t = await tournament("medal", { venues: [f.low, f.high], rounds: [{ courseId: f.low }, { courseId: f.high }, { courseId: f.high }] });
+    await refusedWhole(
+      takesNineHoles,
+      `Not taken. 2 rounds are still to be played at ${HIGH}, starting with Round 2 of ${t.name}, and need its stroke index, which the directory's card does not have. Leave the card as it is, or choose another course for each of them on Rounds & formats first.`,
+    );
   });
 });
 

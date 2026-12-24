@@ -32,9 +32,12 @@ vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof 
 
 import { openCorrection, setQualifyMode, setRoundClosed } from "@/app/actions/tournament";
 import { BracketView } from "@/components/boards/BracketView";
+import { planFlights, serializeFlightPlan } from "@/lib/domain/bracket-flights";
+import { flightEntrants } from "../services/bracket-flights-props";
 import { bracketViewFor } from "../services/bracket-view";
 import { loadEventStateUncached } from "../services/tournament";
 import { wordsOnThePage } from "./drawn-words";
+import { BY_HAND } from "./knockout-draw-club";
 import { boardWords, GROSS_MEDAL, J, NET_MEDAL, noIndexClub, PARS, POINTS_INDEX, STABLEFORD, type Day, type RoundData } from "./no-index-fixture";
 
 const prisma = new PrismaClient();
@@ -280,8 +283,31 @@ describe("a draw already made stays, and it is said cut or no cut", () => {
   });
 });
 
-/** Golf ruling, 24 Dec 2026, batch b, row 2: the sentence under the heading, off the tournament as it is stored. */
+/** Golf rulings, 24 Dec 2026, batch b, row 2, and sheet t, 2a: the sentence under the heading, off the tournament as it is stored. */
 describe("what a field in flights is drawn on", () => {
+  /** Entered from the highest handicap to the lowest but one, so the order of entry is not the order of the draw. */
+  const ENTERED: [string, number][] = [["Dee", 21.5], ["Bea", 9.8], ["Cat", 14], ["Ann", 6.2]];
+  const BEFORE_IT: { called: string; rounds: RoundData[] }[] = [
+    { called: "a round scored by hand", rounds: [{ type: "Stroke Play Round", format: BY_HAND, scoringBasis: "gross", playedOn: "2026-05-03" }, BRACKET] },
+    { called: "nothing", rounds: [BRACKET] },
+  ];
+
+  it.each(BEFORE_IT)("$called before the knockout: Ann plays Bea and Cat plays Dee, and it says by handicap, lowest first", async ({ rounds }) => {
+    const { day: t, session: secretary } = await club.day("whole", rounds, {
+      event: { shape: "series", bracketMode: "flights", qualifyMode: "overall", qualifyOverall: 4 },
+    });
+    session = { ...secretary, userId: "zz", accountId: "" };
+    const called = new Map<string, string>();
+    for (const [name, handicap] of ENTERED) called.set(await club.golfer(t.eventId, name, handicap), name);
+    if (rounds.length > 1) await closes(t, 0);
+    const divides = planFlights(flightEntrants(await stateOf(t)), "handicap", [2, 2]);
+    if (!divides.ok) throw new Error(`SET-UP: the field is not divided: ${divides.error}`);
+    expect(divides.plan.brackets.map((b) => b.playerIds.map((id) => called.get(id))), "FIXTURE: the flights are by handicap").toEqual([["Ann", "Bea"], ["Cat", "Dee"]]);
+    await prisma.event.update({ where: { id: t.eventId }, data: { bracketDraw: serializeFlightPlan(divides.plan) } });
+    expect((await viewOf(t)).madeOn).toBe("Each flight is its own knockout, by handicap, lowest first.");
+    expect(await page(t)).toContain("Each flight is its own knockout, by handicap, lowest first.");
+  });
+
   it("by handicap for now, until somebody has a card in the round before; at random, by lot before and after", async () => {
     const told = await noCutMade(NET_MEDAL, { bracketMode: "flights" });
     const saidOf = async (criterion: string) => {
