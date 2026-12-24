@@ -329,7 +329,7 @@ function PlayoffRow({ p, onAnswer }: { p: ThirdPlaceCard; onAnswer: () => void }
                   className="btn btn-name btn-primary"
                   style={BIG}
                   disabled={pending}
-                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN, seen), `Play-off for third: ${who.name} is third.`)}
+                  onClick={() => act(() => keepMyMatchResult(p.matchId, side, margin, null, NOT_BEGUN, seen, undefined, p.concededBy ?? ""), `Play-off for third: ${who.name} is third.`)}
                 >
                   {who.name} won
                 </button>

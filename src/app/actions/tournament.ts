@@ -280,7 +280,8 @@ import {
 } from "@/lib/domain";
 import type { FormationRule, HoleResult } from "@/lib/domain";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "@/lib/domain/result-only";
-import { concessionReplaced, finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
+import { concessionReplaced, finalResultWrite, landedMeanwhile, leftAsConceded, overConcession } from "@/lib/services/final-result";
+import { concessionStands } from "@/lib/domain/concession-stands";
 import { FORMAT_NAMES } from "@/lib/formats";
 import { isLeaguePointsSystem, LEAGUE_CUT_REFUSAL } from "@/lib/domain/league-meeting";
 import { findFormat, inputChoices, isPlayable, lookupFormat, needsTeams } from "@/lib/formats";
@@ -4356,8 +4357,8 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-  /** A yes to "Replace that?": who the question said had conceded, by side id. No other press says it. */
-  replaces?: unknown,
+  /** Whose concession the page drew when this was pressed (`concessionMark`), or the one "Replace that?" named and was answered yes about. */
+  concession?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
@@ -4393,14 +4394,20 @@ export async function applyMatchResult(
   // not a card, with any nines given (QS2) — the one writer, `finalResultWrite`.
   const written = await finalResultWrite({ match, winner, margin, total, nines });
   if (!written.ok) throw new ScoreRefused(written.error);
-  const concession = await clearsConcession(matchId);
-  const clears = concession.forfeitedBy !== undefined;
-  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
+  const player = session.role === "player";
+  const phoneOf = player ? session.name : null;
+  // Whose concession it may take off, asked of the row as read and again of the row as it is where the write changes nothing.
+  const undone = await clearsConcession(matchId);
+  const clears = undone.forfeitedBy !== undefined;
+  const page = { by: player ? "player" : "staff", drew: concession, cup: !clears } as const;
+  const standing = concessionStands({ row: match, ...page });
+  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: standing === "may-go" });
   if (over === "already") {
     await enteredAgain(match);
     const asked = await savedAgain(session, eventId, match.stageId);
     return { ok: true, ...asked, ...(startedFrom === undefined ? {} : { match: await heldMatch(matchId) }) };
   }
+  if (standing === "stands" || standing === "gone") return overConcession({ standing, row: match, writing: written, phoneOf });
   if (over !== "write") return { ...refusedOver(over), match: heldAs(match) };
   /**
    * A PLAYER'S RESULT IS WRITTEN ONLY OVER ONE NOT SIGNED OFF (Security SHOULD 2
@@ -4412,32 +4419,23 @@ export async function applyMatchResult(
    * committee's decision — as before.
    *
    * AND ONLY OVER THE CONCESSION IT READ (24 Dec 2026), at the desk too: a concession leaves the holes as they were, so one
-   * recorded in between was wiped with nobody told. Only a press that saw it takes it off. Not in a cup, where none does.
+   * recorded in between was wiped with nobody told. And only staff whose page drew that one take it off (`concessionStands`).
+   * Not in a cup, where no result does.
    */
-  const player = session.role === "player";
-  const phoneOf = player ? session.name : null;
-  // A YES TAKES OFF THE CONCESSION ITS QUESTION NAMED, and no other (Golf Product Lead, 24 Dec 2026): one recorded in its place
-  // while the question was open is asked about by its own name, and nothing is written.
-  const named = clears && !player && typeof replaces === "string" ? replaces : "";
-  if (named !== "" && named !== match.forfeitedBy) {
-    const since = await landedMeanwhile({ match: { ...match, forfeitedBy: named }, total, writing: written, startedFrom, clears, phoneOf });
-    if (since?.gone) throw await notInOpenEvent(eventId, "match");
-    if (since) return since;
-  }
   const stood = await resultsUnderAwards(eventId, match.stageId);
   const savedResult = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...(player ? { scoreStatus: { not: "confirmed" } } : {}), ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
-    data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...concession, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
+    data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: session.name, enteredById: await authorPlayerId(eventId, session), attestedBy: "[]" },
   });
   const again = savedResult.count === 0 ? await forThisDraw(press) : null;
   if (again && !again.ok) return again;
   if (savedResult.count === 0) {
-    const meanwhile = await landedMeanwhile({ match, total, writing: written, startedFrom, clears, phoneOf });
+    const meanwhile = await landedMeanwhile({ match, total, writing: written, startedFrom, ...page, phoneOf });
     if (meanwhile?.gone) throw await notInOpenEvent(eventId, "match");
     if (meanwhile) return meanwhile;
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
-  if (named !== "") await concessionReplaced(match, written.holes, session.name);
+  if (standing === "may-go") await concessionReplaced(match, written, session.name);
   await markScoreDay(eventId, match.stageId);
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   const draw = await drawAgainIfClosed(eventId, match.stageId);
@@ -4516,16 +4514,18 @@ export async function keepMyMatchResult(
   /** The two sides the page drew, and where the press was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
+  /** Whose concession it drew when it was pressed (`concessionMark`). A copy the phone kept says its own, never the page's. */
+  concession?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
   try {
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen);
+    const saved = await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession);
     // An organizer keeping a match on a phone: its card words the question from the holes, which do not say who conceded. So it
-    // is not asked. The answer's own words say it, and pressing again replaces it. `forGood`: this press was the club's own, so
-    // there is nobody left to tell, and the phone's queue must not send it again by itself over the concession.
+    // is not asked. The answer's own words say it, and the page drawn again draws the concession, so its press replaces it.
+    // `forGood`: this press was the club's own, so there is nobody left to tell, and the phone's queue must not send it again.
     return saved.changed?.conceded ? { ...saved, changed: undefined, forGood: true } : saved;
   } catch (err) {
     unstable_rethrow(err);
@@ -9537,14 +9537,31 @@ export async function importScores(
         continue;
       }
       const synth = marginToHoles(w, rowMargin, matchHoleCount(found.holes));
-      const filed = await prisma.match.updateMany({
-        where: { id: found.id, eventId, ...asDrawn(sidesOf(found), found) },
-        // A result from a file is a result, not a card (QS2): no nines in it,
-        // so any Nassau's front and back wait for somebody to add them.
-        data: { ...STAMPED, holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), under: "", ...(await clearsConcession(found.id)), scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
-      });
-      if (filed.count === 0) {
-        problems.push((await fileRowDrawnAgain({ eventId, matchId: found.id, seen: sidesOf(found) })) ?? MATCH_BEING_CHANGED);
+      // A FILE TAKES NO CONCESSION OFF (`concessionStands`): it names no page that drew one, so the row is left and said by name.
+      // Read again here, for the match was read before the file began, and asked of the row in the write: one recorded in between
+      // is read on the next turn. Not in a cup, where the result is stored beside it.
+      const undone = await clearsConcession(found.id);
+      const cup = undone.forfeitedBy === undefined;
+      const seen = sidesOf(found);
+      let filed = 0;
+      let conceded: string | null = null;
+      for (let i = 0; i < 5 && filed === 0; i += 1) {
+        const now = await prisma.match.findFirst({ where: { id: found.id, eventId } });
+        if (!now || !drawnAsSeen({ now: sidesOf(now), seen, slotted: true, drawnAgain: false })) break;
+        if (concessionStands({ row: now, by: "file", drew: undefined, cup }) === "stands") {
+          conceded = await leftAsConceded(now);
+          break;
+        }
+        const { count } = await prisma.match.updateMany({
+          where: { id: found.id, eventId, ...asDrawn(seen, now), ...(cup ? {} : { forfeitedBy: now.forfeitedBy, absentSide: now.absentSide }) },
+          // A result from a file is a result, not a card (QS2): no nines in it,
+          // so any Nassau's front and back wait for somebody to add them.
+          data: { ...STAMPED, holes: JSON.stringify(synth), resultOnly: resultOnlyColumn(synth, NO_NINES), under: "", ...undone, scoreStatus: "pending", scoredAt: new Date(), confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+        });
+        filed = count;
+      }
+      if (filed === 0) {
+        problems.push(conceded ?? (await fileRowDrawnAgain({ eventId, matchId: found.id, seen })) ?? MATCH_BEING_CHANGED);
         continue;
       }
       written += 1;

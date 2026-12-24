@@ -108,6 +108,11 @@ export type QueuedMatchCard<C extends AnyHole = CardCell> = {
   /** Where it was made (`madeInOf`). None: the desk's, or a copy from before this. */
   madeIn?: string;
   /**
+   * Whose concession the page drew when the person pressed (`concessionMark`): the COPY's own always, whatever the page draws by
+   * the time it is sent (24 Dec 2026). Taken from the page then, a copy would take off a concession nobody had seen. None: it drew none.
+   */
+  concession?: string;
+  /**
    * WHOSE IT IS (23 Dec 2026), written so that a copy can be told apart, and said in words, once its match is gone from the
    * page: who pressed and by which door; what the match was called; 10 where the card starts there; and on a stroke card the
    * name of the ball's player. For the phone alone: no save is handed any of them. None at the desk. Read back by `saidOnTheCopy`.
@@ -138,11 +143,11 @@ export function madeInAt(kept: Pick<KeptAt, "door" | "eventId" | "stageId"> | nu
   return kept.door === "code" ? madeInOf({ eventId: kept.eventId, stageId: kept.stageId }) : madeInOf({ eventId: kept.eventId });
 }
 
-/** A card ready for the queue, saying whose it is and where it was made. Every tap of a keeper goes through here, so none can leave without. */
-export function queuedFor<C extends AnyHole>(card: { strokes: (C | null)[]; read: (C | null)[] }, sides: DrawnSides, kept: KeptAs | null): QueuedMatchCard<C> {
+/** A card ready for the queue, saying whose it is, where it was made and whose concession its page drew. Every tap of a keeper goes through here, so none can leave without. */
+export function queuedFor<C extends AnyHole>(card: { strokes: (C | null)[]; read: (C | null)[] }, sides: DrawnSides, kept: KeptAs | null, concession: string | undefined): QueuedMatchCard<C> {
   const seen = pairDrawn(sides);
   const madeIn = madeInAt(kept && kept.by);
-  return { strokes: card.strokes, read: card.read, ...(seen ? { seen, names: sides.names } : {}), ...(madeIn ? { madeIn } : {}), ...saidOnTheCopy(kept) };
+  return { strokes: card.strokes, read: card.read, ...(seen ? { seen, names: sides.names } : {}), ...(madeIn ? { madeIn } : {}), ...(concession ? { concession } : {}), ...saidOnTheCopy(kept) };
 }
 
 const isWord = (v: unknown): v is string => typeof v === "string" && v !== "";

@@ -1299,6 +1299,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // Stored on the match and read by `resolveMatch`; until now no
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
+            absentSide: m.absentSide,
             holes,
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).

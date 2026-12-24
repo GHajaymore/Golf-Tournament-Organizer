@@ -125,6 +125,9 @@ export interface PendingCard<T> {
 }
 
 /** Two cards say the same on every hole either of them has. */
+/** A refusal is said after "Not saved" (`syncStatus`, `HoleSyncWords`), so a sentence that opens with those words does not say them twice. */
+const reasonOnly = (words: string): string => words.replace(/^Not saved\. /, "");
+
 function sameCells(a: readonly unknown[], b: readonly unknown[]): boolean {
   const n = Math.max(a.length, b.length);
   for (let i = 0; i < n; i += 1) if ((a[i] ?? null) !== (b[i] ?? null)) return false;
@@ -482,8 +485,7 @@ export function usePendingCard<T>({
         setRefused(false);
         setHeld(false);
         setStopped(true);
-        // It is said after "Not saved" (`syncStatus`, `HoleSyncWords`), so a sentence that opens with those words does not say them twice.
-        setRefusal(e.message.replace(/^Not saved\. /, ""));
+        setRefusal(reasonOnly(e.message));
         return;
       }
       /**
@@ -726,7 +728,7 @@ export function usePendingCard<T>({
       // On the screen and nowhere else: `value` is what is sent, and it stays empty.
       setOnPhone(shown);
       setStopped(true);
-      setRefusal(notTaken?.words ?? "");
+      setRefusal(reasonOnly(notTaken?.words ?? ""));
       setNotTaken(null);
     },
     letGo: (refusedFor, copy, kind) => {

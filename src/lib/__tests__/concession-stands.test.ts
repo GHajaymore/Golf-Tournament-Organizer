@@ -81,7 +81,7 @@ describe("in a cup the concession is the organizer's to undo, and what is typed 
   it.each(EVERYBODY.flatMap((by) => [BEA, ANN, undefined].map((drew) => ({ by, drew }))))("$by, the page drew $drew: kept", ({ by, drew }) => {
     expect(asked(BEA, by, drew, true)).toBe("kept-in-cup");
   });
-  it.each(EVERYBODY)("CONTROL, %s: with nobody conceding there is nothing to keep", (by) => {
-    expect(asked("", by, undefined, true)).toBe("none");
+  it.each(EVERYBODY)("CONTROL, %s: with nobody conceding there is nothing to keep, nor where one was undone since: a cup is as it was", (by) => {
+    expect([asked("", by, undefined, true), asked("", by, BEA, true)]).toEqual(["none", "none"]);
   });
 });

@@ -28,7 +28,8 @@ import { marginRefusal } from "@/lib/domain";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { notTaken } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
-import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
+import { finalResultWrite, landedMeanwhile, overConcession } from "@/lib/services/final-result";
+import { concessionStands } from "@/lib/domain/concession-stands";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
@@ -157,6 +158,8 @@ export interface PlaySaveOptions {
    * phone's own, and the club asked about it. A page from before 19 Dec 2026 sends `readHoles`. Checked by `resultOver`.
    */
   startedFrom?: Array<Array<"A" | "B" | "H" | null>>;
+  /** Whose concession the page drew when a Final result was pressed (`savePlayMatchResult` only; `concessionMark`). A copy the phone kept says its own. */
+  concession?: string;
   /**
    * What the scorer SAID of each hole of a player's own stroke card: true picked up, false holed out, null not
    * said (`domain/pick-up-mark.ts`; `savePlayCard` only). `readPickUps` is what `read` carried. Validated by
@@ -631,13 +634,17 @@ export async function savePlayMatchResult(
   const holes = written.holes;
   // Over holes (or a result) this phone has not seen, the person is asked first (`resultOver`).
   const startedFrom: unknown = opts?.startedFrom !== undefined ? opts.startedFrom : opts?.readHoles === undefined ? undefined : [opts.readHoles];
-  const concession = await clearsConcession(matchId);
-  const clears = concession.forfeitedBy !== undefined;
-  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
+  // A player's result takes no concession off, whatever his page drew (`concessionStands`): the answer tells him who won.
+  const undone = await clearsConcession(matchId);
+  const clears = undone.forfeitedBy !== undefined;
+  const page = { by: "player", drew: opts?.concession, cup: !clears } as const;
+  const standing = concessionStands({ row: match, ...page });
+  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: standing === "may-go" });
   if (over === "already") {
     await enteredAgain(match);
     return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
+  if (standing === "stands" || standing === "gone") return overConcession({ standing, row: match, writing: written, phoneOf: session.playerName });
   if (over !== "write") return refusedOver(over);
   /**
    * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
@@ -658,8 +665,8 @@ export async function savePlayMatchResult(
       holes: JSON.stringify(holes),
       resultOnly: written.resultOnly,
       under: "",
-      // A real result supersedes a concession, as at the desk (`applyMatchResult`): it was saved, said Saved, and the concession stood.
-      ...concession,
+      // No concession is left here to come off (asked above). Who was not there does, where the week still waits for its answer.
+      ...undone,
       scoreStatus: "pending",
       scoredAt: new Date(),
       confirmedById: null,
@@ -677,7 +684,7 @@ export async function savePlayMatchResult(
   });
   const told = savedResult.count === 0 ? await drawnAgainAtTheCode(session, matchId, entered) : null;
   if (told) return told;
-  if (savedResult.count === 0) return (await landedMeanwhile({ match, total, writing: written, startedFrom, clears, phoneOf: session.playerName })) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  if (savedResult.count === 0) return (await landedMeanwhile({ match, total, writing: written, startedFrom, ...page, phoneOf: session.playerName })) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
   await markScoreDay(session.eventId, match.stageId);
   await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
   await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });

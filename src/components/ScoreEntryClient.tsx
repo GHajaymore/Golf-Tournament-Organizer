@@ -23,6 +23,7 @@ import { MATCH_ENTRY_MODES, entryModesFor, type MatchEntryMode } from "@/lib/dom
 import { marginRefusal, marginToHoles, storedMatchStart } from "@/lib/domain/match";
 import { NO_NINES, RESULT_ONLY_NO_CARD, cardToTapFrom, ninesRefusal, savedWithNinesWords, type ResultOnly } from "@/lib/domain/result-only";
 import { resultOverWords } from "@/lib/domain/result-over-holes";
+import { concessionMark } from "@/lib/domain/concession-stands";
 import { NassauNinesField } from "./NassauNinesField";
 import { inWords } from "@/lib/press-in-words";
 import { noSignal, NO_SIGNAL_CHOOSE_AGAIN, NO_SIGNAL_PRESS_AGAIN, NO_SIGNAL_WORDS, recoveredMatchCard } from "@/lib/domain/pending-card";
@@ -270,6 +271,8 @@ export interface EntryMatch {
    * because it is the one they will not check".
    */
   forfeitedBy?: string;
+  /** Who did not turn up, on a league night. The same side as `forfeitedBy` where it lost: then nobody conceded (`concessionMark`). */
+  absentSide?: string;
 }
 
 const CONFIRM_META: Record<string, { label: string; tag: string }> = {
@@ -1203,24 +1206,25 @@ function EntryScreen({
     // Who won each nine, only where a Nassau asks, and never of a halve.
     const sent = m.asksNines && by !== "H" ? result.nines ?? NO_NINES : null;
     /**
-     * CONCEDED WHILE THIS RESULT WAS ON ITS WAY (Golf Product Lead, 24 Dec 2026): nothing was written, and the desk is asked, as a
-     * phone is about holes (`MatchKeeper`). Only a yes sends it again, and it says which concession it is for: another recorded
-     * while the question was open is asked about in its turn. After a no the screen says what stands. Holes or a result entered
-     * elsewhere are not asked about here: this screen draws what the club holds, and says so.
+     * CONCEDED, AND THIS SCREEN DID NOT SHOW IT (Golf Product Lead, 24 Dec 2026): nothing was written, and the desk is asked, as a
+     * phone is about holes (`MatchKeeper`). The first send says whose concession the screen drew. Only a yes sends it again, and
+     * it says which one that is for: another recorded while the question was open is asked about in its turn. After a no the
+     * screen says what stands. Holes or a result entered elsewhere are not asked about here: this screen draws what the club
+     * holds, and says so.
      */
     const enter = async () => {
       let started = from;
-      let replaces: string | undefined;
+      let concession = concessionMark(m);
       for (;;) {
         held = undefined;
-        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), replaces));
+        const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession));
         const over = res.changed;
         const gave = over?.conceded ? sideThatConceded({ forfeitedBy: res.match?.forfeitedBy, playerAId: m.aId, playerBId: m.bId }) : null;
         if (!over || gave === null) return res;
         const words = resultOverWords(over, `${gave === "A" ? m.aName : m.bName} conceded`, resultSaid(m, result));
         if (!window.confirm(words.ask)) return { ...res, error: words.kept };
         started = [over.holes];
-        replaces = res.match?.forfeitedBy;
+        concession = concessionMark(res.match ?? {});
       }
     };
     save(enter, { id, part: "result", match: { sent: match, press } }, (answer) => {
