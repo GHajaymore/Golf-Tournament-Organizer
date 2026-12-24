@@ -6,7 +6,9 @@ const club = vi.hoisted(() => ({
   check: (async () => ({ ok: true, rows: [] })) as () => Promise<unknown>,
   enter: (async () => ({})) as () => Promise<unknown>,
 }));
-vi.mock("next/navigation", () => ({
+// The real module under it: what a failed press reads from it (`unstable_rethrow`) is there too.
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<object>()),
   useRouter: () => ({ push: () => {}, replace: () => {}, refresh: () => {} }),
   useSearchParams: () => new URLSearchParams(),
   usePathname: () => "/registration",
