@@ -510,8 +510,9 @@ async function swapCard(input: {
     }
     // A first card the unique key refuses did not land. Skipped rather than caught, so a refusal inside
     // `scoreWrite`'s transaction (Best Ball) never aborts it.
-    const made = await firstCardOf(db, { stageId, key: cardKey({ playerId }) }, order.writeNo, (tx) =>
-      tx.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks, ...stampsOfTheFirst(order, after, page, took) }], skipDuplicates: true }),
+    // On the transaction `firstCardOf` hands back: this write's own, or one opened for the insert and the second look.
+    const made = await firstCardOf(db, { stageId, key: cardKey({ playerId }) }, order.writeNo, (db) =>
+      db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks, ...stampsOfTheFirst(order, after, page, took) }], skipDuplicates: true }),
     );
     return { landed: made, result: made };
   }).catch(clearedSince);

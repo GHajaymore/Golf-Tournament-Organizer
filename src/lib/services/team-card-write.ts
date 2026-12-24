@@ -131,10 +131,8 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
     before: cellsOfRow(found, holes),
   });
   /** A first card: in a match as it always was; in no match only while its round still says the number it was judged from. */
-  const first = (db: ScoreDb, from: number, data: { strokes: string; pickedUp: string; sends: string; writeNo: number }): Promise<boolean> => {
-    const make = (tx: ScoreDb) => tx.teamScorecard.createMany({ data: [{ eventId, stageId: round.id, matchId, teamId, playerId, ...data }], skipDuplicates: true });
-    return onItsRound ? firstCardOf(db, onItsRound, from, make) : make(db).then((made) => made.count > 0);
-  };
+  const first = (db: ScoreDb, from: number, make: (db: ScoreDb) => Promise<{ count: number }>): Promise<boolean> =>
+    onItsRound ? firstCardOf(db, onItsRound, from, make) : make(db).then((made) => made.count > 0);
   /** Its round was cleared between the judging and the write: nothing landed, and the save is judged again. */
   const clearedSince = (e: unknown): null => {
     if (e instanceof ClearedSince) return null;
@@ -159,7 +157,8 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
         ? // `pickedUp` only when the caller sent it: a save from a screen that knows
           // nothing about picking up must not wipe the marks another one recorded.
           await db.teamScorecard.updateMany({ where: { id: found.id, sends: found.sends }, data: { ...(pickedUp ? row(sent) : { strokes: row(sent).strokes }), ...stampsOf(was, after, null, []) } })
-        : { count: (await first(db, was.writeNo, { ...row(sent), ...stampsOfTheFirst(was, after, null, []) })) ? 1 : 0 };
+        : // On the transaction `first` hands back: this write's own, or one opened for the insert and the second look at the round.
+          { count: (await first(db, was.writeNo, (db) => db.teamScorecard.createMany({ data: [{ eventId, stageId: round.id, matchId, teamId, playerId, ...row(sent), ...stampsOfTheFirst(was, after, null, []) }], skipDuplicates: true }))) ? 1 : 0 };
       if (put.count === 0) return { landed: false, result: null };
       const stored = await db.teamScorecard.findUnique({ where: key, select: held });
       await ruled.finish();
@@ -211,7 +210,12 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
       if (sendsColumn((await inOrder(db, null)).sends) !== sendsColumn(was.sends)) return { landed: false, result: null };
       // A first card the unique key refuses did not land: skipped rather than caught, so it never
       // aborts `scoreWrite`'s transaction (Best Ball).
-      const made = await first(db, was.writeNo, { strokes: JSON.stringify(card), pickedUp: JSON.stringify(picksOf(verdict.card)), ...stampsOfTheFirst(was, verdict.card, page, took) });
+      const made = await first(db, was.writeNo, (db) =>
+        db.teamScorecard.createMany({
+          data: [{ eventId, stageId: round.id, matchId, teamId, playerId, strokes: JSON.stringify(card), pickedUp: JSON.stringify(picksOf(verdict.card)), ...stampsOfTheFirst(was, verdict.card, page, took) }],
+          skipDuplicates: true,
+        }),
+      );
       if (made) await ruled.finish();
       return { landed: made, result: made ? saved : null };
     });
