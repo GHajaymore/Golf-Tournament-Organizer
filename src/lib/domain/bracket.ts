@@ -566,10 +566,32 @@ export function drawStillHolds(
  *   drawn      made again, from the field as it stands
  *   level      two are level for the last place, so nobody is drawn until that is settled
  *   held       who qualified has changed, and a tie has a result
+ *   kept       fewer than two hold a qualifying place on the scores as they stand, so there is nobody to draw again
  *   reported   who qualified has changed, and a tie has a result REPORTED and waiting (Golf Product Lead, Q3, 22 Dec
  *              2026): the players saying they played it is played, so the draw is kept for it as for a result
  */
-export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held" | "reported";
+export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held" | "kept" | "reported";
+
+/** A draw made after it had been waiting, by a card corrected in a closed round. The first close says nothing. */
+export const DRAW_MADE_WORDS = "The draw is made. Look at the Bracket and tell the players.";
+
+/** What to do about a draw that has moved or been made: the last sentence of it, and the one the record leaves out. */
+const LOOK_AND_TELL = " Look at the Bracket and tell the players.";
+const CHECK_AND_TELL = " Check on the Bracket that the right ones are in it, then tell the players.";
+
+/** A draw made again on a round scored by hand, which says how it was made: the app has no score to have drawn it on. */
+export function drawnByHandicapWords(round: string): string {
+  return `The draw has changed. ${round} was scored by hand, so it takes the players by handicap, lowest first.${CHECK_AND_TELL}`;
+}
+
+/**
+ * WHAT THE RECORD KEEPS OF IT (rulings, 20 Dec 2026). "Check on the Bracket" is an instruction to the person who pressed and
+ * never goes on the record; a press that changes who goes through leaves out "Look at the Bracket" as well.
+ */
+export function drawWordsForTheRecord(said: string, press: "close" | "arrangement"): string {
+  const kept = said.replace(CHECK_AND_TELL, "");
+  return press === "close" ? kept : kept.replace(LOOK_AND_TELL, "");
+}
 
 /** A tie as a sentence names it: "Ann v Dee". */
 export type TieNamed = { a: string; b: string };
@@ -594,10 +616,11 @@ export function drawAskedWords(
   gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>,
   reported: readonly TieNamed[],
 ): string {
-  if (asked === "drawn") return "The draw has changed. Look at the Bracket and tell the players.";
-  if (asked === "level") return "Two players are level for the last qualifying place, so the draw waits until that is settled.";
+  if (asked === "drawn") return `The draw has changed.${LOOK_AND_TELL}`;
+  if (asked === "level") return "Players are level for the last qualifying place, so the draw waits until that is settled.";
   const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
   if (asked === "held") return ["Who qualified has changed, but the draw is kept because a tie has a result.", ...each].join(" ");
+  if (asked === "kept") return ["Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.", ...each].join(" ");
   if (asked === "reported") {
     const one = reported.length <= 1;
     const kept = `The draw was kept: ${one ? "a result has" : "results have"} been reported for ${tiesNamed(reported)}. Approve or set aside the ${one ? "report" : "reports"} first if the draw should change.`;
@@ -609,15 +632,22 @@ export function drawAskedWords(
 /**
  * A DELIBERATE CHANGE STOPPED BY A WAITING REPORT (5.3-b, Golf Product Lead, 23 Dec 2026): the draw's arrangement, or
  * the flights, would move a tie a player has reported. Nothing is changed; the report is answered first.
+ *
+ * The NUMBER that go through (ruling D1, 23 Dec 2026) says what she changed, and only to turn the report down: approved, it is a
+ * result, and the next press would be refused for that (`WHO_GOES_THROUGH_REFUSAL`).
  */
-export function reportsHoldWords(reported: readonly TieNamed[], what: "draw" | "flights"): string {
+export function reportsHoldWords(reported: readonly TieNamed[], what: "draw" | "flights" | "number"): string {
   const one = reported.length <= 1;
-  return `${one ? "A result has" : "Results have"} been reported for ${tiesNamed(reported)}, so the ${what === "draw" ? "draw was" : "flights were"} not changed. Approve or set aside the ${one ? "report" : "reports"} first.`;
+  const [has, reports] = one ? ["A result has", "report"] : ["Results have", "reports"];
+  const why = `${has} been reported for ${tiesNamed(reported)}`;
+  if (what === "number") return `${why}, so who goes through was not changed. To change it, turn down the ${reports} on the Bracket first.`;
+  return `${why}, so the ${what === "draw" ? "draw was" : "flights were"} not changed. Approve or set aside the ${reports} first.`;
 }
 
 /** What Set aside says it did to the draw (5.2-d): made again, or it stands; the rest as the close says it. */
 export function setAsideWords(asked: DrawAsked, reported: readonly TieNamed[]): string {
-  const said = asked === "drawn" || asked === "held" || asked === "reported" || asked === "level" ? drawAskedWords(asked, [], reported) : "The draw stands.";
+  const said =
+    asked === "drawn" || asked === "held" || asked === "kept" || asked === "reported" || asked === "level" ? drawAskedWords(asked, [], reported) : "The draw stands.";
   return `Report set aside. ${said}`;
 }
 
@@ -660,9 +690,42 @@ export function parseBracketDraw(json: string): string[] | null {
   }
 }
 
-/** The draw, ready to store. Order is the whole point — it IS the seeding. */
-export function serializeBracketDraw(playerIds: string[]): string {
-  return JSON.stringify(playerIds);
+/** Who goes through, as the organizer set it: the kind and its number. */
+export interface DrawSetting {
+  by: "overall" | "perFlight";
+  top: number;
+}
+
+/** The setting in use, off the tournament's own columns: the one number its kind reads, never the other. */
+export function settingInUse(event: { qualifyMode: string; qualifyOverall: number; qualifyPerGroup: number }): DrawSetting {
+  return event.qualifyMode === "overall" ? { by: "overall", top: event.qualifyOverall } : { by: "perFlight", top: event.qualifyPerGroup };
+}
+
+export const sameSetting = (a: DrawSetting | null, b: DrawSetting | null): boolean => a?.by === b?.by && a?.top === b?.top;
+
+/**
+ * The draw, ready to store. Order is the whole point — it IS the seeding.
+ *
+ * A DRAW MADE ON A ROUND SCORED BY HAND KEEPS THE SETTING IT WAS MADE WITH (ruling, 20 Dec 2026), last in the list, where
+ * `parseBracketDraw` passes over it. Nothing on the players says which it was: of three flights of two, the top 6 overall
+ * and the top 2 of each are six players both. `keepPublishedDraw` asks it at a close.
+ */
+export function serializeBracketDraw(playerIds: string[], setting: DrawSetting | null = null): string {
+  return JSON.stringify(setting ? [...playerIds, { by: setting.by, top: setting.top }] : playerIds);
+}
+
+/** The setting a stored draw was made with, or null where it does not say: one made on scores, or before the app wrote it down. */
+export function drawMadeWith(json: string): DrawSetting | null {
+  if (!json) return null;
+  try {
+    const arr = JSON.parse(json) as unknown;
+    const last: unknown = Array.isArray(arr) ? arr[arr.length - 1] : null;
+    if (typeof last !== "object" || last === null) return null;
+    const { by, top } = last as { by?: unknown; top?: unknown };
+    return (by === "overall" || by === "perFlight") && typeof top === "number" ? { by, top } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -303,7 +303,7 @@
 {"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":348},
 {"k":"guide:special","t":"Part 8 - Knockouts, team cup and leagues","w":5},
 {"k":"guide:special:h:knockout","t":"knockout","w":1},
-{"k":"guide:special:steps:add a bracket round. after a qualifying round,","t":"add a bracket round. after a qualifying round, set the bracket's qualification cut — per flight (top 1, 2 or 3","w":35},
+{"k":"guide:special:steps:add a bracket round. after a qualifying round,","t":"add a bracket round. after a qualifying round, set the bracket's qualification cut — per flight (top 1, 2 or 3","w":63},
 {"k":"guide:special:steps:optionally turn on the third and fourth play-off.","t":"optionally turn on the third and fourth play-off. it is a match: if it is level after the last hole, it goes o","w":40},
 {"k":"guide:special:steps:bracket opens on to play: every tie that","t":"bracket opens on to play: every tie that can be played now, round by round, each with its round's play-by date","w":74},
 {"k":"guide:special:steps:set each round's date under play-by dates on","t":"set each round's date under play-by dates on the same tab and press save dates. the dates show on every round ","w":48},
@@ -319,7 +319,7 @@
 {"k":"guide:special:steps:on bracket, under arrangement, choose several flights (before","t":"on bracket, under arrangement, choose several flights (before you launch: the arrangement locks with setup). e","w":32},
 {"k":"guide:special:steps:choose how the field is divided — by","t":"choose how the field is divided — by handicap (lowest in the championship flight), by the flights you already ","w":34},
 {"k":"guide:special:steps:choose into what shape. each shape says how","t":"choose into what shape. each shape says how many byes it costs and one is marked suggested; your own sizes tak","w":36},
-{"k":"guide:special:steps:until the first result is recorded you can","t":"until the first result is recorded you can move a player to another flight, put a late entrant in one, reseed ","w":93},
+{"k":"guide:special:steps:until the first result is recorded you can","t":"until the first result is recorded you can move a player to another flight, put a late entrant in one, reseed ","w":111},
 {"k":"guide:special:steps:once any flight has a result the flights","t":"once any flight has a result the flights are fixed, and a banner at the top of the bracket says so — the draw ","w":94},
 {"k":"guide:special:h:team cup","t":"team cup","w":2},
 {"k":"guide:special:steps:on flights choose manual and make exactly two","t":"on flights choose manual and make exactly two flights, named for the teams.","w":13},
@@ -1241,7 +1241,7 @@
 {"k":"guide:special:steps:nobody is champion, or holds a place, until","t":"nobody is champion, or holds a place, until the final has a result. if you complete the tournament before that","w":50},
 {"k":"guide:special:steps:in a main + plate knockout each place","t":"in a main + plate knockout each place in the plate belongs to one first-round tie and reads loser of its two p","w":47},
 {"k":"help:knockout:lost in the first round? your","t":"lost in the first round? your plate tie shows here.","w":10},
-{"k":"guide:special:steps:a card corrected after its round is closed","t":"a card corrected after its round is closed draws the knockout again only if it changes who goes through, or th","w":60},
+{"k":"guide:special:steps:a card corrected after its round is closed","t":"a card corrected after its round is closed draws the knockout again only if it changes who goes through, or th","w":81},
 {"k":"guide:wrongscore:steps:confirm the champion and the prize winners again.","t":"confirm the champion and the prize winners again. reopening took them back, and each says who it was.","w":18},
 {"k":"help:sent:did they clear a hole? it","t":"did they clear a hole? it stays clear. your old score does not go back by itself.","w":17},
 {"k":"help:money:closest to the pin says leading","t":"closest to the pin says leading until the round is closed.","w":11},
@@ -1433,5 +1433,7 @@
 {"k":"redesign:rounds:rounds:p:a round that needs a course and has","t":"a round that needs a course and has none takes no scores: score entry says so and leads here. if a round was s","w":118},
 {"k":"help:card:the app says an earlier round","t":"the app says an earlier round is closed? ask your {organizer} to open it, then choose your course again.","w":19},
 {"k":"help:suspended:tap the alert. it opens the","t":"tap the alert. it opens the event it is about.","w":10},
-{"k":"help:suspended:not in that event any more?","t":"not in that event any more? it says so.","w":9}
+{"k":"help:suspended:not in that event any more?","t":"not in that event any more? it says so.","w":9},
+{"k":"guide:special:steps:changing how many qualify draws the knockout again","t":"changing how many qualify draws the knockout again until a tie has a result. after that, clear the results on ","w":44},
+{"k":"guide:special:steps:if the qualifying round was scored by hand,","t":"if the qualifying round was scored by hand, the app takes the players by handicap, lowest first, and level han","w":65}
 ]

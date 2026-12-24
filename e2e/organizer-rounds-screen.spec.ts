@@ -335,7 +335,8 @@ test("a match-play championship in groups, then a knockout", async ({ page }, te
       await expect(page.getByText(/^Third place$/i)).toBeVisible();
     }).toPass({ timeout: 20_000 });
     await expect(page.getByText("The two beaten semi-finalists")).toBeVisible();
-    await expect(page.getByText(/Nothing before the draw has been played, so it is in entry order for now/)).toBeVisible();
+    // Nobody is entered here, so there is no handicap to go by yet, and it says that.
+    await expect(page.getByText(/No scores are in yet for the rounds before the draw, so nobody is in it yet\./)).toBeVisible();
     await expect(page.getByText(/Seeded from qualification/)).toHaveCount(0);
     // One name for the plate, not "Main + plate" then "+ Plate".
     await expect(page.locator(".tag", { hasText: /^\+ Plate$/ })).toHaveCount(0);

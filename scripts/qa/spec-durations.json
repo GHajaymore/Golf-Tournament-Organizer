@@ -322,6 +322,7 @@
    "e2e/the-cup-lineup-has-one-door.spec.ts": 9,
    "e2e/the-cut-a-round-is-played-for.spec.ts": 2.6,
    "e2e/the-draw-prints.spec.ts": 11.4,
+   "e2e/the-knockout-draw-stays.spec.ts": 35,
    "e2e/the-next-round-is-for-those-who-play-it.spec.ts": 30,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 2.6,
    "e2e/the-phone-keeps-each-round-and-match.spec.ts": 45,
@@ -336,7 +337,8 @@
    "e2e/weekly-sign-up.spec.ts": 16.1,
    "e2e/weight.spec.ts": 12.3,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 5.7,
-   "e2e/where-a-match-is-played.spec.ts": 81.7
+   "e2e/where-a-match-is-played.spec.ts": 81.7,
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 15
   },
   "desktop": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 115,
@@ -659,6 +661,7 @@
    "e2e/the-cup-lineup-has-one-door.spec.ts": 8,
    "e2e/the-cut-a-round-is-played-for.spec.ts": 2.4,
    "e2e/the-draw-prints.spec.ts": 8.6,
+   "e2e/the-knockout-draw-stays.spec.ts": 35,
    "e2e/the-next-round-is-for-those-who-play-it.spec.ts": 30,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 2.5,
    "e2e/the-phone-keeps-each-round-and-match.spec.ts": 45,
@@ -673,7 +676,8 @@
    "e2e/weekly-sign-up.spec.ts": 16,
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.2,
-   "e2e/where-a-match-is-played.spec.ts": 80.4
+   "e2e/where-a-match-is-played.spec.ts": 80.4,
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 15
   },
   "small-phone": {
    "e2e/a-bill-split-by-percent-is-split-as-typed.spec.ts": 0,
@@ -996,6 +1000,7 @@
    "e2e/the-cup-lineup-has-one-door.spec.ts": 0,
    "e2e/the-cut-a-round-is-played-for.spec.ts": 1.7,
    "e2e/the-draw-prints.spec.ts": 11.4,
+   "e2e/the-knockout-draw-stays.spec.ts": 35,
    "e2e/the-next-round-is-for-those-who-play-it.spec.ts": 0,
    "e2e/the-password-hint-is-on-every-form.spec.ts": 2.9,
    "e2e/the-phone-keeps-each-round-and-match.spec.ts": 45,
@@ -1010,7 +1015,8 @@
    "e2e/weekly-sign-up.spec.ts": 0,
    "e2e/weight.spec.ts": 0,
    "e2e/whats-next-close-follows-score-entry.spec.ts": 6.8,
-   "e2e/where-a-match-is-played.spec.ts": 0
+   "e2e/where-a-match-is-played.spec.ts": 0,
+   "e2e/who-goes-through-on-a-published-draw.spec.ts": 15
   }
  }
 }
