@@ -6,6 +6,7 @@ import { createSeries, updateSeries, deleteSeries, setEventSeries } from "@/app/
 import { describeTable, seasonTotalShown, type SeriesStanding } from "@/lib/domain/series";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
+import { RefusalLine } from "./RefusalLine";
 import { useAction } from "./useAction";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
@@ -60,7 +61,7 @@ export function SeriesClient({
   const router = useRouter();
 
   const keep = useKeepingPreview();
-  const { pending, error, run } = useAction();
+  const { pending, run, refusedAt } = useAction();
   const [newName, setNewName] = useState("");
   const [showSettings, setShowSettings] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -99,6 +100,7 @@ export function SeriesClient({
         setStartingAnother(false);
         if (made) router.push(keep(`/series?id=${made}`));
       },
+      "start",
     );
   };
   const nameAndStart = (label: string) => (
@@ -119,6 +121,7 @@ export function SeriesClient({
       <button type="button" className="btn btn-primary" disabled={pending || !newName.trim()} onClick={start}>
         <Icon name="plus" /> Start a season
       </button>
+      <RefusalLine words={refusedAt("start")} style={{ flexBasis: "100%" }} />
     </div>
   );
 
@@ -133,7 +136,6 @@ export function SeriesClient({
           formats still combine.
         </p>
         {canEdit && nameAndStart("Season name")}
-        {error && <p className="form-error">{error}</p>}
       </div>
     );
   }
@@ -220,11 +222,14 @@ export function SeriesClient({
                 style={{ padding: "2px 10px", fontSize: 13 }}
                 disabled={pending}
                 onClick={() =>
-                  run(() =>
-                    setEventSeries(
-                      currentEventId,
-                      currentEventSeriesId === activeId ? null : activeId,
-                    ),
+                  run(
+                    () =>
+                      setEventSeries(
+                        currentEventId,
+                        currentEventSeriesId === activeId ? null : activeId,
+                      ),
+                    undefined,
+                    "event",
                   )
                 }
               >
@@ -252,6 +257,7 @@ export function SeriesClient({
             >
               {startingAnother ? "Not now" : "Start another season"}
             </button>
+            <RefusalLine words={refusedAt("event")} style={{ flexBasis: "100%" }} />
           </div>
         )}
 
@@ -332,13 +338,16 @@ export function SeriesClient({
                 className="btn btn-primary"
                 disabled={pending}
                 onClick={() =>
-                  run(() =>
-                    updateSeries(active.id, {
-                      name: draft.name,
-                      pointsTable: draft.pointsTable,
-                      bestOf: figureOr(readWhole(draft.bestOf), 0),
-                      minEvents: figureOr(readWhole(draft.minEvents), 0),
-                    }),
+                  run(
+                    () =>
+                      updateSeries(active.id, {
+                        name: draft.name,
+                        pointsTable: draft.pointsTable,
+                        bestOf: figureOr(readWhole(draft.bestOf), 0),
+                        minEvents: figureOr(readWhole(draft.minEvents), 0),
+                      }),
+                    undefined,
+                    "rules",
                   )
                 }
               >
@@ -349,10 +358,13 @@ export function SeriesClient({
                 className="btn btn-secondary"
                 disabled={pending}
                 onClick={() =>
-                  run(() =>
-                    updateSeries(active.id, {
-                      status: active.status === "complete" ? "active" : "complete",
-                    }),
+                  run(
+                    () =>
+                      updateSeries(active.id, {
+                        status: active.status === "complete" ? "active" : "complete",
+                      }),
+                    undefined,
+                    "rules",
                   )
                 }
               >
@@ -371,13 +383,13 @@ export function SeriesClient({
                 keepLabel="Keep it"
                 note="Rounds played in this season keep their results."
                 disabled={pending}
-                onConfirm={() => run(() => deleteSeries(active.id))}
+                onConfirm={() => run(() => deleteSeries(active.id), undefined, "rules")}
               />
             </div>
+            <RefusalLine words={refusedAt("rules")} />
           </div>
         )}
 
-        {error && <p className="form-error">{error}</p>}
       </div>
 
       <div className="card elev-sm">

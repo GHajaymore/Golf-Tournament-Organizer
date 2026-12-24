@@ -10,6 +10,7 @@ import { ALREADY_LAUNCHED } from "@/lib/domain/tournament-status";
 import { consoleUrl, type ConsoleMode } from "@/lib/console-url";
 import { inWords } from "@/lib/press-in-words";
 import { Icon } from "../Icon";
+import { RefusalLine } from "../RefusalLine";
 import { sayPublished, useDrawOnScreen } from "../next/publish-draw";
 
 /** What the dialog's summary rows are read from: the tournament as the card or the shell knows it. */
@@ -39,7 +40,7 @@ export interface LaunchSummary {
  * so, reads its words from `drawn` (the facts as they will stand), and the press saves them first. A save the server refuses
  * publishes nothing.
  *
- * Owns its own answer: a press the server refuses is said under the button, where the press was, and the dialog stays.
+ * Owns its own answer: a press the server refuses is said in the foot with the buttons, which stays put, and the dialog stays.
  * `onClose` is called on Cancel, on a click outside, and after a press that went through; what it did is then said on the screen
  * (`sayPublished`), in the server's words. WHILE A PUBLISH IS ON ITS WAY NOTHING SHUTS IT (Cancel, the backdrop, Escape, a link out):
  * shut, a press that then failed would be said to nobody.
@@ -296,16 +297,14 @@ export function LaunchConfirm({
             ))}
           </div>
         </div>
-        {/* THE REFUSAL, WHERE THE PRESS WAS (2026-10-16). The dialog awaited
-            the action and closed whatever it answered, so a launch
-            the server refused — a date missing, a round that cannot be
-            scored — closed the dialog and changed nothing, in silence. */}
-        {launchRefused && (
-          <p role="alert" style={{ fontSize: 13, margin: "0 0 10px", lineHeight: 1.55, color: "var(--color-danger)" }}>
-            <Icon name="warning-circle" /> {launchRefused}
-          </p>
-        )}
         <div className="dialog-actions">
+          {/* THE REFUSAL, WHERE THE PRESS WAS (2026-10-16). The dialog awaited
+              the action and closed whatever it answered, so a launch
+              the server refused — a date missing, a round that cannot be
+              scored — closed the dialog and changed nothing, in silence.
+              IN THE FOOT, WITH THE BUTTONS (19 Dec 2026): the foot stays put while
+              the list scrolls, so words above it were below a phone's fold. */}
+          <RefusalLine words={launchRefused} style={{ flexBasis: "100%" }} />
           <button type="button" className="btn btn-secondary" disabled={pending} onClick={() => { setLaunchRefused(""); shut(); }}>Cancel</button>
           <button
             type="button"

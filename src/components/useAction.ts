@@ -73,6 +73,8 @@ export { inWords };
 export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  /** Which press the refusal answers, on a screen with more than one place to press; "" where the screen does not say. */
+  const [at, setAt] = useState("");
   const router = useRouter();
   const caughtUp = useCaughtUp();
 
@@ -82,12 +84,16 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
    * of them returned early on a refusal so it could not run. That is the
    * behaviour, not a detail: an editor that closes on a rejected save has
    * thrown away what the person typed.
+   *
+   * `where` names the place pressed (a form, a row, a foot), so the refusal can be drawn there: `refusedAt(where)`.
    */
   const run = (
     fn: () => Promise<{ ok: boolean; error?: string; lock?: unknown }>,
     after?: () => void,
+    where = "",
   ) =>
     startTransition(async () => {
+      setAt(where);
       setError("");
       const res = caughtUp(await inWords(fn));
       if (!res.ok) {
@@ -97,6 +103,14 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
       after?.();
       if (refresh) router.refresh();
     });
+
+  /** A refusal the screen finds for itself, said at the place pressed. */
+  const refuse = (where: string, words: string) => {
+    setAt(where);
+    setError(words);
+  };
+  /** The words to draw at this place (`RefusalLine`), or "" when the refusal belongs to another press. */
+  const refusedAt = (where: string) => (at === where ? error : "");
 
   /**
    * `setError` is returned because some screens report their own failures too,
@@ -109,5 +123,5 @@ export function useAction({ refresh = false }: { refresh?: boolean } = {}) {
    * keeps `pending` meaning "this component is busy" instead of "one half of
    * it is".
    */
-  return { pending, error, setError, run, startTransition };
+  return { pending, error, setError, run, refuse, refusedAt, startTransition };
 }

@@ -502,6 +502,8 @@ export const FULL_ONLY = [
   "e2e/a-refusal-is-seen-where-it-was-pressed.spec.ts",
   // R3 gate 1 F3, RD-07: the courses refused as busy are said over their Save and store nothing.
   "e2e/event-venue-refusal-is-said-where-pressed.spec.ts",
+  // The five refusals that were drawn off the screen: the Publish box on a phone, a season's rules, Members (its form on every width, and a row).
+  "e2e/a-refusal-is-by-its-press.spec.ts",
   // The worlds the shared fixture lacks: a second theme, a cut set not made, an assistant, a finished cup, three flights (J52).
   "e2e/fixture-states.spec.ts",
   // The card, the public board and the handicap working: shared ground, as honest-card and boards-by-the-rules.
