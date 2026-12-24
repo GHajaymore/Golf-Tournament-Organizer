@@ -437,6 +437,20 @@ describe("Approve answers its own report", () => {
     expect(await waiting(w)).toEqual([]);
     expect(await recentChanges(w)).toEqual([THEIR_TIE(BOB)]);
   });
+
+  /** As a first result at the desk says it, above: a report set aside is told of by the name its reporter has now, whichever door sets it aside. */
+  const ROB = `${TAG} Rob`;
+  it.each([
+    { row: "that he lost to Cal", winner: "Cal" as const, players: (w: World) => `${w.id.Bob}|${w.id.Cal}`, says: `${ROB} reported losing to ${TAG} Cal 2&1`, line: `Report set aside: ${ROB} reported losing to ${TAG} Cal 2&1 at 10:05; the draw changed and that place now holds ${PAIR}.` },
+    { row: "that he won, and nothing says against whom", winner: "Bob" as const, players: () => "", says: `${ROB} reported this result`, line: THEIR_TIE(ROB) },
+  ])("Bob's name was corrected after he reported $row: Approve refuses it, and the words and the line call him what he is called now", async ({ winner, players, says, line }) => {
+    const w = await isLeft((at) => ({ reportedById: at.id.Bob, reportedBy: BOB, winnerId: at.id[winner], result: "2&1", players: players(at) }));
+    await watch.player.update({ where: { id: w.id.Bob }, data: { name: ROB } });
+    const no = await answered(() => approveBracketReport(FIRST, { by: w.id.Bob, winnerId: w.id[winner], margin: "2&1" }));
+    expect(no).toEqual({ ok: false, error: `The draw has changed since ${says}: that place now holds ${PAIR}, so the report was set aside and nothing was recorded.` });
+    expect(await results(w)).toEqual([]);
+    expect(await recentChanges(w)).toEqual([line]);
+  });
 });
 
 /**

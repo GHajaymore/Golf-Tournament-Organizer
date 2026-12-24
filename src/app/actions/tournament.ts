@@ -5808,7 +5808,7 @@ export async function setBracketWinner(key: string, winnerId: string, seen?: rea
   if (shown === "") {
     // The first result on the tie: under the event's lock, on the tie the page drew (`tieWriteUnderLock`).
     const written = await recordTieUnderLock({
-      eventId, key, winnerId, result: undefined, seen: sides, pressed: { press: "winner", winnerId, showed: "" }, actor: await actorName(),
+      eventId, key, winnerId, result: undefined, seen: sides, pressed: { press: "winner", winnerId, showed: "" }, actor: await actorName(), own: null,
     });
     if (!written.ok) return { ok: false, error: written.error };
     // A colleague had recorded the same winner: it is so, nothing was written, and the draw that shows it is sent.
@@ -6044,7 +6044,7 @@ export async function recordTieResult(input: {
   // move (`tieWriteUnderLock`, n14): the place, not an unpublished pairs knockout, both players known, the two this list
   // drew, the winner, no result in that it did not show.
   const { recordTieUnderLock } = await import("@/lib/services/knockout-result");
-  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, pressed: { press: "first", showed }, actor: await actorName() });
+  const written = await recordTieUnderLock({ eventId, key, winnerId, result, seen: sides, pressed: { press: "first", showed }, actor: await actorName(), own: null });
   if (!written.ok) return { ok: false, error: written.error };
   const { tie } = written;
   const m = tie.match;

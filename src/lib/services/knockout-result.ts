@@ -187,6 +187,9 @@ function reportOfTheirTieLine(said: { reporter: string; now: TieNamed }): string
   return `Report set aside: ${said.reporter}'s report of their tie, after the draw changed; that place now holds ${said.now.a} v ${said.now.b}.`;
 }
 
+/** Who reported it, by the name the club has for that player now; one who has left the field, by the name kept with the report. */
+const reporterNow = (state: EventState, report: BracketReport): string => state.players.find((p) => p.id === report.reportedById)?.name ?? report.reportedBy;
+
 /** The club's own Set aside (the press "Turn down"), on the record: who reported what, when, and that the tie is open. */
 function reportTurnedDownLine(said: ReportSaid & { clock: string; draw: string }): string {
   return [`Report set aside: ${reportedHow(said)} at ${said.clock}; the tie stays open.`, said.draw].filter(Boolean).join(" ");
@@ -230,7 +233,7 @@ function reportAnswered(state: EventState, m: BracketMatch, report: BracketRepor
   const won = report.winnerId === report.reportedById;
   const sides: Sides | null = ofThisTie ? [m.a.playerId ?? "", m.b.playerId ?? ""] : pair;
   const otherId = sides ? (sides[0] === report.reportedById ? sides[1] : sides[0]) : won ? "" : report.winnerId;
-  const reporter = state.players.find((p) => p.id === report.reportedById)?.name ?? report.reportedBy;
+  const reporter = reporterNow(state, report);
   if (!ofThisTie && !otherId) return { told: "A report from before the draw changed was set aside.", line: reportOfTheirTieLine({ reporter, now: tieNamed(m) }) };
   const said = { reporter, won, other: nameIn(state, otherId), margin: report.result };
   const how = `${reportedHow(said)} at ${clock}`;
@@ -520,8 +523,8 @@ export type FirstResult = {
   seen: Sides;
   pressed: { press: "first"; showed: string } | { press: "winner"; winnerId: string; showed: "" };
   actor: string;
-  /** Approve's alone: the id of the report it records, which is taken off and has nothing said of it. Every other report is answered. */
-  own?: string;
+  /** The report this result is made from, by its id: it is taken off and has nothing said of it. Every other report is answered. Null where it is made from none, and said, so that no caller can forget its own. */
+  own: string | null;
 };
 
 /**
@@ -894,7 +897,8 @@ export async function approveTieReportUnderLock(input: {
           await tx.bracketReport.delete({ where: { id: report.id } });
           if (!state || !m) return { ok: false as const, error: "The draw has changed since that was reported, so the report was set aside and nothing was recorded." };
           const otherId = pair ? (pair[0] === report.reportedById ? pair[1] : pair[0]) : report.winnerId === report.reportedById ? "" : report.winnerId;
-          const said = { reporter: report.reportedBy, won: report.winnerId === report.reportedById, other: otherId ? nameIn(state, otherId) : "", margin: report.result };
+          const reporter = reporterNow(state, report);
+          const said = { reporter, won: report.winnerId === report.reportedById, other: otherId ? nameIn(state, otherId) : "", margin: report.result };
           const now = tieNamed(m);
           if (said.other) {
             const line = reportSetAsideLine({ ...said, clock: clubClock(report.createdAt, state.timeZone), now });
@@ -902,9 +906,9 @@ export async function approveTieReportUnderLock(input: {
             return { ok: false as const, error: reportSetAsideWords({ ...said, now }) };
           }
           await tx.auditLog.create({
-            data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: reportOfTheirTieLine({ reporter: report.reportedBy, now }) },
+            data: { eventId: input.eventId, actor: input.actor, action: "knockout.set-aside", detail: reportOfTheirTieLine({ reporter, now }) },
           });
-          return { ok: false as const, error: `The draw has changed since ${report.reportedBy} reported this result: that place now holds ${now.a} v ${now.b}, so the report was set aside and nothing was recorded.` };
+          return { ok: false as const, error: `The draw has changed since ${reporter} reported this result: that place now holds ${now.a} v ${now.b}, so the report was set aside and nothing was recorded.` };
         }
         if (m.winnerId) {
           await tx.bracketReport.delete({ where: { id: report.id } });

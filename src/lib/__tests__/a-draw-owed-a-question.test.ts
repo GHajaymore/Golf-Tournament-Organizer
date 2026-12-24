@@ -271,7 +271,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
   const reports = () => ((fake.db.BracketReport ?? []) as Row[]).length;
   const mark = () => void (medal().drawOwedAt = new Date("2026-06-06T19:00:00Z"));
   const DOORS = {
-    record: () => recordTieUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, pressed: { press: "first", showed: "" }, actor: "zz Sec" }),
+    record: () => recordTieUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, pressed: { press: "first", showed: "" }, actor: "zz Sec", own: null }),
     report: () =>
       fileTieReportUnderLock({ eventId: "e", key: KEY, winnerId: P(1), result: "3&2", seen: PAIR, reporterIds: new Set([P(1)]), actor: "zz Sec", at: new Date("2026-06-07T09:00:00Z") }),
   };
@@ -297,7 +297,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
       published();
       cardOf(4, 80);
       mark();
-      const press = () => recordTieUnderLock({ eventId: "e", key: SECOND, winnerId: P(2), result: "3&2", seen: THEY, pressed: { press: "first", showed: "" }, actor: "zz Sec" });
+      const press = () => recordTieUnderLock({ eventId: "e", key: SECOND, winnerId: P(2), result: "3&2", seen: THEY, pressed: { press: "first", showed: "" }, actor: "zz Sec", own: null });
       expect(await press()).toMatchObject({ ok: true, players: THEY.join("|"), draw: CHANGED });
       expect([results(), drawn(), medal().drawOwedAt, lines()]).toEqual([1, NOW, null, [`zz Sec: ${CHANGED}`]]);
     });
