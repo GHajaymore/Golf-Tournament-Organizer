@@ -1,0 +1,38 @@
+[
+  {
+    "what": "walk, flights: the take-back press records her again instead",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "onConfirm={() => run(takeBackWinnerWithoutAMatch, \"Not taken back\")}",
+    "to": "onConfirm={() => run(lone.flight ? recordWinnerWithoutAMatch : takeBackWinnerWithoutAMatch, \"Not taken back\")}",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "a division into flights"
+  },
+  {
+    "what": "walk, Two flights by number: the Bracket has no note and no press",
+    "file": "src/lib/services/bracket-view.ts",
+    "from": "lone: who.isStaff && mode === \"split\" ? loneFlightsOf(state) : [],",
+    "to": "lone: who.isStaff && mode === \"plate\" ? loneFlightsOf(state) : [],",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "Two flights by number"
+  },
+  {
+    "what": "walk: a refused press says nothing where it was made",
+    "file": "src/components/LoneFlightNote.tsx",
+    "from": "if (!res.ok) setError(res.error ?? \"Couldn't save that.\");",
+    "to": "if (!res.ok) setError(\"\");",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "Two flights by number"
+  },
+  {
+    "what": "walk: the dashboard counts a match for a flight of one nobody has recorded",
+    "file": "src/app/(app)/dashboard/page.tsx",
+    "from": "(lonePlayerIn(view) ? \"no match\" : plural(",
+    "to": "(lonePlayerIn(view) && view.champion ? \"no match\" : plural(",
+    "spec": "e2e/flight-of-one.spec.ts",
+    "project": "small-phone",
+    "grep": "a division into flights"
+  }
+]
