@@ -369,7 +369,7 @@ describe("every other way a score comes in is refused the same, and takes it onc
 
   /** A second course of the same club, with no card until it is given one. */
   async function atABareCourse(one: Record<string, unknown>) {
-    const { id } = await prisma.course.create({ data: { organizationId: f.org, name: `${TAG} bare links`, city: "" } });
+    const { id } = await prisma.course.create({ data: { organizationId: f.org, name: `${TAG} bare links`, city: "", pars: "", yards: "", strokeIndex: "" } });
     const t = await tournament({ venues: [id], one });
     const on: On = { t, side: one === SIDES ? await sideOf(t) : "", match: one === MATCHES ? await match(t) : "" };
     return { t, on, giveItItsCard: () => prisma.course.update({ where: { id }, data: { pars: JSON.stringify(PAR_71), yards: YARDS, strokeIndex: INDEX } }) };
