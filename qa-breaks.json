@@ -1,0 +1,3 @@
+[
+ {"what": "BR4b (browser): the held card takes a tap: BR4 with the second belt off too (the card is no longer read only). Must go red ('a tap was taken over the hole on its way').", "file": "src/components/MatchKeeper.tsx", "from": "  const setHole = (i: number, value: HoleResult) => {\n    if (forAnotherPair) return;", "to": "  const setHole = (i: number, value: HoleResult) => {\n    if (forAnotherPair && i < 0) return;", "also": [{"file": "src/components/MatchKeeper.tsx", "from": "readOnly={!!forAnotherPair}", "to": "readOnly={false}"}], "spec": "e2e/a-final-drawn-again.spec.ts", "project": "phone", "grep": "a hole kept on the phone for the old final"}
+]
