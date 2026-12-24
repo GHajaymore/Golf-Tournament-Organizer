@@ -393,8 +393,10 @@ export function unansweredOf(report, pieces, cuts = MODULE_CUTS) {
 /**
  * How many mutants of each piece were caught and not, by the same count `scoresOf` makes. A piece the report has no judged
  * mutant of is absent, and so is a piece with any that ended with no answer: the verdict then reads its module as not measured.
+ * @returns {Record<string, number[]>}
  */
 export function countsOf(report, pieces, root = process.cwd(), cuts = MODULE_CUTS) {
+  /** @type {Record<string, number[]>} */
   const counts = {};
   const unanswered = unansweredOf(report, pieces, cuts);
   for (const piece of pieces) {
@@ -405,7 +407,12 @@ export function countsOf(report, pieces, root = process.cwd(), cuts = MODULE_CUT
   return counts;
 }
 
-/** The first line a part prints: words for whoever opens its log, and the counts the verdict adds up. */
+/**
+ * The first line a part prints: words for whoever opens its log, and the counts the verdict adds up.
+ * @param {string} name
+ * @param {Record<string, number[]>} counts
+ * @param {number | null} [minutes]
+ */
 export function partLine(name, counts, minutes = null) {
   const caughtIn = Object.values(counts).reduce((n, [d]) => n + d, 0);
   const total = Object.values(counts).reduce((n, [d, u]) => n + d + u, 0);

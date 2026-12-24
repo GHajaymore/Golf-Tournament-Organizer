@@ -140,7 +140,8 @@ describe("the mutation ratchet's parts, in the round's verdict", () => {
       const two = night(`fell-${name}`, { fallen: file, under: 2 });
       expect([two.verdict, two.status], file).toEqual(["NOT CLEAN", 1]);
       expect(two.findings, "judged once, on the whole count").toHaveLength(1);
-      expect(two.findings[0]).toMatch(new RegExp(`^mutation: ${file.replace(/\./g, "\\.")}: .* below its baseline of`));
+      expect(two.findings[0].startsWith(`mutation: ${file}: `), two.findings[0]).toBe(true);
+      expect(two.findings[0]).toContain(" below its baseline of");
       expect(two.score[0]).toContain("1 module(s) fell — see Findings");
     }
   });
