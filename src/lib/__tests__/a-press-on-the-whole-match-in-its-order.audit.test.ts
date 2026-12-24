@@ -1,0 +1,206 @@
+import "dotenv/config";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import type { HoleResult } from "@/lib/domain";
+
+/**
+ * A FINAL RESULT AND A CLEAR, IN THE ORDER THEY WERE PRESSED, ON REAL ROWS (24 Dec 2026; the rule is `domain/save-order.ts`).
+ *
+ * Each is one press on the whole match. `lost-scores-part-2.audit.test.ts` walks the holes and the cards; here are the doors it
+ * does not press: an older press landing last writes nothing and is told which holes, a match written since the page last heard is
+ * put to the person though it holds what it held, and a save that says no order, or none that can be read, is taken as it was
+ * before there was one. And no ordinary read of a card or a match is handed what the club keeps of the presses.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts
+ */
+const prisma = new PrismaClient();
+const MARK = "zz-whole-press";
+const EMAIL = `${MARK}.desk@example.invalid`;
+const session = { email: EMAIL, name: `${MARK} desk`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
+vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
+
+const { applyMatchResult, clearMatch, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { savePlayMatchResult } = await import("@/app/actions/play");
+const { prisma: theApps } = await import("@/lib/db");
+
+const ids = { event: "", taps: "", match: "", cards: "", cardMatch: "" };
+/** The tapped round's length, read from the row the fixture made. */
+let nine = 0;
+
+async function scrub() {
+  const orgs = await prisma.organization.findMany({ where: { name: { startsWith: MARK } }, select: { id: true } });
+  if (orgs.length === 0) return;
+  await prisma.event.deleteMany({ where: { organizationId: { in: orgs.map((o) => o.id) } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: MARK } } });
+}
+
+beforeAll(async () => {
+  await scrub();
+  const org = await prisma.organization.create({ data: { name: `${MARK} club`, kind: "club" } });
+  const event = await prisma.event.create({
+    data: {
+      organizationId: org.id, name: `${MARK} Winter Medal`, dates: "", course: "Home", city: "", address: "", regDeadline: "",
+      shareToken: `${MARK}-${process.pid}-${Date.now()}`, format: "stroke", status: "live", scoreEntryBy: "players", scoreEntryWindow: "during", playerAccess: "code",
+      customPars: JSON.stringify(new Array(18).fill(4)), customYards: JSON.stringify(new Array(18).fill(400)),
+      customStrokeIndex: JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1)),
+    },
+  });
+  ids.event = session.eventId = event.id;
+  await prisma.account.create({ data: { eventId: event.id, email: EMAIL, name: `${MARK} desk`, role: "admin" } });
+  const taps = await prisma.stage.create({ data: { eventId: event.id, position: 0, type: "Round Robin", format: "Match Play", scoringBasis: "gross", holes: 9 } });
+  ids.taps = taps.id;
+  nine = taps.holes;
+  ids.cards = (
+    await prisma.stage.create({
+      data: { eventId: event.id, position: 1, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", scoreInput: "gross-cards", lineupPublished: true },
+    })
+  ).id;
+  const group = await prisma.group.create({ data: { eventId: event.id, name: `${MARK} flight`, position: 0 } });
+  const player = async (who: string, seed: number) =>
+    (await prisma.player.create({ data: { eventId: event.id, groupId: group.id, name: `${MARK} ${who}`, email: `${MARK}.${who.toLowerCase()}@example.invalid`, handicap: 0, seed, status: "confirmed" } })).id;
+  const [ann, ben] = [await player("Ann", 1), await player("Ben", 2)];
+  play = { eventId: event.id, stageId: taps.id, playerId: ann, playerName: `${MARK} Ann`, roundLabel: "Round 1" };
+  const match = async (stageId: string, holes: number) =>
+    (await prisma.match.create({ data: { eventId: event.id, stageId, groupId: group.id, round: 1, playerAId: ann, playerBId: ben, holes: JSON.stringify(new Array(holes).fill(null)) } })).id;
+  ids.match = await match(taps.id, nine);
+  ids.cardMatch = await match(ids.cards, 18);
+}, 120_000);
+
+afterAll(async () => {
+  try {
+    await scrub();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+/** Each row's pages are its own: a match remembers the ones it has heard. */
+let row = 0;
+beforeEach(() => {
+  row += 1;
+});
+const card = (...first: HoleResult[]): HoleResult[] => first.concat(new Array<HoleResult>(nine).fill(null)).slice(0, nine);
+const held = async (id = ids.match) => JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true } })).holes) as HoleResult[];
+const numberOf = async (id = ids.match) => (await prisma.match.findUniqueOrThrow({ where: { id }, select: { writeNo: true } })).writeNo;
+/** The match as somebody tapped it: laid on the row, and the number it is at. */
+async function given(holes: HoleResult[]): Promise<number> {
+  await prisma.match.update({ where: { id: ids.match }, data: { holes: JSON.stringify(holes), resultOnly: "", under: "", forfeitedBy: "", scoreStatus: "pending" } });
+  return numberOf();
+}
+/** One press on every hole, or a tap on one of them, from the page Ann or the desk has open. */
+const whole = (press: number, seen: number, holes = nine) => ({ p: `zzpage${String(row).padStart(4, "0")}`, seen, n: new Array<number>(holes).fill(press) });
+const tap = (hole: number, press: number, seen: number, holes = nine) => ({ ...whole(press, seen, holes), n: Array.from({ length: holes }, (_, i) => (i + 1 === hole ? press : null)) });
+/** Somebody else gives hole 1 to Ben and back to Ann: the match holds what it held, and has been written twice. */
+async function changedAndPutBack() {
+  expect((await saveMatchHoles(ids.match, card("B"), undefined, card("A"))).ok, "CONTROL: changed").toBe(true);
+  expect((await saveMatchHoles(ids.match, card("A"), undefined, card("B"))).ok, "CONTROL: and put back").toBe(true);
+  expect(await held(), "CONTROL: it holds what it held").toEqual(card("A"));
+}
+
+const RESULTS = [
+  {
+    name: "the desk's Final result (applyMatchResult)",
+    send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, [read], undefined, from),
+  },
+  {
+    name: "a round code's Final result (savePlayMatchResult)",
+    send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => savePlayMatchResult(ids.match, winner, margin, { startedFrom: [read], from }),
+  },
+];
+describe.each(RESULTS)("$name", ({ send }) => {
+  it("line 2: the first of two results lands last: the second stands, and the answer names holes", async () => {
+    const at = await given(card());
+    expect((await send("B", "2&1", card(), whole(2, at))).ok, "CONTROL: the newer one is in").toBe(true);
+    const stands = await held();
+    const late = await send("A", "3&2", card(), whole(1, at));
+    expect(late.ok, "an older press is not put to a person").toBe(true);
+    expect((late.notIn ?? []).length).toBeGreaterThan(0);
+    expect(await held()).toEqual(stands);
+  });
+
+  it("the same result sent again, its answer lost: taken, and nothing is named", async () => {
+    const at = await given(card());
+    expect((await send("B", "2&1", card(), whole(1, at))).ok).toBe(true);
+    const stands = await held();
+    const again = await send("B", "2&1", card(), whole(1, at));
+    expect([again.ok, again.notIn ?? []]).toEqual([true, []]);
+    expect(await held()).toEqual(stands);
+  });
+
+  it("line 6: written by somebody else since, though it holds what it held: asked, and nothing written", async () => {
+    const at = await given(card("A"));
+    await changedAndPutBack();
+    expect((await send("B", "2&1", card("A"), whole(1, at))).ok).toBe(false);
+    expect(await held()).toEqual(card("A"));
+  });
+
+  it.each([["none", undefined], ["none that can be read", { p: "zz", seen: -1, n: "all" }]])("CONTROL: the same, saying no order (%s): written, as it always was", async (_, from) => {
+    await given(card("A"));
+    await changedAndPutBack();
+    expect((await send("B", "2&1", card("A"), from)).ok).toBe(true);
+    expect(await held()).not.toEqual(card("A"));
+  });
+});
+
+describe("a Clear", () => {
+  const clear = (shown: HoleResult[], from?: unknown) => clearMatch(ids.match, undefined, [shown], "", undefined, from);
+
+  it("line 2: arriving after a later tap of its own page, it takes nothing off", async () => {
+    const at = await given(card());
+    expect((await saveMatchHoles(ids.match, card("A"), undefined, card(), undefined, tap(1, 2, at))).ok, "CONTROL: the tap is in").toBe(true);
+    const late = await clear(card("A"), whole(1, at));
+    expect([late.ok, late.notIn]).toEqual([true, [1]]);
+    expect(await held()).toEqual(card("A"));
+  });
+
+  it("line 6: written since by somebody else, though it holds what it held: refused, and nothing is taken off", async () => {
+    const at = await given(card("A"));
+    await changedAndPutBack();
+    expect((await clear(card("A"), whole(1, at))).ok).toBe(false);
+    expect(await held()).toEqual(card("A"));
+  });
+
+  it("CONTROL: the same, saying no order: cleared, as it always was", async () => {
+    await given(card("A"));
+    await changedAndPutBack();
+    expect((await clear(card("A"))).ok).toBe(true);
+    expect(await held()).toEqual(card());
+  });
+
+  it("takes the stroke cards with it: a stroke from before it is an old press, and the numbers never begin again", async () => {
+    const fives = Array.from({ length: 18 }, (_, i) => (i === 0 ? 5 : null));
+    const blank = new Array<number | null>(18).fill(null);
+    const at = await numberOf(ids.cardMatch);
+    const stroke = () => saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 1, at, 18));
+    expect((await stroke()).ok, "CONTROL: the stroke is in").toBe(true);
+    await prisma.matchScorecard.updateMany({ where: { matchId: ids.cardMatch }, data: { writeNo: 40 } });
+    const cleared = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [fives], B: [] }, whole(2, await numberOf(ids.cardMatch), 18));
+    expect(cleared.ok, "CONTROL: the club ran the Clear").toBe(true);
+    expect(await prisma.matchScorecard.count({ where: { matchId: ids.cardMatch } }), "CONTROL: the card went with it").toBe(0);
+    expect(await numberOf(ids.cardMatch), "above every number a card of it has had").toBeGreaterThan(40);
+    const late = await stroke();
+    expect([late.ok, (late as { notIn?: number[] }).notIn]).toEqual([true, [1]]);
+    const now = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true, writeNo: true } });
+    expect(now === null ? blank : JSON.parse(now.strokes), "the stroke from before the Clear came back").toEqual(blank);
+    const next = await saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 3, 40, 18));
+    expect(next.ok, "a stroke after the Clear is the next press").toBe(true);
+    expect((await prisma.matchScorecard.findFirstOrThrow({ where: { matchId: ids.cardMatch }, select: { writeNo: true } })).writeNo).toBeGreaterThan(41);
+  });
+});
+
+describe("what the club keeps of the presses stays at the club", () => {
+  it("an ordinary read of the app's client is not handed it, and one that names it is", async () => {
+    const at = await given(card());
+    await saveMatchHoles(ids.match, card("A"), undefined, card(), undefined, tap(1, 1, at));
+    const plain = await theApps.match.findFirstOrThrow({ where: { id: ids.match } });
+    expect([Object.keys(plain).includes("holes"), Object.keys(plain).includes("sends")]).toEqual([true, false]);
+    const inside = await theApps.stage.findFirstOrThrow({ where: { id: ids.taps }, include: { matches: true } });
+    expect([inside.matches.length, inside.matches.some((m) => Object.keys(m).includes("sends"))], "nor one inside another row").toEqual([1, false]);
+    const named = await theApps.match.findFirstOrThrow({ where: { id: ids.match }, select: { sends: true } });
+    expect(named.sends).not.toBe("");
+    expect((await theApps.match.findFirstOrThrow({ where: { id: ids.match }, omit: { sends: false } })).sends).toBe(named.sends);
+  });
+});
