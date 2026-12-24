@@ -161,15 +161,31 @@ export async function firstCardOf(db: CardDb, where: { stageId: string; key: str
  * Clears of one round then never read the same column and write over each other. A match's cards are not for here: they
  * leave their number on the match.
  */
-export async function cardsLeaveTheirNumber(tx: Pick<typeof prisma, "stage">, stageId: string, taken: readonly { key: string; writeNo: number }[]): Promise<number> {
+export async function cardsLeaveTheirNumber(tx: Pick<typeof prisma, "stage">, stageId: string, taken: readonly { key: string; writeNo: number }[]): Promise<ReadonlyMap<string, number>> {
   const stage = await tx.stage.findUnique({ where: { id: stageId }, select: { cleared: true } });
   const marks = readCleared(stage?.cleared);
+  if (taken.length === 0) return marks;
   const no = numberOfAClear(marks, taken);
-  if (taken.length === 0) return no;
   for (const { key } of taken) marks.set(key, no);
   await tx.stage.update({ where: { id: stageId }, data: { cleared: clearedColumn(marks) } });
-  return no;
+  return marks;
 }
+
+/**
+ * What a blank card GIVEN OUT starts from (a cut's field after a Clear, a round's cards dealt again, a player the cut lets
+ * through after all): the number the round keeps under its key (`cardsLeaveTheirNumber` answers them), with every hole cleared
+ * at it, as a card begun by a save does (`orderOfANewCard`). Nothing where no Clear ever took a card of that key.
+ */
+export const blankCardFrom = (marks: ReadonlyMap<string, number>, key: string, holes: number): { writeNo: number; sends: string } => {
+  const no = marks.get(key) ?? 0;
+  return { writeNo: no, sends: no > 0 ? sendsColumn(clearedAt(no, holes)) : "" };
+};
+
+/**
+ * THE NUMBER OF A CLEAR OF ONE MATCH (`clearMatch` at Score entry, and each match of a round cleared): above the match's own
+ * and above every card of it the Clear takes away, so a card begun after it never counts through a number one of them had.
+ */
+export const numberOfAMatchClear = (match: { writeNo: number }, cards: readonly { writeNo: number }[]): number => Math.max(match.writeNo, ...cards.map((card) => card.writeNo)) + 1;
 
 /**
  * IS A REFUSAL ABOUT HOLES THE CLUB CLEARED WITH THE ROUND? True where every hole in dispute is blank and was left so by the
@@ -225,6 +241,18 @@ export function pressInOrder(input: {
     written: sendsColumn(sendsAfter({ sends, no, before: stored, after, page: whole, took, whole: true })),
     pressed: sendsColumn(sendsAfter({ sends, no: match.writeNo, before: stored, after: stored, page: whole, took, whole: false })),
   };
+}
+
+/**
+ * A MATCH CLEARED WITH ITS ROUND (`clearRoundScores`): the same one press on the whole match as a Clear at Score entry, from no
+ * page (the organizer names all the round shows, and says no order). What its write says of the order: the number moved on to
+ * the Clear's (`numberOfAMatchClear`), and every hole stamped cleared at it, so a card begun after it starts from the Clear
+ * (`sendsOfANewCard`) and a press from before it is an old one. `cards`: every stroke card of the match the Clear takes.
+ */
+export function clearedWithItsRound(match: { writeNo: number; sends: string }, stored: readonly SavedCell[], cards: readonly { writeNo: number }[]): { writeNo: { increment: number }; sends: string } {
+  const no = numberOfAMatchClear(match, cards);
+  const inOrder = pressInOrder({ page: null, match, no, stored, after: stored.map(() => null), cards: [] });
+  return { writeNo: { increment: no - match.writeNo }, sends: inOrder.written };
 }
 
 /** The number of a round's first hole, for an answer that names one. */
