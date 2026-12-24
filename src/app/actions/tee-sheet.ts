@@ -107,8 +107,10 @@ async function labelOf(eventId: string, stageId: string): Promise<string> {
   return roundLabel(stages, stageId);
 }
 
-/** How often `showSheet` looks again at a sheet another press changed under it. More than this is a sheet that will not settle. */
+/** How often `showSheet` looks again at a sheet another press changed under it. More than this is a sheet that will not settle: said. */
 const SHOW_TRIES = 8;
+/** Shown or hidden, with whether THIS press moved it; or not, in words. */
+type Shown = { ok: true; edge: boolean } | { ok: false; error: string };
 
 /**
  * SHOW OR HIDE A ROUND'S SHEET, and say whether THIS press moved it (S4, F1). The write is conditional on the row still being the
@@ -120,10 +122,10 @@ const SHOW_TRIES = 8;
  * WHAT IT LEAVES BEHIND IS WORKED OUT FROM THE SHEET IT REPLACES (`groupsLeftBehind`), so a Move that lands in between is read and
  * the write made again: written over unread, the group that Move broke up was known to nobody.
  */
-async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<boolean> {
+async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId: string, show: boolean, data: { teeSheet?: string } = {}): Promise<Shown> {
   for (let i = 0; i < SHOW_TRIES; i += 1) {
     const now = await db.stage.findFirst({ where: { id: stageId, eventId }, select: { teeSheet: true, teeSheetPublished: true, teeGroupsWas: true } });
-    if (!now) return false;
+    if (!now) return { ok: false, error: "That round isn't in this tournament." };
     const left = groupsLeftBehind(parseTeeSheet(now.teeSheet), parseTeeSheet(data.teeSheet ?? now.teeSheet), {
       wasPublished: now.teeSheetPublished,
       hides: now.teeSheetPublished && !show,
@@ -134,9 +136,9 @@ async function showSheet(db: Prisma.TransactionClient, eventId: string, stageId:
       where: { id: stageId, eventId, teeSheet: now.teeSheet, teeSheetPublished: now.teeSheetPublished, teeGroupsWas: now.teeGroupsWas },
       data: { ...data, teeSheetPublished: show, ...left },
     });
-    if (written.count === 1) return now.teeSheetPublished !== show;
+    if (written.count === 1) return { ok: true, edge: now.teeSheetPublished !== show };
   }
-  throw new Error("The tee sheet kept changing under this press, so nothing was saved.");
+  return { ok: false, error: "The sheet changed while you were choosing. Look again and choose." };
 }
 
 /** What a change to a stored sheet writes beside it: the groups it leaves behind, from the row the press read. */
@@ -175,8 +177,9 @@ async function hideSheet(eventId: string, stageId: string, draft: { json: string
           const refused = stays ?? kept;
           if (refused) return { ok: false, error: refused };
         }
-        const edge = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json } : {});
-        return { ok: true, edge, was };
+        const hidden = await showSheet(tx, eventId, stageId, false, draft ? { teeSheet: draft.json } : {});
+        if (!hidden.ok) return { ok: false, error: hidden.error };
+        return { ok: true, edge: hidden.edge, was };
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );
@@ -249,7 +252,9 @@ export async function saveTeeSheet(
       const kept = startedGroupsRefusal(before, clean, await slotLocksFor(session.eventId, stageId, before));
       if (kept) return { ok: false, error: kept };
     }
-    edge = await showSheet(prisma, session.eventId, stageId, true, { teeSheet: json });
+    const shown = await showSheet(prisma, session.eventId, stageId, true, { teeSheet: json });
+    if (!shown.ok) return { ok: false, error: shown.error };
+    edge = shown.edge;
   } else {
     const hidden = await hideSheet(session.eventId, stageId, { json, sheet: clean });
     if (!hidden.ok) return { ok: false, error: hidden.error };
@@ -317,7 +322,9 @@ export async function setTeeSheetPublished(stageId: string, wanted: boolean): Pr
   }
   let edge = false;
   if (published) {
-    edge = await showSheet(prisma, session.eventId, stageId, true);
+    const shown = await showSheet(prisma, session.eventId, stageId, true);
+    if (!shown.ok) return { ok: false, error: shown.error };
+    edge = shown.edge;
   } else {
     const hidden = await hideSheet(session.eventId, stageId, null);
     if (!hidden.ok) return { ok: false, error: hidden.error };

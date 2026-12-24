@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 import type { TeeSheet } from "../domain/tee-sheet";
+import { KEPT_FROM_READS } from "@/lib/db";
+
+/** The setting is read, and no client is made. */
+vi.mock("@prisma/client", () => ({ PrismaClient: class {} }));
 
 /**
  * THE CLUB REMEMBERS WHO WAS DRAWN TOGETHER (23 Dec 2026): the hard cases for the two pure pieces of the cure of a partner's unsent
@@ -181,12 +185,13 @@ describe("a sheet hidden", () => {
     expect(r.left()).toEqual([["ann", "bea"]]);
   });
 
-  it("with several groups, each is still known however often it is hidden and shown", async () => {
+  it("with several groups, each is still known however often it is hidden and shown, and is written down once", async () => {
     const r = await roundOf(START);
     for (let i = 0; i < 3; i += 1) {
       r.hides();
       r.shows();
     }
+    expect(r.left().map((g) => g.join()).sort(), "the same groups take the room of others").toEqual([FOUR.join(), "eve,fay"]);
     r.changes(sheet(["ann", "cat", "dan"], ["eve", "bea"], ["gus", "fay"]));
     for (const [a, b] of [["ann", "bea"], ["eve", "fay"], ["eve", "bea"]]) expect(r.together(a, b), `${a} and ${b}`).toBe(true);
     expect(r.together("fay", "bea")).toBe(false);
@@ -211,6 +216,20 @@ describe("how much is kept", () => {
     expect(over.together("old0", "new0"), "the oldest is still kept").toBe(false);
     expect(over.together("old1", "new1"), "the second oldest went too").toBe(true);
     expect(over.together("old300", "new300"), "the newest is the one that was dropped").toBe(true);
+  });
+
+  it("a group drawn together again and left again counts from the last time, not the first", async () => {
+    const pair = (i: number) => sheet([`old${i}`, `new${i}`]);
+    // Pairs 0 to 298 are left; then pair 0 is drawn again, and left with two more changes after it.
+    const r = await afterPairs(299);
+    for (const i of [0, 300, 301]) r.changes(pair(i));
+    expect(r.entries()).toHaveLength(300);
+    expect(r.together("old1", "new1"), "CONTROL: the oldest is gone").toBe(false);
+    expect(r.together("old0", "new0"), "a group left a moment ago was dropped as the oldest").toBe(true);
+  });
+
+  it("and no page is handed it: a read of a round leaves it out unless it is named", () => {
+    expect(KEPT_FROM_READS.stage).toEqual({ teeGroupsWas: true });
   });
 });
 

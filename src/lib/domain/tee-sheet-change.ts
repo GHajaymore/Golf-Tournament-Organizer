@@ -182,7 +182,7 @@ export function shownSheetStays(locks: SlotLocks): string | null {
 
 /** A group that was shown and then broken up, and when. */
 type GroupLeft = { at: string; players: string[] };
-/** How many a round keeps: the newest. */
+/** How many a round keeps: the newest. A group left again is moved to the newest place and never written twice, so repeats take no room. */
 const GROUPS_KEPT = 300;
 
 /** What the column holds. Anything that cannot be read is no history, and never an error: a card is being saved by whoever asks. */
@@ -210,23 +210,22 @@ export function groupsLeftBehind(
 ): { teeGroupsWas?: string } {
   if (!how.wasPublished || !previous) return {};
   const staysWhole = (group: readonly string[]): boolean => !how.hides && !!next && next.groups.some((g) => group.every((id) => g.playerIds.includes(id)));
-  const kept = groupsWere(how.was);
-  const before = kept.length;
-  for (const { playerIds } of previous.groups) {
-    const group = [...new Set(playerIds)];
-    if (group.length < 2 || staysWhole(group)) continue;
-    const newest = kept[kept.length - 1]?.players;
-    // Hidden and shown again: the one group is not written down twice.
-    if (newest && newest.length === group.length && group.every((id) => newest.includes(id))) continue;
-    kept.push({ at: how.at, players: group });
-  }
-  return kept.length === before ? {} : { teeGroupsWas: JSON.stringify(kept.slice(-GROUPS_KEPT)) };
+  const left = previous.groups.map((g): GroupLeft => ({ at: how.at, players: [...new Set(g.playerIds)] })).filter(({ players }) => players.length >= 2 && !staysWhole(players));
+  if (left.length === 0) return {};
+  const leftAgain = ({ players }: GroupLeft): boolean => left.some((g) => g.players.length === players.length && g.players.every((id) => players.includes(id)));
+  const kept = groupsWere(how.was).filter((g) => !leftAgain(g));
+  return { teeGroupsWas: JSON.stringify([...kept, ...left].slice(-GROUPS_KEPT)) };
 }
 
 /** Whether the club ever SHOWED these two in one group of the round: on the sheet as it stands, or on one a change left behind. */
 export function onceDrawnTogether(stage: { teeSheet: string; teeSheetPublished: boolean; teeGroupsWas: string }, a: string, b: string): boolean {
   const shown = stage.teeSheetPublished ? (parseTeeSheet(stage.teeSheet)?.groups.map((g) => g.playerIds) ?? []) : [];
   return [...shown, ...groupsWere(stage.teeGroupsWas).map((g) => g.players)].some((group) => group.includes(a) && group.includes(b));
+}
+
+/** Whether this player has, or had, a place in the round: on the sheet as it stands, shown or not, or in a group a change left behind. */
+export function onceOnTheSheet(stage: { teeSheet: string; teeGroupsWas: string }, id: string): boolean {
+  return !!parseTeeSheet(stage.teeSheet)?.groups.some((g) => g.playerIds.includes(id)) || groupsWere(stage.teeGroupsWas).some((g) => g.players.includes(id));
 }
 
 /**

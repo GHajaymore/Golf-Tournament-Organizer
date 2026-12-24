@@ -4,7 +4,8 @@ import { holesOfACopy, scoresNotTakenWords, sentOnTheLine, toDoAbout, withTheNew
 /**
  * THE CLUB'S LINE IS READ BACK BY THE NEXT SEND (24 Dec 2026). A line of scores a phone sent, for a player it keeps no card for now, holds
  * the only copy of them once the phone has been answered. Another send of the same phone ADDS to it, so it is first read back off its own
- * words: a figure the pattern misses is a score the club loses. The sentences are the golf ruling's and are held whole in
+ * words: a figure the reading misses is a score the club loses. A person may be called anything, the line's own words included, so it is read by
+ * the name it was written with, which stands on the line's row. The sentences are the golf ruling's and are held whole in
  * `scores-for-a-player-no-longer-in-the-group-in-words.test.ts`; here is that what one half writes the other half reads.
  */
 const WHYS: NotTakenWhy[] = [
@@ -24,34 +25,53 @@ const HELD: [string, HoleNotTaken[], [number, CardCell[]][]][] = [
   ["a score, a pick-up and a clear", [{ hole: 1, sent: 12, card: 4 }, { hole: 2, sent: "P", card: null }, { hole: 18, sent: null, card: "P" }], [[1, [12]], [2, ["P"]], [18, [null]]]],
   ["three sends of one hole beside one of another", [{ hole: 10, sent: ["P", null, 4], card: 3 }, { hole: 11, sent: 3, card: null }], [[10, ["P", null, 4]], [11, [3]]]],
 ];
-const NAMES: [string, string][] = [["zz-Ann", "zz-Bea"], ["zz-Ann O'Neil Jr.", "zz-Bea, the 2nd"], ["zz-Hole 3", "zz-Bea: 4"]];
+const NAMES: [string, string][] = [
+  ["zz-Ann", "zz-Bea"],
+  ["zz-Ann O'Neil Jr.", "zz-Bea, the 2nd"],
+  ["zz-Hole 3", "zz-Bea: 4"],
+  // Names that hold the line's own words.
+  ["zz-Ann, hole 2: 5", "zz-Bea, hole 9: 4"],
+  ["zz-Ann's phone sent scores for zz-Cat", "zz-Bea is withdrawn."],
+  ["zz-Ann is disqualified", "zz-Bea's card is approved."],
+  ["zz-Ann's scores, hole 1: 3. It was not saved: zz-Ann", "zz-Bea, hole 1: 4. They were not saved: zz-Bea is withdrawn. zz-Bea's card has hole 1: 4."],
+];
+/** Every pair of them, on somebody else's phone and on the player's own. */
+const LINES = NAMES.flatMap(([sender, player]) => [{ sender, player, own: false }, { sender, player: sender, own: true }, { sender: player, player, own: true }]);
 
 describe("what the line says is what is read back", () => {
   for (const [what, holes, held] of HELD) {
     it(`${what}, for every reason and any name`, () => {
       for (const why of WHYS) {
-        for (const [sender, player] of NAMES) {
-          for (const own of [false, true]) {
-            const { club } = scoresNotTakenWords({ sender, player, own, why, holes });
-            expect([...sentOnTheLine(club)], club).toEqual(held);
-          }
+        for (const { sender, player, own } of LINES) {
+          const { club } = scoresNotTakenWords({ sender, player, own, why, holes });
+          expect([...sentOnTheLine(club, sender)], club).toEqual(held);
         }
       }
     });
   }
 
-  it("and what is to be done about it is what was said when it was written", () => {
+  it("and what is to be done about it is what was said when it was written, for every reason and any name", () => {
     for (const why of WHYS) {
       for (const [, holes] of HELD) {
-        const { club, tail } = scoresNotTakenWords({ sender: "zz-Ann", player: "zz-Bea", why, holes });
-        // Nobody opens the card of a player who left; it is there to be entered, or reopened, for every other reason.
-        expect(toDoAbout(club, "zz-Bea"), club).toEqual({ tail, opens: why.is !== "withdrawn" && why.is !== "disqualified" });
+        for (const { sender, player, own } of LINES) {
+          const { club, tail } = scoresNotTakenWords({ sender, player, own, why, holes });
+          // Nobody opens the card of a player who left; it is there to be entered, or reopened, for every other reason.
+          expect(toDoAbout(club, sender, player), club).toEqual({ tail, opens: why.is !== "withdrawn" && why.is !== "disqualified" });
+        }
       }
     }
   });
 
+  it("a player whose name was corrected since: the same thing is to be done, about the name they have now", () => {
+    const holes = [{ hole: 7, sent: 5, card: null }];
+    const said = (why: NotTakenWhy) => toDoAbout(scoresNotTakenWords({ sender: "zz-Ann", player: "zz-Bea", why, holes }).club, "zz-Ann", "zz-Beatrice");
+    expect(said({ is: "withdrawn" })).toEqual({ tail: "Nothing to do unless zz-Beatrice is put back.", opens: false });
+    expect(said({ is: "approved" })).toEqual({ tail: "If the card is wrong, reopen it and enter it.", opens: true });
+    expect(said({ is: "no group" })).toEqual({ tail: "If zz-Beatrice played that hole, enter it on zz-Beatrice's card.", opens: true });
+  });
+
   it("CONTROL: a line that is not one of these holds nothing", () => {
-    for (const other of ["", "zz-Ann's score was corrected, hole 1: 5 to 6.", "Read the scores a phone sent for a player it no longer keeps score for"]) expect(sentOnTheLine(other).size, other).toBe(0);
+    for (const other of ["", "zz-Ann's score was corrected, hole 1: 5 to 6.", "Read the scores a phone sent for a player it no longer keeps score for", scoresNotTakenWords({ sender: "zz-Cat", player: "zz-Bea", why: { is: "no group" }, holes: [{ hole: 7, sent: 5, card: null }] }).club]) expect(sentOnTheLine(other, "zz-Ann").size, other).toBe(0);
   });
 });
 

@@ -806,7 +806,7 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
         by: { door: "code", playerId: session.playerId },
         sent: { strokes, pickUps: opts?.pickUps, read: opts?.read, readPickUps: opts?.readPickUps, from: opts?.from },
       });
-      if (notTheirs?.is === "there") return { ok: true, card: notTheirs.card.strokes, pickUps: notTheirs.card.marks, writeNo: notTheirs.card.writeNo };
+      if (notTheirs?.is === "there") return { ok: true, card: notTheirs.sent.strokes, pickUps: notTheirs.sent.marks };
       if (notTheirs) return { ok: false, error: notTheirs.words, ...(notTheirs.is === "told" ? { forGood: true } : { waits: true }) };
     } catch (e) {
       if (!(e instanceof ScoreRefused)) throw e;

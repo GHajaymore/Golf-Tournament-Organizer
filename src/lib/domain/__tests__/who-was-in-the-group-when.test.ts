@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupsLeftBehind, movedOutOfTheirGroup, onceDrawnTogether } from "../tee-sheet-change";
+import { groupsLeftBehind, movedOutOfTheirGroup, onceDrawnTogether, onceOnTheSheet } from "../tee-sheet-change";
 import type { TeeSheet } from "../tee-sheet";
 
 /**
@@ -80,6 +80,17 @@ describe("one morning at the desk", () => {
       if (!before?.shown) return;
       expect(movedOutOfTheirGroup(sheetOf(before.sheet), sheetOf(step.sheet)).sort(), `when the desk ${step.desk}`).toEqual([...step.strands].sort());
     });
+  });
+});
+
+describe("who has, or had, a place in the round", () => {
+  it("everybody on the sheet as it stands and everybody a change left behind, and nobody else", () => {
+    const round = { teeSheet: JSON.stringify(sheetOf(["8:00 ann bea", "8:10 cat"])), teeGroupsWas: JSON.stringify([{ at: "2026-12-24T07:00:00.000Z", players: ["dan", "ann"] }]) };
+    expect([...EVERYBODY, "dan"].filter((id) => onceOnTheSheet(round, id))).toEqual(["ann", "bea", "cat", "dan"]);
+  });
+
+  it("a round with no sheet has nobody", () => {
+    for (const teeGroupsWas of ["", "not json"]) expect(EVERYBODY.filter((id) => onceOnTheSheet({ teeSheet: "", teeGroupsWas }, id))).toEqual([]);
   });
 });
 

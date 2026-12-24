@@ -15,7 +15,7 @@ import { PrismaClient } from "@prisma/client";
  *   - a partner in the published group: may keep the card;
  *   - a player in ANOTHER group of the same round: refused;
  *   - the same partner while the sheet is still a DRAFT: refused;
- *   - a partner who has WITHDRAWN but is still on the sheet: refused;
+ *   - a partner who has WITHDRAWN but is still on the sheet: not written, and the club is told the scores (ruling of 23 Dec 2026);
  *   - the partner's card: may NOT be certified or disputed by the marker.
  *
  *   npx vitest run --config vitest.audit.config.ts
@@ -99,6 +99,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   session = { eventId, email: email("me"), viewRole: "player", name: "me", role: "player" };
   await prisma.scorecard.deleteMany({ where: { stageId } });
+  await prisma.auditLog.deleteMany({ where: { eventId } });
   await sheet(true);
 });
 
@@ -111,6 +112,10 @@ afterAll(async () => {
 });
 
 const cardOf = (playerId: string) => prisma.scorecard.findFirst({ where: { stageId, playerId } });
+/** The club's lines of scores a phone sent and no card took. */
+const told = () => prisma.auditLog.count({ where: { eventId, action: "scores-not-taken" } });
+/** The answer to a send that no card takes: in words, for good, because the club has the scores. */
+const notSaved = (words: string) => ({ ok: false, forGood: true, refused: `${words} The club has been told the scores.` });
 
 describe("a player keeping score for their group", () => {
   it("may keep their own card, as before", async () => {
@@ -136,34 +141,40 @@ describe("a player keeping score for their group", () => {
   });
 
   it("may not keep the card of a partner who has withdrawn", async () => {
-    // Refused one guard earlier or here — either way nothing is written.
-    await expect(saveScorecard(stageId, ids.gone, NINE)).rejects.toThrow();
+    // Answered in words since the ruling of 23 Dec 2026, and never thrown: the scores are on the club's record, and on no card.
+    expect(await saveScorecard(stageId, ids.gone, NINE)).toMatchObject(notSaved(`${TAG} gone is not in this round now, so holes 1 to 9 were not saved on their card.`));
     expect(await cardOf(ids.gone)).toBeNull();
+    expect(await told()).toBe(1);
   });
 
   /**
    * WITHDRAWN WHILE THEIR PHONE HELD THE CARD (19 Dec 2026). They were told "You can only enter your own scorecard", about
-   * their own scorecard. Every press on it says what happened, and nothing is written.
+   * their own scorecard. Every press on it says what happened, and nothing is written on a card. A hole they send, their own or a
+   * partner's, is on the club's record since the ruling of 23 Dec 2026, and the answer says so.
    */
   it.each([["withdrawn", WITHDRAWN_WORDS], ["disqualified", DISQUALIFIED_WORDS]])("a player who was %s is told so, on a hole, a signature and a flag", async (status, words) => {
     await prisma.player.update({ where: { id: ids.gone }, data: { status } });
     session = { eventId, email: email("gone"), viewRole: "player", name: "gone", role: "player" };
     try {
-      await expect(saveScorecard(stageId, ids.gone, NINE)).rejects.toThrow(words);
+      expect(await saveScorecard(stageId, ids.gone, NINE)).toMatchObject(notSaved(`${TAG} gone is not in this round now, so holes 1 to 9 were not saved on their card.`));
       expect(await certifyScorecard(stageId, ids.gone)).toEqual({ ok: false, error: words });
       expect(await disputeScorecard(stageId, ids.gone)).toEqual({ ok: false, error: words });
       // Somebody who has gone keeps nobody's card either, and is told the same true thing.
-      await expect(saveScorecard(stageId, ids.partner, NINE)).rejects.toThrow(words);
+      expect(await saveScorecard(stageId, ids.partner, NINE)).toMatchObject(notSaved(`You are not in this round now, so holes 1 to 9 were not saved on ${TAG} partner's card.`));
       expect(await prisma.scorecard.count({ where: { stageId } })).toBe(0);
+      expect(await told(), "a line for each of the two players").toBe(2);
     } finally {
       await prisma.player.update({ where: { id: ids.gone }, data: { status: "withdrawn" } });
     }
   });
 
   it("CONTROL: a partner is not told that somebody else was withdrawn", async () => {
-    const said = await saveScorecard(stageId, ids.gone, NINE).then(() => "", (e: Error) => e.message);
-    expect(said).toMatch(/group you were drawn with/);
+    const answer = await saveScorecard(stageId, ids.gone, NINE);
+    const said = answer.ok ? "" : (answer.refused ?? "");
+    // Only that the player is not in the round now; why is the club's to say.
+    expect(said).toContain("is not in this round now");
     expect(said).not.toMatch(/withdrawn|disqualified/i);
+    expect(await cardOf(ids.gone)).toBeNull();
   });
 
   it("may not certify or dispute the partner's card it kept", async () => {

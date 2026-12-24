@@ -450,7 +450,7 @@ function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
  *
  * Moved, withdrawn, disqualified, or the card approved since: they are not that phone's to put on a card. The club takes the
  * FIGURES, on its record, and a person puts them on. Every sentence of it is here, and what is read back off the line is read
- * by the pattern beside the one that writes it.
+ * by `readBack`, beside the one that writes it.
  */
 
 /** Why they were not taken. `sender gone`: the one who kept them has left the field. */
@@ -519,11 +519,44 @@ export const sheetHiddenWords = (player: string): string =>
   `The club has hidden the tee sheet for this round, so ${theirs(player)} scores cannot be sent yet. They are kept on this phone and will be sent when the tee sheet is shown again.`;
 
 const SAID_CELL = "(?:picked up|cleared|\\d+)";
-const NOT_TAKEN_LINE = new RegExp(`, (hole \\d+: ${SAID_CELL}(?:, (?:then|hole \\d+:) ${SAID_CELL})*)\\. (?:They were|It was) not saved: (.*)$`);
+/** What follows the player's name: the holes sent, whole and at once, and then the reason and the card. */
+const HOLES_SENT = new RegExp(`^(hole \\d+: ${SAID_CELL}(?:, (?:then|hole \\d+:) ${SAID_CELL})*)\\. (?:They were|It was) not saved: ([^]*)$`);
+/** And what ends the line, after "card has": the same holes, as the card has them. */
+const CARD_HAS = /^hole \d+: (?:picked up|blank|\d+)(?:, hole \d+: (?:picked up|blank|\d+))*\.$/;
+
+/**
+ * ONE OF THE CLUB'S OWN LINES, TAKEN APART: whose card it is, by the name it was written with, the holes sent, and the reason. A person
+ * may be called anything, the line's own words included, so nothing is looked for in the middle of it. `sender`: the name it was
+ * written with (it is on the line's row). It gives the start, and what is left is a player's name only where the holes stand right after
+ * it and the same name stands again before what the card has. Null: not one of these.
+ */
+function readBack(line: string, sender: string): { player: string; holes: string; why: string } | null {
+  const opening = `${theirs(sender)} phone sent `;
+  if (!line.startsWith(opening)) return null;
+  const said = line.slice(opening.length);
+  const by = (player: string, from: number): { player: string; holes: string; why: string } | null => {
+    const [, holes, rest] = HOLES_SENT.exec(said.slice(from)) ?? [];
+    if (holes === undefined || rest === undefined) return null;
+    const ends = ` ${theirs(player)} card has `;
+    const at = rest.lastIndexOf(ends);
+    return at >= 0 && CARD_HAS.test(rest.slice(at + ends.length)) ? { player, holes, why: rest.slice(0, at) } : null;
+  };
+  const ownScores = `${theirs(sender)} scores, `;
+  const own = said.startsWith(ownScores) ? by(sender, ownScores.length) : null;
+  if (own) return own;
+  const scoresFor = "scores for ";
+  if (!said.startsWith(scoresFor)) return null;
+  // The longest name that fits.
+  for (let at = said.lastIndexOf(", hole "); at > scoresFor.length; at = said.lastIndexOf(", hole ", at - 1)) {
+    const found = by(said.slice(scoresFor.length, at), at + 2);
+    if (found) return found;
+  }
+  return null;
+}
 
 /** What one of the club's own lines holds, read back off it: each hole and every figure sent for it, oldest first. */
-export function sentOnTheLine(line: string): Map<number, CardCell[]> {
-  const holes = NOT_TAKEN_LINE.exec(line)?.[1] ?? "";
+export function sentOnTheLine(line: string, sender: string): Map<number, CardCell[]> {
+  const holes = readBack(line, sender)?.holes ?? "";
   const cell = (said: string): CardCell => (said === "picked up" ? "P" : said === "cleared" ? null : Number(said));
   return new Map(
     [...holes.matchAll(new RegExp(`hole (\\d+): (${SAID_CELL}(?:, then ${SAID_CELL})*)`, "g"))].map(([, hole, said]): [number, CardCell[]] => [Number(hole), said.split(", then ").map(cell)]),
@@ -537,12 +570,16 @@ export function withTheNewSend(had: ReadonlyMap<number, readonly CardCell[]>, se
   return new Map([...now].sort(([a], [b]) => a - b));
 }
 
-/** What a line says is to be done about it, for the notice: the sentence, and whether the card is one to open. Read off its reason. */
-export function toDoAbout(line: string, player: string): { tail: string; opens: boolean } {
-  const why = NOT_TAKEN_LINE.exec(line)?.[2] ?? "";
-  // "is withdrawn." ends the reason only where the PLAYER left: a scorer who did "does not keep score now".
-  const kind = / is (?:withdrawn|disqualified)\. /.test(why) ? "put back" : /'s card is approved\. /.test(why) ? "reopen" : "enter";
-  return { tail: notTakenTail(kind, player, sentOnTheLine(line).size === 1), opens: kind !== "put back" };
+/**
+ * What a line says is to be done about it, for the notice: the sentence, and whether the card is one to open. Its reason is compared
+ * whole with the ones that ask for something else. `player`: the name they have now.
+ */
+export function toDoAbout(line: string, sender: string, player: string): { tail: string; opens: boolean } {
+  const said = readBack(line, sender);
+  const isWhy = (...whys: string[]): boolean => !!said && whys.includes(said.why);
+  const was = said?.player ?? player;
+  const kind = isWhy(`${was} is withdrawn.`, `${was} is disqualified.`) ? "put back" : isWhy(`${theirs(was)} card is approved.`) ? "reopen" : "enter";
+  return { tail: notTakenTail(kind, player, sentOnTheLine(line, sender).size === 1), opens: kind !== "put back" };
 }
 
 /** The match as it is now, for the one press beside the words ("Open zz-Cat v zz-Ann"): said here, joined nowhere else. */

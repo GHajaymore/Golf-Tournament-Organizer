@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { holesNamed } from "@/lib/domain/card-saves";
+import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain";
 
 /**
@@ -130,13 +131,18 @@ const aMatch = async (r: Round) =>
 
 interface Answer {
   ok: boolean;
+  error?: string;
   notIn?: number[];
   disputed?: number[];
 }
 interface Door {
   name: string;
   shape: Shape;
-  /** Its refusal names the hole in words as well. */
+  /**
+   * Its refusal names the hole, in `disputed` and in words. False at Score entry's tapped match alone: it says which cards it
+   * may have started from, not what it read, so a page that has not seen the match is told that the match has changed
+   * (`tapsInOrder`, `read` null) and is handed the match.
+   */
   words: boolean;
   /** The press on the third hole: `value` is which of the three. `match` is "" where the card is in none. */
   send: (r: Round, match: string, value: number, from: unknown) => Promise<Answer>;
@@ -165,9 +171,10 @@ describe.each([
     expect(holesNamed(late.notIn, r.holes), "where the page puts its mark").toEqual([THIRD]);
 
     const refused = await send(r, match, 2, tap(r, OTHER, 1));
-    expect([refused.ok, refused.disputed], "another page, which has not seen it").toEqual([false, [named]]);
+    expect([refused.ok, refused.disputed], "another page, which has not seen it").toEqual([false, words ? [named] : undefined]);
+    if (!words) return expect(refused.error, "the whole match, and no hole of it").toBe(MATCH_CHANGED_ELSEWHERE);
     expect(holesNamed(refused.disputed, r.holes), "the hole its reader is asked about").toEqual([THIRD]);
-    if (words) expect(JSON.stringify(refused)).toMatch(new RegExp(`\\bhole ${named}\\b`, "i"));
+    expect(JSON.stringify(refused)).toMatch(new RegExp(`\\bhole ${named}\\b`, "i"));
   });
 
   it("a Clear landing after a later tap (clearMatch)", async () => {

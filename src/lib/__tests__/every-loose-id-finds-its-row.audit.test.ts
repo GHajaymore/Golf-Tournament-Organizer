@@ -467,6 +467,8 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
 
   "Match.drawnFrom": { kind: "outlives", why: "schema.prisma (A075): the sides the match was drawn with before, by PLAYER id; kept when a player's entry is deleted, so a save made for that pair is still known for one and answered in words" },
 
+  "Stage.teeGroupsWas": { kind: "outlives", why: "schema.prisma (A078): the groups a change to a shown sheet left behind, by PLAYER id; kept when a player's entry is deleted, so the others of that group are still known to have been drawn together. The id that went is looked up by nobody: a send names a player the club has, asked first (services/scores-not-taken.ts)" },
+
   "Match.under": {
     kind: "points",
     empty: [""],

@@ -33,7 +33,7 @@ import { prisma } from "@/lib/db";
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { NoSuchMatch, ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent, refusalAnswer } from "@/lib/services/score-refusal";
-import { asCardAnswer, scoresNotTaken, scoresNotTakenRead } from "@/lib/services/scores-not-taken";
+import { asCardAnswer, LINES_AT_ONCE, scoresNotTaken, scoresNotTakenRead } from "@/lib/services/scores-not-taken";
 import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
 import { leftTheFieldWords, notTaken, ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
 import { linkLeftTheField } from "@/lib/guest-auth";
@@ -10195,9 +10195,9 @@ export async function dismissOldPairNotice(stageId: string): Promise<{ ok: boole
 export async function dismissScoresNotTaken(stageId: string, shown?: string[]): Promise<{ ok: boolean; error?: string }> {
   const eventId = await requireStaffEvent();
   await assertEventStage(eventId, String(stageId));
-  const read = await scoresNotTakenRead(eventId, String(stageId), Array.isArray(shown) ? shown.map(String) : undefined);
+  const read = await scoresNotTakenRead(eventId, String(stageId), Array.isArray(shown) ? shown.slice(0, LINES_AT_ONCE).map(String) : undefined);
   await refresh();
-  return read ? { ok: true } : { ok: false, error: "More scores came in while you were reading. They are shown now. Read them, then press Got it." };
+  return read;
 }
 
 /** Whether this knockout plays off for third. Off by default. */
