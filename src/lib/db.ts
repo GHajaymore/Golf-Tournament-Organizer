@@ -64,6 +64,8 @@ export const KEPT_FROM_READS = {
   matchScorecard: { sends: true },
   scorecard: { sends: true, writeNo: true },
   teamScorecard: { sends: true, writeNo: true },
+  // The numbers a round's cleared cards left behind (A082): a round is read on nearly every page, and a whole field's are long.
+  stage: { cleared: true },
 } as const;
 
 /**

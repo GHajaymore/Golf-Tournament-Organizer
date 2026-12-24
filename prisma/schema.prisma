@@ -2168,6 +2168,13 @@ model Stage {
    */
   cutMadeAt  DateTime?
   /**
+   * THE NUMBER EACH CLEARED CARD LEFT BEHIND (A082, 24 Dec 2026): one JSON object, the card's key (`cardKey`,
+   * `domain/save-order.ts`) to the write number its Clear was. "" while nothing was ever cleared. A card begun after a Clear
+   * starts from that number, so a save from before it is an old one there too. Read and written by the rule alone, and left
+   * out of every read that does not name it (`KEPT_FROM_READS`, `lib/db.ts`).
+   */
+  cleared    String    @default("")
+  /**
    * HOW A TIE FOR THE LAST PLACE AT THIS STROKE CUT IS SETTLED (2026-10-23):
    * "ties" (everybody level on the score goes through — the default), "playoff"
    * (the committee records who won it) or "countback" (last 9, 6, 3, 1 on the
