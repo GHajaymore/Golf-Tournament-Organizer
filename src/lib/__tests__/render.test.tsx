@@ -3070,7 +3070,7 @@ describe("stroke-play card", () => {
     // separate component, and a stroke tournament never saw any of it.
     const html = render(<StrokePlayEntry {...base} cardsByPlayer={{}} />);
     expect(html).toContain("sc-wrap");
-    expect(html).toContain('class="sc"');
+    expect(html).toContain('class="sc sc-eighteen"');
     expect(html).not.toContain('table class="table"');
   });
 
