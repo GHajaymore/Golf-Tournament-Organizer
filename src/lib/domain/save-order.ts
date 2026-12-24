@@ -193,6 +193,12 @@ export function orderOfTheWhole(input: { page: Page; press: number; writeNo: num
   return since ? "since" : "next";
 }
 
+/** Is what the whole match holds this page's own last press on it? Its next hole then starts from that, whatever it has heard since. */
+export function wholeIsOwn(input: { page: Page; sends: Sends; stored: readonly SavedCell[] }): boolean {
+  const last = lastOf(input.sends, input.page);
+  return input.stored.length > 0 && input.stored.every((cell, i) => isOwn(input.sends.holes[i] ?? null, last[i] ?? 0, cell));
+}
+
 /** The pages to go on remembering, the one just heard last: at most eight of one writer's, and thirty-two in all. */
 function remembered(pages: readonly Taken[]): Taken[] {
   const writer = (t: Taken) => t.key.split(".")[0];

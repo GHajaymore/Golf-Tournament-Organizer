@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { asDrawn, STAMPED, STAMPED_NEW, type Sides } from "@/lib/domain/drawn-as-seen";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
+import { judgeSave, readSends, type Page } from "@/lib/domain/save-order";
 import { cleanStrokes } from "@/lib/domain/score-payload";
 import { ScoreRefused } from "@/lib/domain/score-refusal";
 import { writeWhatChanged, cardConflictWords } from "@/lib/domain/card-write";
@@ -11,6 +12,7 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { cardOfRow, savesAHole, type Card } from "@/lib/services/side-in-round";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
 import { EVENT_BUSY_REFUSAL, goOnIfBusy, redrawBusy, refusedIfBusy, whileSidesStand } from "@/lib/services/round-cards";
+import { namedNotIn, orderOfANewCard, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "@/lib/services/save-order";
 import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
 
 /**
@@ -23,6 +25,9 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
  * the holes this caller changed are written, and only where the stored hole is
  * still the one it read; the write itself is conditional on the row still
  * being the one compared. Without one the card is written whole, as before.
+ *
+ * A save that says its ORDER (`order`, `domain/save-order.ts`) is judged by that instead, hole by hole, under the match's lock. A
+ * card nobody has begun starts from its match's last Clear, and its number goes on from the match's.
  *
  * It also FREEZES the round's handicaps once a returned card is stored
  * (`audit-guards.test.ts`: every door that stores a card does), so the two
@@ -51,7 +56,7 @@ import { markScoreDay, scoreDayMarked } from "@/lib/services/score-day";
  */
 export type SideCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. */
-  | { ok: true; stored: (number | null)[]; then: MatchThen; over: string }
+  | { ok: true; stored: (number | null)[]; then: MatchThen; over: string; /** The holes, by number, whose press here is an older one than what the card holds. */ notIn?: number[] }
   /**
    * `theirs` where both changed a hole; none where the match is what refused it, or the tournament was busy.
    * `redrawn`: the match is no longer the one the page drew. No card goes back: it is another pair's (`drawn-again.ts` has the words).
@@ -83,6 +88,8 @@ export async function writeMatchSideCard(
     firstHole?: number;
     /** The match as the caller read it, and what its screen names. */
     over: OverAMatch;
+    /** Which page sends it, and which press on each hole is its last. */
+    order?: SaidOrder;
   },
 ): Promise<SideCardWrite> {
   const { eventId, stageId, matchId, slot, readCard, holes, firstHole = 1, over } = input;
@@ -93,7 +100,7 @@ export async function writeMatchSideCard(
   const unmarked = !scoreDayMarked(stageId);
   const held: Card | null = unmarked ? cardOfRow(await prisma.matchScorecard.findUnique({ where: key, select: { strokes: true } })) : null;
   // Somebody is changing the draw or the sides: nothing was stored, and the person is told to send it again.
-  const wrote = await refusedIfBusy(() => putSideCard(input, { read, holes, firstHole, over }), EVENT_BUSY_REFUSAL);
+  const wrote = await refusedIfBusy(() => putSideCard(input, { read, holes, firstHole, over, page: pageOf(input.order, holes, matchId) }), EVENT_BUSY_REFUSAL);
   if ("error" in wrote) return { ok: false, words: wrote.error };
   // Net match play prices this card off a handicap too, so the same round is
   // frozen by the same rule as a stroke round.
@@ -108,11 +115,11 @@ export async function writeMatchSideCard(
 /**
  * THE ONE WRITER OF A CARD'S ROW: the event held in share and then the match held for this save alone, the match asked for again
  * with the sides the card is for, the match ruled on, and the card, its write number moved on (A075), in one short transaction.
- * `read` null writes the card whole; `over` null is a file's card.
+ * `read` null writes the card whole; `over` null is a file's card; `page` null is a save that says no order.
  */
-async function putSideCard(card: SideCard, on: { read: (number | null)[] | null; holes: number; firstHole: number; over: OverAMatch | null }): Promise<SideCardWrite> {
+async function putSideCard(card: SideCard, on: { read: (number | null)[] | null; holes: number; firstHole: number; over: OverAMatch | null; page: Page | null }): Promise<SideCardWrite> {
   const { eventId, matchId, slot, strokes } = card;
-  const { read, holes, firstHole, over } = on;
+  const { read, holes, firstHole, over, page } = on;
   const key = { matchId_slot: { matchId, slot } };
   return whileSidesStand(eventId, async (tx): Promise<SideCardWrite> => {
     // After the event, which `whileSidesStand` holds by now, and before any row is asked for: the note at the top.
@@ -122,10 +129,23 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
       const there = await tx.match.findFirst({ where: { id: matchId, eventId }, select: { id: true } });
       return { ok: false, words: MATCH_CHANGED_ELSEWHERE, redrawn: true, gone: !there };
     }
-    const existing = await tx.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true } });
+    const existing = await tx.matchScorecard.findUnique({ where: key, select: { id: true, strokes: true, writeNo: true, sends: true } });
     const base = existing ? storedCard(existing.strokes, holes) : new Array<number | null>(holes).fill(null);
+    const from = existing ? { writeNo: existing.writeNo, sends: readSends(existing.sends, holes) } : await orderOfANewCard(tx, matchId, holes);
+    const was: CardInOrder = { ...from, before: base };
     let next = strokes;
-    if (read !== null) {
+    let took: number[] = [];
+    let named: { notIn?: number[] } = {};
+    if (page !== null) {
+      const judged = judgeSave({ page, writeNo: was.writeNo, sends: was.sends, sent: strokes, stored: base, read: read ?? base });
+      if (!judged.ok) {
+        const conflicts = judged.disputed.map((index) => ({ index, read: null, theirs: base[index], mine: strokes[index] ?? null }));
+        return { ok: false, theirs: base, words: cardConflictWords(conflicts, firstHole) };
+      }
+      next = base.map((stroke, i) => (judged.write.includes(i) ? (strokes[i] ?? null) : stroke));
+      took = judged.took;
+      named = namedNotIn(matchId, judged.notIn, firstHole);
+    } else if (read !== null) {
       const verdict = writeWhatChanged({ read, sent: strokes, stored: base });
       // Said with both numbers; nothing is written.
       if (!verdict.ok) return { ok: false, theirs: base, words: cardConflictWords(verdict.conflicts, firstHole) };
@@ -134,23 +154,23 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
     const ruled = over === null ? FROM_A_FILE : await ruleOnTheCard(tx, over, slot, () => next, holes);
     if (ruled.may === "no") return { ok: false, words: ruled.words };
     let landed: boolean;
-    if (read === null) {
+    if (read === null && page === null) {
       await tx.matchScorecard.upsert({
         where: key,
-        update: { strokes: JSON.stringify(next), ...STAMPED },
-        create: { eventId, matchId, slot, strokes: JSON.stringify(next), ...STAMPED_NEW },
+        update: { strokes: JSON.stringify(next), ...stampsOf(was, next, null, []), ...STAMPED },
+        create: { eventId, matchId, slot, strokes: JSON.stringify(next), ...STAMPED_NEW, ...stampsOfTheFirst(was, next, null, []) },
       });
       landed = true;
     } else if (existing) {
       const won = await tx.matchScorecard.updateMany({
-        where: { id: existing.id, strokes: existing.strokes },
-        data: { strokes: JSON.stringify(next), ...STAMPED },
+        where: { id: existing.id, strokes: existing.strokes, sends: existing.sends },
+        data: { strokes: JSON.stringify(next), ...stampsOf(was, next, page, took), ...STAMPED },
       });
       landed = won.count > 0;
     } else {
       // Skipped rather than caught: a refused insert would take the transaction with it.
       const made = await tx.matchScorecard.createMany({
-        data: [{ eventId, matchId, slot, strokes: JSON.stringify(next), ...STAMPED_NEW }],
+        data: [{ eventId, matchId, slot, strokes: JSON.stringify(next), ...STAMPED_NEW, ...stampsOfTheFirst(was, next, page, took) }],
         skipDuplicates: true,
       });
       landed = made.count > 0;
@@ -161,7 +181,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
       return { ok: false, theirs: storedCard(now?.strokes ?? "[]", holes), words: CHANGED_WHILE_SAVING };
     }
     await ruled.finish();
-    return { ok: true, stored: next, then: ruled.then, over: ruled.over };
+    return { ok: true, stored: next, then: ruled.then, over: ruled.over, ...named };
   });
 }
 
@@ -171,7 +191,7 @@ async function putSideCard(card: SideCard, on: { read: (number | null)[] | null;
  */
 export async function fileMatchSideCard(card: SideCard & { seen: Sides }): Promise<"filed" | "redrawn" | "busy"> {
   try {
-    const wrote = await putSideCard(card, { read: null, holes: card.strokes.length, firstHole: 1, over: null });
+    const wrote = await putSideCard(card, { read: null, holes: card.strokes.length, firstHole: 1, over: null, page: null });
     return wrote.ok ? "filed" : wrote.redrawn ? "redrawn" : "busy";
   } catch (e) {
     if (redrawBusy(e)) return "busy";

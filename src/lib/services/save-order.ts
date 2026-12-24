@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { prisma } from "@/lib/db";
 import { holeNumber } from "@/lib/domain/hole-number";
-import { cleanSaveFrom, type Page } from "@/lib/domain/save-order";
+import { asRead, type MatchStands } from "@/lib/domain/match-started-from";
+import { cleanSaveFrom, readSends, sendsAfter, sendsColumn, sendsOfANewCard, type Page, type SavedCell, type Sends } from "@/lib/domain/save-order";
 
 /**
  * THE PAGE A SAVE SAYS IT CAME FROM, read at the door (`domain/save-order.ts` holds the rule).
@@ -39,4 +41,38 @@ export function namedNotIn(card: string, notIn: readonly number[], firstHole: nu
   const holes = notIn.map((i) => holeNumber(i, firstHole));
   console.info(`[save-order] ${card}: line 2, an older press was not written: holes ${holes.join(", ")}`);
   return { notIn: holes };
+}
+
+/** A card as its writer read it: the number of its last write, what is kept of its presses, and its holes. */
+export interface CardInOrder {
+  writeNo: number;
+  sends: Sends;
+  before: readonly SavedCell[];
+}
+
+/** What a write of that card says of its order: the number moved on where a hole changed, and whose press each one was. */
+export function stampsOf(card: CardInOrder, after: readonly SavedCell[], page: Page | null, took: readonly number[]): { sends: string; writeNo?: { increment: 1 } } {
+  const sends = sendsColumn(sendsAfter({ sends: card.sends, no: card.writeNo + 1, before: card.before, after, page, took, whole: false }));
+  return after.some((v, i) => v !== (card.before[i] ?? null)) ? { sends, writeNo: { increment: 1 } } : { sends };
+}
+
+/** The same, for the first write of a card: its number goes on from what it starts from, so it is never one the match or a card before it had. */
+export const stampsOfTheFirst = (card: CardInOrder, after: readonly SavedCell[], page: Page | null, took: readonly number[]): { sends: string; writeNo: number } => ({
+  sends: stampsOf(card, after, page, took).sends,
+  writeNo: card.writeNo + 1,
+});
+
+/** What a card nobody has begun starts from: its match's number and the match's last Clear (`sendsOfANewCard`), or nothing where it is in no match. */
+export async function orderOfANewCard(db: Pick<typeof prisma, "match">, matchId: string, holes: number): Promise<{ writeNo: number; sends: Sends }> {
+  const match = matchId ? await db.match.findUnique({ where: { id: matchId }, select: { writeNo: true, sends: true } }) : null;
+  return { writeNo: match?.writeNo ?? 0, sends: sendsOfANewCard(readSends(match?.sends, holes)) };
+}
+
+/**
+ * A press that says what the match holds already is a press all the same: an older one still on its way must not land after it.
+ * Kept beside the match and nothing else of it touched, only while the row is the one it was judged on; false where it is not.
+ */
+export async function keepThePress(match: { id: string; eventId: string; sends: string } & MatchStands, sends: string): Promise<boolean> {
+  const kept = await prisma.match.updateMany({ where: { id: match.id, eventId: match.eventId, ...asRead(match), sends: match.sends }, data: { sends } });
+  return kept.count > 0;
 }

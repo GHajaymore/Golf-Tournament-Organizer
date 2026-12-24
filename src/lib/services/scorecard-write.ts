@@ -11,8 +11,8 @@ import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
 import { cardConflictWords, type CardCell } from "../domain/card-write";
-import { judgeSave, readSends, sendsAfter, sendsColumn, type Page, type SavedCell, type Sends } from "../domain/save-order";
-import { namedNotIn, pageOf, type SaidOrder } from "./save-order";
+import { judgeSave, readSends, type Page, type SavedCell } from "../domain/save-order";
+import { namedNotIn, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "./save-order";
 import {
   cardCells,
   cleanPickUpMarks,
@@ -312,26 +312,25 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
    * above: a card named whole by its revision was read as it is stored, or it was another card.
    */
   const page = pageOf(input.order, roundHoles, stageId);
-  const stamped: Stamped = {
-    writeNo: typeof existing?.writeNo === "number" ? existing.writeNo : 0,
+  const order: CardInOrder = {
+    writeNo: existing?.writeNo ?? 0,
     sends: readSends(existing?.sends, roundHoles),
     before: orderCells(base, storedMarks),
-    page,
-    took: [],
   };
+  let took: number[] = [];
   let named: { notIn?: number[] } = {};
   if (page) {
     const typed = clean;
     // A figure nothing is said of is the hole as it is stored, where the figure is the same.
-    const asStored = (figure: number | null, i: number): SavedCell => (figure === base[i] ? stamped.before[i] : figure);
+    const asStored = (figure: number | null, i: number): SavedCell => (figure === base[i] ? order.before[i] : figure);
     const wasRead = read
       ? (readMarks ? orderCells(read, readMarks) : read.map(asStored))
-      : expected === undefined || expected === (existing ? stored : NO_CARD_REVISION) ? stamped.before : null;
+      : expected === undefined || expected === (existing ? stored : NO_CARD_REVISION) ? order.before : null;
     const sentCells = typed.map((v, i) => (marks && marks[i] !== null ? orderCells([v], [marks[i]])[0] : asStored(v, i)));
-    const verdict = judgeSave({ page, writeNo: stamped.writeNo, sends: stamped.sends, sent: sentCells, stored: stamped.before, read: wasRead });
+    const verdict = judgeSave({ page, writeNo: order.writeNo, sends: order.sends, sent: sentCells, stored: order.before, read: wasRead });
     if (!verdict.ok) {
       const shown = (cell: SavedCell): CardCell => (typeof cell === "string" ? "P" : cell);
-      const conflicts = verdict.disputed.map((index) => ({ index, read: null, theirs: shown(stamped.before[index]), mine: shown(sentCells[index]) }));
+      const conflicts = verdict.disputed.map((index) => ({ index, read: null, theirs: shown(order.before[index]), mine: shown(sentCells[index]) }));
       return { ok: false, conflict: { strokes: base, pickUps: storedMarks, revision: stored, words: cardConflictWords(conflicts, firstHole) } };
     }
     named = namedNotIn(stageId, verdict.notIn, firstHole);
@@ -342,7 +341,7 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
     clean = base.map((v, i) => (verdict.write.includes(i) ? typed[i] : v));
     const saidHere: Said = said.kind === "marks" ? { kind: "marks", marks: said.marks.map((m, i) => (verdict.took.includes(i) ? m : null)) } : said;
     cleanMarks = marksAfterWrite({ storedStrokes: base, storedMarks, written: clean, said: saidHere });
-    stamped.took = verdict.took;
+    took = verdict.took;
     compareAndSwap = true;
   } else if (read) {
     const verdict = writeMarkedCard({ read, readMarks, sent: clean, said, stored: base, storedMarks });
@@ -424,7 +423,7 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
    */
   const pickUpMarks = pickUpMarksColumn(cleanMarks);
   if (compareAndSwap || expected) {
-    const swapped = await swapCard({ eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles, stamped, mayAskAgain: triesLeft > 1 });
+    const swapped = await swapCard({ eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles, order, page, took, mayAskAgain: triesLeft > 1 });
     if (swapped === "again") return writeScorecard(input, triesLeft - 1);
     return swapped.ok ? { ...swapped, ...named } : swapped;
   }
@@ -446,10 +445,10 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
       update: {
         strokes: JSON.stringify(card),
         pickUpMarks,
-        ...stampsFor(stamped, orderCells(card, cleanMarks)),
+        ...stampsOf(order, orderCells(card, cleanMarks), page, took),
         ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
       },
-      create: { eventId, stageId, playerId, strokes: JSON.stringify(card), pickUpMarks, ...stampsOfTheFirst(stamped, orderCells(card, cleanMarks)) },
+      create: { eventId, stageId, playerId, strokes: JSON.stringify(card), pickUpMarks, ...stampsOfTheFirst(order, orderCells(card, cleanMarks), page, took) },
     }),
   }));
   // The round is now being scored, so what it is scored against stops moving.
@@ -475,22 +474,6 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
   };
 }
 
-/** The card as it was compared, and the page whose presses go in with it. */
-interface Stamped {
-  writeNo: number;
-  sends: Sends;
-  before: SavedCell[];
-  page: Page | null;
-  took: number[];
-}
-/** What a write says of its order, beside the card it stores: the number moved on where the card changed, and whose press it was. */
-function stampsFor({ writeNo, sends, before, page, took }: Stamped, after: SavedCell[]): { sends: string; writeNo?: { increment: 1 } } {
-  const kept = sendsColumn(sendsAfter({ sends, no: writeNo + 1, before, after, page, took, whole: false }));
-  return after.some((v, i) => v !== before[i]) ? { writeNo: { increment: 1 }, sends: kept } : { sends: kept };
-}
-/** The same, on a card nobody has begun: its number is the first. */
-const stampsOfTheFirst = (stamped: Stamped, after: SavedCell[]): { sends: string; writeNo: number } => ({ sends: stampsFor({ ...stamped, writeNo: 0 }, after).sends, writeNo: 1 });
-
 /**
  * The compare-and-swap write of a card (see `writeWhatChanged`): updates the row
  * only while it still holds the strokes AND the marks that were compared, and creates a first
@@ -507,10 +490,12 @@ async function swapCard(input: {
   cleanMarks: PickUpMark[];
   reset: string | null;
   roundHoles: number;
-  stamped: Stamped;
+  order: CardInOrder;
+  page: Page | null;
+  took: number[];
   mayAskAgain: boolean;
 }): Promise<SaveCardResult | "again"> {
-  const { eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles, stamped, mayAskAgain } = input;
+  const { eventId, round, playerId, existing, clean, cleanMarks, reset, roundHoles, order, page, took, mayAskAgain } = input;
   const after = orderCells(clean, cleanMarks);
   const stageId = round.id;
   const pickUpMarks = pickUpMarksColumn(cleanMarks);
@@ -525,7 +510,7 @@ async function swapCard(input: {
         data: {
           strokes: JSON.stringify(clean),
           pickUpMarks,
-          ...stampsFor(stamped, after),
+          ...stampsOf(order, after, page, took),
           ...(reset ? { status: reset, certifiedBy: "", certifiedAt: null } : {}),
         },
       });
@@ -533,14 +518,14 @@ async function swapCard(input: {
     }
     // A first card the unique key refuses did not land. Skipped rather than caught, so a refusal inside
     // `scoreWrite`'s transaction (Best Ball) never aborts it.
-    const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks, ...stampsOfTheFirst(stamped, after) }], skipDuplicates: true });
+    const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks, ...stampsOfTheFirst(order, after, page, took) }], skipDuplicates: true });
     return { landed: made.count > 0, result: made.count > 0 };
   });
   if (!landed) {
     const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true, status: true, sends: true } });
     // A save that says its order is judged on the card as it is now. So is any other where nothing moved but what is kept of the presses.
     const onlyAPress = !!now && !!existing && now.strokes === existing.strokes && now.pickUpMarks === existing.pickUpMarks && now.status === existing.status && now.sends !== existing.sends;
-    if (mayAskAgain && (stamped.page !== null || onlyAPress)) return "again";
+    if (mayAskAgain && (page !== null || onlyAPress)) return "again";
     const theirs = storedCard(now?.strokes ?? "[]", roundHoles);
     const theirMarks = storedPickUpMarks(now?.pickUpMarks ?? null, roundHoles);
     // The same card from two phones is no disagreement: it is in.
