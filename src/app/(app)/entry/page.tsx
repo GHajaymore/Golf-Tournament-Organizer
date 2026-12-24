@@ -663,6 +663,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     }
     const cards = await prisma.teamScorecard.findMany({
       where: { eventId: session.eventId, stageId: activeStage.id },
+      // Each card's write number is asked for by name: an ordinary read is not handed it.
+      omit: { writeNo: false },
     });
     /** Each card's number, from the row its scores are read from; one nobody has begun starts from its match's, or from nothing. */
     const writeNoOf = (teamId: string, matchId: string, playerId: string): number =>

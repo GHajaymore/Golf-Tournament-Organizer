@@ -250,7 +250,7 @@ export function StrokePlayEntry({
   const toSend = (id: string, card: readonly KeptHole[]) => cardToSend<KeptHole>(card, savesOf(id).club);
   /** THE PRESSES ON EACH CARD, in their order (24 Dec 2026), from the number the club said with it: every save says which is the last. */
   const drawnWith = (writeNo: number | undefined) => pressesOnACard<KeptHole>({ holes, writeNo, same: (a, b) => sameHole(a, b) });
-  const [presses] = useState(() => new Map<string, PressesOnACard<KeptHole>>(players.map((p) => [p.id, drawnWith(writeNoByPlayer && (writeNoByPlayer[p.id] ?? 0))])));
+  const [presses] = useState(() => new Map<string, PressesOnACard<KeptHole>>(players.map((p) => [p.id, drawnWith(writeNoByPlayer && (p.id in writeNoByPlayer ? writeNoByPlayer[p.id] : 0))])));
   const pressesOf = (id: string): PressesOnACard<KeptHole> => {
     const theirs = presses.get(id) ?? drawnWith(undefined);
     presses.set(id, theirs);

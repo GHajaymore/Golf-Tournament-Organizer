@@ -1442,7 +1442,8 @@ export async function loadEventStateUncached(
       orderBy: [{ round: "asc" }, { groupId: "asc" }, { id: "asc" }],
     }),
     db.bracketWinner.findMany({ where: { eventId } }),
-    db.scorecard.findMany({ where: { eventId } }),
+    // With each card's write number, which Score entry says it has seen (`domain/save-order.ts`): an ordinary read is not handed it.
+    db.scorecard.findMany({ where: { eventId }, omit: { writeNo: false } }),
     /**
      * The strokes recorded for match play.
      *

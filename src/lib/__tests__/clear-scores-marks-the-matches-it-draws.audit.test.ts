@@ -136,13 +136,14 @@ const page = async (at = stageId) => {
   const rounds = screen.props.rounds as {
     stageId: string;
     matches: { id: string; holes: (string | null)[]; bStrokes: (number | null)[] }[];
-    stroke: { cardsByPlayer: Record<string, unknown[]> };
+    stroke: { cardsByPlayer: Record<string, unknown[]>; writeNoByPlayer?: Record<string, number> };
   }[];
   const { matches, stroke } = rounds.find((r) => r.stageId === at)!;
   return {
     first: (id: string) => matches.find((m) => m.id === id)!.holes[0],
     strokesOfB: (id: string) => matches.find((m) => m.id === id)!.bStrokes,
     card: (playerId: string) => stroke.cardsByPlayer[playerId],
+    numbers: stroke.writeNoByPlayer,
     marks: (screen.props.scoresShown as Record<string, string[]>)[at] ?? [],
   };
 };
@@ -166,6 +167,45 @@ const openedAt = async (at: string, round: string): Promise<{ offered: boolean; 
   const html = renderToStaticMarkup(cloneElement(players as unknown as ReactElement<{ activeIndex: number }>, { activeIndex: index }));
   return { offered: html.includes("Clear scores</button>"), marks: (players.props.scoresShown as Record<string, string[]>)[round] ?? [], html };
 };
+
+/**
+ * EACH CARD IS HANDED ITS WRITE NUMBER (24 Dec 2026): what the screen says it had seen when a score is pressed. A read that does not
+ * ask for the number holds none, and a screen handed none says no order, so nothing would show but the old faults.
+ */
+describe("Score entry is told the write number of every card it draws", () => {
+  const card = { strokes: JSON.stringify([5, ...new Array(17).fill(null)]) };
+
+  it("a player's strokes: the card's own number, and none said for a player with no card", async () => {
+    const round = (await prisma.stage.create({ data: { eventId, position: 8, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" } })).id;
+    try {
+      await prisma.scorecard.create({ data: { ...card, eventId, stageId: round, playerId: people[0], writeNo: 6 } });
+      const shown = await page(round);
+      expect(shown.card(people[0]), "CONTROL: the card is drawn").toHaveLength(18);
+      expect(shown.numbers).toEqual({ [people[0]]: 6 });
+    } finally {
+      await prisma.stage.delete({ where: { id: round } });
+    }
+  });
+
+  it("a side's card: its own number, and one nobody has begun its match's", async () => {
+    const round = (await prisma.stage.create({ data: { eventId, position: 9, type: "Round Robin", format: "Four-Ball", holes: 18, scoringBasis: "gross" } })).id;
+    try {
+      const sides: string[] = [];
+      for (const [i, members] of [[0, 1], [2, 3]].entries()) {
+        const { id } = await prisma.team.create({ data: { eventId, stageId: round, name: `${TAG} numbered ${i}`, seed: i + 1 } });
+        await prisma.teamMember.createMany({ data: members.map((who, position) => ({ teamId: id, playerId: people[who], position })) });
+        sides.push(id);
+      }
+      const match = (await prisma.match.create({ data: { eventId, stageId: round, groupId: flight, round: 1, playerAId: "", playerBId: "", teamAId: sides[0], teamBId: sides[1], holes: BLANK, writeNo: 4 } })).id;
+      await prisma.teamScorecard.create({ data: { ...card, eventId, stageId: round, matchId: match, teamId: sides[0], playerId: people[0], writeNo: 7 } });
+      const teams = partsOf(await EntryPage({ searchParams: Promise.resolve({ round }) })).find((p) => "teams" in p.props && "note" in p.props)?.props.teams as { cards: { playerId: string; writeNo?: number }[] }[] | undefined;
+      const told = Object.fromEntries((teams ?? []).flatMap((t) => t.cards).map((c) => [c.playerId, c.writeNo]));
+      expect(told).toEqual({ [people[0]]: 7, [people[1]]: 4, [people[2]]: 4, [people[3]]: 4 });
+    } finally {
+      await prisma.stage.delete({ where: { id: round } });
+    }
+  });
+});
 
 describe("the marks on Score entry are of the matches it draws", () => {
   it("CONTROL: nothing lands while it is drawn, so the match it shows is cleared", async () => {
