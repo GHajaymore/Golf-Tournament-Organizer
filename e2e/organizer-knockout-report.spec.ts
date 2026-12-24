@@ -386,3 +386,75 @@ test("two pages open on one tie: the older one's press is refused in words, and 
     await f.done();
   }
 });
+
+/**
+ * THE REPORT IS REPLACED WHILE THE DESK HAS THE PAGE OPEN (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, R2 and R11).
+ * The top seed reports 3&2 and both of the desk's screens show it; the fourth seed then reports the other result, 1 up. Approve is
+ * pressed on each screen as it was drawn: each is refused in words that name the report that waits, and nothing is recorded.
+ * The reports are written as the players' phones file them; the filing's own walk is the first test of this file.
+ */
+test("a report replaced after the page was loaded: Approve on Score entry and on the Bracket is refused in words, and once reloaded it is taken", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "ko-report-replaced",
+    players: 4,
+    saves: true,
+    event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single", status: "live" },
+    rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+  });
+  try {
+    const [s1, , , s4] = await prisma.player.findMany({ where: { eventId: f.eventId }, select: { id: true, name: true }, orderBy: { seed: "asc" } });
+    const pair = `${s1.name} v ${s4.name}`;
+    const tie = { eventId: f.eventId, key: "winners-0-0" };
+    const reports = (by: typeof s1, result: string) => ({ winnerId: by.id, result, reportedById: by.id, reportedBy: by.name, players: `${s1.id}|${s4.id}` });
+    const stored = async () => ({
+      results: await prisma.bracketWinner.findMany({ where: { eventId: f.eventId }, select: { winnerId: true, result: true } }),
+      waiting: await prisma.bracketReport.findMany({ where: { eventId: f.eventId }, select: { winnerId: true, result: true, reportedById: true } }),
+      lines: await prisma.auditLog.count({ where: { eventId: f.eventId, action: { startsWith: "knockout." } } }),
+    });
+    const approve = (page: Page, winner: string) => page.getByRole("main").getByRole("button", { name: `Approve: ${winner} won ${pair}`, exact: true });
+    const onScoreEntry = (page: Page) => page.locator('[data-tie="winners-0-0"]');
+    const toApprove = (page: Page) => page.getByRole("region", { name: "A result to approve", exact: true });
+    const SCREENS = { entry: `/entry?round=${f.stageIds[0]}`, bracket: "/bracket?view=draw" };
+
+    await prisma.bracketReport.create({ data: { ...tie, ...reports(s1, "3&2") } });
+    const entry = await f.ctx.newPage();
+    const bracket = await f.ctx.newPage();
+    watchPageErrors(entry, errors, "Score entry");
+    watchPageErrors(bracket, errors, "the Bracket");
+
+    await test.step("both screens show the top seed's report", async () => {
+      for (const [page, path] of [[entry, SCREENS.entry], [bracket, SCREENS.bracket]] as const) {
+        await open(page, path, approve(page, s1.name));
+        await live(approve(page, s1.name));
+      }
+    });
+
+    await prisma.bracketReport.update({ where: { eventId_key: tie }, data: reports(s4, "1 up") });
+    const waits = { results: [], waiting: [{ winnerId: s4.id, result: "1 up", reportedById: s4.id }], lines: 0 };
+    const refused = `That report has changed since this page was loaded: ${s4.name} reported beating ${s1.name} 1 up, so nothing was recorded. Reload to see the report as it is.`;
+
+    for (const [name, page, card] of [["Score entry", entry, onScoreEntry(entry)], ["the Bracket's list", bracket, toApprove(bracket)]] as const) {
+      await test.step(`${name}: Approve on the report as it was drawn is refused, and the report that waits still waits`, async () => {
+        await expect(approve(page, s1.name), "CONTROL: the page has drawn the newer report by itself").toBeVisible();
+        await approve(page, s1.name).click();
+        await expect(card.getByRole("alert"), "the press was not refused in the ruling's words").toHaveText(refused, { timeout: 20_000 });
+        await expect(card.getByText(/goes through/), "a refused press also says who goes through").toHaveCount(0);
+        expect(await stored(), "a report nobody at this desk had read was recorded or set aside").toEqual(waits);
+      });
+    }
+
+    await test.step("loaded again, Score entry shows the fourth seed's report, and Approve records it and says so", async () => {
+      await open(entry, SCREENS.entry, approve(entry, s4.name));
+      await expect(onScoreEntry(entry)).toContainText(`Reported by ${s4.name}: ${s4.name} won 1 up`);
+      await live(approve(entry, s4.name));
+      await approve(entry, s4.name).click();
+      await expect(onScoreEntry(entry).getByRole("status")).toHaveText(`Semi-finals: ${s4.name} goes through.`, { timeout: 20_000 });
+      expect(await stored()).toEqual({ results: [{ winnerId: s4.id, result: "1 up" }], waiting: [], lines: 1 });
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await f.done();
+  }
+});

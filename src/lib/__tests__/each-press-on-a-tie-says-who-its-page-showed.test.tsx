@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * item 4). Two staff had the same tie open; the club cannot tell a second "Ann won" from "take Ann's off" unless the page says which it
  * was. The real screens on an answer given here; what the club does with it is `two-desks-on-one-tie.audit.test.ts`'s.
  */
-const club = vi.hoisted(() => ({ sent: [] as unknown[][], says: "" }));
+const club = vi.hoisted(() => ({ sent: [] as unknown[][], says: "", yes: null as Record<string, unknown> | null }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ push: () => {}, refresh: () => {} }),
@@ -19,7 +19,7 @@ const refusing = vi.hoisted(() => (names: string[]) =>
       name,
       async (...asked: unknown[]) => {
         club.sent.push([name, ...asked]);
-        return { ok: false, error: club.says };
+        return club.yes ?? { ok: false, error: club.says };
       },
     ]),
   ),
@@ -28,10 +28,11 @@ vi.mock("@/app/actions/tournament", () => refusing(["approveBracketReport", "cle
 vi.mock("@/app/actions/knockout-results", () => refusing(["checkTheDraw", "recordWinnerWithoutAMatch", "takeBackWinnerWithoutAMatch", "undoTieResult"]));
 
 import { BracketClient } from "@/components/BracketClient";
+import { BracketReports } from "@/components/BracketReports";
 import { KnockoutTies } from "@/components/KnockoutTies";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
 import { buildBracket } from "@/lib/domain/bracket";
-import type { EntryTie, ThirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { scoreEntryTies, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import type { Player } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
 
@@ -53,6 +54,19 @@ const tie = (winnerId: string): EntryTie => ({
   key: KEY, round: "Semi-finals", a: { id: ANN.id, name: ANN.name }, b: { id: DEE.id, name: DEE.name }, state: winnerId ? "decided" : "to-play", winnerId, margin: "", report: null,
 });
 const playOff = (over: Partial<ThirdPlaceCard>): ThirdPlaceCard => ({ matchId: "zz-m", a: { id: DEE.id, name: DEE.name }, b: { id: CAL.id, name: CAL.name }, state: "decided", winnerId: "", ...over });
+
+/**
+ * ANN'S REPORT, WAITING, as each page reads it off its row (fourteenth sheet, section 1). She typed "3 and 2", which Score entry draws as
+ * 3&2 and the row keeps as she typed it: what a press says it showed is the row's own margin, or no report of hers could be answered.
+ */
+const ANNS_REPORT = { key: KEY, winnerId: ANN.id, result: "3 and 2", reportedBy: ANN.name, reportedById: ANN.id };
+const IN_THE_LIST = { ...ANNS_REPORT, round: "Semi-finals", a: ANN.name, b: DEE.name, winner: ANN.name };
+const REPORT_SHOWN = { by: ANN.id, winnerId: ANN.id, margin: "3 and 2" };
+const REPORTED: { where: string; drawn: ReactElement }[] = [
+  { where: "Score entry's card", drawn: <KnockoutTies ties={scoreEntryTies([{ label: "", view: buildBracket("winners", people, {}) }], [ANNS_REPORT], {}).ties} waiting={0} /> },
+  { where: "the Bracket's Reported results", drawn: <BracketReports rows={[IN_THE_LIST]} /> },
+];
+const REPLACED = (not: string) => `That report has changed since this page was loaded: Dee Zed reported beating Ann Zed 1 up, so ${not}. Reload to see the report as it is.`;
 
 let screen: Awaited<ReturnType<typeof pressable>>;
 const settled = () => act(() => new Promise<void>((r) => void setTimeout(r, 0)));
@@ -108,9 +122,17 @@ const PRESSES: { where: string; drawn: ReactElement; press: () => void | Promise
     sends: ["clearMatch", "zz-m", [DEE.id, CAL.id], showed],
     says: "That result has changed since this page was loaded: Cal Zed beat Dee Zed, so nothing was taken back. Reload to see the draw as it is.",
   })),
+  // R2, R5 and R11: both presses on a report, on both screens, say which report was on the page.
+  ...REPORTED.flatMap(({ where, drawn }) => [
+    { where: `Approve on ${where}, showing Ann's report`, drawn, press: () => screen.press(screen.button("Approve: Ann Zed won Ann Zed v Dee Zed")), sends: ["approveBracketReport", KEY, REPORT_SHOWN], says: REPLACED("nothing was recorded") },
+    { where: `Turn down on ${where}, showing Ann's report`, drawn, press: () => screen.press(screen.button("Turn down the report of Ann Zed v Dee Zed")), sends: ["rejectBracketReport", KEY, REPORT_SHOWN], says: REPLACED("nothing was turned down") },
+  ]),
 ];
 
-beforeEach(() => void (club.sent.length = 0));
+beforeEach(() => {
+  club.sent.length = 0;
+  club.yes = null;
+});
 afterEach(() => screen.close());
 
 const alerts = () => screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("role") === "alert").map((n) => n.textContent.trim());
@@ -137,5 +159,19 @@ describe("a press on a tie", () => {
     await pressed(at, OUT_OF_DATE);
     expect(alerts()).toEqual([OUT_OF_DATE]);
     expect(screen.text()).toContain("Dee Zed");
+  });
+
+  /** R1. The club decides who is recorded, so the card says the club's winner. The page's own copy of the report is only what it asked for. */
+  it.each([
+    { recorded: "Ann, as the page showed (CONTROL)", winner: ANN },
+    { recorded: "Dee", winner: DEE },
+  ])("Approve on Score entry, and the club's yes names $recorded: that is who the card says goes through", async ({ winner }) => {
+    club.yes = { ok: true, winnerId: winner.id };
+    screen = await pressable(REPORTED[0].drawn);
+    screen.press(screen.button("Approve: Ann Zed won Ann Zed v Dee Zed"));
+    await settled();
+    const said = screen.box.all().filter((n) => n.nodeType === 1 && n.getAttribute("role") === "status").map((n) => n.textContent.trim());
+    expect(said).toEqual([`Semi-finals: ${winner.name} goes through.`]);
+    expect(alerts()).toEqual([]);
   });
 });

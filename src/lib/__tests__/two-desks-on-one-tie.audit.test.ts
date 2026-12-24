@@ -403,3 +403,195 @@ describe("the page is minutes old: a colleague pressed on the tie after it was l
     ]);
   });
 });
+
+const { approveBracketReport, rejectBracketReport, reportBracketResult } = await import("@/app/actions/tournament");
+
+/**
+ * APPROVE AND TURN DOWN ARE FOR THE REPORT THE PAGE SHOWED (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, rows R1 to R10).
+ *
+ * A tie holds one report, and a second is written over the first. Ann reports beating Dee 3&2 and the desk opens the page; Dee reports
+ * beating Ann 1 up; the desk presses Approve on what it read. So the press says which report its page showed: who reported, who won, and
+ * the margin as the row holds it. It is taken only while the report waiting under the event's lock is that one.
+ *
+ * Every row but R10 has no meeting at all: the page is minutes old. R11, the two screens over real rows, is the browser's
+ * (`organizer-knockout-report.spec.ts`), and what each screen sends is `each-press-on-a-tie-says-who-its-page-showed.test.tsx`'s.
+ */
+describe("Approve and Turn down, on a report that may have been replaced since the page was loaded", () => {
+  type Report = { by: Finalist; winner: Finalist; margin: string };
+  /** What the page says it showed, as the report's own row holds it. */
+  type ReportShown = { by: string; winnerId: string; margin: string };
+  type Verb = "Approve" | "Turn down";
+  const VERBS: Verb[] = ["Approve", "Turn down"];
+  /** The two doors, sent what the page showed. A door that takes the tie alone reads past it. */
+  const VERDICTS: Record<Verb, (key: string, showed?: ReportShown) => Promise<Answer>> = { Approve: approveBracketReport, "Turn down": rejectBracketReport };
+
+  const ANNS: Report = { by: "Ann", winner: "Ann", margin: "3&2" };
+  const DEES: Report = { by: "Dee", winner: "Dee", margin: "1 up" };
+  const onThePage = (w: World, r: Report): ReportShown => ({ by: w.id[r.by], winnerId: w.id[r.winner], margin: r.margin });
+  const verdict = (verb: Verb, w: World, showed: Report) => answered(() => VERDICTS[verb](FIRST, onThePage(w, showed)));
+
+  /** One of the two players reports, on her own phone, through the app's own press; then whoever was at the desk is there again. */
+  async function files(w: World, r: Report): Promise<Answer> {
+    const desk = session;
+    session = { eventId: w.eventId, email: at(`${w.eventId}.${r.by}`), viewRole: "player", name: `${TAG} ${r.by}`, role: "player", userId: `${TAG}-${r.by}`, accountId: "" };
+    try {
+      return await answered(() => reportBracketResult(FIRST, w.id[r.winner], r.margin, pair(w)));
+    } finally {
+      session = desk;
+    }
+  }
+  const waiting = (w: World) => watch.bracketReport.findMany({ where: { eventId: w.eventId }, select: { key: true, reportedById: true, winnerId: true, result: true } });
+  const asARow = (w: World, r: Report) => ({ key: FIRST, reportedById: w.id[r.by], winnerId: w.id[r.winner], result: r.margin });
+  const scores = (w: World) => watch.bracketWinner.findMany({ where: { eventId: w.eventId }, select: { key: true, winnerId: true, result: true } });
+  /** The tie after these reports, one after the other. Only the last one waits. */
+  async function reported(...reports: Report[]): Promise<World> {
+    const w = await medal(true);
+    for (const r of reports) expect(await files(w, r), `FIXTURE: ${r.by} reports that ${r.winner} won ${r.margin}`).toEqual({ ok: true });
+    if (reports.length > 0) expect(await waiting(w), "FIXTURE: one report a tie, the last one").toEqual([asARow(w, reports[reports.length - 1])]);
+    return w;
+  }
+  /** All a refused press may not touch: the result, the report waiting, every line on Recent changes, and the draw with its marks. */
+  const everything = async (w: World) => ({
+    scores: await scores(w),
+    waiting: await waiting(w),
+    lines: await watch.auditLog.findMany({ where: { eventId: w.eventId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { action: true, detail: true } }),
+    ties: await ties(w.eventId),
+    draw: await watch.event.findUniqueOrThrow({ where: { id: w.eventId }, select: { bracketDraw: true, stages: { orderBy: { position: "asc" }, select: { closedAt: true, drawOwedAt: true } } } }),
+  });
+  const linesOf = async (w: World, action: string) => (await lines(w.eventId)).filter((l) => l.action === action).map((l) => l.detail);
+
+  /** The ruling's sentences, written out and not imported. */
+  const NOT_DONE: Record<Verb, string> = { Approve: "nothing was recorded", "Turn down": "nothing was turned down" };
+  const REPLACED = (verb: Verb, now: string) => `That report has changed since this page was loaded: ${now}, so ${NOT_DONE[verb]}. Reload to see the report as it is.`;
+  const DEES_SAID = `${TAG} Dee reported beating ${TAG} Ann 1 up`;
+  const DEALT_WITH = "That report has already been dealt with.";
+  const SET_ASIDE = "That tie already has a result, so the report was set aside.";
+
+  it("CONTROL R1. it shows Ann's 3&2 and that is what waits: Approve records it, with one line", async () => {
+    const w = await reported(ANNS);
+    expect(await verdict("Approve", w, ANNS)).toMatchObject({ ok: true });
+    expect(await scores(w)).toEqual([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+    expect(await waiting(w)).toEqual([]);
+    expect(await linesOf(w, "knockout.approve")).toEqual([`Semi-finals: ${beat("Ann")} 3&2 — approved, as reported by ${TAG} Ann`]);
+  });
+
+  it("R1. the yes names the winner that was recorded, for the card to say who goes through: Ann, though it was Dee who reported it", async () => {
+    const byDee: Report = { by: "Dee", winner: "Ann", margin: "3&2" };
+    const w = await reported(byDee);
+    const yes = await verdict("Approve", w, byDee);
+    expect(await scores(w), "CONTROL: Ann is recorded").toEqual([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+    expect(yes, "the club's yes does not say whom it recorded, so the card can only say its own copy").toMatchObject({ ok: true, winnerId: w.id.Ann });
+  });
+
+  /** It showed ANNS. One fact of the three differs, or all of them, and each is another report. */
+  const NOW: { row: string; now: Report; said: string }[] = [
+    { row: "R2/R5. Dee says that she won, 1 up", now: DEES, said: DEES_SAID },
+    { row: "R3. Dee says that Ann won, 2&1", now: { by: "Dee", winner: "Ann", margin: "2&1" }, said: `${TAG} Dee reported losing to ${TAG} Ann 2&1` },
+    { row: "R4. Ann has corrected her margin to 2&1", now: { by: "Ann", winner: "Ann", margin: "2&1" }, said: `${TAG} Ann reported beating ${TAG} Dee 2&1` },
+    { row: "Ann has taken the margin off", now: { by: "Ann", winner: "Ann", margin: "" }, said: `${TAG} Ann reported beating ${TAG} Dee` },
+    { row: "Ann has corrected the winner alone", now: { by: "Ann", winner: "Dee", margin: "3&2" }, said: `${TAG} Ann reported losing to ${TAG} Dee 3&2` },
+    { row: "Dee has reported the very same, so only the reporter differs", now: { by: "Dee", winner: "Ann", margin: "3&2" }, said: `${TAG} Dee reported losing to ${TAG} Ann 3&2` },
+  ];
+  it.each(VERBS.flatMap((verb) => NOW.map((r) => ({ verb, ...r }))))("REFUSED: $verb. $row", async ({ verb, now, said }) => {
+    const w = await reported(ANNS, now);
+    const before = await everything(w);
+    expect(await verdict(verb, w, ANNS), "a report this page never showed was answered for").toEqual({ ok: false, error: REPLACED(verb, said) });
+    expect(await everything(w), "something was written for a press that was refused").toEqual(before);
+  });
+
+  /**
+   * R5, "the draw not asked": Eve's 71 is in, and the draw is Ann v Dee only because a report waits on it. A report that is really turned
+   * down lets the draw be made again (ANN v CAL, by hand above); a refused press lets nothing move.
+   */
+  const heldByTheReport = async () => {
+    const w = await reported(ANNS, DEES);
+    expect((await saveScorecard(w.stageId, w.id.Eve, card(71))).ok, "FIXTURE: Eve's 71 is kept").toBe(true);
+    expect(await ties(w.eventId), "FIXTURE: a report that waits holds the draw").toEqual(OLD);
+    return w;
+  };
+  it("R5. Turn down, from the page that shows Ann's: refused, Dee's report still waits, and the draw it holds stays", async () => {
+    const w = await heldByTheReport();
+    const before = await everything(w);
+    expect(await verdict("Turn down", w, ANNS)).toEqual({ ok: false, error: REPLACED("Turn down", DEES_SAID) });
+    expect(await ties(w.eventId), "Dee's report was set aside unread and the draw was made again without it").toEqual(OLD);
+    expect(await everything(w)).toEqual(before);
+  });
+  it("CONTROL R5. Turn down, from the page that shows Dee's: it is set aside with one line, and the draw is made again", async () => {
+    const w = await heldByTheReport();
+    expect(await verdict("Turn down", w, DEES)).toMatchObject({ ok: true });
+    expect([await waiting(w), await scores(w)]).toEqual([[], []]);
+    expect(await ties(w.eventId)).toEqual(NEW);
+    expect(await linesOf(w, "knockout.reject")).toHaveLength(1);
+  });
+
+  it.each(VERBS)("CONTROL R6. Dee's was put over Ann's, and then Ann's again exactly as it was: it is the one the page showed, so %s is taken", async (verb) => {
+    const w = await reported(ANNS, DEES, ANNS);
+    expect(await verdict(verb, w, ANNS)).toMatchObject({ ok: true });
+    expect(await waiting(w)).toEqual([]);
+    expect(await scores(w)).toEqual(verb === "Approve" ? [{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }] : []);
+  });
+
+  const COLLEAGUE: { did: string; first: Verb }[] = [
+    { did: "turned it down", first: "Turn down" },
+    { did: "approved it", first: "Approve" },
+  ];
+  it.each(VERBS.flatMap((verb) => COLLEAGUE.map((c) => ({ verb, ...c }))))("CONTROL R7. a colleague $did: $verb is told it has been dealt with", async ({ verb, first }) => {
+    const w = await reported(ANNS);
+    expect(await verdict(first, w, ANNS), "FIXTURE: the colleague's press").toMatchObject({ ok: true });
+    const before = await everything(w);
+    expect(await verdict(verb, w, ANNS)).toEqual({ ok: false, error: DEALT_WITH });
+    expect(await everything(w)).toEqual(before);
+  });
+
+  /** A result recorded at any desk answers the tie's report and takes it off, so nothing waits: the sentence is R7's. */
+  it.each(VERBS)("CONTROL R8. Dee was recorded on the draw, which answered the report: %s says so, and Dee stands", async (verb) => {
+    const w = await reported(ANNS);
+    expect(await answered(() => DOORS["the draw"](w, "Dee", "nobody")), "FIXTURE: Dee is recorded").toMatchObject({ ok: true });
+    const before = await everything(w);
+    expect(before.waiting, "FIXTURE: the result answered the report").toEqual([]);
+    expect(await verdict(verb, w, ANNS)).toEqual({ ok: false, error: DEALT_WITH });
+    expect(await everything(w)).toEqual(before);
+    expect(await results(w.eventId)).toEqual([{ key: FIRST, winnerId: w.id.Dee }]);
+  });
+  it("CONTROL R8. the same with the report left beside the result, as no door leaves it now: Approve sets it aside in today's words, and Dee stands", async () => {
+    const w = await medal(true);
+    expect(await answered(() => DOORS["the draw"](w, "Dee", "nobody")), "FIXTURE: Dee is recorded").toMatchObject({ ok: true });
+    await watch.bracketReport.create({ data: { eventId: w.eventId, ...asARow(w, ANNS), reportedBy: `${TAG} Ann`, players: pair(w).join("|") } });
+    expect(await verdict("Approve", w, ANNS)).toEqual({ ok: false, error: SET_ASIDE });
+    expect(await results(w.eventId)).toEqual([{ key: FIRST, winnerId: w.id.Dee }]);
+    expect(await linesOf(w, "knockout.approve")).toEqual([]);
+  });
+
+  /** R9. A page loaded before this went live, and a request that leaves one of the three facts out or sends something else as it. */
+  it.each(VERBS)("R9. %s that does not say which report its page showed is out of date, whatever is waiting", async (verb) => {
+    const worlds = [await reported(ANNS), await medal(true), await annIsIn(true)];
+    for (const w of worlds) {
+      session = { ...session, eventId: w.eventId };
+      const { by, winnerId, margin } = onThePage(w, ANNS);
+      const before = await everything(w);
+      const NOT_SAID: unknown[] = [undefined, null, "", winnerId, [by, winnerId, margin], {}, { by, winnerId }, { by, margin }, { winnerId, margin }, { by, winnerId, margin: null }, { by: { not: "" }, winnerId, margin }, { by, winnerId: { not: "" }, margin }];
+      for (const showed of NOT_SAID) {
+        expect(await answered(() => VERDICTS[verb](FIRST, showed as ReportShown)), `sent ${JSON.stringify(showed)}`).toEqual({ ok: false, error: OUT_OF_DATE });
+      }
+      expect(await everything(w)).toEqual(before);
+    }
+  });
+
+  it.each(VERBS)("R10. Dee's report lands while %s waits for the lock: it is judged on the report as it is then, and refused", async (verb) => {
+    const w = await reported(ANNS);
+    const met = await meet(atTheLock, () => verdict(verb, w, ANNS), () => files(w, DEES));
+    expect(met.landed, "STAGING").toEqual({ ok: true });
+    expect(await scores(w), "Dee's 1 up was recorded by a press on Ann's 3&2").toEqual([]);
+    expect(await waiting(w), "Dee's report still waits for somebody to read it").toEqual([asARow(w, DEES)]);
+    expect(met.first).toEqual({ ok: false, error: REPLACED(verb, DEES_SAID) });
+    expect([...(await linesOf(w, "knockout.approve")), ...(await linesOf(w, "knockout.reject"))]).toEqual([]);
+  });
+  it.each(VERBS)("CONTROL R10. a colleague approves the same report while %s waits for the lock: Ann stands, once, and the second is told", async (verb) => {
+    const w = await reported(ANNS);
+    const met = await meet(atTheLock, () => verdict(verb, w, ANNS), () => verdict("Approve", w, ANNS));
+    expect(met.landed, "STAGING").toMatchObject({ ok: true });
+    expect(met.first).toEqual({ ok: false, error: DEALT_WITH });
+    expect(await scores(w)).toEqual([{ key: FIRST, winnerId: w.id.Ann, result: "3&2" }]);
+    expect(await linesOf(w, "knockout.approve")).toHaveLength(1);
+  });
+});
