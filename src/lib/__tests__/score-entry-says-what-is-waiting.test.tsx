@@ -39,6 +39,8 @@ const club = vi.hoisted(() => {
     strokes: [] as unknown[],
     /** Whether each stroke said the match on the screen stands over it. */
     stands: [] as boolean[],
+    /** A result somebody enters between the next stroke going in and its match being worked. */
+    meanwhile: null as null | { holes: ("A" | "B" | "H" | null)[]; mark: string },
   };
   /** One save at the club: what it wrote is the club's even where the answer never comes back. */
   const at = async (name: string, args: unknown[], write: () => unknown): Promise<unknown> => {
@@ -73,7 +75,9 @@ vi.mock("@/components/HoleByHoleCard", () => ({
 vi.mock("@/app/actions/tournament", async () => {
   const { OTHER_EVENT_DIGEST } = await import("@/lib/domain/shown-event");
   const { deriveNetHoles, marginToHoles } = await import("@/lib/domain/match");
-  const { clubClears, clubTakesCard, clubTakesHoles, clubTakesResult } = await import("./stand-in-match-club");
+  const { RESULT_STANDS_MEANWHILE } = await import("@/lib/domain/match-started-from");
+  const { clubClears, clubRow, clubTakesCard, clubTakesHoles, clubTakesResult } = await import("./stand-in-match-club");
+  const { heldAs } = await import("@/lib/domain/entry-under");
   const names = { a: "Ann Zz", b: "Ben Yy" };
   club.otherEvent = OTHER_EVENT_DIGEST;
   const { at } = club;
@@ -88,7 +92,12 @@ vi.mock("@/app/actions/tournament", async () => {
         club.named.push(from);
         club.stands.push(stands);
         const works = (a: (number | null)[], b: (number | null)[]) => deriveNetHoles(a, b, 0, 0, [1, 2, 3, 4]);
-        return clubTakesCard(club.held[id], slot, { sent, read, from, stands, works, names });
+        const said = clubTakesCard(club.held[id], slot, { sent, read, from, stands, works, names });
+        const { meanwhile } = club;
+        if (!meanwhile) return said;
+        club.meanwhile = null;
+        Object.assign(club.held[id], meanwhile);
+        return { ok: false, error: RESULT_STANDS_MEANWHILE, mayHold: true, match: heldAs(clubRow(club.held[id])) };
       }),
     clearMatch: (id: string, _seen?: unknown, from?: HoleResult[][], _concession?: string, strokes?: unknown) =>
       at("clear", [id], () => {
@@ -185,7 +194,7 @@ const onAPhone = (cards: { A?: (number | null)[]; B?: (number | null)[] }) => {
 
 beforeEach(async () => {
   vi.useFakeTimers();
-  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [] });
+  Object.assign(club, { next: [], calls: [], held: {}, hold: "", rework: null, named: [], strokes: [], stands: [], meanwhile: null });
   phone = await pressable(<i />);
   vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => {}, removeEventListener: () => {} }));
 });
@@ -601,6 +610,20 @@ describe("a result another phone entered, and a stroke or a Clear from this scre
     expect(club.held.m1).toMatchObject({ holes: BLANK, sides: { A: BLANK, B: BLANK } });
     expect(phone.text()).toMatch(/\bSaved\b/);
     expect(phone.text()).not.toContain(LOST);
+  });
+
+  // The answer is no, and the 5 is on the club's card all the same (`mayHold`): taken off here, it is to come off there too.
+  it("a result entered in the moment a stroke is saved stands over it, and the stroke taken off is off the club's card as well", async () => {
+    await open("gross-cards", theMatch("m1"));
+    club.meanwhile = { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES) };
+    await stroke("A", 0, 5);
+    stands();
+    expect(club.held.m1.sides.A, "CONTROL: the stroke went in first").toEqual([5, n, n, n]);
+    expect(phone.text()).toContain("A result was entered or signed off for this match while you were saving. It stands.");
+    typeIn("A", 0, n);
+    await wait();
+    expect(club.held.m1.sides.A).toEqual([n, n, n, n]);
+    stands();
   });
 
   it("CONTROL: a stroke typed over a Final result this screen was shown is taken, and the result goes", async () => {

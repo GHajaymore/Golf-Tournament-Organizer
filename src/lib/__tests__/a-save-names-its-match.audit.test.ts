@@ -84,9 +84,9 @@ const { loadEventState } = await import("@/lib/services/tournament");
 type Won = "A" | "B" | "H" | null;
 type Card = (number | null)[];
 type Answer = { ok: boolean; error?: string };
-/** The cards a desk names, last: both actions took none before this rule. */
-const saveStroke: (id: string, slot: "A" | "B", card: Card, read?: Card, startedFrom?: Won[][]) => Promise<Answer> = actions.saveMatchScorecard;
-const clear: (id: string, startedFrom?: Won[][], concession?: string, strokes?: { A: Card[]; B: Card[] }) => Promise<Answer> = actions.clearMatch;
+/** The cards a desk names. It says no pair here (`undefined`, before them): `a-final-drawn-again-takes-no-old-score.audit.test.ts` is that rule. */
+const saveStroke = (id: string, slot: "A" | "B", card: Card, read?: Card, startedFrom?: Won[][]): Promise<Answer> => actions.saveMatchScorecard(id, slot, card, read, undefined, startedFrom);
+const clear = (id: string, startedFrom?: Won[][], concession?: string, strokes?: { A: Card[]; B: Card[] }): Promise<Answer> => actions.clearMatch(id, undefined, startedFrom, concession, strokes);
 
 const NONE: Won[] = new Array(18).fill(null);
 const won = (...first: Won[]): Won[] => NONE.map((_, i) => first[i] ?? null);
@@ -286,10 +286,18 @@ describe.each(strokeDoors)("a stroke from an old picture, through $name", ({ mat
   it("a sign-off landing BETWEEN its read and its write stands", async () => {
     await clubHolds(match(), tapped(won("A")));
     meanwhile.run = lands(match(), tapped(TEN_AND_EIGHT), "confirmed");
-    const answer = await said(() => save(first(4)));
+    let whole: object = {};
+    const answer = await said(async () => {
+      const res = await save(first(4));
+      whole = res;
+      return res;
+    });
     landed();
     expect(await held(match())).toMatchObject({ ...tapped(TEN_AND_EIGHT), scoreStatus: "confirmed" });
     expect(answer, "the one saving is told").toEqual({ ok: false, error: RESULT_STANDS_MEANWHILE });
+    // The card went in first, so the phone counts it as one the club may hold (`mayHold`), and not as one that was never there.
+    expect(await cards(), "CONTROL: the card is in").toBe(1);
+    expect(whole).toMatchObject({ mayHold: true });
   });
 });
 
