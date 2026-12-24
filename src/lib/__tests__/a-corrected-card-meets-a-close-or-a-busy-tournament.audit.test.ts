@@ -76,7 +76,7 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
+const { applyMatchResult, recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
 const { savePlayCard, savePlayMatchCard, savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { correctRoundStrokes } = await import("@/app/actions/committee-figure");
 const { checkTheDraw } = await import("@/app/actions/knockout-results");
@@ -84,6 +84,7 @@ const { askTheDrawAgain } = await import("@/lib/services/knockout-result");
 const { loadEventStateUncached } = await import("@/lib/services/tournament");
 const { cutNowOf } = await import("@/lib/services/cut-now");
 const { CHECK_THE_DRAW, drawFollowsTheScores } = await import("@/lib/domain/bracket");
+const { readResultOnly } = await import("@/lib/domain/result-only");
 
 /** Fixtures, reads, the other desk's hold and the lock watch: a plain client, so nothing here ever fires an arm. */
 const watch = new PrismaClient();
@@ -911,6 +912,46 @@ describe("ROW 8. the words (the desk's own are in M1), and what they promise", (
     await leftOwed(w.stageId, () => watch.match.update({ where: { id: w.bobCal }, data: { holes: JSON.stringify(wonBy("B")) } }));
     expect(await answered(() => saveMatchHoles(w.bobCal, wonBy("B"), [wonBy("B")])), "Save pressed again on the same match").toMatchObject({ ok: true });
     expect(await ties(w.eventId), "saved again at the desk, and the draw was not checked").toEqual(["Ann v Cal"]);
+  });
+
+  /**
+   * W1 for a typed RESULT. By hand: Cal beat Bob 3&2, so 16 holes were played, he won three more than Bob, and two were not played.
+   * Ann has two wins, Cal one, Bob none: Ann v Cal. The first save is the desk's own, stored while another press has the tournament.
+   * Bob then signs, and another of the staff, whose page opened since, types the same 3&2. Nothing has changed, so Bob's signature is
+   * still of this result and the first of them still entered it; but the draw is owed a check, and whoever pressed is told what it did.
+   */
+  inAClub("W1-r. Cal's 3&2 typed again by another of the staff, after the draw could not be checked: the draw is made and said, and Bob's signature and who entered it stand", async () => {
+    const w = await matches();
+    await closed(w.stageId);
+    const letGo = await holdTheTournament(w.eventId);
+    const first = start(() => applyMatchResult(w.bobCal, "B", "3&2", null, [wonBy("A")]));
+    await untilItsAskGivesUp(first);
+    await letGo();
+    expect(await first.done, "STAGING: the first save").toMatchObject({ ok: true });
+    const theMatch = () => watch.match.findUniqueOrThrow({ where: { id: w.bobCal } });
+    const { playerAId: bob } = await theMatch();
+    await watch.match.update({ where: { id: w.bobCal }, data: { attestedBy: JSON.stringify([bob]) } });
+
+    const before = await theMatch();
+    const held = JSON.parse(before.holes) as (Side | "H" | null)[];
+    const count = (of: Side | null) => held.filter((h) => h === of).length;
+    expect([count("B") - count("A"), count(null)], "CONTROL: the club holds Cal's 3&2").toEqual([3, 2]);
+    expect(readResultOnly(before), "CONTROL: as a result, and not as holes").not.toBeNull();
+    expect([before.enteredBy, before.attestedBy], "CONTROL: entered by the first of them, and signed by Bob").toEqual([`${TAG} staff`, JSON.stringify([bob])]);
+    expect(await ties(w.eventId), "CONTROL: the first save's draw was not made").toEqual(["Ann v Bob"]);
+    expect(await owedACheck(w.stageId), "CONTROL: and it is owed a check").toBe(true);
+
+    session = { ...session, email: `${TAG}.second@example.invalid`, name: `${TAG} second desk`, userId: `${TAG}-second` };
+    const again = await answered(() => applyMatchResult(w.bobCal, "B", "3&2", null, [held]));
+    expect(again, "the same result typed again").toMatchObject({ ok: true });
+    expect(await ties(w.eventId), "typed again at the desk, and the draw was not checked").toEqual(["Ann v Cal"]);
+    expect(again.said, "the draw has changed, and whoever pressed was not told").toBe("The draw has changed. Look at the Bracket and tell the players.");
+    expect(await owedACheck(w.stageId), "the draw has been checked, and is still said to be owed it").toBe(false);
+
+    const after = await theMatch();
+    expect(after.attestedBy, "Bob signed this very result, and his signature is gone").toBe(before.attestedBy);
+    expect([after.enteredBy, after.enteredById, after.scoredAt], "who entered it, and when, is the first save's").toEqual([before.enteredBy, before.enteredById, before.scoredAt]);
+    expect([after.holes, after.resultOnly, after.scoreStatus], "the result itself").toEqual([before.holes, before.resultOnly, before.scoreStatus]);
   });
 
   // BASE (24 Dec 2026): RED at the words, which send her to save a card again, of a match that has none. The rest is as it is today.
