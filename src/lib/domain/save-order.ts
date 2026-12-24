@@ -287,3 +287,59 @@ export function sendsOfANewCard(match: Sends): Sends {
 export function laterPressIsIn(records: readonly Sends[], page: Page, press: number): boolean {
   return records.some((sends) => lastOf(sends, page).some((n) => Math.abs(n) >= press));
 }
+
+/* ── What a Clear of a round leaves behind (A082, serious row 49, 24 Dec 2026) ─────────────────────────────────────────
+ *
+ * WHATEVER A CLEAR TAKES AWAY LEAVES ITS NUMBER BEHIND, AND A CARD BEGUN AFTER IT STARTS FROM THAT NUMBER, CLEARED. A match's
+ * cards leave it on the match (above). A card in no match leaves it on its round, under its own key (`Stage.cleared`): only a
+ * card that was taken leaves one, so a player who never had a card is told nothing and refused nothing.
+ */
+
+/** A card's key on its round: a player's stroke card, or a side's card in no match (the player "" where the side keeps one card). */
+export const cardKey = (card: { playerId: string } | { teamId: string; playerId: string }): string =>
+  "teamId" in card ? `t:${card.teamId}:${card.playerId}` : `p:${card.playerId}`;
+
+/** A card with every hole cleared at one number, and no page known: what `sendsOfANewCard` knows for a Clear. */
+export function clearedAt(no: number, holes: number): Sends {
+  return { holes: Array.from({ length: holes }, (): Stamp => ({ no, value: null })), pages: [] };
+}
+
+/** The round's column, whatever is in it: each key and the number its Clear was. Never throws: what cannot be read is no mark. */
+export function readCleared(column: unknown): Map<string, number> {
+  let raw: unknown = null;
+  try {
+    raw = typeof column === "string" && column !== "" ? JSON.parse(column) : null;
+  } catch {
+    raw = null;
+  }
+  const marks = new Map<string, number>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return marks;
+  for (const [key, no] of Object.entries(raw)) if (wholeWithin(no, 1, Number.MAX_SAFE_INTEGER)) marks.set(key, no);
+  return marks;
+}
+
+/** The column to store. "" while nothing was cleared. */
+export function clearedColumn(marks: ReadonlyMap<string, number>): string {
+  return marks.size === 0 ? "" : JSON.stringify(Object.fromEntries(marks));
+}
+
+/** What a card nobody has begun starts from: the number its last Clear left, or 0 where none took it. */
+export function numberOfANewCard(column: unknown, key: string): number {
+  return readCleared(column).get(key) ?? 0;
+}
+
+/**
+ * THE NUMBER OF ONE CLEAR, for the whole press: one more than the highest card it takes, and than what any of them left before.
+ * So it never goes back below a number a page was told, whatever a card begun since was numbered from.
+ */
+export function numberOfAClear(marks: ReadonlyMap<string, number>, taken: readonly { key: string; writeNo: number }[]): number {
+  const numbersTaken = taken.map((card) => card.writeNo);
+  const marksTaken = taken.map((card) => marks.get(card.key) ?? 0);
+  return Math.max(0, ...numbersTaken, ...marksTaken) + 1;
+}
+
+/** Were these holes, by index, left blank by the Clear whose number that is, and by nobody since? `no` 0: no Clear took this card. */
+export function leftByAClear(input: { no: number; sends: Sends; stored: readonly SavedCell[]; holes: readonly number[] }): boolean {
+  const { no, sends, stored, holes } = input;
+  return no > 0 && holes.length > 0 && holes.every((i) => (stored[i] ?? null) === null && sends.holes[i]?.no === no && sends.holes[i]?.value === null);
+}
