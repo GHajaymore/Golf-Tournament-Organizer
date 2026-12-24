@@ -271,7 +271,7 @@ const matchCardSays = (from: From) =>
 const deskMatchCard = async (card: Card, read: Card, from?: From): Promise<Answer> => {
   asDesk();
   const res = await saveMatchScorecard(ids.cardMatch, "A", card, read, undefined, undefined, undefined, from && (await matchCardSays(from)));
-  return { ok: res.ok, club: res.ok ? undefined : res.theirs, notIn: notInOf(res) };
+  return { ok: res.ok, club: !res.ok && "theirs" in res ? res.theirs : undefined, notIn: notInOf(res) };
 };
 
 const sideCardRow = {
