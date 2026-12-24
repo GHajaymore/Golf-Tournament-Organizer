@@ -27,18 +27,34 @@ import { PrismaClient } from "@prisma/client";
  *   and, at the foot, the doors the redraw brought (23 Dec): a report waiting, the first result, a press that waited for the lock,
  *   and a cut set, made again or left owing after the draw is out
  *
+ *   and what the review of 24 Dec asked for: a round that can always be closed once a tie is played (F1), the press the words name
+ *   is there and works, for every way of dividing (F2), a draw that could not be asked is said to be (F3), and the draw published
+ *   by the very close that makes the cut (F4)
+ *
  * Two questions a row, kept apart: whether anybody who missed the cut is drawn, and whether the whole draw is right.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts
  */
 let session: Record<string, unknown> | null = null;
+/** The draw cannot be asked at all: the database went away after the round was deleted, say. Off unless a row turns it on. */
+const drawAsk = vi.hoisted(() => ({ fails: false, screensTold: 0 }));
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
-vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
+vi.mock("next/cache", () => ({ revalidatePath: () => void (drawAsk.screensTold += 1), revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: () => {} }),
   useSearchParams: () => null,
 }));
+vi.mock("@/lib/services/knockout-result", async (original) => {
+  const real = await original<typeof import("@/lib/services/knockout-result")>();
+  return {
+    ...real,
+    drawAgainAfterACut: async (eventId: string, stageId: string) => {
+      if (drawAsk.fails) throw new Error("zz the draw was not asked");
+      return real.drawAgainAfterACut(eventId, stageId);
+    },
+  };
+});
 vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof import("@/lib/services/push")>()), sendPushTo: async () => {} }));
 
 import {
@@ -58,7 +74,7 @@ import { parseBracketDraw } from "@/lib/domain/bracket";
 import { parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { clubToday } from "@/lib/domain/club-clock";
 import { bracketDraws } from "@/lib/domain/my-tie";
-import { cutMadeAgainWords } from "@/lib/domain/who-may-be-drawn";
+import { cutMadeAgainWords, inNoFlightWords } from "@/lib/domain/who-may-be-drawn";
 import { levelForTheLastPlace, playOffAtTheCutWords } from "../services/bracket-view";
 import { bracketFlightsPropsOf } from "../services/bracket-flights-props";
 import { divisionFollowsTheCut } from "../services/cut-record";
@@ -770,7 +786,7 @@ describe("G4 and G1, as the organizer meets them", () => {
   const panelSays = async (t: Tournament) => {
     const state = (await loadEventStateUncached(t.eventId))!;
     const p = bracketFlightsPropsOf(state, { isAdmin: true, drawLock: null });
-    return cutMadeAgainWords({ out: p.cutOut, comeIn: p.unplaced.map((u) => u.name), published: p.published, canChange: true });
+    return cutMadeAgainWords({ out: p.cutOut, comeIn: p.unplaced.map((u) => u.name), published: p.published, canChange: true, again: p.again! });
   };
   const roundOne = async (t: Tournament) => prisma.stage.findUniqueOrThrow({ where: { id: t.stages[1] }, select: { closedAt: true } });
 
@@ -805,6 +821,102 @@ describe("G4 and G1, as the organizer meets them", () => {
     ]);
     await dividedByFlights();
     expect(await panelSays(t), "the corrected draw leaves nothing to say").toEqual([]);
+  });
+
+  /**
+   * F4 (24 Dec 2026): the close that makes the cut again publishes the draw in the same press, where the round after it is finished
+   * already. It is taken, not refused: until it is, nobody made the cut as it will stand, so nobody could be named or placed.
+   */
+  it("the close that makes the cut again over a finished round is taken with Fay in no flight, and the panel says so with a press that is there", async () => {
+    const t = await dividedThenCutAgain(true, false);
+    const { closedAt } = await prisma.stage.findUniqueOrThrow({ where: { id: t.stages[0] }, select: { closedAt: true } });
+    expect({ closed: closedAt !== null, unplaced: (await drawOf(t)).unplaced }, "the medal is closed, its cut is made, and Fay waits for a flight").toEqual({ closed: true, unplaced: ["Fay"] });
+    const state = (await loadEventStateUncached(t.eventId))!;
+    expect(bracketFlightsPropsOf(state, { isAdmin: true, drawLock: null })).toMatchObject({ published: true, again: { press: "divide" } });
+    expect((await panelSays(t))[0]).toContain("divide the field again, so the players see the corrected draw.");
+  });
+
+  /**
+   * F2 (24 Dec 2026): THE PRESS THE WORDS NAME IS THERE, AND WORKS, HOWEVER THE FIELD WAS DIVIDED. Five in the field (Fay cut), divided
+   * into the shape given; then Eve's card put right to 10 lets Fay in and Eve out, and the field is five again. Worked by hand:
+   * by handicap Fay 1, Ann 2, Ben 4, Cal 12, Dee 14; by the medal Ann, Ben, Cal, Dee, Fay.
+   */
+  const FAY_WAITS = `${TAG} Fay made the cut as it now stands and is in no flight yet.`;
+  const HOLDS = `${TAG} Fay made the cut and is in no flight. Put ${TAG} Fay in one, or `;
+  const dividedAnd = async (criterion: "handicap" | "qualifying" | "random", counts: number[]) => {
+    const t = await afterTheCut({ into: byHand, cut: cutTo(5), scores: BY_FLIGHT, flights: TWO_FLIGHTS, handicaps: FLIGHT_HANDICAPS, each: 3, mode: "flights", on: FIVE });
+    expect(await divideIntoFlights(criterion, counts), "SET-UP: the five are divided").toEqual({ ok: true });
+    await reopen(t, 0);
+    await cards(t, 0, { Eve: 10 });
+    await close(t, 0);
+    await sentOn(t, 1, ["Ann", "Ben", "Cal", "Dee", "Fay"]);
+    return t;
+  };
+  /** What the panel offers and says of Fay, and what the close says that would publish the draw. */
+  const offered = async (t: Tournament) => {
+    const p = bracketFlightsPropsOf((await loadEventStateUncached(t.eventId))!, { isAdmin: true, drawLock: null });
+    const refused = await setRoundClosed(t.stages[1], true, true);
+    return { again: p.again!, words: inNoFlightWords(p.unplaced.map((u) => u.name), { madeTheCut: p.madeTheCut, canChange: true, again: p.again! }), refused };
+  };
+
+  it.each([
+    {
+      called: "by handicap, 3 and 2", by: "handicap" as const, counts: [3, 2],
+      says: "Divide the field again as the cut now stands", draw: { ties: ["1: Ann v Ben", "2: Cal v Dee"], byes: ["1: Fay"] },
+    },
+    {
+      called: "by qualifying score, 3 and 2", by: "qualifying" as const, counts: [3, 2],
+      says: "Divide the field again so the flights follow the qualifying scores", draw: { ties: ["1: Ben v Cal", "2: Dee v Fay"], byes: ["1: Ann"] },
+    },
+    {
+      called: "the club's own shape, 2 and 3", by: "handicap" as const, counts: [2, 3],
+      says: "Divide the field again as the cut now stands", draw: { ties: ["1: Ann v Fay", "2: Cal v Dee"], byes: ["2: Ben"] },
+    },
+  ])("divided $called: Divide again keeps the shape, is what the words and the refusal name, and lets the round close", async ({ by, counts, says, draw }) => {
+    const t = await dividedAnd(by, counts);
+    expect(await offered(t)).toEqual({
+      again: { press: "divide", criterion: by, counts },
+      words: `${FAY_WAITS} ${says}, or put ${TAG} Fay in one below.`,
+      refused: { ok: false, error: `${HOLDS}divide the field again, before the draw is published.` },
+    });
+    expect(await divideIntoFlights(by, counts), "the press is taken").toEqual({ ok: true });
+    await close(t, 1);
+    const { ties, byes, unplaced } = await drawOf(t);
+    expect({ ties, byes, unplaced }).toEqual({ ...draw, unplaced: [] });
+  });
+
+  it("divided at random: Draw again is the press named, in the shape it had, and lets the round close", async () => {
+    const t = await dividedAnd("random", [3, 2]);
+    expect(await offered(t)).toEqual({
+      again: { press: "draw", criterion: "random", counts: [3, 2] },
+      words: `${FAY_WAITS} Press Draw again, or put ${TAG} Fay in one below.`,
+      refused: { ok: false, error: `${HOLDS}press Draw again, before the draw is published.` },
+    });
+    expect(await divideIntoFlights("random", [3, 2]), "the press is taken").toEqual({ ok: true });
+    await close(t, 1);
+    const { writtenDown, unplaced } = await drawOf(t);
+    expect({ writtenDown, unplaced }).toEqual({ writtenDown: ["Ann", "Ben", "Cal", "Dee", "Fay"], unplaced: [] });
+  });
+
+  it("the cut made 5 instead of 4, so no shape of two and two fits: Divide again is not named, and the place by hand that is lets the round close", async () => {
+    const t = await afterTheCut({ into: byHand, cut: cutTo(4), scores: BY_FLIGHT, flights: TWO_FLIGHTS, handicaps: FLIGHT_HANDICAPS, each: 3, mode: "flights", on: FOUR });
+    expect(await divideIntoFlights("handicap", [2, 2]), "SET-UP: the four are divided").toEqual({ ok: true });
+    await reopen(t, 0);
+    await correction();
+    await cutSet(t, 1, 5);
+    await close(t, 0);
+    await sentOn(t, 1, FIVE);
+    const eve = `${TAG} Eve`;
+    expect(await offered(t)).toEqual({
+      again: { press: "start", criterion: "handicap", counts: [] },
+      words: `${eve} made the cut as it now stands and is in no flight yet. Put ${eve} in one below, or press Start again and divide the field again.`,
+      refused: { ok: false, error: `${eve} made the cut and is in no flight. Put ${eve} in one, or press Start again and divide the field again, before the draw is published.` },
+    });
+    expect((await divideIntoFlights("handicap", [2, 2])).ok, "CONTROL: the old shape is refused").toBe(false);
+    expect(await moveFlightPlayer(t.id.Eve, 1), "the place by hand is taken").toEqual({ ok: true });
+    await close(t, 1);
+    const { ties, byes, unplaced } = await drawOf(t);
+    expect({ ties, byes, unplaced }).toEqual({ ties: ["1: Ann v Ben", "2: Dee v Eve"], byes: ["2: Cal"], unplaced: [] });
   });
 
   it("4c: two who both came through one play-off at the cut and are level for the last place are told so; a level pair with no play-off is not", async () => {
@@ -899,6 +1011,30 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect({ ties: after.ties, byes: after.byes, writtenDown: after.writtenDown }, "the tie that was played is the tie that is kept").toEqual({ ...FLIGHTS_OF_FIVE, writtenDown: FIVE });
   });
 
+  /**
+   * F1 (24 Dec 2026): Ben v Cal is played; the medal is opened, Eve put right and the medal closed, so Fay is in no flight for good
+   * (the flights are fixed by the result). The round by hand opened for a typo must close again: nobody could do what a refusal asks.
+   */
+  it("once a tie has a result, a round opened again closes, with somebody in no flight that nobody can place", async () => {
+    const t = await inFlights();
+    await dividedByFlights();
+    await close(t, 1);
+    const tie = await tieOf(t, "Ben", "Cal");
+    expect((await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Ben, how: "played", margin: "3&2" })).ok, "SET-UP: the result is taken").toBe(true);
+    await reopen(t, 0);
+    await cards(t, 0, { Eve: 10 });
+    await close(t, 0);
+    await sentOn(t, 1, ["Ann", "Ben", "Cal", "Dee", "Fay"]);
+    expect((await drawOf(t)).unplaced, "SET-UP: Fay is in no flight").toEqual(["Fay"]);
+    expect((await moveFlightPlayer(t.id.Fay, 1)).ok, "SET-UP: and the result keeps her out of one").toBe(false);
+    await reopen(t, 1);
+
+    const answer = await setRoundClosed(t.stages[1], true, true);
+    expect(answer.ok, `the round cannot be closed: ${answer.error ?? ""}`).toBe(true);
+    const winners = await prisma.bracketWinner.findMany({ where: { eventId: t.eventId }, select: { key: true, winnerId: true } });
+    expect(winners, "the result stands").toEqual([{ key: tie.key, winnerId: t.id.Ben }]);
+  });
+
   /** A colleague holds the tournament while this press waits for it, and makes the cut again: Eve out, Fay in, as closing the medal again would. */
   const whileTheCutIsMadeAgain = async <A extends { ok: boolean; error?: string }>(t: Tournament, press: () => Promise<A>): Promise<A> => {
     const started: { press?: Promise<A> } = {};
@@ -963,7 +1099,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect((await drawOf(t)).writtenDown, "SET-UP: the four are in the draw the players see").toEqual(FOUR);
     await correction();
     await cutSet(t, 1, 3);
-    expect(await generateNextRound(t.stages[1], true), "the cut is made again").toEqual({ ok: true });
+    expect(await generateNextRound(t.stages[1], true), "the cut is made again, and the press says what it did").toEqual({ ok: true, said: expect.stringContaining("The draw has changed.") });
     await sentOn(t, 1, ["Ann", "Ben", "Cal"]);
     const { ties, byes, writtenDown } = await drawOf(t);
     expect({ ties, byes, writtenDown }).toEqual({ ties: ["Ben v Cal"], byes: ["Ann"], writtenDown: ["Ann", "Ben", "Cal"] });
@@ -980,5 +1116,126 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     await sentOn(t, 2, FOUR);
     const { ties, byes, writtenDown } = await drawOf(t);
     expect({ ties, byes, writtenDown }).toEqual({ ...THE_FOUR, writtenDown: FOUR });
+    expect(gone.said, "and the press says the draw is made").toBe("The draw is made. Look at the Bracket and tell the players.");
+  });
+
+  /**
+   * F3 (24 Dec 2026): THE CUT IS SAVED AND THE DRAW COULD NOT BE ASKED. A colleague's save queues behind the press's own and holds the
+   * tournament until the press has answered, so its question of the draw runs out of time. It takes the lock a colleague's update of
+   * the tournament takes (`FOR NO KEY UPDATE`), which the line in Recent changes does not wait for.
+   */
+  const whileAnotherSaveGoesOn = async <A,>(t: Tournament, press: () => Promise<A>): Promise<A> => {
+    const going: { press?: Promise<A>; other?: Promise<unknown>; otherPid?: number } = {};
+    const until = async (what: string, isSo: () => Promise<boolean>) => {
+      let so = false;
+      for (const end = Date.now() + 2_000; !so && Date.now() < end; ) {
+        so = await isSo();
+        if (!so) await new Promise((next) => setTimeout(next, 25));
+      }
+      expect(so, `SET-UP: ${what}`).toBe(true);
+    };
+    const count = async (rows: Promise<{ n: number }[]>) => (await rows)[0].n > 0;
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Event" WHERE id = ${t.eventId} FOR UPDATE`;
+        const [me] = await tx.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid()::int AS pid`;
+        going.press = press();
+        going.press.catch(() => {});
+        await until("the press waits to save", () => count(prisma.$queryRaw`SELECT count(*)::int AS n FROM pg_stat_activity WHERE ${me.pid}::int = ANY(pg_blocking_pids(pid))`));
+        going.other = prisma.$transaction(
+          async (other) => {
+            going.otherPid = (await other.$queryRaw<{ pid: number }[]>`SELECT pg_backend_pid()::int AS pid`)[0].pid;
+            await other.$queryRaw`SELECT id FROM "Event" WHERE id = ${t.eventId} FOR NO KEY UPDATE`;
+            await going.press!.catch(() => {});
+          },
+          { maxWait: 5_000, timeout: 20_000 },
+        );
+        going.other.catch(() => {});
+        await until("the colleague's save is next in the queue", async () => going.otherPid !== undefined && (await count(prisma.$queryRaw`SELECT cardinality(pg_blocking_pids(${going.otherPid}::int))::int AS n`)));
+      },
+      { maxWait: 5_000, timeout: 15_000 },
+    );
+    const answer = await going.press!;
+    await going.other;
+    return answer;
+  };
+  /** Six in a draw the players see, and the cut of a round finished already, set and not made: the round between them is open again. */
+  const aCutWaitsOnTheRoundBetween = async () => {
+    const t = await tournament({ rounds: [medal(), medal(), byHand(), knockout()], top: 6 });
+    await cards(t, 0, MEDAL);
+    for (const round of [0, 1, 2]) await close(t, round);
+    await reopen(t, 1);
+    await correction();
+    await cutSet(t, 2, 4);
+    await neverMade(t, 2);
+    return t;
+  };
+
+  it("a round removed under a draw the players see: the cut it leaves owing is made, and the press says the draw has changed", async () => {
+    const t = await aCutWaitsOnTheRoundBetween();
+    expect((await drawOf(t)).writtenDown, "SET-UP: six in the draw the players see").toEqual([...ENTRY].sort());
+    expect(await removeStage(t.stages[1], true)).toEqual({ ok: true, said: expect.stringContaining("The draw has changed.") });
+    expect((await drawOf(t)).writtenDown).toEqual(FOUR);
+  });
+
+  it.each([
+    {
+      called: "the cut set on a finished round", into: 1, was: [...ENTRY].sort(), now: FOUR,
+      ready: async () => {
+        const t = await tournament({ rounds: [medal(), byHand(), knockout()], top: 6 });
+        await cards(t, 0, MEDAL);
+        await close(t, 0);
+        await close(t, 1);
+        await correction();
+        return t;
+      },
+      press: (t: Tournament) => setStageCut(t.stages[1], true, "count", 4, 50),
+    },
+    {
+      called: "the cut on a round robin made again", into: 1, was: FOUR, now: ["Ann", "Ben", "Cal"],
+      ready: async () => {
+        const t = await afterTheRoundRobin({ into: byHand });
+        await close(t, 1);
+        await correction();
+        await cutSet(t, 1, 3);
+        return t;
+      },
+      press: (t: Tournament) => generateNextRound(t.stages[1], true),
+    },
+    { called: "a round removed", into: 2, was: [...ENTRY].sort(), now: FOUR, ready: aCutWaitsOnTheRoundBetween, press: (t: Tournament) => removeStage(t.stages[1], true) },
+  ])("$called while the tournament is busy: the person is told the draw was not checked, and the press named checks it", async ({ into, was, now, ready, press }) => {
+    const t = await ready();
+    expect((await drawOf(t)).writtenDown, "SET-UP: the draw the players see").toEqual(was);
+    const answer: { ok: boolean; said?: string } = await whileAnotherSaveGoesOn(t, () => press(t));
+    const words =
+      "The draw could not be checked just now, because something else on this tournament was being saved, so the players may still see the old draw. Untick “This round is finished” on Round 2, then tick it again, and the draw is checked.";
+    expect(answer).toEqual({ ok: true, said: words });
+    await sentOn(t, into, now);
+    expect((await drawOf(t)).writtenDown, "CONTROL: the old draw is what is written down").toEqual(was);
+    expect(await prisma.auditLog.count({ where: { eventId: t.eventId, detail: words } }), "and it is on the record").toBe(1);
+
+    await reopen(t, into);
+    await close(t, into);
+    expect((await drawOf(t)).writtenDown, "the press the words name puts it right").toEqual(now);
+  });
+
+  it("the draw's question fails after a round is removed: the round is gone, its cut made, the flights' default followed and the screens told", async () => {
+    // A round robin makes the flights balanced; with it gone two medals are left, which are divided by handicap (`defaultFormationRule`).
+    const t = await tournament({ rounds: [medal(), roundRobin(), medal(cutTo(4))] });
+    await prisma.group.deleteMany({ where: { eventId: t.eventId } });
+    await cards(t, 0, MEDAL);
+    await close(t, 0);
+    await neverMade(t, 2);
+    const rule = async () => (await prisma.event.findUniqueOrThrow({ where: { id: t.eventId }, select: { formationRule: true } })).formationRule;
+    expect(await rule(), "SET-UP: nobody has chosen a rule").toBe("balanced");
+    drawAsk.fails = true;
+    drawAsk.screensTold = 0;
+    try {
+      await expect(removeStage(t.stages[1], true)).rejects.toThrow("zz the draw was not asked");
+    } finally {
+      drawAsk.fails = false;
+    }
+    await sentOn(t, 2, FOUR);
+    expect({ left: await prisma.stage.count({ where: { eventId: t.eventId } }), rule: await rule(), screensTold: drawAsk.screensTold > 0 }).toEqual({ left: 2, rule: "divisions", screensTold: true });
   });
 });

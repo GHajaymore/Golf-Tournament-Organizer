@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  dividedAgainAs,
   parseFlightPlan,
   planFlights,
   planHolding,
   planReseeded,
   planWithPlayerAdded,
   serializeFlightPlan,
+  type DividedAgain,
+  type FlightCriterion,
+  type FlightEntrant,
   type FlightPlan,
 } from "../bracket-flights";
-import { cutMadeAgainWords, throughOnePlayOff, throughOnePlayOffWords } from "../who-may-be-drawn";
+import { cutMadeAgainWords, inNoFlightRefusal, inNoFlightWords, throughOnePlayOff, throughOnePlayOffWords } from "../who-may-be-drawn";
 
 /**
  * A DIVISION THAT FOLLOWED A CUT MADE AGAIN KEEPS WHAT THE CUT TOOK, AND SAYS IT (the Golf Professional's rulings G4 and G1,
@@ -66,27 +70,99 @@ describe("the plan keeps who a cut made again took out", () => {
   });
 });
 
+/**
+ * HOW THE FLIGHTS ARE MADE AGAIN (review of 24 Dec 2026, F2): in the shape the organizer gave them, or not at all. Each shape is counted
+ * by hand from who is still in the field. Entrants are in qualifying order, Ann first.
+ */
+describe("the press that makes the flights again, and what it sends", () => {
+  const plan = (criterion: FlightCriterion, ...flights: [string[], string[]?][]): FlightPlan => ({
+    criterion,
+    brackets: flights.map(([playerIds, cutOut], i) => ({ name: `F${i}`, playerIds, size: 4, byes: 0, rounds: 2, ...(cutOut ? { cutOut } : {}) })),
+  });
+  const field = (...ids: string[]): FlightEntrant[] => ids.map((id, i) => ({ id, name: id, handicapIndex: i, flight: id < "d" ? "A" : "B", qualifyingRank: i + 1 }));
+  const cutEve = (by: FlightCriterion) => plan(by, [["ann", "ben", "cal"]], [["dee"], ["eve"]]);
+  const fayIn = field("ann", "ben", "cal", "dee", "fay");
+
+  it("one out and one in: the shape is what it was, Eve's place with it, and the press is the one for the way it was divided", () => {
+    expect(dividedAgainAs(cutEve("handicap"), fayIn)).toEqual({ press: "divide", criterion: "handicap", counts: [3, 2] });
+    expect(dividedAgainAs(cutEve("qualifying"), fayIn)).toEqual({ press: "divide", criterion: "qualifying", counts: [3, 2] });
+    expect(dividedAgainAs(cutEve("random"), fayIn)).toEqual({ press: "draw", criterion: "random", counts: [3, 2] });
+    expect(dividedAgainAs(cutEve("flights"), fayIn), "the tournament's own flights are the shape").toEqual({ press: "divide", criterion: "flights", counts: [] });
+  });
+
+  it("the cut read before it is written down: Eve is still stored in her flight, and counts as a place in it", () => {
+    expect(dividedAgainAs(plan("handicap", [["ann", "ben", "cal"]], [["dee", "eve"]]), fayIn).counts).toEqual([3, 2]);
+  });
+
+  it("two out, nobody in: the flights that are left, where that is a shape; Gus's place is not kept for him", () => {
+    const four = plan("handicap", [["ann", "ben"], ["gus"]], [["cal", "dee"], ["eve"]]);
+    expect(dividedAgainAs(four, field("ann", "ben", "cal", "dee"))).toMatchObject({ press: "divide", counts: [2, 2] });
+  });
+
+  it("one cut, one withdrawn, two in: both places are kept", () => {
+    const p = plan("handicap", [["ann", "ben", "cal"]], [["dee", "fay"], ["eve"]]);
+    expect(dividedAgainAs(p, field("ann", "ben", "dee", "fay", "gus", "hal"))).toMatchObject({ press: "divide", counts: [3, 3] });
+  });
+
+  it("no shape fits: more let in than went out, a flight left with one, or a player in none of the club's flights", () => {
+    const start = { press: "start", counts: [] };
+    expect(dividedAgainAs(cutEve("handicap"), field("ann", "ben", "cal", "dee", "fay", "gus")), "six into five places").toMatchObject(start);
+    expect(dividedAgainAs(cutEve("random"), field("ann", "ben", "cal", "dee")), "Dee would be alone").toMatchObject(start);
+    expect(dividedAgainAs(cutEve("flights"), field("ann", "ben", "cal", "dee")), "Dee is alone in her own flight").toMatchObject(start);
+    expect(dividedAgainAs(cutEve("flights"), [...fayIn.slice(0, 4), { ...fayIn[4], flight: null }]), "Fay is in no flight of the club's").toMatchObject(start);
+  });
+});
+
 describe("what staff are told of a cut made again (G4)", () => {
+  const by = (press: DividedAgain["press"], criterion: FlightCriterion = "flights"): DividedAgain => ({ press, criterion, counts: [] });
+  const DIVIDE = by("divide");
   const out = [{ flight: "Flight B", names: ["Eve"] }];
   it("before the draw is out: who is out of which flight's draw", () => {
-    expect(cutMadeAgainWords({ out, comeIn: ["Fay"], published: false, canChange: true })).toEqual([
+    expect(cutMadeAgainWords({ out, comeIn: ["Fay"], published: false, canChange: true, again: DIVIDE })).toEqual([
       "Eve missed the cut as it now stands, so Eve is no longer in Flight B's draw.",
     ]);
-    expect(cutMadeAgainWords({ out: [{ flight: "Flight B", names: ["Eve", "Gus"] }], comeIn: [], published: false, canChange: true })).toEqual([
+    expect(cutMadeAgainWords({ out: [{ flight: "Flight B", names: ["Eve", "Gus"] }], comeIn: [], published: false, canChange: true, again: DIVIDE })).toEqual([
       "Eve and Gus missed the cut as it now stands, so they are no longer in Flight B's draw.",
     ]);
   });
   it("once it is out: both halves in one sentence, and what to do only where the flights can still change", () => {
-    expect(cutMadeAgainWords({ out, comeIn: ["Fay"], published: true, canChange: true })).toEqual([
+    expect(cutMadeAgainWords({ out, comeIn: ["Fay"], published: true, canChange: true, again: DIVIDE })).toEqual([
       "The cut was made again after the draw was published. Eve is out and Fay is in: divide the field again, so the players see the corrected draw.",
     ]);
-    expect(cutMadeAgainWords({ out, comeIn: ["Fay"], published: true, canChange: false })).toEqual([
+    expect(cutMadeAgainWords({ out, comeIn: ["Fay"], published: true, canChange: false, again: DIVIDE })).toEqual([
       "The cut was made again after the draw was published. Eve is out and Fay is in.",
     ]);
   });
   it("nothing to say where the cut took nobody out and let nobody in", () => {
-    expect(cutMadeAgainWords({ out: [], comeIn: [], published: true, canChange: true })).toEqual([]);
-    expect(cutMadeAgainWords({ out: [], comeIn: ["Fay"], published: false, canChange: true }), "who comes in is inNoFlightWords' to say").toEqual([]);
+    expect(cutMadeAgainWords({ out: [], comeIn: [], published: true, canChange: true, again: DIVIDE })).toEqual([]);
+    expect(cutMadeAgainWords({ out: [], comeIn: ["Fay"], published: false, canChange: true, again: DIVIDE }), "who comes in is inNoFlightWords' to say").toEqual([]);
+  });
+
+  /** The words name the press that is there and works (F2, 24 Dec 2026): Divide again, Draw again, or neither. */
+  it("once it is out, where the press is not Divide again", () => {
+    const said = (comeIn: string[], press: DividedAgain["press"]) => cutMadeAgainWords({ out, comeIn, published: true, canChange: true, again: by(press) })[0].replace("The cut was made again after the draw was published. ", "");
+    expect(said(["Fay"], "draw")).toBe("Eve is out and Fay is in: press Draw again, so the players see the corrected draw.");
+    expect(said(["Fay"], "start")).toBe("Eve is out and Fay is in: put Fay in a flight below, or press Start again and divide the field again, so the players see the corrected draw.");
+    expect(said(["Fay", "Gus"], "start")).toBe("Eve is out and Fay and Gus are in: put them in a flight below, or press Start again and divide the field again, so the players see the corrected draw.");
+    expect(said([], "start")).toBe("Eve is out: press Start again and divide the field again, so the players see the corrected draw.");
+  });
+
+  it("who is in no flight, before the draw is out: how to put them in one", () => {
+    const said = (names: string[], again: DividedAgain, canChange = true) => inNoFlightWords(names, { madeTheCut: true, canChange, again });
+    const IN = "Fay made the cut as it now stands and is in no flight yet.";
+    expect(said(["Fay"], by("divide", "flights"))).toBe(`${IN} Divide the field again so the flights follow the qualifying scores, or put Fay in one below.`);
+    expect(said(["Fay"], by("divide", "qualifying"))).toBe(`${IN} Divide the field again so the flights follow the qualifying scores, or put Fay in one below.`);
+    expect(said(["Fay"], by("divide", "handicap"))).toBe(`${IN} Divide the field again as the cut now stands, or put Fay in one below.`);
+    expect(said(["Fay"], by("draw", "random"))).toBe(`${IN} Press Draw again, or put Fay in one below.`);
+    expect(said(["Fay"], by("start", "handicap"))).toBe(`${IN} Put Fay in one below, or press Start again and divide the field again.`);
+    expect(said(["Fay", "Gus"], by("start"))).toBe("Fay and Gus made the cut as it now stands and are in no flight yet. Put them in one below, or press Start again and divide the field again.");
+    expect(said(["Fay"], by("divide"), false), "nothing to press where the flights are fixed").toBe(IN);
+  });
+
+  it("the close that is refused names the same press", () => {
+    expect(inNoFlightRefusal(["Fay"], by("divide"))).toBe("Fay made the cut and is in no flight. Put Fay in one, or divide the field again, before the draw is published.");
+    expect(inNoFlightRefusal(["Fay"], by("draw"))).toBe("Fay made the cut and is in no flight. Put Fay in one, or press Draw again, before the draw is published.");
+    expect(inNoFlightRefusal(["Fay", "Gus"], by("start"))).toBe("Fay and Gus made the cut and are in no flight. Put them in one, or press Start again and divide the field again, before the draw is published.");
   });
 });
 

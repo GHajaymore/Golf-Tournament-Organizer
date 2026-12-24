@@ -9,6 +9,7 @@ import {
   drawBrackets,
   drawIsPublished,
   drawMadeWith,
+  drawNotCheckedWords,
   drawnByHandicapWords,
   drawStillHolds,
   isBracketMode,
@@ -23,7 +24,7 @@ import {
   type DrawAsked,
   type TieNamed,
 } from "@/lib/domain/bracket";
-import { parseFlightPlan } from "@/lib/domain/bracket-flights";
+import { dividedAgainAs, parseFlightPlan } from "@/lib/domain/bracket-flights";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
 import { drawRoundWords, laterTieHold, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
 import { matchHasBegun } from "@/lib/domain/single-match";
@@ -35,6 +36,7 @@ import { outOfDateWords } from "@/lib/domain/card-write";
 import { fieldsAt } from "@/lib/domain/date-words";
 import { cleanMargin } from "@/lib/domain/score-payload";
 import { inNoFlightRefusal } from "@/lib/domain/who-may-be-drawn";
+import { flightEntrants } from "./bracket-flights-props";
 import { divisionFollowsTheCut } from "./cut-record";
 import { logAudit, roundWordsFor } from "./action-shared";
 import { levelForTheLastPlace, roundInTheDrawsWords } from "./bracket-view";
@@ -466,8 +468,11 @@ export async function askTheDrawAgain(eventId: string): Promise<DrawAsked> {
   return (await askAgainUnderLock(eventId, false)).asked;
 }
 
-/** The same, and where `say`, what it answered in words (`whatTheDrawAnswered`), read on that transaction. */
-async function askAgainUnderLock(eventId: string, say: boolean): Promise<{ asked: DrawAsked; said: string }> {
+/**
+ * The same, and where `say`, what it answered in words (`whatTheDrawAnswered`), read on that transaction. `busy`: it was not asked
+ * at all, because the tournament stayed busy.
+ */
+async function askAgainUnderLock(eventId: string, say: boolean): Promise<{ asked: DrawAsked; said: string; busy: boolean }> {
   const told = await refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
@@ -480,9 +485,9 @@ async function askAgainUnderLock(eventId: string, say: boolean): Promise<{ asked
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );
-  if (told.ok) return { asked: told.asked, said: told.said };
+  if (told.ok) return { asked: told.asked, said: told.said, busy: false };
   console.error("[knockout] the draw could not be asked again: the tournament was busy", eventId);
-  return { asked: "unasked", said: "" };
+  return { asked: "unasked", said: "", busy: true };
 }
 
 /**
@@ -627,16 +632,26 @@ async function writeTheDraw(db: Prisma.TransactionClient, eventId: string, was: 
  * is the organizer's, so the close that would publish the draw is refused, in words, until he has a place. A draw already out
  * is not held: the close that publishes it again is the Committee correcting it. Asked by the close before it writes, on its
  * own transaction; "" where it may go on.
+ *
+ * NOR ONCE A TIE HAS BEEN PLAYED (review of 24 Dec 2026, F1), whatever round is open again: the flights are fixed then, so a place by
+ * hand and a division are both refused, and a round held here could not be closed until a played result was taken back.
+ *
+ * IT ASKS OF THE CUT IN FORCE, NOT OF THE CUT THIS CLOSE IS ABOUT TO MAKE (F4), and that is meant. While the round a cut is taken on is
+ * open that cut is in force for nobody (`cutField`, "made"), so before the press nobody can be told who it lets in, and dividing again
+ * would divide on no cut at all: a refusal would ask for what cannot be done yet. With the round into closed already, the players had
+ * their draw when it was closed, so this is the Committee correcting a draw and publishing it again (ruling 7e), and the flights
+ * panel says so with the press that puts it right (`cutMadeAgainWords`).
  */
 export async function closingLeavesSomebodyInNoFlight(tx: Prisma.TransactionClient, eventId: string, closingId: string): Promise<string> {
   const event = await tx.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
   if (!event || event.bracketMode !== "flights" || !parseFlightPlan(event.bracketDraw)) return "";
+  if (playedAtAll(await knockoutHasBeenPlayed(tx, eventId))) return "";
   const stages = await tx.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { id: true, type: true, closedAt: true } });
   const asClosed = stages.map((s) => (s.id === closingId && !s.closedAt ? { ...s, closedAt: new Date() } : s));
   if (drawIsPublished(event, stages) || !drawIsPublished(event, asClosed)) return "";
   const state = await loadEventStateUncached(eventId, undefined, tx);
-  const unplaced = state?.cutMadeBeforeTheKnockout ? (state.flights?.unplaced ?? []) : [];
-  const refused = unplaced.length > 0 ? inNoFlightRefusal(unplaced.map((p) => p.name)) : "";
+  if (!state?.flights || !state.cutMadeBeforeTheKnockout || state.flights.unplaced.length === 0) return "";
+  const refused = inNoFlightRefusal(state.flights.unplaced.map((p) => p.name), dividedAgainAs(state.flights.plan, flightEntrants(state)));
   return refused;
 }
 
@@ -783,13 +798,42 @@ export async function disqualifiedInDraw(eventId: string): Promise<DisqualifiedI
  * For the staff to read: a press that a player can make does not hand it on.
  */
 export async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
+  return (await askedWhereClosed(eventId, stageId)).said;
+}
+
+/**
+ * THE SAME, AFTER A CUT WAS SET, MOVED OR MADE AGAIN BY A STAFF PRESS (the cut's Save, drawing the round after a round robin, a round
+ * deleted). The cut is saved whether or not the draw could be asked, and a cut player would stay on the players' draw with nobody
+ * told: so where the tournament stayed busy the person is told that, and what to press (review of 24 Dec 2026, F3). It is on the
+ * record too. The press is the round's own tick: closing it asks the draw on the close's transaction, and re-opening it moves nobody.
+ */
+export async function drawAgainAfterACut(eventId: string, stageId: string): Promise<string> {
+  const { said, busy } = await askedWhereClosed(eventId, stageId);
+  if (!busy || !(await playersHoldAStoredDraw(eventId))) return said;
+  const notChecked = drawNotCheckedWords(await roundWordsFor(eventId, stageId));
+  await logAudit(eventId, "round-closed", notChecked, { matchId: stageId });
+  return notChecked;
+}
+
+async function askedWhereClosed(eventId: string, stageId: string): Promise<{ said: string; busy: boolean }> {
   // Read OUTSIDE the lock (n14): about twenty doors call this after every score write, and only a closed round's
   // question queues on the event. In an open round this asks nothing, opens no transaction and takes no lock.
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { closedAt: true } });
-  if (!stage?.closedAt) return "";
-  const { said } = await askAgainUnderLock(eventId, true);
+  if (!stage?.closedAt) return { said: "", busy: false };
+  const { said, busy } = await askAgainUnderLock(eventId, true);
   if (said) await logAudit(eventId, "round-closed", said, { matchId: stageId });
-  return said;
+  return { said, busy };
+}
+
+/**
+ * Whether the players hold a draw that a cut could have left out of date: published, made by qualifying, and written down. Flights are
+ * read as the cut stands (`flightsAsTheCutStands`), so nothing there waits on the question; nor does a straight knockout.
+ */
+async function playersHoldAStoredDraw(eventId: string): Promise<boolean> {
+  const event = await prisma.event.findUnique({ where: { id: eventId }, select: { status: true, bracketMode: true, bracketDraw: true } });
+  if (!event?.bracketDraw || event.bracketMode === "flights") return false;
+  const stages = await prisma.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, select: { type: true, closedAt: true } });
+  return drawIsPublished(event, stages) && !isStraightKnockout(stages);
 }
 
 /**

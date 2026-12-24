@@ -549,6 +549,39 @@ export function planHolding(plan: FlightPlan, playerIds: readonly (readonly stri
 }
 
 /**
+ * HOW THE FLIGHTS ARE MADE AGAIN ONCE A CUT MADE AGAIN HAS MOVED WHO IS IN THEM: the one answer, for the panel's press, for the
+ * words beside it and for the refusal of a close (review of 24 Dec 2026, F2).
+ *
+ * `press` is the one that works: "divide" is Divide again, "draw" is Draw again (a division at random), and "start" is Start again,
+ * where the flights cannot be made again as they were and the organizer chooses afresh. `counts` is what the press sends.
+ *
+ * The shape kept is the one the organizer chose, so it is looked for in what each flight held: its players who are still in the
+ * field; those with the places of whoever the cut took out; those with the places of whoever has left; and all three. The one
+ * offered is the first the server would take, because it is asked the server's own rule (`planFlights`): a press shown here is
+ * never one refused. A cut to another number of players fits none of them, and no new shape is made up for the organizer.
+ */
+export interface DividedAgain {
+  press: "divide" | "draw" | "start";
+  criterion: FlightCriterion;
+  counts: number[];
+}
+
+export function dividedAgainAs(plan: FlightPlan, entrants: FlightEntrant[]): DividedAgain {
+  const { criterion, brackets } = plan;
+  const here = new Set(entrants.map((e) => e.id));
+  const places = (cut: boolean, left: boolean): number[] =>
+    brackets.map((b) => {
+      const inIt = b.playerIds.filter((id) => here.has(id)).length;
+      const cutOut = cut ? (b.cutOut ?? []).length : 0;
+      return inIt + cutOut + (left ? b.playerIds.length - inIt : 0);
+    });
+  const shapes = criterion === "flights" ? [[]] : [places(false, false), places(true, false), places(false, true), places(true, true)];
+  const counts = shapes.find((s) => planFlights(entrants, criterion, s).ok);
+  if (!counts) return { press: "start", criterion, counts: [] };
+  return { press: criterion === "random" ? "draw" : "divide", criterion, counts };
+}
+
+/**
  * THE FLIGHTS PANEL'S SENTENCE, PICKED BY THE DRAW LOCK'S REASON (J13 finding 2).
  * The panel no longer works out "are the flights fixed" itself: the Bracket hands
  * it `locks.draw` (the machine's one answer, the one its banner draws), and this

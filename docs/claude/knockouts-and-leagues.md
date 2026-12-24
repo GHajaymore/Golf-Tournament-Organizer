@@ -91,6 +91,11 @@ WHO QUALIFIED, or their order, has changed: `whoQualifiedNow` ranks those in the
 they had not, and counts a disputed score as it stands. Comparing with the field as it stands made every
 withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1 on #1770, 12 Dec 2026).
 
+A cut set, made again, or made by deleting the round before it asks through `drawAgainAfterACut` (24 Dec 2026): where the
+tournament stayed busy and the draw could not be asked, the person is told so and to untick and tick the round again. The
+twenty score doors still say nothing then. A division into flights never waits on this: it is read as the cut stands. Once any
+tie has been played, closing a round is never refused for a player in no flight: nobody could place him.
+
 **Re-opening the round takes nothing down (G1, 13 Dec 2026; Golf Product Lead).** It wiped the written draw, so the close
 had nothing to compare with and drew from the field as it stood: one withdrawal, the round re-opened and closed with no
 card changed, and a player had a new opponent. Now the players see the draw they were told while the round is open, and

@@ -1,10 +1,33 @@
-import { FLIGHT_CRITERIA, FLIGHTS_SEEDED_BY_QUALIFYING, proposeShapes } from "@/lib/domain/bracket-flights";
+import { dividedAgainAs, FLIGHT_CRITERIA, FLIGHTS_SEEDED_BY_QUALIFYING, proposeShapes, type FlightEntrant } from "@/lib/domain/bracket-flights";
 import { qualifyingPlayed } from "@/lib/domain/draw-seeding";
+import { flightLabel } from "@/lib/domain/flight-label";
 import { indexLabel } from "@/lib/domain/handicap-label";
 import { isFinished } from "@/lib/domain/lifecycle-state";
+import { entryIndex } from "@/lib/domain/lower-index";
 import { isStraightKnockout } from "@/lib/stage-types";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import type { EventState } from "./tournament";
+
+/**
+ * The field as the dividing rules see it: who, their handicap if they have one, and the flight they are already in. One reader for
+ * the press that divides, for what the panel offers and for the close that names the press, so the three cannot differ.
+ */
+export function flightEntrants(state: EventState): FlightEntrant[] {
+  const flightNames = new Map(state.groups.map((g, i) => [g.id, flightLabel(g.name, i)]));
+  const rows = new Map(state.players.map((p) => [p.id, p]));
+  // A draw fed by a qualifying round is already in qualifying order; a straight knockout has no such order.
+  const qualified = !isStraightKnockout(state.stages);
+  return state.qualifiers.map((q, i) => {
+    const row = rows.get(q.id);
+    return {
+      id: q.id,
+      name: q.name,
+      handicapIndex: row ? entryIndex(row) : null,
+      flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
+      qualifyingRank: qualified ? i + 1 : null,
+    };
+  });
+}
 
 /**
  * WHAT THE FLIGHTS PANEL OF A KNOCKOUT IS HANDED (R9c): ONE reader, so the Bracket page and Tee times & draw cannot offer
@@ -50,6 +73,8 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
     criteria,
     shapes: proposeShapes(state.qualifiers.length),
     criterion: state.flights?.plan.criterion ?? null,
+    // How the flights are made again after a cut made again (F2): the press the panel offers, and the one its words name.
+    again: state.flights ? dividedAgainAs(state.flights.plan, flightEntrants(state)) : null,
     flights,
     unplaced: (state.flights?.unplaced ?? []).map((p) => ({ id: p.id, name: p.name })),
     // After a cut, somebody in no flight made it as it now stands: the cut was made again since the field was divided (G4).

@@ -1,5 +1,6 @@
 import { isKnockoutRound } from "../stage-types";
 import { flightKind } from "./bracket";
+import type { DividedAgain } from "./bracket-flights";
 
 /**
  * WHO MAY BE DRAWN INTO THE KNOCKOUT: THE ONE ANSWER (the Golf Professional's rulings of 20 Dec 2026, section 2, and of
@@ -95,14 +96,20 @@ const listed = (names: readonly string[]) => (names.length === 1 ? names[0] : `$
 /**
  * WHO IS IN NO FLIGHT, AND WHY (G4, 22 Dec 2026). After a cut has been made, somebody in no flight made the cut as it now
  * stands: the cut was made again after the field was divided. Only the organizer seeds him, because the flights may hold
- * moves made by hand, so the words say how. With no cut, he entered after the division, as the screen has always said.
+ * moves made by hand, so the words say how, and name the press that is there and works (`dividedAgainAs`). With no cut, he
+ * entered after the division, as the screen has always said.
  */
-export function inNoFlightWords(names: readonly string[], o: { madeTheCut: boolean; canChange: boolean }): string {
+export function inNoFlightWords(names: readonly string[], o: { madeTheCut: boolean; canChange: boolean; again: DividedAgain }): string {
   if (names.length === 0) return "";
   const one = names.length === 1;
   if (o.madeTheCut) {
-    const how = o.canChange ? ` Divide the field again so the flights follow the qualifying scores, or put ${one ? names[0] : "them"} in one below.` : "";
-    return `${listed(names)} made the cut as it now stands and ${one ? "is" : "are"} in no flight yet.${how}`;
+    const them = one ? names[0] : "them";
+    const how = {
+      divide: `Divide the field again ${o.again.criterion === "handicap" ? "as the cut now stands" : "so the flights follow the qualifying scores"}, or put ${them} in one below.`,
+      draw: `Press Draw again, or put ${them} in one below.`,
+      start: `Put ${them} in one below, or press Start again and divide the field again.`,
+    }[o.again.press];
+    return `${listed(names)} made the cut as it now stands and ${one ? "is" : "are"} in no flight yet.${o.canChange ? ` ${how}` : ""}`;
   }
   return `${one ? `${names[0]} has` : `${names.length} players have`} entered since the field was divided and ${one ? "is" : "are"} in no flight${o.canChange ? " — put them in one below." : "."}`;
 }
@@ -122,9 +129,10 @@ export interface CutOutOfAFlight {
  * Once the draw has been published (no tie of the flight played: after one, the flight stands and takes nobody out), one
  * sentence says both halves and what to do: the players have already seen a draw, and the corrected one reaches them when the
  * field is divided again. Ruled: "divide the field again and publish the draw again". In this app a division IS the published
- * draw (`serializeFlightPlan`): there is no second press, so the words name the one there is.
+ * draw (`serializeFlightPlan`): there is no second press, so the words name the one there is, which is not Divide again where the
+ * flights were drawn at random or cannot be made again as they were (`dividedAgainAs`).
  */
-export function cutMadeAgainWords(o: { out: readonly CutOutOfAFlight[]; comeIn: readonly string[]; published: boolean; canChange: boolean }): string[] {
+export function cutMadeAgainWords(o: { out: readonly CutOutOfAFlight[]; comeIn: readonly string[]; published: boolean; canChange: boolean; again: DividedAgain }): string[] {
   const outNames = o.out.flatMap((f) => f.names);
   if (o.published) {
     if (outNames.length === 0 && o.comeIn.length === 0) return [];
@@ -132,7 +140,9 @@ export function cutMadeAgainWords(o: { out: readonly CutOutOfAFlight[]; comeIn: 
       outNames.length > 0 && `${listed(outNames)} ${outNames.length === 1 ? "is" : "are"} out`,
       o.comeIn.length > 0 && `${listed(o.comeIn)} ${o.comeIn.length === 1 ? "is" : "are"} in`,
     ].filter(Boolean);
-    const what = o.canChange ? ": divide the field again, so the players see the corrected draw." : ".";
+    const place = o.comeIn.length > 0 ? `put ${o.comeIn.length === 1 ? o.comeIn[0] : "them"} in a flight below, or ` : "";
+    const press = { divide: "divide the field again", draw: "press Draw again", start: `${place}press Start again and divide the field again` }[o.again.press];
+    const what = o.canChange ? `: ${press}, so the players see the corrected draw.` : ".";
     return [`The cut was made again after the draw was published. ${halves.join(" and ")}${what}`];
   }
   return o.out
@@ -164,7 +174,8 @@ export function throughOnePlayOffWords(names: readonly string[]): string {
 }
 
 /** The draw is not published while somebody who made the cut is in no flight (G4): said where the press that would publish it was. */
-export function inNoFlightRefusal(names: readonly string[]): string {
+export function inNoFlightRefusal(names: readonly string[], again: DividedAgain): string {
   const one = names.length === 1;
-  return `${listed(names)} made the cut and ${one ? "is" : "are"} in no flight. Put ${one ? names[0] : "them"} in one, or divide the field again, before the draw is published.`;
+  const press = { divide: "divide the field again", draw: "press Draw again", start: "press Start again and divide the field again" }[again.press];
+  return `${listed(names)} made the cut and ${one ? "is" : "are"} in no flight. Put ${one ? names[0] : "them"} in one, or ${press}, before the draw is published.`;
 }

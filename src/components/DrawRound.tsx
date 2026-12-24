@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { generateNextRound } from "@/app/actions/tournament";
 import { useCaughtUp } from "@/components/useAction";
+import { bringIntoView } from "@/lib/bring-into-view";
 import { cutTieRuleOf, cutTieRuleWords } from "@/lib/domain/cut";
 import { generatesPairings } from "@/lib/stage-types";
 import { Icon } from "@/components/Icon";
@@ -51,6 +52,8 @@ export function DrawRound({ stage, label }: { stage: DrawRoundStage; label: stri
   const [pending, startTransition] = useTransition();
   const caughtUp = useCaughtUp();
   const [refused, setRefused] = useState<string | null>(null);
+  // Drawing after a round robin makes the cut, which may draw a published knockout again: what became of it, in the server's words.
+  const [said, setSaid] = useState("");
   // How many matches the press would remove, while the server's question is open (H7 F1).
   const [replacing, setReplacing] = useState<number | null>(null);
   const pairings = generatesPairings(stage.type);
@@ -59,10 +62,12 @@ export function DrawRound({ stage, label }: { stage: DrawRoundStage; label: stri
   const draw = (replace: boolean) =>
     startTransition(async () => {
       setRefused(null);
+      setSaid("");
       const res = caughtUp(await generateNextRound(stage.id, replace));
       const asks = !res.ok && "needsConfirm" in res;
       setReplacing(asks ? res.existing : null);
       if (!res.ok && !asks) setRefused(res.error);
+      if (res.ok) setSaid(res.said ?? "");
     });
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
@@ -106,6 +111,11 @@ export function DrawRound({ stage, label }: { stage: DrawRoundStage; label: stri
       {refused && (
         <p role="alert" style={{ fontSize: 13, margin: 0, color: "var(--color-danger)" }}>
           <Icon name="warning-circle" /> Not drawn. {refused}
+        </p>
+      )}
+      {said && (
+        <p role="status" data-draw-said="" ref={bringIntoView} style={{ fontSize: 13, margin: 0 }}>
+          {said}
         </p>
       )}
       {/* A TIE AT THE ROUND ROBIN'S LINE IS SETTLED HERE, ON THE ROUND IT

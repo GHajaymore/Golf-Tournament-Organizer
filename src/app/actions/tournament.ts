@@ -180,7 +180,7 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { ensureRegistrationCode, drawRegistrationCode } from "@/lib/services/guest-entry";
 import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
-import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isStraightKnockout, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
+import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
 import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
 import { changeCupFormat, changeRoundHoles, cupLineupHoldsFlights, cupMoveRefusal, leftInLineup } from "@/lib/services/cup-lineup";
@@ -229,7 +229,6 @@ import {
   planRenamed,
   planReseeded,
   serializeFlightPlan,
-  type FlightEntrant,
   type FlightPlan,
   type FlightPlanResult,
 } from "@/lib/domain/bracket-flights";
@@ -250,7 +249,7 @@ import { blanksKeepSaved, cardsLeftAloneWords, importShapesFor, isStrokeShape, n
 import { upsertMember, memberGender, organizationIdForEvent } from "@/lib/services/roster";
 import { placementOnApproval, parseHandicapInput, saidHandicapType } from "@/lib/domain/registration-intake";
 import { indexKind, kindOfFigure, saidKind, storedIndex } from "@/lib/domain/stored-index";
-import { entryIndex } from "@/lib/domain/lower-index";
+import { flightEntrants } from "@/lib/services/bracket-flights-props";
 import {
   marginRefusal,
   marginToHoles,
@@ -2402,7 +2401,7 @@ export async function regenGroups(
 export async function generateNextRound(
   stageId: string,
   replace = false,
-): Promise<{ ok: true } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
+): Promise<{ ok: true; /** What the press did to a published draw, or that it could not be asked: read by staff. */ said?: string } | { ok: false; error: string } | { ok: false; needsConfirm: true; existing: number; error: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -2487,9 +2486,9 @@ export async function generateNextRound(
     return { ok: false as const, error: "That round can't be generated." };
   }
   // The cut on a round robin's table is made by this press, so a draw already published is asked again (22 Dec 2026).
-  await drawAgainIfClosed(eventId, stageId);
+  const said = await drawAgainAfterACut(eventId, stageId);
   await refresh();
-  return { ok: true as const };
+  return said ? { ok: true as const, said } : { ok: true as const };
 }
 
 /* ── Scoring rules ────────────────────────────────────────────────────── */
@@ -2797,7 +2796,7 @@ export async function setStageCut(stageId: string, enabled: boolean, mode: strin
   const said = (await recordCutOwed(eventId, set.owed)) || set.stays;
   if (set.stays) await logAudit(eventId, "cut-applied", set.stays, { matchId: stageId });
   // Set, moved or taken off a round already finished, it changes who may be drawn: a published draw is asked again, as by a card.
-  const drawSays = await drawAgainIfClosed(eventId, stageId);
+  const drawSays = await drawAgainAfterACut(eventId, stageId);
   await refresh();
   const told = [said, drawSays].filter(Boolean).join(" ");
   return told ? { ok: true, said: told } : { ok: true };
@@ -3741,7 +3740,7 @@ export async function addStage(
   return { id: firstId };
 }
 
-export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock }> {
+export async function removeStage(stageId: string, force = false): Promise<{ ok: boolean; needsConfirm?: boolean; cards?: number; stakes?: number; records?: number; drawn?: string; refused?: string; error?: string; lock?: ScopeLock; /** What its going did to a published draw. */ said?: string }> {
   const gate = await staffEventOrRefusal();
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { eventId } = gate;
@@ -3847,16 +3846,21 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
     await logAudit(eventId, "Round deleted", words);
     // A cut left owing and held goes to Recent changes; this round's card is gone from the screen, and Home asks for the cut.
     await recordCutOwed(eventId, owed);
-    // And where its going made that cut, a published draw is asked again: nobody the cut leaves out stays in it (22 Dec 2026).
-    if ((owed as CutOwed | null)?.cut) {
-      const after = await prisma.stage.findMany({ where: { eventId, position: { gt: owned.position } }, orderBy: { position: "asc" }, select: { id: true, type: true } });
-      const into = after.find((s) => isPlayingRound(s.type));
-      if (into) await drawAgainIfClosed(eventId, into.id);
-    }
   }
   await followFlightDefault(eventId, flightsBefore);
-  await refresh();
-  return { ok: true as const };
+  // And where its going made that cut, a published draw is asked again: nobody the cut leaves out stays in it (22 Dec 2026). LAST,
+  // because the round is gone whatever becomes of the question: a throw here leaves nothing of the delete undone, nor the screens old.
+  let said = "";
+  try {
+    if (gone && (owed as CutOwed | null)?.cut) {
+      const after = await prisma.stage.findMany({ where: { eventId, position: { gt: owned.position } }, orderBy: { position: "asc" }, select: { id: true, type: true } });
+      const into = after.find((s) => isPlayingRound(s.type));
+      if (into) said = await drawAgainAfterACut(eventId, into.id);
+    }
+  } finally {
+    await refresh();
+  }
+  return said ? { ok: true as const, said } : { ok: true as const };
 }
 
 /* ── Match score entry ────────────────────────────────────────────────── */
@@ -5597,6 +5601,12 @@ async function drawAgain(eventId: string): Promise<DrawAsked> {
 /** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
 async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
   const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
+  return ask(eventId, stageId);
+}
+
+/** The same, after a press that set, moved or made a cut: told where the draw could not be asked (`knockout-result.ts`, F3). */
+async function drawAgainAfterACut(eventId: string, stageId: string): Promise<string> {
+  const { drawAgainAfterACut: ask } = await import("@/lib/services/knockout-result");
   return ask(eventId, stageId);
 }
 
@@ -7781,24 +7791,6 @@ async function flightsOpenForChange(eventId: string): Promise<
   const state = await loadEventState(eventId);
   if (!state) return { ok: false, error: "This tournament could not be read." };
   return { ok: true, eventId, state, stored: event.bracketDraw };
-}
-
-/** The field as the dividing rules see it: who, their handicap if they have one, and the flight they are already in. */
-function flightEntrants(state: NonNullable<Awaited<ReturnType<typeof loadEventState>>>): FlightEntrant[] {
-  const flightNames = new Map(state.groups.map((g, i) => [g.id, flightLabel(g.name, i)]));
-  const rows = new Map(state.players.map((p) => [p.id, p]));
-  // A draw fed by a qualifying round is already in qualifying order; a straight knockout has no such order.
-  const qualified = !isStraightKnockout(state.stages);
-  return state.qualifiers.map((q, i) => {
-    const row = rows.get(q.id);
-    return {
-      id: q.id,
-      name: q.name,
-      handicapIndex: row ? entryIndex(row) : null,
-      flight: row?.groupId ? (flightNames.get(row.groupId) ?? null) : null,
-      qualifyingRank: qualified ? i + 1 : null,
-    };
-  });
 }
 
 type FlightRenamed = { ok: true; was: string; now: string; moved: string; said?: string } | { ok: false; error?: string; lock?: ScopeLock };

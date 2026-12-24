@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
-import { flightsNote, type FlightCriterion } from "@/lib/domain/bracket-flights";
+import { flightsNote, type DividedAgain, type FlightCriterion } from "@/lib/domain/bracket-flights";
 import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
@@ -58,6 +58,7 @@ export function BracketFlights({
   criteria,
   shapes,
   criterion,
+  again,
   flights,
   unplaced,
   madeTheCut,
@@ -73,6 +74,8 @@ export function BracketFlights({
   shapes: ShapeChoice[];
   /** How the stored division was made, or null when the field is not divided. */
   criterion: FlightCriterion | null;
+  /** How these flights are made again after a cut made again: the press that works, and the shape it sends. Null when not divided. */
+  again: DividedAgain | null;
   flights: FlightSummary[] | null;
   /** In the field, in no flight: entered after the division was made, or let in by a cut made again since. */
   unplaced: { id: string; name: string }[];
@@ -144,7 +147,7 @@ export function BracketFlights({
   const canDivide = by === "flights" || (shape === "own" ? ownValid : chosenCounts.length > 0);
 
   /* ── Not divided yet ────────────────────────────────────────────────── */
-  if (!flights) {
+  if (!flights || !again) {
     return (
       <div className="card elev-sm" style={{ gap: 14, marginBottom: 16 }}>
         <div>
@@ -255,15 +258,14 @@ export function BracketFlights({
   };
   /**
    * A CUT MADE AGAIN SINCE THE FIELD WAS DIVIDED (G4, 22 Dec 2026). Who it left out is already out of his flight; who it let
-   * in, and the seeding, are the organizer's: "Divide again" makes the flights again the way they were made, from the field as
-   * it now stands, so they follow the qualifying scores. At random has its own press ("Draw again"); a shape of the organizer's
-   * that no longer adds up to the field is made again from "Start again".
+   * in, and the seeding, are the organizer's: "Divide again" makes the flights again the way they were made, in the shape they
+   * were given, from the field as it now stands. At random has its own press ("Draw again"). Which of them works is the server's
+   * answer (`dividedAgainAs`), and the words name that one: where neither does, a place by hand, or "Start again".
    */
   const cutMovedTheDivision = madeTheCut && (cutOut.length > 0 || unplaced.length > 0);
-  const sameShape = flights.map((f) => f.players.length);
-  const againCounts = criterion === "flights" ? [] : sameShape.reduce((a, b) => a + b, 0) === fieldSize ? sameShape : null;
-  const divideAgain = canChange && cutMovedTheDivision && criterion !== null && criterion !== "random" && againCounts !== null;
-  const saidOfTheCut = madeTheCut ? cutMadeAgainWords({ out: cutOut, comeIn: unplaced.map((p) => p.name), published, canChange }) : [];
+  const divideAgain = canChange && cutMovedTheDivision && again.press === "divide";
+  const drawnAgainAs = again.press === "draw" ? again.counts : flights.map((f) => f.players.length);
+  const saidOfTheCut = madeTheCut ? cutMadeAgainWords({ out: cutOut, comeIn: unplaced.map((p) => p.name), published, canChange, again }) : [];
 
   return (
     <div className="card elev-sm" style={{ gap: 14, marginBottom: 16 }}>
@@ -284,14 +286,14 @@ export function BracketFlights({
                 type="button"
                 className="btn btn-secondary"
                 disabled={pending}
-                onClick={() => run(() => divideIntoFlights("random", flights.map((f) => f.players.length)))}
+                onClick={() => run(() => divideIntoFlights("random", drawnAgainAs))}
               >
                 <Icon name="shuffle" /> Draw again
               </button>
             )}
             {divideAgain && (
               <ConfirmButton
-                onConfirm={() => run(() => inWords(() => divideIntoFlights(criterion, againCounts)))}
+                onConfirm={() => run(() => inWords(() => divideIntoFlights(again.criterion, again.counts)))}
                 label="Divide again"
                 title="Divide the field again, as the cut now stands"
                 confirmLabel="Divide the field again"
@@ -325,7 +327,7 @@ export function BracketFlights({
       ))}
       {unplaced.length > 0 && !(madeTheCut && published) && (
         <p className="form-error" role="status" style={{ margin: 0 }}>
-          {inNoFlightWords(unplaced.map((p) => p.name), { madeTheCut, canChange })}
+          {inNoFlightWords(unplaced.map((p) => p.name), { madeTheCut, canChange, again })}
         </p>
       )}
       {departed.length > 0 && (

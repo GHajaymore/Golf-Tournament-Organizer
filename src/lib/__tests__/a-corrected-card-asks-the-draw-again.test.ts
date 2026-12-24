@@ -11,7 +11,7 @@ import { readSource } from "./source";
  */
 const WRITES =
   /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(writeScorecard|writeTeamCard|writeMatchSideCard|writeTappedHoles|certifyCard|reworkSide|saveScorecard|saveTeamScorecard|drawSideMatches|putMatchAt)\(/;
-const ASKS = /\bdrawAgain(IfClosed)?\(/;
+const ASKS = /\bdrawAgain(IfClosed|AfterACut)?\(/;
 const TAKES_BACK = /\btakeBackAwards(With|IfChanged)?\(/;
 
 

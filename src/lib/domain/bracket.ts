@@ -632,6 +632,14 @@ export function drawAskedWords(
 }
 
 /**
+ * THE DRAW COULD NOT BE ASKED AGAIN AFTER A CUT WAS CHANGED: something else on the tournament was being saved all that while (review
+ * of 24 Dec 2026, F3). The change itself is saved. `round` is a finished round, as every sentence names it; its tick asks the draw.
+ */
+export function drawNotCheckedWords(round: string): string {
+  return `The draw could not be checked just now, because something else on this tournament was being saved, so the players may still see the old draw. Untick “This round is finished” on ${round}, then tick it again, and the draw is checked.`;
+}
+
+/**
  * A DELIBERATE CHANGE STOPPED BY A WAITING REPORT (5.3-b, Golf Product Lead, 23 Dec 2026): the draw's arrangement, or
  * the flights, would move a tie a player has reported. Nothing is changed; the report is answered first.
  *
