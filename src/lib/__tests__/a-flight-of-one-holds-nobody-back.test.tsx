@@ -13,7 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  * EVERY PLACE IS WORKED BY HAND: how many finished ahead of him, plus one. In a flight of four won by the first seed that is the
  * winner, the beaten finalist, and the two beaten semi-finalists level on third; everybody in a flight above is ahead of him.
  */
-const club = vi.hoisted(() => ({ sent: [] as string[] }));
+const club = vi.hoisted(() => ({ sent: [] as string[], fails: null as Error | null }));
 vi.mock("next/navigation", async (original) => ({
   ...(await original<typeof import("next/navigation")>()),
   useRouter: () => ({ refresh: () => {} }),
@@ -26,6 +26,7 @@ const actions = vi.hoisted(() => () => {
     (name: string) =>
     async (...given: unknown[]) => {
       club.sent.push(`${name} ${JSON.stringify(given)}`);
+      if (club.fails) throw club.fails;
       return { ok: true };
     };
   const names = ["divideIntoFlights", "clearFlights", "moveFlightPlayer", "renameFlight", "reseedFlight", "undoTieResult", "setBracketWinner", "setBracketResult", "recordWinnerWithoutAMatch", "takeBackWinnerWithoutAMatch"];
@@ -40,10 +41,13 @@ import { BracketPrint } from "@/components/BracketPrint";
 import { TheDraw } from "@/components/TheDraw";
 import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, flightKind, plateField, vacateTitle, type BracketView } from "@/lib/domain/bracket";
 import { parseFlightPlan, planWithPlayerAdded, planWithPlayerMoved, serializeFlightPlan, type FlightPlan } from "@/lib/domain/bracket-flights";
+import type { LoneChoices } from "@/lib/domain/flight-of-one";
 import { myTieCard } from "@/lib/domain/knockout-play-by";
 import { myTie, myTieLine } from "@/lib/domain/my-tie";
+import { firstPlaceLineOf } from "@/lib/domain/prize-line";
 import type { Player } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
+import { phoneHasNoSignal } from "./the-press-check";
 
 const people = (names: readonly string[]): Player[] => names.map((name, i) => ({ id: name.toLowerCase(), name: `zz-${name}`, handicap: i, seed: i + 1 }));
 
@@ -294,16 +298,70 @@ describe("the words", () => {
   });
 });
 
+/**
+ * WHICH PRIZE LINES ARE FOR 1ST (Golf, 24 Dec 2026: "If the words do not say, leave it"). Recording her asks these again and no others, so
+ * a word the app does not know leaves the line with whoever holds it. Read by hand: the flight's name out first, then every word left.
+ */
+describe("a prize line for 1st says so, and says nothing else", () => {
+  const forFirst = (line: string, flights: string[]) => firstPlaceLineOf(line, flights, []);
+  const AB = ["Flight A", "Flight B"];
+
+  it.each(["Winner", "1st place", "First prize", "Overall champion", "Club champion", "Tournament winner", "Winner's trophy", "Champion of the event"])("the tournament's own: %s", (line) => {
+    expect(forFirst(line, AB)).toEqual({ flight: null });
+  });
+
+  it.each(["Flight B — Winner", "Flight B - 1st prize", "Champion (Flight B)", "flight b: first place"])("Flight B's: %s", (line) => {
+    expect(forFirst(line, AB)).toEqual({ flight: "Flight B" });
+  });
+
+  it.each([
+    "Ladies winner",
+    "Seniors champion",
+    "Best guest winner",
+    "Nearest the line winner",
+    "Longest drive winner",
+    "Twos winner",
+    "Flight C — Winner",
+    "Flight A and Flight B — Winner",
+    "Gross winner",
+    "Net — 1st",
+    "Round 1 — Winner",
+    "Week 3 winner",
+    "Winner of the back nine",
+    "Runner-up",
+    "2nd prize",
+    "Overall prize",
+    "The committee's choice",
+  ])("not for 1st, or it does not say: %s", (line) => {
+    expect(forFirst(line, AB)).toBeNull();
+  });
+
+  // A flight may be called by one of the very words, or by a word that is not on the list. Its name is never one of the words read.
+  it.each([
+    { line: "First flight — Winner", flight: "First flight" },
+    { line: "First flight — Trophy", flight: null },
+    { line: "Championship — 1st prize", flight: "Championship" },
+    { line: "Championship flight — Winner", flight: "Championship" },
+    { line: "Championship — Prize", flight: null },
+  ])("flights called First flight and Championship: $line", ({ line, flight }) => {
+    expect(forFirst(line, ["First flight", "Championship"])).toEqual(flight === null ? null : { flight });
+  });
+});
+
 describe("the flights panel", () => {
   type Props = ComponentProps<typeof BracketFlights>;
   const summary = (name: string, key: string, ...who: string[]) => ({ name, key, size: 4, byes: 0, rounds: 2, players: who.map((w) => ({ id: w.toLowerCase(), name: `zz-${w}`, index: "" })) });
+  /** Her flight as the server hands it over: with what the committee may do about it, which the panel never works out for itself. */
+  const alone = (name: string, key: string, choices: LoneChoices = "move") => ({ ...summary(name, key, ...ONE), choices });
   const panel = (over: Partial<Props> = {}) => (
     <BracketFlights
       fieldSize={5} criteria={[]} shapes={[]} criterion="handicap" again={{ press: "start", criterion: "handicap", counts: [] }}
-      flights={[summary("Flight A", "winners-0-0", ...OTHER_FOUR), summary("Flight B", "consolation-0-0", ...ONE)]}
+      flights={[summary("Flight A", "winners-0-0", ...OTHER_FOUR), alone("Flight B", "consolation-0-0")]}
       unplaced={[]} madeTheCut={false} cutOut={[]} published={false} departed={[]} lockBy={null} readOnly={false} finished={false} {...over}
     />
   );
+  /** Once a tie has a result. */
+  const FIXED: Partial<Props> = { lockBy: "results", flights: [summary("Flight A", "winners-0-0", ...OTHER_FOUR), alone("Flight B", "consolation-0-0", "record")] };
   const NOW = "Flight B has one player, zz-Dee, so there is no match to play.";
   const BEFORE = `${NOW} Move zz-Dee to another flight, or record zz-Dee as the winner of Flight B.`;
   const AFTER = `${NOW} Record zz-Dee as the winner of Flight B, or leave the flight with no winner.`;
@@ -314,6 +372,7 @@ describe("the flights panel", () => {
   const recordPresses = () => screen.box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Record zz-Dee as the winner").length;
   beforeEach(() => {
     club.sent.length = 0;
+    club.fails = null;
   });
   afterEach(() => screen.close());
 
@@ -323,7 +382,7 @@ describe("the flights panel", () => {
   });
 
   it("once a tie has a result the move is not named, and the press is still there", async () => {
-    screen = await pressable(panel({ lockBy: "results" }));
+    screen = await pressable(panel(FIXED));
     expect([times(BEFORE), times(AFTER), recordPresses()]).toEqual([0, 1, 1]);
   });
 
@@ -338,19 +397,40 @@ describe("the flights panel", () => {
     expect(club.sent[0]).toMatch(/^recordWinnerWithoutAMatch \[.*"dee".*\]$/);
   });
 
+  it.each([
+    { press: "Record zz-Dee as the winner", recorded: false, not: "Not recorded" },
+    { press: "Take back zz-Dee's win", recorded: true, not: "Not taken back" },
+  ])("$press, with no signal: \"$not\" is said there once, with the reason and what to do", async ({ press, recorded, not }) => {
+    const hers = { ...alone("Flight B", "consolation-0-0", "record"), recorded };
+    screen = await pressable(panel({ ...FIXED, flights: [summary("Flight A", "winners-0-0", ...OTHER_FOUR), hers] }));
+    phoneHasNoSignal();
+    club.fails = new TypeError("Failed to fetch");
+    for (let i = 0; i < 2; i += 1) screen.press(screen.button(new RegExp(`${press}$`)));
+    await act(() => new Promise<void>((r) => void setTimeout(r, 0)));
+    expect(club.sent, "SET-UP: it was pressed, and asked first").toHaveLength(1);
+    expect(times(`${not}, because there is no signal. Press it again when the signal is back.`)).toBe(1);
+  });
+
+  // As for the only player left in the whole knockout, whom the door does not record: what may be done is the server's to say.
+  it("a flight of one the server says nothing of: no sentence and no press", async () => {
+    screen = await pressable(panel({ flights: [summary("Flight A", "winners-0-0"), summary("Flight B", "consolation-0-0", ...ONE)] }));
+    expect(times("zz-Dee"), "SET-UP: she is on the panel").toBeGreaterThan(0);
+    expect([times("there is no match to play"), recordPresses()]).toEqual([0, 0]);
+  });
+
   it("H21: the Championship flight is said with \"the\", at the start of a sentence too, on the panel and in the confirm", async () => {
-    const flights = [summary("Championship flight", "winners-0-0", ...ONE), summary("First flight", "consolation-0-0", ...FOUR)];
+    const flights = (choices: LoneChoices) => [alone("Championship flight", "winners-0-0", choices), summary("First flight", "consolation-0-0", ...FOUR)];
     const has = "The Championship flight has one player, zz-Dee, so there is no match to play.";
-    screen = await pressable(panel({ flights }));
+    screen = await pressable(panel({ flights: flights("move") }));
     expect(times(`${has} Move zz-Dee to another flight, or record zz-Dee as the winner of the Championship flight.`)).toBe(1);
     screen.press(screen.button(/Record zz-Dee as the winner$/));
     expect(times("zz-Dee wins the Championship flight without a match. The flights cannot be changed after this, unless you take it back.")).toBe(1);
-    screen.show(panel({ flights, lockBy: "results" }));
+    screen.show(panel({ flights: flights("record"), lockBy: "results" }));
     expect(times(`${has} Record zz-Dee as the winner of the Championship flight, or leave the flight with no winner.`)).toBe(1);
   });
 
   it("H21: a name the club chose takes none", async () => {
-    screen = await pressable(panel({ flights: [summary("Ladies", "winners-0-0", ...ONE), summary("Seniors", "consolation-0-0", ...FOUR)] }));
+    screen = await pressable(panel({ flights: [alone("Ladies", "winners-0-0"), summary("Seniors", "consolation-0-0", ...FOUR)] }));
     expect(times("Ladies has one player, zz-Dee, so there is no match to play. Move zz-Dee to another flight, or record zz-Dee as the winner of Ladies.")).toBe(1);
   });
 

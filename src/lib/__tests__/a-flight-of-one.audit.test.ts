@@ -885,6 +885,29 @@ describe("B1: Two flights by number, and the qualifying is not settled", () => {
     expect(await saidOf(t, "Cal")).toEqual({ ...TOLD, door: false, results: [] });
   });
 
+  // The medal decided who is in each flight. Whether the players have been shown the draw has nothing to do with it.
+  it("never launched: with the medal closed Cal is told of as alone, by the close too, and can be recorded; with the medal still open he is not", async () => {
+    const t = await tournament({ mode: "split", field: ["Ann", "Ben", "Cal"], open: true });
+    await prisma.event.update({ where: { id: t.eventId }, data: { status: "draft", launchedAt: null } });
+    expect(await inB(t), "SET-UP: he is the only one in Flight B").toEqual(["Cal"]);
+    expect(await saidOf(t, "Cal"), "the medal is still open").toEqual(NOTHING);
+    const close: Answer = await setRoundClosed(t.medalId, true, true);
+    taken(close, "SET-UP: the medal closes");
+    expect(short(close.said ?? ""), "the close").toContain("Flight B has one player, Cal, so there is no match to play.");
+    expect(await saidOf(t, "Cal"), "the medal is closed").toEqual({ ...TOLD, door: true, results: ["consolation-0-0 Cal"] });
+  });
+
+  // No round before it decides who is in: the entries do, and they may still come until the tournament is launched.
+  it("CONTROL a straight knockout: before the launch nobody is told that Cal has no match; launched, he is told of and can be recorded", async () => {
+    const t = await tournament({ mode: "split", field: ["Ann", "Ben", "Cal"], open: true });
+    await prisma.stage.delete({ where: { id: t.medalId } });
+    await prisma.event.update({ where: { id: t.eventId }, data: { status: "draft", launchedAt: null } });
+    expect(await inB(t), "SET-UP: he is the only one in Flight B").toEqual(["Cal"]);
+    expect(await saidOf(t, "Cal"), "not launched").toEqual(NOTHING);
+    await prisma.event.update({ where: { id: t.eventId }, data: { status: "live", launchedAt: new Date() } });
+    expect(await saidOf(t, "Cal"), "launched").toEqual({ ...TOLD, door: true, results: ["consolation-0-0 Cal"] });
+  });
+
   it("a plate whose main draw has one card in so far: he is not told he has no match", async () => {
     const t = await tournament({ mode: "plate", field: [...OTHER_FOUR], open: true });
     await prisma.scorecard.deleteMany({ where: { eventId: t.eventId, playerId: { in: ["Ben", "Cal", "Gus"].map((w) => t.id[w]) } } });
@@ -997,6 +1020,30 @@ describe("prizes: a skill prize, a line won already, and a flight said to be the
     for (const category of ["Winner", ...skill]) await give(t, category, "Hal");
     taken(await record(t, 0), "she is recorded");
     expect(await held(t)).toEqual({ Winner: "nobody", ...Object.fromEntries(skill.map((category) => [category, "Hal"])) });
+  });
+
+  // By hand. Dee is recorded in Flight B, the first flight still drawn, so two places move from nobody to her: 1st in the tournament and
+  // 1st in Flight B. A Ladies winner, a Seniors champion and the nearest to a line are neither; and Flight C went when the field was divided again.
+  it("she is recorded, and Eve holds eight prizes: the four for 1st are asked again, and a line with a word that says something else stands", async () => {
+    const t = await tournament({ flights: [[], ONE, FOUR], names: ["Flight A", "Flight B", "Flight D"] });
+    await plays(t, 2, FOUR);
+    const asked = ["Winner", "1st place", "Overall champion", "Flight B — Winner"];
+    const stand = ["Ladies winner", "Seniors champion", "Nearest the line winner", "Flight C — Winner"];
+    await offered(t, [...asked, ...stand]);
+    for (const category of [...asked, ...stand]) await give(t, category, "Eve");
+    taken(await record(t, 1), "she is recorded");
+    expect(await held(t)).toEqual({ ...Object.fromEntries(asked.map((category) => [category, "nobody"])), ...Object.fromEntries(stand.map((category) => [category, "Eve"])) });
+  });
+
+  // The flight that has gone is called by one of the very words. Its line is still no prize for 1st in the tournament.
+  it("the First flight has gone, and its Winner line has a winner: that line stands, and the tournament's is asked again", async () => {
+    const t = await tournament({ flights: [[], ONE, FOUR], names: ["First flight", "Second flight", "Third flight"] });
+    await plays(t, 2, FOUR);
+    const lines = ["Winner", "First flight — Winner"];
+    await offered(t, lines);
+    for (const category of lines) await give(t, category, "Eve");
+    taken(await record(t, 1), "she is recorded");
+    expect(await held(t)).toEqual({ Winner: "nobody", "First flight — Winner": "Eve" });
   });
 
   // "First" is the flight's name here and no place in it: only the line that says winner is for 1st.

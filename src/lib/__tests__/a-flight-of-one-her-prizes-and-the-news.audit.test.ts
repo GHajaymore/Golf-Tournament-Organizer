@@ -17,6 +17,27 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-flight-of-one-her-prizes-and-the-news.audit.test.ts
  */
+/** What a colleague saves at the moment the app takes a prize line off the list, and whether it landed. */
+const meanwhile = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+vi.mock("@/lib/db", async () => {
+  const { PrismaClient: Client } = await import("@prisma/client");
+  const { landsFreely } = await import("./lands-in-between");
+  return {
+    prisma: new Client().$extends({
+      query: {
+        async $allOperations({ model, operation, args, query }) {
+          const run = meanwhile.run;
+          if (run && model === "Prize" && operation === "deleteMany") {
+            meanwhile.run = null;
+            await landsFreely(run);
+            meanwhile.ran += 1;
+          }
+          return query(args);
+        },
+      },
+    }),
+  };
+});
 let session: Record<string, unknown> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined, getAll: () => [], has: () => false }) }));
@@ -425,6 +446,30 @@ describe("3. a flight goes, and its prize lines with it", () => {
     const answer = await move(t, "Dee", 0);
     taken(answer, "she is moved");
     expect({ said: APP.saidAfter(answer), lines: await lines(t), removed: await removed(t) }).toEqual({ said: ONE_GONE, lines: STILL_THERE, removed: ["Removed Flight B — Winner — 15"] });
+  });
+
+  /**
+   * Prizes saves a line without waiting for the event's lock, so new words can land after the app has read the line and before it takes it
+   * off. The write staged is that save's own; its line on the record waits for the lock, so it is left out here.
+   */
+  it("H30: a colleague gives one of two lines other words while her flight goes: that line is kept with its amount, and only the other has gone", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    await offered(t, [...STAY, ["Flight B — Winner", 15], ["Flight B — Runner-up", 5]]);
+    const { id } = (await prizeRows(t)).find((p) => p.category === "Flight B — Runner-up")!;
+    meanwhile.ran = 0;
+    meanwhile.run = () => prisma.prize.updateMany({ where: { id, eventId: t.eventId }, data: { category: "Best newcomer" } });
+    try {
+      const answer = await move(t, "Dee", 0);
+      taken(answer, "she is moved");
+      expect(meanwhile.ran, "SET-UP: the new words landed in between").toBe(1);
+      expect({ said: APP.saidAfter(answer), lines: await lines(t), removed: await removed(t) }).toEqual({
+        said: ONE_GONE,
+        lines: [...STILL_THERE, "Best newcomer 5"],
+        removed: ["Removed Flight B — Winner — 15"],
+      });
+    } finally {
+      meanwhile.run = null;
+    }
   });
 
   it("H30: her flight named in brackets at the end is hers too, and a flight said with \"the\" is said with it", async () => {
