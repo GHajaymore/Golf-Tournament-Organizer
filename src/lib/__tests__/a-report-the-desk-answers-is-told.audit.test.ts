@@ -334,6 +334,14 @@ describe("Ann is recorded while a report of the tie waits: the result stands, an
     expect(words(yes), "two players of one name were taken for one").toContain(`${JO} reported beating ${JO} 1 up at 10:05. That report was set aside: ${JO} is recorded as the winner.`);
     expect((await recentChanges(w)).filter((l) => l.startsWith("Report set aside"))).toHaveLength(1);
   });
+  it.each(EVERY_DOOR)("$door: Ann and Dee have one name, and Dee reported that she lost: she is not said to have won", async ({ door }) => {
+    const w = await reported(DEE_LOST);
+    const JO = `${TAG} Jo`;
+    await watch.player.updateMany({ where: { id: { in: pair(w) } }, data: { name: JO } });
+    const yes = await recordsAnn(w, door);
+    expect(yes).toMatchObject({ ok: true });
+    expect(words(yes), "who won was told by the name").toContain(ANSWERED(`${JO} reported losing to ${JO} 2&1`));
+  });
 });
 
 /** The desk goes to take the tournament's lock: everything it asks before it has been asked, and it holds nothing. */
