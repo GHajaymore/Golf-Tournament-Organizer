@@ -1,12 +1,13 @@
 import { createHmac } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
-import type { BrowserContext } from "@playwright/test";
+import type { BrowserContext, Locator } from "@playwright/test";
 import { test, expect, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { pressRadio } from "./press-radio";
 import { signedInNow } from "../scripts/session-cookie.mjs";
 import { marginToHoles } from "../src/lib/domain/match";
+import { MATCH_CHANGED_ELSEWHERE } from "../src/lib/domain/pending-card";
 import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
@@ -15,6 +16,8 @@ import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
  * "Zz Ailsa won 3&2" is on the match and drawn on her phone. The organizer clears it on Score entry. She has not reloaded: she taps
  * a hole by mistake and taps it off again, and presses nothing else. By the Golf Product Lead's ruling of 24 Dec 2026 the match has
  * no result on either page when both are opened again, her phone told her so once, and Save result pressed by her puts one on.
+ *
+ * The second test is the same mistake at the desk: Score entry is open twice, one page clears the match, and the hole is tapped on the other.
  *
  * What is written at each door is `a-cleared-result-stays-cleared.audit.test.ts`; the timers are `a-cleared-result-on-the-phone.test.tsx`.
  * Here the taps, the queue, the actions and the reload are the app's own. Its own club and two invented players, deleted afterwards.
@@ -35,6 +38,10 @@ let organizer = "";
  * depends on whether the hole reached the club before it came off again, and on a real phone either may happen.
  */
 const TAKEN_OFF = "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+
+const WON = marginToHoles("A", "3&2", HOLES);
+/** "Zz Ailsa won 3&2", entered as a result and not signed off. */
+const theResult = () => ({ holes: JSON.stringify(WON), resultOnly: resultOnlyColumn(WON, NO_NINES), scoreStatus: "pending", scoredAt: new Date() });
 
 test.beforeAll(async ({}, info) => {
   test.skip(info.project.name !== "phone", "a player's phone, with the organizer's page beside it");
@@ -68,12 +75,11 @@ test.beforeAll(async ({}, info) => {
   const person = (name: string, i: number) =>
     prisma.player.create({ data: { eventId: event.id, groupId: flight.id, name, email: `${MARK}-${i}@example.invalid`, status: "confirmed", seed: i + 1, handicap: 0 } });
   const [a, b] = [await person("Zz Ailsa", 0), await person("Zz Bram", 1)];
-  const won = marginToHoles("A", "3&2", HOLES);
   ids.match = (
     await prisma.match.create({
       data: {
         eventId: event.id, stageId: stage.id, groupId: flight.id, round: 1, playerAId: a.id, playerBId: b.id, teamAId: "", teamBId: "",
-        holes: JSON.stringify(won), resultOnly: resultOnlyColumn(won, NO_NINES), scoreStatus: "pending", scoredAt: new Date(), enteredBy: "Zz Ailsa", enteredById: a.id,
+        ...theResult(), enteredBy: "Zz Ailsa", enteredById: a.id,
       },
     })
   ).id;
@@ -97,10 +103,11 @@ test.afterAll(async () => {
   }
 });
 
+const letters = (holes: readonly (string | null)[]) => holes.map((h) => h ?? "-").join("");
 /** The match as the club holds it, a letter a hole and "-" for a blank. */
 const club = async () => {
   const row = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { holes: true } });
-  return (JSON.parse(row.holes) as (string | null)[]).map((h) => h ?? "-").join("");
+  return letters(JSON.parse(row.holes) as (string | null)[]);
 };
 const NOTHING = "-".repeat(HOLES);
 
@@ -176,9 +183,80 @@ test("the desk clears a result, a phone still showing it taps a hole on and off:
     await phone.getByLabel("By how much").fill("3&2");
     await phone.getByRole("button", { name: "Save result", exact: true }).click();
     await expect(phone.getByRole("button", { name: "Result saved", exact: true }), "she entered the result again after the Clear and it was not saved").toBeVisible({ timeout: 30_000 });
-    expect(await club(), "she entered the result again and it is not on the match").toBe(marginToHoles("A", "3&2", HOLES).map((h) => h ?? "-").join(""));
+    expect(await club(), "she entered the result again and it is not on the match").toBe(letters(WON));
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await office?.close().catch(() => {});
+  }
+});
+
+/** A press at the desk, and the club's answer to it drawn: nothing is changed there while a save of this match is out. */
+const pressedAndAnswered = async (page: Page, control: Locator) => {
+  const answered = page.waitForResponse((r) => r.request().method() === "POST" && (r.request().postData() ?? "").includes(ids.match), { timeout: 30_000 });
+  await control.click();
+  await answered;
+  await expect(page.getByRole("main").getByText("Saving…"), "Score entry is still saving").toHaveCount(0, { timeout: 30_000 });
+};
+
+test("one desk page clears a result, the other still shows it and taps a hole on and off: opened again, neither page has a result", async ({ page, browser, baseURL }, info) => {
+  test.setTimeout(240_000);
+  const errors: string[] = [];
+  let other: BrowserContext | null = null;
+  try {
+    // The first test leaves the match as it ended, or as it failed.
+    await prisma.match.update({ where: { id: ids.match }, data: theResult() });
+    await page.context().clearCookies();
+    await signIn(page.context(), organizer, baseURL!);
+    watchPageErrors(page, errors, "the desk that still shows it");
+    const main = page.getByRole("main");
+    const noCard = "Final result only. No hole-by-hole card.";
+    await page.goto("/entry");
+    await expect(main.getByText(noCard), "CONTROL: the desk does not show the result").toBeVisible({ timeout: 30_000 });
+
+    other = await browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+    await signIn(other, organizer, baseURL!);
+    const clearing = await other.newPage();
+    watchPageErrors(clearing, errors, "the desk that clears it");
+    await clearing.goto("/entry");
+    const clear = clearing.getByRole("main").getByRole("button", { name: "Clear", exact: true });
+    await expect(clear).toBeEnabled({ timeout: 30_000 });
+    await live(clear, "Clear on Score entry");
+    await pressedAndAnswered(clearing, clear);
+    await expect.poll(club, { timeout: 30_000, message: "CONTROL: Clear did not empty the match" }).toBe(NOTHING);
+
+    // The 3rd by mistake, and off again. The club refuses the hole: it went over a match this page had not seen.
+    const third = main.getByRole("button", { name: "Hole 3 to Zz Ailsa", exact: true });
+    await expect(main.getByText(noCard), "CONTROL: the page has drawn the match again by itself, so it no longer shows the old result").toBeVisible();
+    await live(third, "the 3rd on Score entry");
+    await pressedAndAnswered(page, third);
+    await expect(third, "CONTROL: the tap on the 3rd was not taken").toHaveAttribute("aria-pressed", "true");
+    await expect(main.getByText(MATCH_CHANGED_ELSEWHERE), "CONTROL: the hole was not refused, so nothing after it was tried").toBeVisible();
+    await pressedAndAnswered(page, third);
+    await expect(third, "CONTROL: the 3rd did not come off again").toHaveAttribute("aria-pressed", "false");
+
+    expect(await club(), "the result the other desk cleared is on the match again, and nobody pressed Apply result").toBe(NOTHING);
+    await expect(main.getByText(TAKEN_OFF), "the desk must be told, once, that the result was taken off the match").toHaveCount(1);
+    await expect(main.getByRole("status").filter({ hasText: /\bSaved\b/ }), "Score entry says Saved beside the sentence").toHaveCount(0);
+    await expect(main.getByRole("button", { name: "Save them now", exact: true }), "a button offers to send the old result").toHaveCount(0);
+
+    for (const [desk, whose] of [[page, "the desk that still showed it"], [clearing, "the desk that cleared it"]] as const) {
+      await desk.goto("/entry?again=1");
+      await expect(desk.getByRole("main").getByText(/Holes won — .* 0 · .* 0/), `opened again, ${whose} does not draw a blank match`).toBeVisible({ timeout: 30_000 });
+      await expect(desk.getByRole("main").getByText(noCard), `opened again, ${whose} still shows a result`).toHaveCount(0);
+    }
+    expect(await club(), "opening the pages again put the result back").toBe(NOTHING);
+
+    // The match was played after all, and a person says so.
+    const differently = main.getByRole("button", { name: /Enter it a different way/ });
+    await live(differently, "Score entry, opened again");
+    await differently.click();
+    await main.getByRole("button", { name: /Final result only/ }).click();
+    await main.getByPlaceholder("3&2").fill("3&2");
+    await pressedAndAnswered(page, main.getByRole("button", { name: /Apply result/ }));
+    await expect(main.getByRole("status").filter({ hasText: /\bSaved\b/ }), "the result was entered again after the Clear and Score entry does not say it is saved").not.toHaveCount(0);
+    expect(await club(), "the result was entered again and it is not on the match").toBe(letters(WON));
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await other?.close().catch(() => {});
   }
 });
