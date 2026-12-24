@@ -46,6 +46,14 @@ const HALVED_17: HoleResult[] = [...TWO_UP.slice(0, 16), "H", null];
 const LINE_2_AND_1 = LINE.replace("3&1", "2&1");
 /** A hole each and sixteen halves: over, and nobody won it. */
 const ALL_SQUARE: HoleResult[] = ["A", "B", ...new Array<HoleResult>(16).fill("H")];
+/**
+ * A shotgun, off the 10th, and the same match off the 1st. Ann wins the first two holes played, thirteen are halved, and she wins the
+ * sixteenth played: 3 up with two to play, 3&2 (Rule 3.2a(3)). That hole is the 7th, the 8th and 9th still to be played; or the 16th.
+ */
+const HALVES = (n: number) => new Array<HoleResult>(n).fill("H");
+const OFF_THE_10TH: HoleResult[] = [...HALVES(6), "A", null, null, "A", "A", ...HALVES(7)];
+const OFF_THE_1ST: HoleResult[] = ["A", "A", ...HALVES(13), "A", null, null];
+const LINE_3_AND_2 = LINE.replace("3&1", "3&2");
 const FOURS = new Array<number>(18).fill(4);
 const INDEX = Array.from({ length: 18 }, (_, i) => i + 1);
 
@@ -87,6 +95,14 @@ describe("the line is true of the holes on the screen", () => {
   ] as [string, HoleResult[], HoleResult[], boolean][])("%s", (_what, sent, onScreen, holds) => {
     expect(concessionLineHolds({ holes: sent }, onScreen)).toBe(holds);
   });
+  it.each([
+    ["off the 10th, won 3&2 on the 7th", 10, OFF_THE_10TH, true],
+    ["off the 10th, the 7th put right to a half: 2 up with two to play", 10, [...HALVES(7), ...OFF_THE_10TH.slice(7)], false],
+    ["CONTROL: the same match off the 1st, won 3&2 on the 16th", 1, OFF_THE_1ST, true],
+    ["CONTROL: the card off the 10th read from the 1st: the 8th is still to be played", 1, OFF_THE_10TH, false],
+  ] as [string, number, HoleResult[], boolean][])("is worked in the order the match was played: %s", (_what, startHole, sent, holds) => {
+    expect(concessionLineHolds({ holes: sent, startHole }, sent)).toBe(holds);
+  });
 });
 
 describe.each(CARDS)("%s", (_card, screen) => {
@@ -97,6 +113,11 @@ describe.each(CARDS)("%s", (_card, screen) => {
   it("says it once, and nothing of the kind where nobody conceded", () => {
     expect(said(match(WON, LINE)).split("conceded this match").length - 1).toBe(1);
     expect(said(match(WON))).not.toContain("conceded");
+  });
+  it("a match off the 10th won on the 7th: said, with two holes still to play; CONTROL: off the 1st the same card is not won", () => {
+    expect(said({ ...match(OFF_THE_10TH, LINE_3_AND_2), startHole: 10 })).toContain(LINE_3_AND_2);
+    expect(said({ ...match(OFF_THE_1ST, LINE_3_AND_2), startHole: 1 })).toContain(LINE_3_AND_2);
+    expect(said({ ...match(OFF_THE_10TH, LINE_3_AND_2), startHole: 1 })).not.toContain("conceded this match");
   });
   it("stops saying it where the holes on this screen no longer make a winner", () => {
     expect(said(match(TWO_UP, LINE))).not.toContain("so the scores decide");
@@ -182,6 +203,13 @@ describe("the desk", () => {
   it("all square after 18 is over and nobody has won it: nothing said", async () => {
     await open({ holes: ALL_SQUARE, concededLine: LINE });
     expect(desk.text(), "CONTROL: the match is on the screen, over").toContain("Final");
+    expect(desk.text()).not.toContain("conceded this match");
+  });
+  it("a match off the 10th won on the 7th: said, with two holes still to play; CONTROL: off the 1st the same card is not won", async () => {
+    await open({ holes: OFF_THE_10TH, startHole: 10, concededLine: LINE_3_AND_2 });
+    expect(desk.text()).toContain(LINE_3_AND_2);
+    await open({ holes: OFF_THE_10TH, startHole: 1, concededLine: LINE_3_AND_2 });
+    expect(desk.text(), "CONTROL: the match is on the screen").toContain(BEN);
     expect(desk.text()).not.toContain("conceded this match");
   });
   it("an assistant is told, and is offered no press the club would refuse", async () => {

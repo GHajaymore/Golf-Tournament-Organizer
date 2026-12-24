@@ -152,3 +152,55 @@ describe("what is said of it", () => {
     expect(line(on(TWO_UP, { forfeitedBy: "ben", absentSide: "ben" }), ANN_3_AND_1), "a pair that did not turn up").toBeNull();
   });
 });
+
+/**
+ * A SHOTGUN START (the Principal Engineer's review, 24 Dec 2026). A match is won by more holes than are left to PLAY (Rule 3.2a(3)), and
+ * off the 10th those are 10 to 18, then 1 to 9. The same match both times, hole by hole as it was played, worked by hand:
+ *
+ *   played 1st and 2nd    Ann's                       the 10th and 11th, or off the 1st tee the 1st and 2nd
+ *   played 3rd to 15th    halved                      Ann 2 up with three to play, and Ben concedes
+ *   played 16th           Ann's                       the 7th, or the 16th: 3 up with two to play, 3&2
+ *                         Ben's / halved              1 up, or 2 up, with two to play: not won
+ *   played 17th and 18th  walked in, both Ben's       after the match was won, so they count for nothing: 3&2 still
+ */
+const OFF_THE_10TH = { off: "the 10th", startHole: 10, two: "HHHHHH...AAHHHHHHH", won: "HHHHHHA..AAHHHHHHH", one: "HHHHHHAB.AAHHHHHHH", both: "HHHHHHABBAAHHHHHHH", bens: "HHHHHHB..AAHHHHHHH", halved: "HHHHHHH..AAHHHHHHH" };
+const OFF_THE_1ST = { off: "the 1st, the control", startHole: 1, two: "AAHHHHHHHHHHHHH", won: "AAHHHHHHHHHHHHHA", one: "AAHHHHHHHHHHHHHAB", both: "AAHHHHHHHHHHHHHABB", bens: "AAHHHHHHHHHHHHHB", halved: "AAHHHHHHHHHHHHHH" };
+
+describe.each([OFF_THE_10TH, OFF_THE_1ST])("the same match off $off", ({ startHole, two, won, one, both, bens, halved }) => {
+  const names = { a: "Zz Ann Ash", b: "Zz Ben Birch" };
+  const sides = { playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "" };
+  const setAside = () => after(conceded(card(two)), card(won), { startHole });
+
+  it("Ann's 3&2 sets the concession aside, and it is kept, and said, by that margin while the last two holes are walked in", () => {
+    expect(save(conceded(card(two)), card(won), { startHole })).toMatchObject({ forfeitedBy: "", scoredAt: NOW });
+    let row = setAside();
+    for (const holes of [won, one, both]) {
+      row = after(row, card(holes), { startHole });
+      expect([row.forfeitedBy, concessionUnder(row)], holes).toEqual(["", "ben"]);
+      expect(concessionBeneathWords({ ...sides, ...row }, startHole, names), holes).toBe(
+        "Zz Ben Birch conceded this match. The scores now make Zz Ann Ash the winner, 3&2, so the scores decide. If a score is wrong, put it right and the concession stands again.",
+      );
+    }
+  });
+
+  it("put right to Ben's hole or to a half it is not won, and the concession decides again, scored now", () => {
+    for (const holes of [bens, halved]) {
+      expect(save(setAside(), card(holes), { startHole }), holes).toEqual({ under: "", forfeitedBy: "ben", absentSide: "", scoredAt: NOW });
+      expect(save(conceded(card(two)), card(holes), { startHole }), `never won: ${holes}`).toEqual({ under: "" });
+    }
+  });
+
+  it("the history says 3&2 when it is set aside, and that it decides again", () => {
+    const line = (was: ConcessionRow, holes: string) => concessionOnRecord({ ...sides, ...was }, { holes: JSON.stringify(card(holes)), ...save(was, card(holes), { startHole }) }, startHole);
+    expect(line(conceded(card(two)), won)).toEqual({ action: CONCESSION_BENEATH, detail: "Conceded by ben. The scores now make ann the winner, 3&2, so the scores decide. The concession is kept" });
+    expect(line(setAside(), one)).toBeNull();
+    expect(line(setAside(), bens)?.action).toBe(CONCESSION_AGAIN);
+  });
+});
+
+it("CONTROL: the card off the 10th, read from the 1st, is another match: not over at the blank 8th, and 1 up when all are in", () => {
+  const said = (holes: string) => concessionBeneathWords({ playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "", ...beneath(card(holes)) }, 1, { a: "Ann", b: "Ben" });
+  expect(said(OFF_THE_10TH.won)).toBeNull();
+  // From the 1st: the 7th Ann's, the 8th and 9th Ben's, the 10th and 11th Ann's. Three holes to two.
+  expect(said(OFF_THE_10TH.both)).toContain("make Ann the winner, 1 up, so");
+});

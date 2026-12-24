@@ -320,6 +320,32 @@ describe("a concession kept beneath a won card", () => {
   });
 });
 
+/**
+ * A SHOTGUN START, off the round's own tee sheet. A match is won by more holes than are left to PLAY (Rule 3.2a(3)): off the 10th, 10 to 18
+ * and then 1 to 9. By hand: Ann wins the first two holes played and thirteen are halved, 2 up with three to play, and Bea concedes. The
+ * sixteenth played is the 7th; off the 1st, the control, it is the 16th. Ann's, she is 3 up with two to play, 3&2. Bea's, Ann is 1 up with
+ * two to play, not won.
+ */
+describe.each([
+  { off: "the 10th", startHole: 10, before: "HHHHHH...AAHHHHHHH", wins: "HHHHHHA..AAHHHHHHH", right: "HHHHHHB..AAHHHHHHH" },
+  { off: "the 1st, the control", startHole: 1, before: "AAHHHHHHHHHHHHH", wins: "AAHHHHHHHHHHHHHA", right: "AAHHHHHHHHHHHHHB" },
+])("a match that went off $off", ({ startHole, before, wins, right }) => {
+  it.each([
+    ["at the desk", (w, read) => T.saveMatchHoles("m", holes(w), [holes(read)])],
+    ["by round code", (w, read) => P.savePlayMatchHoles("m", holes(w), { readHoles: holes(read) })],
+  ] as [string, (w: string, read: string) => Promise<{ ok: boolean; error?: string }>][])("%s: won 3&2 the concession is kept beneath, and put right it decides again", async (_door, send) => {
+    const teeSheet = JSON.stringify({ groups: [{ name: "zz 1", startHole, time: "09:00", playerIds: ["ann", "bea"] }] });
+    conceded({ holes: JSON.stringify(holes(before)) }, { teeSheet });
+    fake.db.MatchScorecard = [];
+    expect(await send(wins, before)).toMatchObject({ ok: true });
+    expect([match().holes, match().forfeitedBy, beneath()]).toEqual([JSON.stringify(holes(wins)), "", "bea"]);
+    expect(history()).toEqual([ASIDE.replace("5&4", "3&2")]);
+    expect(await send(right, wins)).toMatchObject({ ok: true });
+    expect(match()).toMatchObject({ holes: JSON.stringify(holes(right)), forfeitedBy: "bea", under: "" });
+    expect(history()).toEqual([ASIDE.replace("5&4", "3&2"), AGAIN]);
+  });
+});
+
 describe("the one rule", () => {
   const over = (card: Holes) =>
     scoreOverConcession({ row: { holes: "[]", forfeitedBy: "bea", absentSide: "", under: "" }, holes: card, startHole: 10, entryUnder: "", cup: false, approved: false, now: SETTLED });
