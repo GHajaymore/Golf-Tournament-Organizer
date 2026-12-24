@@ -1,0 +1,111 @@
+[
+  {
+    "what": "the reader of an unheard figure always answers nothing: the 5 is lost again",
+    "file": "src/components/useTypedScore.ts",
+    "from": "if (e.currentTarget.value !== shown || how?.inputType?.startsWith(\"delete\")) return null;",
+    "to": "if (shown.length >= 0 || how?.inputType?.startsWith(\"delete\")) return null;",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "a figure told to React is read by onInput as well, and sent twice",
+    "file": "src/components/useTypedScore.ts",
+    "from": "if (e.currentTarget.value !== shown || how?.inputType?.startsWith(\"delete\")) return null;",
+    "to": "if (how?.inputType?.startsWith(\"delete\")) return null;",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "a deletion the card was redrawn over is read as the score held, said again, and moves on",
+    "file": "src/components/useTypedScore.ts",
+    "from": "if (e.currentTarget.value !== shown || how?.inputType?.startsWith(\"delete\")) return null;",
+    "to": "if (e.currentTarget.value !== shown) return null;",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "1 then 0 is read as the 0 alone, not 10",
+    "file": "src/components/useTypedScore.ts",
+    "from": "hear(follows ? shown + data : data, follows)",
+    "to": "hear(data, follows)",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "a 1 the card was redrawn over is not remembered, so the 0 after it is not a 10",
+    "file": "src/components/useTypedScore.ts",
+    "from": "if (said.kind === \"score\") typed.current = asTyped(String(said.strokes));",
+    "to": "if (said.kind === \"score\") typed.current = \"\";",
+    "nth": 1,
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "a composing keyboard's 10 after a 1 is read as 110, and lost",
+    "file": "src/components/useTypedScore.ts",
+    "from": "if (follows && data.length > shown.length && data.startsWith(shown)) said = hear(data, true);",
+    "to": "if (follows && data.length > 99) said = hear(data, true);",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "a stray 5 after a finished 6 replaces it",
+    "file": "src/components/useTypedScore.ts",
+    "from": "if (follows && data.length > shown.length && data.startsWith(shown)) said = hear(data, true);",
+    "to": "if (follows && said.kind === \"nothing\") said = hear(data, true);",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "the full card's half is missing: its box hears nothing from onInput",
+    "file": "src/components/ScorecardTable.tsx",
+    "from": "if (!said) return;",
+    "to": "if (!said || hole >= 0) return;",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "the score the box holds, typed again, is sent again",
+    "file": "src/components/ScorecardTable.tsx",
+    "from": "if (said.kind === \"score\" && said.strokes === value && !pickedUp) moveOn(said.strokes, e.currentTarget);",
+    "to": "if (said.kind === \"score\" && said.strokes > 99) moveOn(said.strokes, e.currentTarget);",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "a 7 over an X with a 7 under it leaves the pick-up on the card",
+    "file": "src/components/ScorecardTable.tsx",
+    "from": "if (said.kind === \"score\" && said.strokes === value && !pickedUp) moveOn(said.strokes, e.currentTarget);",
+    "to": "if (said.kind === \"score\" && said.strokes === value) moveOn(said.strokes, e.currentTarget);",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "the pad's half is missing: a figure put back in its box is lost",
+    "file": "src/components/StrokePad.tsx",
+    "from": "if (said?.kind === \"score\" && said.strokes !== strokes) onPick(said.strokes, false);",
+    "to": "if (said?.kind === \"score\" && said.strokes > 99) onPick(said.strokes, false);",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  },
+  {
+    "what": "the pad sends the score it holds again",
+    "file": "src/components/StrokePad.tsx",
+    "from": "if (said?.kind === \"score\" && said.strokes !== strokes) onPick(said.strokes, false);",
+    "to": "if (said?.kind === \"score\") onPick(said.strokes, false);",
+    "unit": [
+      "src/lib/__tests__/a-figure-the-box-was-put-back-over.test.tsx"
+    ]
+  }
+]
