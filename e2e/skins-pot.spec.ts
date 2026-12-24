@@ -5,6 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import * as rf from "./rounds-fixture";
 import { PrizesScreen } from "./console/prizes";
+import { live } from "./live";
 
 /**
  * A SKINS POT: A PLAYER ASKS IN, THE ORGANIZER TAKES THE MONEY, OTHERS ARE
@@ -198,6 +199,67 @@ test.describe("@redesign", () => {
       await page.reload();
       await expect(screen.skinsCard().getByLabel(/^Buy-in \(/), "the stake did not survive a reload").toHaveValue(/^5(\.00)?$/);
     } finally {
+      await rf.dropClub(mark);
+    }
+    expect(errors, errors.join("\n")).toEqual([]);
+  });
+
+  /**
+   * TWO DESKS TAKING STAKES (row 58; the Golf Product Lead's ruling of 24 Dec 2026, 1a). The second desk's page was drawn before the
+   * first desk took somebody's money. Its save puts in the one name ticked there and leaves everybody else as the club holds them;
+   * then the card shows who is in as the club holds it, the other desk's name too (PT-1 and PT-7). The rest of the cases are at the
+   * doors (`a-tick-in-a-pot-changes-only-who-was-ticked`) and on the cards (`a-pot-says-who-its-page-showed`); this is the one walk
+   * from a page to the club and back, on one device: nothing here is about the size of a screen.
+   */
+  test("two desks tick different players into one skins pot, one from an older page: both have paid, and both are in", async ({ browser, baseURL }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop", "the desk is a laptop");
+    test.setTimeout(120_000);
+    const errors: string[] = [];
+    const mark = "zz-skins-two-desks";
+    const club = await rf.makeClub(mark);
+    const one = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+    const two = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: { cookies: [], origins: [] } });
+    try {
+      const { event, stages, players } = await rf.makeEvent(club, "Spring Medal", { stages: [{}], players: 4 });
+      const [paidFirst, atDeskOne, atDeskTwo] = players;
+      const { id: potId } = await rf.prisma.skinsPot.create({
+        data: { eventId: event.id, stageId: stages[0].id, net: false, scope: "full", buyInCents: 1000, entrants: { create: [{ playerId: paidFirst.id }] } },
+        select: { id: true },
+      });
+      const whoIsIn = async () => (await rf.prisma.skinsEntry.findMany({ where: { potId, confirmed: true }, select: { playerId: true } })).map((r) => r.playerId).sort();
+      const desk = async (context: typeof one) => {
+        await rf.signIn(context, baseURL!, club, event.id);
+        const page = await context.newPage();
+        watchPageErrors(page, errors);
+        const screen = new PrizesScreen(page);
+        await screen.open(stages[0].id);
+        const pot = screen.skinsCard();
+        await expect(pot).toContainText(/In the pot — 1 player(?!s)/i);
+        await live(pot.getByRole("button", { name: "Change", exact: true }), "the skins card");
+        return pot;
+      };
+      const tickIn = async (pot: Awaited<ReturnType<typeof desk>>, name: string) => {
+        await pot.getByRole("button", { name: "Change", exact: true }).click();
+        // The tick is drawn by its label (the box itself is not on screen), so the label is what a finger presses.
+        await pot.locator("label.radio", { hasText: name }).click();
+        await expect(pot.getByRole("checkbox", { name })).toBeChecked();
+        await pot.getByRole("button", { name: "Save who paid in" }).click();
+      };
+      const potOne = await desk(one);
+      const potTwo = await desk(two);
+
+      await tickIn(potOne, atDeskOne.name);
+      await expect(potOne, "the first desk's own save did not come back to its card").toContainText(/In the pot — 2 players/i, { timeout: 20_000 });
+      await expect(potTwo, "CONTROL: the second desk's page is no longer the older one, so this walk proves nothing").toContainText(/In the pot — 1 player(?!s)/i);
+
+      await tickIn(potTwo, atDeskTwo.name);
+      await expect.poll(async () => (await whoIsIn()).includes(atDeskTwo.id), { timeout: 20_000, message: "the second desk's tick was not stored" }).toBe(true);
+      expect(await whoIsIn(), "a player who paid at the first desk was taken out by a tick on somebody else").toEqual([paidFirst.id, atDeskOne.id, atDeskTwo.id].sort());
+      await expect(potTwo, "the card does not show who is in as the club holds it").toContainText(/In the pot — 3 players/i, { timeout: 20_000 });
+      await potTwo.getByRole("button", { name: "Change", exact: true }).click();
+      await expect(potTwo.getByRole("checkbox", { name: atDeskOne.name }), "the list opened on this desk's old ticks").toBeChecked();
+    } finally {
+      await closeAll(one, two);
       await rf.dropClub(mark);
     }
     expect(errors, errors.join("\n")).toEqual([]);
