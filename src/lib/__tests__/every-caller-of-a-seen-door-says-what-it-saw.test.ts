@@ -43,6 +43,12 @@ const walk = (dir: string): string[] =>
 
 /** Each door, and the word its press says what was seen with. */
 const DOORS: Record<string, "saw" | "expectedFrom"> = {
+  // The set a tee control showed (Golf, 23 Dec 2026, "The tee doors and what the screen showed"): the tournament's, a flight's, a
+  // player's own and a course's standard tees. RED until the build of slot 17: seven screens press them and none says what it showed.
+  setEventDefaultTee: "saw",
+  setFlightTee: "saw",
+  setPlayerTee: "saw",
+  setStandingTees: "saw",
   updatePrize: "saw",
   setBracketResult: "saw",
   updateSignup: "saw",
@@ -179,6 +185,9 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
   },
   "src/components/players/EntriesHowInCard.tsx": {
     "saveTournamentSettings(blockSave(form, \"howIn\"))": "how players get in, rule 3 until ruled (review, 'Not built'); it never carries the tee policy",
+  },
+  "src/app/actions/tournament.ts": {
+    "setPlayerTee(entered.id, match.teeId)": "the entry file's Tee column, put on an entry the same press has just made: no screen showed a set for it",
   },
   "src/components/RegistrationClient.tsx": {
     "commitUpdate(p.id, { handicapType: kind })": "a kind for an entry with no index: there is no figure to have seen (review, 'Checked and right')",
