@@ -870,6 +870,19 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     expect(after.unplaced).toEqual(["Fay"]);
   });
 
+  it("a cut first made by the press that sets it, after the field was divided: the cut player is out of what is written down", async () => {
+    const t = await tournament({ rounds: [medal(), byHand(), knockout()], flights: TWO_FLIGHTS, handicaps: FLIGHT_HANDICAPS, each: 3, mode: "flights" });
+    await cards(t, 0, BY_FLIGHT);
+    await close(t, 0);
+    await dividedByFlights();
+    expect((await drawOf(t)).writtenDown, "SET-UP: no cut, so all six are in the division").toEqual([...ENTRY].sort());
+    await correction();
+    await cutSet(t, 1, 5);
+    await sentOn(t, 1, FIVE);
+    const after = await drawOf(t);
+    expect({ ties: after.ties, byes: after.byes, writtenDown: after.writtenDown }).toEqual({ ...FLIGHTS_OF_FIVE, writtenDown: FIVE });
+  });
+
   it("the first result in a flight writes the flight down as the page drew it: a player the cut leaves out does not come back with it", async () => {
     const t = await inFlights();
     await correction();
