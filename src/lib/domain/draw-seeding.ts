@@ -38,10 +38,10 @@ export function byHandicapThenEntry<R extends { player: { id: string; seed: numb
 }
 
 /**
- * WHAT A FIELD DIVIDED INTO FLIGHTS IS DRAWN ON, the one sentence for every screen (golf ruling, 24 Dec 2026, batch b, row 2). "By lot"
- * is true only of "Evenly, at random" (`criterion`). Seeded flights stand by handicap until a round places their players (G3), and
- * the Bracket said "drawn by lot" of those. A knockout with nothing before it is in its own order from the start, and a round scored by
- * hand never places anybody in the app, so neither is "for now".
+ * WHAT A FIELD DIVIDED INTO FLIGHTS IS DRAWN ON, the one sentence for every screen (golf rulings, 24 Dec 2026, batch b, row 2, and sheet
+ * t, 2a). "By lot" is true only of "Evenly, at random" (`criterion`). Seeded flights stand by handicap until a round places their players
+ * (G3), and the Bracket said "drawn by lot" of those. A round scored by hand never places anybody in the app, and a knockout with
+ * nothing before it has nobody to place, so both are by handicap for good: neither "for now", nor "in order", which names no order.
  */
 export function flightsDrawWords(
   state: {
@@ -52,8 +52,9 @@ export function flightsDrawWords(
   criterion: string,
 ): string {
   if (criterion === "random") return "Each flight is its own knockout, drawn by lot.";
-  const inOrder = isStraightKnockout(state.stages) || qualifyingPlayed(state.stages, state.roundsWithResults) || !!state.scoredByHand?.decides;
-  return inOrder ? "Each flight is its own knockout, seeded in order." : "Each flight is its own knockout, by handicap for now, lowest first.";
+  if (state.scoredByHand?.decides || isStraightKnockout(state.stages)) return "Each flight is its own knockout, by handicap, lowest first.";
+  const placed = qualifyingPlayed(state.stages, state.roundsWithResults);
+  return placed ? "Each flight is its own knockout, seeded in order." : "Each flight is its own knockout, by handicap for now, lowest first.";
 }
 
 /**

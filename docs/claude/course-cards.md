@@ -270,7 +270,13 @@ press is refused, in words that name the round, and nothing of it is saved. Put 
 - **Which rounds**: of a published tournament of the club's, not casual and not completed; played, with no score, not closed. A draft is
   stopped by Publish and a casual round is told at Score entry. Scores there are asked about FIRST, in the words they always had; under
   Keep the card is then refused for the round still to play, and nobody is kept by halves.
-- **A stored index of eighteen noughts** is "no index" already, so saving it again takes nothing away.
+- **A stored index of eighteen noughts** is "no index" already, so saving it again takes nothing away. Emptying the pars of such a card
+  leaves the noughts where they are (only what a press changed is written), and with no pars it is no card.
+- **The words are the door's** (`CardDoor`, a required argument of `cardStillNeededRefusal`). The editor says "Not saved." and what to put
+  back: the stroke index, both, or the par alone where the card had no index to lose (`takenFromTheCard`). Take the directory's card says
+  "Not taken." and to leave the card as it is: she typed nothing there, and it has no boxes. In practice that door only ever lacks a
+  stroke index: a directory card with no pars is refused before this, in the directory's own reason, and the club's index is kept
+  wherever the two cards are the same length, so the case is the directory's nine holes over the club's eighteen.
 - **Every way to overwrite a stored card** goes through that one write: the course editor and Take the directory's card. Adding a
   course, importing one and typing one for a match only ever fill a course that has no card.
 - A MATCH standing at a course of its own is not in the sentence, which speaks of rounds: score entry stops it (L1).

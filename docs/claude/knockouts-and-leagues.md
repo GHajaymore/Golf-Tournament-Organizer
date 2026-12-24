@@ -209,8 +209,9 @@ is the one answer to what it is to the draw:
   level on nought, and the draw waited for good. Beside a medal it does not count, and the Bracket says so (`qualifiedDrawWords`).
 - **Where it decides, the order is the handicaps'** (`byHandicapThenEntry`): lowest first, to one decimal, strokes given where
   there is no index, nobody's figure last, then the order of entry. NEVER the club's tie-breakers. So is the order for now,
-  before any qualifying round has a score. A straight knockout is seeded as before. In flights the Bracket says so too, "by handicap
-  for now, lowest first"; "drawn by lot" is said only of flights divided "Evenly, at random" (`flightsDrawWords`, 24 Dec 2026).
+  before any qualifying round has a score. A straight knockout is seeded as before. In flights the Bracket says so too: "by handicap,
+  lowest first" off a round scored by hand and where nothing is before the knockout, both for good, and "by handicap for now, lowest
+  first" until a round in the app is played; "drawn by lot" is said only of flights divided "Evenly, at random" (`flightsDrawWords`, 24 Dec 2026).
 - **Once that draw is out, only a press made to move it moves it:** a changed setting, a close after somebody in it was
   disqualified, or a close that finds another setting than the one it was made with. A new index, strokes given or a late
   entry never does. So the draw is stored WITH its setting, last in the `Event.bracketDraw` list (`serializeBracketDraw`,

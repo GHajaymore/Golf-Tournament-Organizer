@@ -1,5 +1,5 @@
 import "server-only";
-import { isWholeCard, parseHoleArray, typedCardIsKept } from "../courses";
+import { hasUsableIndex, isWholeCard, parseHoleArray, typedCardIsKept } from "../courses";
 import {
   A_CARD_TYPED_BY_HAND,
   TOURNAMENT_HAS_ITS_COURSES,
@@ -33,7 +33,15 @@ import {
   type RoundInTheWay,
 } from "../domain/course-after-scores-words";
 import { atCourse } from "../domain/board-without-an-index";
-import { cardStillNeededRefusal, otherRoundsSideGamesRefusal, playersMatchSideGamesRefusal, removingSideGamesRefusal, typedCardSideGamesRefusal } from "../domain/course-put-right";
+import {
+  cardStillNeededRefusal,
+  otherRoundsSideGamesRefusal,
+  playersMatchSideGamesRefusal,
+  removingSideGamesRefusal,
+  typedCardSideGamesRefusal,
+  type CardDoor,
+  type TakenFromCard,
+} from "../domain/course-put-right";
 import { movedCardRefusal } from "../domain/round-card-status";
 import { expiryFrom } from "../domain/round-expiry";
 import { courseStillToChoose } from "./course-not-chosen";
@@ -125,6 +133,13 @@ function takesFromTheCard(old: ScoringHalf, next: ScoringHalf): boolean {
   return (was.hasCard && !now.hasCard) || (was.hasIndex && !now.hasIndex);
 }
 
+/** Which half of the card this save takes, for the sentence: the pars of a card that held no stroke index are its pars alone. */
+export function takenFromTheCard(old: ScoringHalf, next: ScoringHalf): TakenFromCard {
+  const parsGone = parseHoleArray(old.pars) !== null && parseHoleArray(next.pars) === null;
+  if (!parsGone) return "index";
+  return hasUsableIndex(old.strokeIndex) ? "both" : "par";
+}
+
 /** A tournament with a round still to play, and each round's card as it was before the save. */
 export interface ToPlayAsItWas {
   t: TournamentRead;
@@ -155,7 +170,7 @@ export async function toPlayOnTheCard(db: LockDb, tournaments: readonly Tourname
  * The card is written: which of those rounds has none now, in words, or null. A round that had none before is Publish's to stop, and not
  * this save's doing. The course is named as it was: a new name in the same press is not saved. The caller throws it (`CourseNotSaved`).
  */
-export async function cardStillNeeded(db: LockDb, asked: readonly ToPlayAsItWas[], whole: boolean): Promise<string | null> {
+export async function cardStillNeeded(db: LockDb, asked: readonly ToPlayAsItWas[], taken: TakenFromCard, door: CardDoor): Promise<string | null> {
   const bare: { round: string; tournament: string; course: string }[] = [];
   for (const { t, before } of asked) {
     const toPlay = stillToPlay(t);
@@ -167,7 +182,7 @@ export async function cardStillNeeded(db: LockDb, asked: readonly ToPlayAsItWas[
   }
   if (bare.length === 0) return null;
   const [first] = bare;
-  return cardStillNeededRefusal({ ...first, course: atCourse(first.course), count: bare.length, whole });
+  return cardStillNeededRefusal({ ...first, course: atCourse(first.course), count: bare.length, taken, door });
 }
 
 /**

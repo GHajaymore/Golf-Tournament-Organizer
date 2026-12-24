@@ -284,7 +284,9 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **A course's card is not emptied under a published round still to be played on it** (24 Dec 2026, batch b, 1): launch's question (`roundCardLines`)
   before and after the one write of a stored card (`writeScoringCard`), by `toPlayOnTheCard` and `cardStillNeeded` in
   `services/course-after-scores.ts`; which rounds are still to play is `stillToPlay` there, for this and for `leftWithNoCard`. Its words are
-  `cardStillNeededRefusal`. `docs/claude/course-cards.md` has the whole of it.
+  `cardStillNeededRefusal`, told which door was pressed (the editor's Save, or Take the directory's card) and what was taken (`takenFromTheCard`).
+  "Takes from the card" is read here as a round's own card is judged (`cardSourceOf`), where eighteen noughts are no index. Re-score's own look
+  (`playedCardQuestion` in `services/corrected-card.ts`) asks only whether the figures are there at all (`parseHoleArray`). Each is right for its rule: a third door asks which. `docs/claude/course-cards.md` has the whole of it.
 - **What a draw is made on is one sentence** (`drawMadeOn` in `services/bracket-view.ts`), for the Bracket and the Draw line of Rounds & formats:
   `qualifiedDrawWords`, or `flightsDrawWords` once the field is divided (24 Dec 2026, batch b, row 2), which the plain board asks as well.
 - **Net skins need a stroke index; low net does not** (24 Dec 2026, the fifteenth sheet, 2): `whyNoStrokes` in `domain/board-without-an-index.ts`

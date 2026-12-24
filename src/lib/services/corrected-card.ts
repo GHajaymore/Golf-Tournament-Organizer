@@ -6,14 +6,14 @@ import { isWholeCard, parseHoleArray } from "../courses";
 import { SCORE_CORRECTED } from "../domain/confirm-again";
 import { cannotKeepWords, type CannotKeep, type TournamentLeft } from "../domain/card-corrected-words";
 import type { CourseResult, PlayedCardChoice } from "../domain/course-payload";
-import { NO_LONGER_IN_DISPUTE } from "../domain/course-put-right";
+import { NO_LONGER_IN_DISPUTE, type CardDoor } from "../domain/course-put-right";
 import { logAudit } from "./action-shared";
 import { boardChanged } from "./board-refresh";
 import { keepOnRecord, roundsToWork, takeOffRecord, type RoundToWork } from "./card-correction";
 import { grossRoundsOffNoIndex, howACasualRoundIsKept, howItIsKept, keepACasualRoundsCard, keepItsCard, roundsWithNoCard, type Keeping, type OldCard } from "./card-kept";
 import { archiveRefusalFor } from "./club-archive";
 import { takeBackAwardsIfChanged } from "./confirm-again";
-import { cardStillNeeded, CourseNotSaved, toPlayOnTheCard, type ToPlayAsItWas } from "./course-after-scores";
+import { cardStillNeeded, CourseNotSaved, takenFromTheCard, toPlayOnTheCard, type ToPlayAsItWas } from "./course-after-scores";
 import { canKeepHistory, playedOnCourse } from "./course-played";
 import { gamesOffTheCard } from "./games-off-the-card";
 import { drawAgainIfClosed } from "./knockout-result";
@@ -219,8 +219,11 @@ export async function writeScoringCard(
   data: Prisma.CourseUncheckedUpdateManyInput,
   /** What the course will hold of its scoring half once this is saved: what was sent, and the half as it was read where it was not. */
   next: ScoringCard,
-  /** What was answered, and the tournaments it was answered for; or null where this save changes nothing they are scored with. */
-  answer: { mode: PlayedCardChoice; asked: readonly string[] } | null,
+  /**
+   * What was answered, the tournaments it was answered for, and the door it was pressed at, whose words a refusal is said in; or null
+   * where this save changes nothing they are scored with.
+   */
+  answer: { mode: PlayedCardChoice; asked: readonly string[]; door: CardDoor } | null,
 ): Promise<CourseResult> {
   const courseId = old.id;
   const keeping = answer?.mode === "keep-history";
@@ -292,7 +295,7 @@ export async function writeScoringCard(
             const count = Object.keys(data).length === 0 ? await tx.course.count({ where: theCardRead }) : (await tx.course.updateMany({ where: theCardRead, data })).count;
             if (count === 0) throw new CardMoved();
             // Asked of what is now written, and thrown, so that the card and every tournament kept on it go back together.
-            const stillNeeded = await cardStillNeeded(tx, needTheCard, parseHoleArray(next.pars) === null);
+            const stillNeeded = answer && (await cardStillNeeded(tx, needTheCard, takenFromTheCard(old, next), answer.door));
             if (stillNeeded) throw new CourseNotSaved(stillNeeded);
             return { kept, stays, keptOnTheOld, stillToPlay };
           },
