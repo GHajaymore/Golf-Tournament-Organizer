@@ -7,14 +7,22 @@ import { TeamEntryClient } from "@/components/TeamEntryClient";
 import { act, pressable } from "./pressable";
 
 /**
- * SEVERAL CARDS SAVED IN ONE PRESS, EACH WITH SOMETHING ABOUT THE DRAW (Golf Product Lead, 24 Dec 2026, section 7; TC-1 to TC-5).
+ * SEVERAL CARDS SAVED IN ONE PRESS, EACH WITH SOMETHING ABOUT THE DRAW (Golf Product Lead, 24 Dec 2026, section 7, TC-1
+ * to TC-5; fifth sheet, section 4, TC-6 to TC-8).
  * Written before it is built, by somebody who is not building it.
  *
  * THE RULE, worked by hand and not from the screens. Every card in a closed round asks the WHOLE draw again, so the last card that
  * was answered is how the draw stands. What is shown after "Saved." is therefore:
- *   1. that the draw has changed, once, if ANY card of the press changed it: the players may be holding the old one;
+ *   1. the news, once, if ANY card of the press moved the draw: that it has changed (the players may be holding the old one) or that it
+ *      is made (they have none at all until they are told). Said in more than one wording, the LAST one: that is the draw as it is now;
  *   2. then the last answer's own sentence, if it is another one;
  *   3. nothing else, and "could not be checked" not at all once a later card WAS checked, also where that answer has no words.
+ * One exception to the first: a draw MADE in this press, where the last card leaves two level for the last place. The app has taken it
+ * away again and no player has heard of it, so only the level sentence is said. Changed and then level is both: they hold the old one.
+ *
+ * A CARD THAT LEAVES TWO LEVEL AS THEY WERE HAS NO WORDS EITHER, and its draw does not stand: there is none. So an answer without words
+ * takes back "could not be checked" and never the level sentence.
+ *
  * A card the club refused, or whose answer was lost, says nothing about the draw, so it takes nothing back.
  *
  * WHAT THE SERVER SAYS WHEN THE DRAW WAS ASKED AND STANDS IS NOT WRITTEN HERE, because its shape is the builder's. It is read off the
@@ -33,16 +41,17 @@ const EVE_FOR_CAL = "The draw has changed: Eve Zz is in for Cal Zz. Look at the 
 const BY_HANDICAP = "The draw has changed. Round 1 was scored by hand, so it takes the players by handicap, lowest first. Check on the Bracket that the right ones are in it, then tell the players.";
 const LEVEL = "Players are level for the last qualifying place, so the draw waits until that is settled.";
 const KEPT = "Who qualified has changed, but the draw is kept because a tie has a result.";
-const SENTENCES = [CHANGED, NOT_CHECKED, EVE_FOR_CAL, BY_HANDICAP, LEVEL, KEPT];
+const MADE = "The draw is made. Look at the Bracket and tell the players.";
+const SENTENCES = [MADE, CHANGED, NOT_CHECKED, EVE_FOR_CAL, BY_HANDICAP, LEVEL, KEPT];
 
 /* ── The club ────────────────────────────────────────────────────────── */
 
 type Row = Record<string, unknown>;
 /**
  * What the club answers one save: "refused" in words, "lost" on the way, "stands" (asked, and the draw is as it was: see above),
- * nothing said, or a sentence.
+ * "still level" (asked, and there is still no draw, for two are level as they were), nothing said, or a sentence.
  */
-type Said = "refused" | "lost" | "stands" | "" | (string & {});
+type Said = "refused" | "lost" | "stands" | "still level" | "" | (string & {});
 type Extra = Record<string, unknown>;
 const REFUSED = "The club did not take that card";
 const club = vi.hoisted(() => ({
@@ -186,6 +195,14 @@ const eighthIsLastEitherWay = async (closed: boolean) => {
   medal(closed);
   return (await T.saveScorecard("s0", P(8), strokes(79))) as RealAnswer;
 };
+/** p05's 75 made p04's 74, hole for hole, so no matching of cards parts them: two are level for the fourth place, and the draw is taken away. */
+const fifthLevelWithFourth = async () => (await T.saveScorecard("s0", P(5), strokes(74))) as RealAnswer;
+/** Then the last man's card, which leaves them level. */
+const eighthLeavesThemLevel = async (closed: boolean) => {
+  medal(closed);
+  await fifthLevelWithFourth();
+  return (await T.saveScorecard("s0", P(8), strokes(79))) as RealAnswer;
+};
 const thirdWinsByOneAndNotTwo = async (closed: boolean) => {
   matches(closed);
   return (await T.saveMatchHoles(THREE_V_FOUR, holesWon("A", 1), [holesWon("A", 2)])) as RealAnswer;
@@ -199,11 +216,12 @@ async function addsWhenItStands(press: (closed: boolean) => Promise<RealAnswer>)
   const asked = beside(await press(true));
   return Object.fromEntries(Object.entries(asked).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(open[k])));
 }
-const stands: { card: Extra; match: Extra; fault: unknown } = { card: {}, match: {}, fault: null };
+const stands: { card: Extra; match: Extra; stillLevel: Extra; fault: unknown } = { card: {}, match: {}, stillLevel: {}, fault: null };
 beforeAll(async () => {
   try {
     stands.card = await addsWhenItStands(eighthIsLastEitherWay);
     stands.match = await addsWhenItStands(thirdWinsByOneAndNotTwo);
+    stands.stillLevel = await addsWhenItStands(eighthLeavesThemLevel);
   } catch (err) {
     stands.fault = err; // thrown by the rows that need it, so the others still say what they say
   }
@@ -260,9 +278,9 @@ const typedAs = (s: Screen, card: string) => (s.byItself ? card.split(":")[1] : 
 /** The answer the club gives, as the server sends it to staff. */
 const asSent = (s: Screen, said: Said): "refused" | "lost" | Extra => {
   if (said === "refused" || said === "lost") return said;
-  if (said !== "stands") return said === "" ? {} : { said };
+  if (said !== "stands" && said !== "still level") return said === "" ? {} : { said };
   if (stands.fault) throw stands.fault;
-  return stands[s.adds];
+  return said === "still level" ? stands.stillLevel : stands[s.adds];
 };
 /** One press that sends a card for each answer, in that order. */
 async function onePress(s: Screen, answers: readonly Said[]) {
@@ -320,9 +338,15 @@ const TWO: Case[] = [
   { called: "the first brings somebody in for a disqualified player, and the second could not be checked: both", answers: [EVE_FOR_CAL, NOT_CHECKED], shown: [EVE_FOR_CAL, NOT_CHECKED] },
   { called: "the first draws a round scored by hand, and the second could not be checked: both", answers: [BY_HANDICAP, NOT_CHECKED], shown: [BY_HANDICAP, NOT_CHECKED] },
   { called: "the first changes it, and the second leaves two level: both, for both are true", answers: [CHANGED, LEVEL], shown: [CHANGED, LEVEL] },
-  { called: "the first leaves two level, and it stands after the second: nobody is level now", answers: [LEVEL, "stands"], shown: [] },
+  // The first took the draw away. The second has no words, and there is still no draw: what is on the screen is still so.
+  { called: "the first leaves two level, and they are level after the second: still said", answers: [LEVEL, "still level"], shown: [LEVEL] },
+  { called: "the first leaves two level, and the second parts them: only that the draw is made", answers: [LEVEL, MADE], shown: [MADE] },
+  { called: "TC-6. the first makes the draw, and it stands after the second: still said", answers: [MADE, "stands"], shown: [MADE] },
+  { called: "TC-7. the first makes the draw, the second could not be checked: both, in that order", answers: [MADE, NOT_CHECKED], shown: [MADE, NOT_CHECKED] },
+  { called: "TC-8. the first makes the draw, the second leaves two level: only that they are level, for that draw is gone and nobody has heard of it", answers: [MADE, LEVEL], shown: [LEVEL] },
 ];
 const ONE: Case[] = [
+  { called: "made", answers: [MADE], shown: [MADE] },
   { called: "changed", answers: [CHANGED], shown: [CHANGED] },
   { called: "could not be checked", answers: [NOT_CHECKED], shown: [NOT_CHECKED] },
   { called: "stands", answers: ["stands"], shown: [] },
@@ -332,6 +356,9 @@ const THREE: Case[] = [
   { called: "changed, could not be checked, stands: only that it has changed", answers: [CHANGED, NOT_CHECKED, "stands"], shown: [CHANGED] },
   { called: "changed, kept for a result, could not be checked: the one between is not said", answers: [CHANGED, KEPT, NOT_CHECKED], shown: [CHANGED, NOT_CHECKED] },
   { called: "could not be checked, changed, could not be checked: each once, the change first", answers: [NOT_CHECKED, CHANGED, NOT_CHECKED], shown: [CHANGED, NOT_CHECKED] },
+  { called: "changed in two wordings, could not be checked: the later wording, then that", answers: [EVE_FOR_CAL, CHANGED, NOT_CHECKED], shown: [CHANGED, NOT_CHECKED] },
+  { called: "made, changed, level: only level, for the players had no draw before this press", answers: [MADE, CHANGED, LEVEL], shown: [LEVEL] },
+  { called: "made, level, and level as they were: only level, though the last answer has no words", answers: [MADE, LEVEL, "still level"], shown: [LEVEL] },
   { called: "could not be checked, refused, stands: the third checked for the first", answers: [NOT_CHECKED, "refused", "stands"], shown: [] },
   { called: "could not be checked, stands, lost: the second checked for the first", answers: [NOT_CHECKED, "stands", "lost"], shown: [] },
 ];
@@ -349,10 +376,15 @@ describe.each([STROKE_CARDS, SIDES, MATCH_CARD])("one press on $called", (screen
   it.each(ONE)("TC-5 CONTROL. one card, one sentence: $called", says);
   it.each(screen.cards.length < 3 ? [] : THREE)("three cards. $called", says);
 
-  it("two cards, each saying in its own way that the draw has changed: said once", async () => {
-    await onePress(screen, [EVE_FOR_CAL, CHANGED]);
-    expect(readOnScreen()).toHaveLength(1);
-    expect(phone.text().split("The draw has changed")).toHaveLength(2);
+  /** The draw as it now is. In both orders, so neither the first one nor a favourite passes; and made then changed is one piece of news. */
+  it.each([
+    { called: "by name, then plainly", answers: [EVE_FOR_CAL, CHANGED] },
+    { called: "plainly, then by name", answers: [CHANGED, EVE_FOR_CAL] },
+    { called: "made, then changed", answers: [MADE, CHANGED] },
+  ])("two cards, two wordings of the news, $called: the last one, once", async ({ answers }) => {
+    await onePress(screen, answers);
+    expect(readOnScreen()).toEqual([answers[1]]);
+    expect(phone.text().split("The draw has changed"), "said once").toHaveLength(2);
   });
 
   it("the next press answers for itself: the last one's change is not said again", async () => {
@@ -413,6 +445,17 @@ describe("what the club answers a save", () => {
     const unasked = await save(false);
     expect(unasked.ok, "CONTROL: taken").toBe(true);
     expect(beside(asked), "the screen cannot know that the draw was checked, so it goes on saying that it was not").not.toEqual(beside(unasked));
+  });
+
+  it("a card that leaves two level as they were: no words, as one card alone has none, and the answer says the draw was asked", async () => {
+    medal(true);
+    const level = await fifthLevelWithFourth();
+    expect([level.said, event().bracketDraw], "SET-UP: two are level, and the draw is taken away").toEqual([LEVEL, ""]);
+    const asked = await eighthLeavesThemLevel(true);
+    expect([asked.ok, asked.said ?? "", event().bracketDraw, firstRound().drawOwedAt], "CONTROL: taken, nothing new to tell, still no draw, and nothing owed").toEqual([true, "", "", null]);
+    const unasked = await eighthLeavesThemLevel(false);
+    expect(unasked.ok, "CONTROL: taken").toBe(true);
+    expect(beside(asked), "the screen cannot know that the draw was checked").not.toEqual(beside(unasked));
   });
 
   it("a match saved while the tournament is busy: the one sentence, and nothing that says the draw was asked", async () => {
