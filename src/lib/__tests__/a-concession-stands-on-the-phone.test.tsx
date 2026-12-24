@@ -20,25 +20,32 @@ import { act, pressable } from "./pressable";
  * about 15 seconds later the queue sent the result again; the club then read a concession already there, took it off, and the
  * phone said Sent. Nobody had pressed anything.
  *
- * THE RULE (Golf Product Lead, 24 Dec 2026, sheet r section 3 and sheet s, 1d): a refused copy leaves the queue, and nothing is
- * sent again over a concession without a person. A person who presses Save again by hand is a rule of its own, and not here.
+ * THE RULE (Golf Product Lead, 24 Dec 2026, sheet r section 3 and sheet s, 1d and 1e): a refused copy leaves the queue, and
+ * nothing is sent again over a concession without a person. And a second way: the copy says what its page drew when the person
+ * pressed, never what the page draws when it is sent, so whenever it arrives it is refused (sheet s, case 4).
  *
  * TWO HALVES, JOINED. The refusal the phone is handed is the one the REAL door gives, over a database in memory
  * (`stand-in-db.ts`), so a door that stops marking it turns the phone's own rows red too. Then the real screen, its queue and its
  * timers, against a club that answers by the server's rules.
  */
-type Opts = { readHoles?: HoleResult[]; startedFrom?: HoleResult[][] };
+type Opts = { readHoles?: HoleResult[]; startedFrom?: HoleResult[][]; concession?: string };
 type Answer = ResultSaved;
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
 const who = vi.hoisted(() => ({ role: "player" }));
 /** What the organizer records between a door's read of the match and its write. */
 const race = vi.hoisted(() => ({ lands: null as (() => void) | null }));
 const drawn = vi.hoisted(() => ({ now: null as unknown }));
-/** The club the phone sends to. `loses`: so many results never arrive. `refuses`: what the next one is answered, as the organizer records. */
-const club = vi.hoisted(() => ({ holes: [] as unknown[], mark: "", conceded: "", answers: true, loses: 0, refuses: null as unknown, sends: 0 }));
+/**
+ * The club the phone sends to. `loses`: so many results never arrive. `refuses`: what a result is answered as the organizer records,
+ * and every one after it while that stands. `forgets`: so many of those answers are lost on their way back. `waits`: an answer held
+ * until it is let go. `drew`: what each send said its page had drawn as conceded.
+ */
+const club = vi.hoisted(() => ({
+  holes: [] as unknown[], mark: "", conceded: "", answers: true, loses: 0, refuses: null as unknown, sends: 0, forgets: 0, waits: null as null | Promise<void>, drew: [] as unknown[],
+}));
 
 const takesHoles = vi.hoisted(() => ({ now: (async () => ({ ok: true })) as (sent: unknown, read: unknown) => Promise<unknown> }));
-const takesResult = vi.hoisted(() => ({ now: (async () => ({ ok: true })) as (winner: unknown, margin: string, startedFrom: unknown) => Promise<unknown> }));
+const takesResult = vi.hoisted(() => ({ now: (async () => ({ ok: true })) as (winner: unknown, margin: string, startedFrom: unknown, drew: unknown) => Promise<unknown> }));
 
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
 vi.mock("@/lib/db", () => ({
@@ -73,7 +80,7 @@ vi.mock("@/components/PlayShell", () => ({ Shell: (p: { children: unknown }) => 
 vi.mock("@/app/actions/play", async (orig) => ({
   ...(await orig<object>()),
   savePlayMatchHoles: (_id: string, sent: HoleResult[], opts: Opts) => takesHoles.now(sent, opts.readHoles),
-  savePlayMatchResult: (_id: string, winner: string, margin: string, opts: Opts) => takesResult.now(winner, margin, opts.startedFrom),
+  savePlayMatchResult: (_id: string, winner: string, margin: string, opts: Opts) => takesResult.now(winner, margin, opts.startedFrom, opts.concession),
 }));
 
 const P = await vi.importActual<typeof import("@/app/actions/play")>("@/app/actions/play");
@@ -89,7 +96,9 @@ const LANDED: HoleResult[] = BLANK.map((_, i) => (i === 1 ? "B" : n));
 
 /* The sentences, written out from sheet r, section 3, and `a-concession-meets-the-committees-own-press.test.ts`. */
 const PLAYER_READS =
-  "Not saved. The organizer recorded that zz ann conceded this match while you were saving, so zz bea is the winner. Reload to see it. If that is wrong, tell the organizer.";
+  "Not saved. The organizer recorded that zz ann conceded this match, so zz bea is the winner. Reload to see it. If that is wrong, tell the organizer.";
+const PLAYER_READS_OF_AN_ABSENCE =
+  "Not saved. The organizer recorded that zz ann did not turn up for this match. Reload to see it. If that is wrong, tell the organizer.";
 const ORGANIZER_READS = "Not saved. This match has been entered somewhere else since you opened it: zz ann conceded. Reload to see it. If that is wrong, enter the result again.";
 const ON_THE_RECORD = "zz Bea: zz ann v zz bea: a result sent from zz Bea's phone (zz ann won 2&1) was not taken, because the match had been conceded.";
 
@@ -114,36 +123,40 @@ function theClubHolds(holes: HoleResult[], over: Row = {}) {
   fake.add("Match", { id: "m", eventId: "e", stageId: "s", groupId: "", round: 1, playerAId: "ann", playerBId: "bea", holes: JSON.stringify(holes), ...over });
 }
 
-type Door = { door: string; role: "player" | "admin"; reads: string; send: (from: HoleResult[][]) => Promise<Answer>; page: () => ReactElement };
+/** `page`: as it draws the match, with nobody conceding, or with this side. `ofAnAbsence`: what is read where the pair did not turn up. */
+type Door = {
+  door: string; role: "player" | "admin"; reads: string; ofAnAbsence: string; send: (from: HoleResult[][], drew?: string) => Promise<Answer>; page: (drew?: string) => ReactElement;
+};
 /** The match as each page drew it: the typed 2&1. */
 const shown = {
   id: "m", aId: "ann", bId: "bea", aName: "zz ann", bName: "zz bea", aPlayers: [], bPlayers: [], aTeam: "", bTeam: "", aHandicap: 0, bHandicap: 0,
   holes: TWO_AND_ONE, resultOnly: NO_NINES,
 };
 const SIDES = { ids: ["ann", "bea"] as const, names: ["zz ann", "zz bea"] as const };
-const myMatch = () => (
+const myMatch = (drew = "") => (
   <MatchKeeper
-    match={shown} sides={SIDES} drawnAgain={false} kept={{ door: "me", playerId: "bea", eventId: "e", stageId: "s", matchWord: "match" }}
+    match={{ ...shown, concession: drew }} sides={SIDES} drawnAgain={false} kept={{ door: "me", playerId: "bea", eventId: "e", stageId: "s", matchWord: "match" }}
     holes={HOLES} pars={FOURS} stageId="s" roundLabel="Round 1" eventName="zz event"
     saveHoles={async (_id, sent, read) => (await takesHoles.now(sent, read)) as { ok: boolean; error?: string; holes?: HoleResult[] }}
-    saveResult={async (_id, winner, margin, _nines, startedFrom) => (await takesResult.now(winner, margin, startedFrom)) as ResultSaved}
+    saveResult={async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, drew) => (await takesResult.now(winner, margin, startedFrom, drew)) as ResultSaved}
   />
 );
-const signedIn = (from: HoleResult[][]) => T.keepMyMatchResult("m", "A", "2&1", null, from);
+const signedIn = (from: HoleResult[][], drew?: string) => T.keepMyMatchResult("m", "A", "2&1", null, from, undefined, undefined, drew);
 const DOORS: Door[] = [
   {
     door: "Bea's phone on the round code",
     role: "player",
     reads: PLAYER_READS,
-    send: (from) => P.savePlayMatchResult("m", "A", "2&1", { startedFrom: from }),
-    page: () => (
+    ofAnAbsence: PLAYER_READS_OF_AN_ABSENCE,
+    send: (from, drew) => P.savePlayMatchResult("m", "A", "2&1", { startedFrom: from, concession: drew }),
+    page: (drew = "") => (
       <PlayMatchStep
-        stage="score" stageId="s" eventId="e" playerId="bea" playerName="zz Bea" holes={HOLES} pars={FOURS} roundLabel="Round 1" eventName="zz event" sides={SIDES} match={shown}
+        stage="score" stageId="s" eventId="e" playerId="bea" playerName="zz Bea" holes={HOLES} pars={FOURS} roundLabel="Round 1" eventName="zz event" sides={SIDES} match={{ ...shown, concession: drew }}
       />
     ),
   },
-  { door: "Bea's phone, signed in", role: "player", reads: PLAYER_READS, send: signedIn, page: myMatch },
-  { door: "an organizer's phone, signed in", role: "admin", reads: ORGANIZER_READS, send: signedIn, page: myMatch },
+  { door: "Bea's phone, signed in", role: "player", reads: PLAYER_READS, ofAnAbsence: PLAYER_READS_OF_AN_ABSENCE, send: signedIn, page: myMatch },
+  { door: "an organizer's phone, signed in", role: "admin", reads: ORGANIZER_READS, ofAnAbsence: MATCH_CHANGED_ELSEWHERE, send: signedIn, page: myMatch },
 ];
 const PLAYERS = DOORS.filter((d) => d.role === "player");
 
@@ -175,9 +188,20 @@ describe.each(DOORS)("$door: the club's own answer", (door) => {
     expect(lines(), "the Committee's line speaks of a player's phone").toEqual(door.role === "player" ? [ON_THE_RECORD] : []);
   });
 
+  it("the same copy sent again, as a hole tapped and taken off meanwhile sends it, or an answer that was lost: refused the same, with one line", async () => {
+    await refusedBy(door, CONCEDED);
+    for (const again of ["at once", "15 seconds later"]) {
+      const answer = await door.send([TWO_AND_ONE, LANDED]);
+      expect(answer, again).toMatchObject({ ok: false, error: door.reads });
+      expect(sendFate(answer), again).toBe("forgotten");
+    }
+    expect(match()).toMatchObject({ ...CONCEDED, holes: JSON.stringify(LANDED), resultOnly: "" });
+    expect(lines()).toHaveLength(door.role === "player" ? 1 : 0);
+  });
+
   it("a pair recorded as not turning up: not sent again either, and the club has none of it, so the phone keeps it", async () => {
     const answer = await refusedBy(door, ABSENT);
-    expect(answer).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(answer).toMatchObject({ ok: false, error: door.ofAnAbsence });
     expect(sendFate(answer)).toBe("kept");
   });
 
@@ -221,14 +245,26 @@ describe.each(PLAYERS)("$door: the refusals the phone may go on sending", (door)
     expect(match()).toEqual(recorded);
   });
 
-  it("a concession taken back in that moment: the match goes on, so the result is sent again and lands", async () => {
-    theClubHolds(LANDED, CONCEDED);
-    race.lands = () => void Object.assign(match(), { forfeitedBy: "" });
+  it("who was not there, taken back in that moment: the match goes on, so the result is sent again and lands", async () => {
+    theClubHolds(LANDED, { absentSide: "ann" });
+    race.lands = () => void Object.assign(match(), { absentSide: "" });
     const first = await door.send([TWO_AND_ONE, LANDED]);
+    expect(race.lands, "STAGING").toBeNull();
     expect(first).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
     expect(sendFate(first)).toBe("again");
     expect(await door.send([TWO_AND_ONE, LANDED])).toMatchObject({ ok: true });
-    expect(match()).toMatchObject({ forfeitedBy: "", holes: JSON.stringify(TWO_AND_ONE) });
+    expect(match()).toMatchObject({ absentSide: "", holes: JSON.stringify(TWO_AND_ONE) });
+  });
+});
+
+describe.each(DOORS)("$door: a copy from a page that drew a concession taken back since", (door) => {
+  it("is not taken, and is not sent again: what it says it drew can never be true of the match again", async () => {
+    theClubHolds(LANDED);
+    who.role = door.role;
+    const answer = await door.send([TWO_AND_ONE, LANDED], "ann");
+    expect(answer).toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
+    expect(sendFate(answer)).toBe("kept");
+    expect(match()).toMatchObject({ holes: JSON.stringify(LANDED), forfeitedBy: "" });
   });
 });
 
@@ -253,30 +289,35 @@ takesHoles.now = async (sent, read) => {
   if (!club.answers) throw new TypeError("Failed to fetch");
   return verdict.ok ? { ok: true, holes: club.holes } : { ok: false, error: "Two results for one hole.", holes: club.holes };
 };
-takesResult.now = async (winner, margin, startedFrom) => {
+takesResult.now = async (winner, margin, startedFrom, drew) => {
   club.sends += 1;
+  club.drew.push(drew);
   if (club.loses > 0) {
     club.loses -= 1;
     throw new TypeError("Failed to fetch");
   }
   if (club.refuses !== null) {
-    const answer = club.refuses;
-    Object.assign(club, { refuses: null, conceded: "ann" });
-    return answer;
+    // The real door's own answer (`refusedBy`), and the same one to every send after it: "the same copy sent again" above.
+    club.conceded = "ann";
+    if (club.waits) await club.waits;
+    if (club.forgets > 0) {
+      club.forgets -= 1;
+      throw new TypeError("Failed to fetch");
+    }
+    return club.refuses;
   }
   const holes = marginToHoles(winner as "A" | "B" | "H", margin, HOLES);
   const writing = { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
-  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: HOLES, writing, startedFrom, undoesConcession: club.conceded !== "" });
+  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.mark }, total: HOLES, writing, startedFrom });
   if (over !== "already" && over !== "write") return refusedOver(over);
-  // As the door is today: it read the concession, so its write takes it off.
-  if (over === "write") Object.assign(club, { holes, mark: writing.resultOnly, conceded: "" });
+  if (over === "write") Object.assign(club, { holes, mark: writing.resultOnly });
   return { ok: true };
 };
 
 /** The page open on the 2&1; the 2nd tapped, stored with its answer lost, and taken off again: the result is in the queue. */
 async function theResultIsInTheQueue(door: Door) {
   vi.useFakeTimers();
-  Object.assign(club, { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES), conceded: "", answers: true, sends: 0 });
+  Object.assign(club, { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES), conceded: "", answers: true, sends: 0, drew: [], waits: null, forgets: 0 });
   phone = await pressable(<i />);
   phone.show(door.page());
   await wait(10);
@@ -317,12 +358,91 @@ describe.each(DOORS)("$door: a result sent again by the phone's own queue", (doo
     expect(saysInTheStatus()).toContain(door.reads);
   });
 
+  it("the 2nd tapped and taken off again while the refusal is on its way: the same result goes once more, is refused, and leaves the queue", async () => {
+    club.refuses = await refusedBy(door, CONCEDED);
+    await theResultIsInTheQueue(door);
+    let letGo = () => {};
+    club.waits = new Promise<void>((go) => (letGo = go));
+    await wait(1_500);
+    expect(club.sends, "STAGING: it is out, and not answered").toBe(1);
+    act(() => card().onPick(1, "B"));
+    act(() => card().onPick(1, "B"));
+    club.waits = null;
+    letGo();
+    await wait(60_000);
+    expect(club.sends, "it went on being sent, with nobody pressing anything").toBeLessThanOrEqual(2);
+    expect({ conceded: club.conceded, holes: club.holes }).toEqual({ conceded: "ann", holes: LANDED });
+    expect(saysInTheStatus()).toContain(door.reads);
+    expect(under("tourneyhq:pending-card:"), "still in the queue").toEqual([]);
+  });
+
+  it("the refusal is lost on its way back: sent again after its wait, refused the same, and then it leaves the queue", async () => {
+    club.refuses = await refusedBy(door, CONCEDED);
+    await theResultIsInTheQueue(door);
+    club.forgets = 1;
+    await wait(3_000);
+    expect(club.sends, "STAGING: it went, and no answer came").toBe(1);
+    await wait(60_000);
+    expect({ sends: club.sends, conceded: club.conceded, holes: club.holes }).toEqual({ sends: 2, conceded: "ann", holes: LANDED });
+    expect(saysInTheStatus()).toContain(door.reads);
+    expect(under("tourneyhq:pending-card:"), "still in the queue").toEqual([]);
+  });
+
+  /*
+   * CASE 4. The result waits with no signal while the organizer records the concession and the page is drawn again, saying so. The
+   * copy was made on a page that drew none, and that is what it goes on saying: a send that said what the page draws NOW would be
+   * staff's word for taking the concession off, with nobody having pressed anything.
+   */
+  it("no signal, and the page is drawn again with the concession on it: the copy still says it drew none, and is refused", async () => {
+    club.refuses = await refusedBy(door, CONCEDED);
+    club.loses = 1;
+    await theResultIsInTheQueue(door);
+    await wait(1_500);
+    expect(club.sends, "STAGING: it went, and never arrived").toBe(1);
+    theScreen().show(door.page("ann"));
+    await wait(30_000);
+    expect(club.drew.map((d) => d ?? ""), "what the page draws now was sent as what the person saw").toEqual(["", ""]);
+    expect({ conceded: club.conceded, holes: club.holes }).toEqual({ conceded: "ann", holes: LANDED });
+    expect(under("tourneyhq:pending-card:")).toEqual([]);
+  });
+
+  it("the phone put away and the match opened again, the page now drawing the concession: the copy it finds says what it always did", async () => {
+    club.refuses = await refusedBy(door, CONCEDED);
+    club.loses = 5;
+    await theResultIsInTheQueue(door);
+    await wait(1_500);
+    theScreen().show(<i />);
+    await wait(10);
+    const waiting = under("tourneyhq:pending-card:");
+    expect(waiting, "STAGING: the copy waits on the phone").toHaveLength(1);
+    Object.assign(club, { loses: 0, drew: [] });
+    theScreen().show(door.page("ann"));
+    await wait(30_000);
+    expect(club.drew.map((d) => d ?? ""), "the copy was made over as this page's, which draws the concession").toEqual([""]);
+    expect({ conceded: club.conceded, holes: club.holes }).toEqual({ conceded: "ann", holes: LANDED });
+  });
+
+  it("CONTROL: a hole tapped and taken off on a page that draws the concession: this one says so", async () => {
+    vi.useFakeTimers();
+    Object.assign(club, { holes: TWO_AND_ONE, mark: resultOnlyColumn(TWO_AND_ONE, NO_NINES), conceded: "", answers: false, sends: 0, drew: [], waits: null, forgets: 0 });
+    phone = await pressable(<i />);
+    phone.show(door.page("ann"));
+    await wait(10);
+    tab(0);
+    act(() => card().onPick(1, "B"));
+    await wait(1_000);
+    club.answers = true;
+    act(() => card().onPick(1, "B"));
+    await wait(3_000);
+    expect(club.drew).toEqual(["ann"]);
+  });
+
   it("refused because the pair did not turn up: nothing more is sent, and the phone keeps it as the result it was", async () => {
     club.refuses = await refusedBy(door, ABSENT);
     await theResultIsInTheQueue(door);
     await wait(43_000);
     expect({ sends: club.sends, conceded: club.conceded }).toEqual({ sends: 1, conceded: "ann" });
-    expect(saysInTheStatus()).toContain(`Not saved. ${MATCH_CHANGED_ELSEWHERE}`);
+    expect(saysInTheStatus(), "said once").toContain(`Not saved. ${door.ofAnAbsence.replace("Not saved. ", "")}`);
     expect(under("tourneyhq:pending-card:"), "still in the queue").toEqual([]);
     const kept = under("tourneyhq:not-taken:").flatMap((v) => JSON.parse(v) as KeptOnThePhone[]);
     expect(kept.map((k) => keptCardWords(k)), "read out to the club as eighteen holes taken off").toEqual([{ match: expect.stringContaining("zz ann v zz bea"), held: "Result: zz ann won 2&1." }]);

@@ -27,6 +27,8 @@ import { readResultOnly } from "../src/lib/domain/result-only";
  *   a confirm after it changed   Confirm result and Dispute name the new result and judge nothing; reloaded, Confirm works
  *   a result against a           Bram's concession is recorded as the desk's result for him is being saved: the desk is asked,
  *   concession                   by name. No leaves the concession; yes, the Committee's decision, replaces it
+ *   the same, recorded hours     the starter's page is from before it: asked at every press, and a no leaves it. Reloaded, the page
+ *   before                       draws “Conceded by”, and the result then replaces it with no question
  *   a list approved              two of three are signed off, and the third is named, with its new result, and still waits
  *   a player's own phone         "Confirm the result", and "That's not right", held on the air while the result is corrected
  *                                judge nothing
@@ -709,6 +711,59 @@ test("a result typed at the desk as a concession is recorded: the desk is asked,
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await closeAll(a.context());
+  }
+});
+
+// Golf Product Lead, 24 Dec 2026, sheet s, cases 6 and 11.
+test("a result typed at a second desk, over a concession its page is too old to show: asked each time, and a no leaves it; reloaded, it is replaced with no question", async ({ browser }, info) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  const b = await staffPhone(browser, info, starter, errors, "the starter");
+  const { playerBId: bram } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { playerBId: true } });
+  const ASKED = "This match has been entered somewhere else since you opened it: Zz Bram conceded. Replace that with Zz Bram won 2&1?";
+  const asked: string[] = [];
+  b.on("dialog", (d) => {
+    asked.push(d.message());
+    void d.dismiss();
+  });
+  const conceded = { ...IS_BLANK, forfeitedBy: bram };
+  /** Bram's 2&1 applied, and the club's whole answer read. */
+  const bramWins = async () => {
+    await pressRadio(b.getByRole("radio", { name: "Zz Bram" }));
+    await b.getByPlaceholder("3&2").fill("2&1");
+    const apply = b.getByRole("button", { name: /Apply result/ });
+    await expect(apply).toBeEnabled({ timeout: 20_000 });
+    const answer = b.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"], { timeout: 20_000 });
+    await apply.click();
+    await (await answer).finished();
+  };
+  try {
+    await test.step("the starter's page is open on the blank match; the organizer records that Bram conceded", async () => {
+      await openEntry(b, ids.singles);
+      await openResultForm(b);
+      await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: bram, scoredAt: new Date() } });
+    });
+
+    await test.step("Bram's 2&1, applied twice: asked who conceded each time, and a no writes nothing", async () => {
+      for (const times of [1, 2]) {
+        await bramWins();
+        await expect.poll(() => asked, { timeout: 20_000, message: `press ${times}: the starter was not asked, or was asked something else` }).toEqual(new Array(times).fill(ASKED));
+        await says(b, "Not saved. The club has Zz Bram conceded, entered somewhere else. Reload to see it.");
+        expect(await row(), `press ${times}: the answer was no, and the concession did not stand`).toEqual(conceded);
+      }
+    });
+
+    await test.step("CONTROL: reloaded, the page says who conceded, and the 2&1 replaces it, asked nothing", async () => {
+      await openEntry(b, ids.singles);
+      await says(b, "Conceded by Zz Bram.");
+      await openResultForm(b);
+      await bramWins();
+      await expect.poll(() => row(), { timeout: 20_000, message: "a concession the page showed was not replaced" }).toEqual({ status: "pending", played: 17, aUp: -2, forfeitedBy: "" });
+      expect(asked, "asked about a concession the page itself shows").toHaveLength(2);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await closeAll(b.context());
   }
 });
 

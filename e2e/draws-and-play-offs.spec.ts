@@ -450,6 +450,22 @@ test("the play-off for third: Clear the result takes back only the result its ow
       await clearIt(page);
       await expect.poll(held, { timeout: 20_000, message: "the result on the screen was not cleared" }).toEqual({ up: 0, played: 0 });
     });
+
+    // Golf Product Lead, 24 Dec 2026, sheet s: “won” here says whose concession its card drew, as Clear does.
+    await test.step("still to play on the first's screen, and a player has conceded since: “won” is told of it, and the concession stands", async () => {
+      const margin = card(page).getByRole("textbox", { name: /^Margin, / });
+      await expect(margin).toBeVisible({ timeout: 20_000 });
+      // Set-up: how a concession comes to be on the row is not the thing under test.
+      await prisma.match.update({ where: { id: playOff }, data: { forfeitedBy: a.id, scoredAt: new Date() } });
+      await margin.fill("2&1");
+      await card(page).getByRole("button", { name: `${a.name} won`, exact: true }).click();
+      await expect(card(page).locator(".form-error"), "the concession was replaced with nothing said, or said in other words").toHaveText(
+        `Not saved. This match has been entered somewhere else since you opened it: ${a.name} conceded. Reload to see it. If that is wrong, enter the result again.`,
+        { timeout: 20_000 },
+      );
+      const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: playOff }, select: { forfeitedBy: true } });
+      expect({ ...(await held()), forfeitedBy }).toEqual({ up: 0, played: 0, forfeitedBy: a.id });
+    });
     await other.close();
   } finally {
     await dropClub(mark);

@@ -4,6 +4,7 @@ import {
   matchCardQuestion,
   matchCardSender,
   ownWritesAfter,
+  queuedFor,
   readAfterOwnSaves,
   saidOnTheCopy,
   sendAgainstBase,
@@ -544,6 +545,18 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     // Only holes the save changed AND the row took as sent become own.
     expect(ownWritesAfter<CardCell>({ own: [undefined, undefined, 7], sent: [3, 4, 7], read: [null, 4, 7], stored: [3, 4, 7] })).toEqual([3, undefined, 7]);
     expect(ownWritesAfter<CardCell>({ own: [undefined], sent: [4], read: [null], stored: [3] })).toEqual([undefined]);
+  });
+});
+
+/** Golf Product Lead, 24 Dec 2026, sheet s, decision 1: a queued copy goes on saying what its page drew when the person pressed. */
+describe("whose concession the page drew, on the copy (queuedFor)", () => {
+  const sides = { ids: ["zz-ann", "zz-bea"], names: ["zz-Ann", "zz-Bea"] } as const;
+  const made = (concession: string | undefined) => queuedFor<CardCell>({ strokes: [4], read: [null] }, sides, null, concession);
+  it("is on it, beside the pair", () => {
+    expect(made("zz-bea")).toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names, concession: "zz-bea" });
+  });
+  it.each(["", undefined])("a page that drew none leaves the copy as it always was: %j", (concession) => {
+    expect(made(concession)).toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names });
   });
 });
 

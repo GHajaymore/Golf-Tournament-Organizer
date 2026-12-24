@@ -433,6 +433,18 @@ describe("KC1 to KC11 (Principal Engineer, Kept copies on both doors, 23 Dec; RE
     expect(club.calls.length, "the mounted keeper SENT the kept copy (read at mount, never sent)").toBe(sent);
   });
 
+  // The review of ac670efed: "Not saved. Not saved. This match has been changed since." Once is enough, as at the refusal itself.
+  it("KC12. the club's sentence opens with “Not saved.”: the card opened again says it once, and the sentence whole", async () => {
+    const REST = "zz-Dee did not turn up for this match. Reload to see it.";
+    await stoppedOn(by(CAL), `Not saved. ${REST}`, [[1, "A"]]);
+    phone.show(tapCard(by(CAL)));
+    await wait(10);
+    expect((drawn.now as Drawn).holes[0], "STAGING: the kept hole is on the card").toBe("A");
+    const said = phone.box.all().filter((x) => x.getAttribute("role") === "status").map((x) => x.textContent);
+    expect(said).toContain(`Not saved. ${REST}`);
+    expect(count(phone.text(), "Not saved. Not saved.")).toBe(0);
+  });
+
   it.each([
     { said: "Result: zz-Cal won 3&2.", winner: 0, margin: "3&2" },
     { said: "Result: match halved.", winner: 1, margin: "" },

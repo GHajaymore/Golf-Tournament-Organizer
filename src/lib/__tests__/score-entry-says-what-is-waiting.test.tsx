@@ -2,6 +2,7 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
 import { typedKey } from "@/lib/domain/kept-typing";
+import { concessionMark } from "@/lib/domain/concession-stands";
 import { heldAs } from "@/lib/domain/entry-under";
 import { deriveNetHoles, marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
@@ -87,8 +88,8 @@ vi.mock("@/app/actions/tournament", async () => {
   return {
     saveMatchHoles: (id: string, sent: HoleResult[], from: HoleResult[][]) =>
       at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
-    applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, replaces?: string) =>
-      at("result", [id, winner, margin, nines, from, replaces], () => {
+    applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][], _seen?: unknown, concession?: string) =>
+      at("result", [id, winner, margin, nines, from, concession], () => {
         const by = club.concedes.shift();
         const held = club.held[id];
         if (by === undefined) return clubTakesResult(held, marginToHoles(winner, margin, 4), nines, from);
@@ -766,7 +767,7 @@ describe("a Final result on the desk", () => {
       await apply();
       expect(asked).toEqual([ASKED]);
       expect(sent("result"), "it was sent again with nobody saying yes").toHaveLength(1);
-      expect(sent("result")[0][5], "a first press names no concession").toBeUndefined();
+      expect(sent("result")[0][5], "the press does not say that its page drew nobody conceding").toBe("");
       expect(club.held.m1.holes).toEqual([n, n, n, n]);
       expect(phone.text()).toContain(TOLD);
       expect([thereIs(SAVE), namesIt()], "a result nobody said yes to is waiting to go").toEqual([false, false]);
@@ -780,10 +781,21 @@ describe("a Final result on the desk", () => {
       await apply();
       expect(asked).toEqual([ASKED]);
       expect(sent("result").map((a) => a[4]).at(-1), "it does not say which match it was told of").toEqual([["B", n, n, n]]);
-      expect(sent("result").map((a) => a[5]), "the yes does not say which concession it is for").toEqual([undefined, "m1a"]);
+      expect(sent("result").map((a) => a[5]), "the yes does not say which concession it is for").toEqual(["", "m1a"]);
       heldAsResult("m1", TWO_AND_ONE);
       expect(phone.text()).toMatch(/\bSaved\b/);
       expect(phone.text()).not.toContain("Not saved");
+    });
+
+    it.each([
+      ["a concession", { forfeitedBy: "m1a" }, "m1a"],
+      ["a pair that did not turn up", { forfeitedBy: "m1a", absentSide: "m1a" }, concessionMark({ forfeitedBy: "m1a", absentSide: "m1a" })],
+    ])("a page that drew %s says so with its first press, and is asked nothing (case 11)", async (_what, over, drew) => {
+      await open("match-result", theMatch("m1", over));
+      await apply();
+      expect(asked).toEqual([]);
+      expect(sent("result").map((a) => a[5])).toEqual([drew]);
+      heldAsResult("m1", TWO_AND_ONE);
     });
 
     it("a yes is for the concession it named: another recorded since is asked about by its own name, and a no there leaves it", async () => {
