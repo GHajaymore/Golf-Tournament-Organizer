@@ -41,6 +41,23 @@ const isWon = (c: AnyHole | undefined): c is HoleWon => c === "A" || c === "B" |
 /** Do two holes say the same: who won it, letter for letter; a score or a pick-up by what is said of it (`sameAnswer`). */
 export const sameHole = (a: AnyHole | undefined, b: AnyHole | undefined): boolean => (isWon(a) || isWon(b) ? a === b : sameAnswer(a, b));
 
+/**
+ * A SAVE THAT LANDED WITH ANOTHER PHONE'S HOLES. Every hole where the stored card differs from what was sent is
+ * one this phone did not change against its read: those are the other phone's, the server kept them, and the save
+ * is done. A difference on a hole this phone DID change is a real refusal.
+ */
+export function differsOnlyWhereUntouched(
+  sent: readonly AnyHole[],
+  read: readonly AnyHole[],
+  stored: readonly AnyHole[],
+): boolean {
+  const n = Math.max(sent.length, read.length, stored.length);
+  for (let i = 0; i < n; i += 1) {
+    if (!sameHole(stored[i], sent[i]) && !sameHole(sent[i], read[i])) return false;
+  }
+  return true;
+}
+
 export type HoleConflict<C extends AnyHole = CardCell> = { index: number; read: C | null; theirs: C | null; mine: C | null };
 
 /** `C` is what the caller's cells can be: plain strokes, or strokes and "P" (a hole said to be picked up, `cardCells`). */

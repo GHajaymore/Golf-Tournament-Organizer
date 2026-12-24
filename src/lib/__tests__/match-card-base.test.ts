@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  differsOnlyWhereUntouched,
   fitCard,
   matchCardQuestion,
   matchCardSender,
@@ -12,7 +11,7 @@ import {
   type MatchCardSave,
   type QueuedMatchCard,
 } from "@/lib/domain/match-card-base";
-import { cardConflictWords, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
+import { cardConflictWords, differsOnlyWhereUntouched, writeWhatChanged, type CardCell } from "@/lib/domain/card-write";
 import { TakenLate } from "@/lib/domain/club-card";
 import { readSource } from "./source";
 
