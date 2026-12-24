@@ -59,27 +59,26 @@ export function bracketFlightsPropsOf(state: EventState, who: { isAdmin: boolean
             : "",
   }));
   // A flight of one, by the tie she stands in (24 Dec 2026). A flight that has gone keeps its place in this list, and is not drawn.
-  const alone = new Map(loneFlightsOf(state).map(({ lone }) => [lone.key, lone]));
+  const alone = new Map(loneFlightsOf(state).map((f) => [f.lone.key, f]));
   const flights = state.flights
     ? state.flights.plan.brackets.map((b, i) => {
-        const key = `${flightKind(i)}-0-0`;
-        const lone = alone.get(key);
+        const only = alone.get(`${flightKind(i)}-0-0`);
         return {
           name: b.name,
-          key,
           size: b.size,
           byes: b.byes,
           rounds: b.rounds,
-          players: (lone ? [lone.playerId] : b.playerIds).map((id) => {
+          players: (only ? [only.lone.playerId] : b.playerIds).map((id) => {
             const row = playerRow.get(id);
             return { id, name: row?.name ?? "A player who has left", index: row ? indexLabel(row) : "" };
           }),
-          ...(lone ? { recorded: lone.recorded, left: lone.left } : {}),
+          // Its note and its press, for the flights the server would record a winner of and for no other.
+          ...(only ? { key: only.lone.key, recorded: only.lone.recorded, left: only.lone.left, choices: only.choices } : {}),
         };
       })
     : null;
   // She had no opponent to go through, so she is told of in her own flight's words and never among these.
-  const aloneIds = new Set([...alone.values()].map((lone) => lone.playerId));
+  const aloneIds = new Set([...alone.values()].map((f) => f.lone.playerId));
   return {
     fieldSize: state.qualifiers.length,
     criteria,

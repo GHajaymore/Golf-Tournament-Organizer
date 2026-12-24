@@ -1,5 +1,5 @@
 import { isBracketMode, knockoutProgress, playersInDraw, type BracketMode } from "@/lib/domain/bracket";
-import { inFlights, loneFlightIn, whoHasLeft, type LoneChoices, type LoneFlight } from "@/lib/domain/flight-of-one";
+import { inFlights, loneChoices, loneFlightIn, whoHasLeft, type LoneChoices, type LoneFlight } from "@/lib/domain/flight-of-one";
 import { bracketDraws } from "@/lib/domain/my-tie";
 import type { EventState } from "./tournament";
 
@@ -16,6 +16,5 @@ export function loneFlightsOf(state: EventState): Array<{ lone: LoneFlight; choi
   const alone = draws.flatMap((d) => loneFlightIn(d, hasLeft) ?? []);
   // The first result fixes who is in which flight, a flight of one's among them, so from then a move is no longer one of the choices.
   const fixed = knockoutProgress(...draws.map((d) => d.view)).decided > 0 || alone.some((lone) => lone.recorded);
-  const choices: LoneChoices = fixed ? "record" : mode === "split" ? "one-bracket" : "move";
-  return alone.map((lone) => ({ lone, choices }));
+  return alone.map((lone) => ({ lone, choices: loneChoices(mode, fixed) }));
 }

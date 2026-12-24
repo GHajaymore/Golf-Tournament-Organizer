@@ -28,6 +28,8 @@ export function flightInWordsFirst(name: string): string {
 
 /** What the committee may do about her: before any result, after one, or where the flights are made by number and nobody is moved. */
 export type LoneChoices = "move" | "record" | "one-bracket";
+/** Which of them, for the arrangement: the first result fixes who is in which flight, and from then nobody is moved. */
+export const loneChoices = (mode: BracketMode, fixed: boolean): LoneChoices => (fixed ? "record" : mode === "split" ? "one-bracket" : "move");
 
 /** The staff's sentence, on the flights panel, on the Bracket and after the close that left her alone. */
 export function loneFlightWords(flight: string, player: string, choices: LoneChoices): string {
@@ -47,7 +49,7 @@ export const takeBackPress = (player: string): string => `Take back ${player}'s 
 export const takeBackNote = (flight: string): string =>
   `${flightInWordsFirst(flight)} has no winner again. If no other result is in, the flights can be changed.`;
 
-/** The record's lines; the first is the finish report's too. */
+/** The record's lines; the first is the finish report's too, and what the draw says of her from then on. */
 export const wonWithoutAMatch = (flight: string, player: string): string => `${player} won ${flightInWords(flight)} without a match.`;
 export const winTakenBack = (flight: string, player: string): string => `${player}'s win of ${flightInWords(flight)} without a match was taken back.`;
 /** The finish report, for a flight nobody is recorded for. A heading and not a sentence, so its name takes no "the" (24 Dec 2026). */
@@ -116,6 +118,6 @@ export function loneFlightIn(draw: { label: string; view: BracketView }, hasLeft
 export function emptyFlightWords(draw: { label: string; view: BracketView }, reader: FlightDrawn): string {
   const lone = loneFlightIn(draw, reader.hasLeft);
   if (!lone) return "";
-  if (!lone.left) return loneDrawWords(lone.flight, lone.player);
+  if (!lone.left) return (lone.recorded ? wonWithoutAMatch : loneDrawWords)(lone.flight, lone.player);
   return reader.staff ? loneHasLeftWords(lone.flight, lone.player) : loneHasLeftForPlayers(lone.flight);
 }

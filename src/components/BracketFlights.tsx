@@ -4,6 +4,7 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { inWords } from "@/lib/press-in-words";
 import { clearFlights, divideIntoFlights, moveFlightPlayer, renameFlight, reseedFlight } from "@/app/actions/tournament";
 import { flightsNote, type DividedAgain, type FlightCriterion } from "@/lib/domain/bracket-flights";
+import { loneChoices, type LoneChoices } from "@/lib/domain/flight-of-one";
 import { cutMadeAgainWords, inNoFlightWords, type CutOutOfAFlight } from "@/lib/domain/who-may-be-drawn";
 import { ConfirmButton } from "./ConfirmButton";
 import { Icon } from "./Icon";
@@ -50,11 +51,12 @@ export interface FlightSummary {
   rounds: number;
   /** Each player's index as `indexLabel` writes it — never a bare number. */
   players: { id: string; name: string; index: string }[];
-  /** The tie its only player stands in alone, where it holds one (24 Dec 2026): what her record is filed under. */
+  /** The tie its only player stands in alone, where the server names it a flight of one (`loneFlightsOf`, 24 Dec 2026): what her record is filed under. */
   key?: string;
-  /** That player: whether the committee has recorded her as the winner, and whether she has left the tournament since. */
+  /** That player: whether the committee has recorded her as the winner, whether she has left the tournament since, and what may be done. */
   recorded?: boolean;
   left?: boolean;
+  choices?: LoneChoices;
 }
 
 const byesText = (n: number) => (n === 0 ? "no byes" : n === 1 ? "1 bye" : `${n} byes`);
@@ -355,13 +357,13 @@ export function BracketFlights({
       )}
       {/* A flight that holds one player: she has no match to play, and what the committee may do about it. */}
       {staff &&
-        flights.flatMap(({ name, key, players, recorded = false, left = false }) =>
+        flights.flatMap(({ name, key, players, recorded = false, left = false, choices = loneChoices("flights", fixed) }) =>
           key && players.length === 1
             ? [
                 <LoneFlightNote
                   key={key}
                   lone={{ flight: name, key, playerId: players[0].id, player: players[0].name, recorded, left }}
-                  choices={fixed ? "record" : "move"}
+                  choices={choices}
                   finished={finished}
                 />,
               ]
