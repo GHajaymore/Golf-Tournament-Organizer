@@ -180,14 +180,16 @@ export function roundNameFor(
  * had nothing to tell them apart by (the cup's UI review, 2026-10-17). The
  * same name goes on the player's screen after the code, where it confirms
  * they typed the right one.
+ *
+ * Its length and its nine are asked for, both, as `firstHoleForRound` asks: a round read without them was named with no holes at all.
  */
 export function roundCodeName(
   stages: readonly NumberedStage[],
-  stage: NumberedStage & { format?: string | null; holes?: number | null; nine?: string | null },
+  stage: NumberedStage & { format?: string | null; holes: number | null; nine: string | null },
 ): string {
   const name = roundNameFor(stages, stage);
   if (stage.holes !== 9) return name;
-  const first = firstHoleForRound({ holes: stage.holes, nine: stage.nine });
+  const first = firstHoleForRound(stage);
   return `${name} · holes ${first}–${first + 8}`;
 }
 

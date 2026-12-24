@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readdirSync } from "node:fs";
+import { roundCodeName } from "@/lib/domain/round-label";
 import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
@@ -105,6 +106,14 @@ describe("hole numbers on a card go through one rule", () => {
     expect(sources().filter((f) => FIRST_HOLE_INLINE.test(readSource(f))).sort(), "ask `firstHoleForRound` (domain/hole-number.ts)").toEqual([rule, stamp]);
     expect(readSource(stamp).split(FIRST_HOLE_INLINE).length - 1, "course-resolution.ts has a second one").toBe(1);
     for (const copy of ['stage?.nine === "back" ? 10 : 1', 'const first = (nine == "back") ? 10 : 1', "nine !== 'back' ? 0 : 9", 'r.nine === "back"\n ? 9\n : 0']) expect(copy, "CONTROL").toMatch(FIRST_HOLE_INLINE);
+    // A code's round names its holes too, and the type check refuses one read without its length or its nine.
+    const round = { id: "s", type: "Round Robin", format: "Match Play" };
+    expect(roundCodeName([round], { ...round, holes: 9, nine: "back" })).toMatch(/ · holes 10–18$/);
+    expect(roundCodeName([round], { ...round, holes: 18, nine: "back" })).not.toContain("holes");
+    // @ts-expect-error no nine
+    roundCodeName([round], { ...round, holes: 9 });
+    // @ts-expect-error no length
+    roundCodeName([round], { ...round, nine: "back" });
     for (const other of ['nine === "back" ? "back nine" : "front nine"', 'scope === "back" ? " back 9" : ""', 'nine === "back" ? [9, 18] : [0, 9]']) expect(other, "CONTROL").not.toMatch(FIRST_HOLE_INLINE);
   });
 });
