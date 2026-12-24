@@ -250,6 +250,8 @@ describe("KO-6: three flights, and a result in Flight A only", () => {
     const t = await kit.tournament({ format: "stroke", rounds: [medal(), byHand(), knockout()], field: field(TEN), top: 8, inFlights: true });
     await prisma.stage.update({ where: { id: t.stages[1] }, data: { cutEnabled: true, cutMode: "count", cutCount: 8 } });
     await kit.cards(t, 0, field(TEN));
+    // A close that makes a cut takes only cards that are final.
+    await prisma.scorecard.updateMany({ where: { stageId: t.stages[0] }, data: { status: "approved" } });
     staff(t);
     taken(await closes(t), "SET-UP: Round 1 closes, and the cut is made");
     expect(await prisma.scorecard.count({ where: { stageId: t.stages[1] } }), "SET-UP: eight made the cut").toBe(8);

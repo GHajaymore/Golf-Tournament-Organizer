@@ -1009,6 +1009,9 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     await cutSet(t, 1, 5);
     const before = await drawOf(t);
     expect({ ties: before.ties, byes: before.byes, writtenDown: before.writtenDown }, "SET-UP: Fay is written down and not drawn").toEqual({ ...FLIGHTS_OF_FIVE, writtenDown: [...ENTRY].sort() });
+    // The round by hand closed with nothing asked of the flights: a first result waits for an open round, and the press's own close would
+    // put them right before the result could.
+    await prisma.stage.update({ where: { id: t.stages[1] }, data: { closedAt: new Date() } });
 
     const tie = await tieOf(t, "Dee", "Eve");
     expect((await recordTieResult({ key: tie.key, players: tie.players, winnerId: t.id.Dee, how: "played", margin: "3&2" })).ok, "the result is taken").toBe(true);
