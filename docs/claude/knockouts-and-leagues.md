@@ -39,6 +39,7 @@ Ajay 2026-10-11: "it should be pure knockouts"). Four things to know before touc
   the flights above it, not below however many have been placed so far: the first cut read the
   Second flight's winner as 9th and dropped them to 17th the afternoon the First flight finished.
   There is no order at all until the top flight has a champion, and no play-off for third.
+
 - **A FLIGHT OF ONE HOLDS NOBODY BACK, AND THE APP NEVER MAKES ITS PLAYER THE WINNER** (Golf, 24 Dec 2026). Nobody makes a
   flight of one (`planFlights`), but a cut made again, or players leaving before the draw is published, can leave one.
   - Her place is KEPT: with the first flight hers and nobody recorded, the list starts at 2nd. So **a reader that wants the

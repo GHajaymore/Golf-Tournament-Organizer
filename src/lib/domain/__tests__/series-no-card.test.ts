@@ -19,7 +19,11 @@ import type { Player } from "@/lib/domain/types";
  */
 type PositionsInput = Parameters<typeof finishingPositions>[0];
 
-const noBracket = { winners: { kind: "winners", rounds: [], champion: null } };
+const noBracket = {
+  winners: { kind: "winners", rounds: [], champion: null },
+  // A real state always has its second bracket, empty or not.
+  consolation: { kind: "consolation", rounds: [], champion: null },
+};
 
 function strokeState(
   rows: Array<{ id: string; name: string; rank: number; ranked: boolean }>,

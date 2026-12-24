@@ -364,7 +364,7 @@ export async function eventReport(eventId: string, audience: ReportAudience = { 
   const [event, loaded, board] = await Promise.all([
     prisma.event.findUnique({
       where: { id: eventId },
-      select: { name: true, dates: true, course: true, status: true, shape: true, reportRecap: true, reportAmounts: true },
+      select: { name: true, dates: true, course: true, status: true, completedAt: true, shape: true, reportRecap: true, reportAmounts: true },
     }),
     loadEventState(eventId),
     liveBoard(eventId, OVERALL_VIEW),

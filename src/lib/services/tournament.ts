@@ -89,6 +89,7 @@ import { hasAStrokeTotal, type StrokeCardForTotal } from "../domain/stroke-total
 import { finalNote, HALVED_THE_FINAL, parseNamedPair, singleMatchIs, withTheFinal, type FinalResult } from "../domain/title-match";
 import { reviewQueue, type ReviewQueue } from "../domain/review-queue";
 import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie";
+import { levelAtEachLine } from "../domain/bracket-board-words";
 import { lineupHidden } from "../domain/cup-lineup";
 import { parseFlightPlan, planAgainstField, planWithoutLeavers, type FlightPlan } from "../domain/bracket-flights";
 import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
@@ -128,6 +129,7 @@ import {
   type ScoringRules,
   type RankedPlayer,
   type BracketView,
+  lonePlayerIn,
   type BracketMode,
   tiebreakersFrom,
 } from "../domain";
@@ -3778,9 +3780,20 @@ export async function loadEventStateUncached(
   // A title won by a player since disqualified is nobody's to show, unless it was published before the rule.
   const ruledOut = new Set(knockoutPlacesRuleFor(event) === "from-the-draw" ? players.filter((p) => p.status === "disqualified").map((p) => p.id) : []);
   for (const d of flightDraws ?? []) d.view = vacateTitle(d.view, ruledOut);
+  /**
+   * ONE PLAYER SO FAR IS NOT A FLIGHT OF ONE (24 Dec 2026). Until it is written down, a draw is cut from whoever holds a qualifying place
+   * at the moment: three cards in of eight, and Flight B holds one. While the draw is not out, or two are level for its last place, somebody
+   * may still be drawn with her, and the view says so (`waitsForPlayers`). A division into flights is written down, so it never waits.
+   */
+  const drawMayStillGrow =
+    mode !== "flights" && drawnIds === null && bracketWinners.length === 0 &&
+    (!drawStands ||
+      (bracketIdx > 0 && !scoredByHand?.decides &&
+        levelAtEachLine({ event, groups, qualifiesOnCards, qualifyingStandings: qualifyingOrder, qualifyingOverall, qualifyingGroups }).some((l) => l.length > 1)));
+  const waiting = (view: BracketView): BracketView => (drawMayStillGrow && lonePlayerIn(view) ? { ...view, waitsForPlayers: true } : view);
   const brackets: EventState["brackets"] = {
-    winners: shownDraws?.[0]?.view ?? vacateTitle(mainBracket, ruledOut),
-    consolation: shownDraws?.[1]?.view ?? vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut),
+    winners: shownDraws?.[0]?.view ?? waiting(vacateTitle(mainBracket, ruledOut)),
+    consolation: shownDraws?.[1]?.view ?? waiting(vacateTitle(buildBracket("consolation", secondField, winnersMap), ruledOut)),
     mainLabel: shownDraws ? shownDraws[0].label : firstDraw.mainLabel,
     secondLabel: shownDraws ? (shownDraws[1]?.label ?? "") : firstDraw.secondLabel,
     ...(shownDraws ? { draws: shownDraws } : {}),

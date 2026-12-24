@@ -71,6 +71,12 @@ export interface BracketView {
    */
   titleVacant?: true;
   /**
+   * One player so far, in a draw that is not out yet, or whose last place two are level for: somebody may still be drawn with them, so
+   * this is not a flight of one (`lonePlayerIn`; 24 Dec 2026). Set by `loadEventState`, for the draws cut from whoever holds a qualifying
+   * place at the moment. A division into flights is written down, so its flights never carry it.
+   */
+  waitsForPlayers?: true;
+  /**
    * The first round is a preliminary round (`hasPreliminaryRound`): its byes are
    * not marked, and its winners are "through the preliminary round". Set by
    * `buildBracket`; absent on a hand-built view, which reads as no.
@@ -504,7 +510,7 @@ export function bracketFinishOrderAll(
   const [first, ...rest] = views.filter((v) => drawnInto(v) > 0);
   if (!first) return [];
   const out = bracketFinishOrder(first, thirdPlaceWinnerId);
-  if (out.length === 0 && drawnInto(first) !== 1) return out;
+  if (out.length === 0 && !lonePlayerIn(first)) return out;
 
   const placed = new Set(out.map((p) => p.playerId));
   let above = drawnInto(first);
@@ -684,11 +690,12 @@ export function playersInDraw(view: BracketView): number {
 /**
  * THE ONLY PLAYER A DRAW HOLDS, and the tie she stands in alone (ruling of 24 Dec 2026), or null for every other draw. The other
  * half of the tie is a place nobody can ever stand in: a plate's place that is waiting for a loser is not one, because somebody
- * will. Whether the draw is a FLIGHT is the caller's to know: one player in a plate, or in the only bracket, is not this.
+ * will, and nor is any place of a draw that is still waiting for its players (`waitsForPlayers`). Never asked by counting who is
+ * known. Whether the draw is a FLIGHT is the caller's to know: one player in a plate, or in the only bracket, is not this.
  */
 export function lonePlayerIn(view: BracketView): { key: string; playerId: string; name: string; recorded: boolean } | null {
   const first = view.rounds[0]?.matches ?? [];
-  if (first.length !== 1) return null;
+  if (first.length !== 1 || view.waitsForPlayers) return null;
   const { key, a, b, winnerId } = first[0];
   const [her, other] = a.playerId ? [a, b] : [b, a];
   if (!her.playerId || other.playerId || !other.bye) return null;

@@ -33,6 +33,32 @@ export function levelAtTheLine(rows: ReadonlyArray<{ name: string; rank: number 
   return rows.filter((r) => r.rank === last.rank).map((r) => r.name);
 }
 
+type Placed = { player: { id: string }; rank: number | null };
+
+/**
+ * WHO IS LEVEL AT EACH OF THE KNOCKOUT'S LINES, by player id, a list per line: the one overall line, or each flight's. Read off the
+ * qualifying order in the unit it was played in. Whether the draw can still move, and whether anything decides it, is the caller's.
+ */
+export function levelAtEachLine(q: {
+  event: { qualifyMode: string; qualifyOverall: number; qualifyPerGroup: number };
+  groups: ReadonlyArray<{ id: string }>;
+  qualifiesOnCards: boolean;
+  qualifyingStandings: ReadonlyArray<{ player: { id: string; groupId: string | null }; rank: number | null }>;
+  qualifyingOverall: readonly Placed[];
+  qualifyingGroups: ReadonlyArray<{ group: { id: string }; ranked: readonly Placed[] }>;
+}): string[][] {
+  const named = (s: Placed) => ({ name: s.player.id, rank: s.rank });
+  if (q.event.qualifyMode === "overall") {
+    return [levelAtTheLine(q.qualifiesOnCards ? q.qualifyingStandings.map(named) : q.qualifyingOverall.map(named), q.event.qualifyOverall)];
+  }
+  return q.groups.map((g) => {
+    const rows = q.qualifiesOnCards
+      ? q.qualifyingStandings.filter((s) => s.player.groupId === g.id).map(named)
+      : (q.qualifyingGroups.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
+    return levelAtTheLine(rows, q.event.qualifyPerGroup);
+  });
+}
+
 /**
  * THE RULES-CORRECT SENTENCE FOR STAFF (R11 gate, 30 Nov): the play-off for third is a match, and a match that is level after the
  * last hole is not halved, it goes on a hole at a time until one player wins (Rules of Golf, match play: a tied match is extended).

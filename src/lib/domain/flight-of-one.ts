@@ -54,7 +54,7 @@ export const winTakenBack = (flight: string, player: string): string => `${playe
 export const noWinnerRecorded = (flight: string): string => `${flight}: no winner recorded.`;
 
 /** The draw and the printed sheet, where they would otherwise show nothing. */
-export const loneDrawWords = (flight: string, player: string): string => `${player} is the only player in ${flightInWords(flight)}. No match to play.`;
+const loneDrawWords = (flight: string, player: string): string => `${player} is the only player in ${flightInWords(flight)}. No match to play.`;
 /** Her own line, and her card. */
 export const loneOwnWords = (flight: string): string =>
   `You are the only player in ${flightInWords(flight)}, so you have no match to play. The club will tell you what happens next.`;
@@ -62,7 +62,7 @@ export const loneOwnWords = (flight: string): string =>
 /** She has left the tournament since: what the staff read on the panel and the draw, and what the players read. */
 export const loneHasLeftWords = (flight: string, player: string): string =>
   `${player} was the only player in ${flightInWords(flight)} and has left the tournament. ${flightInWordsFirst(flight)} has no winner.`;
-export const loneHasLeftForPlayers = (flight: string): string => `No match to play in ${flightInWords(flight)}.`;
+const loneHasLeftForPlayers = (flight: string): string => `No match to play in ${flightInWords(flight)}.`;
 export const loneHasLeftRefusal = (flight: string, player: string): string =>
   `${player} has left the tournament, so ${player} cannot be recorded as the winner of ${flightInWords(flight)}.`;
 

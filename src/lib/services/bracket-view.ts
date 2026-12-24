@@ -15,7 +15,7 @@ import { roundKicker, roundLabel } from "@/lib/domain/round-label";
 import { parsePlayBy, roundPlayBy } from "@/lib/domain/knockout-play-by";
 import { formattingForEvent } from "@/lib/services/organization";
 import { thirdPlaceCard } from "@/lib/domain/knockout-ties";
-import { levelAtTheLine } from "@/lib/domain/bracket-board-words";
+import { levelAtEachLine } from "@/lib/domain/bracket-board-words";
 import { cutTieRuleOf } from "@/lib/domain/cut-ready";
 import { throughOnePlayOff, throughOnePlayOffWords } from "@/lib/domain/who-may-be-drawn";
 import { whoHasLeft } from "@/lib/domain/flight-of-one";
@@ -75,17 +75,7 @@ export function playOffAtTheCutWords(state: EventState): string[] {
 function levelIdsForTheLastPlace(state: EventState): string[][] {
   if (state.scoredByHand?.decides) return [];
   if (isStraightKnockout(state.stages) || state.drawFrozen || !qualifyingWasPlayed(state.stages, state.roundsWithResults)) return [];
-  const named = (s: { player: { id: string }; rank: number | null }) => ({ name: s.player.id, rank: s.rank });
-  if (state.event.qualifyMode === "overall") {
-    const rows = state.qualifiesOnCards ? state.qualifyingStandings.map(named) : state.qualifyingOverall.map(named);
-    return [levelAtTheLine(rows, state.event.qualifyOverall)];
-  }
-  return state.groups.map((g) => {
-    const rows = state.qualifiesOnCards
-      ? state.qualifyingStandings.filter((s) => s.player.groupId === g.id).map(named)
-      : (state.qualifyingGroups.find((gs) => gs.group.id === g.id)?.ranked ?? []).map(named);
-    return levelAtTheLine(rows, state.event.qualifyPerGroup);
-  });
+  return levelAtEachLine(state);
 }
 
 /**
