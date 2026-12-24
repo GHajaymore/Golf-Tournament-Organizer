@@ -42,6 +42,17 @@ export interface MatchesAtNoCard {
   named: string;
 }
 
+/**
+ * What the matches of these rounds owe, in the few words a set-up step has: read after "has" or "have", and after "so" (the Golf Product
+ * Lead, 24 Dec 2026, ninth sheet, 3). "No card to score against", for a net match is held too where the course has pars and no stroke index.
+ */
+export function matchesOwe(rounds: readonly RoundWithoutCard[]): { what: string; so: string } {
+  const count = rounds.flatMap((r) => r.matches ?? []).reduce((sum, at) => sum + at.count, 0);
+  return count === 1
+    ? { what: "a match at a course with no card to score against", so: "that match cannot be scored" }
+    : { what: "matches at a course with no card to score against", so: "those matches cannot be scored" };
+}
+
 /** A course row, reduced to what this question reads. */
 export interface CardSource {
   name: string;

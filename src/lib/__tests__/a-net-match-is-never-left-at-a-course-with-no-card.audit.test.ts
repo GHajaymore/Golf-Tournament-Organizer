@@ -22,6 +22,7 @@ import { createSession, setActiveEvent } from "@/lib/auth";
 import { publishToPlayers, setStageScoringBasis } from "@/app/actions/tournament";
 import { setMatchCourse } from "@/app/actions/courses";
 import { roundCardLines } from "@/lib/services/round-card-lines";
+import { setupRailFor } from "@/lib/services/tournament-status";
 
 /**
  * L1 AND L2: A NET MATCH LEFT AT A COURSE WITH NO CARD, AND NOBODY TOLD (QA's count of 24 Dec 2026, "before the first clubs"; found by
@@ -180,6 +181,20 @@ describe("L1 moved in the draft, then published", () => {
     const t = await singles("net");
     await toTheBare(t.match);
     expect((await roundCardLines(t.event)).map((l) => l.status)).toEqual(["missing"]);
+  });
+
+  it("L1-5 the match stands at a course with pars and no stroke index: the Publish step says no card to score against, never that the course has none", async () => {
+    // Every index nought is what an import stores when its source had pars alone. The course HAS a card, and a net match cannot be scored on it.
+    const pars = (
+      await prisma.course.create({
+        data: { organizationId: f.org, name: `${MARK} pars alone`, city: "", pars: JSON.stringify(PARS), yards: JSON.stringify(PARS.map(() => 380)), strokeIndex: JSON.stringify(PARS.map(() => 0)) },
+      })
+    ).id;
+    const t = await singles("net");
+    expect(await setMatchCourse(t.match, pars), "fixture").toMatchObject({ ok: true });
+    expect((await setupRailFor(t.event))?.steps.find((step) => step.key === "stages")).toMatchObject({
+      done: false, missing: "Round 1 has a match at a course with no card to score against.",
+    });
   });
 
   it("CONTROLS the match at the home links publishes; so does a gross match at the bare course", async () => {

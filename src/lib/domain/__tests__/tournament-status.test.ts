@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { tournamentStatus, tournamentFamily, setupFlowOf, statusCardOf, statusRequestOf, LOCK_SCOPES, type TournamentFacts } from "../tournament-status";
 import { FAMILY_FIXTURES, FAMILIES, facts, round, launched, playedOut, completed } from "./tournament-facts-fixtures";
+import { needSentence } from "../event-next";
 
 /**
  * THE STATE MACHINE, FAMILY BY FAMILY — worked from the Rules of Golf and the
@@ -118,9 +119,31 @@ describe("stroke play and Stableford", () => {
     expect(said([unchosen])).toBe("Round 2 has no course chosen, and the tournament has more than one.");
     expect(said([unchosen, { ...unchosen, stageId: "r3", label: "Round 3" }])).toBe("Round 2 and Round 3 have no course chosen, and the tournament has more than one.");
     expect(said([unchosen, card])).toBe("Round 1 has no course card to score against. Round 2 has no course chosen, and the tournament has more than one.");
-    // A match at a course of its own with no card is not the round's card missing: the round has one (L1).
-    const away = { ...card, matches: [{ course: "Invented Meadow", count: 1, named: "" }] };
-    expect(said([away])).toBe("Round 1 has a match at a course with no course card.");
+  });
+
+  /**
+   * MATCHES AT COURSES OF THEIR OWN (L1; the words are the Golf Product Lead's, 24 Dec 2026, ninth sheet, 3). It is not the round's card
+   * that is missing. `atEach`: how many of the round's matches stand at each such course.
+   */
+  const away = (round: number, ...atEach: number[]) => ({
+    stageId: `r${round}`, label: `Round ${round}`, course: "Invented Meadow 1",
+    matches: atEach.map((count, i) => ({ course: `Invented Meadow ${i + 1}`, count, named: "" })),
+  });
+  const ONE = "a match at a course with no card to score against";
+  const MORE = "matches at a course with no card to score against";
+  it.each([
+    { what: "one match", missingCards: [away(1, 1)], publish: `Round 1 has ${ONE}.`, home: [`Round 1 has ${ONE}, so that match cannot be scored.`] },
+    { what: "two at one course", missingCards: [away(1, 2)], publish: `Round 1 has ${MORE}.`, home: [`Round 1 has ${MORE}, so those matches cannot be scored.`] },
+    { what: "one at each of two courses", missingCards: [away(1, 1, 1)], publish: `Round 1 has ${MORE}.`, home: [`Round 1 has ${MORE}, so those matches cannot be scored.`] },
+    {
+      what: "one in each of two rounds", missingCards: [away(1, 1), away(2, 1)], publish: `Round 1 and Round 2 have ${MORE}.`,
+      home: [`Round 1 has ${ONE}, so that match cannot be scored.`, `Round 2 has ${ONE}, so that match cannot be scored.`],
+    },
+  ])("$what at a course that cannot score it: Publish and Home say how many, and hold", ({ missingCards, publish, home }) => {
+    const st = s({ ...FAMILY_FIXTURES.stroke(), rounds: [round({ id: "r1", position: 0 }), round({ id: "r2", position: 1 })], missingCards });
+    expect(st.setup.current).toMatchObject({ key: "stages", missing: publish });
+    const cards = st.rounds.flatMap((r) => r.needs.filter((n) => n.key === "card").map((n) => ({ says: needSentence(r.label, n), holds: n.holds })));
+    expect(cards).toEqual(home.map((says) => ({ says, holds: true })));
   });
 
   it("an undated later round is a warning, not a hold, outside a league (Golf Pro table, 8.2)", () => {
