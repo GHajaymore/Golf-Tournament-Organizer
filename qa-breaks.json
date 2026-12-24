@@ -1,0 +1,269 @@
+[
+ {
+  "what": "a module (round-handicap.ts) is left out of every part",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "holds: [\"src/lib/domain/stroke.ts\", \"src/lib/domain/round-handicap.ts\"]",
+  "to": "holds: [\"src/lib/domain/stroke.ts\"]",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a module (team.ts) is in two parts",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "{ name: \"handicap\", holds: [\"src/lib/domain/handicap.ts\"] }",
+  "to": "{ name: \"handicap\", holds: [\"src/lib/domain/handicap.ts\", \"src/lib/domain/team.ts\"] }",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "the second share of round-allowance.ts is in no part, and the first in two",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "{ name: \"allowance-2\", holds: [\"src/lib/round-allowance.ts#2\"] }",
+  "to": "{ name: \"allowance-2\", holds: [\"src/lib/round-allowance.ts#1\"] }",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "the check of the parts no longer sees a piece in none of them",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "if (times === 0) problems.push(",
+  "to": "if (times < 0) problems.push(",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "the check of the parts no longer sees a piece in two of them",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "if (times > 1) problems.push(",
+  "to": "if (times > 9) problems.push(",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a share stops one line short, so a mutant on its last line is tried by nobody",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "return { start: edges[k - 1], end: edges[k] - 1 };",
+  "to": "return { start: edges[k - 1], end: edges[k] - 2 };",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts",
+   "src/lib/__tests__/the-mutation-parts-are-cut-between-functions.test.ts"
+  ]
+ },
+ {
+  "what": "a share starts one line late, inside its first function",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "return { start: edges[k - 1], end: edges[k] - 1 };",
+  "to": "return { start: k === 1 ? 1 : edges[k - 1] + 1, end: k === edges.length - 1 ? edges[k] - 1 : edges[k] };",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts",
+   "src/lib/__tests__/the-mutation-parts-are-cut-between-functions.test.ts"
+  ]
+ },
+ {
+  "what": "a cut found twice in a file is taken at the first instead of stopping the part",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "if (found.length !== 1) throw",
+  "to": "if (found.length < 1) throw",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a part keeps another part's old results from the whole night's file",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "const inside = (m) => ranges.some((r) => r === null || (m.location.start.line >= r.start && m.location.end.line <= r.end));",
+  "to": "const inside = (m) => ranges.length > 0 && Boolean(m.location);",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "the script starts a part from the whole night's file",
+  "file": "scripts/qa/mutation-part.mjs",
+  "from": "JSON.stringify(keepPieces(JSON.parse(readFileSync(INCREMENTAL, \"utf8\")), part.holds))",
+  "to": "JSON.stringify(JSON.parse(readFileSync(INCREMENTAL, \"utf8\")))",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a piece with no mutant measured ends well",
+  "file": "scripts/qa/mutation-part.mjs",
+  "from": "process.exit(empty.length || Object.keys(unanswered).length ? 1 : 0);",
+  "to": "process.exit(Object.keys(unanswered).length ? 1 : 0);",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a part may be told to hold or write floors on some of a module",
+  "file": "scripts/qa/mutation-part.mjs",
+  "from": "/^--(mutate|scope|ratchet|write-baseline)\\b/",
+  "to": "/^--(mutate|scope)\\b/",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a count of nothing at all is read as a count",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "c.every(isCount) && c[0] + c[1] > 0",
+  "to": "c.every(isCount) && c[0] + c[1] >= 0",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a piece counted by two parts is judged on whichever came first",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "if (!pieces.every((times) => times.length === 1)) {",
+  "to": "if (!pieces.every((times) => times.length >= 1)) {",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a module with a share missing is judged on the shares that came",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "const pieces = piecesOf(file, cuts).map((piece) => got.get(piece) ?? []);",
+  "to": "const pieces = piecesOf(file, cuts).map((piece) => got.get(piece) ?? []).filter((times) => times.length);",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts",
+   "src/lib/__tests__/pipeline-speed-behaviour.test.ts"
+  ]
+ },
+ {
+  "what": "the night's parts are added up and held to no floor",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "const falls = ratchetFalls(scores, baseline, measured);",
+  "to": "const falls = ratchetFalls(scores, baseline, []);",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts",
+   "src/lib/__tests__/pipeline-speed-behaviour.test.ts"
+  ]
+ },
+ {
+  "what": "two mutants of slack instead of one",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "export const SLACK_MUTANTS = 1;",
+  "to": "export const SLACK_MUTANTS = 2;",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts",
+   "src/lib/__tests__/pipeline-speed-behaviour.test.ts"
+  ]
+ },
+ {
+  "what": "a module not counted whole does not stop the round reading clean",
+  "file": "scripts/qa/merge.mjs",
+  "from": "if (night.unmeasured.length) infrastructure.push(",
+  "to": "if (night.unmeasured.length < 0) infrastructure.push(",
+  "unit": [
+   "src/lib/__tests__/pipeline-speed-behaviour.test.ts"
+  ]
+ },
+ {
+  "what": "a module that fell is not a finding of the round",
+  "file": "scripts/qa/merge.mjs",
+  "from": "mutationFalls = night.falls.length;",
+  "to": "mutationFalls = night.falls.splice(0).length;",
+  "unit": [
+   "src/lib/__tests__/pipeline-speed-behaviour.test.ts"
+  ]
+ },
+ {
+  "what": "the verdict keeps a part's line instead of the night's one score line",
+  "file": "scripts/qa/merge.mjs",
+  "from": "mutationRow.said = night.line ? [night.line] : [];",
+  "to": "mutationRow.said = night.line ? [...mutationRow.said] : [];",
+  "unit": [
+   "src/lib/__tests__/pipeline-speed-behaviour.test.ts"
+  ]
+ },
+ {
+  "what": "a part's Node version is asked by the old single part's name, so every part gets Node 20",
+  "file": ".github/workflows/round.yml",
+  "from": "node-version: ${{ matrix.part.layer == 'mutation' && '22' || '20' }}",
+  "to": "node-version: ${{ matrix.part.id == 'mutation' && '22' || '20' }}",
+  "unit": [
+   "src/lib/__tests__/qa-pipeline.test.ts",
+   "src/lib/__tests__/ci-e2e-matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a part's job limit is asked by the old single part's name",
+  "file": ".github/workflows/round.yml",
+  "from": "timeout-minutes: ${{ matrix.part.layer == 'mutation' && 130 || 100 }}",
+  "to": "timeout-minutes: ${{ matrix.part.id == 'mutation' && 130 || 100 }}",
+  "unit": [
+   "src/lib/__tests__/ci-e2e-matrix.test.ts"
+  ]
+ },
+ {
+  "what": "every part keeps its memory under one name, so the last to finish is all that is remembered",
+  "file": ".github/workflows/round.yml",
+  "from": "key: stryker-part-${{ matrix.part.id }}-${{ github.run_id }}-${{ github.run_attempt }}",
+  "to": "key: stryker-part-mutation-${{ github.run_id }}-${{ github.run_attempt }}",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "every part's report has one name, so only the last is kept",
+  "file": ".github/workflows/round.yml",
+  "from": "name: report-${{ matrix.part.id }}",
+  "to": "name: mutation-report",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "a nightly somebody else's workflow calls could be cut down to one layer",
+  "file": ".github/workflows/round.yml",
+  "from": "ONLY_ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.only || '' }}",
+  "to": "ONLY_ASKED: ${{ inputs.only || '' }}",
+  "unit": [
+   "src/lib/__tests__/qa-pipeline.test.ts"
+  ]
+ },
+ {
+  "what": "the round does not tell a machine which part it is, so each breaks and judges the whole core",
+  "file": "scripts/qa/round.mjs",
+  "from": "`${layer.partCommand} --part=${MUTATION_PART}`",
+  "to": "`${layer.command}`",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ },
+ {
+  "what": "the parts stand last in the list again",
+  "file": "scripts/qa/layers.mjs",
+  "from": "[/^mutation/, 40],",
+  "to": "[/^mutation/, 3],",
+  "unit": [
+   "src/lib/__tests__/qa-pipeline.test.ts"
+  ]
+ },
+ {
+  "what": "the parts' limits are worked out for a part called mutation and no other",
+  "file": "scripts/qa/layers.mjs",
+  "from": "/^mutation(-|$)/.test(id)",
+  "to": "/^mutation$/.test(id)",
+  "unit": [
+   "src/lib/__tests__/ci-e2e-matrix.test.ts"
+  ]
+ },
+ {
+  "what": "a mutant that ended with no answer is left out without a word, as before",
+  "file": "scripts/qa/mutation-ratchet.mjs",
+  "from": "    if (unanswered[piece]) continue;",
+  "to": "    if (unanswered[piece] === null) continue;",
+  "unit": [
+   "src/lib/__tests__/mutation-ratchet.test.ts"
+  ]
+ }
+]
