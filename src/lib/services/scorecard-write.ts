@@ -89,7 +89,7 @@ export type SaveCardResult =
        * record. Fitted to the round, as everything this file hashes is.
        */
       stored: (number | null)[];
-      /** What the correction did to a knockout's draw (`drawAgainIfClosed`), for staff alone; absent where nothing changed. */
+      /** What the correction did to a knockout's draw, for staff alone: "" where it was asked and has no words, absent where it was not (`drawForStaff`). */
       said?: string;
       /** The marks the row now holds beside those strokes, per hole (`domain/pick-up-mark.ts`). */
       storedPickUps: PickUpMark[];

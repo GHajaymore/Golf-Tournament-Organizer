@@ -7,7 +7,6 @@ import {
   cardAsRoundClosedLine,
   DRAW_CHECK_BUSY_WORDS,
   DRAW_MADE_WORDS,
-  DRAW_NOT_CHECKED_AFTER_A_CUT,
   DRAW_NOT_CHECKED_WORDS,
   DRAW_STANDS_WORDS,
   drawAskedWords,
@@ -859,8 +858,12 @@ const ROUND_CODE_PHONE = "A phone at the round code";
  *
  * `from` the round code, the press is a player's in a round that was open to them as they pressed: counted, and the Committee is
  * told on the record whatever the draw answered (Golf Product Lead, 23 Dec 2026). It answers "": a player is told nothing of it.
+ *
+ * `answered` hears that the question was put AND answered, which "" does not say: a draw that stands has no words, and neither has a
+ * round still open. A screen that saves several cards in one press needs to know (`drawSaidInOnePress`; Golf Product Lead, 24 Dec 2026).
+ * Never called where the tournament was busy, nor where it has no draw the scores decide.
  */
-export async function drawAgainIfClosed(eventId: string, stageId: string, from: DrawAskedOver = "desk"): Promise<string> {
+export async function drawAgainIfClosed(eventId: string, stageId: string, from: DrawAskedOver = "desk", answered?: () => void): Promise<string> {
   if (!(await roundIsClosed(eventId, stageId))) return "";
   await prisma.stage.updateMany({ where: { id: stageId, eventId }, data: { drawOwedAt: new Date() } });
   const { asked, said, busy } = await askAgainUnderLock(eventId, true);
@@ -869,8 +872,9 @@ export async function drawAgainIfClosed(eventId: string, stageId: string, from: 
     // A tournament with no draw the scores decide is told of none. The line waits for whoever holds the event, 15 s at most.
     if (!(await scoresDecideItsDraw(eventId))) return "";
     await told(drawNotCheckedLine(await roundWordsFor(eventId, stageId), from));
-    return from === "desk" ? DRAW_NOT_CHECKED_WORDS : from === "cut" ? DRAW_NOT_CHECKED_AFTER_A_CUT : "";
+    return from === "round code" ? "" : DRAW_NOT_CHECKED_WORDS;
   }
+  if (asked !== "unasked") answered?.();
   if (from === "round code") {
     if (asked !== "unasked") await told(cardAsRoundClosedLine(await roundWordsFor(eventId, stageId), asked, said));
     return "";

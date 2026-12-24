@@ -587,6 +587,9 @@ export function drawStillHolds(
  */
 export type DrawAsked = "unasked" | "published" | "stands" | "drawn" | "level" | "held" | "kept" | "reported";
 
+/** How every sentence that says the draw has changed begins: one press of several cards knows them by it (`draw-said-in-one-press.ts`). */
+export const DRAW_HAS_CHANGED = "The draw has changed";
+
 /** A draw made after it had been waiting, by a card corrected in a closed round. The first close says nothing. */
 export const DRAW_MADE_WORDS = "The draw is made. Look at the Bracket and tell the players.";
 
@@ -596,7 +599,7 @@ const CHECK_AND_TELL = " Check on the Bracket that the right ones are in it, the
 
 /** A draw made again on a round scored by hand, which says how it was made: the app has no score to have drawn it on. */
 export function drawnByHandicapWords(round: string): string {
-  return `The draw has changed. ${round} was scored by hand, so it takes the players by handicap, lowest first.${CHECK_AND_TELL}`;
+  return `${DRAW_HAS_CHANGED}. ${round} was scored by hand, so it takes the players by handicap, lowest first.${CHECK_AND_TELL}`;
 }
 
 /**
@@ -631,7 +634,7 @@ export function drawAskedWords(
   gone: ReadonlyArray<{ name: string; disqualified: boolean; opponent: string }>,
   reported: readonly TieNamed[],
 ): string {
-  if (asked === "drawn") return `The draw has changed.${LOOK_AND_TELL}`;
+  if (asked === "drawn") return `${DRAW_HAS_CHANGED}.${LOOK_AND_TELL}`;
   if (asked === "level") return "Players are level for the last qualifying place, so the draw waits until that is settled.";
   const each = gone.map((g) => `${g.name} ${g.disqualified ? "was disqualified" : "withdrew"}, so ${g.opponent} has a walkover.`);
   if (asked === "held") return ["Who qualified has changed, but the draw is kept because a tie has a result.", ...each].join(" ");
@@ -667,12 +670,6 @@ export function setAsideWords(asked: DrawAsked, reported: readonly TieNamed[]): 
 }
 
 /**
- * A SCORE CORRECTED IN A CLOSED ROUND WHILE THE TOURNAMENT WAS BUSY (Golf Product Lead, 23 Dec 2026): the score is in, and the
- * draw could not be asked. Beside "Saved.", for the staff who pressed.
- */
-export const DRAW_NOT_CHECKED_WORDS = "The knockout draw could not be checked just now. Save this card again to check it.";
-
-/**
  * What the question is about: a score changed by the Committee or a signed-in member; one from somebody at the round code, as their
  * round was being closed; or a cut into the round, set, moved or made again.
  */
@@ -704,10 +701,11 @@ export function cardAsRoundClosedLine(round: string, asked: DrawAsked, said: str
 export const DRAW_OWED_WORDS = "The draw has not been checked against the latest scores.";
 export const CHECK_THE_DRAW = "Check the draw";
 /**
- * A cut set, moved or made again while the tournament was busy (review of 24 Dec 2026, F3): the cut is saved, and the draw is owed the same
- * check, so the same press is named. There is no card to save again here, and the round is not to be opened for it.
+ * A SCORE CORRECTED IN A CLOSED ROUND, OR A CUT CHANGED, WHILE THE TOURNAMENT WAS BUSY (Golf Product Lead, 24 Dec 2026): it is saved, and
+ * the draw could not be asked. One sentence for a card, a match and a cut, naming the one press there is for it; for the staff who
+ * pressed, after "Saved." where it was a score. It stands below the button's name, which it reads.
  */
-export const DRAW_NOT_CHECKED_AFTER_A_CUT = `The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press ${CHECK_THE_DRAW} there.`;
+export const DRAW_NOT_CHECKED_WORDS = `The knockout draw could not be checked just now, so the Bracket may be out of date. Press ${CHECK_THE_DRAW} on the Bracket.`;
 export const DRAW_STANDS_WORDS = "The draw stands.";
 export const DRAW_CHECK_BUSY_WORDS = "Not saved: this tournament was busy. Nothing was changed. Try again.";
 

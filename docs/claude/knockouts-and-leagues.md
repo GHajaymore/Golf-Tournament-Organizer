@@ -98,6 +98,16 @@ gave up, and nothing remembered it. Now `drawAgainIfClosed` reads the round behi
 mark off, FIRST, before it reads a score: a mark it takes off was written after its score, so the scores it then reads have
 it, and one written meanwhile stays for the next to ask. Re-opening the round takes no mark off; the next close asks. Busy, the
 staff who pressed read it beside "Saved." and Recent changes keeps a line (`DRAW_NOT_CHECKED_WORDS`, `drawNotCheckedLine`).
+**One sentence for a card, a match and a cut** (Golf Product Lead, 24 Dec 2026): it names **Check the draw** on the Bracket and nothing
+else. Saving the same card again still asks the draw, unsaid (`savedAgain`); a sweep refuses a source that tells anybody to.
+**Several cards in one press say at most two things of the draw** (the same rulings; `drawSaidInOnePress`, one function for the three
+Score entry screens). First the news, once: that the draw has changed, or is made; in several wordings, the last one. Then the last
+answer's own sentence, if it is not the news. "Could not be checked" goes once a later card WAS checked. A draw made in the press and
+taken away again by a level place is not said: only the level sentence is. An answer with no words never takes the level sentence back,
+for there is no draw then to stand. So a save's answer carries `said: ""` where the draw was asked and has no words, and no `said` where it
+was not asked, was busy, or a player pressed (`drawForStaff`). A card refused, or whose answer was lost, says nothing and takes nothing
+back. Strokes tapped into a match while an earlier one is still being saved are one press. Tests:
+`what-one-press-says-of-the-draw.test.tsx`, `the-draw-not-checked-is-said-one-way.test.ts`.
 **A card from the round code that lands as its round is being closed is COUNTED** (Golf Product Lead, 23 Dec 2026): the four
 saves in `actions/play.ts` ask as the desk's do, the phone is told nothing of the draw, and Recent changes always says so, in the
 name of "A phone at the round code" (`cardAsRoundClosedLine`). The Committee's strokes for a player with no index ask too.
@@ -113,8 +123,7 @@ Tests: `a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts`, `a-c
 
 **A cut asks the same question, and is owed the same check (24 Dec 2026).** A cut set, made again, or made by deleting the round
 before it asks through `drawAgainAfterACut`, which is `drawAgainIfClosed` for the round the cut is into: the same mark, the same line on
-the record, and the same one press. Busy, the person reads `DRAW_NOT_CHECKED_AFTER_A_CUT`, which names **Check the draw** on the
-Bracket: never the round's own tick, and there is no card to save again. A division into flights is owed nothing a person can
+the record, the same sentence to the person (`DRAW_NOT_CHECKED_WORDS`), and the same one press: never the round's own tick. A division into flights is owed nothing a person can
 see: it is read as the cut stands, the words there name how it is divided again (`dividedAgainAs`), and the first ask takes the mark
 off and writes the division down as the cut stands. Once any tie has been played, closing a round is never refused for a player in
 no flight: nobody could place him. A mark refuses no close either.

@@ -1,3 +1,5 @@
+import { DRAW_HAS_CHANGED } from "./bracket";
+
 /**
  * A DISQUALIFIED QUALIFIER IN A PUBLISHED DRAW: WHAT THE COMMITTEE IS TOLD (G1 addendum; Golf Product Lead, 13 Dec 2026).
  *
@@ -45,5 +47,5 @@ export function disqualifiedInDrawWords(f: {
 /** The close that made the draw again without him: who is in it now and was not, and who is out of it. */
 export function drawnWithoutWords(cameIn: readonly string[], out: readonly string[]): string {
   const change = cameIn.length === 0 ? `${listed(out)} ${out.length === 1 ? "is" : "are"} out of it` : `${listed(cameIn)} ${cameIn.length === 1 ? "is" : "are"} in for ${listed(out)}`;
-  return `The draw has changed: ${change}. Look at the Bracket and tell the players.`;
+  return `${DRAW_HAS_CHANGED}: ${change}. Look at the Bracket and tell the players.`;
 }

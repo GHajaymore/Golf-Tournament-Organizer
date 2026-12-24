@@ -18,7 +18,7 @@ export type ResultSaved = {
   ok: boolean;
   error?: string;
   changed?: ResultOver;
-  /** What the save did to a knockout's draw (`drawAgainIfClosed`), for staff alone; absent where nothing changed. */
+  /** What the save did to a knockout's draw, for staff alone: "" where it was asked and has no words, absent where it was not (`drawForStaff`). */
   said?: string;
 } & RefusalMarks;
 export const refusedOver = (changed: ResultOver): ResultSaved => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, changed });

@@ -3866,7 +3866,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
 /* ── Match score entry ────────────────────────────────────────────────── */
 
 
-/** What a match's taps are answered (`saveMatchHoles`). */
+/** What a match's taps are answered (`saveMatchHoles`). `said`: what they did to a knockout's draw, for staff alone (`drawForStaff`). */
 type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; said?: string } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[] } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
@@ -3918,7 +3918,7 @@ export async function saveMatchHoles(
       enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
       also: await clearsConcession(matchId),
     });
-    let draw = "";
+    let draw: string | null = null;
     if (wrote.ok) {
       await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
       await drawAgainIfClosed(eventId, owner.stageId).then((words) => (draw = words));
@@ -4763,7 +4763,7 @@ export async function saveScorecard(
       }
     }
   }
-  let draw = "";
+  let draw: string | null = null;
   // The cache belongs to the caller: this action serves the console, and the
   // play surface revalidates something else entirely.
   if (result.ok) {
@@ -5151,7 +5151,7 @@ export async function saveTeamScorecard(
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; /** What it did to a knockout's draw, for staff alone. */ said?: string };
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; /** What it did to a knockout's draw, for staff alone (`drawForStaff`). */ said?: string };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,
@@ -5598,20 +5598,32 @@ async function drawAgain(eventId: string): Promise<DrawAsked> {
   return askTheDrawAgain(eventId);
 }
 
-/** The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`). */
-async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string> {
+/**
+ * The same, after a score is changed in a round the Committee has already closed (`knockout-result.ts`): the words; "" where the draw
+ * was asked and there is nothing to tell; null where nobody asked it.
+ */
+async function drawAgainIfClosed(eventId: string, stageId: string): Promise<string | null> {
   const { drawAgainIfClosed: ask } = await import("@/lib/services/knockout-result");
-  return ask(eventId, stageId);
-}
-
-/** What a save did to the draw, on its answer, for the Committee who pressed: a player's own save never carries it. */
-function drawForStaff(session: { role: string }, said: string): { said?: string } {
-  return said && session.role !== "player" ? { said } : {};
+  const draw = { answered: false };
+  const said = await ask(eventId, stageId, "desk", () => {
+    draw.answered = true;
+  });
+  return said || (draw.answered ? "" : null);
 }
 
 /**
- * The Committee saved what is already there. Nothing is written; but "Save this card again to check it" is what they were told
- * where the draw could not be checked, so the draw is asked. A player sending the same again has changed nothing, and asks nothing.
+ * What a save did to the draw, on its answer, for the Committee who pressed: a player's own save never carries it, by any field. `said` is
+ * the words; "" says that the draw was asked and has none, so a screen that sent several cards in one press can take back "could not
+ * be checked" (`drawSaidInOnePress`). No `said` at all: it was not asked.
+ */
+function drawForStaff(session: { role: string }, said: string | null): { said?: string } {
+  return said !== null && session.role !== "player" ? { said } : {};
+}
+
+/**
+ * The Committee saved what is already there. Nothing is written; but the draw may be owed a check from the save before, so it is asked,
+ * and nobody is told to press Save for it (Golf Product Lead, 24 Dec 2026). A player sending the same again has changed nothing, and
+ * asks nothing.
  */
 async function savedAgain(session: { role: string }, eventId: string, stageId: string): Promise<{ said?: string }> {
   if (session.role === "player") return {};
