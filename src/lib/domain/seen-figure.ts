@@ -190,6 +190,14 @@ export const winnersNamedSince = (held: readonly string[]): string =>
 /** Somebody taken out of a contest's pot by a page that never showed they had won it: they stay in, and the way out is said. */
 export const wonSinceStaysIn = (name: string): string =>
   `Somebody named ${name} the winner since this page was opened, so ${name} is still in the pot. Take the winner off first if that is wrong.`;
+/**
+ * Somebody pressed as the winner who was in the pot when the page was drawn and is out of it now (the Golf Product Lead, 24 Dec 2026, ninth
+ * sheet, 1). Still in the field: they can be put back. Not: no screen can put them back, so nobody is sent to.
+ */
+export const outOfThePotSince = ({ name, inTheField }: { name: string; inTheField: boolean }): string =>
+  inTheField
+    ? `${name} has come out of the pot since this page was opened, so your choice was not saved. Put ${name} back in the pot first if that is wrong.`
+    : `${name} is no longer in the field and has no stake in this pot, so your choice was not saved.`;
 /** Whose tees were chosen: the tournament's, a flight's or a player's by name; or a course's standard set. */
 export type WhoseTees = { readonly playedBy: string } | { readonly standardAt: string };
 /** The set of tees the club holds, by name, over a choice made on a page that never showed it; null is the tees taken off. */

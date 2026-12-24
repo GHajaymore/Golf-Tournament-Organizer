@@ -11,9 +11,10 @@
  * TourneyHQ records the money. It never moves it.
  */
 
-/** Who one drawing of a page showed as a contest's winner. An empty list is a page that showed nobody. */
+/** Who one drawing of a page showed as a contest's winner, an empty list being a page that showed nobody; and who it showed as in its pot. */
 export interface ShownAsWon {
   winnerIds: readonly string[];
+  playerIds?: readonly string[];
 }
 /**
  * What rides with a press on who has won: the list its page showed, or after a lost answer several, the newest first. THE LAST IS THE

@@ -22,6 +22,14 @@ export const showedWinners = (...lists: readonly Names[]): unknown => {
   const records = lists.map((ids) => ({ winnerIds: [...ids] }));
   return { saw: records.length === 1 ? records[0] : records };
 };
+/**
+ * The winner's chip as the card really sends it: who each drawing showed as in the pot, beside who it showed as the winner (the ninth
+ * sheet, 1). The newest first, and the last is the one the page drew, as above.
+ */
+export const showedCard = (...drawings: readonly { winners: Names; isIn: Names }[]): unknown => {
+  const records = drawings.map(({ winners, isIn }) => ({ winnerIds: [...winners], playerIds: [...isIn] }));
+  return { saw: records.length === 1 ? records[0] : records };
+};
 /** A name ticked in or out of the POT says who its page showed as in (slot 13b's word, `playerIds`), and as the winner beside it. */
 export const showedPot = (playerIds: Names, winnerIds: Names): unknown => ({ saw: { playerIds: [...playerIds], winnerIds: [...winnerIds] } });
 /** The lists a press said its page showed as the winners, the newest first; null when it says nothing of it, as every press does today. */
@@ -33,6 +41,12 @@ export function shownAsWinners(args: readonly unknown[]): string[][] | null {
     if (lists.length > 0) return lists;
   }
   return null;
+}
+/** Who each of those drawings showed as IN the pot, in the same order; a drawing that says nothing of it is null. */
+export function shownAsInBeside(args: readonly unknown[]): (string[] | null)[] {
+  const press = args.find((a): a is { saw: unknown } => typeof a === "object" && a !== null && "saw" in a);
+  const drawings = press ? (Array.isArray(press.saw) ? press.saw : [press.saw]) : [];
+  return drawings.map((r) => (r as { playerIds?: string[] } | null)?.playerIds ?? null);
 }
 /** Of those lists, the one the page had drawn when the press was made; null when the press says nothing. */
 export const drawnAsWinners = (args: readonly unknown[]): string[] | null => shownAsWinners(args)?.at(-1) ?? null;
@@ -69,6 +83,11 @@ export const leftChip = (name: string): string => `${name} — left`;
 export const disqualifiedChip = (name: string): string => `${name} · DQ`;
 export const stillInThePot = (name: string): string =>
   `Somebody named ${name} the winner since this page was opened, so ${name} is still in the pot. Take the winner off first if that is wrong.`;
+
+/** Pressed as the winner from a page that drew them in the pot, and out of it since (the ninth sheet, 1): still in the field, and not. */
+export const cameOutOfThePot = (name: string): string =>
+  `${name} has come out of the pot since this page was opened, so your choice was not saved. Put ${name} back in the pot first if that is wrong.`;
+export const noStakeAndLeft = (name: string): string => `${name} is no longer in the field and has no stake in this pot, so your choice was not saved.`;
 
 // ── Who has won after a press ─────────────────────────────────────────────────────────────────────────────────────────────────
 

@@ -203,9 +203,13 @@ export async function setPotEntryMode(
  *
  * TAKEN OUT OF A CONTEST, A WIN GOES WITH THEM, as it does where players opt in
  * (`setContestEntrants`): left the winner, they were paid a pot they have no stake
- * in. Nobody else's win moves, and put back in they are in the pot and not its
- * winner. A win the page never showed (`press`) is not taken: refused in words,
- * and they stay in (the Golf Product Lead, 24 Dec 2026, PT-9).
+ * in. Nobody else's win moves. A win the page never showed (`press`) is not taken:
+ * refused in words, and they stay in (the Golf Product Lead, 24 Dec 2026, PT-9).
+ *
+ * PUT BACK IN, A WIN IS NEITHER GIVEN NOR TAKEN (the same day, ninth sheet, 1).
+ * Taken out by this door they had none left. Out and still the winner, as an older
+ * version left them, the row is kept with its win and says that they are in.
+ * Both ways are behind the Event lock, so no name pressed lands in between.
  */
 export async function setPotExcluded(
   potType: "contest" | "sideGame",
@@ -231,12 +235,12 @@ export async function setPotExcluded(
       select: { id: true },
     });
     if (!pot) return { ok: false, error: "That contest isn't in this tournament." };
-    if (excluded) {
-      const staysIn = await refusedIfBusy(
-        () =>
-          prisma.$transaction(
-            async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string; changed?: { winnerIds: string[] } } | null> => {
-              await lockEventFirst(tx, who.eventId);
+    const refused = await refusedIfBusy(
+      () =>
+        prisma.$transaction(
+          async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string; changed?: { winnerIds: string[] } } | null> => {
+            await lockEventFirst(tx, who.eventId);
+            if (excluded) {
               const won = await wonUnseen(tx, who.eventId, pot.id, [playerId], press);
               if (won) return { ok: false, error: wonSinceStaysIn(won.name), changed: { winnerIds: won.winnerIds } };
               await tx.contestEntry.upsert({
@@ -245,17 +249,19 @@ export async function setPotExcluded(
                 update: { excluded: true, won: false },
               });
               return null;
-            },
-            { maxWait: 5_000, timeout: 15_000 },
-          ),
-        EVENT_BUSY_REFUSAL,
-      );
-      if (staysIn) {
-        refresh(); // the page is drawn again, with who has won it
-        return staysIn;
-      }
-    } else {
-      await prisma.contestEntry.deleteMany({ where: { contestId: pot.id, playerId, excluded: true } });
+            }
+            const itsRow = { contestId: pot.id, playerId, excluded: true };
+            await tx.contestEntry.updateMany({ where: { ...itsRow, won: true }, data: { excluded: false, confirmed: true } });
+            await tx.contestEntry.deleteMany({ where: itsRow });
+            return null;
+          },
+          { maxWait: 5_000, timeout: 15_000 },
+        ),
+      EVENT_BUSY_REFUSAL,
+    );
+    if (refused) {
+      refresh(); // the page is drawn again, with who has won it
+      return refused;
     }
   } else {
     const pot = await prisma.sideGame.findFirst({

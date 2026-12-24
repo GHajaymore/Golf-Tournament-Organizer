@@ -30,7 +30,8 @@ import { setPotExcluded } from "@/app/actions/money-setup";
 import { prisma as appPrisma } from "@/lib/db";
 import { PIN, THREE, winnersDesk, type Answer, type Named } from "./contest-winner-fixture";
 import { landsFreely } from "./lands-in-between";
-import { handedBack, showedPot, showedWinners, somebodyNamed, stillInThePot, TOOK_THE_WINNER_OFF } from "./who-was-shown-as-the-winner";
+import { WHO } from "./money-fixture";
+import { cameOutOfThePot, handedBack, noStakeAndLeft, showedCard, showedPot, showedWinners, somebodyNamed, stillInThePot, TOOK_THE_WINNER_OFF } from "./who-was-shown-as-the-winner";
 
 const prisma = new PrismaClient();
 const MARK = "zz-winner-rows";
@@ -312,5 +313,213 @@ describe("unticking from the pot somebody named the winner since", () => {
     const said = await desk.takeOut(pin, d.id.Perpetua, showedPot(ALL(d), []));
     expect(await d.written(pin), "she was taken out of the pot and is still paid it, out of everybody else's stakes").toEqual(before);
     expect(said).toMatchObject({ ok: false, error: stillInThePot(d.full("Perpetua")) });
+  });
+});
+
+/**
+ * A NAME PRESSED AS THE WINNER WHO HAS COME OUT OF THE POT SINCE THE PAGE WAS DRAWN (the Golf Product Lead, 24 Dec 2026, ninth sheet, 1).
+ * Refused, and nothing written: she would be paid a pot she has no stake in, by somebody who believed that she had one. Judged only of a
+ * name the press ADDS, and only where a page showed that name as in.
+ *
+ * By hand, at $10 a head. `Players opt in`: the organizer holds the stakes that were ticked, so a winner is owed the pot and everybody
+ * else is square. `Everyone in the field`: nobody paid first, the four others of the field are in it too, and each who is in owes $10.
+ */
+const OTHERS = WHO.length;
+interface Kind {
+  what: string;
+  mode: string;
+  /** What Ambrose, Lettice and Perpetua are up or down with only Ambrose the winner and Perpetua out, and with only her, all three in. */
+  his: Record<Named, number>;
+  hers: Record<Named, number>;
+}
+const KINDS: Kind[] = [
+  { what: "Players opt in", mode: "opt-in", his: { Ambrose: 2000, Lettice: 0, Perpetua: 0 }, hers: { Ambrose: 0, Lettice: 0, Perpetua: 3000 } },
+  {
+    what: "Everyone in the field",
+    mode: "opt-out",
+    his: { Ambrose: 1000 + 1000 * OTHERS, Lettice: -1000, Perpetua: 0 },
+    hers: { Ambrose: -1000, Lettice: -1000, Perpetua: 2000 + 1000 * OTHERS },
+  },
+];
+
+describe.each(KINDS)("a name pressed as the winner who is out of the pot since: a pot of `$what`", ({ mode, his, hers }) => {
+  const optIn = mode === "opt-in";
+  /** A contest with everybody in it, won by these. */
+  const staged = async (won: readonly Named[] = []) => {
+    const d = await desk.day();
+    const pin = await d.contest(won, optIn ? THREE : won, { entryMode: mode });
+    expect(await d.inThePot(pin), "STAGING").toEqual([...THREE]);
+    /** Everybody the page draws as in: of `Everyone in the field`, the other four too. */
+    const drawnIn = (...out: Named[]) => [...(optIn ? [] : Object.values(d.e.id)), ...d.ids(THREE.filter((w) => !out.includes(w)))];
+    /** Somebody taken out on a page that is up to date, as the other desk does it; and put back. */
+    const takeOut = async (w: Named, winners: readonly Named[] = []) => {
+      const says = showedPot(drawnIn(), d.ids(winners));
+      expect(await (optIn ? desk.pot(pin, drawnIn(w), says) : desk.takeOut(pin, d.id[w], says)), "STAGING: taken out").toMatchObject({ ok: true });
+      expect(await d.inThePot(pin), "STAGING: out of the pot").not.toContain(w);
+    };
+    const putBack = async (w: Named, winners: readonly Named[] = []) => {
+      const says = showedPot(drawnIn(w), d.ids(winners));
+      expect(await (optIn ? desk.pot(pin, drawnIn(), says) : desk.putBack(pin, d.id[w], says))).toMatchObject({ ok: true });
+      expect(await d.inThePot(pin), "put back, and not in the pot").toContain(w);
+    };
+    return { d, pin, drawnIn, takeOut, putBack, linesBefore: (await d.written(pin)).lines };
+  };
+
+  it("WO-1 the page shows three in and no winner, Perpetua taken out since, she is pressed: refused; then Ambrose on the page as it now is, and he is paid", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    await takeOut("Perpetua");
+    await refused(d, pin, () => desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: drawnIn() })), cameOutOfThePot(d.full("Perpetua")));
+    expect(await d.winners(pin)).toEqual([]);
+    expect(await desk.name(pin, [d.id.Ambrose], showedCard({ winners: [], isIn: drawnIn("Perpetua") }))).toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Ambrose"]);
+    expect(await d.settled()).toEqual(his);
+  });
+
+  it("WO-1b two pressed and one of them is out: neither is saved; and where both are out, the first in the field's order is named, alone", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    const says = showedCard({ winners: [], isIn: drawnIn() });
+    await takeOut("Perpetua");
+    await refused(d, pin, () => desk.name(pin, d.ids(["Ambrose", "Perpetua"]), says), cameOutOfThePot(d.full("Perpetua")));
+    if (optIn) await prisma.contestEntry.deleteMany({ where: { contestId: pin, playerId: d.id.Lettice } });
+    else await prisma.contestEntry.create({ data: { contestId: pin, playerId: d.id.Lettice, excluded: true, confirmed: false } });
+    await refused(d, pin, () => desk.name(pin, d.ids(["Perpetua", "Lettice"]), says), cameOutOfThePot(d.full("Lettice")));
+  });
+
+  it("WO-2 CONTROL the same, and she was put back before the press: Saved, one line, and she is paid", async () => {
+    const { d, pin, drawnIn, takeOut, putBack, linesBefore } = await staged();
+    await takeOut("Perpetua");
+    await putBack("Perpetua");
+    expect(await desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: drawnIn() })), "she is in the pot, and was refused").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Perpetua"]);
+    expect((await d.written(pin)).lines).toBe(linesBefore + 1);
+    expect(await d.settled()).toEqual(hers);
+  });
+
+  it("WO-3 the page shows Ambrose winning, and he is; Perpetua taken out since is pressed as level with him: refused, and he is paid alone", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged(["Ambrose"]);
+    await takeOut("Perpetua", ["Ambrose"]);
+    const press = () => desk.name(pin, d.ids(["Ambrose", "Perpetua"]), showedCard({ winners: [d.id.Ambrose], isIn: drawnIn() }));
+    await refused(d, pin, press, cameOutOfThePot(d.full("Perpetua")));
+    expect(await d.winners(pin)).toEqual(["Ambrose"]);
+    expect(await d.settled()).toEqual(his);
+  });
+
+  it("WO-4 Perpetua taken out AND Ambrose named since: refused by who has won, and by that alone", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    await takeOut("Perpetua");
+    expect(await desk.name(pin, [d.id.Ambrose], showedCard({ winners: [], isIn: drawnIn("Perpetua") })), "STAGING").toMatchObject({ ok: true });
+    await refused(d, pin, () => desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: drawnIn() })), somebodyNamed(d.full("Ambrose")));
+  });
+
+  // Whichever of the lists shows her as in, she was shown as in. On the card they are one list, sent with each.
+  it.each([
+    { drawn: "both of the lists", newest: true, last: true },
+    { drawn: "only the older list", newest: false, last: true },
+    { drawn: "only the newest list", newest: true, last: false },
+  ])("WO-5 she is pressed, the answer lost, and it had arrived; taken out since, and the win with her; pressed again, $drawn showing her in: refused, and no winner", async ({ newest, last }) => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    const { Perpetua } = d.id;
+    expect(await desk.name(pin, [Perpetua], showedCard({ winners: [], isIn: drawnIn() })), "STAGING: it had arrived").toMatchObject({ ok: true });
+    await takeOut("Perpetua", ["Perpetua"]);
+    expect(await d.winners(pin), "STAGING: the win went with her").toEqual([]);
+    const shown = (isIn: boolean) => (isIn ? drawnIn() : drawnIn("Perpetua"));
+    const again = showedCard({ winners: [Perpetua], isIn: shown(newest) }, { winners: [], isIn: shown(last) });
+    await refused(d, pin, () => desk.name(pin, [Perpetua], again), cameOutOfThePot(d.full("Perpetua")));
+    expect(await d.winners(pin)).toEqual([]);
+  });
+
+  it("WO-6 she is taken out between this press's look and its write: refused the same way", async () => {
+    const { d, pin, drawnIn, linesBefore } = await staged();
+    const out = () =>
+      optIn
+        ? prisma.contestEntry.deleteMany({ where: { contestId: pin, playerId: d.id.Perpetua } })
+        : prisma.contestEntry.create({ data: { contestId: pin, playerId: d.id.Perpetua, excluded: true, confirmed: false } });
+    const said = await landingFirst(out, () => desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: drawnIn() })));
+    expect(await d.winners(pin), "who is in the pot was read before the lock").toEqual([]);
+    expect(said).toMatchObject({ ok: false, error: cameOutOfThePot(d.full("Perpetua")) });
+    expect((await d.written(pin)).lines).toBe(linesBefore);
+  });
+
+  it("WO-7 CONTROL Perpetua taken out since, and Ambrose, who is in, is pressed on the same page: Saved, and he is paid", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    await takeOut("Perpetua");
+    expect(await desk.name(pin, [d.id.Ambrose], showedCard({ winners: [], isIn: drawnIn() })), "refused for somebody nobody pressed").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Ambrose"]);
+    expect(await d.settled()).toEqual(his);
+  });
+
+  it("WO-8 CONTROL she holds the prize with no stake in it, and the page shows it: Ambrose added as level is Saved with her, and then she is pressed off", async () => {
+    const { d, pin, drawnIn } = await staged(["Perpetua"]);
+    const { Ambrose, Perpetua } = d.id;
+    await prisma.contestEntry.updateMany({ where: { contestId: pin, playerId: Perpetua }, data: optIn ? { confirmed: false } : { excluded: true } });
+    expect([await d.inThePot(pin), await d.winners(pin)], "STAGING: out, and its winner").toEqual([["Ambrose", "Lettice"], ["Perpetua"]]);
+    const both = await desk.name(pin, [Perpetua, Ambrose], showedCard({ winners: [Perpetua], isIn: drawnIn() }));
+    expect(both, "she holds it already: this press does not name her").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Ambrose", "Perpetua"]);
+    expect(await desk.name(pin, [Ambrose], showedCard({ winners: [Perpetua, Ambrose], isIn: drawnIn() })), "she cannot be pressed off").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Ambrose"]);
+  });
+
+  it("WO-9 the refused press sent again from the same page: refused again", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    await takeOut("Perpetua");
+    const press = () => desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: drawnIn() }));
+    for (let sent = 0; sent < 2; sent += 1) await refused(d, pin, press, cameOutOfThePot(d.full("Perpetua")));
+  });
+
+  it("WO-10 CONTROL a press that says nothing of who was in, and one whose page showed her as out: written as sent", async () => {
+    const { d, pin, drawnIn, takeOut } = await staged();
+    await takeOut("Perpetua");
+    expect(await desk.name(pin, [d.id.Perpetua], showedWinners([]))).toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Perpetua"]);
+    expect(await desk.name(pin, [], showedWinners([d.id.Perpetua]))).toMatchObject({ ok: true });
+    expect(await desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: drawnIn("Perpetua") })), "she could see that Perpetua was out").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Perpetua"]);
+  });
+
+  it("WO-11 she is out of the pot and still its winner, as an older version left it; put back: in, and still the winner", async () => {
+    const { d, pin, putBack } = await staged(["Perpetua"]);
+    await prisma.contestEntry.updateMany({ where: { contestId: pin, playerId: d.id.Perpetua }, data: { confirmed: false, excluded: !optIn } });
+    expect([await d.inThePot(pin), await d.winners(pin)], "STAGING").toEqual([["Ambrose", "Lettice"], ["Perpetua"]]);
+    await putBack("Perpetua", ["Perpetua"]);
+    expect(await d.winners(pin), "put back in the pot, and the win was taken from her unsaid").toEqual(["Perpetua"]);
+    expect((await d.written(pin)).rows.find((r) => r.playerId === d.id.Perpetua)).toMatchObject({ won: true, confirmed: true, excluded: false });
+  });
+
+  it("WO-12 CONTROL she is out and has not won; put back: in, and not the winner", async () => {
+    const { d, pin, takeOut, putBack } = await staged(["Ambrose"]);
+    await takeOut("Perpetua", ["Ambrose"]);
+    await putBack("Perpetua", ["Ambrose"]);
+    expect(await d.winners(pin)).toEqual(["Ambrose"]);
+    // Of `Everyone in the field`, somebody who is simply in has no row, as before anybody took her out.
+    expect((await d.written(pin)).rows.filter((r) => r.playerId === d.id.Perpetua)).toHaveLength(optIn ? 1 : 0);
+  });
+});
+
+describe("a name pressed as the winner who has left the field since", () => {
+  const gone = (d: Day) => prisma.player.update({ where: { id: d.id.Perpetua }, data: { status: "withdrawn" } });
+
+  it("WO-13 CONTROL `Players opt in`, her stake is in and she has withdrawn since: what was measured stands, Saved, and she is paid", async () => {
+    const d = await desk.day();
+    const pin = await d.contest();
+    await gone(d);
+    expect(await desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: d.ids(THREE) })), "withdrawing is not a refund").toMatchObject({ ok: true });
+    expect(await d.winners(pin)).toEqual(["Perpetua"]);
+    expect(await d.settled()).toEqual({ Ambrose: 0, Lettice: 0, Perpetua: 3000 });
+  });
+
+  it("WO-14 `Everyone in the field`, she has withdrawn since and no stake of hers was kept: refused, and it says so", async () => {
+    const d = await desk.day();
+    const pin = await d.contest([], [], { entryMode: "opt-out" });
+    await gone(d);
+    const press = () => desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: [...Object.values(d.e.id), ...d.ids(THREE)] }));
+    await refused(d, pin, press, noStakeAndLeft(d.full("Perpetua")));
+  });
+
+  it("WO-15 `Players opt in`, her stake was unticked and she is only asking to join now: refused, for an ask is not a stake", async () => {
+    const d = await desk.day();
+    const pin = await d.contest();
+    await prisma.contestEntry.updateMany({ where: { contestId: pin, playerId: d.id.Perpetua }, data: { confirmed: false } });
+    await refused(d, pin, () => desk.name(pin, [d.id.Perpetua], showedCard({ winners: [], isIn: d.ids(THREE) })), cameOutOfThePot(d.full("Perpetua")));
   });
 });

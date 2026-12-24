@@ -14,9 +14,9 @@ import { refuseIfLocked } from "@/lib/services/tournament-status";
 import { contestsToConfirmAgain } from "@/lib/services/confirm-again";
 import { CONTEST_WINNERS } from "@/lib/domain/confirm-again";
 import { namesTouched, samePeople, shownLists, shownWinners, type PotPress, type WinnersPress } from "@/lib/domain/who-is-in";
-import { winnersNamedSince, wonSinceStaysIn } from "@/lib/domain/seen-figure";
+import { outOfThePotSince, winnersNamedSince, wonSinceStaysIn } from "@/lib/domain/seen-figure";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/services/round-cards";
-import { inFieldOrder, wonUnseen } from "@/lib/services/contest-winners";
+import { inFieldOrder, outOfThePot, wonUnseen } from "@/lib/services/contest-winners";
 import { money } from "@/lib/domain/money-format";
 import { currencyForEvent } from "@/lib/services/organization";
 
@@ -218,8 +218,9 @@ export async function setContestEntrants(contestId: string, playerIds: string[],
  *      only where the page had DRAWN that same list. "Nobody won it" from a page that shows
  *      nobody answers the committee's question; a winner pressed off who had been taken off
  *      already does not (seventh sheet, 3);
- *   3. the club holds a list this page showed, or one this person sent and never heard about: written;
- *   4. anything else is refused, naming who holds it.
+ *   3. the club holds a list this page did not show, and this person never sent: refused, naming who holds it;
+ *   4. a name this press ADDS that its page drew in the pot, and that is out of the pot now, is refused by name (ninth sheet, 1);
+ *   5. anything else is written.
  */
 export async function setContestWinners(contestId: string, winnerIds: string[], press?: WinnersPress): Promise<ContestResult> {
   const { eventId } = await requireStaff();
@@ -227,8 +228,9 @@ export async function setContestWinners(contestId: string, winnerIds: string[], 
 
   const winners = new Set(await fieldIds(eventId, winnerIds));
   const shown = shownWinners(press);
+  const shownIn = shownLists(press);
   const saved = await refusedIfBusy(
-    () => prisma.$transaction(async (tx: Prisma.TransactionClient) => nameTheWinners(tx, eventId, contestId, winners, shown), { maxWait: 5_000, timeout: 15_000 }),
+    () => prisma.$transaction(async (tx: Prisma.TransactionClient) => nameTheWinners(tx, eventId, contestId, winners, shown, shownIn), { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
   if (saved.ok && saved.line !== null) await logAudit(eventId, CONTEST_WINNERS, saved.line, { matchId: contestId });
@@ -245,26 +247,31 @@ async function nameTheWinners(
   contestId: string,
   winners: ReadonlySet<string>,
   shown: readonly (readonly string[])[] | null,
+  shownIn: readonly (readonly string[])[] | null,
 ): Promise<{ ok: true; line: string | null } | ContestRefusal> {
   await lockEventFirst(tx, eventId);
   const contest = await tx.contest.findFirst({
     where: { id: contestId, eventId },
-    select: { name: true, entryMode: true, entrants: { where: { won: true }, select: { playerId: true } } },
+    select: { name: true, entryMode: true, entrants: { select: { playerId: true, won: true, confirmed: true, excluded: true } } },
   });
   if (!contest) return { ok: false, error: "That contest isn't in this tournament." };
-  const held = contest.entrants.map((e) => e.playerId);
+  const held = contest.entrants.filter((e) => e.won).map((e) => e.playerId);
   const heldAlready = shown !== null && samePeople(held, [...winners]);
   if (shown !== null && heldAlready && !samePeople(shown[shown.length - 1], [...winners])) return { ok: true, line: null };
   if (shown !== null && !heldAlready && !shown.some((ids) => samePeople(ids, held))) {
     const named = await inFieldOrder(tx, eventId, held);
     return { ok: false, error: winnersNamedSince(named.map((p) => p.name)), changed: { winnerIds: named.map((p) => p.id) } };
   }
+  const added = [...winners].filter((id) => !held.includes(id));
+  const cameOut = await outOfThePot(tx, eventId, contest, added, shownIn);
+  if (cameOut) return { ok: false, error: outOfThePotSince(cameOut), changed: { winnerIds: held } };
   // Read before anything is written: an empty answer to a contest that waits is "nobody won it", and to any other "reopened".
   const waited = (await contestsToConfirmAgain(eventId, tx)).has(contestId);
 
   /**
-   * A winner who never staked is legal — see domain/contests — but they need
-   * an entry row to be recorded on, so one is created for them.
+   * A winner who never staked is legal — see domain/contests — where the page
+   * drew them as out of the pot, or the press says nothing of who was in; but
+   * they need an entry row to be recorded on, so one is created for them.
    *
    * What `confirmed` should be depends entirely on the MODE, because the two
    * modes read a missing row in opposite ways.

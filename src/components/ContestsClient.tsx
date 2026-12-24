@@ -229,17 +229,12 @@ function ContestCard({
     if (!answer.ok && answer.changed && answer.error) onRefused(answer.error);
     return answer;
   };
+  /** What every press on this contest says it saw: the winners, and beside each list of them who the card drew as in the pot. */
+  const asDrawn = (saw: unknown) => endingWithTheDrawn(saw, c.winnerIds).map((shown) => ({ ...shown, playerIds: c.entrantIds }));
   /** Who won it: everybody this press leaves named, over who the card shows. */
   const name = (next: string[]) =>
-    run(async () =>
-      heard(await seen.press({ sent: { winnerIds: next }, shown: { winnerIds: c.winnerIds } }, (saw) => setContestWinners(c.id, next, { saw: endingWithTheDrawn(saw, c.winnerIds) }))),
-    );
-  const asSeen: SendSeen = async (door) =>
-    heard(
-      await seen.press({ sent: {}, shown: { winnerIds: c.winnerIds } }, (saw) =>
-        door(endingWithTheDrawn(saw, c.winnerIds).map((shown) => ({ ...shown, playerIds: c.entrantIds }))),
-      ),
-    );
+    run(async () => heard(await seen.press({ sent: { winnerIds: next }, shown: { winnerIds: c.winnerIds } }, (saw) => setContestWinners(c.id, next, { saw: asDrawn(saw) }))));
+  const asSeen: SendSeen = async (door) => heard(await seen.press({ sent: {}, shown: { winnerIds: c.winnerIds } }, (saw) => door(asDrawn(saw))));
   const entered = new Set(c.entrantIds);
   const won = new Set(c.winnerIds);
   // Everybody who can be named: the field; one disqualified, whom the committee's terms may let stand; and one who has left.

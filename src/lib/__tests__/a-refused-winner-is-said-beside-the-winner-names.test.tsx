@@ -39,7 +39,9 @@ vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} })); // it mea
 import { ContestsClient, type ContestView } from "@/components/ContestsClient";
 import { act, pressable, type Pressable } from "./pressable";
 import { ALL_WELL, theClubAnswers } from "./the-press-check";
-import { afterNaming, disqualifiedChip, drawnAsWinners, leftChip, shownAsWinners, somebodyNamed, stillInThePot, withLeavers, type Names } from "./who-was-shown-as-the-winner";
+import {
+  afterNaming, cameOutOfThePot, disqualifiedChip, drawnAsWinners, leftChip, shownAsInBeside, shownAsWinners, somebodyNamed, stillInThePot, withLeavers, type Names,
+} from "./who-was-shown-as-the-winner";
 
 /**
  * A REFUSED WINNER IS SAID WHERE THE PRESS WAS (slot 17; the Golf Product Lead's ruling of 24 Dec 2026, third sheet, 1b). Hard cases
@@ -272,6 +274,33 @@ describe("the winner's chip of somebody who has left", () => {
     const ambrose = [{ id: A, name: NAME[A] }];
     card = await pressable(drawingFor(FIELD.filter((p) => p.id !== A), { ...withLeavers(contest(PIN, []), ambrose), disqualified: ambrose }));
     expect(winnerChips(A).map((c) => c.says)).toEqual([disqualifiedChip(NAME[A])]);
+  });
+});
+
+/** The ninth sheet, 1: the club refuses a name the card drew as in the pot and that is out of it now, so the press says who was drawn as in. */
+describe("WO a winner pressed who has come out of the pot since", () => {
+  const lastWinnerSent = () => club.sent.filter(([door]) => door === WINNERS).at(-1)!.slice(1);
+
+  it.each(["opt-in", "opt-out"])("a pot of `%s`: the press says who the card drew as in the pot, and the refusal is said beside the Winner names", async (entryMode) => {
+    const words = cameOutOfThePot(NAME[P]);
+    await drawnWith(contest(PIN, [A], { entryMode, entrantIds: [A, P] }));
+    answers(WINNERS, refusal(words, [A]));
+    await press(chip("winner", P));
+    expect(shownAsWinners(lastWinnerSent())).toEqual([[A]]);
+    expect(shownAsInBeside(lastWinnerSent()), "the club cannot tell that she was drawn as in").toEqual([[A, P]]);
+    drawnAgain(contest(PIN, [A], { entryMode, entrantIds: [A] }));
+    expect(winnerPartOf(PIN)).toContain(words);
+    expect(timesSaid(words)).toBe(1);
+    expect(announced(words)).toBe(true);
+  });
+
+  it("after a lost answer every list it sends says who the card drew as in", async () => {
+    await drawnWith(contest(PIN, [], { entrantIds: [A, P] }));
+    answers(WINNERS, new TypeError("Failed to fetch"));
+    await press(chip("winner", P));
+    await press(chip("winner", P));
+    expect(shownAsWinners(lastWinnerSent())).toEqual([[P], []]);
+    expect(shownAsInBeside(lastWinnerSent())).toEqual([[A, P], [A, P]]);
   });
 });
 
