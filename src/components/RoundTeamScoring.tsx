@@ -10,7 +10,8 @@ import { useSeenFigures } from "./useStoredFacts";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
-import { allowanceBackWords, type BestBallAllowanceSaid } from "@/lib/round-allowance";
+import type { BestBallAllowanceSaid } from "@/lib/round-allowance";
+import { allowanceBackWords } from "@/lib/round-allowance-words";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,

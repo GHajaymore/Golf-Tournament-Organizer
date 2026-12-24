@@ -13,7 +13,8 @@ import { RescoreWarning, RESCORE_CONSEQUENCE } from "./RescoreWarning";
 import FieldInfo from "@/components/FieldInfo";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
-import { allowanceBackWords, type RoundAllowanceInfo } from "@/lib/round-allowance";
+import type { RoundAllowanceInfo } from "@/lib/round-allowance";
+import { allowanceBackWords } from "@/lib/round-allowance-words";
 
 /**
  * THE ALLOWANCE AN INDIVIDUAL NET ROUND PLAYS AT, and the control to change it.

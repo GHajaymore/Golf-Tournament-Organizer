@@ -12,15 +12,13 @@ import { assertEventWritable } from "@/lib/services/club-archive";
 import { sideSizeRange, needsTeams, findFormat } from "@/lib/formats";
 import { effectiveAllowance, effectiveCountBest, snakeDraw } from "@/lib/services/teams";
 import {
-  allowanceBackWords,
-  allowanceInForceWords,
   bestBallAllowanceSaid,
   FOUR_BALL_MATCH_PLAY,
   FOUR_BALL_STROKE_PLAY,
   recommendedAllowance,
-  roundSplitShares,
   roundTakesAllowance,
 } from "@/lib/round-allowance";
+import { allowanceBackWords, allowanceInForceWords, roundSplitShares } from "@/lib/round-allowance-words";
 import {
   bestBallCountChange,
   drawnSidesTakeTheirFigure,
