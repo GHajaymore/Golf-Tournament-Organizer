@@ -34,7 +34,9 @@ const { moneyFor } = await import("@/lib/services/expenses");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
 const { roundsMissingCards } = await import("@/lib/services/round-card-lines");
+const { championFor } = await import("@/lib/services/honours");
 const { finishOrderFor } = await import("@/lib/services/series");
+const { firstPlacesOf } = await import("@/lib/services/side-finish");
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
 const { boardWaitsFor, loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { tournamentStatusNow } = await import("@/lib/services/tournament-status");
@@ -98,6 +100,43 @@ async function grossMedal() {
   await club.card(day.eventId, day.rounds[0], bea, PARS.map((p, h) => (h === 9 || h === 17 ? p + 1 : p)));
   await club.close(day.rounds[0]);
   return { day, ann, bea };
+}
+
+/**
+ * TWO PAIRS IN ONE FOUR-BALL ROUND, each partner's own ball, at 100%. BY HAND: everybody is one over par on every hole, but Ann, who
+ * has par on the 1st. Ann (0) and Ben (9): net par on the nine holes of index 1 to 9, the 1st among them, and one over on the rest: 27
+ * points, nine over. Cal and Dot (18 each): net par on every hole: 36 points, level. So Cal and Dot win. With nobody given a stroke the
+ * same cards make Ann and Ben the winners, by their one par: that is the wrong champion these rows are here to refuse.
+ */
+async function pairs(holds: Holds, scoringBasis: "net" | "stableford") {
+  const { day, session: secretary } = await club.day(holds, [{ type: "Stroke Play Round", format: "Four-Ball", scoringBasis, handicapAllowance: 100 }]);
+  session.current = secretary;
+  const [stageId] = day.rounds;
+  const side = async (seed: number, players: [name: string, handicap: number, strokes: number[]][]) => {
+    const team = await prisma.team.create({ data: { eventId: day.eventId, name: `${TAG} ${players.map(([name]) => name).join(" and ")}`, seed }, select: { id: true } });
+    for (const [position, [name, handicap, strokes]] of players.entries()) {
+      const playerId = await club.golfer(day.eventId, name, handicap);
+      await prisma.teamMember.create({ data: { teamId: team.id, playerId, position } });
+      await prisma.teamScorecard.create({ data: { eventId: day.eventId, stageId, teamId: team.id, playerId, strokes: J(strokes) } });
+    }
+  };
+  const bogeys = overPar(1);
+  await side(1, [["Ann", 0, bogeys.map((s, h) => (h === 0 ? s - 1 : s))], ["Ben", 9, bogeys]]);
+  await side(2, [["Cal", 18, bogeys], ["Dot", 18, bogeys]]);
+  await club.close(stageId);
+  return day;
+}
+/** Where a pairs event names its winners: the season, the club's honours board, and the first places a play-off is asked about. */
+async function pairsPlacedIn(day: Day) {
+  const { organizationId } = await prisma.event.findUniqueOrThrow({ where: { id: day.eventId }, select: { organizationId: true } });
+  const { suggestion } = (await championFor(organizationId!, day.eventId))!;
+  const season = (await finishOrderFor(day.eventId))?.finishers ?? [];
+  return {
+    winners: season.filter((f) => f.rank === 1).map((f) => f.name.replace(`${TAG} `, "")).sort(),
+    season: season.length,
+    champion: suggestion.ok ? suggestion.name : suggestion.reason,
+    playOffs: (await firstPlacesOf(await stateOf(day))).length,
+  };
 }
 
 const complete = (day: Day, yes = false) =>
@@ -377,6 +416,32 @@ describe("after the yes, the words stay and nobody has a place", () => {
     const { day } = await played("pars", [STABLEFORD]);
     expect(await complete(day, true)).toMatchObject({ ok: true });
     expect(await placedAnywhere(day)).toEqual(NOBODY_ANYWHERE);
+  });
+
+  /**
+   * RED until cured (24 Dec 2026, found by reading the finished cure): the pairs' own places are read by the season and the honours
+   * board straight from their cards, and neither asked whether the round waits. Every screen said nobody had a place, and the wrong
+   * pair took the season points and the club's board.
+   */
+  it.each(["net", "stableford"] as const)("C2. a four-ball by pairs, %s: no season points, no champion offered, no play-off asked about", async (basis) => {
+    const day = await pairs("pars", basis);
+    expect(boardWaitsFor(await stateOf(day)), "FIXTURE: its board waits").not.toBeNull();
+    expect(await complete(day, true)).toMatchObject({ ok: true });
+    expect(await pairsPlacedIn(day)).toEqual({ winners: [], season: 0, champion: "no-results", playOffs: 0 });
+  });
+
+  /** GREEN today, and to stay so: with the index in, the pair the strokes make the winners, and both of them. */
+  it.each(["net", "stableford"] as const)("CONTROL C2. the same pairs, %s, on a card with its index: Cal and Dot, in the season and on the board", async (basis) => {
+    const day = await pairs("whole", basis);
+    expect(await complete(day)).toMatchObject({ ok: true });
+    expect(await pairsPlacedIn(day)).toMatchObject({ winners: ["Cal", "Dot"], season: 4, champion: expect.stringMatching(/Cal.*Dot/), playOffs: 0 });
+  });
+
+  /** GREEN today, and to stay so: completed before the day, it keeps the winners it published. */
+  it("CONTROL C2. completed before the day, the pair it published keeps the season and the board", async () => {
+    const day = await pairs("pars", "net");
+    await club.completedOn(day.eventId, new Date(Date.parse(BOARDS_NEED_AN_INDEX_ON) - 1_000));
+    expect(await pairsPlacedIn(day)).toMatchObject({ winners: ["Ann", "Ben"], season: 4, champion: expect.stringMatching(/Ann.*Ben/) });
   });
 
   /** RED: the sentence under the list. Naming a winner by hand is green today and has to stay. */

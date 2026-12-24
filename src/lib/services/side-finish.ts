@@ -1,5 +1,5 @@
 import "server-only";
-import { cardsMakeTheResult, decidedBy, flightFinals, noTotalOfRounds, playingStages, resultView, titleMatch, type EventState } from "./tournament";
+import { cardsMakeTheResult, decidedBy, flightFinals, noTotalOfRounds, playingStages, resultView, roundWaitsFor, titleMatch, type EventState } from "./tournament";
 import { eventPairTotals } from "./pair-totals";
 import { sidesPlaced } from "./teams";
 import { isMatch } from "../tournament-shape";
@@ -44,6 +44,8 @@ export async function sidesFinish(state: EventState): Promise<SidesFinish | null
   const totals = await eventPairTotals(state);
   // Several side rounds that make no total: the last day's best side won that day and not the tournament.
   if (!totals && played.length > 1) return null;
+  // Its card gives no strokes, so its board waits and no side has a place: none is written down for good either. A total asks for itself.
+  if (!totals && roundWaitsFor(state, round) !== null) return { sides: [], firstPlace: null };
   const card = state.strokeCourseFor(round.id);
   const placed =
     totals ??
