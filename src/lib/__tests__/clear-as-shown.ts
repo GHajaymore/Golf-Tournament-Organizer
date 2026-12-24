@@ -18,7 +18,7 @@ export async function shownNow(eventId: string): Promise<Record<string, readonly
     prisma.teamScorecard.findMany({ where, select: { id: true, stageId: true, strokes: true, pickedUp: true } }),
     prisma.matchScorecard.findMany({ where }),
   ]);
-  return scoresShownByRound(eventId, { rounds: rounds.map((s) => s.id), matches }, { cards, sideCards, matchCards });
+  return scoresShownByRound(eventId, { rounds: rounds.map((s) => s.id), playoffs: true, matches }, { cards, sideCards, matchCards });
 }
 
 export async function clearAsShown(stageId: string, playerIds: string[] = []) {
