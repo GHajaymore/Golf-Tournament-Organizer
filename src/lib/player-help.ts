@@ -123,6 +123,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "No buttons at all? Your club is keeping the cards.",
       "Can't save a score? The event may not be published to players yet. Ask your {organizer}.",
       "No course chosen for the round? Write your scores down and ask your {organizer}.",
+      "Its course has no card yet? Do the same.",
       "The app says an earlier round is closed? Ask your {organizer} to open it, then choose your course again.",
       "Then follow the round on the board.",
     ],

@@ -263,6 +263,17 @@ handicap readers became one (counted off the diff, not the inventory). The four
 - **A score is refused where nobody has chosen the course** (19 Dec 2026): `courseNotChosenRefusal` in
   `services/course-not-chosen.ts`, asked by every writer of a score before its first write and by Score entry before it
   draws a box. `every-score-writer-asks-for-the-course.test.ts` finds the writers from source. A round that already has scores goes on.
+  The same question asks the second half since 24 Dec 2026 (golf ruling, thirteenth sheet, 3a): the first card of STROKES is refused where
+  the course has no card its format can be scored on (`courseWithNoCardFor`, which is `roundCardStatus` of the round alone; Score entry
+  asks it of what it has loaded). Each door says whether strokes or a result is coming in; a tapped hole and a typed result are taken.
+- **A published round is not made one its course card cannot score** (24 Dec 2026, the same sheet, 1): `cardStopsTheChange` in
+  `services/round-card-lines.ts` is `roundCardStatus` asked of the round as the press would leave it, by the format's own press, Save on the
+  round, a cup session's format and Net or Gross, on the write's own transaction where there is one. A draft is taken and publishing stops it. Its words
+  are `staysAsItIsRefusal`. `every-writer-of-a-format-asks-its-course-card.test.ts` finds the writers and names those that need not ask.
+- **A Stableford or net board worked with no strokes given shows words and no points** (24 Dec 2026, the same sheet, 3b): the table is
+  made with nobody ranked (`boardWaits` on `EventState`, from `givesNoStrokes` in `domain/board-without-an-index.ts`), so every reader of a place
+  gets none; what stands in its place is `boardWaitsFor` for the board on show and `roundWaitsFor` for one round, drawn by `BoardWaits`.
+  Not a gross table, nor a tournament that is over: that one stays as it was published.
 - **A round scored with no course is put right by one writer** (19 Dec 2026): `chooseTheCourseItWasPlayedOn` in
   `services/round-course-put-right.ts`, behind `chooseCoursePlayed`. One plan is made for the question and made again for the press,
   and only the plan that was seen is written. Which rounds those are is `courseStanding` (`domain/round-without-a-course.ts`), its

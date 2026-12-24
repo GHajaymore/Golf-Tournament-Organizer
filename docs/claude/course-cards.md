@@ -135,7 +135,10 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
 - A round MOVED after publishing is asked the same question (H13-11, 18 Dec 2026): `venueAsked` hands `roundCardLines` the round as
   it would be, and refuses with `movedCardRefusal`. Not a draft, nor a casual round (its home moves with it). A single MATCH given its
   own course (`setMatchCourse`) is not asked yet.
-- Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
+- A round CHANGED after publishing is asked it too (24 Dec 2026): a new format, or gross made net, that the card cannot score is refused
+  (`cardStopsTheChange`), and so is the first card of strokes (`courseNotChosenRefusal`). A round already scored off such a card shows words in
+  place of its points or net scores (`boardWaitsFor`), and the answer **Keep** is not offered when its card is saved: there is no old card to keep.
+- Test: `a-format-that-needs-a-card-its-course-lacks.audit.test.ts`, `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
   defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
 

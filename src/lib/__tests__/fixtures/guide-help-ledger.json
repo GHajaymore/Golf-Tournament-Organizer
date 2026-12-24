@@ -45,7 +45,7 @@
 {"k":"guide:create:steps:see your tournament shows here is your tournament","t":"see your tournament shows here is your tournament — change anything: the name, the rounds and their days, the ","w":40},
 {"k":"guide:create:steps:check the scorecard: pick the course and the","t":"check the scorecard: pick the course and the tees the field plays from. the card shows par, stroke index and y","w":157},
 {"k":"guide:create:steps:card wrong or missing something? fix the card","t":"card wrong or missing something? fix the card (or add the course when it is not saved yet) makes the draft and","w":317},
-{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":300},
+{"k":"guide:create:steps:changing a course's pars or stroke index after","t":"changing a course's pars or stroke index after rounds have been scored on it asks first, because it re-scores ","w":323},
 {"k":"guide:create:steps:confirm, then create the draft. the tournament is","t":"confirm, then create the draft. the tournament is made as a draft, so nothing is published and nobody is invit","w":30},
 {"k":"guide:create:tip:left for you, on purpose: the entries, flights","t":"left for you, on purpose: the entries, flights (divided once the field is in), the tee sheet (drawn once entri","w":48},
 {"k":"guide:create:tip:a hole the round's card has no par","t":"a hole the round's card has no par for scores no stableford points, and on a round played off handicap a hole ","w":152},
@@ -104,11 +104,11 @@
 {"k":"guide:rounds:steps:open the round's card. set played on —","t":"open the round's card. set played on — if it's rained off, change the date here and only this round moves.","w":21},
 {"k":"guide:rounds:steps:for 9 holes, choose which nine: front nine","t":"for 9 holes, choose which nine: front nine or back nine. strokes fall differently on each nine, so a round sco","w":92},
 {"k":"guide:rounds:steps:a nine-hole course played as 18 holes plays","t":"a nine-hole course played as 18 holes plays its nine twice, and the strokes fall on both loops, odd on one and","w":118},
-{"k":"guide:rounds:steps:if the event uses more than one course,","t":"if the event uses more than one course, pick the round's course — handicaps and par come from it.","w":284},
+{"k":"guide:rounds:steps:if the event uses more than one course,","t":"if the event uses more than one course, pick the round's course — handicaps and par come from it.","w":328},
 {"k":"guide:rounds:steps:handicap is on the face of the round:","t":"handicap is on the face of the round: net (off handicap — how a new round starts, as most club, league and {go","w":65},
 {"k":"guide:rounds:steps:a round players arrange among themselves — a","t":"a round players arrange among themselves — a knockout, a round robin, a league week — shows play by on its fac","w":58},
 {"k":"guide:rounds:steps:the bin on a round's card deletes it","t":"the bin on a round's card deletes it for good, with its handicaps and money records; there is no undo. a round","w":257},
-{"k":"guide:rounds:steps:changing a round once it is under way.","t":"changing a round once it is under way. until a round has scores, its format, holes, handicap allowance, scorin","w":396},
+{"k":"guide:rounds:steps:changing a round once it is under way.","t":"changing a round once it is under way. until a round has scores, its format, holes, handicap allowance, scorin","w":439},
 {"k":"guide:rounds:steps:under customize this round is what clubs, leagues","t":"under customize this round is what clubs, leagues and {golfgroups} vary — above all for a field of mixed abili","w":77},
 {"k":"guide:rounds:steps:ties is first under customize this round, and","t":"ties is first under customize this round, and its closed bar says so. each tie question the round raises is on","w":665},
 {"k":"guide:rounds:steps:a round with matches also asks how players","t":"a round with matches also asks how players keep their matches, under customize this round: tap who won each ho","w":125},
@@ -1448,5 +1448,6 @@
 {"k":"help:money:starting a side game? you're in","t":"starting a side game? you're in it. your {organizer} adds the rest.","w":12},
 {"k":"help:money:your group already has that game?","t":"your group already has that game? change it on side games.","w":11},
 {"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~92b5d845c2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":277},
-{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~eb5b5e54f2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":333}
+{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~eb5b5e54f2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":333},
+{"k":"help:card:its course has no card yet?","t":"its course has no card yet? do the same.","w":9}
 ]

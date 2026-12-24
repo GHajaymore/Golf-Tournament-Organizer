@@ -600,7 +600,8 @@ Player row in the app and allows exactly one to set tees.
   `not-chosen` (several courses, none named) or `none`. With `not-chosen` the first set on the list used to stand in: the 20.6 above was priced
   at whichever course was added first. Now there is no card and no set, publishing stops, and the first score is refused with who can choose it
   (`courseNotChosenRefusal`); a round that already has scores goes on. Left out: gross match play, and a round of matches where players
-  choose. Held by `a-round-with-no-course-is-not-scored.audit.test.ts` and `every-score-writer-asks-for-the-course.test.ts`.
+  choose. Since 24 Dec 2026 the same question refuses the first card of strokes where the course chosen has no card the format can be scored
+  on; holes tapped and results typed are taken. Held by `a-round-with-no-course-is-not-scored.audit.test.ts` and `every-score-writer-asks-for-the-course.test.ts`.
 - **A round scored with no course is put right by choosing the course it was played on** (19 Dec 2026, the same ruling). Home, Rounds
   & formats and Score entry name the round. The first press asks and writes nothing; "Yes" writes the plan that was seen, or asks again
   (`round-course-put-right.ts`). Strokes are worked from the index each player STARTED on (`RoundHandicap.frozenIndex`), so the 20.6 goes from
