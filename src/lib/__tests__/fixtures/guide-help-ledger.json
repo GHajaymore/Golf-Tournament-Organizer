@@ -104,7 +104,7 @@
 {"k":"guide:rounds:steps:open the round's card. set played on —","t":"open the round's card. set played on — if it's rained off, change the date here and only this round moves.","w":21},
 {"k":"guide:rounds:steps:for 9 holes, choose which nine: front nine","t":"for 9 holes, choose which nine: front nine or back nine. strokes fall differently on each nine, so a round sco","w":92},
 {"k":"guide:rounds:steps:a nine-hole course played as 18 holes plays","t":"a nine-hole course played as 18 holes plays its nine twice, and the strokes fall on both loops, odd on one and","w":118},
-{"k":"guide:rounds:steps:if the event uses more than one course,","t":"if the event uses more than one course, pick the round's course — handicaps and par come from it.","w":250},
+{"k":"guide:rounds:steps:if the event uses more than one course,","t":"if the event uses more than one course, pick the round's course — handicaps and par come from it.","w":284},
 {"k":"guide:rounds:steps:handicap is on the face of the round:","t":"handicap is on the face of the round: net (off handicap — how a new round starts, as most club, league and {go","w":65},
 {"k":"guide:rounds:steps:a round players arrange among themselves — a","t":"a round players arrange among themselves — a knockout, a round robin, a league week — shows play by on its fac","w":58},
 {"k":"guide:rounds:steps:the bin on a round's card deletes it","t":"the bin on a round's card deletes it for good, with its handicaps and money records; there is no undo. a round","w":257},
@@ -365,7 +365,7 @@
 {"k":"guide:money:steps:the pot shows its arithmetic and says provisional","t":"the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli","w":197},
 {"k":"guide:money:h:side games and group games","t":"side games and group games","w":5},
 {"k":"guide:money:list:settled by the scores: low gross, low net,","t":"settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the","w":56},
-{"k":"guide:money:list:you name the winner: closest to the pin,","t":"you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en","w":139},
+{"k":"guide:money:list:you name the winner: closest to the pin,","t":"you name the winner: closest to the pin, long drive, straightest drive and the like — start this game, pick en","w":151},
 {"k":"guide:money:list:a closest to the pin, long drive or","t":"a closest to the pin, long drive or straightest drive is shown on the public leaderboard, the event page and t","w":90},
 {"k":"guide:money:list:side games (afterwards → side games): a pot","t":"side games (afterwards → side games): a pot for one group only, separate from the field's money.","w":17},
 {"k":"guide:money:h:when money shows","t":"when money shows","w":3},
@@ -1447,5 +1447,6 @@
 {"k":"guide:money:steps:mark who has paid in: press change, tick","t":"mark who has paid in: press change, tick the names, then save who paid in. everyone with a card ticks everybod","w":96},
 {"k":"help:money:starting a side game? you're in","t":"starting a side game? you're in it. your {organizer} adds the rest.","w":12},
 {"k":"help:money:your group already has that game?","t":"your group already has that game? change it on side games.","w":11},
-{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~92b5d845c2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":277}
+{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~92b5d845c2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":277},
+{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~eb5b5e54f2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":333}
 ]
