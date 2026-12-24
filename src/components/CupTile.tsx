@@ -7,6 +7,8 @@ import { bringIntoView } from "@/lib/bring-into-view";
 import { ScopeLockMark } from "@/components/ScopeLockBanner";
 import { SCOPE_WORDS, type ScopeLock } from "@/lib/domain/tournament-status";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { mayHaveGoneThrough } from "@/lib/press-in-words";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
 
@@ -54,7 +56,7 @@ export function CupTile({
   /**
    * TWO FACTS, AND ONLY WHAT IS CHANGED HERE TRAVELS (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 5):
    * a box nobody changed shows what the club holds and is not sent, so typing the points never puts back a holder another screen
-   * chose; a changed one goes with what it showed when the change began (`saw`).
+   * chose; a changed one goes with what it showed when the change began, and after a lost answer with what was sent too (`saw`).
    */
   const seen = useSeenFigures();
   const [edit, setEdit] = useState<{ target?: string; who?: string }>({});
@@ -77,19 +79,18 @@ export function CupTile({
         }
         setSaid("");
         setSeenWords(null);
-        const facts = ["pointsToWin", "holderGroupId"].filter((f) => seen.isTyped(f));
-        // Nothing changed here: nothing to send.
-        if (facts.length === 0) return;
         const chosen = seen.isTyped("holderGroupId") ? who : undefined;
-        const saw = {
-          ...(points === undefined ? {} : { pointsToWin: seen.saw("pointsToWin", pointsToWin) }),
-          ...(chosen === undefined ? {} : { holderGroupId: seen.saw("holderGroupId", holder) }),
-        };
+        // Nothing changed here: nothing to send.
+        if (points === undefined && chosen === undefined) return;
+        // Only the facts changed here are shown to the club too, so the tile's Saved has nothing kept to say.
+        const sent = { ...(points === undefined ? {} : { pointsToWin: points }), ...(chosen === undefined ? {} : { holderGroupId: chosen }) };
+        const shown = { ...(points === undefined ? {} : { pointsToWin }), ...(chosen === undefined ? {} : { holderGroupId: holder }) };
         run(async () => {
-          const res = await setCupSettings(points, chosen, { saw });
+          const res = await seen.press({ sent, shown }, (saw) => setCupSettings(points, chosen, { saw }));
+          // The answer never came: both boxes keep what was typed, and Save sends it again.
+          if ("failed" in res) return mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
           if (res.ok) {
             // The club's now: the boxes show what it holds, which the same answer brought back.
-            seen.settle(facts);
             setEdit({});
             return res;
           }

@@ -278,7 +278,9 @@ export async function saveSkinsPot(
   const sent = stakeSent(buyIn, note);
   const standing = await standingNow();
   const held = standing ? { buyInCents: standing.buyInCents, stakeNote: standing.stakeNote } : { buyInCents: 0, stakeNote: "" };
-  const sawNothing = asked.saw.buyInCents === null && asked.saw.stakeNote === null;
+  // What the card SHOWED is the last record: any before it is this person's own figure, sent and never answered (Golf, R1).
+  const showed = asked.saw[asked.saw.length - 1];
+  const sawNothing = showed.buyInCents === null && showed.stakeNote === null;
   const refused = (now: typeof standing): SkinsResult => {
     const holds = now ? { buyInCents: now.buyInCents, stakeNote: now.stakeNote } : null;
     // A press that saw nothing there and finds a pot: another nine, or a first Save, over a pot this card never showed.

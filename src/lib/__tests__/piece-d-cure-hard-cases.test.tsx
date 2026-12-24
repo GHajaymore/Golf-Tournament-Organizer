@@ -91,7 +91,7 @@ import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
  * stroke play 85%. The arithmetic of what a player then plays off is the audit file's (`piece-d-cure-hard-cases.audit.test.ts`).
  *
  * RED on 50f807881: F1-RA and F1-RT, at their first `seenIn` (the press says 90, the live row). Planted fault for the cure:
- * `opened.current` put back to the prop in `sawNow` / `allowanceSaw`.
+ * `opened.current` put back to the prop in what the press shows the club (`send` / `sendAllowance`).
  *
  *   F4c-s   Teams & pairs, Greensomes at a flat 50%: A types 45%, B has gone back to the split, Save is refused; the panel is
  *           redrawn on the split, which draws no flat box: the refusal's line is still said, nothing on the panel says "type it

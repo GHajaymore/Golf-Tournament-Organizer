@@ -1,6 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
 import { saysChangedElsewhere, type PressKind } from "@/lib/domain/seen-figure";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { mayHaveGoneThrough } from "@/lib/press-in-words";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
 import { bringIntoView } from "@/lib/bring-into-view";
@@ -70,8 +72,12 @@ export function RoundAllowance({
   const [seenWords, setSeenWords] = useState<string | null>(null);
   // The figure the editor was opened with, never the row drawn at the press: the box does not follow the props, so "Back to N%"
   // after a redraw would otherwise say it saw a figure the person was never shown. With how it was pressed (`PRESS_KINDS`), so a
-  // refusal names this panel's own control: the box typed in, or its Back button.
-  const sawNow = (by: PressKind) => ({ saw: { allowance: seen.saw("allowance", opened.current) }, by });
+  // refusal names this panel's own control: the box typed in, or its Back button. Asked about the cards and confirmed, it goes this
+  // way again. After a lost answer the box stays open, and the next press has seen what was sent too.
+  const send = async (figure: number, by: PressKind, force: boolean): Promise<TeamResult> => {
+    const res = await seen.press({ sent: { allowance: figure }, shown: { allowance: opened.current } }, (saw) => setStageAllowance(stageId, figure, force, { saw, by }));
+    return "failed" in res && mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
+  };
   /** Refused over a figure another screen changed: the box shows the figure now in force, and the line says so. */
   const tookRefusal = (res: TeamResult): boolean => {
     if (res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
@@ -101,7 +107,6 @@ export function RoundAllowance({
         setError(res.error ?? "Couldn't save that.");
         return;
       }
-      seen.settle(["allowance"]);
       setEditing(false);
     });
 
@@ -129,7 +134,8 @@ export function RoundAllowance({
           onClick={() => {
             setTyped(String(info.allowance));
             opened.current = storedFigure;
-            seen.forget("allowance");
+            // Put back, unless a press of it was never answered: the club may hold the figure sent, and that is still seen.
+            if (!seen.unsure("allowance")) seen.forget("allowance");
             setError("");
             setSeenWords(null);
             setAsked(null);
@@ -170,8 +176,7 @@ export function RoundAllowance({
                 return;
               }
               const read = typedAllowance(typed);
-              const press = sawNow("typed");
-              save((force) => (read.ok ? setStageAllowance(stageId, read.percent, force, press) : Promise.resolve({ ok: false, error: read.error })));
+              save((force) => (read.ok ? send(read.percent, "typed", force) : Promise.resolve({ ok: false, error: read.error })));
             }}
           >
             Save
@@ -181,10 +186,7 @@ export function RoundAllowance({
               type="button"
               className="btn btn-secondary"
               disabled={pending}
-              onClick={() => {
-                const press = sawNow("back");
-                save((force) => setStageAllowance(stageId, 0, force, press));
-              }}
+              onClick={() => save((force) => send(0, "back", force))}
             >
               {`Back to ${allowanceBackWords({ shares: null, bestBall: null, recommended: info.recommended })}`}
             </button>
@@ -213,7 +215,6 @@ export function RoundAllowance({
               () => {
                 setAsked(null);
                 if (refusedOverUnseen) return;
-                seen.settle(["allowance"]);
                 setEditing(false);
               },
             );

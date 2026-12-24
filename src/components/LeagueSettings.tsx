@@ -28,6 +28,8 @@ import {
   type LeaguePlayoffSize,
 } from "@/lib/domain/league-playoff";
 import { saysChangedElsewhere } from "@/lib/domain/seen-figure";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { mayHaveGoneThrough } from "@/lib/press-in-words";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
 
@@ -85,7 +87,8 @@ export function LeagueSettings({
   /**
    * FIVE FACTS, AND ONLY WHAT IS CHANGED HERE TRAVELS (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 6):
    * a setting nobody changed here shows what the club holds and is not sent, so typing the pairs never puts back a bonus or play-offs
-   * another organizer saved; a changed one goes with what its box showed when the change began (`saw`).
+   * another organizer saved; a changed one goes with what its box showed when the change began, and after a lost answer with what was
+   * sent too (`saw`).
    */
   const seen = useSeenFigures();
   const [edit, setEdit] = useState<Partial<LeagueForm>>({});
@@ -122,17 +125,19 @@ export function LeagueSettings({
     const typed = { points: system, ...leagueSettingsToSend({ system, bonus, pairs: count }, { matchBonus, pairs }), playoffs: playoffSize, absentPair: absent };
     const onScreen = (fact: string) => (fact === "matchBonus" ? system === "holes-and-match" : fact === "points" || system !== "");
     const facts = (Object.keys(typed) as (keyof typeof typed)[]).filter((f) => seen.isTyped(f) && onScreen(f));
-    const shown = { points: system, matchBonus: Number(bonus), pairs: Number(count), playoffs: playoffSize, absentPair: absent };
-    const press = {
-      ...Object.fromEntries(facts.map((f) => [f, typed[f]])),
-      saw: Object.fromEntries(facts.map((f) => [f, seen.saw(f, shown[f])])),
-    };
+    const drawn = { points: system, matchBonus: Number(bonus), pairs: Number(count), playoffs: playoffSize, absentPair: absent };
+    const sent = Object.fromEntries(facts.map((f) => [f, typed[f]]));
+    const shown = Object.fromEntries(facts.map((f) => [f, drawn[f]]));
     setSeenWords(null);
     startTransition(async () => {
-      const result = caughtUp(await setLeagueSettings(press));
+      const result = caughtUp(await seen.press({ sent, shown }, (saw) => setLeagueSettings({ ...sent, saw })));
+      if ("failed" in result) {
+        // The answer never came: every box keeps what was typed, and Save sends it again.
+        setError(mayHaveGoneThrough(result.failed) ? FORM_MAY_NOT_HAVE_SAVED : result.error);
+        return;
+      }
       if (result.ok) {
         // The club's now: the form shows what it holds, which the same answer brought back.
-        seen.settle(facts);
         setEdit({});
         setSaved(true);
         return;

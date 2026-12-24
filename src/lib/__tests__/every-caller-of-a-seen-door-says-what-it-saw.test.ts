@@ -25,7 +25,10 @@ import { readSource, stripComments } from "./source";
  *      press has seen two figures (R1), and only the hook that sent the press hears that the answer was lost. So the door is called
  *      inside the callback of the hook's own send (`seen.press(…, (saw) => door({ …, saw }))` of `useSeenFigures`,
  *      `boxes.leave(row, typed, (saw) => door(…, { saw: saw((v) => ({ … })) }))` of `useTypedBoxes`), and hands on the `saw` it is
- *      given. A screen that still keeps what was seen in a ref of its own is named in `KEEPS_ITS_OWN_SEEN` (design section 9, F1:
+ *      given. A screen may write that send once for its lines, in a function of its own that hands `act` the hook's `saw` and
+ *      nothing else (`pressSeen` on Rounds & formats, whose lines hear a lost answer as a throw). A START of a game saw nothing there
+ *      by definition, and sent again it is the start that stands (rule 4), so it needs no hook.
+ *      A screen that still keeps what was seen in a ref of its own is named in `KEEPS_ITS_OWN_SEEN` (design section 9, F1:
  *      before launch, its own pull request), by how many calls; that table only shrinks, and its total is pinned.
  *
  * A call that may go without is named in `MAY_GO_WITHOUT` with its reason, and a reason that no longer matches a call fails.
@@ -237,12 +240,29 @@ const hookNames = (src: string): string[] =>
 /** `saw` handed on as a value (`{ saw }`, `saw: saw((v) => …)`, `...(saw ? { saw } : {})`), never only as a key built by hand. */
 const handsOnSaw = (args: string): boolean => /(?<![\w$.])saw(?![\w$]|\s*:)/.test(args);
 /**
+ * The functions a screen sends through that are the hook's own press and nothing else: `const pressSeen = async (what, act) => …
+ * seen.press(what, async (saw) => … act(saw) …)`. One that hands `act` anything but the hook's `saw` is not one.
+ */
+const ownSends = (src: string): string[] => {
+  const hooks = hookNames(src);
+  return [...src.matchAll(/const ([A-Za-z_$][\w$]*) = async [<(]/g)].flatMap((m) => {
+    const ends = src.indexOf("\n  };", m.index!);
+    const body = src.slice(m.index!, ends < 0 ? undefined : ends);
+    const calls = [...body.matchAll(/(?<![\w$.])act\(([^()]*)\)/g)].map((c) => c[1].trim());
+    return hooks.some((hook) => body.includes(`${hook}.press(what, async (saw) =>`)) && calls.length > 0 && calls.every((c) => c === "saw") ? [m[1]] : [];
+  });
+};
+/** A press that starts a game (`{ start: … }`), with nothing said of what was seen. */
+const startsAGame = (call: Call): boolean => DOORS[call.door] === "saw|start" && /\bstart\s*:/.test(call.args) && !/\bsaw\b/.test(call.args);
+/**
  * The call is written inside the callback of one of those hooks' sends (`<hook>.press(` or `<hook>.leave(`), which is handed `saw`,
  * and gives the door that `saw`.
  */
 function inAHooksSend(src: string, call: Call): boolean {
-  for (const hook of hookNames(src)) {
-    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${hook.replace(/[\\$]/g, "\\$&")}\\??\\.(?:press|leave)\\(`, "g"))) {
+  const named = (name: string) => name.replace(/[\\$]/g, "\\$&");
+  const sends = [...hookNames(src).map((hook) => `${named(hook)}\\??\\.(?:press|leave)`), ...ownSends(src).map(named)];
+  for (const send of sends) {
+    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${send}\\(`, "g"))) {
       const open = m.index! + m[0].length - 1;
       const span = bracketed(src, open);
       if (call.at <= open || call.at >= open + span.length) continue;
@@ -390,10 +410,31 @@ describe("every caller of a door that judges what was seen says what its person 
     expect(Object.values(inside(stripComments(BODY))), "a file that does not import the hooks is read as if it did").toEqual([false, false, false, false, false, false]);
   });
 
+  it("CONTROL: a press through a screen's own function counts only where that function is the hook's press; a start needs none", () => {
+    const screen = (hands: string) =>
+      stripComments(
+        [
+          'import { useSeenFigures } from "./useStoredFacts";',
+          "const seen = useSeenFigures();",
+          "  const pressSeen = async <R extends Sent>(what: What, act: (saw: Saw | undefined) => Promise<R>): Promise<R> => {",
+          `    return (await seen.press(what, async (saw) => ${hands})) as R;`,
+          "  };",
+          "  const a = () => pressSeen({ sent, shown }, (saw) => facts.send(values, async () => await setCupSettings(16, undefined, { saw, by })));",
+          "  const b = () => pressElse({ sent, shown }, (saw) => setCupSettings(16, undefined, { saw, by }));",
+          "  const c = () => saveSideGame(stageId, kind, cents, name, undefined, { start: { playerIds } });",
+          "  const d = () => saveSideGame(stageId, kind, cents, name, undefined, { saw: { buyInCents: 0, stakeNote: null } });",
+        ].join("\n"),
+      );
+    const inside = (src: string) => callsIn("x.tsx", src).filter((c) => c.door === "setCupSettings").map((c) => inAHooksSend(src, c));
+    expect(inside(screen("act(saw)")), "the screen's own send, and a function that is not one").toEqual([true, false]);
+    expect(inside(screen("act({ pointsToWin: 14 })")), "a function that hands on something else is read as the hook's press").toEqual([false, false]);
+    expect(callsIn("x.tsx", screen("act(saw)")).filter((c) => c.door === "saveSideGame").map(startsAGame), "a start, and a stake box").toEqual([true, false]);
+  });
+
   it("3. what was seen is kept by a hook that hears every answer, or the screen is named with how many calls", () => {
     const own: Record<string, number> = {};
     for (const c of calls) {
-      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || inAHooksSend(readSource(c.file), c)) continue;
+      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || startsAGame(c) || inAHooksSend(readSource(c.file), c)) continue;
       const key = `${c.file}: ${c.via}`;
       own[key] = (own[key] ?? 0) + 1;
     }
@@ -412,7 +453,7 @@ describe("every caller of a door that judges what was seen says what its person 
   });
 
   it("3. CONTROL: the screens this pass moves are read as inside a hook's send, not named", () => {
-    for (const file of ["src/components/EventSetupClient.tsx", "src/components/EntryTermsCard.tsx", "src/components/PlaySettings.tsx", "src/components/PrizesClient.tsx", "src/components/BracketClient.tsx", "src/components/CasualRoundPanel.tsx"]) {
+    for (const file of ["src/components/EventSetupClient.tsx", "src/components/EntryTermsCard.tsx", "src/components/PlaySettings.tsx", "src/components/PrizesClient.tsx", "src/components/BracketClient.tsx", "src/components/CasualRoundPanel.tsx", "src/components/CupTile.tsx", "src/components/LeagueSettings.tsx", "src/components/RoundAllowance.tsx", "src/components/RoundTeamScoring.tsx", "src/components/rounds/RoundsCard.tsx", "src/components/SkinsPotClient.tsx"]) {
       expect(KEEPS_ITS_OWN_SEEN[file], `${file} is named as keeping its own seen figures`).toBeUndefined();
       const mine = calls.filter((c) => c.file === file && !MAY_GO_WITHOUT[c.file]?.[said(c)]);
       expect(mine.length, `CONTROL: no seen door is read in ${file}`).toBeGreaterThan(0);

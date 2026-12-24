@@ -68,9 +68,10 @@ import {
   typedOverUnseen,
   USE_THE_STANDARD,
   type PressKind,
+  type Saw,
   type SeenFact,
 } from "@/lib/domain/seen-figure";
-import { movedInBetween, pressAsSeen, pressKindOf, sawOf } from "@/lib/services/seen-press";
+import { movedInBetween, pressAsSeen, pressKindOf, sawOf, seenOf } from "@/lib/services/seen-press";
 
 const NO_MATCHES_TO_DRAW = "Only a round robin draws matches between sides — this round has none to draw.";
 
@@ -710,11 +711,11 @@ async function allowanceRefusal(
 /**
  * A press for the allowance the club already holds in force (rule 4), over a figure that moved since this person saw it, where the
  * figure stored is not the one sent: another screen stored the standard figure itself (held 95%, sent 0, on a round whose standard is
- * 95%), or put the round back on it.
+ * 95%), or put the round back on it. After a lost answer the person has seen several, and a figure among them did not move.
  */
 const landedOnTheStandard = (facts: readonly SeenFact[], held: number, sent: number, saw: unknown): boolean => {
-  const seen = sawOf({ saw })?.allowance;
-  return held !== sent && seen !== undefined && !sameFigure(facts[0], "allowance", seen, held);
+  const seen = (seenOf({ saw }) ?? []).map((record) => record.allowance).filter((figure) => figure !== undefined);
+  return held !== sent && seen.length > 0 && !seen.some((figure) => sameFigure(facts[0], "allowance", figure, held));
 };
 /**
  * Saved, and nothing written (the Golf Product Lead's "The allowance refusal on Rounds & formats", 23 Dec 2026, 5): the line is no
@@ -756,10 +757,10 @@ export async function setStageAllowance(
   force = false,
   /**
    * What the person saw of the allowance when they began changing it (`saw.allowance`, the committee's figure as stored, 0 for
-   * the recommendation): D19-UNTOUCHED-BOX piece D, the Golf Product Lead's ruling of 22 Dec 2026, 7. A press that says nothing of
-   * it is stored, as every press was before.
+   * the recommendation), or after a lost answer every figure they saw, the newest first: D19-UNTOUCHED-BOX piece D, the Golf Product
+   * Lead's ruling of 22 Dec 2026, 7. A press that says nothing of it is stored, as every press was before.
    */
-  press?: { saw?: Record<string, unknown>; by?: PressKind },
+  press?: { saw?: Saw; by?: PressKind },
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
   await stageInEvent(eventId, stageId);
@@ -1048,7 +1049,7 @@ export async function setStageAllowanceWeights(
   stageId: string,
   weights: number[],
   force = false,
-  press?: { saw?: Record<string, unknown>; by?: PressKind },
+  press?: { saw?: Saw; by?: PressKind },
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
   // The handicap split, like the allowance — a term of the round, asked of the

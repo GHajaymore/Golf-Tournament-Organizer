@@ -248,7 +248,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/CourseSetupPrompt.tsx": 1,
   "src/components/CreateFirstTournament.tsx": 1,
   "src/components/CupOtherPoints.tsx": 3,
-  "src/components/CupTile.tsx": 1,
   "src/components/CurrencyPicker.tsx": 1,
   "src/components/CutControl.tsx": 3,
   "src/components/CutOutOfStepCard.tsx": 1,
@@ -273,7 +272,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/InterestForm.tsx": 1,
   "src/components/KnockoutPlayByForm.tsx": 1,
   "src/components/LeagueDraw.tsx": 1,
-  "src/components/LeagueSettings.tsx": 1,
   "src/components/LeaveClub.tsx": 1,
   "src/components/LifecycleBar.tsx": 4,
   "src/components/LocalePicker.tsx": 1,
@@ -316,14 +314,13 @@ const STILL_BARE: Record<string, number> = {
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
   "src/components/RosterPicker.tsx": 1,
-  "src/components/RoundAllowance.tsx": 2,
   "src/components/RoundApproval.tsx": 4,
   "src/components/RoundAvailability.tsx": 1,
   "src/components/RoundClosedControl.tsx": 1,
   "src/components/RoundDeadlineControl.tsx": 1,
   "src/components/RoundExpiryBanner.tsx": 1,
   "src/components/RoundReadyCard.tsx": 1,
-  "src/components/RoundTeamScoring.tsx": 6,
+  "src/components/RoundTeamScoring.tsx": 4,
   "src/components/RoundVenue.tsx": 3,
   "src/components/ScoreEntryClient.tsx": 2,
   "src/components/ScoreImport.tsx": 2,
@@ -360,17 +357,18 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/RoundDeleteButton.tsx": 1,
   "src/components/rounds/RoundScoreInput.tsx": 1,
   "src/components/rounds/RoundSignUp.tsx": 1,
-  "src/components/rounds/RoundsCard.tsx": 8,
+  "src/components/rounds/RoundsCard.tsx": 5,
   "src/components/rounds/StandingsOverCard.tsx": 1,
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 295;
+const STILL_BARE_IN_ALL = 286;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through
  * `useSeenFigures().press`, the club's defaults and the event's tee through `inWords`) and Entry terms' Save (through the same press)
  * joined with #1895 (the design, sections 4.1, 4.3 and 6.2): a lost answer there took the card, and what was chosen, off the screen.
+ * The cup's tile, the league's settings and an individual round's allowance joined through the same press (slot 17, 24 Dec 2026).
  */
 const DONE = [
   "src/components/EventSwitcher.tsx",
@@ -378,6 +376,9 @@ const DONE = [
   "src/components/launch/LaunchConfirm.tsx",
   "src/components/PlaySettings.tsx",
   "src/components/EntryTermsCard.tsx",
+  "src/components/CupTile.tsx",
+  "src/components/LeagueSettings.tsx",
+  "src/components/RoundAllowance.tsx",
 ];
 
 const ROOT = process.cwd();

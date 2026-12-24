@@ -47,6 +47,8 @@ import { CupTile } from "@/components/CupTile";
 import { LeagueSettings } from "@/components/LeagueSettings";
 import { RoundAllowance } from "@/components/RoundAllowance";
 import { DERIVED_LABEL } from "@/lib/domain/derived-games";
+import { gamePressOf, judgeStake, stakeSeenAs } from "@/lib/domain/game-press";
+import { SEEN_MOST } from "@/lib/domain/seen-figure";
 import { seenAll } from "./a-press-says-what-it-saw";
 import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButton, submit, typeInto, type Screen } from "./untouched-money-box-harness";
 
@@ -61,6 +63,9 @@ import { buttonSaying, byId, byIdEnding, byLabel, draw, enter, leave, pressButto
  *
  *   -1  the first answer lost: the second press carries the new figure, and says both figures were seen, newest first
  *   -C  CONTROL, green today: the first answered yes: the second figure is sent as typed
+ *
+ *   GP-1..5  what the two money doors read of such a press (`gamePressOf`, `judgeStake`, `domain/game-press.ts`): a list, its newest
+ *            first; at most `SEEN_MOST`; one whose newest is no record is not a clear press; a note over any note this person saw
  *
  * RED today, every -1 row, at the first expectation it meets: no screen says what it saw, and the league's form and the cup's tile
  * let the lost answer through, which takes the form off the screen.
@@ -157,6 +162,42 @@ const CASES: Case[] = [
     },
   },
 ];
+
+describe("what the money doors read of a press that saw more than one figure", () => {
+  const drawn = { buyInCents: 1000, stakeNote: "" };
+  const lost = { buyInCents: 2000, stakeNote: "" };
+
+  it("GP-1 one record is a list of one, and a list is read whole, the newest first", () => {
+    expect(gamePressOf({ saw: drawn })).toEqual({ kind: "saw", saw: [drawn] });
+    expect(gamePressOf({ saw: [lost, drawn] })).toEqual({ kind: "saw", saw: [lost, drawn] });
+  });
+
+  it("GP-2 a list whose newest is no record is not a clear press; a later one that is none is dropped", () => {
+    for (const saw of [[], ["2000", drawn], [{ buyInCents: -1, stakeNote: "" }, drawn], "2000", null]) expect(gamePressOf({ saw }), JSON.stringify(saw)).toBeNull();
+    expect(gamePressOf({ saw: [lost, { buyInCents: 10.5, stakeNote: "" }, drawn] })).toEqual({ kind: "saw", saw: [lost, drawn] });
+  });
+
+  it("GP-3 no more than the most a press carries is read", () => {
+    const asked = gamePressOf({ saw: Array.from({ length: SEEN_MOST + 4 }, (_, i) => ({ buyInCents: 100 * (i + 1), stakeNote: "" })) });
+    expect(asked?.kind === "saw" ? asked.saw.map((s) => s.buyInCents) : null).toEqual(Array.from({ length: SEEN_MOST }, (_, i) => 100 * (i + 1)));
+  });
+
+  it("GP-4 a figure this person never saw is refused whichever figures she did; either of hers is written over", () => {
+    const sent = { buyInCents: 2500, stakeNote: "" };
+    expect(judgeStake({ buyInCents: 1500, stakeNote: "" }, sent, [lost, drawn]).ok).toBe(false);
+    for (const held of [lost, drawn]) expect(judgeStake(held, sent, [lost, drawn]), JSON.stringify(held)).toMatchObject({ ok: true, write: ["buyInCents", "stakeNote"] });
+    // A note over a note decides nothing (Golf, "Piece D, Fable" 1), once this person has seen the game played for one.
+    const pint = { buyInCents: 0, stakeNote: "for a pint" };
+    expect(judgeStake({ buyInCents: 0, stakeNote: "for a round" }, { buyInCents: 0, stakeNote: "for lunch" }, [pint, drawn]).ok).toBe(true);
+    expect(judgeStake({ buyInCents: 0, stakeNote: "for a round" }, { buyInCents: 0, stakeNote: "for lunch" }, [lost, drawn]).ok).toBe(false);
+  });
+
+  it("GP-5 each stake seen goes with its own note: the one it showed, and none beside money she sent herself", () => {
+    const seenAs = stakeSeenAs({ buyInCents: 0, stakeNote: "for a pint" });
+    expect([2000, 0].map(seenAs)).toEqual([lost, { buyInCents: 0, stakeNote: "for a pint" }]);
+    expect(stakeSeenAs(undefined)(0), "nothing there: nothing seen of a note").toEqual({ buyInCents: 0, stakeNote: null });
+  });
+});
 
 let screen: Screen | undefined;
 beforeEach(() => {

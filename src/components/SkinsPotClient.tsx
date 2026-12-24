@@ -13,11 +13,12 @@ import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { pressFailure } from "@/lib/domain/shown-event";
 import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
 import { stakeKeptName, type StakeKept } from "@/lib/domain/who-is-in";
 import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-words";
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
-import { useStoredFacts } from "./useStoredFacts";
+import { useSeenFigures, useStoredFacts } from "./useStoredFacts";
 import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { TickIn } from "./TickIn";
 
@@ -176,14 +177,15 @@ function RoundSkins({
   // One per game on the screen, so each game's captions name its own boxes.
   const fid = useId();
   /**
-   * THE BUY-IN BOX FOLLOWS WHAT IS STORED UNTIL SOMEBODY TYPES IN IT (piece D of D19-UNTOUCHED-BOX: rule 1 and rule 2). `typedFrom` is
-   * what it showed, the buy-in and the note beside it, when the typing began: null, nobody typed, and Save sends no buy-in at all (a
-   * figure nobody typed is never sent over one another screen saved since). After a refusal it is the figure the club named, so the
-   * next Save says it saw that one (N6).
+   * THE BUY-IN BOX FOLLOWS WHAT IS STORED UNTIL SOMEBODY TYPES IN IT (piece D of D19-UNTOUCHED-BOX: rule 1 and rule 2). Nobody typed,
+   * and Save sends no buy-in at all (a figure nobody typed is never sent over one another screen saved since). `seen` keeps what it
+   * showed, the buy-in and the note beside it (one fact, `stake`), when the typing began; after a refusal the figure the club named
+   * (N6), and after an answer that never came what was sent beside it.
    */
+  const seen = useSeenFigures();
   const [buyIn, setBuyIn] = useState(money(view.buyInCents));
-  const [typedFrom, setTypedFrom] = useState<{ buyInCents: number; stakeNote: string } | null>(null);
-  const shownBuyIn = typedFrom ? buyIn : money(view.buyInCents);
+  const [typed, setTyped] = useState(false);
+  const shownBuyIn = typed ? buyIn : money(view.buyInCents);
   const [scope, setScope] = useState<SkinsScope>(view.scope);
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
@@ -229,24 +231,30 @@ function RoundSkins({
     if (refused) return;
     const settled = () => {
       setSetupPressed(false);
-      setTypedFrom(null);
+      // The box is the club's again, unless a Save of it was never answered (another nine was saved since).
+      const owed = seen.unsure("stake");
+      if (!owed) seen.forget("stake");
+      setTyped(owed);
     };
     // ANOTHER NINE IS ANOTHER POT (Golf, 23 Dec, piece D 2): started at the buy-in on screen, having seen nothing there. The door
     // refuses it where that pot already stands, and never starts one at nothing.
-    if (scope !== view.scope) {
-      run(() => saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: { buyInCents: null, stakeNote: null } }), settled);
-      return;
-    }
+    const another = scope !== view.scope;
     // The same pot, nothing typed: nothing to send (rule 1), so a figure another screen saved since is never written over.
-    const seen = typedFrom;
-    if (!seen) {
+    if (!another && !seen.isTyped("stake")) {
       settled();
       return;
     }
+    const fact = another ? `stake ${scope}` : "stake";
+    // As the club stores it: money replaces the note, and no money leaves the note as it is (`stakeSent`).
+    const sent = { buyInCents: cents, stakeNote: cents > 0 || another ? "" : view.stakeNote };
+    const shown = another ? NOTHING_SEEN.saw : { buyInCents: view.buyInCents, stakeNote: view.stakeNote };
     run(async () => {
-      const res = await saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: { buyInCents: seen.buyInCents, stakeNote: seen.stakeNote } });
-      // Refused for a figure never seen: the one the club named is what the next Save, typed over it, saw.
-      if (!res.ok && res.changed) setTypedFrom(res.changed);
+      const res = await seen.press({ sent: { [fact]: sent }, shown: { [fact]: shown } }, (saw) =>
+        saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: saw ?? NOTHING_SEEN.saw }),
+      );
+      if ("failed" in res) return mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
+      // Another nine refused is changed on its own card, never by pressing here again: this card still showed nothing of it.
+      if (another && !res.ok && res.changed) seen.forget(fact);
       return res;
     }, settled);
   };
@@ -424,7 +432,8 @@ function RoundSkins({
             inputMode="decimal"
             value={shownBuyIn}
             onInput={() => {
-              if (!typedFrom) setTypedFrom({ buyInCents: view.buyInCents, stakeNote: view.stakeNote });
+              seen.typed("stake", { buyInCents: view.buyInCents, stakeNote: view.stakeNote });
+              setTyped(true);
             }}
             onChange={(e) => setBuyIn(e.target.value)}
           />

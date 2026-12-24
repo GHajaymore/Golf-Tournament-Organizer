@@ -16,9 +16,10 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *           (SetupRow draws them as its own JSX text, and no constant holds them)
  *   RF-14b  the shut line's button (`SetupRow`) and the refusal (the door that answers it, or the words' own file) both read that
  *           constant: RED on 3b388da95 (there is none)
- *   RF-14c  control: "You pressed" is said by one function (`pressedOverUnseen`), whose callers are the allowance door alone
- *           (`teams.ts`, and `seen-figure.ts` itself if it builds on it): a new caller is a new screen whose button must be checked
- *           here first (green before and after)
+ *   RF-14c  control: "You pressed" is said by one function (`pressedOverUnseen`), whose callers are the allowance door (`teams.ts`)
+ *           and the cup's (`cup.ts`: Use the standard on the To win line, the same `SetupRow` button; Golf, "piece D's cup line",
+ *           23 Dec 2026, 1), and `seen-figure.ts` itself if it builds on it: a new caller is a new screen whose button must be
+ *           checked here first
  *   RF-14d  control: every "Back to ..." the door says is built from `allowanceBackWords`, the function both Back buttons read
  *           (`RoundAllowance`, `RoundTeamScoring`): never a copy of its own (green before and after)
  *
@@ -36,6 +37,7 @@ const WORDS = "Use the standard";
 const SETUP_ROW = "src/components/room/SetupRow.tsx";
 const THE_WORDS = "src/lib/domain/seen-figure.ts";
 const DOOR = "src/app/actions/teams.ts";
+const CUP_DOOR = "src/app/actions/cup.ts";
 const BACK_BUTTONS = ["src/components/RoundAllowance.tsx", "src/components/RoundTeamScoring.tsx"];
 const ROOTS = ["src/app", "src/components", "src/lib"];
 
@@ -86,14 +88,16 @@ describe("RF-14 every 'You pressed X' quotes a button the screen draws, and 'Use
     ).toBe(true);
   });
 
-  it("RF-14c control: 'You pressed' is said by one function, and the allowance door is its one caller", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
+  it("RF-14c control: 'You pressed' is said by one function, and the allowance and cup doors are its callers", { timeout: WHOLE_TREE_SWEEP_TIMEOUT }, () => {
     const files = appFiles();
     expect(files, "STAGING: the sweep found no app files, so it proves nothing").toContain(DOOR);
     expect(readSource(THE_WORDS), "the words' own file no longer says \"You pressed\" in one function").toMatch(/export const pressedOverUnseen\s*=\s*\(/);
     const said = files.filter((f) => f !== THE_WORDS && /You pressed /.test(readSource(f)));
     expect(said, "\"You pressed\" is written outside its one function: a second copy can name a button no screen draws").toEqual([]);
     const callers = pressedCallers(files).filter((f) => f !== THE_WORDS);
-    expect(callers, "a new door answers \"You pressed ...\": check here that its screen draws the button it names, then add it").toEqual([DOOR]);
+    expect(callers, "a new door answers \"You pressed ...\": check here that its screen draws the button it names, then add it").toEqual([CUP_DOOR, DOOR]);
+    // The cup says it of one button only, by its constant: never a kind of its own words.
+    expect(readSource(CUP_DOOR), "the cup door quotes something other than Use the standard").toMatch(/pressedOverUnseen\(\w+, USE_THE_STANDARD\)/);
   });
 
   it("RF-14d control: every 'Back to ...' the door says is built from allowanceBackWords, as both Back buttons are", () => {

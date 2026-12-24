@@ -29,6 +29,7 @@ import { moneyBoxRefusal } from "@/lib/domain/money-format";
 import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
+import { NOTHING_SEEN, stakeSeenAs, type StakeSeen } from "@/lib/domain/game-press";
 import { stakeKeptName, takeOutWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
 import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
 import { TickIn } from "./TickIn";
@@ -305,8 +306,12 @@ function RoundGames({
     say: money,
     heldAs: (changed) => (typeof changed.buyInCents === "number" ? changed.buyInCents : undefined),
   });
-  /** The note beside each stake when typing began in its box: what was seen of it, kept by the form, never read off the row at the press. */
-  const noteWhenTyped = useRef(new Map<string, string | null>());
+  /**
+   * What each game was played for when typing began in its box, the note beside the stake: kept by the form, never read off the row at
+   * the press. It stays until the club says yes, so a press after a lost answer still says it; a refusal puts what the club named in its
+   * place. The hook keeps the stakes seen, and `stakeSeenAs` gives each its note.
+   */
+  const noteWhenTyped = useRef(new Map<string, StakeSeen>());
   const saveStatus = useSaveStatus(pending, error || createSaid || stakeSaid || stakes.anyNotSaved);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<ContestKind>("closest-pin");
@@ -597,7 +602,7 @@ function RoundGames({
                     defaultValue={game && game.buyInCents ? plain(game.buyInCents) : ""}
                     ref={stakes.box(row.kind)}
                     onInput={(e) => {
-                      if (!noteWhenTyped.current.has(row.kind)) noteWhenTyped.current.set(row.kind, game ? game.stakeNote : null);
+                      if (!noteWhenTyped.current.has(row.kind)) noteWhenTyped.current.set(row.kind, { buyInCents: game?.buyInCents ?? 0, stakeNote: game ? game.stakeNote : null });
                       stakes.typing(row.kind)(e);
                     }}
                     placeholder="0.00"
@@ -625,11 +630,14 @@ function RoundGames({
                       }
                       setStakeSaid(null);
                       setError("");
-                      const noteSeen = noteWhenTyped.current.get(row.kind) ?? null;
-                      noteWhenTyped.current.delete(row.kind);
-                      stakes.leave(row.kind, cents, (saw) =>
-                        saveSideGame(stageId, row.kind, cents, groupKey, undefined, { saw: { buyInCents: saw ?? null, stakeNote: noteSeen } }),
-                      );
+                      const seenAs = stakeSeenAs(noteWhenTyped.current.get(row.kind));
+                      const sent = stakes.leave(row.kind, cents, async (saw) => {
+                        const res = await saveSideGame(stageId, row.kind, cents, groupKey, undefined, { saw: saw(seenAs) ?? NOTHING_SEEN.saw });
+                        if (res.ok) noteWhenTyped.current.delete(row.kind);
+                        else if (res.changed) noteWhenTyped.current.set(row.kind, res.changed);
+                        return res;
+                      });
+                      if (!sent) noteWhenTyped.current.delete(row.kind);
                     }}
                   />
                 </label>

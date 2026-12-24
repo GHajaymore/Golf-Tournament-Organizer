@@ -32,7 +32,7 @@ import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { isLeaguePointsSystem, LEAGUE_POINTS_LABEL, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
-import { choseOverUnseen, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
+import { choseOverUnseen, typedOverUnseen, type Saw, type SeenFact } from "@/lib/domain/seen-figure";
 import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
 import { isLeaguePlayoffSize, type LeaguePlayoffSize } from "@/lib/domain/league-playoff";
@@ -555,8 +555,8 @@ export async function setLeagueSettings(input: {
   playoffs?: unknown;
   /** What happens to a pair that does not turn up. Left out, it stays as it is. */
   absentPair?: unknown;
-  /** What the person saw of each setting they changed (D19-UNTOUCHED-BOX; `domain/seen-figure.ts`). */
-  saw?: unknown;
+  /** What the person saw of each setting they changed, or after a lost answer every record of it, newest first (`domain/seen-figure.ts`). */
+  saw?: Saw;
 }): Promise<LeagueResult> {
   const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");

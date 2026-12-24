@@ -3,6 +3,8 @@ import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { useRef, useState } from "react";
 import { saysChangedElsewhere, type PressKind } from "@/lib/domain/seen-figure";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { mayHaveGoneThrough } from "@/lib/press-in-words";
 import { SeenLine } from "./SeenLine";
 import { useSeenFigures } from "./useStoredFacts";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
@@ -147,8 +149,12 @@ export function RoundTeamScoring({
   const [allowance, setAllowance] = useState("");
   const [seenWords, setSeenWords] = useState<string | null>(null);
   // The figure the editor was opened with, never the row drawn at the press (the box does not follow the props). With how it was
-  // pressed (`PRESS_KINDS`), so a refusal names this panel's own control: the box typed in, or its Back button.
-  const allowanceSaw = (by: PressKind) => ({ saw: { allowance: seen.saw("allowance", opened.current) }, by });
+  // pressed (`PRESS_KINDS`), so a refusal names this panel's own control: the box typed in, or its Back button. Asked about the cards
+  // and confirmed, it goes this way again. After a lost answer the box stays open, and the next press has seen what was sent too.
+  const sendAllowance = async (figure: number, by: PressKind, force: boolean): Promise<TeamResult> => {
+    const res = await seen.press({ sent: { allowance: figure }, shown: { allowance: opened.current } }, (saw) => setStageAllowance(stageId, figure, force, { saw, by }));
+    return "failed" in res && mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
+  };
   const tookRefusal = (kind: RescoreKind, res: TeamResult): boolean => {
     if (kind !== "allowance" || res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
     const held = Number(res.changed?.allowance ?? storedAllowance);
@@ -175,7 +181,6 @@ export function RoundTeamScoring({
         setError(res.error ?? "Couldn't save that.");
         return;
       }
-      if (kind === "allowance") seen.settle(["allowance"]);
       setDone(res.done ? { kind, says: res.done } : null);
       close();
     });
@@ -196,7 +201,6 @@ export function RoundTeamScoring({
         setError(res.error ?? "Couldn't save that.");
         return;
       }
-      if (r.kind === "allowance") seen.settle(["allowance"]);
       setRescore(null);
       setDone(res.done ? { kind: r.kind, says: res.done } : null);
       r.close();
@@ -344,7 +348,8 @@ export function RoundTeamScoring({
             // Per side, nothing is pre-filled: saving a figure plays it for EVERY side, so it is typed, never inherited.
             setAllowance(perSide ? "" : String(info.allowance));
             opened.current = storedAllowance;
-            seen.forget("allowance");
+            // Put back, unless a press of it was never answered: the club may hold the figure sent, and that is still seen.
+            if (!seen.unsure("allowance")) seen.forget("allowance");
             setSeenWords(null);
             setEditingAllowance((o) => !o);
           }}
@@ -391,10 +396,9 @@ export function RoundTeamScoring({
               // A typed 0 used to be stored as "nothing said" and so changed
               // nothing; `parseInt` also read "9o" as 9. See `typedAllowance`.
               const typed = typedAllowance(allowance);
-              const press = allowanceSaw("typed");
               save(
                 "allowance",
-                (force) => (typed.ok ? setStageAllowance(stageId, typed.percent, force, press) : Promise.resolve({ ok: false, error: typed.error })),
+                (force) => (typed.ok ? sendAllowance(typed.percent, "typed", force) : Promise.resolve({ ok: false, error: typed.error })),
                 () => setEditingAllowance(false),
               );
             }}
@@ -406,14 +410,13 @@ export function RoundTeamScoring({
               type="button"
               className="btn btn-secondary"
               disabled={pricing}
-              onClick={() => {
-                const press = allowanceSaw("back");
+              onClick={() =>
                 save(
                   "allowance",
-                  (force) => setStageAllowance(stageId, 0, force, press),
+                  (force) => sendAllowance(0, "back", force),
                   () => setEditingAllowance(false),
-                );
-              }}
+                )
+              }
             >
               {`Back to ${backTo}`}
             </button>

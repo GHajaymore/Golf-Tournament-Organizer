@@ -2,7 +2,7 @@ import { MAX_EXPENSE_CENTS } from "./expenses";
 import { STAKE_NOTE_MAX } from "./quick-match";
 import { DERIVED_LABEL, isDerivedKind } from "./derived-games";
 import { SCOPE_LABEL, type SkinsScope } from "./skins-pot";
-import { changedElsewhere, clearedOverUnseen, judgePress, typedOverUnseen, type Judged, type SeenFact } from "./seen-figure";
+import { changedElsewhere, clearedOverUnseen, judgePress, SEEN_MOST, typedOverUnseen, type Judged, type Saw, type SeenFact } from "./seen-figure";
 
 /**
  * WHAT A PRESS OF A SIDE GAME OR A SKINS GAME SAYS IT IS (piece D of D19-UNTOUCHED-BOX: the Principal Engineer's "one press" design
@@ -12,7 +12,8 @@ import { changedElsewhere, clearedOverUnseen, judgePress, typedOverUnseen, type 
  * Every press of the two doors is exactly ONE of two things, and anything else is refused in words, nothing written:
  *
  *   { saw: { buyInCents, stakeNote } }   a stake box or the skins card's Save: what the person saw of what the game is played for,
- *                                        when they began typing ({ null, null }: nothing there). Rule 2 judges it.
+ *                                        when they began typing ({ null, null }: nothing there). Rule 2 judges it. After an answer
+ *                                        that never came, a LIST of those, the newest first (`Saw`; Golf, 23 Dec 2026, R1).
  *   { start: { playerIds } }             the start form: the game AND its people, written together or not at all. A start never
  *                                        re-prices a game standing under that name, his own included.
  *
@@ -21,23 +22,46 @@ import { changedElsewhere, clearedOverUnseen, judgePress, typedOverUnseen, type 
 
 /** What a person saw of what a game is played for: its stake and its note, one fact ("Piece D, Fable", 1). Null, null: nothing there. */
 export type StakeSeen = { buyInCents: number | null; stakeNote: string | null };
-export type GamePress = { saw: StakeSeen } | { start: { playerIds: string[] } };
+export type GamePress = { saw: Saw } | { start: { playerIds: string[] } };
 /** A press made where the screen showed no game of that kind: another nine on the skins card, a stake typed after "Removed". */
 export const NOTHING_SEEN: { saw: StakeSeen } = { saw: { buyInCents: null, stakeNote: null } };
+
+/**
+ * What a stake box says of each figure it saw, given the one record it showed when typing began (`was`): that record's note beside its
+ * own stake, or beside none; money the person sent herself has no note, which is how the club stores it (`stakeSent`).
+ */
+export const stakeSeenAs =
+  (was: StakeSeen | undefined) =>
+  (buyInCents: number): StakeSeen => ({ buyInCents, stakeNote: was?.buyInCents === buyInCents || buyInCents <= 0 ? (was?.stakeNote ?? null) : "" });
 
 /** The most people one start may name, and the longest id: an id is a row id, never a sentence. */
 const MOST_NAMED = 200;
 const LONGEST_ID = 64;
 
-export type PressAsked = { kind: "saw"; saw: StakeSeen } | { kind: "start"; playerIds: string[] };
+/** `saw`: every record the press says it saw, the newest first; one, unless an answer was lost before it. Never empty. */
+export type PressAsked = { kind: "saw"; saw: readonly StakeSeen[] } | { kind: "start"; playerIds: string[] };
 
 const plainObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const own = (o: Record<string, unknown>, key: string) => Object.prototype.hasOwnProperty.call(o, key) && o[key] !== undefined;
+
+/** One record of what a press saw of the stake and its note, each part as the club could store it; null for anything else. */
+const stakeSeenOf = (s: unknown): StakeSeen | null => {
+  if (!plainObject(s)) return null;
+  const cents = s.buyInCents ?? null;
+  const note = s.stakeNote ?? null;
+  if (cents !== null && !(typeof cents === "number" && Number.isInteger(cents) && cents >= 0 && cents <= MAX_EXPENSE_CENTS)) return null;
+  if (note !== null && !(typeof note === "string" && note.length <= STAKE_NOTE_MAX)) return null;
+  return { buyInCents: cents, stakeNote: note };
+};
 
 /**
  * THE BOUNDARY: a `"use server"` export is a public endpoint and its types are erased, so the press is read here and nothing else of
  * it is trusted. A plain object that owns exactly ONE of `saw` and `start`; both, neither, an array or a string is null, and null is
  * answered with `UNCLEAR_GAME_PRESS`. It is only compared, never stored.
+ *
+ * `saw` is one record or, after an answer that never came, a list of them, the newest first (Golf, 23 Dec 2026, R1), read as every
+ * other door reads it (`seenOf`, `services/seen-press.ts`): at most `SEEN_MOST`; a list whose newest is no record is not a clear
+ * press, and any later one that is none is dropped, which can only refuse more.
  */
 export function gamePressOf(raw: unknown): PressAsked | null {
   if (!plainObject(raw)) return null;
@@ -45,13 +69,9 @@ export function gamePressOf(raw: unknown): PressAsked | null {
   const start = own(raw, "start");
   if (saw === start) return null;
   if (saw) {
-    const s = raw.saw;
-    if (!plainObject(s)) return null;
-    const cents = s.buyInCents ?? null;
-    const note = s.stakeNote ?? null;
-    if (cents !== null && !(typeof cents === "number" && Number.isInteger(cents) && cents >= 0 && cents <= MAX_EXPENSE_CENTS)) return null;
-    if (note !== null && !(typeof note === "string" && note.length <= STAKE_NOTE_MAX)) return null;
-    return { kind: "saw", saw: { buyInCents: cents, stakeNote: note } };
+    const read: unknown[] = Array.isArray(raw.saw) ? raw.saw.slice(0, SEEN_MOST) : [raw.saw];
+    const records = read.map(stakeSeenOf);
+    return records.length > 0 && records[0] ? { kind: "saw", saw: records.filter((r): r is StakeSeen => r !== null) } : null;
   }
   const s = raw.start;
   if (!plainObject(s) || !Array.isArray(s.playerIds) || s.playerIds.length > MOST_NAMED) return null;
@@ -125,16 +145,17 @@ export const STAKE_FACT: SeenFact = {
 /**
  * A `saw` PRESS JUDGED (rule 2, `judgePress`, never a second copy), with the one case the ruling gives to rule 3: a note over a note,
  * no money stored, seen or sent ("Piece D, Fable" 1, SG-NT3). There the typed note saves whatever note it was typed over, because a
- * note decides nothing; every other change of what a game is played for asks what the person saw.
+ * note decides nothing; every other change of what a game is played for asks what the person saw. `saw` is every record the press
+ * saw (`gamePressOf`), the newest first, and each is judged by the same rule.
  */
 export function judgeStake(
   held: { buyInCents: number; stakeNote: string },
   sent: Partial<{ buyInCents: number; stakeNote: string }>,
-  saw: StakeSeen,
+  saw: readonly StakeSeen[],
 ): Judged {
-  const noteOverNote =
-    !!sent.stakeNote?.trim() && (sent.buyInCents ?? 0) === 0 && held.buyInCents === 0 && !!held.stakeNote.trim() && (saw.buyInCents ?? 0) === 0 && !!saw.stakeNote?.trim();
-  return judgePress([STAKE_FACT], held, sent, noteOverNote ? { ...saw, stakeNote: held.stakeNote } : saw);
+  const noteForNote = !!sent.stakeNote?.trim() && (sent.buyInCents ?? 0) === 0 && held.buyInCents === 0 && !!held.stakeNote.trim();
+  const sawANote = (seen: StakeSeen) => (seen.buyInCents ?? 0) === 0 && !!seen.stakeNote?.trim();
+  return judgePress([STAKE_FACT], held, sent, saw.map((seen) => (noteForNote && sawANote(seen) ? { ...seen, stakeNote: held.stakeNote } : { ...seen })));
 }
 
 /**

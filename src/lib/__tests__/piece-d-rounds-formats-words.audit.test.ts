@@ -215,6 +215,9 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/stages",
   redirect: () => {},
   notFound: () => {},
+  // A press that fails asks these whether the throw is Next's own (press-in-words.ts); none here is.
+  unstable_rethrow: () => {},
+  unstable_isUnrecognizedActionError: () => false,
 }));
 // A plain link: `next/link` watches the window, and there is none here.
 vi.mock("@/components/RoomLink", async () => {
