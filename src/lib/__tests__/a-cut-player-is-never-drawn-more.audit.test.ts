@@ -1214,7 +1214,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
   ])("$called while the tournament is busy: the person is told the draw was not checked, and the press named checks it", async ({ into, was, now, ready, press }) => {
     const t = await ready();
     expect((await drawOf(t)).writtenDown, "SET-UP: the draw the players see").toEqual(was);
-    const answer: { ok: boolean; said?: string } = await whileAnotherSaveGoesOn(t, () => press(t));
+    const answer = await whileAnotherSaveGoesOn<{ ok: boolean; said?: string }>(t, () => press(t));
     expect(answer).toEqual({
       ok: true,
       said: "The draw could not be checked just now, because something else on this tournament was being saved, so the Bracket may be out of date. Press Check the draw there.",
