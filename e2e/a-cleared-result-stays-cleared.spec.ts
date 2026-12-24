@@ -30,8 +30,11 @@ const sign = (v: string) => `${v}.${createHmac("sha256", secret).update(v).diges
 let ailsa = "";
 let organizer = "";
 
-const TAKEN_OFF =
-  "Not saved. The result this phone was showing has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+/**
+ * The Golf Product Lead's words. `getByText` finds them inside a longer line, so they are found with "Not saved." in front too: which it is
+ * depends on whether the hole reached the club before it came off again, and on a real phone either may happen.
+ */
+const TAKEN_OFF = "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
 
 test.beforeAll(async ({}, info) => {
   test.skip(info.project.name !== "phone", "a player's phone, with the organizer's page beside it");
@@ -157,6 +160,7 @@ test("the desk clears a result, a phone still showing it taps a hole on and off:
 
     expect(await club(), "the result the desk cleared is on the match again, and nobody pressed Save result").toBe(NOTHING);
     await expect(phone.getByText(TAKEN_OFF), "she must be told, once, that the result was taken off the match").toHaveCount(1);
+    await expect(phone.getByRole("status").filter({ hasText: /^\s*Sent\b/ }), "her card says Sent beside the sentence").toHaveCount(0);
 
     await page.goto(`/me/match?m=${encodeURIComponent(ids.match)}&again=1`);
     await expect(page.getByRole("button", { name: /^Hole 3, not played/ }), "opened again, her phone does not draw a blank match").toBeVisible({ timeout: 30_000 });

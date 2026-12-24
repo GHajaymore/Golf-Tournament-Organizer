@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { marginToHoles } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
 import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
-import { refusedOver, resultOver } from "@/lib/domain/result-over-holes";
+import { refusedOver, RESULT_TAKEN_OFF, resultOver } from "@/lib/domain/result-over-holes";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -24,8 +24,8 @@ const R = marginToHoles("A", "2&1", SIX);
 const MARK = resultOnlyColumn(R, NO_NINES);
 
 /** The Golf Product Lead's words, copied from the ruling. */
-const TAKEN_OFF =
-  "Not saved. The result this phone was showing has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+const TOLD = "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+const TAKEN_OFF = `Not saved. ${TOLD}`;
 
 type Asked = { holds: HoleResult[]; from: HoleResult[][] | undefined; pressed: boolean; concession?: boolean };
 /** The club holds `holds`, and "Ann won 2&1" comes in. A Clear leaves the old mark in its column, so it is left here too. */
@@ -88,6 +88,10 @@ describe("U6: what the person is told", () => {
   it("the match is blank: the result was taken off, and what to do", () => {
     const blank = { holes: BLANK, result: false };
     expect(refusedOver(blank), "the person is not told that the result was taken off the match").toMatchObject({ ok: false, error: TAKEN_OFF, changed: blank });
+  });
+
+  it("nothing of hers was refused: the same sentence, without \"Not saved.\"", () => {
+    expect(RESULT_TAKEN_OFF, "a screen that refused nothing says the sentence by itself").toBe(TOLD);
   });
 
   it("a hole is there: the match was changed elsewhere, as before", () => {

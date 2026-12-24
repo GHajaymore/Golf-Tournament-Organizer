@@ -15,18 +15,19 @@ export type ResultOver = { holes: HoleResult[]; result: boolean };
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
 export type ResultSaved = { ok: boolean; error?: string; changed?: ResultOver } & RefusalMarks;
-/** A phone sent back a result it was showing, and the match has none now: the Committee cleared it. Golf's words, 24 Dec 2026. */
+/** The match shown with a result has none now. One sentence for every way it went and every screen (Golf's words, 24 Dec 2026). */
 export const RESULT_TAKEN_OFF =
-  "Not saved. The result this phone was showing has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+  "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+/** "Not saved." only here, where a save is refused. A screen that finds the result gone some other way says the sentence alone. */
 export const refusedOver = (changed: ResultOver): ResultSaved => ({
   ok: false,
-  error: changed.holes.every((h) => h === null) ? RESULT_TAKEN_OFF : MATCH_CHANGED_ELSEWHERE,
+  error: changed.holes.every((h) => h === null) ? `Not saved. ${RESULT_TAKEN_OFF}` : MATCH_CHANGED_ELSEWHERE,
   changed,
 });
 
 /**
  *   "write"    nothing here the person has not seen, or a page from before this, which does not say. A blank match takes a
- *              result somebody PRESSED and no other: a Clear is ended by a person, never by a phone still showing the old one
+ *              result somebody PRESSED and no other: a Clear is ended by a person, never by a screen still showing the old one
  *   "already"  the club holds this very result: its answer was lost, and writing it again would undo the other side's signature.
  *              Never over a concession this save takes off: the same 3&2 typed again is how a wrong one is put right
  *   otherwise  what the club holds, for the person to be asked about
@@ -40,7 +41,7 @@ export function resultOver(input: {
   startedFrom: unknown;
   /** The row holds a concession, and this save takes it off. */
   undoesConcession?: boolean;
-  /** Somebody pressed this result. False: a phone put back, by itself, the one it was showing (`MatchKeeper`). */
+  /** Somebody pressed this result. False: a screen put back, by itself, the one it was showing (`MatchKeeper`, Score entry). */
   pressed: boolean;
 }): "write" | "already" | ResultOver {
   const { row, total, writing, startedFrom, undoesConcession = false, pressed } = input;

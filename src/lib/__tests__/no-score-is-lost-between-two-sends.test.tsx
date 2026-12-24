@@ -223,8 +223,8 @@ describe("3. a save whose answer was lost: the Final result form", () => {
   let row: { holes: string; resultOnly: string };
   const rowOf = (margin: string) => ({ holes: JSON.stringify(column(margin).holes), resultOnly: column(margin).resultOnly });
   /** The club's rule for a result over a match already entered (`resultOver`), as `applyMatchResult` asks it. */
-  const clubWritesResult = (margin: string, startedFrom: HoleResult[][]): ResultSaved => {
-    const over = resultOver({ row, total: 6, writing: column(margin), startedFrom, pressed: true });
+  const clubWritesResult = (margin: string, startedFrom: HoleResult[][], unpressed?: boolean): ResultSaved => {
+    const over = resultOver({ row, total: 6, writing: column(margin), startedFrom, pressed: unpressed !== true });
     if (over !== "write" && over !== "already") return refusedOver(over);
     row = rowOf(margin);
     return { ok: true };
@@ -240,7 +240,7 @@ describe("3. a save whose answer was lost: the Final result form", () => {
     phone.show(
       <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
         match={{ ...pair, holes: column("2&1").holes, resultOnly: NO_NINES }} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1"
-        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom) => post(() => clubWritesResult(margin, startedFrom), (words) => ({ ok: false, error: words }))}
+        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom, _seen, _madeIn, unpressed) => post(() => clubWritesResult(margin, startedFrom, unpressed), (words) => ({ ok: false, error: words }))}
       />,
     );
     await wait(10);

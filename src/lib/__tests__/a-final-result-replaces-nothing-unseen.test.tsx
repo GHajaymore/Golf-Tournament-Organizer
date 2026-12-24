@@ -37,11 +37,11 @@ const save = async (_id: string, holes: HoleResult[], read: HoleResult[]) => {
   if (v.ok) club.holes = v.card;
   return v.ok ? { ok: true, holes: club.holes } : { ok: false, error: tapConflictWords(v.conflicts), holes: club.holes };
 };
-const result = async (_id: string, winner: "A" | "B" | "H", margin: string, _nines: unknown, startedFrom: HoleResult[][]) => {
+const result = async (_id: string, winner: "A" | "B" | "H", margin: string, _nines: unknown, startedFrom: HoleResult[][], _seen?: unknown, _madeIn?: unknown, unpressed?: unknown) => {
   if (!club.signal) throw new TypeError("Failed to fetch");
   const holes = marginToHoles(winner, margin, 6);
   const writing = { holes, resultOnly: resultOnlyColumn(holes, NO_NINES) };
-  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.resultOnly }, total: 6, writing, startedFrom, pressed: true });
+  const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.resultOnly }, total: 6, writing, startedFrom, pressed: unpressed !== true });
   if (over === "already") return { ok: true };
   if (over !== "write") return refusedOver(over);
   club.holes = [...holes];

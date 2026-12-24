@@ -714,6 +714,23 @@ describe("the parts the runs above do not reach", () => {
     expect(gone).toEqual({ match: { ...TWO_AND_ONE, tapped: true }, why: "elsewhere" });
   });
 
+  // Another desk cleared the match (24 Dec 2026): the old result, sent back with the hole taken off, is refused over a blank one.
+  it("the old result refused because it was taken off the match: it waits for nothing, and a hole tapped after it still does", () => {
+    const upToTheRefusal: MatchEvent[] = [
+      { is: "tap", hole: 0, value: "B" },
+      { is: "answered", seq: 1, answer: "lost" },
+      { is: "tap", hole: 0, value: "B" },
+    ];
+    const refused = (takenOff: boolean): MatchEvent => ({ is: "answered", seq: 2, answer: "refused", takenOff });
+    expect(waitingNow(after(TWO_AND_ONE, ...upToTheRefusal, refused(false)).next).again, "CONTROL: refused for anything else, the club may hold the hole, so the result goes again").toEqual(TWO_AND_ONE);
+    const { next } = after(TWO_AND_ONE, ...upToTheRefusal, refused(true));
+    expect(next.shown, "the person is told to reload, and what she was reading is still there").toEqual({ ...TWO_AND_ONE, tapped: true });
+    expect(waitingNow(next)).toMatchObject({ waiting: false, again: null });
+
+    const tappedSince = after(TWO_AND_ONE, ...upToTheRefusal, { is: "tap", hole: 1, value: "A" }, { is: "answered", seq: 3, answer: "lost" }, refused(true)).next;
+    expect(waitingNow(tappedSince).again, "a hole she tapped after it is waiting, and was dropped with the old result").toEqual({ card: [n, "A", n, n], result: null });
+  });
+
   it("both strokes taken off, and a Clear with its answer lost: the two cards wait, and no blank match is sent as if somebody had entered it", () => {
     const cards: MatchEvent[] = [
       { is: "strokes", slot: "A", card: [5, n, n, n] },

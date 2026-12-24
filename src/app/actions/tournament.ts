@@ -4307,7 +4307,7 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-  /** True where a phone sent the result back by itself: never written over a cleared match (`resultOver`). Anything else is a press. */
+  /** True where a screen (a phone, or Score entry) sent the result back by itself: never written over a cleared match (`resultOver`). Anything else is a press. */
   unpressed?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();

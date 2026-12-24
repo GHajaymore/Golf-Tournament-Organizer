@@ -4,7 +4,8 @@ import { act } from "./pressable";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { marginToHoles } from "@/lib/domain/match";
-import { MATCH_CHANGED_ELSEWHERE } from "@/lib/domain/pending-card";
+import type { KeptAt } from "@/lib/domain/match-card-base";
+import { MATCH_CHANGED_ELSEWHERE, NO_SIGNAL_PRESS_AGAIN } from "@/lib/domain/pending-card";
 import { NO_NINES, readResultOnly, resultOnlyColumn } from "@/lib/domain/result-only";
 import { refusedOver, resultOver, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
@@ -36,14 +37,16 @@ const R = resultRow("A", "2&1");
 const HALVED = resultRow("H", "");
 const withHole = (hole: number, v: HoleResult): HoleResult[] => BLANK.map((was, i) => (i === hole - 1 ? v : was));
 
-/** The Golf Product Lead's words, copied from the ruling. */
-const TAKEN_OFF =
-  "Not saved. The result this phone was showing has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+/** The Golf Product Lead's words, copied from the ruling. "Not saved." goes in front only where the club refused what this phone sent. */
+const TAKEN_OFF = "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+const REFUSED = `Not saved. ${TAKEN_OFF}`;
 const PUT_BACK = "the result the desk cleared is on the match again, and nobody pressed Save result";
 
 let row: Row;
 /** Every result that left this phone, and whether the phone said it had sent it by itself. */
 let results: { winner: unknown; margin: unknown; byItself: boolean }[] = [];
+/** The same saves, with everything each was handed. */
+let handedOver: unknown[][] = [];
 const byItself = (margin = "2&1", winner: Winner = "A") => ({ winner, margin, byItself: true });
 
 /** The desk's Clear, as it leaves the row: every hole comes off, and the old mark stays in its column, where nothing reads it. */
@@ -70,26 +73,31 @@ const clubTakesResult = (sent: unknown[]): ResultSaved => {
   return { ok: true };
 };
 
-const theCard = (held: Row) => (
-  <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
+/** Whose phone it is, where a row asks what a save says of that. */
+type Whose = { ids: [string, string]; kept: KeptAt | null };
+const NOBODYS: Whose = { ids: ["", ""], kept: null };
+const theCard = (held: Row, { ids, kept }: Whose) => (
+  <MatchKeeper sides={{ ids, names: ids[0] ? ["Ann Zz", "Ben Zz"] : ["", ""] }} drawnAgain={false} kept={kept}
     match={{ ...pair, holes: held.holes, ...(readResultOnly(held) ? { resultOnly: NO_NINES } : {}) }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
     saveHoles={(_id, card, read) => post(() => clubTakesHoles(card, read), (error) => ({ ok: false, error }))}
     saveResult={(...sent: unknown[]) => {
+      handedOver.push(sent);
       results.push({ winner: sent[1], margin: sent[2], byItself: sent[7] === true });
       return post<ResultSaved>(() => clubTakesResult(sent), (error) => ({ ok: false, error }));
     }}
   />
 );
 /** The match opened on this phone, as the page drew it. */
-const opened = async (drew: Row) => {
-  phone.show(theCard(drew));
+const opened = async (drew: Row, whose = NOBODYS) => {
+  phone.show(theCard(drew, whose));
   await wait(10);
 };
 /** The club holds this, and the phone has it open. */
-const onThePhone = async (held: Row) => {
+const onThePhone = async (held: Row, whose = NOBODYS) => {
   row = held;
   results = [];
-  await opened(held);
+  handedOver = [];
+  await opened(held, whose);
 };
 /** The page is closed. What the phone kept stays on the phone. */
 const closed = async () => {
@@ -113,16 +121,24 @@ const onAndOff = async () => {
   await tap(3, "A");
 };
 /** Final result, the winner and the margin as they stand, and Save result. */
-const pressesSaveResult = async () => {
+const toTheResult = async () => {
   radio("playmode", 1);
   await wait(0);
-  phone.press(phone.button(/^(Save result|Result saved)$/));
+};
+/** What the button that saves a result reads: "Save result", or "Result saved" once one has been. */
+const resultButton = () => phone.button(/^(Save result|Result saved)$/);
+const pressesSaveResult = async () => {
+  await toTheResult();
+  phone.press(resultButton());
   await wait(10);
 };
 const card = () => [...(drawn.pages[0].holes as HoleResult[])];
-const timesToldTakenOff = () => phone.text().split(TAKEN_OFF).length - 1;
+const times = (words: string) => phone.text().split(words).length - 1;
+/** The sentence, with or without "Not saved." in front of it. */
+const timesToldTakenOff = () => times(TAKEN_OFF);
 /** The line under the card that says where the holes are. */
 const statusLines = () => phone.box.all().filter((x) => x.props.role === "status").map((x) => x.textContent.trim());
+const saysSent = () => statusLines().filter((said) => /^Sent\b/.test(said)).length;
 const waitingOnThePhone = () => [...phone.kept.keys()].filter((key) => key.startsWith("tourneyhq:pending-card:"));
 
 /** The match is blank, the person was told once, and nothing is left on the phone to go again. */
@@ -130,6 +146,8 @@ const staysCleared = () => {
   expect(row.holes, PUT_BACK).toEqual(BLANK);
   expect(card(), "the card shows holes nobody tapped").toEqual(BLANK);
   expect(timesToldTakenOff(), "the person must be told, once, that the result was taken off the match").toBe(1);
+  expect(times(REFUSED), "the club refused what this phone sent, so the sentence starts with Not saved.").toBe(1);
+  expect(saysSent(), "the card says Sent beside a result the club did not take").toBe(0);
   expect(waitingOnThePhone(), "the old result is still on the phone, waiting to go again").toEqual([]);
 };
 
@@ -192,6 +210,97 @@ describe("the desk clears the match, and a hole is tapped on and off", () => {
     await settle();
     expect(row.holes, "the hole she tapped after the Clear is not in, or the old result is").toEqual(withHole(3, "A"));
     expect(results, "nobody pressed Save result, and a result was sent").toEqual([]);
+    expect(timesToldTakenOff(), "the result she was shown is off the match, and nothing told her").toBe(1);
+    expect(times(REFUSED), "her hole is in, and the sentence says Not saved.").toBe(0);
+    expect(saysSent(), "the card says Sent beside the sentence").toBe(0);
+  });
+
+  // The common order on a real phone: the hole is answered for before she has taken it off again.
+  it.each(["as soon as it is answered", "when it is in"])("the hole reached the club first, and comes off %s: the match is blank, and she is told once", async (when) => {
+    await onThePhone(R);
+    deskClears();
+    await tap(3, "A");
+    const third = await nextOut();
+    await doing(third.answer);
+    if (when === "when it is in") {
+      await settle();
+      expect(row.holes, "CONTROL: her hole is in").toEqual(withHole(3, "A"));
+    }
+    await tap(3, "A");
+    await settle();
+    expect(row.holes, PUT_BACK).toEqual(BLANK);
+    expect(card(), "the card shows holes nobody tapped").toEqual(BLANK);
+    expect(results, "nobody pressed Save result, and a result was sent").toEqual([]);
+    expect(timesToldTakenOff(), "the person must be told, once, that the result was taken off the match").toBe(1);
+    expect(times(REFUSED), "nothing of hers was refused, and the sentence says Not saved.").toBe(0);
+    expect(saysSent(), "the card says Sent beside the sentence").toBe(0);
+    await toTheResult();
+    expect(resultButton().textContent.trim(), "the club holds no result, and the button says it is saved").toBe("Save result");
+  });
+
+  it("a hole is tapped while the phone's own send is out: the hole goes in, she is told once, and nothing says Not saved.", async () => {
+    await onThePhone(R);
+    deskClears();
+    await onAndOff();
+    const back = await nextOut();
+    await tap(4, "B");
+    await doing(back.answer);
+    await settle();
+    expect(row.holes, "the hole she tapped is not in, or the old result is").toEqual(withHole(4, "B"));
+    expect(results, "the old result went again").toEqual([byItself()]);
+    expect(timesToldTakenOff(), "the result she was shown is off the match, and she must be told once").toBe(1);
+    expect(times(REFUSED), "her hole is in, and the sentence says Not saved.").toBe(0);
+    expect(saysSent(), "the card says Sent beside the sentence").toBe(0);
+  });
+
+  it.each(["taken off again", "left on"])("she had saved the result here herself, and the hole is %s: the button no longer says Result saved", async (what) => {
+    await onThePhone(R);
+    await pressesSaveResult();
+    await settle();
+    expect(resultButton().textContent.trim(), "CONTROL: it is saved").toBe("Result saved");
+    deskClears();
+    await tap(3, "A");
+    if (what === "taken off again") await tap(3, "A");
+    await settle();
+    expect(timesToldTakenOff(), "she must be told once").toBe(1);
+    await toTheResult();
+    expect(resultButton().textContent.trim(), "the club holds no result, and the button says it is saved").toBe("Save result");
+  });
+
+  it("the Final result tab stops saying the match is over", async () => {
+    await onThePhone(R);
+    await toTheResult();
+    expect(phone.text(), "CONTROL: it said so while the result stood").toContain("Match over");
+    deskClears();
+    await onAndOff();
+    await settle();
+    await toTheResult();
+    expect(phone.text(), "there is no result on the match, and the page says it is over").not.toContain("Match over");
+  });
+
+  it("the sentence goes at the next tap, and the line under the card speaks again", async () => {
+    await onThePhone(R);
+    deskClears();
+    await onAndOff();
+    await settle();
+    staysCleared();
+    await tap(4, "B");
+    expect(timesToldTakenOff(), "she has gone on, and the sentence still stands over the card").toBe(0);
+    await settle();
+    expect(row.holes, "the hole she tapped is not in").toEqual(withHole(4, "B"));
+    expect(saysSent(), "her hole is with the club, and the card does not say so").toBe(1);
+  });
+
+  it("what the phone hands over with it: the match, the result, every card it may go over, the pair, where it was made, and that nobody pressed it", async () => {
+    const hers: Whose = { ids: ["a", "b"], kept: { door: "me", playerId: "zz-ann", eventId: "e1", stageId: "s1", matchWord: "match" } };
+    await onThePhone(R, hers);
+    deskClears();
+    await tap(3, "A");
+    const third = await nextOut();
+    await tap(3, "A");
+    await doing(third.answer);
+    await settle();
+    expect(handedOver).toEqual([["m1", "A", "2&1", null, [R.holes, withHole(3, "A")], ["a", "b"], "e1", true]]);
   });
 });
 
@@ -267,6 +376,67 @@ describe("a bad signal around the Clear", () => {
     await settle();
     expect(row.holes, "the result she entered is gone").toEqual(R.holes);
     expect(timesToldTakenOff(), "she saved the result herself, and an old answer now tells her it was taken off").toBe(0);
+    expect(phone.text(), "the result is saved, and the screen says something is not").not.toContain("Not saved");
+    expect(resultButton().textContent.trim(), "her result is with the club, and the button does not say so").toBe("Result saved");
+  });
+
+  /**
+   * Both are out at once, or she presses while the first is: whichever is answered first, and whichever answer never comes, the result
+   * she pressed is at the club, so nothing may tell her that it was taken off.
+   */
+  const WHILE_OUT = "she pressed Save result herself, and an old answer tells her the result was taken off";
+  const sheHasPressed = async () => {
+    await onThePhone(R);
+    deskClears();
+    await onAndOff();
+    const old = await nextOut();
+    await doing(old.arrive);
+    expect(row.holes, PUT_BACK).toEqual(BLANK);
+    await pressesSaveResult();
+    return old;
+  };
+  const hersIsIn = async () => {
+    await settle();
+    expect(row.holes, "the result she entered is gone").toEqual(R.holes);
+    expect(timesToldTakenOff(), WHILE_OUT).toBe(0);
+  };
+
+  it("both are out, and the answer to hers is lost: the old answer that follows says nothing of a result taken off", async () => {
+    const old = await sheHasPressed();
+    const hers = await secondOut(old);
+    expect(hers, "CONTROL: her press left the phone while the first was still out").toBeDefined();
+    await doing(hers!.arrive);
+    await doing(hers!.lose);
+    await wait(10);
+    expect(phone.text(), "CONTROL: she is told there was no signal").toContain(NO_SIGNAL_PRESS_AGAIN);
+    await doing(old.answer);
+    await wait(10);
+    expect(timesToldTakenOff(), WHILE_OUT).toBe(0);
+    await hersIsIn();
+  });
+
+  it.each(["answer", "lose"] as const)("the old one is answered first, and then hers (%s): she is never told it was taken off", async (how) => {
+    const old = await sheHasPressed();
+    await doing(old.answer);
+    await wait(10);
+    expect(timesToldTakenOff(), WHILE_OUT).toBe(0);
+    const hers = await nextOut();
+    await doing(hers.arrive);
+    await doing(hers[how]);
+    await wait(10);
+    expect(timesToldTakenOff(), WHILE_OUT).toBe(0);
+    if (how === "answer") expect(resultButton().textContent.trim(), "her result is with the club, and the button does not say so").toBe("Result saved");
+    else expect(phone.text(), "CONTROL: she is told there was no signal").toContain(NO_SIGNAL_PRESS_AGAIN);
+    await hersIsIn();
+  });
+
+  it("the old one's answer is lost, and hers comes: saved, and nothing else is said", async () => {
+    const old = await sheHasPressed();
+    await doing(old.lose);
+    const hers = await nextOut();
+    await doing(hers.answer);
+    await hersIsIn();
+    expect(resultButton().textContent.trim(), "her result is with the club, and the button does not say so").toBe("Result saved");
   });
 });
 

@@ -3,18 +3,19 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { landsFreely } from "./lands-in-between";
 
 /**
- * A CLEARED RESULT STAYS CLEARED UNTIL A PERSON ENTERS IT AGAIN, ON REAL ROWS (24 Dec 2026), at the three doors a phone sends a
- * result through: the player app, an organizer's phone, and the round code.
+ * A CLEARED RESULT STAYS CLEARED UNTIL A PERSON ENTERS IT AGAIN, ON REAL ROWS (24 Dec 2026), at the four doors a result
+ * comes in by: the player app, an organizer's phone, the round code, and Score entry at the desk.
  *
- * Ann v Bea, eighteen holes, level. "Ann won 3&2" is on the match, the desk clears it, and a phone that still draws it sends it
+ * Ann v Bea, eighteen holes, level. "Ann won 3&2" is on the match, the desk clears it, and a screen that still draws it sends it
  * again by itself. Worked from the Golf Product Lead's ruling of 24 Dec 2026, never from the code:
  *
  * - a result nobody pressed is never written over a blank match, whether a Clear or "play it later" made it blank;
  * - she is told so in one sentence, and Recent changes has the Clear's own line and none for the send that was refused;
  * - a person who presses Save result is still taken, over a Clear and over "play it later";
- * - a hole this phone tapped over the result, and took off again, still gives the result back: the match is not blank then.
+ * - a hole this screen tapped over the result, and took off again, still gives the result back: the match is not blank then.
  *
- * What the phone says of its own send is the last thing it hands over: `true` where nobody pressed. Nothing said is a press.
+ * What the screen says of its own send is the last thing it hands over: `true` where nobody pressed. Nothing said, or anything else
+ * a caller may say there, is a press.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts
  */
@@ -60,11 +61,12 @@ let code: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => code, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
 const { prisma } = await import("@/lib/db");
-const { clearMatch, forfeitMatch, keepMyMatchHoles, keepMyMatchResult } = await import("@/app/actions/tournament");
+const { applyMatchResult, clearMatch, forfeitMatch, keepMyMatchHoles, keepMyMatchResult, saveMatchHoles } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { markAbsentPair } = await import("@/app/actions/league");
 const { recentChanges } = await import("@/lib/services/recent-changes");
 const { marginToHoles } = await import("@/lib/domain/match");
+const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
 const { readResultOnly } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
@@ -76,11 +78,15 @@ const THIRD: Won[] = BLANK.map((_, i) => (i === 2 ? "A" : null));
 
 /** The Golf Product Lead's words, copied from the ruling. */
 const TAKEN_OFF =
-  "Not saved. The result this phone was showing has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+  "Not saved. The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
 
 type Answer = { ok: boolean; error?: string; changed?: { holes: Won[]; result: boolean } };
 type Call = (...sent: unknown[]) => Promise<Answer>;
-const [resultSignedIn, holesSignedIn, resultByCode, holesByCode] = [keepMyMatchResult, keepMyMatchHoles, savePlayMatchResult, savePlayMatchHoles] as unknown as Call[];
+const [resultSignedIn, holesSignedIn, resultByCode, holesByCode, resultAtTheDesk, holesAtTheDesk] = [
+  keepMyMatchResult, keepMyMatchHoles, savePlayMatchResult, savePlayMatchHoles, applyMatchResult, saveMatchHoles,
+] as unknown as Call[];
+/** Score entry's own two actions throw some of their refusals, and the screen reads the words out of them. */
+const inWords = (call: Promise<Answer>): Promise<Answer> => call.catch((err: unknown) => ({ ok: false, error: err instanceof Error ? err.message : String(err) }));
 
 /** One tournament with one match in it, Ann's side against Bea's. */
 type Arena = { eventId: string; stageId: string; matchId: string; ann: string; bea: string; beasSide: string };
@@ -188,14 +194,13 @@ type Door = {
   name: string;
   byCode: boolean;
   holds: () => void;
-  /** Result, winner first; `from` is every card the phone may have started from. */
-  result: (winner: Won, margin: string, from: Won[][], byItself: boolean) => Promise<Answer>;
+  /** Result, winner first; `from` is every card the screen may have started from; `says`, what it says of who sent it, or nothing. */
+  result: (winner: Won, margin: string, from: Won[][], ...says: unknown[]) => Promise<Answer>;
   tap: (card: Won[], read: Won[]) => Promise<Answer>;
 };
 const signedIn = {
   byCode: false,
-  result: (winner: Won, margin: string, from: Won[][], byItself: boolean) =>
-    resultSignedIn(arena.matchId, winner, margin, null, from, undefined, undefined, ...(byItself ? [true] : [])),
+  result: (winner: Won, margin: string, from: Won[][], ...says: unknown[]) => resultSignedIn(arena.matchId, winner, margin, null, from, undefined, undefined, ...says),
   tap: (card: Won[], read: Won[]) => holesSignedIn(arena.matchId, card, read),
 };
 const DOORS: Door[] = [
@@ -205,8 +210,15 @@ const DOORS: Door[] = [
     name: "the round code",
     byCode: true,
     holds: () => void (code = { eventId: arena.eventId, stageId: arena.stageId, playerId: arena.ann, playerName: `${MARK} ann`, roundLabel: "Round 1" }),
-    result: (winner, margin, from, byItself) => resultByCode(arena.matchId, winner, margin, { startedFrom: from, ...(byItself ? { unpressed: true } : {}) }),
+    result: (winner, margin, from, ...says) => resultByCode(arena.matchId, winner, margin, { startedFrom: from, ...(says.length > 0 ? { unpressed: says[0] } : {}) }),
     tap: (card, read) => holesByCode(arena.matchId, card, { readHoles: read }),
+  },
+  {
+    name: "Score entry at the desk",
+    byCode: false,
+    holds: () => is("desk", "admin"),
+    result: (winner, margin, from, ...says) => inWords(resultAtTheDesk(arena.matchId, winner, margin, null, from, undefined, ...says)),
+    tap: (card, read) => inWords(holesAtTheDesk(arena.matchId, card, [read])),
   },
 ];
 
@@ -233,7 +245,7 @@ async function annWon(door: Door, where: Arena) {
     data: { holes: JSON.stringify(BLANK), resultOnly: "", absentSide: "", forfeitedBy: "", scoreStatus: "pending", scoredAt: null, enteredBy: "", enteredById: "", attestedBy: "[]" },
   });
   door.holds();
-  expect(await door.result("A", "3&2", [BLANK], false), "CONTROL: the result went in at this door").toMatchObject({ ok: true });
+  expect(await door.result("A", "3&2", [BLANK]), "CONTROL: the result went in at this door").toMatchObject({ ok: true });
   expect(await row(), "CONTROL: the result is on the match").toEqual(ANN_WON);
 }
 /** The hole her phone tapped over the result is in, and she has taken it off again on the phone. */
@@ -242,7 +254,7 @@ async function thirdIsIn(door: Door) {
   expect((await row()).holes, "CONTROL: the match holds that one hole").toEqual(THIRD);
 }
 const phoneSends = (door: Door) => door.result("A", "3&2", [R, THIRD], true);
-const personPresses = (door: Door) => door.result("A", "3&2", [R, THIRD], false);
+const personPresses = (door: Door) => door.result("A", "3&2", [R, THIRD]);
 
 const PUT_BACK = "the result the desk cleared is on the match again, and nobody pressed Save result";
 const TELL = "the person must be told that the result was taken off the match";
@@ -276,6 +288,15 @@ describe.each(DOORS)("a cleared result, and $name", (door) => {
     if (door.byCode) expect(await since(before), "one press must leave one line").toEqual([{ actor: `${MARK} ann`, what: "Result entered via round code: 3&2" }]);
   });
 
+  // The action can be called with anything. Only `true` says that nobody pressed: an older page, or a page that says it wrongly, loses no result.
+  it.each([[1], ["true"], [{}], [[]], [null]].map(([says]) => ({ says })))("anything but true is a press ($says): after a Clear it is saved", async ({ says }) => {
+    await annWon(door, singles);
+    await theDeskClears();
+    expect(await row(), "CONTROL: the match is blank").toEqual(NOTHING);
+    expect(await door.result("A", "3&2", [R, THIRD], says), "a result was refused, and nothing said that nobody had pressed it").toMatchObject({ ok: true });
+    expect(await row(), "a result was said to be saved, and it is not on the match").toEqual(ANN_WON);
+  });
+
   it("A2 CONTROL: nobody cleared it, and the match holds only the hole this phone tapped: the result goes back", async () => {
     await annWon(door, singles);
     await thirdIsIn(door);
@@ -307,7 +328,7 @@ describe.each(DOORS)("a cleared result, and $name", (door) => {
     await annWon(door, singles);
     await theDeskClears();
     is("bea", "player");
-    expect(await signedIn.result("B", "1 UP", [BLANK], false), "CONTROL: Bea's result went in").toMatchObject({ ok: true });
+    expect(await signedIn.result("B", "1 UP", [BLANK]), "CONTROL: Bea's result went in").toMatchObject({ ok: true });
     const hers = marginToHoles("B", "1 UP", EIGHTEEN);
     door.holds();
     expect(await phoneSends(door), "the phone was told its old result is in, and Bea's is").toMatchObject({ ok: false, changed: { holes: hers, result: true } });
@@ -347,7 +368,7 @@ describe.each(DOORS)("a league match to be played later, and $name", (door) => {
     await annWon(door, league);
     await thirdIsIn(door);
     meanwhile.run = () => landsFreely(playedLater);
-    expect((await personPresses(door)).ok, "the press was said to be saved, and the match had changed under it").toBe(false);
+    expect(await personPresses(door), "the press was said to be saved, and the match had changed under it").toMatchObject({ ok: false, error: SIGNED_OFF_MATCH_REFUSAL });
     expect(meanwhile.ran, "CONTROL: the absence never landed in between, so this step did not run").toBe(1);
     expect(await row(), "CONTROL: nothing was written by the first press").toEqual({ ...NOTHING, absentSide: arena.beasSide });
     expect(await personPresses(door), "a match to be played later has been played, and its result was refused").toMatchObject({ ok: true });
