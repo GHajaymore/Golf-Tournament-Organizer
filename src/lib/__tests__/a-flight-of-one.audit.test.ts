@@ -824,6 +824,7 @@ describe("M2: a prize given once play is over, and then she is recorded", () => 
 describe("B1: Two flights by number, and the qualifying is not settled", () => {
   const card = (t: Club, who: string, over18: number) =>
     prisma.scorecard.create({ data: { eventId: t.eventId, stageId: t.medalId, playerId: t.id[who], strokes: JSON.stringify(over(over18)), status: "approved" } });
+  const NO_MATCH = "there is no match to play";
   /** What is said of the one player shown in Flight B: to the secretary, by Flight B's own draw, on his own line, and by the door. */
   const saidOf = async (t: Club, who: string) => {
     const state = await stateOf(t);
@@ -837,7 +838,6 @@ describe("B1: Two flights by number, and the qualifying is not settled", () => {
       results: await results(t),
     };
   };
-  const NO_MATCH = "there is no match to play";
   const NOTHING = { staff: [], draw: "", his: false, door: false, results: [] };
   const TOLD = { staff: [NO_MATCH, "as the winner"], draw: "Cal is the only player in Flight B. No match to play.", his: true };
   const inB = async (t: Club) => (await stateOf(t)).brackets.consolation.rounds[0].matches.flatMap((m) => [m.a, m.b]).flatMap((s) => (s.playerId ? [short(s.name)] : []));
