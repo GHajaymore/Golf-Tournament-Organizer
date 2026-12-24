@@ -447,6 +447,7 @@ describe("the skins card", () => {
     await drawnWith();
     expect.soft(card.text()).toContain(WHAT_THE_PRESS_DOES);
     expect(JSON.stringify(GUIDE_STEPS)).toContain(GUIDE_WHO_PAID);
+    expect(JSON.stringify(GUIDE_STEPS)).toContain("taking the named winner out of the pot takes the win off too, and the screen asks you first.");
   });
 
   it("CONTROL a save the club took closes the list, and every name is sent once", async () => {
@@ -609,6 +610,43 @@ describe("Winners & money: a name pressed in or out", () => {
     await answerIt(TAKE_OUT);
     expect(takenOut("contest", "c1")([P, A])).toEqual([A]);
     expect(shownAsWinners(club.sent[0]), "the club would refuse to take a win the card is not known to have shown").toEqual([[P]]);
+  });
+
+  /** A contest whose winner is still in the field, on the page of everybody. */
+  const stillInAndWon = (entryMode: string, winner = P) => ({ contests: [contest([P, A], { winnerIds: [winner], entryMode })], sideGames: [] });
+  const outOf: Record<string, (held: Names) => string[]> = {
+    "opt-in": (held) => inAfter("setContestEntrants", held),
+    "opt-out": takenOut("contest", "c1"),
+  };
+
+  // Fable's second read of the pots, 24 Dec 2026: her chip took her win off on one press, and said nothing of it.
+  it.each(["opt-in", "opt-out"])("EC-14 a contest, %s, Perpetua still in the field and named the winner: her chip asks first and says her win goes too; confirmed, she is out", async (mode) => {
+    await drawnWith(stillInAndWon(mode));
+    await pressName(P);
+    expect(club.sent, "one press took a win off, and nobody was told").toEqual([]);
+    expect(card.text()).toContain(WIN_GOES_TOO(NAME[P]));
+    expect(card.text(), "she is in the field, so a press puts her back in the pot").not.toContain("This cannot be undone here");
+    expect(card.box.ownerDocument.activeElement, "a second Enter must land on Keep").toBe(theButton(KEEP));
+    await answerIt(TAKE_OUT);
+    expect(club.sent, "one press, one name").toHaveLength(1);
+    expect(outOf[mode]([P, A])).toEqual([A]);
+    expect(shownAsWinners(club.sent[0]), "the club would refuse to take a win the card is not known to have shown").toEqual([[P]]);
+  });
+
+  it("EC-15 the same, then Keep: nothing is sent, and she is in the pot and the winner", async () => {
+    await drawnWith(stillInAndWon("opt-in"));
+    await pressName(P);
+    await answerIt(KEEP);
+    expect(club.sent).toEqual([]);
+    expect(asks(), "the question stayed").toBe(false);
+    expect(chipsOn().map((n) => n.textContent.trim()).sort(), "in the pot twice, and the winner once").toEqual([NAME[A], NAME[P], NAME[P]].sort());
+  });
+
+  it.each([["Ambrose, in and not the winner", A], ["Lettice, not in", L]])("EC-16 CONTROL the same card, %s: one press, and no question", async (_, id) => {
+    await drawnWith(stillInAndWon("opt-in"));
+    await pressName(id);
+    expect(club.sent).toHaveLength(1);
+    expect(asks()).toBe(false);
   });
 
   // ── The round changed on the screen: a side game's `Stake` box ──
