@@ -412,6 +412,13 @@ Fixed at the root in `e2e/navigation-settle.ts`: `exercise()` waits, bounded to 
 request the press started, and an unanswered one is `STUCK` with the address. A SILENT that remains has no
 such request in its trace, so it is a real silent control. After the answer it also waits (5 s) for the address the request went to, so an answer that landed just before the judge looked is not missed. Background polls (`router.refresh` in LiveRefresh and the like) are RSC requests too: a hung one reads STUCK on the control pressed, with its address in the note. Do not raise the 700 ms.
 
+## A hole pressed on the strip straight after a score, and the card stays on the next hole (24 Dec 2026)
+
+`getByLabel('Strokes on hole N')` not found after `goTo`, and the snapshot says "Now hole 7" (G900-3, `match-card-stale-phone`, iPhone).
+The pad moves on by itself 160 ms after a score (`ADVANCE_MS`) and scrolls the hole strip with it. A press in that instant goes down on
+one button and comes up on another, so the browser gives no click. By reading of the trace, not by a replay. The scores were right. In a
+spec, wait for the hole the pad moves on to, then press the strip. Seen where the spec already waits: read it again, it is not this.
+
 ## Moved here from CLAUDE.md (18 Dec 2026), verbatim
 
 - **A red CI job your change cannot explain** is one of five known faults — Chromium `SEGV_MAPERR` (signal 11,
