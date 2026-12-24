@@ -160,12 +160,32 @@ export async function buttonFaults(page: Page, words: string, within = "body"): 
   return faults;
 }
 
+/**
+ * The whole page as it stood when a button was measured, for the UI/UX Lead to look at: `test-results/standard-setup-under-ten-*` is
+ * the folder CI keeps green or red (ci.yml). The name is letters, figures and dashes only, so it is a file on Linux and on Windows.
+ * It judges nothing: one that cannot be taken is said in the log, and never passes, fails or hides what was measured.
+ */
+async function pictureOfTheButton(page: Page, words: string, where: string): Promise<void> {
+  const plain = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 60);
+  const name = `${plain(where)}--${plain(words)}--${page.viewportSize()?.width ?? 0}`;
+  try {
+    await page.screenshot({ path: `test-results/standard-setup-under-ten-names/${name}.png`, fullPage: true, timeout: 5_000 });
+  } catch (why) {
+    console.warn(`no picture of "${words}" (${where}): ${String(why)}`);
+  }
+}
+
 /** That button is whole on the screen, with room round its words, and then nothing else is past the edge either. The button first, so a failure names it. */
 export async function expectButtonInsideTheEdge(page: Page, words: string, where: string, within?: string): Promise<void> {
-  const faults = await buttonFaults(page, words, within);
-  expect(faults, `${where}: ${faults.join("; ")}`).toEqual([]);
-  expect(await overflowing(page), `${where}: the button "${words}" fits, and something else runs past the edge`).toEqual([]);
-  expect(await pageSidewaysPx(page), `${where}: the button "${words}" fits, and the page scrolls sideways`).toBeLessThanOrEqual(0);
+  try {
+    const faults = await buttonFaults(page, words, within);
+    expect(faults, `${where}: ${faults.join("; ")}`).toEqual([]);
+    expect(await overflowing(page), `${where}: the button "${words}" fits, and something else runs past the edge`).toEqual([]);
+    expect(await pageSidewaysPx(page), `${where}: the button "${words}" fits, and the page scrolls sideways`).toBeLessThanOrEqual(0);
+  } finally {
+    // After the measures, red or green. It never throws, so what failed above is what fails the test.
+    await pictureOfTheButton(page, words, where);
+  }
 }
 
 /** The same of the button alone, and the test goes on: for a screen with several to measure, so one run answers for all of them. */
