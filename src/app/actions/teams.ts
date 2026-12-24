@@ -697,12 +697,6 @@ function splitRefusal(round: { format: string; type: string }, held: readonly nu
   revalidatePath("/", "layout");
   return { ok: false, error, changed: { weights: [...held] } };
 }
-/** The count a round holds, read behind the Event lock: a change of it on its way in is waited for, and seen. Writes nothing. */
-const countBehindTheLock = (eventId: string, stageId: string): Promise<number | undefined> =>
-  prisma.$transaction(async (tx) => {
-    await lockEventFirst(tx, eventId);
-    return (await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { countBest: true } }))?.countBest;
-  }, SIDE_WRITE_TRANSACTION);
 /** The same, of how many scores count: a choice in a list, or a way back quoted as the screen that sent it draws it. */
 function countRefusal(format: string, held: number, sent: number, by?: PressKind): TeamResult {
   const now = countWords(effectiveCountBest(format, held), sideSizeRange(format).max);
@@ -1004,16 +998,15 @@ export async function setStageCountBest(
       await refresh();
       return { ok: true };
     }
-    const made = await refusedIfBusy(async () => {
-      // Another desk's count may have landed since the read above, or be on its way in: read once more behind the Event lock, which waits
-      // for one on its way.
-      if (judged && (await countBehindTheLock(eventId, stageId)) !== stage.countBest) return { landed: true };
-      await setBestBallCount(eventId, stageId, wanted, toCount);
-      return { landed: false };
-    }, EVENT_BUSY_REFUSAL);
+    // Another desk's count may have landed since the read above, or be on its way in: compared behind the write's own lock.
+    const made = await refusedIfBusy(() => setBestBallCount(eventId, stageId, wanted, toCount, judged ? stage.countBest : null), EVENT_BUSY_REFUSAL);
+    if (made === "moved") return landedSince();
     if ("error" in made) return made;
-    if (made.landed) return landedSince();
-    if (plan) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, fromCount, toCount, plan));
+    // Recent changes names the count really replaced. A press that says nothing of what it saw is taken over one that landed since:
+    // the figures planned from the count read above are then not the ones that moved, and are left out.
+    const replaced = effectiveCountBest(stage.format, made.replaced);
+    const said = plan && replaced !== fromCount ? { ...plan, sides: [] } : plan;
+    if (said && replaced !== toCount) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, replaced, toCount, said));
     await refresh();
     return gate.go && plan ? { ok: true, done: countChangeDone(label, toCount, gate.go.cards, plan) } : { ok: true };
   }

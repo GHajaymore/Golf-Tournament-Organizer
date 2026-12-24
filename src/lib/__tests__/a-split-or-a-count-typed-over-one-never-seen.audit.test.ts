@@ -24,6 +24,9 @@ import { makeClub, scrubClub, type Club } from "./money-settings-fixture-untouch
  *   CB-2  a card is in, the question is asked, another organizer changes the count, and she says yes: refused
  *   SW-C, CB-C, CB-3  CONTROLS, green today: typed over what the club holds, sent twice, or said with nothing seen: stored; and no count
  *         set is a count of one
+ *   CB-4 to CB-7  another desk's count lands after everything this press has read and before its write takes the tournament: refused and
+ *         the other's stands (CB-4); the same count is Saved, once (CB-5); a press that says nothing is taken, and Recent changes names the
+ *         count it really replaced (CB-6); nobody else about, stored and recorded (CB-7, the control)
  *
  * BY HAND, Greensomes, course handicaps 10 and 20, the lower first: 60/40 is 6 + 8 = 14; 50/50 is 5 + 10 = 15; 70/30 is 7 + 6 = 13.
  * So a split written over another moves a pair by a stroke or two in every round it is played.
@@ -36,6 +39,25 @@ let session: Record<string, string> | null = null;
 vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+
+/** What another desk does once this press has read all it reads, and before its own write takes the tournament. Armed for one press. */
+const between = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+vi.mock("@/lib/services/round-handicap", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/services/round-handicap")>();
+  const { landsFreely } = await import("./lands-in-between");
+  return {
+    ...real,
+    setBestBallCount: async (...args: Parameters<typeof real.setBestBallCount>) => {
+      const run = between.run;
+      if (run) {
+        between.run = null;
+        await landsFreely(run);
+        between.ran += 1;
+      }
+      return real.setBestBallCount(...args);
+    },
+  };
+});
 
 const { setStageAllowanceWeights, setStageCountBest } = await import("@/app/actions/teams");
 
@@ -59,6 +81,12 @@ const splitHeld = async () => (await prisma.stage.findUniqueOrThrow({ where: { i
 const countHeld = async (round = balls) => (await prisma.stage.findUniqueOrThrow({ where: { id: round }, select: { countBest: true } })).countBest;
 const holdsSplit = (allowanceWeights: number[]) => prisma.stage.update({ where: { id: pairs }, data: { allowanceWeights } });
 const holdsCount = (countBest: number, round = balls) => prisma.stage.update({ where: { id: round }, data: { countBest } });
+/** What each of the side of three is given of her handicap, frozen at the first card: 85% counting one or two balls, 100% counting all. */
+const figuresHeld = async () =>
+  (await prisma.roundHandicap.findMany({ where: { stageId: carded, playerId: { in: club.players } }, select: { frozenAllowance: true } })).map((r) => r.frozenAllowance);
+/** What Recent changes says of the round's count, oldest first. */
+const recorded = async () =>
+  (await prisma.auditLog.findMany({ where: { eventId: club.event, action: "round.recomputed" }, orderBy: { createdAt: "asc" }, select: { detail: true } })).map((l) => l.detail);
 
 beforeAll(async () => {
   club = await makeClub(prisma, MARK, `${process.pid}`);
@@ -85,6 +113,11 @@ beforeEach(async () => {
   await prisma.stage.update({ where: { id: pairs }, data: { handicapAllowance: 0 } });
   await holdsCount(2);
   await holdsCount(2, carded);
+  // The carded round is frozen again by the press that asks for its figures, at the count it holds.
+  await prisma.roundHandicap.deleteMany({ where: { stageId: carded } });
+  await prisma.auditLog.deleteMany({ where: { eventId: club.event } });
+  between.run = null;
+  between.ran = 0;
 });
 
 describe("how a pair's handicaps are shared", () => {
@@ -152,6 +185,50 @@ describe("how many scores count", () => {
     await holdsCount(0);
     expect(await count(2, 1), "no count set was read as another organizer's change").toMatchObject({ ok: true });
     expect(await countHeld()).toBe(2);
+  });
+
+  /** Another desk's own press of the count on the carded round, made to land inside this one. */
+  const landsMeanwhile = (n: number) => {
+    between.run = async () => expect(await count(n, 2, carded, true), "STAGING: the other desk's count did not land").toMatchObject({ ok: true });
+  };
+
+  it("CB-4 another desk makes it one after this press has read it, before its write: refused, one stands, and every ball is priced at it", async () => {
+    landsMeanwhile(1);
+    const said = await count(3, 2, carded, true);
+    expect(between.ran, "STAGING: the other desk never landed in between").toBe(1);
+    expect(await countHeld(carded), "three was written over the one that landed in between, and nobody was told").toBe(1);
+    expect(said).toMatchObject({ ok: false, error: countChose(1, 3) });
+    expect(await figuresHeld(), "the balls are priced at a count the round does not hold").toEqual([85, 85, 85]);
+    const lines = await recorded();
+    expect(lines, "only the other desk's change was made").toHaveLength(1);
+    expect(lines[0]).toContain("count best 2 → best 1");
+  });
+
+  it("CB-5 CONTROL another desk makes it the same three in between: Saved, three stands, and one line says so", async () => {
+    landsMeanwhile(3);
+    expect(await count(3, 2, carded, true), "the count asked for is the one held, and it was refused").toMatchObject({ ok: true });
+    expect(between.ran, "STAGING: the other desk never landed in between").toBe(1);
+    expect(await countHeld(carded)).toBe(3);
+    expect(await recorded(), "one change, recorded twice").toHaveLength(1);
+  });
+
+  it("CB-6 a press that says nothing of what it saw is taken over the one that landed in between, and Recent changes says from one, not from two", async () => {
+    landsMeanwhile(1);
+    expect(await count(3, undefined, carded, true), "a press from a page open across the release").toMatchObject({ ok: true });
+    expect(between.ran, "STAGING: the other desk never landed in between").toBe(1);
+    expect(await countHeld(carded)).toBe(3);
+    const lines = await recorded();
+    expect(lines).toHaveLength(2);
+    expect(lines[1], "the record names a count that was not the one replaced").toContain("count best 1 → best 3 after play.");
+  });
+
+  it("CB-7 CONTROL nobody else about: three over the two held is stored, every ball goes from 85% to 100%, and the record says both", async () => {
+    expect(await count(3, 2, carded, true)).toMatchObject({ ok: true });
+    expect(await countHeld(carded)).toBe(3);
+    expect(await figuresHeld()).toEqual([100, 100, 100]);
+    const lines = await recorded();
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("count best 2 → best 3; handicaps 85% → 100% for sides of 3 after play.");
   });
 
   it("CB-C CONTROLS three over the two held is stored; sent again it is Saved; and a press that says nothing of what it saw is taken", async () => {
