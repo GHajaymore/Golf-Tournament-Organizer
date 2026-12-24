@@ -4,9 +4,11 @@
  * A phone with a poor signal sends the same hole twice, and the club may hear the older one last. The three-card compare
  * (`writeWhatChanged`) cannot see it: 4, then 5, then 4 again looks like a hole nobody touched, and a blank somebody made on
  * purpose looks like the blank this phone read. So a save may say its ORDER as well, `from = { p, seen, n }`:
- *   p     the page that sends it: a name it made up when it was opened
- *   seen  the card's write number (`writeNo`) the page last took in
- *   n     per hole, the number of the person's last press on it, counted by the page; null where nobody pressed
+ *   p     the page that sends it: a name it made up when it was opened, 8 to 24 of a-z and 0-9 (a UUID with its hyphens is not one)
+ *   seen  the card's write number (`writeNo`) the page last took in; for a card nobody has begun, its match's
+ *   n     per hole, the number of the person's last press on it; null where nobody pressed. ONE COUNT OF PRESSES PER PAGE, across
+ *         a match and all its cards, never begun again while the page keeps its name: a card takes over its match's presses
+ *         (`sendsOfANewCard`), so a count begun again for a card would make its first stroke an older press, and not written
  * and the club keeps beside the card, in `sends`, which write put each hole there and what it wrote, and per page the last
  * press it took on each hole. FOR EACH HOLE, THE FIRST LINE THAT FITS (v is sent, s is stored):
  *   1  not pressed                                        never written, whatever the card says
@@ -22,7 +24,8 @@
  * (a results file, a round cleared, a match worked again from its cards) leaves no untruth behind it.
  *
  * A save that says no order is judged by its own door as it always was, and only its stamps are kept (`page: null`).
- * Pure, and every argument is required. The columns are read and written nowhere else, and never reach a browser (`lib/db.ts`).
+ * Pure, and every argument is required. `sends` is read and written nowhere else, and never reaches a browser (`lib/db.ts`). The
+ * write number does no harm there: it is what a page says it has `seen`, so a door may name it in its answer. None does yet.
  * `one-score-rule-has-one-home.test.ts` refuses a second copy.
  */
 export type SavedCell = string | number | null;

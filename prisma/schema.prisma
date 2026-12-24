@@ -2896,7 +2896,7 @@ model TeamScorecard {
    * written before it, which reads as nobody picking up anywhere.
    */
   pickedUp String @default("[]")
-  /// Moved on by every write that changes the card (A079). It never reaches a browser, nor does `sends` (lib/db.ts).
+  /// Moved on by every write that changes the card (A079). Left out of a read that does not name it; a page may be told it (lib/db.ts).
   writeNo  Int    @default(0)
   /// Which press put each hole there (A079), as `Match.sends`.
   sends    String @default("")
@@ -2943,7 +2943,7 @@ model Scorecard {
   playerId String
   // JSON array of per-hole gross strokes (number | null), one per hole.
   strokes  String @default("[]")
-  /// Moved on by every write that changes the card (A079). It never reaches a browser, nor does `sends` (lib/db.ts).
+  /// Moved on by every write that changes the card (A079). Left out of a read that does not name it; a page may be told it (lib/db.ts).
   writeNo  Int    @default(0)
   /// Which press put each hole there (A079), as `Match.sends`.
   sends    String @default("")

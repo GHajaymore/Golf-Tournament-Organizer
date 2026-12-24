@@ -53,9 +53,10 @@ function previewDatabaseUrl(): string | undefined {
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 /**
- * WHICH PRESS PUT A SCORE THERE STAYS AT THE CLUB (A079, 24 Dec 2026). These columns are for the writers alone
- * (`domain/save-order.ts`), so no read is handed them unless it names them: `select: { sends: true }`, or
- * `omit: { sends: false }` on a read of the whole row. `Match` and `MatchScorecard` keep their write number, as before.
+ * WHICH PRESS PUT A SCORE THERE STAYS AT THE CLUB (A079, 24 Dec 2026). `sends` is for the writers alone
+ * (`domain/save-order.ts`), so no read is handed it unless it names it: `select: { sends: true }`, or
+ * `omit: { sends: false }` on a read of the whole row. The write number that came with it on two tables is left out the same way
+ * only because no ordinary read wants it: a door may name it in its answer to a page. `Match` and `MatchScorecard` keep theirs.
  * The clients are given as plain ones: a row's type still lists the columns, and a read that did not name them holds none.
  */
 export const KEPT_FROM_READS = {

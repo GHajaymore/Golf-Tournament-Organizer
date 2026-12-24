@@ -166,6 +166,7 @@ empty `sends` means nobody known, and is judged as every score was before.
 
 - **No read is handed `sends`, nor `writeNo` of a stroke card or a side's card, unless it names it** (`KEPT_FROM_READS` in
   `lib/db.ts`, the client's own `omit`): `select: { sends: true }`, or `omit: { sends: false }` on a whole row. The row's TYPE still
-  lists them, so a read that forgot finds `undefined`, not a type error.
+  lists them, so a read that forgot finds `undefined`, not a type error. `sends` never reaches a browser; `writeNo` may be named in
+  a door's answer, because it is what a page says it has seen.
 - **A roll-back past A079 is safe with the columns in place.** A build that does not know them writes the score alone, and a
   stamp is believed only while the hole holds the value it was stamped with.

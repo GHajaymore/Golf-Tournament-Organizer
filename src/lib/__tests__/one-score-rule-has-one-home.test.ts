@@ -12,7 +12,8 @@ vi.mock("@prisma/client", () => ({ PrismaClient: class {} }));
  *
  * Four writers keep a score (a stroke card, a match's card, a side's card, a tapped match), a dozen doors lead to them, and each
  * had its own answer to a save that arrives late. So this refuses a second copy of the rule, a write of a score that neither
- * stamps it nor is named here with why, and a column of the rule read where a browser could be handed it.
+ * stamps it nor is named here with why, a card taken away by a function not named here, and `sends` read where a browser could be
+ * handed it.
  */
 const ROOT = process.cwd();
 const HOME = "src/lib/domain/save-order.ts";
@@ -61,8 +62,25 @@ const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
   "src/lib/services/stroke-cut.ts: applyStrokeCut": { writes: 1, why: "blank cards for the players who made the cut: new rows" },
 };
 
+/**
+ * What takes a card away, and what is kept of its presses with it: how many statements, and what a press from before then meets. A
+ * card deleted with its round, its match or its player by the database itself is not read here, and nor is a match: a save for one
+ * that is gone is refused by its name.
+ */
+const TAKES_A_CARD_AWAY: Record<string, { removes: number; why: string }> = {
+  "src/app/actions/tournament.ts: clearRoundScores": { removes: 3, why: "an organizer empties a round, naming all it shows: a press from before it is judged on the new card, as a page that says no order is" },
+  "src/lib/services/match-started-from.ts: takeCardsOff": { removes: 2, why: "a Clear of a match, itself in order: it is kept on the match, and a card begun after it starts from there (`sendsOfANewCard`)" },
+  "src/lib/services/round-cards.ts: redrawMatchSides": { removes: 1, why: "a match given other players, and only blank cards: a page that drew the old pair is refused by the pair it drew (`asDrawn`)" },
+  "src/lib/services/regroup.ts: generateCutRound": { removes: 1, why: "a round's cards dealt again, refused under the lock where one has a score (`redrawRefusalUnderLock`)" },
+  "src/lib/services/stroke-cut.ts: applyStrokeCut": { removes: 1, why: "the card of a player who missed the cut: that player is out of the round, and the holes are put on the record" },
+  "src/lib/services/purge.ts: deleteRoundRows": { removes: 2, why: "the round or the tournament is deleted, and a save for it finds neither" },
+  "src/lib/services/demo-club.ts: advanceDemoReplay": { removes: 1, why: "the invented club's day begun again: no person keeps a card in it" },
+};
+
 const WRITE = /\b[A-Za-z_$][\w$]*\.(scorecard|matchScorecard|teamScorecard|match)\.(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert)\s*\(/g;
 const FUNCTION = /^(?:export\s+)?(?:async\s+)?function\s+([A-Za-z_$][\w$]*)|^(?:export\s+)?const\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=\s*(?:async\s*)?\(/gm;
+
+const REMOVE = /\b[A-Za-z_$][\w$]*\.(scorecard|matchScorecard|teamScorecard)\.(delete|deleteMany)\s*\(/g;
 
 /** From an opening bracket to the one that closes it, whatever strings are between. */
 function inBrackets(src: string, open: number): string {
@@ -103,6 +121,12 @@ function scoresWrittenIn(src: string): { inFunction: string; stamps: boolean }[]
     if (!isAScore(m[1], m[2], data)) return [];
     return [{ inFunction: names.filter((f) => f.at < m.index).at(-1)?.name ?? "", stamps: STAMPS.test(data) }];
   });
+}
+
+/** Every statement that takes a card away, by the top-level function it is in. */
+function cardsTakenIn(src: string): string[] {
+  const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+  return [...src.matchAll(REMOVE)].map((m) => names.filter((f) => f.at < m.index).at(-1)?.name ?? "");
 }
 
 /** What only the rule does: read a stored column, name a hole that is not in, or weigh a page's press or the number it had heard. */
@@ -188,9 +212,24 @@ describe("every write of a score stamps it, or is named with why it need not", (
     expect(Object.fromEntries(without), "a score written with no stamp: spread `stampsOf(…)` in its data, or name it here with why").toEqual(named);
     expect(stamping, "CONTROL: the sweep reads the writers that do").toBeGreaterThanOrEqual(15);
   });
+
+  it("and every function that takes a card away is named, with what a press from before it meets", () => {
+    const takes = new Map<string, number>();
+    for (const [file, src] of sources) {
+      for (const name of cardsTakenIn(src)) takes.set(`${file}: ${name}`, (takes.get(`${file}: ${name}`) ?? 0) + 1);
+    }
+    const named = Object.fromEntries(Object.entries(TAKES_A_CARD_AWAY).map(([where, { removes }]) => [where, removes]));
+    expect(Object.fromEntries(takes), "a card taken away, and what was kept of its presses with it: say here what a press from before it meets").toEqual(named);
+  });
+
+  it("CONTROL: the sweep sees a card taken away by any client, one or many, and nothing else that is deleted", () => {
+    const by = (call: string) => cardsTakenIn(`export async function zzTakes(db: Db) {\n  await ${call};\n}\n`);
+    for (const call of ["prisma.scorecard.deleteMany({ where })", "tx.matchScorecard.delete({ where: { id } })", "db.teamScorecard.deleteMany({ where: { id } })"]) expect(by(call), call).toEqual(["zzTakes"]);
+    for (const call of ["tx.match.deleteMany({ where })", "tx.roundHandicap.deleteMany({ where })", "tx.scorecard.updateMany({ where, data })"]) expect(by(call), call).toEqual([]);
+  });
 });
 
-describe("the columns of the rule stay at the club", () => {
+describe("what is kept of the presses stays at the club", () => {
   /** The models of the schema that have a column, by the client's name for them. */
   const modelsWith = (column: string): string[] =>
     [...readSource("prisma/schema.prisma").matchAll(/^model (\w+) \{([\s\S]*?)^\}/gm)]
@@ -206,11 +245,15 @@ describe("the columns of the rule stay at the club", () => {
     expect(db.match(/\bomit: KEPT_FROM_READS\b/g)).toHaveLength(2);
   });
 
-  it("the write number that came with it is left out too, where nothing read it before", () => {
+  /**
+   * It is `sends` that never reaches a browser. The write number is what a page says it has `seen`, so a door may name it in its
+   * answer, for every one of the four tables: this holds only that a read which did not ask is not handed it.
+   */
+  it("the write number that came with it is left out of a read that does not name it, where nothing read it before", () => {
     expect(KEPT_FROM_READS.scorecard.writeNo && KEPT_FROM_READS.teamScorecard.writeNo).toBe(true);
   });
 
-  it("only the writers name a column, and never a page or a component", () => {
+  it("only the writers name `sends`, and never a page or a component", () => {
     expect(filesWhere(NAMES_A_COLUMN)).toEqual(NAME_THE_COLUMNS);
     expect(NAME_THE_COLUMNS.filter((file) => file.endsWith(".tsx") || file.includes("/components/"))).toEqual([]);
   });
