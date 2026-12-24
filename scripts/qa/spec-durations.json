@@ -52,7 +52,7 @@
    "e2e/a-staff-handicap-refusal-waits-for-the-press.spec.ts": 0,
    "e2e/a-started-medal-keeps-its-tees.spec.ts": 0,
    "e2e/a-tie-at-the-cut.spec.ts": 14,
-   "e2e/a-typed-figure-stays.spec.ts": 30,
+   "e2e/a-typed-figure-stays.spec.ts": 45,
    "e2e/a11y.spec.ts": 11.2,
    "e2e/access.spec.ts": 13.7,
    "e2e/account.spec.ts": 23.2,

@@ -2,10 +2,12 @@ import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
 import { typedKey } from "@/lib/domain/kept-typing";
+import { BOTH_ABSENT } from "@/lib/domain/absent-pair";
 import { concessionMark } from "@/lib/domain/concession-stands";
 import { heldAs } from "@/lib/domain/entry-under";
-import { deriveNetHoles, marginToHoles } from "@/lib/domain/match";
+import { deriveNetHoles, marginRefusal, marginToHoles } from "@/lib/domain/match";
 import { NO_NINES, readResultOnly, resultOnlyColumn, type ResultOnly } from "@/lib/domain/result-only";
+import { typedResultOf } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
 import { act, pressable } from "./pressable";
 import { clubRow, clubWorksTheCards } from "./stand-in-match-club";
@@ -1201,6 +1203,28 @@ describe("a Final result on the desk", () => {
         saysSaved("1c: put away, it came back");
       });
 
+      /** The line above the card in its two parts: the one that says Saving or Saved, with the height it keeps, and what is under it. */
+      const statusLine = () => {
+        const [line, ...under] = phone.find("the status line", (x) => x.nodeName === "DIV" && x.props.role === "status").children;
+        return { line: line.textContent.trim(), under: under.map((x) => x.textContent.trim()), height: [line.style.lineHeight, line.style.minHeight] };
+      };
+
+      // Above the card, whatever comes and goes at a figure moves the boxes she is typing in, twice: a tap meant for one lands on another.
+      it.each(["taken", "not taken for want of signal"])("a figure on its way, and then %s: the sentence stays in its own place, and the line over it keeps the height of one line", async (how) => {
+        await firstFigure();
+        const still = statusLine();
+        expect(still, "taken: there is nothing to say but the sentence").toMatchObject({ line: "", under: [OFF] });
+        expect(still.height, "with no word in it the line is not there, and the boxes move up").toEqual(["1.55", "1.55em"]);
+        club.hold = "strokes";
+        if (how !== "taken") says("nosignal");
+        await figure("A", 2, 6);
+        expect(statusLine(), "the sentence went while the figure was on its way, and the boxes with it").toEqual({ ...still, line: "Saving…" });
+        await arrives();
+        if (how === "taken") return expect(statusLine(), "the answer moved the boxes").toEqual(still);
+        expect(statusLine().line, "why it is not saved").toContain("That score is not saved, because there is no signal.");
+        expect(statusLine().under, "and the sentence, where it was").toEqual([OFF]);
+      });
+
       it("1d, 1e: a hole tapped on another match: Saved there, and Saved when she comes back and types on", async () => {
         await firstFigure(catAndDee());
         quick(/Cat Xx v Dee Ww/);
@@ -1213,6 +1237,26 @@ describe("a Final result on the desk", () => {
         await figure("A", 2, 6);
         expect(club.held.m1.sides.A, "1e: the figures").toEqual([5, 6, n, n]);
         saysSaved("1e: she was told while she was on it, and is told again");
+      });
+
+      // Golf's note 1 on the build: pressed there while a save is out, the first is said once more, by its name, and goes at the next press.
+      it("1d, with a figure of the first match still on its way: said by name over the second, and gone from there and from the first at the next press", async () => {
+        await firstFigure(catAndDee());
+        club.hold = "strokes";
+        await figure("A", 2, 6);
+        quick(/Cat Xx v Dee Ww/);
+        await enterBy(/Hole-by-hole result/);
+        await press("Hole 1 to Cat Xx");
+        await arrives();
+        expect([club.held.m1.sides.A, club.held.m2.holes], "CONTROL: the figure and the hole are in").toEqual([[5, 6, n, n], ["A", n, n, n]]);
+        saysItIsOff("1d: said once, over the second match");
+        expect(times(`Ann Zz v Ben Yy: ${OFF}`), "1d: and whose it is").toBe(1);
+        await press("Hole 2 to Cat Xx");
+        saysSaved("1d: Saved is held back from a match nothing happened to");
+        quick(/Ann Zz v Ben Yy/);
+        await enterBy(/Full scorecard/);
+        await figure("A", 3, 4);
+        saysSaved("1d: it came back with her");
       });
 
       it("1f: her own Clear on that match, taken: the Clear's words and no sentence", async () => {
@@ -1264,12 +1308,30 @@ describe("a Final result on the desk", () => {
         saysItIsOff("the button that sent it put the sentence away");
       });
 
-      it("1i: the other desk enters a result after all, and she types on: the result is the club's, and nothing says it is off", async () => {
+      // A Final result is drawn with no hole on the card, so the card in front of her is as blank as after the Clear.
+      it.each([
+        ["1 UP", ONE_UP],
+        ["2&1 to the other player", marginToHoles("B", "2&1", 4)],
+        ["halved", marginToHoles("H", "", 4)],
+      ])("1i: the other desk enters a Final result after all (%s), and she types on: it is the club's, and nothing says it is off", async (_what, card) => {
         await firstFigure();
-        Object.assign(club.held.m1, { holes: ONE_UP, mark: resultOnlyColumn(ONE_UP, NO_NINES) });
+        Object.assign(club.held.m1, { holes: card, mark: resultOnlyColumn(card, NO_NINES) });
         await figure("A", 2, 6);
-        heldAsResult("m1", ONE_UP);
+        heldAsResult("m1", card);
         expect(times(OFF), "1i: the club has a result, and she is told that it was taken off").toBe(0);
+        await enterBy(/Hole-by-hole result/);
+        expect(onScreen(), "CONTROL: a card with a hole on it is another row").toEqual(BLANK);
+        expect(times(OFF), "1i: looked at another way, it came back").toBe(0);
+      });
+
+      it("1i, why a hole is enough to look for: every Final result there can be has one, and a blank card with the mark on it is no result", () => {
+        const margins = Array.from({ length: 18 }, (_, i) => i + 1).flatMap((lead) => [`${lead} UP`, ...Array.from({ length: 18 }, (_, i) => `${lead}&${i + 1}`)]);
+        for (const holes of [4, 9, 18]) {
+          const cards = [marginToHoles("H", "", holes), ...(["A", "B"] as const).flatMap((by) => margins.filter((m) => marginRefusal(by, m, holes) === null).map((m) => marginToHoles(by, m, holes)))];
+          expect(cards.length, "CONTROL: there are margins to try").toBeGreaterThan(4);
+          for (const card of cards) expect([typedResultOf(card, NO_NINES) !== null, card.some((h) => h !== null)], JSON.stringify(card)).toEqual([true, true]);
+          expect(typedResultOf(new Array<HoleResult>(holes).fill(null), { front: "A", back: "A" })).toBeNull();
+        }
       });
 
       it("1j: the page opened again: a blank card, and no sentence", async () => {
@@ -1298,7 +1360,7 @@ describe("a Final result on the desk", () => {
         expect(phone.text(), "1k: the one she has left is still said").not.toContain(`Ann Zz v Ben Yy: ${OFF}`);
       });
 
-      it("1k, with a figure typed on the open one between the two answers: the other has not been said yet, so it still is", async () => {
+      it("1k, with a figure typed on the open one between the two answers: the other was said a moment ago, over a save still out, so it still is", async () => {
         await open("gross-cards", showsTheResult(), catAndDee({ holes: TWO_AND_ONE, resultOnly: NO_NINES }));
         otherDeskClears();
         otherDeskClears("m2");
@@ -1309,7 +1371,7 @@ describe("a Final result on the desk", () => {
         club.arrive();
         await wait();
         expect([club.held.m1.sides.A[0], club.held.m2.sides.A[0]], "CONTROL: one answer is in, and one is out").toEqual([5, n]);
-        expect(times(OFF), "CONTROL: nothing is said while a save is out").toBe(0);
+        expect(times(`Ann Zz v Ben Yy: ${OFF}`), "it is said as soon as it is known, though a save is out").toBe(1);
         await figure("A", 2, 6);
         await arrives();
         expect(club.held.m2.sides.A, "CONTROL: both of hers are in").toEqual([6, 6, n, n]);
@@ -1317,26 +1379,49 @@ describe("a Final result on the desk", () => {
         expect(times(OFF)).toBe(2);
       });
 
-      // Beside his table. A concession is a result with no hole on it, and "enter the result again" would take it off.
-      const asAnOrganizer = async (over: Partial<EntryMatch> = {}) => {
-        phone.show(<ScoreEntryClient pars={[4, 4, 4, 4]} strokeIndex={[1, 2, 3, 4]} matches={[{ ...showsTheResult(), ...over }]} venues={TWO_COURSES} format="Match Play" isStaff isAdmin scoreInput="gross-cards" />);
+      // Golf's note 3 on the build. A concession is a result with no hole on it, and "enter the result again" would take it off.
+      const drawnForAnOrganizer = async (over: Partial<EntryMatch> = {}) => {
+        phone.show(<ScoreEntryClient pars={[4, 4, 4, 4]} strokeIndex={[1, 2, 3, 4]} matches={[theMatch("m1", { aStrokes: [5, n, n, n], ...over })]} venues={TWO_COURSES} format="Match Play" isStaff isAdmin scoreInput="gross-cards" />);
         await wait();
-        saysItIsOff("CONTROL: the page drawn again where it stands");
       };
-      it("somebody concedes, recorded here: Saved, and nothing asks for a result", async () => {
+      const takesItBack = async () => {
+        await press(/Undo concession/);
+        await press(/Undo it/);
+        await drawnForAnOrganizer();
+      };
+      it("somebody concedes, recorded here: Saved, and nothing asks for a result, then or once it is taken back", async () => {
         await firstFigure();
-        await asAnOrganizer();
+        await drawnForAnOrganizer();
+        saysItIsOff("CONTROL: the page drawn again where it stands");
         await press(/Ann concedes/);
         await press(/Record it/);
         saysSaved("the match is conceded, and she is told to enter a result");
+        await drawnForAnOrganizer({ forfeitedBy: "m1a" });
+        saysSaved("the page drawn again with the concession on it says so");
+        await takesItBack();
+        saysSaved("she was told once, and taking the concession back told her again");
       });
 
-      it("a concession taken back here: the match has no result again, and she is still told", async () => {
+      // No answer said it: a change of course does not carry the match, and draws the page again.
+      it.each<[string, Partial<EntryMatch>]>([
+        ["a concession", { forfeitedBy: "m1b" }],
+        ["a side that did not come", { forfeitedBy: "m1b", absentSide: "m1b" }],
+        ["neither side there", { absentSide: BOTH_ABSENT }],
+      ])("a change of course draws the match again with %s recorded elsewhere: nothing asks for a result beside it", async (_what, settled) => {
         await firstFigure();
-        await asAnOrganizer({ forfeitedBy: "m1a" });
-        await press(/Undo concession/);
-        await press(/Undo it/);
-        saysItIsOff("taking a concession back put the sentence away");
+        await choose("c2");
+        expect(sent("venue"), "CONTROL: the course was changed").toHaveLength(1);
+        saysItIsOff("CONTROL: the answer to that says nothing of the match");
+        await drawnAgain("gross-cards", theMatch("m1", { aStrokes: [5, n, n, n], ...settled }));
+        saysSaved("the match is settled, and she is told to enter a result");
+      });
+
+      it("the same, and the concession taken back here: it is not said again", async () => {
+        await firstFigure();
+        await drawnForAnOrganizer({ forfeitedBy: "m1a" });
+        saysSaved("CONTROL: the match is conceded as it is drawn");
+        await takesItBack();
+        saysSaved("the card is blank in front of her, and she was told once");
       });
 
       it.each(["after", "before"])("somebody concedes at another desk %s her first figure: her figures are in, and nothing asks for a result", async (when) => {
