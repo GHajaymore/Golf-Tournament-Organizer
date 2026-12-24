@@ -1,0 +1,47 @@
+[
+ {
+  "what": "RW45c2 (row 45): a player no longer in the match is offered the press. Row 6 must go red ('Bea is no longer in it, and the club offered her phone a press').",
+  "file": "src/lib/services/drawn-again.ts",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ],
+  "from": "reader === \"desk\" || reader === \"in-it\"",
+  "to": "reader === \"desk\" || reader === \"in-it\" || reader === \"out-of-it\""
+ },
+ {
+  "what": "RW45d (row 45, the control): nobody in the match is offered the press. Row 5 must go red ('Ann is in the match as it is now').",
+  "file": "src/lib/services/drawn-again.ts",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ],
+  "from": "reader === \"desk\" || reader === \"in-it\"",
+  "to": "reader === \"desk\""
+ },
+ {
+  "what": "WH6a2: a blank or missing player is read as somebody (WH6a did not compile). The reader's table must go red (a blank playerId, no playerId).",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "return isWord(playerId) && isWord(eventId) && isWord(stageId) ? { door, playerId, eventId, stageId } : null;",
+  "to": "return isWord(eventId) && isWord(stageId) ? { door, playerId: playerId as string, eventId, stageId } : null;",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "WH6b2: a missing event is read as one (WH6b did not compile). The reader's table must go red (a blank eventId, no eventId).",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "return isWord(playerId) && isWord(eventId) && isWord(stageId) ? { door, playerId, eventId, stageId } : null;",
+  "to": "return isWord(playerId) && isWord(stageId) ? { door, playerId, eventId: eventId as string, stageId } : null;",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "WH6c2: a missing round is read as one (WH6c did not compile). The reader's table must go red (a blank stageId, no stageId).",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "return isWord(playerId) && isWord(eventId) && isWord(stageId) ? { door, playerId, eventId, stageId } : null;",
+  "to": "return isWord(playerId) && isWord(eventId) ? { door, playerId, eventId, stageId: stageId as string } : null;",
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ }
+]
