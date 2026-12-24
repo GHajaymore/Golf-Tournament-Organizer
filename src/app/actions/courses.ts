@@ -35,8 +35,10 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { settingsOf } from "@/lib/services/tournament";
 import { playerTeeCounts } from "@/lib/tournament-settings";
 import { entryRefusalFor } from "@/lib/domain/round-scoring";
-import type { Prisma } from "@prisma/client";
+import type { Course, Prisma } from "@prisma/client";
 import { hasUsableIndex, parseHoleArray } from "@/lib/courses";
+import { changedLookAgain, checkSourceAgain, lookAgain, sameFigure, savedAndKept, savedChangedAndKept, type SeenFact } from "@/lib/domain/seen-figure";
+import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { needsStrokeIndex } from "@/lib/domain/card-trust";
 import { teeCard, teeParToStore } from "@/lib/domain/tee-par";
 import { parseCard, cardRefusal } from "@/lib/domain/scorecard-parse";
@@ -71,6 +73,7 @@ import {
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
 import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * The club's course library, and which venue a round or match was played on.
@@ -119,6 +122,33 @@ async function requireOrganizerOrg(): Promise<{ organizationId: string; eventId:
 
 /** Why a press on the club's courses was refused, said where the press was. */
 const KEEPER_REFUSAL = "Only a Commissioner or Admin can change the club's courses.";
+
+/** A row of the card as the club compares it: a hole with nothing (blank, or the 0 a card with no index holds) is nothing. */
+const holeRow = (v: unknown): (number | null)[] | null => {
+  const list: unknown = typeof v === "string" ? parseHoleArray(v) : v;
+  if (!Array.isArray(list)) return null;
+  const row = list.map((x) => (x === "" || x === null || x === undefined || Number(x) === 0 ? null : Number(x)));
+  return row.some((x) => x !== null) ? row : null;
+};
+/** Two rows of a card are the same row (`holeRow`: `""`, `[]` and eighteen zeros are all "nothing"), whether stored text or a list. */
+const sameHoles = (a: unknown, b: unknown): boolean => JSON.stringify(holeRow(a)) === JSON.stringify(holeRow(b));
+const textOf = (_p: string, v: unknown) => String(v ?? "").trim();
+/** The facts of a course's card (D19-UNTOUCHED-BOX): the pars and the stroke indexes decide; the rest is plain. */
+const CARD_FACTS: readonly SeenFact[] = [
+  { name: "pars", parts: ["pars"], decides: true, clean: (_p, v) => holeRow(v) },
+  { name: "strokeIndex", parts: ["strokeIndex"], decides: true, clean: (_p, v) => holeRow(v) },
+  { name: "yards", parts: ["yards"], decides: false, clean: (_p, v) => holeRow(v) },
+  { name: "name", parts: ["name"], decides: false, clean: textOf },
+  { name: "city", parts: ["city"], decides: false, clean: textOf },
+  { name: "distanceUnit", parts: ["distanceUnit"], decides: false, clean: textOf },
+];
+/** The facts of a set of tees: the rating and the slope are one fact, and decide; the name, gender and par are plain. */
+const TEE_FACTS: readonly SeenFact[] = [
+  { name: "figures", parts: ["courseRating", "slopeRating"], decides: true, clean: (p, v) => (p === "slopeRating" ? Math.round(Number(v)) : Number(v)) },
+  { name: "name", parts: ["name"], decides: false, clean: textOf },
+  { name: "gender", parts: ["gender"], decides: false, clean: textOf },
+  { name: "par", parts: ["par"], decides: false, clean: (_p, v) => Number(v) },
+];
 
 /**
  * WHO MAY KEEP THE CLUB'S COURSES (R2a, Security Lead S3).
@@ -245,6 +275,25 @@ async function nextTeePosition(courseId: string, db: Prisma.TransactionClient = 
   return (max._max.position ?? -1) + 1;
 }
 
+/**
+ * A card that moved between this press's read and its write, said to a press that said what it saw (Golf, "Three sentences, 23 Dec",
+ * section 2): the half that moved, in the look-again words, with the card now held as `changed`, so the screen keeps the typing and
+ * the next press travels with the new set. Both halves moved, or neither can be told apart: the card as a whole.
+ */
+async function cardMovedSince(read: { id: string; name: string; pars: string; strokeIndex: string }): Promise<CourseResult> {
+  const now = await prisma.course.findFirst({ where: { id: read.id }, select: { pars: true, strokeIndex: true } });
+  if (!now) return { ok: false, error: "Course not found." };
+  const parsMoved = !sameHoles(read.pars, now.pars);
+  const indexMoved = !sameHoles(read.strokeIndex, now.strokeIndex);
+  const half = parsMoved !== indexMoved;
+  const subject = half ? `The ${parsMoved ? "pars" : "stroke indexes"} of ${read.name}` : `The card of ${read.name}`;
+  return {
+    ok: false,
+    error: changedLookAgain(subject, half),
+    changed: { pars: parseHoleArray(now.pars) ?? [], strokeIndex: parseHoleArray(now.strokeIndex) ?? [] },
+  };
+}
+
 export interface ClubCourseInput {
   id?: string;
   /**
@@ -278,11 +327,58 @@ export interface ClubCourseInput {
  * play time from a full card, so storing halves would make "back nine"
  * meaningless and force the same course to be entered twice.
  */
-export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResult> {
+/** A course as a screen sends it: an edit may leave out the rows nobody typed in (rule 1); a new course sends all three. */
+export type ClubCourseEdit = Omit<ClubCourseInput, "pars" | "yards" | "strokeIndex"> &
+  Partial<Pick<ClubCourseInput, "pars" | "yards" | "strokeIndex">> & { saw?: Record<string, unknown> };
+
+export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult> {
+  // An edit's rows not sent are filled from what is held before anything reads them; a new course's are refused by `courseInputProblem`.
+  let input = sent as ClubCourseInput & { saw?: Record<string, unknown> };
+  /**
+   * AN EDIT SENDS WHAT WAS CHANGED, AND THE CARD IS NEVER PUT OVER ONE NOBODY SAW (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling
+   * of 22 Dec 2026, "Forms still to cover"). The eighteen pars and the eighteen stroke indexes each decide every net score (rule 2):
+   * changed over a set another screen saved since it was seen, the whole press is refused in words. The name, the town and the
+   * yardages are plain. What an edit does not send is filled from the course as held, so the card is still judged whole, and only
+   * what it sends is written.
+   */
+  let early: Awaited<ReturnType<typeof requireCourseKeeper>> | null = null;
+  let writes: ReadonlySet<string> | null = null;
+  /**
+   * ONE READ (the review of 23 Dec, item 1): the press is judged on `heldRow`, and the same row is the `old` of the card's guarded
+   * write. A card saved by another screen after this read is not judged unseen-free and then matched by a second read: the write
+   * finds it moved, and the press is refused in the look-again words, never CARD_CHANGED (Golf, "Three sentences", section 2).
+   */
+  let heldRow: Course | null = null;
+  /** "Saved." and the half of the card this press did not send, kept because another screen changed it (Q1). */
+  let keptSaid: string | null = null;
+  const saidWhatItSaw = sawOf(input) !== undefined;
+  const editId = input && typeof input === "object" && typeof (input as { id?: unknown }).id === "string" ? (input as { id: string }).id : "";
+  if (editId) {
+    early = await requireCourseKeeper("change");
+    if ("refused" in early) return { ok: false, error: early.refused };
+    const held = await prisma.course.findFirst({ where: { id: editId, organizationId: early.organizationId } });
+    if (!held) return { ok: false, error: "Course not found." };
+    heldRow = held;
+    const asHeld = {
+      name: held.name, city: held.city, distanceUnit: held.distanceUnit,
+      pars: parseHoleArray(held.pars) ?? [], yards: parseHoleArray(held.yards) ?? [], strokeIndex: parseHoleArray(held.strokeIndex) ?? [],
+    };
+    const judged = pressAsSeen(CARD_FACTS, asHeld, input);
+    if (!judged.ok) {
+      await refresh();
+      return { ok: false, error: changedLookAgain(`The ${judged.fact === "pars" ? "pars" : "stroke indexes"} of ${held.name}`, true), changed: judged.changed };
+    }
+    writes = new Set(judged.write);
+    const keptHalves = judged.kept.filter((f) => f === "pars" || f === "strokeIndex");
+    if (saidWhatItSaw && keptHalves.length > 0) {
+      keptSaid = savedChangedAndKept(keptHalves.length === 2 ? `The card of ${held.name}` : `The ${keptHalves[0] === "pars" ? "pars" : "stroke indexes"} of ${held.name}`, keptHalves.length === 1);
+    }
+    input = { ...asHeld, ...input, ...judged.whole, id: editId } as ClubCourseInput;
+  }
   // Types are erased: look at the payload before anything reads it.
   const shape = courseInputProblem(input);
   if (shape) return { ok: false, error: shape };
-  const gate = await requireCourseKeeper(input.id ? "change" : "add");
+  const gate = early ?? (await requireCourseKeeper(input.id ? "change" : "add"));
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
   const name = input.name.trim();
@@ -341,7 +437,7 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
   }
 
   if (input.id) {
-    const existing = await prisma.course.findFirst({ where: { id: input.id, organizationId } });
+    const existing = heldRow ?? (await prisma.course.findFirst({ where: { id: input.id, organizationId } }));
     if (!existing) return { ok: false, error: "Course not found." };
 
     /**
@@ -352,6 +448,19 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
     const storedIndex = parseHoleArray(existing.strokeIndex);
     if (stored.hasCard && !stored.hasIndex && storedIndex?.length === holes && needsStrokeIndex(storedIndex)) {
       data.strokeIndex = existing.strokeIndex;
+    }
+    // Only what this press changed is written: a set it did not send is the club's, whoever saved it (D19-UNTOUCHED-BOX).
+    const written = writes;
+    const edit: Partial<typeof data> = written ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k))) : data;
+    // Sent as the club holds it (a resend, a double tap): Saved, and nothing is written (rule 4). What an earlier save of this card
+    // left unfinished is still finished by this one (H13-2: "the next save of this course finishes it, whether or not the card changes").
+    if (written && Object.keys(edit).length === 0) {
+      const finished = await writeScoringCard(existing, organizationId, {}, { pars: existing.pars, strokeIndex: existing.strokeIndex }, null);
+      await refresh();
+      // The card moved after this read: nothing is taken off record (rule 4 writes nothing), the save that moved it worked what was
+      // owed, and if that save stopped part way, the record stays and its own answer names it. This press, which wrote nothing, is Saved,
+      // and says so (`already`): it kept no round on its old card, whatever was answered, and another desk may have re-scored them.
+      return { ...(finished.ok ? finished : { ok: true }), courseId: input.id, already: true, ...(keptSaid ? { said: keptSaid } : {}) };
     }
 
     /**
@@ -373,17 +482,22 @@ export async function saveClubCourse(input: ClubCourseInput): Promise<CourseResu
      * those save without a question, as they always did.
      */
     const scoringChanged =
-      existing.pars !== data.pars || existing.strokeIndex !== data.strokeIndex;
+      (edit.pars !== undefined && existing.pars !== edit.pars) || (edit.strokeIndex !== undefined && existing.strokeIndex !== edit.strokeIndex);
     const mode: PlayedCardChoice = playedChoice(input.played);
 
-    const settled = scoringChanged ? await settlePlayedCards(existing, organizationId, mode, data) : null;
+    // What the course will hold once this is saved: the half that was sent, and the half that was not as it was read.
+    const next = { pars: edit.pars ?? existing.pars, strokeIndex: edit.strokeIndex ?? existing.strokeIndex };
+    const settled = scoringChanged ? await settlePlayedCards(existing, organizationId, mode, next) : null;
     if (settled && "refused" in settled) { await refresh(); return settled.refused; }
 
-    const worked = await writeScoringCard(existing, organizationId, data, settled && { mode, asked: settled.asked });
+    const worked = await writeScoringCard(existing, organizationId, edit, next, settled && { mode, asked: settled.asked });
     // Refused over somebody else's card: the screen still holds the one before it, and a save from that would undo theirs.
-    if (!worked.ok) { await refresh(); return worked; }
+    if (!worked.ok) {
+      await refresh();
+      return worked.error === CARD_CHANGED && saidWhatItSaw ? await cardMovedSince(existing) : worked;
+    }
     await refresh();
-    return { ...worked, courseId: input.id };
+    return { ...worked, courseId: input.id, ...(keptSaid ? { said: keptSaid } : {}) };
   }
 
   const added = await addCourseToLibrary({ organizationId, origin: "entered", data });
@@ -755,16 +869,69 @@ export interface TeeInput {
 const GENDERS = ["any", "men", "women"] as const;
 const cleanGender = (g: string) => (GENDERS.includes(g as (typeof GENDERS)[number]) ? g : "any");
 
-export async function saveTee(courseId: string, input: TeeInput, teeId?: string): Promise<CourseResult> {
+/**
+ * A set of tees as a screen sends it: an edit may leave out the rating, the slope and the par nobody typed in (rule 1; the second
+ * read of 23 Dec, B and C1), each filled from what is held; a new set sends all three.
+ */
+export type TeeEdit = Omit<TeeInput, "courseRating" | "slopeRating" | "par"> &
+  Partial<Pick<TeeInput, "courseRating" | "slopeRating" | "par">> & { saw?: Record<string, unknown> };
+
+/**
+ * A set's rating and slope refused, naming what moved since it was seen (rule 2, in the look-again words: "The slope of White was
+ * changed to 135 on another screen. Look again before saving."). The one that moved is named alone, so the figure in the sentence is
+ * the one the screen now puts in its box; both moved, or what was seen is not known, both are named.
+ */
+function teeRefusal(name: string, seen: Record<string, unknown> | undefined, now: { courseRating: number; slopeRating: number }): string {
+  const figures = TEE_FACTS[0];
+  const moved = (part: "courseRating" | "slopeRating") => !!seen && part in seen && !sameFigure(figures, part, seen[part], now[part]);
+  if (moved("slopeRating") && !moved("courseRating")) return lookAgain(`The slope of ${name}`, String(now.slopeRating));
+  if (moved("courseRating") && !moved("slopeRating")) return lookAgain(`The Course Rating of ${name}`, String(now.courseRating));
+  return lookAgain(`The rating and slope of ${name}`, `${now.courseRating} / ${now.slopeRating}`, true);
+}
+
+export async function saveTee(courseId: string, input: TeeEdit, teeId?: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Tees not found." };
+  /**
+   * AN EDIT SENDS WHAT WAS CHANGED (D19-UNTOUCHED-BOX; the Golf Product Lead's ruling of 22 Dec 2026, "Forms still to cover"). The
+   * Course Rating and the Slope Rating are ONE fact (rule 5): they make every Course Handicap off these tees, so changed over figures
+   * another screen saved since they were seen, the whole press is refused in words (rule 2). The name, gender and par are plain;
+   * a press of the name alone leaves the figures as the club holds them.
+   */
+  const editing = typeof teeId === "string" && teeId !== "";
+  const gate = editing ? await requireCourseKeeper("change") : null;
+  if (gate && "refused" in gate) return { ok: false, error: gate.refused };
+  const held = gate && !("refused" in gate) ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId: gate.organizationId } } }) : null;
+  if (editing && !held) return { ok: false, error: "Tees not found." };
+  let writes: ReadonlySet<string> | null = null;
+  let keptSaid: string | null = null;
+  if (held) {
+    const asHeld = { name: held.name, gender: held.gender, courseRating: held.courseRating, slopeRating: held.slopeRating, par: held.par };
+    const judged = pressAsSeen(TEE_FACTS, asHeld, input);
+    // Figures not sent that another screen changed since they were seen: kept, and said (Q1).
+    if (judged.ok && judged.kept.includes("figures") && sawOf(input)) {
+      keptSaid = savedAndKept(`The rating and slope of ${held.name}`, `${held.courseRating} / ${held.slopeRating}`, true);
+    }
+    if (!judged.ok) {
+      await refresh();
+      return { ok: false, error: teeRefusal(held.name, sawOf(input), held), changed: judged.changed };
+    }
+    writes = new Set(judged.write);
+    input = { ...asHeld, ...input, ...judged.whole };
+  }
   const shape = teeInputProblem(input);
   if (shape) return { ok: false, error: shape };
-  const gate = await requireCourseKeeper(teeId ? "change" : "add");
-  if ("refused" in gate) return { ok: false, error: gate.refused };
-  const { organizationId } = gate;
+  // Whole now: an edit's figures not sent were filled from what is held, and the shape check has seen every number.
+  const tee = input as TeeInput;
+  const keeper = gate ?? (await requireCourseKeeper(teeId ? "change" : "add"));
+  if ("refused" in keeper) return { ok: false, error: keeper.refused };
+  const { organizationId } = keeper;
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
   if (!course) return { ok: false, error: "Course not found." };
 
-  const existing = teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId } }) : null;
+  // ONE READ (review of 23 Dec, item 1): an edit is judged on `held`, so the guard of its write is `held` too. A second read here
+  // would match a pair saved between the two, and the press judged on the first would be written over it unseen.
+  const existing = held ?? (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId } } }) : null);
   if (teeId && !existing) return { ok: false, error: "Tees not found." };
 
   /**
@@ -774,39 +941,58 @@ export async function saveTee(courseId: string, input: TeeInput, teeId?: string)
    * worked from the card (`cardParOf`), and a frozen round keeps what its players were told.
    */
   const card = teeCard(existing ? parseHoleArray(existing.pars) : null, parseHoleArray(course.pars));
-  const par = teeParToStore(card, input.par);
+  const par = teeParToStore(card, tee.par);
   const figuresChanged =
     !existing ||
-    existing.courseRating !== input.courseRating ||
-    existing.slopeRating !== Math.round(input.slopeRating) ||
-    (card === null && existing.par !== Math.round(input.par));
+    existing.courseRating !== tee.courseRating ||
+    existing.slopeRating !== Math.round(tee.slopeRating) ||
+    (card === null && existing.par !== Math.round(tee.par));
 
   /**
    * THE FIGURES ARE JUDGED BY THE ONE TEE RULE (`teeCheck`, S5) when a set is made or its figures change, against
    * the par the round is priced from. What it only QUESTIONS is saved: the editor has said so beside the boxes.
    * A set already stored out of the band is never in the way of its own rename, so then only the name is asked about.
    */
-  const problem = figuresChanged || !input.name.trim() ? teeProblems({ ...input, par })[0] : undefined;
+  const problem = figuresChanged || !tee.name.trim() ? teeProblems({ ...tee, par })[0] : undefined;
   if (problem) return { ok: false, error: problem };
 
   const data = {
-    name: input.name.trim(),
-    gender: cleanGender(input.gender),
-    courseRating: Number.isFinite(input.courseRating) ? input.courseRating : 0,
-    slopeRating: Number.isFinite(input.slopeRating) ? Math.round(input.slopeRating) : 0,
+    name: tee.name.trim(),
+    gender: cleanGender(tee.gender),
+    courseRating: Number.isFinite(tee.courseRating) ? tee.courseRating : 0,
+    slopeRating: Number.isFinite(tee.slopeRating) ? Math.round(tee.slopeRating) : 0,
     par: figuresChanged ? par : existing.par,
   };
 
-  if (teeId) {
-    await prisma.tee.update({ where: { id: teeId }, data });
+  if (teeId && existing) {
+    // Only what this press changed, and the figures only over the ones read: a pair saved in between is judged again.
+    const written = writes;
+    const edit = written
+      ? Object.fromEntries(Object.entries(data).filter(([k]) => written.has(k) || (k === "par" && figuresChanged && (written.has("courseRating") || written.has("slopeRating")))))
+      : data;
+    if (Object.keys(edit).length > 0) {
+      const figures = "courseRating" in edit || "slopeRating" in edit;
+      const wrote = await prisma.tee.updateMany({
+        where: { id: existing.id, courseId, course: { organizationId }, ...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {}) },
+        data: edit,
+      });
+      if (wrote.count === 0) {
+        const now = await prisma.tee.findFirst({ where: { id: existing.id, courseId, course: { organizationId } } });
+        await refresh();
+        if (!now) return { ok: false, error: "Tees not found." };
+        // What moved is told against the figures this press was judged on: it saw them, or it would have been refused above.
+        return { ok: false, error: teeRefusal(now.name, { courseRating: existing.courseRating, slopeRating: existing.slopeRating }, now), changed: { courseRating: now.courseRating, slopeRating: now.slopeRating } };
+      }
+    }
   } else {
     await prisma.tee.create({ data: { ...data, courseId, position: await nextTeePosition(courseId) } });
   }
   await refresh();
-  return { ok: true };
+  return keptSaid ? { ok: true, said: keptSaid } : { ok: true };
 }
 
 export async function deleteTee(teeId: string): Promise<CourseResult> {
+  teeId = oneId(teeId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -833,7 +1019,7 @@ export async function deleteTee(teeId: string): Promise<CourseResult> {
           if (why) return { ok: false, error: why };
           const inUse = await removalRefusalFor(tx, tee, organizationId);
           if (inUse) return { ok: false, error: inUse };
-          await tx.tee.deleteMany({ where: { id: teeId } });
+          await tx.tee.deleteMany({ where: { id: tee.id, course: { organizationId } } });
           return null;
         },
         { maxWait: 5_000, timeout: 15_000 },
@@ -1470,6 +1656,48 @@ export interface SourceCheckResult {
   /** Why there is nothing to compare against, when the source has no usable
    *  card any more. */
   sourceProblem?: string;
+  /**
+   * The club's card as this check read it and compared it, on every answer that compared (D19-UNTOUCHED-BOX; Golf, "Two more,
+   * 23 Dec", 1). Take the directory's card sends it back as what was seen, so the list drawn and the card said to be seen are one.
+   */
+  compared?: ComparedCard;
+}
+
+/** The club's pars and stroke indexes as Check source compared them: what a press of Take the directory's card says it saw. */
+export interface ComparedCard {
+  pars: number[];
+  strokeIndex: number[];
+}
+
+/**
+ * The card a press of Take the directory's card says it saw, if it is the shape the screen sends (a `"use server"` export is a
+ * public endpoint, and its types are erased): `saw` as `sawOf` takes it, then both halves lists of at most eighteen whole numbers
+ * from 0 to 18. Anything else is a press that said nothing of what it saw: null.
+ */
+function comparedCardOf(press: unknown): ComparedCard | null {
+  const seen = sawOf(press);
+  if (!seen) return null;
+  const half = (v: unknown): number[] | null =>
+    Array.isArray(v) && v.length <= 18 && v.every((x) => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 18) ? (v as number[]) : null;
+  const pars = half(seen.pars);
+  const strokeIndex = half(seen.strokeIndex);
+  return pars && strokeIndex ? { pars, strokeIndex } : null;
+}
+
+/**
+ * Take the directory's card refused over a card Check source never compared (Golf, "Two more, 23 Dec", 1), whichever step found it:
+ * the door's compare, or `writeScoringCard`'s look with every tournament locked, or its guarded write. The screen is told to read again, and the
+ * answer carries the card held now as `changed`; there is nothing typed to keep, so the next press is Check source.
+ */
+async function comparedCardMoved(read: { id: string; name: string }): Promise<CourseResult> {
+  await refresh();
+  const now = await prisma.course.findFirst({ where: { id: read.id }, select: { pars: true, strokeIndex: true } });
+  if (!now) return { ok: false, error: "Course not found." };
+  return {
+    ok: false,
+    error: checkSourceAgain(`The card of ${read.name}`),
+    changed: { pars: parseHoleArray(now.pars) ?? [], strokeIndex: parseHoleArray(now.strokeIndex) ?? [] },
+  };
 }
 
 /**
@@ -1501,20 +1729,21 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
   if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
 
   const confirmed = course.verifiedAt !== null;
+  // The club's half, built once: the list of differences is drawn from it and it is handed back as what was compared, so the two
+  // cannot disagree (Golf, "Two more, 23 Dec", 1).
+  const compared: ComparedCard = {
+    pars: parseHoleArray(course.pars) ?? [],
+    strokeIndex: parseHoleArray(course.strokeIndex) ?? [],
+  };
   if (!fresh.card.usable) {
-    return { ok: true, confirmed, differences: [], sourceProblem: fresh.card.reason };
+    return { ok: true, confirmed, differences: [], sourceProblem: fresh.card.reason, compared };
   }
 
   return {
     ok: true,
     confirmed,
-    differences: cardDifferences(
-      {
-        pars: parseHoleArray(course.pars) ?? [],
-        strokeIndex: parseHoleArray(course.strokeIndex) ?? [],
-      },
-      { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex },
-    ),
+    differences: cardDifferences(compared, { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex }),
+    compared,
   };
 }
 
@@ -1526,10 +1755,18 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
  * directory can overwrite a club's card, and it exists only behind a human who
  * has seen exactly what it will change. Taking it counts as confirming the
  * card — they have just read it hole by hole — so it lands verified, by them.
+ *
+ * IT SAYS WHAT IT SAW (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1; the Principal Engineer's design of 23 Dec): `press.saw` is
+ * the club's card as Check source compared it (`compared`), never the library row. Both later arguments are required, so a caller
+ * written later cannot forget. The press is judged against the door's ONE read of the course (`course`), and that same object is
+ * the `old` of `settlePlayedCards` and `writeScoringCard`, whose guards are keyed on it: a card saved before the read is caught by
+ * the compare, one saved after it by the guard, and both answer in the Check source sentence. A press that says nothing of what it
+ * saw (a page open across a release) is refused with CARD_CHANGED, word for word, before the directory is asked.
  */
 export async function applySourceCard(
   courseId: string,
-  played: PlayedCardChoice = "ask",
+  played: PlayedCardChoice,
+  press: { saw: ComparedCard },
 ): Promise<CourseResult> {
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
@@ -1539,6 +1776,13 @@ export async function applySourceCard(
 
   const directoryId = directoryIdFrom(course.sourceUrl);
   if (!directoryId) return { ok: false, error: "This course wasn't imported from the directory." };
+
+  // Types are erased: what the press says it saw is looked at before the directory is asked, so a blind press spends nothing.
+  const seen = comparedCardOf(press);
+  if (!seen) {
+    await refresh();
+    return { ok: false, error: CARD_CHANGED };
+  }
 
   const fresh = await fetchLiveDirectoryCourse(directoryId);
   if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
@@ -1559,6 +1803,20 @@ export async function applySourceCard(
   const scoringChanged = course.pars !== JSON.stringify(fresh.card.pars) || course.strokeIndex !== strokeIndex;
   const mode = playedChoice(played);
   const next = { pars: JSON.stringify(fresh.card.pars), strokeIndex };
+
+  // Sent again after a lost answer, the club already holding exactly what this press would write: Saved, nothing written and no
+  // stamp (rule 4). Before the compare, because a resent press saw the card before its own first write. What an earlier save of this
+  // card left unfinished is still finished by this one (H13-2), as saveClubCourse's rule 4 does: Saved is never said over work owed.
+  if (course.pars === next.pars && course.strokeIndex === strokeIndex && course.yards === JSON.stringify(fresh.card.yards)) {
+    const finished = await writeScoringCard(course, organizationId, {}, next, null);
+    await refresh();
+    return { ...(finished.ok ? finished : { ok: true }), courseId, already: true, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
+  }
+
+  // Held is not the card Check source compared: refused, nothing written. Whole card and strict, both halves (never `pressAsSeen`,
+  // which forgives a half the press does not change): this press writes all eighteen of each.
+  if (!sameHoles(seen.pars, course.pars) || !sameHoles(seen.strokeIndex, course.strokeIndex)) return comparedCardMoved(course);
+
   const settled = scoringChanged ? await settlePlayedCards(course, organizationId, mode, next) : null;
   if (settled && "refused" in settled) { await refresh(); return settled.refused; }
 
@@ -1569,7 +1827,10 @@ export async function applySourceCard(
     // Accepting the differences hole by hole is checking the card; an index nobody compared is not checked.
     ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? "" }),
   };
-  const worked = await writeScoringCard(course, organizationId, data, settled && { mode, asked: settled.asked });
+  const worked = await writeScoringCard(course, organizationId, data, next, settled && { mode, asked: settled.asked });
+  // The guard on its write, or the look it takes with every tournament locked, found another card saved after the door's one read:
+  // the Check source sentence, with the card they left. Nothing was copied and no link was cut.
+  if (worked.error === CARD_CHANGED) return comparedCardMoved(course);
   if (!worked.ok) { await refresh(); return worked; }
   await refresh();
   return { ...worked, courseId, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
