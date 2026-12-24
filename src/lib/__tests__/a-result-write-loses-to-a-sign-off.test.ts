@@ -12,7 +12,7 @@ import { readSource } from "./source";
  *
  *   - the write is `match.updateMany` whose `where` asks `scoreStatus: { not: "confirmed" }` (for a player, in
  *     `applyMatchResult`: staff may still record over a signed-off result, a committee's decision);
- *   - a write that changed nothing (`count === 0`) is answered with `SIGNED_OFF_MATCH_REFUSAL` — returned beside the
+ *   - a write that changed nothing is answered with `SIGNED_OFF_MATCH_REFUSAL` — returned beside the
  *     press on the round-code card, thrown (and returned in words by `keepMyMatchResult`) in the app — so the player
  *     reads "This result has been signed off. An organizer has to reopen it before it can be changed." and nothing
  *     changes.
@@ -42,7 +42,9 @@ describe("a player's Final result write is conditional on the result not being s
     const w = resultWrite(body("src/app/actions/play.ts", "savePlayMatchResult"));
     expect(w.startsWith("prisma.match.updateMany(")).toBe(true);
     expect(w.slice(0, w.indexOf("data:"))).toMatch(/scoreStatus:\s*\{\s*not:\s*"confirmed"\s*\}/);
-    expect(w).toMatch(/\.count === 0\) return \(await landedMeanwhile\([^)]*\)\) \?\? \{ ok: false, error: SIGNED_OFF_MATCH_REFUSAL \}/);
+    // One that lands is answered there. Of those that do not, only one that says its order is judged again, and never over a sign-off.
+    expect(w).toMatch(/if \(savedResult\.count > 0\) \{[^}]*markScoreDay\(/);
+    expect(w).toMatch(/const now = page \? [\s\S]*if \(now && now\.scoreStatus !== "confirmed"\) \{[^}]*\}[^}]*row = now;\s*continue;\s*\}\s*return \(await landedMeanwhile\([^)]*\)\) \?\? \{ ok: false, error: SIGNED_OFF_MATCH_REFUSAL \};\s*\}\s*$/);
   });
 
   it("applyMatchResult (app and desk): updateMany where not confirmed for a player, and a lost write is refused", () => {
@@ -51,7 +53,8 @@ describe("a player's Final result write is conditional on the result not being s
     expect(w.startsWith("prisma.match.updateMany(")).toBe(true);
     expect(w.slice(0, w.indexOf("data:"))).toMatch(/player \? \{ scoreStatus:\s*\{\s*not:\s*"confirmed"\s*\} \}/);
     expect(fn).toMatch(/const player = session\.role === "player";/);
-    expect(w).toMatch(/\.count === 0\) \{[\s\S]{0,200}if \(meanwhile\) return meanwhile;\s*throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
+    expect(w).toMatch(/if \(savedResult\.count > 0\) \{[^}]*markScoreDay\(/);
+    expect(w).toMatch(/const now = page \? [\s\S]*if \(now && !\(player && now\.scoreStatus === "confirmed"\)\) \{[^}]*\}[^}]*row = now;\s*continue;\s*\}\s*const meanwhile = await landedMeanwhile\([\s\S]{0,200}if \(meanwhile\) return meanwhile;\s*throw new ScoreRefused\(SIGNED_OFF_MATCH_REFUSAL\)/);
   });
 
   it("keepMyMatchResult returns that refusal in words rather than throwing it away", () => {

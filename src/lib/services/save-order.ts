@@ -94,6 +94,11 @@ export interface PressOnTheWhole {
   /** `sends` where the match holds this very thing already, and only the press is new. */
   pressed: string;
 }
+/**
+ * How often a press on the whole match is judged, the first time among them. Its write lands only over the presses it was judged
+ * by; where one has come in since, the match is read again and the press judged again, and after this many it is refused in words.
+ */
+export const JUDGED_AT_MOST = 4;
 export function pressInOrder(input: {
   /** The save's page, or null: it says no order, and its door's own questions are all there is. */
   page: Page | null;

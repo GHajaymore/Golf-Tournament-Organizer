@@ -35,7 +35,7 @@ import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut"
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
-import { codeWriter, firstHoleOf, keepThePress, namedNotIn, pageOf, pressInOrder, stampsOf } from "@/lib/services/save-order";
+import { codeWriter, firstHoleOf, JUDGED_AT_MOST, keepThePress, namedNotIn, pageOf, pressInOrder, stampsOf } from "@/lib/services/save-order";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { HeldMatch } from "@/lib/domain/entry-under";
@@ -637,61 +637,74 @@ export async function savePlayMatchResult(
   const startedFrom: unknown = opts?.startedFrom !== undefined ? opts.startedFrom : opts?.readHoles === undefined ? undefined : [opts.readHoles];
   const concession = await clearsConcession(matchId);
   const clears = concession.forfeitedBy !== undefined;
-  const over = resultOver({ row: match, total, writing: written, startedFrom, undoesConcession: clears && match.forfeitedBy !== "" });
-  // In its order, as at the desk (`applyMatchResult`).
   const page = pageOf({ from: opts?.from, writer: codeWriter(session) }, total, matchId);
-  const inOrder = pressInOrder({ page, match, no: match.writeNo + 1, stored: storedHoles(match.holes, total), after: holes, cards: [] });
-  if (inOrder.is === "older") return { ok: true, ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(match.stageId)), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
-  if (over === "already") {
-    if (inOrder.pressed !== match.sends) await keepThePress(match, inOrder.pressed);
-    await enteredAgain(match);
-    return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
-  }
-  if (inOrder.is === "since") return changedSince(match, total);
-  if (over !== "write") return refusedOver(over);
-  /**
-   * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
-   * `mayWriteMatch` read the row as not signed off; a sign-off landing between
-   * that read and this write would be overwritten and reset to pending. So the
-   * write asks again, and loses to it: nothing is changed, and the player is
-   * told in words beside the press that the result has been signed off and an
-   * organizer has to reopen it.
-   */
-  const stood = await resultsUnderAwards(session.eventId, match.stageId);
-  const savedResult = await prisma.match.updateMany({
-    where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, match), scoreStatus: { not: "confirmed" }, ...(startedFrom !== undefined ? { holes: match.holes } : {}) },
-    data: {
-      ...STAMPED,
-      sends: inOrder.written,
-      holes: JSON.stringify(holes),
-      resultOnly: written.resultOnly,
-      under: "",
-      // A real result supersedes a concession, as at the desk (`applyMatchResult`): it was saved, said Saved, and the concession stood.
-      ...concession,
-      scoreStatus: "pending",
-      scoredAt: new Date(),
-      confirmedById: null,
+  // Judged in its order, and judged again where the match has moved, as at the desk (`applyMatchResult`).
+  let row = match;
+  for (let judged = 1; ; judged += 1) {
+    const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
+    const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: holes, cards: [] });
+    if (inOrder.is === "older") return { ok: true, ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, inOrder.pressed)))) {
+      await enteredAgain(row);
+      return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    }
+    if (over !== "already") {
+      if (inOrder.is === "since") return changedSince(row, total);
+      if (over !== "write") return refusedOver(over);
       /**
-       * WHO PHONED IT IN, and a clean slate of signatures (2026-11-04). The
-       * hole-by-hole save beside this has set both since it was written; this
-       * one set neither, so a phoned-in "3&2" had no author — its author could
-       * confirm it — and a signature collected on the OLD scoreline survived
-       * the new one. `attestation.audit.test.ts` holds both.
+       * CONDITIONAL, AS `saveMatchHoles` IS (Security SHOULD 2 on #1659, 9 Dec 2026).
+       * `mayWriteMatch` read the row as not signed off; a sign-off landing between
+       * that read and this write would be overwritten and reset to pending. So the
+       * write asks again, and loses to it: nothing is changed, and the player is
+       * told in words beside the press that the result has been signed off and an
+       * organizer has to reopen it.
        */
-      enteredBy: session.playerName,
-      enteredById: session.playerId,
-      attestedBy: "[]",
-    },
-  });
-  const told = savedResult.count === 0 ? await drawnAgainAtTheCode(session, matchId, entered) : null;
-  if (told) return told;
-  if (savedResult.count === 0) return (await landedMeanwhile(matchId, session.eventId, total, written, startedFrom, clears)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
-  await markScoreDay(session.eventId, match.stageId);
-  await takeBackAwardsIfChanged(session.eventId, match.stageId, stood, SCORE_CORRECTED, session.playerName);
-  await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
-  boardChanged(session.eventId);
-  revalidatePath("/", "layout");
-  return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+      const stood = await resultsUnderAwards(session.eventId, row.stageId);
+      const savedResult = await prisma.match.updateMany({
+        where: { id: matchId, eventId: session.eventId, stageId: session.stageId, ...asDrawn(seen, row), scoreStatus: { not: "confirmed" }, ...(startedFrom !== undefined ? { holes: row.holes } : {}), ...(page ? { sends: row.sends } : {}) },
+        data: {
+          ...STAMPED,
+          sends: inOrder.written,
+          holes: JSON.stringify(holes),
+          resultOnly: written.resultOnly,
+          under: "",
+          // A real result supersedes a concession, as at the desk (`applyMatchResult`): it was saved, said Saved, and the concession stood.
+          ...concession,
+          scoreStatus: "pending",
+          scoredAt: new Date(),
+          confirmedById: null,
+          /**
+           * WHO PHONED IT IN, and a clean slate of signatures (2026-11-04). The
+           * hole-by-hole save beside this has set both since it was written; this
+           * one set neither, so a phoned-in "3&2" had no author — its author could
+           * confirm it — and a signature collected on the OLD scoreline survived
+           * the new one. `attestation.audit.test.ts` holds both.
+           */
+          enteredBy: session.playerName,
+          enteredById: session.playerId,
+          attestedBy: "[]",
+        },
+      });
+      if (savedResult.count > 0) {
+        await markScoreDay(session.eventId, row.stageId);
+        await takeBackAwardsIfChanged(session.eventId, row.stageId, stood, SCORE_CORRECTED, session.playerName);
+        await logAudit(session.eventId, "score", `Result entered via round code: ${winner === "H" ? "halved" : margin || "1 UP"}`, { matchId, actor: session.playerName });
+        boardChanged(session.eventId);
+        revalidatePath("/", "layout");
+        return { ok: true, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+      }
+    }
+    const told = await drawnAgainAtTheCode(session, matchId, entered);
+    if (told) return told;
+    const now = page ? await prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId }, omit: { sends: false } }) : null;
+    // Signed off meanwhile, or gone: said below, as to a save that says no order.
+    if (now && now.scoreStatus !== "confirmed") {
+      if (judged >= JUDGED_AT_MOST) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
+      row = now;
+      continue;
+    }
+    return (await landedMeanwhile(matchId, session.eventId, total, written, startedFrom, clears)) ?? { ok: false, error: SIGNED_OFF_MATCH_REFUSAL };
+  }
 }
 
 /**
