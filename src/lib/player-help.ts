@@ -138,6 +138,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Each hole shows where its score is.",
       "A ring means On your phone. It sends by itself.",
       "A tick means Sent. The club has it.",
+      "Changed means the club or another phone has a different score. Enter yours again if it is right.",
       "No signal? Keep playing. Your scores stay on the phone. Closing the app keeps them.",
       "Three holes stuck on your phone? The card tells you.",
       "Not sent means the club refused it. The card says why.",

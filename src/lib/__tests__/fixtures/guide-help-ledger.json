@@ -296,7 +296,7 @@
 {"k":"guide:day:list:commentary: under the leaderboard, write a line —","t":"commentary: under the leaderboard, write a line — a run of birdies, a delay, where the cut is falling — and pr","w":62},
 {"k":"guide:day:list:weather: on any screen of the console while","t":"weather: on any screen of the console while the tournament is being played, suspend play is at the top (on a p","w":202},
 {"k":"guide:day:list:pace of play on the dashboard shows each","t":"pace of play on the dashboard shows each group's thru and due in, and names groups running behind.","w":36},
-{"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":348},
+{"k":"guide:day:list:wrong scores: correct the card on score entry,","t":"wrong scores: correct the card on score entry, or clear scores ({organizers}) for chosen players or the whole ","w":413},
 {"k":"guide:special","t":"Part 8 - Knockouts, team cup and leagues","w":5},
 {"k":"guide:special:h:knockout","t":"knockout","w":1},
 {"k":"guide:special:steps:add a bracket round. after a qualifying round,","t":"add a bracket round. after a qualifying round, set the bracket's qualification cut — per flight (top 1, 2 or 3","w":63},
@@ -1200,7 +1200,7 @@
 {"k":"help:card:the next name lights by itself.","t":"the next name lights by itself. tap a name to fix one.","w":12},
 {"k":"help:card:typed a 1, 2 or 3?","t":"typed a 1, 2 or 3? the card waits for a second digit, such as 10.","w":16},
 {"k":"help:card:group scores kept on this phone","t":"group scores kept on this phone and not sent? open group to send them.","w":14},
-{"k":"guide:rounds:steps:correct a hole on score entry while a","t":"correct a hole on score entry while a round is being played and it stands: the next score from a player's phon","w":86},
+{"k":"guide:rounds:steps:correct a hole on score entry while a","t":"correct a hole on score entry while a round is being played and it stands: the next score from a player's phon","w":135},
 {"k":"help:sent:did the committee correct a hole?","t":"did the committee correct a hole? your card shows the new score and names the hole.","w":16},
 {"k":"help:sent:both changed one hole? the club's","t":"both changed one hole? the club's stands until you tap use theirs or keep mine.","w":15},
 {"k":"help:sent:keeping a partner's card? theirs stands.","t":"keeping a partner's card? theirs stands. press your score again if it is right.","w":14},
@@ -1461,5 +1461,6 @@
 {"k":"help:end-check:result changed since you opened it?","t":"result changed since you opened it? nothing is confirmed. the card shows the new result.","w":15},
 {"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82},
 {"k":"help:sent:scores still on this phone show","t":"scores still on this phone show above your match. they send by themselves.","w":13},
-{"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10}
+{"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10},
+{"k":"help:sent:changed means the club or another","t":"changed means the club or another phone has a different score. enter yours again if it is right.","w":18}
 ]
