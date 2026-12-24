@@ -125,7 +125,7 @@ const closes = async (t: Day, round: number) => {
 const divided = ({ t, who }: Told, criterion: string) =>
   prisma.event.update({
     where: { id: t.eventId },
-    data: { bracketDraw: J({ v: 2, criterion, flights: [{ name: "Championship", playerIds: who.slice(0, 4) }, { name: "First", playerIds: who.slice(4, 8) }] }) },
+    data: { bracketDraw: JSON.stringify({ v: 2, criterion, flights: [{ name: "Championship", playerIds: who.slice(0, 4) }, { name: "First", playerIds: who.slice(4, 8) }] }) },
   });
 
 const stateOf = async (t: Day) => (await loadEventStateUncached(t.eventId))!;
