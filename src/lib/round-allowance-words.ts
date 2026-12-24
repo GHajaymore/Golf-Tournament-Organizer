@@ -1,5 +1,5 @@
 import { findFormat } from "./formats";
-import { bestBallAllowanceSaid, recommendedAllowance, teamAllowanceShort, type BestBallSheetPriced } from "./round-allowance";
+import { bestBallAllowanceSaid, effectiveCountBest, recommendedAllowance, teamAllowanceShort, type BestBallSheetPriced } from "./round-allowance";
 
 /**
  * A ROUND'S ALLOWANCE IN THE WORDS OF ITS CARD, ITS BUTTONS AND A REFUSAL (D19-UNTOUCHED-BOX piece D). Words only: every figure here
@@ -28,6 +28,17 @@ export function allowanceBackWords(r: { shares: readonly number[] | null; bestBa
   if (r.bestBall) return r.bestBall.ownFigures;
   return `${r.recommended}%`;
 }
+
+/**
+ * THE SPLIT'S OWN BACK BUTTON (the Golf Product Lead, 24 Dec 2026, third sheet, 2: "Back to 60 / 40"): the format's own shares.
+ * Never "the split", which is the flat allowance's way back. Read by the button and by the door's refusal, whole.
+ */
+export const splitBackWords = (own: readonly number[] | null, recommended: number): string => `Back to ${own ? own.join(" / ") : `${recommended}%`}`;
+
+/** HOW MANY SCORES COUNT, as the list on Teams & pairs says it: "best 2 of 4". The door's refusal names the count this way. */
+export const countWords = (count: number, most: number): string => `best ${count} of ${most}`;
+/** That list's Back button, whole: the format's own count. */
+export const countBackWords = (format: string): string => `Back to best ${effectiveCountBest(format, 0)}`;
 
 /**
  * THE ALLOWANCE A ROUND PLAYS NOW, AS ITS CARD SAYS IT (the same ruling, rule 1): the first half of "Changed to … on another

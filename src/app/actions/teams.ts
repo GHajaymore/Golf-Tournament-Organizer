@@ -18,7 +18,7 @@ import {
   recommendedAllowance,
   roundTakesAllowance,
 } from "@/lib/round-allowance";
-import { allowanceBackWords, allowanceInForceWords, roundSplitShares } from "@/lib/round-allowance-words";
+import { allowanceBackWords, allowanceInForceWords, countBackWords, countWords, roundSplitShares, splitBackWords } from "@/lib/round-allowance-words";
 import {
   bestBallCountChange,
   drawnSidesTakeTheirFigure,
@@ -652,13 +652,70 @@ const allowanceFacts = (round: { format: string; type: string; allowanceWeights:
     },
   ];
 };
+/** Shares as stored: whole percentages, best player first. */
+const sharesOf = (value: unknown): number[] => (Array.isArray(value) ? value.map((w) => Math.round(Number(w) || 0)) : []);
 /**
  * THE COMMITTEE'S OWN SPLIT AS ONE FACT THAT DECIDES, judged as the allowance is (rule 2): the shares as stored, best player first,
  * [] for none (the format's own split in force).
  */
 const SPLIT_FACTS: readonly SeenFact[] = [
-  { name: "split", parts: ["weights"], decides: true, clean: (_part, value) => (Array.isArray(value) ? value.map((w) => Math.round(Number(w) || 0)) : []) },
+  { name: "split", parts: ["weights"], decides: true, clean: (_part, value) => sharesOf(value) },
 ];
+/**
+ * THE SAME FACT WHERE SHARES ARE TYPED (the Golf Product Lead, 24 Dec 2026, third sheet, 2): with none of the committee's the round
+ * plays its format's own split, so 60 / 40 typed over none is what the pair plays already. Not where a flat figure is in force: there
+ * the format's own split is not what the round plays (`sidePlayingHandicap`) and the committee's typed one is.
+ */
+const typedSplitFacts = (round: { format: string; handicapAllowance: number }): readonly SeenFact[] => [
+  {
+    name: "split",
+    parts: ["weights"],
+    decides: true,
+    clean: (_part, value) => {
+      const shares = sharesOf(value);
+      return shares.length > 0 || round.handicapAllowance > 0 ? shares : (roundSplitShares({ format: round.format, allowanceWeights: [] }) ?? []);
+    },
+  },
+];
+/** HOW MANY SCORES COUNT, AS ONE FACT THAT DECIDES (the same ruling): compared as the round plays it, so none set is one (CB-3). */
+const countFacts = (format: string): readonly SeenFact[] => [
+  { name: "countBest", parts: ["countBest"], decides: true, clean: (_part, value) => effectiveCountBest(format, Math.round(Number(value) || 0)) },
+];
+/** The split the club holds, for the WHERE of a write that may only go over it. */
+const overSplit = (held: readonly number[]) => (held.length > 0 ? { equals: [...held] } : { isEmpty: true });
+/**
+ * A split typed, or the split's own Back pressed, over one this person never saw (the same ruling): the first half names the SPLIT
+ * held, the format's own where the committee has none, even with a flat figure in force, since the split is what she is replacing.
+ * `typed` is null for the Back button, quoted as Teams & pairs draws it (`splitBackWords`).
+ */
+function splitRefusal(round: { format: string; type: string }, held: readonly number[], typed: readonly number[] | null): TeamResult {
+  const now = allowanceInForceWords({ ...round, handicapAllowance: 0 }, roundSplitShares({ format: round.format, allowanceWeights: held }), null);
+  const own = roundSplitShares({ format: round.format, allowanceWeights: [] });
+  const error = typed
+    ? typedOverUnseen(now, typed.join(" / "))
+    : pressedOverUnseen(now, splitBackWords(own, recommendedAllowance(round.format, round.type)));
+  revalidatePath("/", "layout");
+  return { ok: false, error, changed: { weights: [...held] } };
+}
+/** The count a round holds, read behind the Event lock: a change of it on its way in is waited for, and seen. Writes nothing. */
+const countBehindTheLock = (eventId: string, stageId: string): Promise<number | undefined> =>
+  prisma.$transaction(async (tx) => {
+    await lockEventFirst(tx, eventId);
+    return (await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { countBest: true } }))?.countBest;
+  }, SIDE_WRITE_TRANSACTION);
+/** The same, of how many scores count: a choice in a list, or a way back quoted as the screen that sent it draws it. */
+function countRefusal(format: string, held: number, sent: number, by?: PressKind): TeamResult {
+  const now = countWords(effectiveCountBest(format, held), sideSizeRange(format).max);
+  const how = by ?? (sent > 0 ? "chose" : "back");
+  const error =
+    how === "standard"
+      ? pressedOverUnseen(now, USE_THE_STANDARD)
+      : how === "back"
+        ? pressedOverUnseen(now, countBackWords(format))
+        : choseOverUnseen(now, countWords(effectiveCountBest(format, sent), sideSizeRange(format).max));
+  revalidatePath("/", "layout");
+  return { ok: false, error, changed: { countBest: held } };
+}
 /**
  * A figure typed, or Back pressed, over one this person never saw (7a, 7c; the Golf Product Lead's "The allowance refusal on Best
  * Ball and split rounds", 23 Dec 2026): the figure in force named as the card says it (`allowanceInForceWords`), never "0%" and
@@ -855,11 +912,16 @@ export async function setStageAllowance(
  * A finished round's count is refused; a Best Ball round's count is its allowance and is asked of the rounds
  * rule, re-pricing every ball once confirmed (below, Golf Product Lead ruling point 5) — and, like the allowance,
  * it is not held by the launch lock (ruling of 10 Dec 2026), only by completion. Every other format's count is.
+ *
+ * A press that says what the person saw (`press.saw.countBest`, the count as stored, 0 for none) is judged as the allowance is (the
+ * Golf Product Lead, 24 Dec 2026, third sheet, 2): the round's own refusal, then the count another screen chose since, then the
+ * question about the cards; a yes to that question is judged again. A press that says nothing of it is stored, as before.
  */
 export async function setStageCountBest(
   stageId: string,
   count: number,
   force = false,
+  press?: { saw?: Saw; by?: PressKind },
 ): Promise<TeamResult> {
   const eventId = await requireStaff();
   await stageInEvent(eventId, stageId);
@@ -899,6 +961,23 @@ export async function setStageCountBest(
   const changed = fromCount !== toCount;
   // A finished round's results stand: its count is not changed under them (Golf Product Lead ruling, point 5).
   if (changed && stage.closedAt) return { ok: false, error: countFinishedRefusal(await roundWordsFor(eventId, stageId)) };
+  // A Best Ball round's own refusal first too, asked before the count is judged, as the allowance asks it.
+  const roundSays = changed && countIsTheAllowance(stage.format) ? await roundRefusal(eventId, stageId, { kind: "allowance" }) : null;
+  if (roundSays) return { ok: false, error: roundSays };
+  const wanted = Math.round(count);
+  const facts = countFacts(stage.format);
+  const judged = sawOf(press)?.countBest !== undefined;
+  const seen = judged ? pressAsSeen(facts, { countBest: stage.countBest }, { countBest: wanted, saw: press?.saw }) : null;
+  if (seen && !seen.ok) return countRefusal(stage.format, stage.countBest, wanted, pressKindOf(press));
+  /** Judged again on what landed between the read above and the write: what was asked for is Saved, anything else refused. */
+  const landedSince = async (): Promise<TeamResult> => {
+    const heldNow = (await prisma.stage.findUnique({ where: { id: stageId }, select: { countBest: true } }))?.countBest ?? 0;
+    if (!sameFigure(facts[0], "countBest", heldNow, wanted)) return countRefusal(stage.format, heldNow, wanted, pressKindOf(press));
+    await refresh();
+    return { ok: true };
+  };
+  /** Written only over the count read, where the press said what it saw. */
+  const overCount = judged ? { countBest: stage.countBest } : {};
 
   /**
    * A BEST BALL ROUND'S COUNT IS ITS ALLOWANCE (ruling point 5, `domain/best-ball-count-change.ts`): Appendix C
@@ -916,15 +995,24 @@ export async function setStageCountBest(
       return { ...gate.asked, ...(plan ? countChangeAsk(label, gate.asked.cards, fromCount, toCount, plan, await stakedNetPotsOn(eventId, stageId)) : {}) };
     }
     if (!changed) {
-      await prisma.stage.update({ where: { id: stageId }, data: { countBest: Math.round(count) } });
+      try {
+        await prisma.stage.update({ where: { id: stageId, ...overCount }, data: { countBest: wanted } });
+      } catch (e) {
+        if (!(judged && movedInBetween(e))) throw e;
+        return landedSince();
+      }
       await refresh();
       return { ok: true };
     }
-    const busy = await refusedIfBusy(async () => {
-      await setBestBallCount(eventId, stageId, Math.round(count), toCount);
-      return null;
+    const made = await refusedIfBusy(async () => {
+      // Another desk's count may have landed since the read above, or be on its way in: read once more behind the Event lock, which waits
+      // for one on its way.
+      if (judged && (await countBehindTheLock(eventId, stageId)) !== stage.countBest) return { landed: true };
+      await setBestBallCount(eventId, stageId, wanted, toCount);
+      return { landed: false };
     }, EVENT_BUSY_REFUSAL);
-    if (busy) return busy;
+    if ("error" in made) return made;
+    if (made.landed) return landedSince();
     if (plan) await afterTermChange(eventId, gate.go, countChangeAuditLine(label, fromCount, toCount, plan));
     await refresh();
     return gate.go && plan ? { ok: true, done: countChangeDone(label, toCount, gate.go.cards, plan) } : { ok: true };
@@ -940,10 +1028,12 @@ export async function setStageCountBest(
   );
   if (refusal) return refusal;
 
-  await prisma.stage.update({
-    where: { id: stageId },
-    data: { countBest: Math.round(count) },
-  });
+  try {
+    await prisma.stage.update({ where: { id: stageId, ...overCount }, data: { countBest: wanted } });
+  } catch (e) {
+    if (!(judged && movedInBetween(e))) throw e;
+    return landedSince();
+  }
   await refresh();
   return { ok: true };
 }
@@ -1037,11 +1127,11 @@ export async function reworkSideAllowance(teamId: string, stageId: string, force
  * zero, so a list one short would quietly drop a player's handicap out of the
  * calculation instead of failing. Better to refuse it here and say why.
  *
- * Put back on the format's own split (an empty list) with what the person saw of the committee's (`press.saw.weights`), it is judged
- * as the allowance is (rule 2, `domain/seen-figure.ts`): a split another screen changed since is refused naming what the round plays
- * now, in the words of the control pressed (`allowanceRefusal`), and written only over the split read. Rounds & formats' Use the
- * standard sends it, as the step after the figure (the Golf Product Lead's ruling of 23 Dec 2026, "For the Principal Engineer").
- * A press that says nothing of what it saw is stored, as every press was before.
+ * With what the person saw of the committee's split (`press.saw.weights`), shares typed and the way back (an empty list) are both judged
+ * as the allowance is (rule 2, `domain/seen-figure.ts`): a split another screen changed since is refused naming the split held, in the
+ * words of the control pressed (`splitRefusal`; Rounds & formats' Use the standard, the step after the figure, in
+ * `allowanceRefusal`'s), and written only over the split read. The round's own refusal comes first, then this, then the question about
+ * the cards, and a yes to that question is judged again. A press that says nothing of what it saw is stored, as every press was before.
  */
 export async function setStageAllowanceWeights(
   stageId: string,
@@ -1068,17 +1158,20 @@ export async function setStageAllowanceWeights(
     const roundSays = changed ? await roundRefusal(eventId, stageId, { kind: "allowance" }) : null;
     if (roundSays) return { ok: false, error: roundSays };
     const seen = stored && sawOf(press)?.weights !== undefined ? pressAsSeen(SPLIT_FACTS, { weights: stored.allowanceWeights }, { weights: [], saw: press?.saw }) : null;
-    /** Refused naming what the round plays now, with the split held in place of the one read. */
-    const splitRefusal = async (round: NonNullable<typeof stored>, held: number[]): Promise<TeamResult> => ({
-      ...(await allowanceRefusal(eventId, stageId, { ...round, allowanceWeights: held }, round.handicapAllowance, 0, pressKindOf(press))),
-      changed: { weights: held },
-    });
-    if (stored && seen && !seen.ok) return splitRefusal(stored, stored.allowanceWeights);
+    /**
+     * Refused in the words of the control pressed: the split panel's own Back names the split held; Use the standard names what the round
+     * plays now, with the split held in place of the one read.
+     */
+    const clearRefusal = async (round: NonNullable<typeof stored>, held: number[]): Promise<TeamResult> =>
+      pressKindOf(press) === "standard"
+        ? { ...(await allowanceRefusal(eventId, stageId, { ...round, allowanceWeights: held }, round.handicapAllowance, 0, "standard")), changed: { weights: held } }
+        : splitRefusal(round, held, null);
+    if (stored && seen && !seen.ok) return clearRefusal(stored, stored.allowanceWeights);
     const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
     if ("refused" in gate) return gate.refused;
     if ("asked" in gate) return gate.asked;
     // Judged: written only over the split read, so one landed between that read and this write finds no row (P2025).
-    const over = stored && seen ? (stored.allowanceWeights.length > 0 ? { equals: stored.allowanceWeights } : { isEmpty: true }) : null;
+    const over = stored && seen ? overSplit(stored.allowanceWeights) : null;
     try {
       await prisma.stage.update({ where: { id: stageId, ...(over ? { allowanceWeights: over } : {}) }, data: { allowanceWeights: [] } });
     } catch (e) {
@@ -1088,7 +1181,7 @@ export async function setStageAllowanceWeights(
         await refresh();
         return { ok: true };
       }
-      return splitRefusal(stored, heldNow);
+      return clearRefusal(stored, heldNow);
     }
     await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap split ${shares(stored?.allowanceWeights ?? [])} → ${shares([])}`);
     await refresh();
@@ -1102,24 +1195,43 @@ export async function setStageAllowanceWeights(
     return { ok: false, error: "At least one share has to be above zero." };
   }
 
-  const stage = await prisma.stage.findUnique({ where: { id: stageId }, select: { format: true } });
-  const expected = findFormat(stage?.format ?? "").sideSize;
+  const expected = findFormat(stored?.format ?? "").sideSize;
   if (weights.length !== expected) {
     return {
       ok: false,
-      error: `${stage?.format} plays ${expected} to a side, so it needs ${expected} shares.`,
+      error: `${stored?.format} plays ${expected} to a side, so it needs ${expected} shares.`,
     };
   }
 
   const wanted = weights.map((w) => Math.round(w));
-  const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed: !same(stored?.allowanceWeights ?? [], wanted), force });
+  const facts: readonly SeenFact[] = stored ? typedSplitFacts(stored) : [];
+  const judged = stored && sawOf(press)?.weights !== undefined ? stored : null;
+  const changed = judged ? !sameFigure(facts[0], "weights", judged.allowanceWeights, wanted) : !same(stored?.allowanceWeights ?? [], wanted);
+  // Asked first, as the allowance and the way back ask it: the lock is the true reason nothing can be changed.
+  const roundSays = changed ? await roundRefusal(eventId, stageId, { kind: "allowance" }) : null;
+  if (roundSays) return { ok: false, error: roundSays };
+  // What the pair plays already is Saved, and nothing is written (rule 4; SW-3).
+  if (judged && !changed) {
+    await refresh();
+    return { ok: true };
+  }
+  if (judged && !pressAsSeen(facts, { weights: judged.allowanceWeights }, { weights: wanted, saw: press?.saw }).ok) {
+    return splitRefusal(judged, judged.allowanceWeights, wanted);
+  }
+  const gate = await beforeTermChange(eventId, stageId, { kind: "allowance" }, { changed, force });
   if ("refused" in gate) return gate.refused;
   if ("asked" in gate) return gate.asked;
 
-  await prisma.stage.update({
-    where: { id: stageId },
-    data: { allowanceWeights: wanted },
-  });
+  // Judged: written only over the split read, as the way back is.
+  try {
+    await prisma.stage.update({ where: { id: stageId, ...(judged ? { allowanceWeights: overSplit(judged.allowanceWeights) } : {}) }, data: { allowanceWeights: wanted } });
+  } catch (e) {
+    if (!(judged && movedInBetween(e))) throw e;
+    const heldNow = (await prisma.stage.findUnique({ where: { id: stageId }, select: { allowanceWeights: true } }))?.allowanceWeights ?? [];
+    if (!sameFigure(facts[0], "weights", heldNow, wanted)) return splitRefusal(judged, heldNow, wanted);
+    await refresh();
+    return { ok: true };
+  }
   await afterTermChange(eventId, gate.go, `${await roundWordsFor(eventId, stageId)}: handicap split ${shares(stored?.allowanceWeights ?? [])} → ${shares(wanted)}`);
   await refresh();
   return { ok: true };

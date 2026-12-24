@@ -320,7 +320,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/RoundDeadlineControl.tsx": 1,
   "src/components/RoundExpiryBanner.tsx": 1,
   "src/components/RoundReadyCard.tsx": 1,
-  "src/components/RoundTeamScoring.tsx": 4,
   "src/components/RoundVenue.tsx": 3,
   "src/components/ScoreEntryClient.tsx": 2,
   "src/components/ScoreImport.tsx": 2,
@@ -357,18 +356,19 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/RoundDeleteButton.tsx": 1,
   "src/components/rounds/RoundScoreInput.tsx": 1,
   "src/components/rounds/RoundSignUp.tsx": 1,
-  "src/components/rounds/RoundsCard.tsx": 5,
+  "src/components/rounds/RoundsCard.tsx": 4,
   "src/components/rounds/StandingsOverCard.tsx": 1,
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 286;
+const STILL_BARE_IN_ALL = 281;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through
  * `useSeenFigures().press`, the club's defaults and the event's tee through `inWords`) and Entry terms' Save (through the same press)
  * joined with #1895 (the design, sections 4.1, 4.3 and 6.2): a lost answer there took the card, and what was chosen, off the screen.
- * The cup's tile, the league's settings and an individual round's allowance joined through the same press (slot 17, 24 Dec 2026).
+ * The cup's tile, the league's settings, an individual round's allowance and a team round's three terms joined through the same press
+ * (slot 17, 24 Dec 2026).
  */
 const DONE = [
   "src/components/EventSwitcher.tsx",
@@ -379,6 +379,7 @@ const DONE = [
   "src/components/CupTile.tsx",
   "src/components/LeagueSettings.tsx",
   "src/components/RoundAllowance.tsx",
+  "src/components/RoundTeamScoring.tsx",
 ];
 
 const ROOT = process.cwd();

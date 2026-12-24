@@ -80,6 +80,9 @@ const DOORS: Record<string, "saw" | "expectedFrom" | "saw|start"> = {
   setCupSettings: "saw",
   setLeagueSettings: "saw",
   setStageAllowance: "saw",
+  // The other two terms a side's strokes come from, judged the same way (Golf, 24 Dec 2026, third sheet, 2): the split and the count.
+  setStageAllowanceWeights: "saw",
+  setStageCountBest: "saw",
 };
 
 /** From the opening bracket at `from` to the one that closes it. */
@@ -369,6 +372,10 @@ describe("every caller of a door that judges what was seen says what its person 
       ["src/components/RoundAllowance.tsx", "setStageAllowance"],
       ["src/components/RoundTeamScoring.tsx", "setStageAllowance"],
       ["src/components/rounds/RoundsCard.tsx", "setStageAllowance"],
+      ["src/components/RoundTeamScoring.tsx", "setStageAllowanceWeights"],
+      ["src/components/rounds/RoundsCard.tsx", "setStageAllowanceWeights"],
+      ["src/components/RoundTeamScoring.tsx", "setStageCountBest"],
+      ["src/components/rounds/RoundsCard.tsx", "setStageCountBest"],
     ])
       expect(calls.some((c) => c.file === file && c.door === door), `${file} calls ${door}`).toBe(true);
   });

@@ -698,6 +698,12 @@ export function RoundsCard(p: RoundsCardProps) {
     const fact = `${r.id} split`;
     return pressSeen({ sent: { [fact]: { weights: [] } }, shown: { [fact]: { weights: shownSplit(r) } } }, (saw) => setStageAllowanceWeights(r.id, [], false, { saw, by }));
   };
+  /** How many balls count, put back to the format's own with the committee's count the line showed (0 for none): judged the same way. */
+  const clearCount = (r: CardRound): Promise<Sent> => {
+    const fact = `${r.id} count`;
+    const shown = r.team?.countBestOverridden ? (r.team.countBest ?? 0) : 0;
+    return pressSeen({ sent: { [fact]: { countBest: 0 } }, shown: { [fact]: { countBest: shown } } }, (saw) => setStageCountBest(r.id, 0, false, { saw, by: "standard" }));
+  };
   const firstShare = shareAim.changes[0];
   /** The rounds changed share one standard figure: the standard choice says it. Else it is each round's own. */
   const standardShare = recommended > 0 && firstShare ? firstShare : null;
@@ -1293,7 +1299,7 @@ export function RoundsCard(p: RoundsCardProps) {
                 line("balls", "Balls", balls.face, {
                   question: "How many balls count on each hole?",
                   press: ballsPress.press,
-                  way: ballsBack ? { send: () => eachRound(ballsBack, (r) => setStageCountBest(r.id, 0)), words: ROUND_WORDS.ballsSaved, reset: resetTerm } : null,
+                  way: ballsBack ? { send: () => eachRound(ballsBack, clearCount), words: ROUND_WORDS.ballsSaved, reset: resetTerm } : null,
                   editor: ballsPress.on ? (
                     <OneRound rounds={changeable(counted)} start={activeStageId}>
                       {(ctx) => <RoundTeamScoringBlock ctx={ctx} />}
