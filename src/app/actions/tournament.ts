@@ -4001,6 +4001,8 @@ export async function saveMatchHoles(
           const again = await forThisDraw(press);
           return again.ok ? { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) } : again;
         }
+        // Nothing to write, and the page may still hold an older card and what was said beside it (its save landed, the answer did not).
+        await refresh(eventId);
         return { ok: true, writeNo, match: heldAs(owner), ...named };
       }
       clean = judged.card;
@@ -4012,7 +4014,10 @@ export async function saveMatchHoles(
     }
     // The card arriving IS the card stored: nothing to write, and nothing to
     // send back through approval — a replay must not undo a sign-off either.
-    if (!page && sent === stored) return { ok: true, writeNo, match: heldAs(owner) };
+    if (!page && sent === stored) {
+      await refresh(eventId);
+      return { ok: true, writeNo, match: heldAs(owner) };
+    }
   } else {
     /**
      * A SAVE THAT DOES NOT SAY WHAT IT STARTED FROM DOES NOT UNDO A SIGN-OFF
@@ -9099,7 +9104,7 @@ export async function importScores(
         continue;
       }
       // Over the holes tapped so far, as the row has them now; a Final result written out is not holes anybody played.
-      // A concession stands unless the holes are a match won (`scoreOverConcession`); one recorded meanwhile is read again.
+      // A concession stands unless the holes are a match won, and is then kept beneath them (`overTheConcession`); one recorded meanwhile is read again.
       // And only on the pair the row was read for: drawn again meanwhile, "A" is another player's hole (`asDrawn`).
       const terms = await concessionTerms(found.id);
       const seen = sidesOf(found);

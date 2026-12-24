@@ -9,7 +9,8 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * A score that won the card emptied the column at seven doors and kept no copy, so one mistaken score lost a concession, which is final
  * (Rule 3.2b(2)). A door written tomorrow must ask `overTheConcession`, or be named here with why what it writes is no score.
  *
- * Two questions of the source: where the column is given a value of its own, and who asks the rule.
+ * Three questions of the source: where the column is given a value of its own; who asks the rule; and, of every write over a match,
+ * whether it puts holes on it without asking, or moves a concession and leaves the history silent.
  */
 const FILES: string[] = [];
 const sources = new Map<string, string>();
@@ -98,5 +99,153 @@ describe("the column a concession is kept in", () => {
       'const seen = { card, forfeitedBy: m.forfeitedBy ?? "" };',
       "const { holes, forfeitedBy } = onBoard(m);",
     ]) expect(seen(other), other).toBe(false);
+  });
+});
+
+/* ── A door written tomorrow: holes written round the rule, and a concession moved with no line in the history ── */
+
+/** What a statement that writes over a match puts on it, followed through the `const`s of the function it is in. */
+interface Written {
+  /** `file: function` */
+  at: string;
+  /** The columns it names. */
+  names: Set<string>;
+  /** It spreads the rule's own answer, or that of `asStored`, which asks the rule (held below). */
+  asks: boolean;
+  /** It spreads what cannot be followed here: a parameter, another function's answer. That may hold anything. */
+  blind: boolean;
+  /** The rest of that function, after the write. */
+  after: string;
+}
+const WRITERS = ["update", "updateMany", "updateManyAndReturn", "upsert"];
+const ASKS_THE_RULE = ["overTheConcession", "asStored"];
+/** Which save this was, and never what it says (`domain/save-order.ts`, `domain/drawn-as-seen.ts`). */
+const STAMPS = ["STAMPED", "stampsOf"];
+
+function matchWrites(path: string, source: string): Written[] {
+  if (!/\.match\b/.test(source)) return [];
+  const file = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true, path.endsWith("x") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  const found: Written[] = [];
+  const readOne = (call: ts.CallExpression): Written => {
+    let top: ts.Node = call;
+    while (top.parent && !ts.isSourceFile(top.parent)) top = top.parent;
+    const name = ts.isFunctionDeclaration(top) ? top.name?.text : ts.isVariableStatement(top) ? top.declarationList.declarations[0].name.getText() : undefined;
+    const written: Written = { at: `${path}: ${name ?? ""}`, names: new Set(), asks: false, blind: false, after: source.slice(call.end, top.end) };
+    const givenAs = (wanted: string): ts.Expression | undefined => {
+      let given: ts.Expression | undefined;
+      const look = (node: ts.Node): void => {
+        if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === wanted) given = node.initializer;
+        ts.forEachChild(node, look);
+      };
+      look(top);
+      return given;
+    };
+    const follow = (value: ts.Expression | undefined): void => {
+      if (value === undefined) written.blind = true;
+      else if (ts.isParenthesizedExpression(value) || ts.isAwaitExpression(value) || ts.isAsExpression(value) || ts.isSatisfiesExpression(value)) follow(value.expression);
+      else if (value.kind === ts.SyntaxKind.NullKeyword) return;
+      else if (ts.isConditionalExpression(value)) [value.whenTrue, value.whenFalse].forEach(follow);
+      else if (ts.isBinaryExpression(value)) (value.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken ? [value.right] : [value.left, value.right]).forEach(follow);
+      else if (ts.isObjectLiteralExpression(value)) {
+        for (const one of value.properties) {
+          if (ts.isSpreadAssignment(one)) follow(one.expression);
+          else written.names.add(one.name.getText());
+        }
+      } else if (ts.isCallExpression(value)) {
+        const called = value.expression.getText();
+        if (ASKS_THE_RULE.includes(called)) written.asks = true;
+        else if (!STAMPS.includes(called)) written.blind = true;
+      } else if (ts.isIdentifier(value)) {
+        if (!STAMPS.includes(value.text)) follow(givenAs(value.text));
+      } else written.blind = true;
+    };
+    const asked = call.arguments[0];
+    const data = asked && ts.isObjectLiteralExpression(asked) ? asked.properties.find((p) => p.name?.getText() === "data" || p.name?.getText() === "update") : undefined;
+    follow(data && ts.isPropertyAssignment(data) ? data.initializer : data && ts.isShorthandPropertyAssignment(data) ? data.name : undefined);
+    return written;
+  };
+  const walk = (node: ts.Node): void => {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) && WRITERS.includes(node.expression.name.text)) {
+      const table = node.expression.expression;
+      if (ts.isPropertyAccessExpression(table) && table.name.text === "match") found.push(readOne(node));
+    }
+    ts.forEachChild(node, walk);
+  };
+  walk(file);
+  return found;
+}
+/** It names the holes, or may. */
+const writesHoles = (w: Written) => w.names.has("holes") || w.blind;
+
+/** Every other write of a match that names its holes, or spreads what cannot be read here, how often, and why it asks no rule. */
+const HOLES_WITHOUT_THE_RULE: Record<string, { times: number; why: string }> = {
+  "src/app/actions/league.ts: markAbsentPair": { times: 1, why: "a pair that did not turn up, or the match put back to be played" },
+  "src/app/actions/league.ts: setLeagueSettings": { times: 1, why: "the same matches, by the league's new answer for them" },
+  "src/app/actions/play.ts: savePlayMatchResult": { times: 1, why: "a typed result, which ends a concession (`clearsConcession`)" },
+  "src/app/actions/tournament.ts: applyMatchResult": { times: 1, why: "the same, at the desk" },
+  "src/app/actions/tournament.ts: importScores": { times: 1, why: "the same, from a file" },
+  "src/app/actions/tournament.ts: clearMatch": { times: 1, why: "a Clear, which ends everything on the match" },
+  "src/app/actions/tournament.ts: clearRoundScores": { times: 1, why: "the same, for a round" },
+  "src/lib/services/cup-lineup.ts: roundHolesOn": { times: 2, why: "a round nobody has scored, given another length: blank holes; then the nine its matches are on" },
+  "src/lib/services/match-started-from.ts: ruleOnTheCard": { times: 1, why: "an entry put back as it was kept, its own concession with it (`putBack`)" },
+  "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { times: 1, why: "worked by `matchAtTheChosenCourse`, which asks `asStored`" },
+  "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { times: 1, why: "the course, the tees and the nine: no hole" },
+  "src/lib/services/round-venue.ts: writeRoundVenue": { times: 1, why: "the same" },
+};
+
+describe("a door written tomorrow", () => {
+  let writes: Written[] = [];
+  beforeAll(() => {
+    writes = [...sources].flatMap(([file, src]) => matchWrites(file, src));
+  }, WHOLE_TREE_SWEEP_TIMEOUT);
+  const counted = (some: Written[]) => some.reduce<Record<string, number>>((all, { at }) => ({ ...all, [at]: (all[at] ?? 0) + 1 }), {});
+  /** What the sweep refuses, asked of the source and of the planted doors below alike. */
+  const roundTheRule = (some: Written[]) => some.filter((w) => writesHoles(w) && !w.asks);
+  const unsaid = (some: Written[]) => some.filter((w) => w.asks && !/\bawait recordConcession\(/.test(w.after));
+
+  it("that writes a match's holes spreads the rule's answer, or is named here with why it asks nothing", () => {
+    expect(counted(roundTheRule(writes)), "holes written over a match with nothing said of a concession: spread `overTheConcession(...)` (services/concession-kept.ts), or name the door here").toEqual(
+      Object.fromEntries(Object.entries(HOLES_WITHOUT_THE_RULE).map(([at, { times }]) => [at, times])),
+    );
+    expect(counted(writes.filter((w) => w.asks)), "CONTROL: the doors that ask are read").toEqual({
+      "src/app/actions/play.ts: savePlayMatchHoles": 1,
+      "src/app/actions/tournament.ts: saveMatchHoles": 1,
+      "src/app/actions/tournament.ts: importScores": 1,
+      "src/lib/services/match-from-cards.ts: storeFromCards": 1,
+      "src/lib/services/match-from-cards.ts: moveMatchTo": 1,
+      "src/lib/services/match-from-cards.ts: workAgainOnTheNewCard": 1,
+      "src/lib/services/tapped-holes-write.ts: writeTappedHoles": 1,
+    });
+    expect(sources.get("src/lib/services/match-from-cards.ts"), "and what a course's three doors spread asks it for them").toMatch(/async function asStored\((?:(?!\n(?:export )?(?:async )?function)[\s\S])*\boverTheConcession\(/);
+  });
+
+  it("that can move a concession writes the history's line after it", () => {
+    expect(unsaid(writes).map((w) => w.at), "a concession set aside or brought back with nothing in the history: `await recordConcession(...)` once the write has landed").toEqual([]);
+    // Two write it in the transaction that moves the concession, so not through `recordConcession`.
+    const [putBack] = writes.filter((w) => w.at.endsWith(": ruleOnTheCard") && writesHoles(w));
+    expect(putBack.after).toMatch(/concessionOnRecord\([\s\S]*auditLog\.create\([^)]*\.\.\.line\b/);
+    const [chosen] = writes.filter((w) => w.at.endsWith(": chooseTheCourseItWasPlayedOn") && writesHoles(w));
+    expect(chosen.after).toMatch(/auditLog\.createMany\([\s\S]*\.\.\.m\.conceded\b/);
+    expect(sources.get("src/lib/services/round-course-put-right.ts")).toMatch(/\bconceded: concessionOnRecord\(/);
+  });
+
+  it("CONTROL: planted, each is refused, and one that does both is not", () => {
+    const door = (body: string) => matchWrites("src/zz.ts", `export async function zzDoor(id: string, holes: string, more: object) {\n${body}\n}`);
+    const RULE_ASKED = "const wrote = { holes, ...overTheConcession(terms, { row, holes: card, startHole, entryUnder: \"\" }) };";
+    for (const body of [
+      "await prisma.match.updateMany({ where: { id, holes: \"[]\" }, data: { holes, scoreStatus: \"pending\" } });",
+      "const data = { holes };\nawait tx.match.update({ where: { id }, data });",
+      "await tx.match.update({ where: { id }, data: { ...more, ...STAMPED } });",
+      "await tx.match.update({ where: { id }, data: { ...(blank ? noResult(18) : {}) } });",
+    ]) expect(roundTheRule(door(body)).map((w) => w.at), body).toEqual(["src/zz.ts: zzDoor"]);
+    for (const body of [
+      `${RULE_ASKED}\nawait prisma.match.updateMany({ where: { id }, data: { ...wrote, ...STAMPED } });`,
+      "await prisma.match.updateMany({ where: { id, holes }, data: { scoreStatus: \"disputed\", under: \"\", ...STAMPED } });",
+    ]) expect(roundTheRule(door(body)), body).toEqual([]);
+
+    const second = `${RULE_ASKED}\nawait prisma.match.updateMany({ where: { id }, data: { ...wrote } });`;
+    expect(unsaid(door(second)).map((w) => w.at), "a second door with no line").toEqual(["src/zz.ts: zzDoor"]);
+    expect(unsaid(door(`await recordConcession(eventId, row, wrote);\n${second}`)).length, "said before it has landed").toBe(1);
+    expect(unsaid(door(`${second}\nawait recordConcession(eventId, row, wrote);`))).toEqual([]);
   });
 });

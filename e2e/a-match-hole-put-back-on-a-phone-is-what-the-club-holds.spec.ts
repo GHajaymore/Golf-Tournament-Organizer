@@ -3,6 +3,7 @@ import { test, expect, closeAll, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { prisma, makeClub, makeEvent, dropClub, signInWith, memberSession, dayIn } from "./rounds-fixture";
 import { live } from "./live";
+import { LONG_NAMES, overflowing, pageSidewaysPx } from "./overflow";
 
 /**
  * A HOLE PUT BACK ON A PLAYER'S PHONE, AFTER ITS SAVE'S ANSWER WAS LOST, IS THE HOLE THE CLUB HOLDS (19 Dec 2026).
@@ -16,17 +17,21 @@ import { live } from "./live";
  *
  * Own club `zz-tapback-*`, invented names, `@example.invalid`, dropped in a `finally`. A phone only: the desk has its own spec
  * (`a-score-put-back-is-what-the-club-holds.spec.ts`).
+ *
+ * AND A HOLE PUT RIGHT UNDER A CONCESSION (24 Dec 2026): a mistaken 17 wins the card, the line says that the concession is kept beneath
+ * it, whole at 393 and at 320, and it is gone once 17 is right.
  */
 
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const chip = (page: Page, hole: number) => page.getByRole("button", { name: new RegExp(`^Hole ${hole},`) });
-/** Hole 1 opened and given to this player. */
-async function giveFirst(page: Page, to: string) {
-  await chip(page, 1).click();
-  const asked = page.getByRole("group", { name: "Who won hole 1", exact: true });
-  await expect(asked, "the card did not open on the 1st").toBeVisible();
-  await asked.getByRole("button", { name: new RegExp(`^Hole 1 to ${literal(to)}`) }).click();
+/** A hole opened and given to this player. */
+async function give(page: Page, hole: number, to: string) {
+  await chip(page, hole).click();
+  const asked = page.getByRole("group", { name: `Who won hole ${hole}`, exact: true });
+  await expect(asked, `the card did not open on hole ${hole}`).toBeVisible();
+  await asked.getByRole("button", { name: new RegExp(`^Hole ${hole} to ${literal(to)}`) }).click();
 }
+const giveFirst = (page: Page, to: string) => give(page, 1, to);
 
 test("My match: a hole put back after a lost answer is what the club holds, and is not called Sent before it is", async ({ browser, baseURL }, info) => {
   test.skip(info.project.name !== "phone", "a player's phone: the desk has its own spec");
@@ -106,6 +111,91 @@ test("My match: a hole put back after a lost answer is what the club holds, and 
     expect(errors.filter((e) => !/Load failed|Failed to fetch|NetworkError/.test(e)), errors.join("\n")).toEqual([]);
   } finally {
     letGo();
+    await closeAll(phone);
+    await dropClub(mark);
+    await prisma.$disconnect();
+  }
+});
+
+/**
+ * Ann is 2 up after 16 and Ben concedes. She gives herself 17 by mistake: 3&1 by the card. Her phone is told by its own save, with nothing
+ * loaded again. Then 17 goes to Ben, as it was played: 1 up with 1 to play is not won, and his concession decides the match again.
+ */
+test("My match: a concession kept beneath a won card is said, whole on the screen, and no longer once the score is put right", async ({ browser, baseURL }, info) => {
+  test.skip(info.project.name === "desktop", "a player's phone, at 393 and at 320");
+  test.setTimeout(120_000);
+  const mark = `zz-beneath-${info.project.name}`;
+  const phone = await browser.newContext({ ...info.project.use, baseURL, serviceWorkers: "block", storageState: { cookies: [], origins: [] } });
+  const errors: string[] = [];
+  try {
+    const club = await makeClub(mark, { timeZone: "UTC" });
+    const { event, stages, players, flights } = await makeEvent(club, "Spring Round Robin", {
+      status: "live",
+      stages: [{ type: "Round Robin", format: "Match Play", scoringBasis: "gross", holes: 18, playedOn: dayIn("UTC") }],
+      players: 2,
+      flights: 1,
+      event: { launchedAt: new Date(), format: "match", scoreEntryBy: "players", scoreEntryWindow: "during" },
+    });
+    const [me, other] = players;
+    // The longest names the app is asked to draw, for the line says both.
+    for (const [i, one] of [me, other].entries()) await prisma.player.update({ where: { id: one.id }, data: { name: LONG_NAMES[i] } });
+    const [ann, ben] = LONG_NAMES;
+    const match = await prisma.match.create({
+      data: {
+        eventId: event.id, stageId: stages[0].id, groupId: flights[0].id, round: 1, playerAId: me.id, playerBId: other.id,
+        holes: JSON.stringify(["A", "A", ...new Array<string>(14).fill("H"), null, null]), forfeitedBy: other.id, scoredAt: new Date(),
+      },
+    });
+    const atTheClub = async () => {
+      const row = await prisma.match.findUniqueOrThrow({ where: { id: match.id } });
+      return { seventeen: (JSON.parse(row.holes) as (string | null)[])[16], conceded: row.forfeitedBy === other.id };
+    };
+
+    const { session } = await memberSession(event.id, me.email!, ann);
+    await signInWith(phone, baseURL!, session, event.id);
+    const page = await phone.newPage();
+    watchPageErrors(page, errors, "the player");
+    const open = async () => {
+      await page.goto(`/me/match?m=${encodeURIComponent(match.id)}`);
+      await expect(page.getByRole("heading", { level: 1, name: new RegExp(literal(ben)) })).toBeVisible({ timeout: 30_000 });
+      await live(chip(page, 17));
+    };
+    // By its words: "Match over" is a status on this card too.
+    const said = page.getByRole("status").filter({ hasText: "conceded this match" });
+    await open();
+    await expect(said, "CONTROL: the concession decides, and nothing is said of the scores").toHaveCount(0);
+
+    await test.step("a mistaken 17 wins the card, and the line says what became of the concession", async () => {
+      await give(page, 17, ann);
+      await expect.poll(atTheClub, { timeout: 20_000, message: "the club did not store 17 and set the concession aside" }).toEqual({ seventeen: "A", conceded: false });
+      await expect(said, "the card's own save did not bring the line").toHaveText(
+        `${ben} conceded this match. The scores now make ${ann} the winner, 3&1, so the scores decide. If a score is wrong, put it right and the concession stands again.`,
+        { timeout: 20_000 },
+      );
+      await said.scrollIntoViewIfNeeded();
+      await expect(said, "the line is not whole on the screen").toBeInViewport({ ratio: 1 });
+      // Its words, and not only its box: words that do not wrap run out of a box that fits.
+      const words = await said.evaluate((el) => {
+        const all = document.createRange();
+        all.selectNodeContents(el);
+        const { left, right } = all.getBoundingClientRect();
+        return { left, right };
+      });
+      expect(words.left, "the line starts left of the screen").toBeGreaterThanOrEqual(0);
+      expect(words.right, "the line runs past the right edge").toBeLessThanOrEqual(page.viewportSize()!.width);
+      expect(await overflowing(page), "something runs past the edge beside the line").toEqual([]);
+      expect(await pageSidewaysPx(page), "the page scrolls sideways").toBeLessThanOrEqual(0);
+    });
+
+    await test.step("17 put right: the line goes, the concession stands, and the page opened again says nothing of it", async () => {
+      await give(page, 17, ben);
+      await expect(said, "the line is said over a card that is not won").toHaveCount(0);
+      await expect.poll(atTheClub, { timeout: 20_000, message: "the concession does not stand again" }).toEqual({ seventeen: "B", conceded: true });
+      await open();
+      await expect(said).toHaveCount(0);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
     await closeAll(phone);
     await dropClub(mark);
     await prisma.$disconnect();

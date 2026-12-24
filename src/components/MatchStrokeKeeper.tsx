@@ -311,7 +311,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
               ? `Match over: ${matchStandingText(standing, sideA, sideB)}.`
               : matchStandingText(standing, sideA, sideB)}
         </p>
-        <ConcessionBeneath line={props.match.concededLine} won={standing.complete} />
+        <ConcessionBeneath match={props.match} holes={padded} />
 
         <HoleByHoleCard
           players={[{ id: "me", name: props.holderName, shotsOn: (h: number) => props.card.shots[h] ?? 0 }]}

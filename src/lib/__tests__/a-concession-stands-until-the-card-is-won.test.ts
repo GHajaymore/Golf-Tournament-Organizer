@@ -17,6 +17,8 @@ import { readSource } from "./source";
  */
 const fake = await vi.hoisted(async () => (await import("./stand-in-db")).standInDb());
 const who = vi.hoisted(() => ({ role: "admin" }));
+/** How often a page was told to draw itself again: what brings a screen the club's holes and the line about them, together. */
+const pages = vi.hoisted(() => ({ drawnAgain: 0 }));
 /** What somebody else does between a door's read of the match and its write. */
 const race = vi.hoisted(() => ({ lands: null as (() => void) | null }));
 vi.mock("@/lib/services/course-not-chosen", async (orig) => ({ ...(await orig<object>()), courseNotChosenRefusal: async () => null }));
@@ -35,7 +37,7 @@ vi.mock("@/lib/db", () => ({
           }),
   }),
 }));
-vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => {}, revalidateTag: () => {} }));
+vi.mock("next/cache", () => ({ unstable_cache: (fn: () => unknown) => fn, revalidatePath: () => void (pages.drawnAgain += 1), revalidateTag: () => {} }));
 vi.mock("next/headers", () => ({ headers: async () => new Map(), cookies: async () => ({ get: () => undefined, set: () => {}, delete: () => {} }) }));
 vi.mock("@/lib/auth", async (orig) => ({
   ...(await orig<object>()),
@@ -66,6 +68,11 @@ const WON = `${NINE}AAHHH`;
 /** Three each and the rest halved: level after eighteen. */
 const LEVEL = "AAABBBHHHHHHHHHHHH";
 const match = () => (fake.db.Match as Row[])[0];
+const beneath = () => concessionUnder(match() as { holes: string; forfeitedBy: string; under: string });
+/** What the history says of the concession, in order. */
+const history = () => ((fake.db.AuditLog ?? []) as Row[]).filter((l) => String(l.action).startsWith("match.concession")).map((l) => `${l.action}: ${l.detail}`);
+const ASIDE = "match.concession.beneath: Conceded by bea. The scores now make ann the winner, 5&4, so the scores decide. The concession is kept";
+const AGAIN = "match.concession.again: Conceded by bea. The scores no longer make a winner, so the concession decides the match again";
 
 function conceded(over: Row = {}, stage: Row = {}) {
   fake.add("Stage", { id: "s", eventId: "e", position: 0, type: "Round Robin", format: "Match Play", scoringBasis: "gross", ...stage });
@@ -109,9 +116,10 @@ describe.each(DOORS)("%s, over a concession", (_door, send) => {
     expect(await send(LEVEL)).toMatchObject({ ok: true });
     expect(match()).toMatchObject({ holes: JSON.stringify(holes(LEVEL)), forfeitedBy: "bea", scoredAt: SETTLED });
   });
-  it("a card that is won is the result, and the concession comes off", async () => {
+  it("a card that is won is the result, and the concession comes off, on the record once", async () => {
     conceded();
     expect(await send(WON)).toMatchObject({ ok: true });
+    expect(history()).toEqual([ASIDE]);
     expect(match()).toMatchObject({ holes: JSON.stringify(holes(WON)), forfeitedBy: "" });
     expect(+(match().scoredAt as Date), "scored now, not on the day of the concession").toBeGreaterThan(+SETTLED);
   });
@@ -119,6 +127,26 @@ describe.each(DOORS)("%s, over a concession", (_door, send) => {
     conceded({ forfeitedBy: "" });
     expect(await send(LATE)).toMatchObject({ ok: true });
     expect(match()).toMatchObject({ forfeitedBy: "", scoredAt: null });
+  });
+});
+
+/**
+ * THE LINE ABOUT A CONCESSION IS SHOWN WITH THE HOLES IT WAS SENT WITH (`concessionLineHolds`), so a screen whose save is taken must be
+ * sent both again. Also where the club held the card already, the first answer having been lost: there is nothing to write, and the
+ * page is as old as before.
+ */
+describe.each([
+  ...DOORS.filter(([door]) => !/older page|a file/.test(door)),
+  ["the desk's holes, in their order", (w) => T.saveMatchHoles("m", holes(w), [holes(NINE)], undefined, undefined, { p: "zzpage0001", seen: 0, n: new Array<number>(18).fill(1) })],
+] as typeof DOORS)("%s, taken", (_door, send) => {
+  it("draws the page again, and so does the same save sent again", async () => {
+    conceded();
+    for (const time of ["taken", "sent again, its answer lost"]) {
+      pages.drawnAgain = 0;
+      expect(await send(WON), time).toMatchObject({ ok: true });
+      expect(match(), time).toMatchObject({ holes: JSON.stringify(holes(WON)), forfeitedBy: "" });
+      expect(pages.drawnAgain, time).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -169,11 +197,9 @@ describe("Undo concession", () => {
  */
 describe("a concession kept beneath a won card", () => {
   const RIGHT = `${NINE}AH`;
-  const beneath = () => concessionUnder(match() as { holes: string; forfeitedBy: string; under: string });
-  const history = () => ((fake.db.AuditLog ?? []) as Row[]).filter((l) => String(l.action).startsWith("match.")).map((l) => `${l.action}: ${l.detail}`);
   const shown = { card: holes(WON), forfeitedBy: "" };
-  const won = async (over?: Row) => {
-    conceded(over);
+  const won = async (over?: Row, stage?: Row) => {
+    conceded(over, stage);
     expect(await T.saveMatchHoles("m", holes(WON), [holes(NINE)])).toMatchObject({ ok: true });
     expect([match().forfeitedBy, beneath()], "CONTROL: set aside, and kept").toEqual(["", "bea"]);
   };
@@ -181,13 +207,12 @@ describe("a concession kept beneath a won card", () => {
 
   it("the history has one line when it is set aside and one when it comes back", async () => {
     await won();
-    const aside = "match.concession.beneath: Conceded by bea. The scores now make ann the winner, 5&4, so the scores decide. The concession is kept";
-    expect(history()).toEqual([aside]);
+    expect(history()).toEqual([ASIDE]);
     expect(await T.saveMatchHoles("m", holes(`${WON}H`), [holes(WON)]), "another score, on a card still won").toMatchObject({ ok: true });
-    expect(history()).toEqual([aside]);
+    expect(history()).toEqual([ASIDE]);
     expect(await T.saveMatchHoles("m", holes(RIGHT), [holes(`${WON}H`)])).toMatchObject({ ok: true });
     expect(match()).toMatchObject({ forfeitedBy: "bea", scoreStatus: "pending" });
-    expect(history()).toEqual([aside, "match.concession.again: Conceded by bea. The scores no longer make a winner, so the concession decides the match again"]);
+    expect(history()).toEqual([ASIDE, AGAIN]);
   });
 
   it("a dispute approves nothing, and nor does putting the match back to be scored again: it is still kept", async () => {
@@ -196,6 +221,28 @@ describe("a concession kept beneath a won card", () => {
     expect([match().scoreStatus, beneath()]).toEqual(["disputed", "bea"]);
     expect(await T.reopenMatch("m")).toEqual({ ok: true });
     expect(beneath()).toBe("bea");
+    expect(await putRight()).toMatchObject({ ok: true });
+    expect(match().forfeitedBy).toBe("bea");
+  });
+
+  it.each([
+    ["signed in", () => ((who.role = "player"), T.confirmMatch("m", shown))],
+    ["by round code", () => P.confirmPlayMatch("m", shown)],
+  ] as [string, () => Promise<unknown>][])("one signature of the two this club asks for, %s, does not approve it: it is still kept", async (_door, sign) => {
+    Object.assign((fake.db.Event as Row[])[0], { scoreApproval: "players", attestBy: "all" });
+    await won({}, { endCheck: "on" });
+    expect(await sign(), "CONTROL: signed, and one still to sign").toMatchObject({ ok: true, status: "pending", outstanding: 1 });
+    expect([match().scoreStatus, match().attestedBy, beneath()]).toEqual(["pending", JSON.stringify(["bea"]), "bea"]);
+    who.role = "admin";
+    expect(await putRight()).toMatchObject({ ok: true });
+    expect(match()).toMatchObject({ holes: JSON.stringify(holes(RIGHT)), forfeitedBy: "bea" });
+  });
+
+  it("a dispute by round code approves nothing either: it is still kept", async () => {
+    await won({}, { endCheck: "on" });
+    expect(await P.disputePlayMatch("m", shown)).toMatchObject({ ok: true, status: "disputed" });
+    expect([match().scoreStatus, beneath()]).toEqual(["disputed", "bea"]);
+    expect(await T.reopenMatch("m")).toEqual({ ok: true });
     expect(await putRight()).toMatchObject({ ok: true });
     expect(match().forfeitedBy).toBe("bea");
   });
@@ -223,12 +270,43 @@ describe("a concession kept beneath a won card", () => {
     }
   });
 
+  /** The day after, where players approve, the clock has approved it; an hour after, nobody has. */
+  const HOURS: [number, string][] = [[1, "bea"], [25, ""]];
+  const settledHoursAgo = (hours: number) => void (match().scoredAt = new Date(Date.now() - hours * 60 * 60 * 1000));
+
+  it.each(HOURS)("on stroke cards, %i hours on, a score put right leaves the concession of: '%s'", async (hours, conceder) => {
+    Object.assign((fake.db.Event as Row[])[0], { scoreApproval: "players" });
+    conceded();
+    expect(await T.saveMatchScorecard("m", "B", beaCard(WON), beaCard(NINE))).toMatchObject({ ok: true });
+    expect(beneath(), "CONTROL: set aside, and kept").toBe("bea");
+    settledHoursAgo(hours);
+    expect(await T.saveMatchScorecard("m", "B", beaCard(RIGHT), beaCard(WON))).toMatchObject({ ok: true });
+    expect(match()).toMatchObject({ holes: JSON.stringify(holes(RIGHT)), forfeitedBy: conceder });
+    if (hours > 24) expect(match().scoredAt, "nobody's result has a day").toBeNull();
+  });
+
+  it.each(HOURS)("holes entered at the desk, conceded, and kept under a stroke card that wins: %i hours on, taken off, they come back with the concession of: '%s'", async (hours, conceder) => {
+    Object.assign((fake.db.Event as Row[])[0], { scoreApproval: "players" });
+    conceded();
+    const none: (number | null)[] = new Array<null>(18).fill(null);
+    // Bea has no card, so the nine holes are somebody's entry and not the cards' own.
+    (fake.db.MatchScorecard as Row[])[1].strokes = JSON.stringify(none);
+    expect(await T.saveMatchScorecard("m", "B", beaCard(WON), none, undefined, [holes(NINE)])).toMatchObject({ ok: true });
+    expect([match().holes, match().forfeitedBy, beneath()], "CONTROL: the card wins, and both are kept").toEqual([JSON.stringify(holes(WON)), "", "bea"]);
+    settledHoursAgo(hours);
+    expect(await T.saveMatchScorecard("m", "B", none, beaCard(WON), undefined, [holes(WON)])).toMatchObject({ ok: true });
+    expect(match()).toMatchObject({ holes: JSON.stringify(holes(NINE)), forfeitedBy: conceder });
+    expect(beneath()).toBe("");
+    expect(history(), "the entry came back with the concession, or without it").toEqual(conceder ? [ASIDE, AGAIN] : [ASIDE]);
+  });
+
   it("Undo concession ends it, says whose it was, and moves nothing of the result", async () => {
     await won();
     const { holes: card, scoredAt, scoreStatus } = match();
     expect(await T.forfeitMatch("m", "")).toEqual({ ok: true });
     expect(match()).toMatchObject({ holes: card, scoredAt, scoreStatus, forfeitedBy: "", under: "" });
-    expect(history().at(-1)).toBe("match.forfeit.undo: Forfeit removed (was bea)");
+    const last = (fake.db.AuditLog as Row[]).at(-1);
+    expect(`${last?.action}: ${last?.detail}`).toBe("match.forfeit.undo: Forfeit removed (was bea)");
     expect(await putRight()).toMatchObject({ ok: true });
     expect(match().forfeitedBy).toBe("");
   });

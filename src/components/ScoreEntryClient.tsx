@@ -2010,11 +2010,7 @@ function EntryScreen({
             </div>
           </div>
 
-          {active.concededLine && resolution.complete && (
-            <div style={{ marginTop: 10 }}>
-              <ConcessionBeneath line={active.concededLine} won />
-            </div>
-          )}
+          <ConcessionBeneath match={active} holes={holes} above={10} />
 
           {cardWaits ? (
             <div style={{ marginTop: 12 }}>{oldTypingNote(active.id)}</div>

@@ -847,7 +847,7 @@ function TapCard(props: MatchKeeperProps) {
             <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{text}</p>
           );
         })()}
-        <ConcessionBeneath line={m.concededLine} won={resolveMatch(holes, readFrom).complete} />
+        <ConcessionBeneath match={m} holes={holes} />
 
         {/* ONE HOLE AT A TIME (2026-10-07). This was eighteen tiles of three
             13px buttons about 28px tall under the thumb of somebody walking

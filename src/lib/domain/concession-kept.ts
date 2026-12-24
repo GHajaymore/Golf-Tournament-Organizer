@@ -1,5 +1,5 @@
 import { concessionUnder, withConcession } from "./entry-under";
-import { concessionRefusal, matchIsOver, resolveMatch, sideThatConceded } from "./match";
+import { concessionRefusal, matchIsOver, resolveMatch, sideThatConceded, storedMatchStart } from "./match";
 import { holesIn } from "./match-started-from";
 import type { HoleResult } from "./types";
 
@@ -86,6 +86,17 @@ export function concessionBeneathWords(match: Named & ConcessionRow, startHole: 
   if (conceded === null || won === null) return null;
   const [gone, winner] = [conceded === "A" ? names.a : names.b, won.winner === "A" ? names.a : names.b];
   return `${gone} conceded this match. The scores now make ${winner} the winner, ${won.margin}, so the scores decide. If a score is wrong, put it right and the concession stands again.`;
+}
+
+/**
+ * Whether that line is true of the holes a screen is showing. The club worked it out for the holes it sent beside it, and a phone
+ * or the desk shows a tap before the club has it: with 18 changed to a half the match is level, and with 17 given to the other
+ * side it has another winner. So: the holes the club sent, and a match won on them.
+ */
+export function concessionLineHolds(sent: { holes: HoleResult[]; startHole?: number }, onScreen: readonly HoleResult[]): boolean {
+  const holes = [...onScreen];
+  const asSent = Array.from({ length: Math.max(holes.length, sent.holes.length) }).every((_, i) => (holes[i] ?? null) === (sent.holes[i] ?? null));
+  return asSent && concessionRefusal(holes, storedMatchStart(holes, sent.startHole ?? 1)) !== null;
 }
 
 /** The history's two lines: set aside by a won card, and standing again. */

@@ -146,6 +146,8 @@ const cardByCode = (read: HoleResult[], next: HoleResult[]) => (withCode("ben"),
 const DOORS: Record<string, Door> = {
   "a tap, signed in": { keptBy: "holes", putRight: null, send: (read, next) => (signIn("ann"), keepMyMatchHoles(matchId, next, read)) },
   "a tap, by round code": { keptBy: "holes", putRight: null, send: tapByCode },
+  // A page from before 12 Dec 2026 does not say what it had read.
+  "a tap, by round code, an older page": { keptBy: "holes", putRight: null, send: (_read, next) => (withCode("ben"), savePlayMatchHoles(matchId, next)) },
   "the desk's holes": { keptBy: "holes", putRight: null, send: (read, next) => (desk(), saveMatchHoles(matchId, next, [read])) },
   "the desk's stroke card": { keptBy: "cards", putRight: null, send: (read, next) => (desk(), saveMatchScorecard(matchId, "B", bens(next), bens(read))) },
   "a stroke card, by round code": { keptBy: "cards", putRight: null, send: cardByCode },
@@ -342,6 +344,16 @@ describe.each([
     await saved(door, LEVEL, BEN_1_UP);
     expect(await lineOn(screen)).toBe("Ben, 1up");
   });
+});
+
+/** A day on, where players approve, the clock has approved the result: what was kept beneath it has ended, and nothing is said of it. */
+it.each(["the desk", "Ann's phone, signed in"] as Screen[])("a won card a day old, on %s: the line is gone", async (screen) => {
+  const door = DOORS["the desk's holes"];
+  await conceded(door.keptBy, TWO_UP, "ben");
+  await saved(door, TWO_UP, ANN_3_AND_1);
+  expect(await lineOn(screen), "CONTROL: said while it waits for approval").toBe("Ann, 3&1");
+  await prisma.match.update({ where: { id: matchId }, data: { scoredAt: new Date(Date.now() - 25 * 60 * 60 * 1000) } });
+  expect(await lineOn(screen)).toBe("no line");
 });
 
 /**

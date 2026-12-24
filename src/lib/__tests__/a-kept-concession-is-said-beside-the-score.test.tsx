@@ -5,7 +5,7 @@ import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { MatchFollow } from "@/components/PlayGroupKeeping";
 import { ScoreEntryClient, type EntryMatch } from "@/components/ScoreEntryClient";
-import { concessionBeneathWords } from "@/lib/domain/concession-kept";
+import { concessionBeneathWords, concessionLineHolds } from "@/lib/domain/concession-kept";
 import type { HoleResult } from "@/lib/domain/types";
 import type { KeptMatch } from "@/lib/services/match-card";
 import { act, pressable } from "./pressable";
@@ -41,6 +41,11 @@ const BEN = "zz-Ben Birch";
 const TWO_UP: HoleResult[] = ["A", "A", ...new Array<HoleResult>(14).fill("H"), null, null];
 const WON: HoleResult[] = [...TWO_UP.slice(0, 16), "A", null];
 const LINE = `${BEN} conceded this match. The scores now make ${ANN} the winner, 3&1, so the scores decide. If a score is wrong, put it right and the concession stands again.`;
+/** Put right on this screen: 17 halved is still a card won, 2&1; and 17 to Ben is not won, 1 up with 1 to play. */
+const HALVED_17: HoleResult[] = [...TWO_UP.slice(0, 16), "H", null];
+const LINE_2_AND_1 = LINE.replace("3&1", "2&1");
+/** A hole each and sixteen halves: over, and nobody won it. */
+const ALL_SQUARE: HoleResult[] = ["A", "B", ...new Array<HoleResult>(16).fill("H")];
 const FOURS = new Array<number>(18).fill(4);
 const INDEX = Array.from({ length: 18 }, (_, i) => i + 1);
 
@@ -67,6 +72,23 @@ it("CONTROL: the line drawn here is the rule's own", () => {
   expect(concessionBeneathWords({ playerAId: "ann", playerBId: "ben", holes: JSON.stringify(WON), forfeitedBy: "", absentSide: "", under }, 1, { a: ANN, b: BEN })).toBe(LINE);
 });
 
+/** The one question all four screens ask of the line they were sent (the Principal Engineer's review, 24 Dec 2026, finding 1). */
+describe("the line is true of the holes on the screen", () => {
+  /** Ann a hole up from the 1st, Ben from the 2nd, and halved to the 17th. The 18th decides. */
+  const last = (h: HoleResult): HoleResult[] => ["A", "B", ...new Array<HoleResult>(15).fill("H"), h];
+  it.each([
+    ["CONTROL: the holes as the club sent them", WON, WON, true],
+    ["CONTROL: sent without the hole nobody has played", WON.slice(0, 17), WON, true],
+    ["18 put right to a half: all square after 18", last("B"), last("H"), false],
+    ["18 changed to Ann's: the other winner", last("B"), last("A"), false],
+    ["17 changed to a half: Ann still, by another margin", WON, HALVED_17, false],
+    ["17 given to Ben: under way again", WON, [...TWO_UP.slice(0, 16), "B", null], false],
+    ["all square after 18 at the club too", ALL_SQUARE, ALL_SQUARE, false],
+  ] as [string, HoleResult[], HoleResult[], boolean][])("%s", (_what, sent, onScreen, holds) => {
+    expect(concessionLineHolds({ holes: sent }, onScreen)).toBe(holds);
+  });
+});
+
 describe.each(CARDS)("%s", (_card, screen) => {
   const said = (m: KeptMatch) => words(renderToStaticMarkup(screen(m)));
   it("says that Ben conceded, that the scores decide, and what to do if one is wrong", () => {
@@ -79,11 +101,44 @@ describe.each(CARDS)("%s", (_card, screen) => {
   it("stops saying it where the holes on this screen no longer make a winner", () => {
     expect(said(match(TWO_UP, LINE))).not.toContain("so the scores decide");
   });
+  it("all square after 18 is over and nobody has won it: nothing said", () => {
+    expect(said(match(ALL_SQUARE, LINE))).not.toContain("conceded this match");
+  });
+});
+
+const wait = (ms = 10) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+describe("a tap on the card kept by taps", () => {
+  let phone: Awaited<ReturnType<typeof pressable>>;
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    phone = await pressable(<i />);
+  });
+  afterEach(() => {
+    phone.close();
+    vi.useRealTimers();
+  });
+  const saveHoles = async (_id: string, holes: HoleResult[]) => ({ ok: true, holes });
+  const open = async (m: KeptMatch) => {
+    phone.show(<MatchKeeper {...drawnFor} match={m} holes={18} pars={FOURS} saveHoles={saveHoles} saveResult={ok} />);
+    await wait(1_500);
+  };
+
+  it("changes the holes before the club has them, and the line goes; its own save brings the club's holes and line together, and it is said again", async () => {
+    await open(match(WON, LINE));
+    expect(phone.text(), "CONTROL: holes as sent").toContain(LINE);
+    phone.press(phone.button(/^Hole 17, /));
+    phone.press(phone.button("Hole 17 halved"));
+    expect(phone.text(), "CONTROL: the tap is on the card, and won by another margin").toContain("Match over");
+    expect(phone.text(), "3&1 was said over a card that reads 2&1").not.toContain("conceded this match");
+    await wait(1_500);
+    await open(match(HALVED_17, LINE_2_AND_1));
+    expect(phone.text()).toContain(LINE_2_AND_1);
+  });
 });
 
 describe("the desk", () => {
   let desk: Awaited<ReturnType<typeof pressable>>;
-  const wait = (ms = 10) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
   beforeEach(async () => {
     vi.useFakeTimers();
     forfeits.sent = [];
@@ -114,6 +169,20 @@ describe("the desk", () => {
     desk.press(desk.button(/Undo it/));
     await wait();
     expect(forfeits.sent.map((a) => a.slice(0, 2))).toEqual([["m1", ""]]);
+  });
+  it("a tap changes the holes, and the line goes; the save brings holes and line together, and it is said again", async () => {
+    await open({ concededLine: LINE });
+    expect(desk.text(), "CONTROL: holes as sent").toContain(LINE);
+    desk.press(desk.button("Hole 17 halved"));
+    expect(desk.text(), "3&1 was said over a card that reads 2&1").not.toContain("conceded this match");
+    await wait(1_500);
+    await open({ holes: HALVED_17, concededLine: LINE_2_AND_1 });
+    expect(desk.text()).toContain(LINE_2_AND_1);
+  });
+  it("all square after 18 is over and nobody has won it: nothing said", async () => {
+    await open({ holes: ALL_SQUARE, concededLine: LINE });
+    expect(desk.text(), "CONTROL: the match is on the screen, over").toContain("Final");
+    expect(desk.text()).not.toContain("conceded this match");
   });
   it("an assistant is told, and is offered no press the club would refuse", async () => {
     await open({ concededLine: LINE }, false);

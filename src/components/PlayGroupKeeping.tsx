@@ -332,7 +332,7 @@ export function MatchFollow({ match, holes, firstHole = 1 }: { match: KeptMatch;
         {match.aName} v {match.bName}
       </span>
       <p role="status" style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{standing}</p>
-      <ConcessionBeneath line={match.concededLine} won={result.complete} />
+      <ConcessionBeneath match={match} holes={cells} />
       <div style={{ overflowX: "auto", minWidth: 0 }}>
         <ol aria-label="Who won each hole" style={{ display: "flex", gap: 4, listStyle: "none", margin: 0, padding: 0 }}>
           {cells.map((h, i) => (
