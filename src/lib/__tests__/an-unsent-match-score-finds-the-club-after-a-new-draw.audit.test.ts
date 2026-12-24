@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, beforeEach, afterAll, vi } from "vites
 import { PrismaClient } from "@prisma/client";
 import { outOfDateWords } from "@/lib/domain/card-write";
 import { LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
+import { ORGANIZER_KEEPS_THIS_ROUND } from "@/lib/domain/round-scoring";
 
 /**
  * AN UNSENT SCORE FOR A MATCH THE PAGE NO LONGER DRAWS, ON REAL ROWS (Test Engineer, 23 Dec 2026, before the build).
@@ -45,6 +46,7 @@ vi.mock("@/lib/page-helpers", async (original) => ({ ...(await original<object>(
 
 const { createSingleMatch, keepMyMatchHoles, keepMyMatchCard, keepMyMatchResult } = await import("@/app/actions/tournament");
 const { savePlayMatchHoles, savePlayMatchCard, savePlayMatchResult } = await import("@/app/actions/play");
+const { refuseScoreWriteIfCompleted } = await import("@/lib/services/tournament-status");
 const { default: MyMatchPage } = await import("@/app/(player)/me/match/page");
 const { default: PlayPage } = await import("@/app/play/page");
 const { KeptCards } = await import("@/components/KeptCards");
@@ -494,6 +496,61 @@ describe("a cup lineup not announced: one answer, whatever pair the copy says", 
     const { w, at, another } = await beasMatch("Team Session", "holes");
     asStaff();
     expect(await keepMyMatchHoles(at.matchId, ONE_WON, NONE, another, w.eventId)).toMatchObject({ ok: false, error: outOfDateWords("match") });
+    await nothingOn(at.matchId);
+  });
+
+  /**
+   * THE LINEUP IS ASKED BEFORE WHETHER THE ROUND TAKES SCORES. By hand, a lineup not announced where a player may enter nothing anyway: My
+   * match asks whose match it is first, and that answers for the lineup; the round code asks whether it takes scores at all before it looks
+   * at the match, so there the answer is that one, for every pair. Announced, or no cup: every door says why it takes no score.
+   */
+  const SHUT: Array<{ why: string; shut: (w: Final, at: At) => Promise<unknown>; says: (w: Final) => Promise<string | null> }> = [
+    { why: "the organizer keeps this round's scores", shut: (_w, at) => prisma.stage.update({ where: { id: at.stageId }, data: { scoreKeeping: "organizer" } }), says: async () => ORGANIZER_KEEPS_THIS_ROUND },
+    { why: "the tournament is completed", shut: (w) => prisma.event.update({ where: { id: w.eventId }, data: { status: "completed", completedAt: new Date() } }), says: (w) => refuseScoreWriteIfCompleted(w.eventId) },
+  ];
+  const CELLS = SHUT.flatMap((s) => DOORS.map((d) => ({ ...s, ...d })));
+  const onMyMatch = (c: { door: string }) => c.door.startsWith("My match");
+  type Cell = (typeof CELLS)[number];
+  /** The three pairs get one whole answer, with `sentence` in it; then the lineup is announced and a wrong pair is told why no score is taken. */
+  const oneAnswer = async (cell: Cell, sentence: "the lineup" | "why it takes no score") => {
+    const { w, at, drawn, turned, another } = await beasMatch("Team Session", cell.keptBy);
+    await cell.shut(w, at);
+    const takesNone = await cell.says(w);
+    expect(takesNone, "CONTROL: this round takes a player's scores").toEqual(expect.any(String));
+    const answer = await cell.send(w, at, drawn);
+    expect(answer).toMatchObject({ ok: false, error: sentence === "the lineup" ? LINEUP_HIDDEN : takesNone });
+    expect(marksOn(answer)).toEqual([]);
+    expect(await cell.send(w, at, turned), "the pair turned round is answered another way").toEqual(answer);
+    expect(await cell.send(w, at, another), "another opponent is answered another way").toEqual(answer);
+
+    await prisma.stage.update({ where: { id: at.stageId }, data: { lineupPublished: true } });
+    expect(await cell.send(w, at, another), "CONTROL: announced, it is not told why no score is taken").toMatchObject({ ok: false, error: takesNone });
+    expect(await clubLines(w)).toEqual([]);
+    await nothingOn(at.matchId);
+  };
+
+  it.each(CELLS.filter(onMyMatch))("$door, and $why: the lineup's sentence for the pair as drawn, turned round, and with another opponent. Announced: why it takes no score", async (cell) => {
+    await oneAnswer(cell, "the lineup");
+  });
+
+  it.each(CELLS.filter((c) => !onMyMatch(c)))("$door, and $why, CONTROL, green before the cure: why it takes no score, for the pair as drawn, turned round, and with another opponent", async (cell) => {
+    await oneAnswer(cell, "why it takes no score");
+  });
+
+  it.each(CELLS)("$door, and $why, CONTROL, green before the cure: a match that is not a cup's is told why it takes no score", async ({ keptBy, shut, says, send }) => {
+    const { w, at, another } = await beasMatch("Round Robin", keptBy);
+    await shut(w, at);
+    expect(await send(w, at, another)).toMatchObject({ ok: false, error: await says(w) });
+    await nothingOn(at.matchId);
+  });
+
+  it("CONTROL, green before the cure: the organizer, once the tournament is completed, is told that and not of the lineup", async () => {
+    const { w, at, another } = await beasMatch("Team Session", "holes");
+    await SHUT[1].shut(w, at);
+    asStaff();
+    const says = await SHUT[1].says(w);
+    expect(says, "CONTROL: the tournament is completed").toEqual(expect.any(String));
+    expect(await keepMyMatchHoles(at.matchId, ONE_WON, NONE, another, w.eventId)).toMatchObject({ ok: false, error: says });
     await nothingOn(at.matchId);
   });
 });
