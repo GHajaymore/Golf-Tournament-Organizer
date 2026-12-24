@@ -286,7 +286,7 @@ describe("U3: a cleared match keeps no card", () => {
     expect(await holesWith(f.oneTwo), "CONTROL: the two cards decided the match").toBeGreaterThan(0);
 
     const decided = JSON.parse((await stored(f.oneTwo)).holes) as ("A" | "B" | "H" | null)[];
-    expect(await clearMatch(f.oneTwo, [decided], "", { A: [four], B: [five] })).toMatchObject({ ok: true });
+    expect(await clearMatch(f.oneTwo, undefined, [decided], "", { A: [four], B: [five] })).toMatchObject({ ok: true });
     expect(await prisma.matchScorecard.count({ where: { matchId: f.oneTwo } }), "its cards").toBe(0);
     expect(await prisma.matchScorecard.count({ where: { matchId: f.threeFour } }), "CONTROL: another match's card").toBe(1);
     expect(await holesWith(f.oneTwo)).toBe(0);
@@ -343,7 +343,7 @@ describe("U4: a round with no card left in it follows the index again", () => {
     await saveMatchScorecard(m.id, "A", oneStroke);
     const frozen = () => prisma.roundHandicap.count({ where: { stageId: f.stageId, frozen: { not: null } } });
     expect(await frozen()).toBe(2);
-    expect(await clearMatch(m.id, undefined, "", { A: [oneStroke], B: [] })).toMatchObject({ ok: true });
+    expect(await clearMatch(m.id, undefined, undefined, "", { A: [oneStroke], B: [] })).toMatchObject({ ok: true });
     expect(await frozen()).toBe(0);
   }, 60_000);
 

@@ -105,7 +105,7 @@ describe("Score entry", () => {
   it("Clear: the concession it says and each player's strokes, beside the cards it started from", async () => {
     await scoreEntry(theMatch("m1", { forfeitedBy: "m1b", bStrokes: [5, n, n, n] }));
     await press("Clear");
-    expect(sent("clearMatch")).toEqual([["m1", [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }]]);
+    expect(sent("clearMatch")).toEqual([["m1", ["m1a", "m1b"], [TWO_AND_ONE], "m1b", { A: [[n, n, n, n]], B: [[5, n, n, n]] }]]);
   });
 
   describe("Approve, over a list", () => {
@@ -206,6 +206,6 @@ describe("the play-off for third", () => {
     phone.show(<KnockoutTies ties={[]} waiting={0} thirdPlace={thirdPlace} />);
     await press("Change result, play-off for third");
     await press("Clear the result");
-    expect(sent("clearMatch")).toEqual([["m1", [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }]]);
+    expect(sent("clearMatch")).toEqual([["m1", ["a", "b"], [[n, n, n, n]], "b", { A: [[4, n, n, n]], B: [] }]]);
   });
 });

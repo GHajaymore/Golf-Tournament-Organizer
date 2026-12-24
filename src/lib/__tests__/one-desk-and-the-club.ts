@@ -4,6 +4,7 @@ import {
   type MatchCard, type MatchEvent, type MatchNow, type MatchStep, type OnScreen, type Slot,
 } from "@/lib/domain/match-save";
 import { NO_NINES, readResultOnly, resultOnlyColumn, workedFromCardsColumn } from "@/lib/domain/result-only";
+import type { Unheard } from "@/lib/domain/club-card";
 import { heldAs, keptUnder, type HeldMatch } from "@/lib/domain/entry-under";
 import { typedResultOf } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
@@ -363,7 +364,10 @@ export const opened = (what: string, held: MatchCard, A: Strokes, B: Strokes, ..
 };
 /** Two ways of one state are walked once: saves are numbered from the last one, whatever came before. */
 const keyOf = ({ desk, club, out, queue, course, unheard, phoned }: World) =>
-  JSON.stringify([desk, club, out, queue, course, unheard, phoned], (k, v: unknown) => (k === "seq" && typeof v === "number" ? v - desk.seq : v));
+  JSON.stringify([desk, club, out, queue, course, unheard, phoned], (k, v: unknown) =>
+    // What was sent and not heard of, by hole: a Map says nothing of itself here. The values count, and the numbers of their saves do not.
+    v instanceof Map ? [...(v as Unheard<HoleResult | number>)].map(([hole, sent]) => [hole, sent.map((u) => u.v)])
+    : k === "seq" && typeof v === "number" ? v - desk.seq : v);
 export const everyWay = (starts: World[], steps: number, waysFrom: (w: World) => World[]): void => {
   const done = new Set(starts.map(keyOf));
   let now = starts;

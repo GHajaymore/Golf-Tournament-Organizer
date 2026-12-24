@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { MATCH_WORKED_AGAIN, NO_LONGER_IN_DISPUTE } from "@/lib/domain/course-put-right";
 import { DISPUTED_MATCH_REFUSAL, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
+import { asShown } from "./as-shown";
 import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
@@ -233,7 +234,7 @@ async function matchScoredWithNoCourse(more: Record<string, unknown> = {}, cards
 /** Ben disputes the result on his own phone, and the organizer has the screen again. */
 async function disputedByBen(t: Made, id: string) {
   asPlayer(t.event, "ben");
-  expect(await disputeMatch(id)).toMatchObject({ ok: true });
+  expect(await disputeMatch(id, await asShown(id))).toMatchObject({ ok: true });
   asStaff(t.event);
 }
 const matchRow = (id: string) => prisma.match.findUniqueOrThrow({ where: { id } });
@@ -397,7 +398,7 @@ describe("a match scored with no course", () => {
     expect(await standing(id)).toEqual(disputed);
 
     asStaff(t.event);
-    expect(await confirmMatch(id)).toMatchObject({ ok: true });
+    expect(await confirmMatch(id, await asShown(id))).toMatchObject({ ok: true });
     expect(await standing(id)).toEqual({ ...disputed, status: "confirmed" });
   });
 
@@ -449,7 +450,7 @@ describe("a match scored with no course", () => {
     expect({ result: await result(id), status: (await matchRow(id)).scoreStatus }, "twelve strokes, Ann 1 up").toEqual({ result: "1 after 18", status: "pending" });
 
     asPlayer(t.event, "ben");
-    expect(await disputeMatch(id), "Ben never saw this one, so he may dispute it").toMatchObject({ ok: true });
+    expect(await disputeMatch(id, await asShown(id)), "Ben never saw this one, so he may dispute it").toMatchObject({ ok: true });
   });
 
   /** Four balls, each at 100% off the lowest: Ann and Amy are given 11 each, and 12 off White. The best of two like cards is either. */
@@ -476,7 +477,7 @@ describe("a match scored with no course", () => {
     for (const p of whites) expect(await saveTeamScorecard(m.teamBId, p, m.id, BETTER_ON_11), "fixture: a card").toMatchObject({ ok: true });
     expect(await result(m.id), "fixture: eleven strokes each, all square").toBe("0 after 18");
     await prisma.match.update({ where: { id: m.id }, data: { attestedBy: JSON.stringify([t.ben]) } });
-    expect(await disputeMatch(m.id)).toMatchObject({ ok: true });
+    expect(await disputeMatch(m.id, await asShown(m.id))).toMatchObject({ ok: true });
     await prisma.tee.updateMany({ where: { courseId: home }, data: { courseRating: 70.1, slopeRating: 125 } });
     await prisma.eventCourse.create({ data: { eventId: t.event, courseId: f.second } });
 

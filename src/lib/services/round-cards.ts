@@ -452,8 +452,8 @@ export async function whileSidesStand<T>(eventId: string, work: (tx: Prisma.Tran
  *
  *   Event -> Team (this round's sides) -> Match -> MatchScorecard -> TeamScorecard, each `ORDER BY id`.
  *
- * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then
- * the Match in share before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
+ * A hole tap gains no statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event in share
+ * and then holds the Match before its own row (`match-side-card.ts`, 23 Dec 2026), so it stands in this order too. So a tap in
  * flight is waited for and then SEEN by the re-check (refused in words), and a tap arriving after waits for this commit and finds its row gone (told,
  * never silently lost). Do not change the order: another order risks a deadlock with a second redraw.
  * `SET LOCAL lock_timeout` is transaction-scoped, so it is safe on a pooled connection.
@@ -498,7 +498,8 @@ export async function redrawMatchSides(tx: LockDb, input: { eventId: string; mat
   const drawnFrom = JSON.stringify([...readDrawnFrom(match.drawnFrom), { a, b, at: new Date().toISOString() }]);
   // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
   await tx.matchScorecard.deleteMany({ where: { matchId } });
-  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom } });
+  // An entry kept under scores was the old pair's (`domain/entry-under.ts`).
+  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom, under: "" } });
   return "drawn";
 }
 

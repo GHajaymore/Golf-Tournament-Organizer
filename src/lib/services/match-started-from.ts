@@ -36,6 +36,7 @@ import {
   type SeenByClear,
 } from "@/lib/domain/match-started-from";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
+import { asDrawn, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { matchSideNames } from "@/lib/services/side-names";
 import { effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
@@ -98,6 +99,9 @@ export type RuledOnACard =
  * The Match row is held FOR UPDATE first, then its cards are read: two phones' saves of one match are judged one after the
  * other, each on what the other stored. Without it the last score could come off while the other side's went on, each seeing
  * no other, and the result would stand over a score. LOCK ORDER: Event, then Team (`side-in-round.ts`), then Match, then cards.
+ *
+ * An entry is its own pair's. Drawn again with other players, a match keeps none (`redrawMatchSides`), and what is written here is
+ * written for the two sides the save was let in for, and stamped: the database refuses a result that names no draw (A075).
  */
 export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMatch, key: string, now: (stored: readonly CardCell[]) => CardCell[], total: number): Promise<RuledOnACard> {
   const { match, startedFrom, stands } = over;
@@ -123,9 +127,15 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
     finish: async () => {
       if (ruling.then === "back") {
         const { entry } = ruling;
-        await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: putBack(entry, new Date(), startOf({ ...match, holes: entry.holes }).startHole) });
+        await tx.match.updateMany({
+          where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },
+          data: { ...putBack(entry, new Date(), startOf({ ...match, holes: entry.holes }).startHole), ...STAMPED },
+        });
       } else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {
-        await tx.match.updateMany({ where: { id: match.id, ...asRead(row) }, data: { under: left.under, resultOnly: left.resultOnly } });
+        await tx.match.updateMany({
+          where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },
+          data: { under: left.under, resultOnly: left.resultOnly, ...STAMPED },
+        });
       }
     },
   };

@@ -18,10 +18,10 @@ vi.mock("@/app/actions/tournament", () => {
   return {
     saveMatchHoles: unused, applyMatchResult: unused, saveMatchScorecard: unused, clearMatch: unused, forfeitMatch: unused,
     confirmMatch: unused, disputeMatch: unused, reopenMatch: unused,
-    confirmMatches: async (ids: string[]) => {
+    confirmMatches: async (shown: { id: string }[]) => {
       club.asked += 1;
       if (club.lost) throw new TypeError("Failed to fetch");
-      return { ok: true, confirmed: ids.length };
+      return { ok: true, confirmed: shown.length, approved: shown.map((m) => m.id), left: [] };
     },
   };
 });

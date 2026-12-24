@@ -32,6 +32,7 @@ import {
   type MatchLeft,
   type Standing,
 } from "../domain/course-put-right";
+import { asRead } from "../domain/match-started-from";
 import { playedOnBy } from "./courses";
 import { actorName, takeBackAwardsWith } from "./confirm-again";
 import { courseStillToChoose, otherRoundsGivenACard, type RoundToPutRight } from "./course-not-chosen";
@@ -401,7 +402,7 @@ export async function chooseTheCourseItWasPlayedOn(
     if (kept.length) await tx.match.updateMany({ where: { eventId, stageId, id: { in: kept } }, data: { courseKept: false } });
     for (const { match, at: result } of plan.moved) {
       const { count } = await tx.match.updateMany({
-        where: { id: match.id, eventId, holes: match.holes, scoreStatus: match.scoreStatus, forfeitedBy: match.forfeitedBy },
+        where: { id: match.id, eventId, ...asRead(match) },
         data: { ...result.next?.data, ...STAMPED },
       });
       if (count === 0) return no(EVENT_BUSY_REFUSAL);

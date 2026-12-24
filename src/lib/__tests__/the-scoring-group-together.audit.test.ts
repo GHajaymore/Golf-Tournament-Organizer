@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { asShown } from "./as-shown";
 import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
 
 /**
@@ -339,9 +340,9 @@ describe("C. the card of the course a match kept is corrected, its prize given",
       };
     };
 
-    expect(await saveMatchScorecard(annBen, "A", ANNS)).toEqual({ ok: true });
-    expect(await saveMatchScorecard(annBen, "B", BENS)).toEqual({ ok: true });
-    expect(await confirmMatch(annBen)).toMatchObject({ ok: true, status: "confirmed" });
+    expect(await saveMatchScorecard(annBen, "A", ANNS)).toMatchObject({ ok: true });
+    expect(await saveMatchScorecard(annBen, "B", BENS)).toMatchObject({ ok: true });
+    expect(await confirmMatch(annBen, await asShown(annBen))).toMatchObject({ ok: true, status: "confirmed" });
 
     // The other pair play elsewhere, Ann's index goes up, the round is closed and she is given the prize.
     expect(await setMatchCourse(calDee, second)).toMatchObject({ ok: true });

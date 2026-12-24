@@ -83,14 +83,14 @@ vi.mock("@/app/actions/tournament", async () => {
       at("holes", [id, sent, from], () => clubTakesHoles(club.held[id], sent, from)),
     applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][]) =>
       at("result", [id, winner, margin, nines, from], () => clubTakesResult(club.held[id], marginToHoles(winner, margin, 4), nines, from)),
-    saveMatchScorecard: (id: string, slot: "A" | "B", sent: (number | null)[], read: (number | null)[], from?: HoleResult[][], stands = false) =>
+    saveMatchScorecard: (id: string, slot: "A" | "B", sent: (number | null)[], read: (number | null)[], _seen?: unknown, from?: HoleResult[][], stands = false) =>
       at("strokes", [id, slot, sent], () => {
         club.named.push(from);
         club.stands.push(stands);
         const works = (a: (number | null)[], b: (number | null)[]) => deriveNetHoles(a, b, 0, 0, [1, 2, 3, 4]);
         return clubTakesCard(club.held[id], slot, { sent, read, from, stands, works, names });
       }),
-    clearMatch: (id: string, from?: HoleResult[][], _concession?: string, strokes?: unknown) =>
+    clearMatch: (id: string, _seen?: unknown, from?: HoleResult[][], _concession?: string, strokes?: unknown) =>
       at("clear", [id], () => {
         club.named.push(from);
         club.strokes.push(strokes);

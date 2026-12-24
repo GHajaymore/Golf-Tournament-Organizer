@@ -237,7 +237,7 @@ const cardOf = (row: Standing): Won[] => JSON.parse(row.holes) as Won[];
 async function deskSaves(id: string, slot: "A" | "B", card: Card, read: Card, ...alsoNames: Won[][]): Promise<Said> {
   desk();
   const named = [await holesOf(id), ...alsoNames];
-  return said(() => actions.saveMatchScorecard(id, slot, card, read, named));
+  return said(() => actions.saveMatchScorecard(id, slot, card, read, undefined, named));
 }
 /** The same, on a round code: a player's own card, which says nothing of the match it was looking at. */
 async function phoneSaves(who: string, round: { stage: string; match: string }, card: Cell[], read: Cell[]): Promise<Said> {
@@ -327,9 +327,9 @@ describe("two phones' scores, saved in the same moment", () => {
     const saving: Promise<Said>[] = [];
     try {
       const pid = await held.pid;
-      saving.push(said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE, [NONE, cardOf(entered)])));
+      saving.push(said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE, undefined, [NONE, cardOf(entered)])));
       await waitingBehind(pid, 1);
-      saving.push(said(() => actions.saveMatchScorecard(one.match, "B", FIVE, EMPTY, [NONE, cardOf(entered)])));
+      saving.push(said(() => actions.saveMatchScorecard(one.match, "B", FIVE, EMPTY, undefined, [NONE, cardOf(entered)])));
       await waitingBehind(pid, 2);
     } finally {
       held.release();
@@ -384,7 +384,7 @@ describe("a result, one score on, the score off again", () => {
     expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
     const entered = await standing(one.match);
     desk();
-    const answer = await said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY, [NONE]));
+    const answer = await said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY, undefined, [NONE]));
     expect(await standing(one.match), "a score went over holes this screen had not seen").toEqual(entered);
     expect(answer.ok).toBe(false);
     expect(answer.error).toContain("you have not seen");
@@ -394,7 +394,7 @@ describe("a result, one score on, the score off again", () => {
   it("the answer says what the club now holds, so a screen need remember nothing", async () => {
     const entered = await twoAndOne(one.match);
     type Carries = Answer & { match?: { holes: string; kept: { holes: string } | null } };
-    const save = (card: Card, read: Card, named: Won[]): Promise<Carries> => actions.saveMatchScorecard(one.match, "A", card, read, [named]);
+    const save = (card: Card, read: Card, named: Won[]): Promise<Carries> => actions.saveMatchScorecard(one.match, "A", card, read, undefined, [named]);
     const after = await save(FIVE, EMPTY, cardOf(entered));
     expect(after.match?.holes, "the answer does not carry the match").toBe(JSON.stringify(NONE));
     expect(after.match?.kept?.holes, "nor the result kept under it").toBe(entered.holes);
@@ -608,7 +608,7 @@ describe("another press on the match ends what was kept under it", () => {
     { press: "disputed", does: async () => actions.disputeMatch(id(), await asShown(id())) },
     { press: "opened again", before: confirm, does: () => actions.reopenMatch(id()) },
     { press: "another result entered", does: async () => actions.applyMatchResult(id(), "B", "3&2", null, [await holesOf(id())]) },
-    { press: "cleared", does: async () => actions.clearMatch(id(), [await holesOf(id())], "", { A: [tenOf(4)], B: [tenOf(5)] }) },
+    { press: "cleared", does: async () => actions.clearMatch(id(), undefined, [await holesOf(id())], "", { A: [tenOf(4)], B: [tenOf(5)] }) },
   ];
   it.each(presses)("$press", async ({ before, does }) => {
     const entered = await twoAndOne(id());
@@ -647,14 +647,14 @@ describe("what somebody else did in between stands", () => {
 
   it("a Clear on another screen: the match stays blank", async () => {
     await score(await twoAndOne(one.match));
-    expect(await said(() => actions.clearMatch(one.match, [NONE], "", { A: [FIVE], B: [EMPTY] }))).toEqual(OK);
+    expect(await said(() => actions.clearMatch(one.match, undefined, [NONE], "", { A: [FIVE], B: [EMPTY] }))).toEqual(OK);
     expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
     expect(await isBlank(one.match), AFTER_A_CLEAR).toBe(true);
   });
 
   it("a Clear, and then the score typed again and taken off: still blank", async () => {
     await score(await twoAndOne(one.match));
-    expect(await said(() => actions.clearMatch(one.match, [NONE], "", { A: [FIVE], B: [EMPTY] }))).toEqual(OK);
+    expect(await said(() => actions.clearMatch(one.match, undefined, [NONE], "", { A: [FIVE], B: [EMPTY] }))).toEqual(OK);
     expect(await deskSaves(one.match, "A", FIVE, EMPTY)).toEqual(OK);
     expect(await deskSaves(one.match, "A", EMPTY, FIVE)).toEqual(OK);
     expect(await isBlank(one.match), AFTER_A_CLEAR).toBe(true);
@@ -662,7 +662,7 @@ describe("what somebody else did in between stands", () => {
 
   it("two holes another phone entered, over a score that never reached the club", async () => {
     await twoAndOne(one.match);
-    expect(await said(async () => actions.clearMatch(one.match, [await holesOf(one.match)], ""))).toEqual(OK);
+    expect(await said(async () => actions.clearMatch(one.match, undefined, [await holesOf(one.match)], ""))).toEqual(OK);
     expect(await phoneTaps("bea", one, won("A", "B"), NONE)).toEqual(OK);
     const theirs = await standing(one.match);
     expect(await deskSaves(one.match, "A", EMPTY, EMPTY)).toEqual(OK);
@@ -683,7 +683,7 @@ describe("what somebody else did in between stands", () => {
     expect(await said(() => savePlayMatchResult(one.match, "B", "1 UP", { readHoles: NONE }))).toEqual(OK);
     const theirs = await standing(one.match);
     desk();
-    expect(await said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE, [NONE])), NEWER_ENTRY).toEqual(OK);
+    expect(await said(() => actions.saveMatchScorecard(one.match, "A", EMPTY, FIVE, undefined, [NONE])), NEWER_ENTRY).toEqual(OK);
     expect(await standing(one.match), NEWER_ENTRY).toEqual(theirs);
   });
 
@@ -824,7 +824,7 @@ describe("a hole tapped at the desk over a result", () => {
 describe("a score saved with “the match shown stands over these scores”", () => {
   const stands = (named: Won[]): Promise<Said> => {
     desk();
-    return said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY, [named], true));
+    return said(() => actions.saveMatchScorecard(one.match, "A", FIVE, EMPTY, undefined, [named], true));
   };
 
   it("over the result it names: the card is stored, and the match left alone with nothing kept", async () => {
@@ -1097,7 +1097,7 @@ describe("a match its cards made before the club marked such a match", () => {
     const tapped = await standing(one.match);
     expect(tapped.resultOnly, "CONTROL: a tap leaves no mark").toBe("");
     desk();
-    const unnamed = await said(() => actions.saveMatchScorecard(one.match, "B", FIVE, EMPTY, [NONE]));
+    const unnamed = await said(() => actions.saveMatchScorecard(one.match, "B", FIVE, EMPTY, undefined, [NONE]));
     expect(unnamed.ok, "the desk was not shown the hole, and its card went over it").toBe(false);
     expect([await standing(one.match), await cardHeld(one.match, "B")]).toEqual([tapped, EMPTY]);
     // A player's own card may go over it, and the hole is kept as entered: it is back when the score is off.

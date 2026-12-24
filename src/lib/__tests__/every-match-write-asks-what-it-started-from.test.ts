@@ -22,11 +22,16 @@ const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "its own compare: the holes, the concession and who was absent, as read" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "only a match nobody turned up for, compared on the holes, the concession and who was absent" },
   "src/app/actions/tournament.ts: importScores": { writes: 1, why: "a file of results replaces what is there, as its screen says; its holes and cards do use `asRead`" },
-  "src/app/actions/tournament.ts: clearRoundScores": { writes: 1, why: "an organizer empties a whole round, approved matches refused, under the Event lock" },
+  "src/app/actions/tournament.ts: clearRoundScores": { writes: 2, why: "an organizer empties a whole round, approved matches refused, under the Event lock; and which course prices it (`courseKept`)" },
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 2, why: "a round's length and the nine a match follows: every match row is held, and one begun refuses it" },
-  "src/app/actions/tournament.ts: redrawSingleMatch": { writes: 1, why: "who plays, never a result: the row is held, and a match begun stands" },
-  "src/lib/services/knockout-result.ts: syncThirdPlace": { writes: 1, why: "who plays, never a result" },
+  "src/lib/services/round-cards.ts: redrawMatchSides": { writes: 1, why: "who plays, never a result: the row is held, and a match begun stands" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played, never a result" },
+  "src/lib/services/round-venue.ts: whatWasPlayedKeeps": { writes: 2, why: "the course a played match is said to be at, never a result" },
+  "src/lib/services/round-venue.ts: putTheSetOnItsRounds": { writes: 1, why: "the tees it is played from, never a result" },
+  "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { writes: 1, why: "the course written down beside a result, which does not move" },
+  "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { writes: 2, why: "where it is played; the results it moves are its third write, and that one uses `asRead`" },
+  "src/lib/services/round-handicap.ts: handicapsFollowAgain": { writes: 1, why: "which course prices it (`courseKept`), never a result" },
+  "src/lib/services/card-kept.ts: keepACasualRoundsCard": { writes: 1, why: "where it is played: the card it was scored on is the round's own now" },
   "src/app/actions/courses.ts: setEventCourses": { writes: 1, why: "where it is played: the course has left the tournament" },
 };
 
@@ -37,7 +42,15 @@ const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
 const SAYS_UNDER_ELSEWHERE: Record<string, { writes: number; why: string; says?: RegExp }> = {
   "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "in the one `data` both ways of the press share", says: /\bunder:\s*""/ },
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "`noResult` empties it, both ways", says: /\bnoResult\(/ },
-  "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played: kept through the move, with the holes worked there", says: /\bunder:\s*kept\s*\?/ },
+  "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played: kept through the move, with the holes worked there", says: /\basStored\(/ },
+  "src/lib/services/match-from-cards.ts: workAgainOnTheNewCard": { writes: 1, why: "a card corrected: kept, with the holes worked on the new one", says: /\basStored\(/ },
+  "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { writes: 3, why: "where it is played, twice; and the results it moves, as `matchAtTheChosenCourse` worked them (`asStored`)" },
+  "src/app/actions/tournament.ts: clearRoundScores": { writes: 1, why: "which course prices it; its other write is `noResult`" },
+  "src/lib/services/round-venue.ts: whatWasPlayedKeeps": { writes: 2, why: "where it is played" },
+  "src/lib/services/round-venue.ts: putTheSetOnItsRounds": { writes: 1, why: "the tees it is played from" },
+  "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { writes: 1, why: "where it is played, beside a result that does not move" },
+  "src/lib/services/round-handicap.ts: handicapsFollowAgain": { writes: 1, why: "which course prices it" },
+  "src/lib/services/card-kept.ts: keepACasualRoundsCard": { writes: 1, why: "where it is played" },
   "src/lib/services/cup-lineup.ts: roundHolesOn": { writes: 1, why: "the nine a match follows: where it is played" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played" },
   "src/app/actions/courses.ts: setEventCourses": { writes: 1, why: "where it is played: the course has left the tournament" },
@@ -136,10 +149,16 @@ describe("every write over a match asks for the row it read", () => {
     before(bodyOf("src/app/actions/tournament.ts", "clearMatch"), "whyNotCleared(", "match.updateMany(");
     before(bodyOf("src/lib/services/match-from-cards.ts", "storeFromCards"), "keptOnceWorked(", "match.updateMany(");
     for (const write of ["matchScorecard.upsert(", "matchScorecard.updateMany(", "matchScorecard.createMany("]) {
-      before(bodyOf("src/lib/services/match-side-card.ts", "writeMatchSideCard"), "await ruleOnTheCard(", write);
+      before(bodyOf("src/lib/services/match-side-card.ts", "putSideCard"), "await ruleOnTheCard(", write);
     }
     // The row is held before its cards are read, or two phones' saves could each miss what the other stored.
     before(bodyOf("src/lib/services/match-started-from.ts", "ruleOnTheCard"), "FOR UPDATE", "await matchCards(");
+    before(bodyOf("src/lib/services/match-side-card.ts", "putSideCard"), "FOR UPDATE", "await ruleOnTheCard(");
+    // A result worked again from the cards already in, at every door that does it, says what is kept in the one place they share.
+    const asStored = bodyOf("src/lib/services/match-from-cards.ts", "asStored");
+    expect(asStored).toMatch(/\bkeptUnder\(match\)/);
+    expect(asStored).toMatch(/\bunder = kept \? /);
+    expect(bodyOf("src/lib/services/match-from-cards.ts", "matchAtTheChosenCourse")).toMatch(/\bawait asStored\(/);
   });
 
   it("both ways a side's card is stored ask it too, and write what the match keeps with it", () => {

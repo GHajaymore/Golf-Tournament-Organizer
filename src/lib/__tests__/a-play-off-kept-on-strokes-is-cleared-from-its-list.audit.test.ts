@@ -118,13 +118,13 @@ describe("the play-off for third, with both players' strokes on it", () => {
     const stands = p.stands ? [p.stands] : undefined;
 
     // CONTROL: the club asks for the strokes by name. A press that names none of them takes off nothing.
-    const without = await clearMatch(p.matchId, stands, p.concededBy);
+    const without = await clearMatch(p.matchId, undefined, stands, p.concededBy);
     expect(without.ok).toBe(false);
     expect(without.error).toContain("This match has scores you have not seen, on 16 holes. Nothing was cleared.");
     expect(await held()).toEqual({ holes: HOLES, cards: 2 });
 
     // As `KnockoutTies.tsx` presses it.
-    expect(await clearMatch(p.matchId, stands, p.concededBy, p.strokes)).toMatchObject({ ok: true });
+    expect(await clearMatch(p.matchId, undefined, stands, p.concededBy, p.strokes)).toMatchObject({ ok: true });
     expect(await held()).toEqual({ holes: new Array(18).fill(null), cards: 0 });
   });
 });

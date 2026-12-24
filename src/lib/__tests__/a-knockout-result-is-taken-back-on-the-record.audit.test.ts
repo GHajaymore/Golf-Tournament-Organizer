@@ -250,7 +250,7 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     expect(await rows(eventId)).toEqual(before);
 
     // The way out, by the play-off card's Change result (`clearMatch`): then the semi-final can be put right.
-    expect(await clearMatch(made.id, undefined, made.playerAId)).toMatchObject({ ok: true });
+    expect(await clearMatch(made.id, undefined, undefined, made.playerAId)).toMatchObject({ ok: true });
     expect((await undoTieResult({ key: second.key, players: pairOf(second) })).ok).toBe(true);
   });
 

@@ -234,8 +234,8 @@ export async function aMatch(at: Fixture, { start, presses }: History) {
     const row = await read();
     const what = `${p.by}: ${p.did}`;
     if (p.did === "result") done(what, await real.applyMatchResult(id, "A", marginOf(p.entry?.id ?? ""), null, [row.holes]));
-    else if (p.did === "clear") done(what, await real.clearMatch(id, [row.holes], row.forfeitedBy, { A: [row.a], B: [row.b] }));
-    else if (p.did === "score") done(what, await real.saveMatchScorecard(id, "B", [strokesOf(p.value), ...row.b.slice(1)], row.b, [row.holes]));
+    else if (p.did === "clear") done(what, await real.clearMatch(id, undefined, [row.holes], row.forfeitedBy, { A: [row.a], B: [row.b] }));
+    else if (p.did === "score") done(what, await real.saveMatchScorecard(id, "B", [strokesOf(p.value), ...row.b.slice(1)], row.b, undefined, [row.holes]));
     else if (p.did === "tap") {
       const holes = row.holes.map((h, i) => (i + 1 === p.hole ? ((p.won ?? null) as HoleResult) : h));
       done(what, await real.saveMatchHoles(id, holes, [row.holes]));
