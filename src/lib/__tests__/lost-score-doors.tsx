@@ -35,6 +35,9 @@ export type Sent = { card: Card; read?: Card; revision?: string; from?: Card[]; 
  * of a save that failed half way (`notTaken`). A save refused before it arrived has no such word, for nothing was written.
  */
 export type Said = { ok: boolean; stored: Card | null; words: string; mayHold?: boolean } & OrderAnswer;
+/** The match in one of Score entry's answers, from a club that says its number; the others here give none, as a page from before had none. */
+const asHeld = ({ stored, writeNo }: Said) =>
+  stored && writeNo !== undefined ? { match: { holes: JSON.stringify(stored), resultOnly: "", forfeitedBy: "", absentSide: "", scoreStatus: "pending", kept: null, writeNo } } : {};
 /** What a door passes on of a refusal, whichever shape its own answer has. */
 const perhapsHeld = (res: Said) => (res.mayHold ? { mayHold: true } : {});
 /** A club that keeps what was said of each hole beside its figure, for the one row that needs it: `savePlayCard`'s own answer. */
@@ -179,14 +182,21 @@ vi.mock("@/app/actions/tournament", () => {
   return {
     readScorecardPhoto: unused, approveScorecard: unused, certifyScorecard: async () => (club.signed.push("signed in"), { ok: true }), disputeScorecard: unused,
     confirmMatch: unused, confirmMatches: unused, disputeMatch: unused, forfeitMatch: unused, reopenMatch: unused,
-    clearMatch: async (id: string) => {
-      const res = await club.send!({ card: [], clear: true, id });
-      return res.ok ? { ok: true } : { ok: false, error: res.words };
+    clearMatch: async (id: string, _seen?: unknown, _from?: unknown, _concession?: unknown, _strokes?: unknown, order?: SaveFrom) => {
+      const res = await club.send!({ card: [], clear: true, id, order });
+      return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
-    saveMatchScorecard: unused, applyMatchResult: unused,
-    saveMatchHoles: async (id: string, card: Card, from: Card[]) => {
-      const res = await club.send!({ card, from, id });
-      return res.ok ? { ok: true } : { ok: false, error: res.words };
+    applyMatchResult: unused,
+    /** Score entry's card for one side of a match. What the match holds is worked from the two cards, so no answer says it here. */
+    saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, order?: SaveFrom) => {
+      const res = await club.send!({ card, read, id: `${id}:${slot}`, order });
+      return res.ok
+        ? { ok: true, ...(order && res.stored ? { card: res.stored } : {}), ...ordered(res) }
+        : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
+    },
+    saveMatchHoles: async (id: string, card: Card, from: Card[], _read?: unknown, _seen?: unknown, order?: SaveFrom) => {
+      const res = await club.send!({ card, from, id, order });
+      return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
     saveScorecard: async (_stage: string, id: string, card: Card, revision: string | undefined, read: Card | undefined, says?: { from?: SaveFrom }) => {
       const res = await club.send!({ card, read, revision, id, order: says?.from });
