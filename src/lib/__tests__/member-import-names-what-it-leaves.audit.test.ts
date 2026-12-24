@@ -266,6 +266,22 @@ const ROWS: Row[] = [
     members: asHeld({ name: "zz-Robert Hale", id: "7001", index: 12.4 }),
     says: { added: 0, updated: 0, leftOut: ["zz-Bob Hale"], tellThemApart: false, emailNotSaved: [] },
   },
+  {
+    what: "zeros a spreadsheet puts in front make no other ID or number: he is updated, and ours stand as they are written",
+    held: [FATHER],
+    header: "name,member number,handicap id,handicap",
+    lines: [`${TOM},0101,007001,12.1`],
+    members: asHeld({ ...FATHER, index: 12.1 }),
+    says: { ...NOTHING_SAID, added: 0, updated: 1 },
+  },
+  {
+    what: "N/A in the ID column is no ID: two people are two people, and none is stored",
+    held: [],
+    header: "name,handicap id,handicap",
+    lines: [`${TOM},N/A,12.4`, "zz-Ann Moss,n/a,18.0"],
+    members: asHeld({ name: TOM, index: 12.4 }, { name: "zz-Ann Moss", index: 18 }),
+    says: { ...NOTHING_SAID, added: 2, updated: 0 },
+  },
 ];
 
 async function scrub() {
