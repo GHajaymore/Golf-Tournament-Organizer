@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { clubDeletionRefusal, paidPlanRunning, type ClubDeletionInput } from "../club-deletion";
+import { clubDeletionRefusal, paidPlanRunning, stillAtStripeRefusal, type ClubDeletionInput } from "../club-deletion";
 
 const base: ClubDeletionInput = {
   role: "owner",
@@ -24,6 +24,20 @@ describe("who may delete a club", () => {
       const sub = { plan: "club", status, provider: "stripe", providerSubscriptionId: "sub_zz" };
       expect(clubDeletionRefusal({ ...base, subscription: sub }), status).toMatch(/paid plan running/);
     }
+  });
+
+  it("not while a first payment for a plan is clearing or bounced: the club is on Par, but Stripe still holds the subscription", () => {
+    for (const status of ["clearing", "first_failed"]) {
+      // As the webhook writes it: a payment that bought nothing leaves the provider unmarked (`boughtSomething`).
+      const sub = { plan: "free", status, provider: "", providerSubscriptionId: "sub_zz" };
+      expect(clubDeletionRefusal({ ...base, subscription: sub }), status).toMatch(/a first payment for one at Stripe/);
+    }
+  });
+
+  it("asked of Stripe too (M3): the same words when Stripe holds a payment our row does not know of, and nothing deleted when Stripe cannot be asked", () => {
+    expect(stillAtStripeRefusal("society", false)).toBe(clubDeletionRefusal({ ...base, noun: "society", subscription: { plan: "free", status: "clearing", provider: "", providerSubscriptionId: "sub_zz" } }));
+    expect(stillAtStripeRefusal("society", true)).toMatch(/^Couldn't check with Stripe whether this society has a payment there, so nothing was deleted\./);
+    expect(stillAtStripeRefusal("club", true)).not.toMatch(/someone|error/i);
   });
 
   it("once the paid plan has ended, it can go", () => {

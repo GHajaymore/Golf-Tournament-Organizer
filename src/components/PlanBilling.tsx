@@ -2,6 +2,8 @@
 import { useState, useTransition } from "react";
 import { useSearchParams } from "next/navigation";
 import { startCheckout, openBillingPortal, checkDiscountCode } from "@/app/actions/billing";
+import { PAYMENT_WORDS, type PaymentAtStripe } from "@/lib/domain/billing";
+import type { PlanKey } from "@/lib/plans";
 import { Icon } from "./Icon";
 
 /**
@@ -10,7 +12,8 @@ import { Icon } from "./Icon";
  * Every button sends the browser to a page STRIPE hosts — Checkout to start a
  * plan, the Billing Portal to change card, switch plan or cancel. Nothing here
  * takes a card. The club's plan changes only when Stripe's webhook says the
- * payment went through, so "Thanks" never claims the plan has already moved.
+ * payment CLEARED, so "Thanks" never claims the plan has already moved, nor
+ * that the money has arrived.
  */
 export function PlanBilling({
   offers,
@@ -19,9 +22,23 @@ export function PlanBilling({
   canEdit,
   archive,
   unpaid = false,
+  firstPayment,
+  planOn = null,
   discountCode = "",
   discountNote,
 }: {
+  /**
+   * A FIRST payment that has not cleared (`firstPaymentOnRow`): on its way, or bounced. The club stays
+   * on `current` until it clears (Par, or a plan TourneyHQ's owner gave it), held to that plan's limits
+   * only when `enforced` (`limitStatus(org).enforced`), and is never told the renewal's "update the card".
+   */
+  firstPayment?: (PaymentAtStripe & { current: PlanKey; enforced: boolean }) | null;
+  /**
+   * The paid plan a payment that CLEARED has put the club on, or null: never a plan that is merely on
+   * the row (one TourneyHQ's owner gave, M4). Back from Stripe with it on (the webhook was first, the
+   * usual case for a card), the panel says so rather than that it starts when the payment clears (HC10c).
+   */
+  planOn?: PlanKey | null;
   /** The code the club gave at sign-up, if any — offered here without retyping. */
   discountCode?: string;
   /** What the server found that code does now: what comes off, or why it can't be used. */
@@ -78,9 +95,25 @@ export function PlanBilling({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+      {/* Never "received": a bank payment has not cleared when Stripe sends the club back, and a
+          card has not reached us either (F-DELAYED-PAY, ruling 2). */}
       {outcome === "success" && (
         <p role="status" style={{ margin: 0, fontSize: 13, color: "var(--color-accent-2-200)" }}>
-          <Icon name="check-circle" /> Thanks — payment received. Your plan updates here as soon as Stripe confirms it, usually within a minute.
+          <Icon name="check-circle" /> {planOn ? PAYMENT_WORDS.planIsOn(planOn) : PAYMENT_WORDS.backFromStripe}
+        </p>
+      )}
+      {/* Every later visit while the first payment clears: the club's own plan's limits still apply
+          where it is held to them, which is why the 11th entry is refused. A status, not an alert:
+          nothing has gone wrong. */}
+      {firstPayment?.state === "clearing" && outcome !== "success" && (
+        <p role="status" style={{ margin: 0, fontSize: 13, lineHeight: 1.55 }}>
+          <Icon name="clock-countdown" /> {PAYMENT_WORDS.onItsWay(firstPayment.plan, firstPayment.current, firstPayment.enforced)}
+        </p>
+      )}
+      {/* A FIRST payment that bounced: the club never had the plan, so not the renewal's words. */}
+      {firstPayment?.state === "first_failed" && (
+        <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: 1.55, color: "var(--color-danger)" }}>
+          <Icon name="warning-circle" /> {PAYMENT_WORDS.firstFailed(firstPayment.plan, firstPayment.current)}
         </p>
       )}
       {outcome === "cancelled" && (
