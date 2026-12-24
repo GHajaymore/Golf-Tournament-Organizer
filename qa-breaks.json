@@ -1,0 +1,29 @@
+[
+  {
+    "what": "L2: the panel's note and press for any flight that holds one, whether or not the door records her",
+    "file": "src/lib/services/bracket-flights-props.ts",
+    "from": "...(only ? { key: only.lone.key, recorded: only.lone.recorded, left: only.lone.left, choices: only.choices } : {}),",
+    "to": "...(only || b.playerIds.length === 1 ? { key: `${flightKind(i)}-0-0`, recorded: only?.lone.recorded ?? false, left: only?.lone.left ?? false, choices: only?.choices ?? (\"move\" as const) } : {}),",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "B1: a draw still waiting for its players is read as a flight of one",
+    "file": "src/lib/services/tournament.ts",
+    "from": "(drawMayStillGrow && lonePlayerIn(view) ?",
+    "to": "(drawMayStillGrow && view.rounds.length === 0 && lonePlayerIn(view) ?",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1: a flight that has gone is not known by its name, so the First flight's winner is read as the tournament's",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "...draws.map((d) => d.label), ...inThePlan, ...theFields]",
+    "to": "...draws.map((d) => d.label), ...inThePlan.slice(inThePlan.length), ...theFields]",
+    "audit": [
+      "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+    ]
+  }
+]
