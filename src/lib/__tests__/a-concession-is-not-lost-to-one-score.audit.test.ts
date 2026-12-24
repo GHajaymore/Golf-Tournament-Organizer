@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import type { HoleResult } from "@/lib/domain/types";
+import { asShown } from "./as-shown";
 import { drawn } from "./drawn";
 
 /**
@@ -277,7 +278,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     await saved(door, TWO_UP, ANN_3_AND_1);
     expect(await told()).toEqual(BY_THE_CARD);
     desk();
-    expect(await confirmMatch(matchId)).toMatchObject({ ok: true });
+    expect(await confirmMatch(matchId, await asShown(matchId))).toMatchObject({ ok: true });
     expect((await row()).scoreStatus).toBe("confirmed");
     expect(await reopenMatch(matchId)).toMatchObject({ ok: true });
     await saved(door, ANN_3_AND_1, right);
