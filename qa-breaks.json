@@ -1,0 +1,11 @@
+[
+  {
+    "what": "LA1c (Entry terms, browser) the same: the CI red of #1895, 48 stored and lost, 44 put back refused as 'Changed to 48 places on another screen'",
+    "file": "src/components/EntryTermsCard.tsx",
+    "from": "{ sent: Object.fromEntries(Object.entries(typedNow).filter(([fact]) => mine(fact))), shown:",
+    "to": "{ sent: Object.fromEntries(Object.entries(typedNow).filter(([fact]) => mine(fact) && fact === \"none\")), shown:",
+    "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+    "project": "desktop",
+    "grep": "the Entry terms form stored, and its answer lost"
+  }
+]
