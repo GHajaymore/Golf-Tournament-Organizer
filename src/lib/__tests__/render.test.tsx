@@ -8300,6 +8300,7 @@ describe("what a player has riding on the round", () => {
               holeCount: 18,
               matchesTotal: 1,
               matchesOver: 0,
+              waitsForTheClose: false,
               sharedBall: false,
               yourCents: 0,
               standing: [],
@@ -8318,7 +8319,7 @@ describe("what a player has riding on the round", () => {
   it("names the bet that is decided, and says a score in dispute is what the round waits for", () => {
     const round = {
       stageId: "s1", label: "Round 1", final: false, holesReturned: 18, holeCount: 18, matchesTotal: 1, matchesOver: 1,
-      sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 1000,
+      waitsForTheClose: false, sharedBall: false, yourCents: 0, standing: [], settledSoFarCents: 1000,
       settledSoFarFrom: ["match" as const], inDispute: false,
     };
     const shown = (over: Partial<typeof round>) =>
@@ -8356,6 +8357,7 @@ describe("what a player has riding on the round", () => {
         holeCount: 18,
         matchesTotal: 0,
         matchesOver: 0,
+        waitsForTheClose: false,
         sharedBall: false,
         yourCents: 0,
         // The fixture's whole point: finished, and nobody won anything.
@@ -8444,6 +8446,7 @@ describe("what a player has riding on the round", () => {
         holeCount: 18,
         matchesTotal: 0,
         matchesOver: 0,
+        waitsForTheClose: false,
         sharedBall: true,
         yourCents: 0,
         standing: [],
@@ -8488,6 +8491,7 @@ describe("what a player has riding on the round", () => {
                 holeCount: 18,
                 matchesTotal: 0,
                 matchesOver: 0,
+                waitsForTheClose: false,
                 sharedBall: true,
                 yourCents: 0,
                 standing: [],
@@ -8545,6 +8549,7 @@ describe("what a player has riding on the round", () => {
               // holes — see RoundMoneyRow.
               matchesTotal: 0,
               matchesOver: 0,
+              waitsForTheClose: false,
               sharedBall: false,
               yourCents: 1500,
               standing: [{ playerId: "ann", name: "Ann", netCents: 1500 }],

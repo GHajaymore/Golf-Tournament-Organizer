@@ -14,6 +14,8 @@ import type { skinsPotFor } from "@/lib/services/skins-pot";
  */
 export const CARDS_NOT_RETURNED =
   "Provisional: every hole is in, but not every card is returned yet. The pot is final once they are, or when the round is closed.";
+/** A round of sides' stroke-play cards: nobody can return one before the close (Golf Product Lead, 24 Dec 2026). */
+export const FINAL_AT_THE_CLOSE = "Provisional: every hole is in. The pot is final when the round is closed.";
 export const HOLES_BLANK = "Provisional — some holes have no score yet.";
 export const WON_SHOWS_LATER = "What each player won shows once the pot is final.";
 
