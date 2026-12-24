@@ -1291,6 +1291,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         ? await prisma.matchScorecard.findMany({ where: { eventId: session.eventId, matchId: { in: stageMatchIds } } })
         : [];
       const matchStrokesByKey: Record<string, (number | null)[]> = {};
+      // Each card's number, from the row its strokes are read from: what the screen says it had seen when a score is pressed.
+      const cardNumbers = new Map(matchCards.map((c) => [`${c.matchId}:${c.slot}`, c.writeNo]));
       for (const c of matchCards) {
         try {
           matchStrokesByKey[`${c.matchId}:${c.slot}`] = JSON.parse(c.strokes) as (number | null)[];
@@ -1406,6 +1408,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             status: effectiveScoreStatus(m, allowsAutoConfirm(settings)),
             aStrokes: matchStrokesByKey[`${m.id}:A`] ?? new Array(holeCount).fill(null),
             bStrokes: matchStrokesByKey[`${m.id}:B`] ?? new Array(holeCount).fill(null),
+            writeNo: m.writeNo,
+            aWriteNo: cardNumbers.get(`${m.id}:A`),
+            bWriteNo: cardNumbers.get(`${m.id}:B`),
             courseId: m.courseId,
             nine: m.nine,
             scoredAt: m.scoredAt ? m.scoredAt.toISOString() : null,

@@ -4107,8 +4107,11 @@ export async function saveMatchHoles(
   return startedFrom === undefined ? { ok: true, writeNo: row.writeNo + 1 } : { ok: true, writeNo: row.writeNo + 1, match: await heldMatch(matchId), ...named };
 }
 
-/** What a match's stroke card is answered: `match` as above; `theirs` the newer card, only where a card changed; `mayHold` where the card is in and a result stands over it. */
-type StrokesSaveAnswer = ({ ok: true; match?: HeldMatch } & OrderAnswer) | ({ ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch } & OrderAnswer);
+/**
+ * What a match's stroke card is answered: `match` as above; `theirs` the newer card, only where a card changed; `mayHold` where the card is in and a result stands over it.
+ * `card`: the side's card as it stands now, to a save that said its order: a hole of it may not be written, and another may be somebody else's.
+ */
+type StrokesSaveAnswer = ({ ok: true; match?: HeldMatch; card?: (number | null)[] } & OrderAnswer) | ({ ok: false; error: string; mayHold?: true; theirs?: (number | null)[]; match?: HeldMatch } & OrderAnswer);
 
 /** A stored JSON list, or an empty one where it cannot be read. */
 function parsedList(json: string): unknown[] {
@@ -5121,7 +5124,7 @@ export async function saveMatchScorecard(
   await takeBackAwardsIfChanged(eventId, match.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, match.stageId);
   await refresh(eventId);
-  return { ok: true, match: await heldMatch(matchId), ...ordered(wrote) };
+  return { ok: true, match: await heldMatch(matchId), ...(from !== undefined ? { card: wrote.stored } : {}), ...ordered(wrote) };
 }
 
 /**

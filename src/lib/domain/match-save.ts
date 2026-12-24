@@ -127,12 +127,17 @@ export type MatchEvent =
   | { is: "strokes"; slot: Slot; card: Strokes; at?: readonly number[] }
   /** Save them now. The match goes once no score is waiting: the cards go first, and their answers say what the club holds. */
   | { is: "again" }
-  | { is: "answered"; seq: number; answer: SaveAnswer; match?: HeldMatch }
+  /** `inOrder`: it went with the order of its presses, so the club left alone what a Clear before it had taken off (`domain/save-order.ts`). */
+  | { is: "answered"; seq: number; answer: SaveAnswer; match?: HeldMatch; inOrder?: boolean }
   /** One side's card goes, and then one of four answers: taken; refused, by the club's card or its match; refused in words, nothing stored; or none came. */
   | { is: "side-sent"; slot: Slot; sent: Strokes; read: Strokes }
-  | { is: "side-taken"; slot: Slot; sent: Strokes; match?: HeldMatch }
-  /** `theirs`: the club's card, where that is why. Without it nothing on the card has changed, and `match` is why. */
-  | { is: "side-refused"; slot: Slot; sent: Strokes; read: Strokes; theirs?: Strokes; match?: HeldMatch }
+  /** `stored`: the card as the club holds it, where that save said the order of its presses: not all of it need be on it. */
+  | { is: "side-taken"; slot: Slot; sent: Strokes; stored?: Strokes; match?: HeldMatch }
+  /**
+   * `theirs`: the club's card, where that is why. Without it nothing on the card has changed, and `match` is why.
+   * `disputed`: the holes somebody else has written since, by index, where the save said its order. They show the club's score.
+   */
+  | { is: "side-refused"; slot: Slot; sent: Strokes; read: Strokes; theirs?: Strokes; disputed?: readonly number[]; match?: HeldMatch }
   | { is: "side-turned-away"; slot: Slot }
   | { is: "side-lost"; slot: Slot; sent: Strokes }
   | { is: "shut" }
@@ -483,7 +488,7 @@ function sent(now: MatchNow, match: OnScreen, press: MatchPress, { cards, had }:
 }
 
 /** An answer to a save of the match, wherever it comes among what was entered since. */
-function answered(now: MatchNow, { seq, answer, match }: Extract<MatchEvent, { is: "answered" }>, works: Works): Changed {
+function answered(now: MatchNow, { seq, answer, match, inOrder }: Extract<MatchEvent, { is: "answered" }>, works: Works): Changed {
   const mine = now.out.find((o) => o.sent.seq === seq);
   if (!mine) return { next: now };
   const { sent: it, press, before } = mine;
@@ -499,8 +504,10 @@ function answered(now: MatchNow, { seq, answer, match }: Extract<MatchEvent, { i
   const left: MatchNow = { ...now, ...after(now), out: out.map((o) => ({ ...o, before: after(o.before) })) };
   const holds = match ? heard(match, now.sides) : answer === "saved" ? asSent(it, now) : null;
   if (!holds) return { next: left };
-  // Taken, what was sent is one of those the club may have: it is known when it comes back.
-  const { next, gone } = said({ ...left, unanswered: answer === "saved" ? [...now.unanswered, it] : now.unanswered }, holds, works);
+  // Taken, what was sent is one of those the club may have: it is known when it comes back. In its order, what a Clear was to take off
+  // may be off there, and that is this screen's own doing.
+  const landed = inOrder && it.off ? { ...it, card: it.card.map((h, i) => (it.off?.includes(i) && (holds.card[i] ?? null) === null ? null : h)) } : it;
+  const { next, gone } = said({ ...left, unanswered: answer === "saved" ? [...now.unanswered, landed] : now.unanswered }, holds, works);
   const off = answer === "refused" && press !== "result" && !blank(it.card) && (mineShown(next)?.seq ?? 0) < seq && !sameMatch(it, next.held);
   return { next: answer === "refused" ? told(next) : next, gone: off ? [...gone, { match: asMatch([now.typed, now.holes].find((m) => m?.seq === seq) ?? it), why: "elsewhere" }] : gone };
 }
@@ -566,14 +573,17 @@ function staysShown(was: MatchNow, { next, gone }: Changed): Changed {
 }
 
 /** A card the club took. What is waiting of the match has it under it now, unless it has a score over it. */
-function sideTaken(now: MatchNow, { slot, sent: card, match }: Extract<MatchEvent, { is: "side-taken" }>, works: Works): Changed {
+function sideTaken(now: MatchNow, { slot, sent: went, stored, match }: Extract<MatchEvent, { is: "side-taken" }>, works: Works): Changed {
+  const card = stored ?? went;
+  // What was typed since that card went stays; the rest of it is what the club says it holds.
+  const drawn = stored ? now.sides[slot].now.map((v, i) => (sameHole(v, went[i] ?? null) ? (stored[i] ?? null) : v)) : now.sides[slot].now;
   const under = (m: SentMatch | null): SentMatch | null => {
     if (!m) return m;
     // What the club had there when it was entered, and has not now, is no longer under it.
     const had = m.had && { ...m.had, [slot]: m.had[slot].map((v, i) => (sameHole(v, card[i] ?? null) ? v : null)) };
     return { ...m, had, cards: newScore(m.cards[slot], card) ? m.cards : { ...m.cards, [slot]: card } };
   };
-  const put = withSide({ ...now, typed: under(now.typed), holes: under(now.holes) }, slot, { read: card, said: card, unanswered: [], unheard: new Map(), out: null, off: undefined });
+  const put = withSide({ ...now, typed: under(now.typed), holes: under(now.holes) }, slot, { now: drawn, read: card, said: card, unanswered: [], unheard: new Map(), out: null, off: undefined });
   return said(put, match ? heard(match, put.sides) : asWorked(put, works), works, { taken: slot });
 }
 
@@ -587,9 +597,12 @@ function sideTaken(now: MatchNow, { slot, sent: card, match }: Extract<MatchEven
  * Except what a Clear was to take off, where the club has nothing now and somebody has entered something else: that Clear landed,
  * and the stroke it took is not entered into the match begun since.
  *
+ * And except a hole the club says is in dispute (`disputed`): somebody else has written it since, though it be a score this screen once
+ * had there. Theirs is shown and said, and only a stroke typed after that goes over it.
+ *
  * This save is refused; an older one whose answer was lost may still land, and stays in doubt (`clubAgreed`).
  */
-function sideRefused(now: MatchNow, { slot, sent: card, read, theirs, match }: Extract<MatchEvent, { is: "side-refused" }>, works: Works): Changed {
+function sideRefused(now: MatchNow, { slot, sent: card, read, theirs, disputed = [], match }: Extract<MatchEvent, { is: "side-refused" }>, works: Works): Changed {
   if (!theirs) {
     const back = withSide(now, slot, { out: null });
     return match ? said(back, heard(match, back.sides), works, { taken: null }) : { next: back };
@@ -599,13 +612,14 @@ function sideRefused(now: MatchNow, { slot, sent: card, read, theirs, match }: E
   const typed = notAtTheClub(was.now, read);
   const later = notAtTheClub(was.now, card);
   // Put back since to what was there before it, too: taken off while the save was out, it is to come off at the club.
-  const own = [...typed, ...later].filter((i) => ownDoing(was, theirs, i));
+  const asked = disputed.filter((i) => !later.includes(i));
+  const own = [...typed, ...later].filter((i) => !asked.includes(i) && ownDoing(was, theirs, i));
   const since = later.filter((i) => typed.includes(i));
   const cleared = refusedOverOurOwn(now, slot, { sent: card, read, theirs })
     ? []
     : own.filter((i) => was.off?.includes(i) && (theirs[i] ?? null) === null && sameHole(was.now[i] ?? null, was.read[i] ?? null));
   const put = withSide(now, slot, {
-    now: took.map((v, i) => (cleared.includes(i) ? null : since.includes(i) || own.includes(i) ? (was.now[i] ?? null) : v)),
+    now: took.map((v, i) => (cleared.includes(i) ? null : asked.includes(i) ? (theirs[i] ?? null) : since.includes(i) || own.includes(i) ? (was.now[i] ?? null) : v)),
     read: theirs.map((v, i) => (since.includes(i) && !own.includes(i) ? (read[i] ?? null) : v)),
     unanswered: [],
     // Beside what the club last said, not `read`: that names a score of this desk's own where one is in doubt.
