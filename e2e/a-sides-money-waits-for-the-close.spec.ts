@@ -159,7 +159,7 @@ test("a four-ball medal's money waits for the secretary to close the round", asy
     await dots.context.setOffline(true);
     await hole(dots.page, 2).fill(String(corrected[1]));
     await saveCard.click();
-    await expect(dots.page.getByText("This card is not saved, because there is no signal."), "a save with no signal is not refused in words").toBeVisible({ timeout: 20_000 });
+    await expect(dots.page.getByText(`${dot.name}: not saved, because there is no signal.`), "a save with no signal is not refused in words").toBeVisible({ timeout: 20_000 });
     expect(await stored(), "CONTROL: the correction reached the club with the signal cut").toEqual(CARD_PARS);
     await waitsForTheClose("the correction not yet saved");
 
