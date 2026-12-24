@@ -1,0 +1,29 @@
+[
+  {
+    "what": "d8: with nobody holding a place the draw is taken down (the two rows d8 go red)",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "if (drawn && holders < 2) return \"kept\";",
+    "to": "if (drawn && holders < 2) return (await db.event.updateMany({ where: { id: eventId }, data: { bracketDraw: \"\" } })).count > 0 ? \"level\" : \"kept\";",
+    "audit": [
+      "src/lib/__tests__/the-knockout-draw-and-the-rounds-around-it.audit.test.ts"
+    ]
+  },
+  {
+    "what": "the second round is given today instead of the club's next day, so the day of play ends at midnight",
+    "file": "e2e/day-of-play.ts",
+    "from": "createdAt: endOfClubDay(zone, now) }",
+    "to": "createdAt: zone ? now : endOfClubDay(zone, now) }",
+    "unit": [
+      "src/lib/__tests__/fixture-day-of-play-crosses-midnight.test.ts"
+    ]
+  },
+  {
+    "what": "the next day is worked out on UTC's clock, not the club's",
+    "file": "e2e/day-of-play.ts",
+    "from": "createdAt: endOfClubDay(zone, now) }",
+    "to": "createdAt: endOfClubDay(zone && \"UTC\", now) }",
+    "unit": [
+      "src/lib/__tests__/fixture-day-of-play-crosses-midnight.test.ts"
+    ]
+  }
+]
