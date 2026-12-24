@@ -1148,14 +1148,20 @@ function EntryScreen({
    * both, so the first press and "Save them now" cannot send a result two ways: sent again as its holes it was stored as a
    * card nobody played. It names the cards it may have started from, so holes entered on a phone since are not written over,
    * and the refusal says so (H9 F6).
+   *
+   * `byItself`: sent because a hole or a stroke over it was taken off, not because anybody pressed the result.
    */
-  const persist = (m: EntryMatch, { send }: MatchStep) => {
+  const persist = (m: EntryMatch, { next, send }: MatchStep, byItself = false) => {
     if (!send) return;
     const { match, press, from } = send;
     const { card, result, seq } = match;
     const id = m.id;
+    // Only the result the club last said it held is put back so, and a match cleared since stays cleared (`resultOver`). One
+    // typed here and not answered for yet is still that person's press, whatever was tapped over it.
+    const putBack = byItself && sameMatch(next.held, match);
+    let takenOff = false;
     const answered = (answer: SaveAnswer) => {
-      happened(m, { is: "answered", seq, answer });
+      happened(m, { is: "answered", seq, answer, takenOff });
     };
     if (!result) {
       setStatus(id, "pending");
@@ -1165,14 +1171,19 @@ function EntryScreen({
     const { winner: by, margin: score } = result;
     // Who won each nine, only where a Nassau asks, and never of a halve.
     const sent = m.asksNines && by !== "H" ? result.nines ?? NO_NINES : null;
-    save(() => applyMatchResult(id, by, score, sent, from, seenOf(m)), { id, part: "result", match: { sent: match, press } }, (answer) => {
+    const run = async () => {
+      const res = await applyMatchResult(id, by, score, sent, from, seenOf(m), putBack);
+      takenOff = putBack && res.changed?.holes.every((h) => h === null) === true;
+      return res;
+    };
+    save(run, { id, part: "result", match: { sent: match, press } }, (answer) => {
       answered(answer);
       // What the Nassau now holds, in its own line's words (QS2).
       if (sent && answer === "saved") setSaveNote(savedWithNinesWords(sent));
     });
   };
   /** The match on this screen to the club again, where it is waiting: a Final result as the result it was typed as. */
-  const sendAgain = (m: EntryMatch) => persist(m, happened(m, { is: "again" }));
+  const sendAgain = (m: EntryMatch, byItself = false) => persist(m, happened(m, { is: "again" }), byItself);
 
   const doConfirm = () => {
     if (!active) return;
@@ -1302,7 +1313,7 @@ function EntryScreen({
     // real card from blank, never from the result written out (QS2). Asked of this instant, not of the last drawing: two taps
     // in one are two holes.
     // The only hole tapped over a Final result, taken off before the club had it: the result stands, and goes as one.
-    persist(active, happened(active, { is: "tap", hole: index, value }));
+    persist(active, happened(active, { is: "tap", hole: index, value }), true);
   };
 
   const resultRefusal = marginRefusal(winner, margin, holes.length || 18);
@@ -1434,7 +1445,7 @@ function EntryScreen({
     // A stroke typed over a match entered by hand, and taken off before the club had it: any save of a card works the match
     // out again from the two cards, and would take that match with it. The match is all there may be to send.
     if (standsOver(nowOf(m), slot)) {
-      if (!matchToo) sendAgain(m);
+      if (!matchToo) sendAgain(m, true);
       return { res: { ok: true as const }, ours: false };
     }
     // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
@@ -1450,7 +1461,7 @@ function EntryScreen({
     if (res.ok) {
       happened(m, { is: "side-taken", slot, sent: card });
       // Nothing is left on either side over the match entered by hand, so it stands: the club has just worked it away, and
-      // is sent it again.
+      // is sent it again. As a press: the match may be blank for this card's own sake, not for a Clear.
       if (!matchToo && goesAfterTheCards(nowOf(m))) sendAgain(m);
       return { res, ours: false };
     }

@@ -40,9 +40,9 @@ const clubTakesHoles = (card: HoleResult[], read: HoleResult[]): { ok: boolean; 
   if (verdict.wrote.length > 0) row = { ...row, holes: verdict.card, resultOnly: "" };
   return { ok: true, holes: row.holes };
 };
-const clubTakesResult = (winner: "A" | "H" | "B", margin: string, startedFrom: HoleResult[][]): ResultSaved => {
+const clubTakesResult = (winner: "A" | "H" | "B", margin: string, startedFrom: HoleResult[][], unpressed?: boolean): ResultSaved => {
   const writing = column(winner, margin);
-  const over = resultOver({ row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom, undoesConcession: row.forfeitedBy !== "" });
+  const over = resultOver({ row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom, undoesConcession: row.forfeitedBy !== "", pressed: unpressed !== true });
   if (over !== "write" && over !== "already") return refusedOver(over);
   row = { ...writing, forfeitedBy: "" };
   return { ok: true };
@@ -63,7 +63,7 @@ const onThePhone = async (held: Row, answer = true) => {
     <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
       match={{ ...pair, holes: held.holes, ...(held.resultOnly ? { resultOnly: NO_NINES } : {}) }} holes={SIX} pars={new Array<number>(SIX).fill(4)} stageId="s1"
       saveHoles={(_id, card, read) => post(() => clubTakesHoles(card, read), (error) => ({ ok: false, error }))}
-      saveResult={(_id, winner, margin, _nines, startedFrom) => post(() => clubTakesResult(winner, margin, startedFrom), (error) => ({ ok: false, error }))}
+      saveResult={(_id, winner, margin, _nines, startedFrom, _seen, _madeIn, unpressed) => post(() => clubTakesResult(winner, margin, startedFrom, unpressed), (error) => ({ ok: false, error }))}
     />,
   );
   await wait(10);

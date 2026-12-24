@@ -80,13 +80,15 @@ export async function landedMeanwhile(
   total: number,
   writing: { holes: HoleResult[]; resultOnly: string },
   startedFrom: unknown,
+  /** Somebody pressed it (`resultOver`). */
+  pressed: boolean,
   /** This door's save takes a concession off (`clearsConcession`). */
   clears = false,
 ): Promise<(ResultSaved & { gone?: true }) | null> {
   const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true } });
   if (!row) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, gone: true };
   if (startedFrom === undefined) return null;
-  const over = resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
+  const over = resultOver({ row, total, writing, startedFrom, undoesConcession: clears && row.forfeitedBy !== "", pressed });
   return over === "write" ? null : over === "already" ? { ok: true } : refusedOver(over);
 }
 

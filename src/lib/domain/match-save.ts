@@ -217,7 +217,8 @@ export type MatchEvent =
   | { is: "strokes"; slot: Slot; card: Strokes }
   /** What is waiting of the match, sent again: by the button, or after a side's card the club worked it away with. */
   | { is: "again" }
-  | { is: "answered"; seq: number; answer: SaveAnswer }
+  /** `takenOff`: refused, because the club's match is blank now: the result sent back was cleared there. */
+  | { is: "answered"; seq: number; answer: SaveAnswer; takenOff?: boolean }
   /** One side's card goes, and then one of four answers: taken; refused, with the club's card; refused in words, nothing stored; or none came. */
   | { is: "side-sent"; slot: Slot; sent: Strokes; read: Strokes }
   | { is: "side-taken"; slot: Slot; sent: Strokes }
@@ -357,12 +358,17 @@ const workedAtTheClub = (now: MatchNow, works: Works): MatchNow => ({
 });
 const withSide = (now: MatchNow, slot: Slot, side: Partial<SideNow>): MatchNow => ({ ...now, sides: { ...now.sides, [slot]: { ...now.sides[slot], ...side } } });
 
-/** An answer to a save of the match (`afterMatchSave`), wherever it comes among what was entered since. */
-function answered(now: MatchNow, seq: number, answer: SaveAnswer, works: Works): MatchStep {
+/**
+ * An answer to a save of the match (`afterMatchSave`), wherever it comes among what was entered since. `takenOff`: the club has
+ * no match there now, so no hole sent before is waiting on an answer, and the cleared result is not offered to be sent again.
+ */
+function answered(now: MatchNow, { seq, answer, takenOff = false }: Extract<MatchEvent, { is: "answered" }>, works: Works): MatchStep {
   const mine = now.out.find((o) => o.sent.seq === seq);
   if (!mine) return quiet(now);
   const since = now.entered === seq ? null : now.shown;
-  const { shown, held, unanswered, unheard } = afterMatchSave({ ...now, ...mine, since, answer, strokesWaiting: !sidesAsHeld(now) });
+  const later = now.unanswered.filter((u) => u.seq > seq);
+  const inDoubt = takenOff ? { unanswered: later, unheard: matchesUnheard(later) } : {};
+  const { shown, held, unanswered, unheard } = afterMatchSave({ ...now, ...inDoubt, ...mine, since, answer, strokesWaiting: !sidesAsHeld(now) });
   // A result refused is never what the next one puts back: the match under it is.
   const under = (before: OnScreen) => (answer === "refused" && mine.press === "result" && sameMatch(before, mine.sent) ? mine.before : before);
   const taken = answer === "saved";
@@ -492,7 +498,7 @@ export function nextMatch(now: MatchNow, event: MatchEvent, works: Works): Match
       return again && now.out.length === 0 ? sent(now, again, "again") : quiet(now);
     }
     case "answered":
-      return answered(now, event.seq, event.answer, works);
+      return answered(now, event, works);
     case "side-sent":
       return quiet(withSide(now, event.slot, { out: { sent: event.sent, read: event.read } }));
     case "side-turned-away":

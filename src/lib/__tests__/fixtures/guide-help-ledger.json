@@ -283,7 +283,7 @@
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
 {"k":"guide:day:h:match play","t":"match play","w":2},
 {"k":"guide:day:steps:pick the match from matches (filter by not","t":"pick the match from matches (filter by not started, live, awaiting approval, final or disputed).","w":15},
-{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":149},
+{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":173},
 {"k":"guide:day:h:approve","t":"approve","w":1},
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
@@ -1465,5 +1465,6 @@
 {"k":"guide:special:steps:a cut made again, or a player who","t":"a cut made again, or a player who leaves, can leave a flight with one player, who has no match to play. the fl","w":187},
 {"k":"help:knockout:only player in your flight? you","t":"only player in your flight? you have no match to play. the club will tell you what happens next.","w":19},
 {"k":"help:knockout:one report a match: the last","t":"one report a match: the last one sent. agree it first.","w":11},
-{"k":"help:knockout:two different winners reported? the {organizer}","t":"two different winners reported? the {organizer} is told.","w":8}
+{"k":"help:knockout:two different winners reported? the {organizer}","t":"two different winners reported? the {organizer} is told.","w":8},
+{"k":"help:sent:a cleared result stays cleared until","t":"a cleared result stays cleared until somebody enters it again.","w":10}
 ]

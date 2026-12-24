@@ -74,13 +74,13 @@ describe("a hole tapped while a Final result is on its way", () => {
     if (club.slow) await new Promise((r) => setTimeout(r, club.slow));
     return says;
   };
-  const saveResult: Parameters<typeof MatchKeeper>[0]["saveResult"] = async (_id, winner, margin, _nines, startedFrom) => {
+  const saveResult: Parameters<typeof MatchKeeper>[0]["saveResult"] = async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, unpressed) => {
     await new Promise<void>((r) => (club.answer = r));
     if (club.result === "lost") throw new TypeError("Failed to fetch");
     if (club.result === "refused") return { ok: false, error: "The committee has closed this round, so nothing was saved." };
     const holes = marginToHoles(winner, margin, 6);
     const mark = (card: HoleResult[]) => resultOnlyColumn(card, NO_NINES);
-    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.over ? mark(club.holes) : "" }, total: 6, writing: { holes, resultOnly: mark(holes) }, startedFrom });
+    const over = resultOver({ row: { holes: JSON.stringify(club.holes), resultOnly: club.over ? mark(club.holes) : "" }, total: 6, writing: { holes, resultOnly: mark(holes) }, startedFrom, pressed: unpressed !== true });
     if (over !== "already" && over !== "write") return refusedOver(over);
     Object.assign(club, { holes, over: true });
     if (club.result === "landed") throw new TypeError("Failed to fetch");

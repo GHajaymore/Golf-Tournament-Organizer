@@ -80,12 +80,14 @@ vi.mock("@/app/actions/tournament", async () => {
         m.holes = sent;
         return { ok: true };
       }),
-    applyMatchResult: (id: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, from: HoleResult[][]) =>
-      at("result", [id, winner, margin, nines, from], () => {
+    // Everything the screen handed over, as it handed it over: parameters given names here would follow a wrong order without a word.
+    applyMatchResult: (...handed: unknown[]) =>
+      at("result", handed, () => {
+        const [id, winner, margin, nines, from, , unpressed] = handed as [string, "A" | "B" | "H", string, ResultOnly | null, HoleResult[][], unknown, unknown];
         const m = club.held[id];
         const card = match.marginToHoles(winner, margin, m.holes.length);
         const writing = { holes: card, resultOnly: marks.resultOnlyColumn(card, nines ?? marks.NO_NINES) };
-        const over = resultOver({ row: { holes: JSON.stringify(m.holes), resultOnly: m.mark }, total: m.holes.length, writing, startedFrom: from });
+        const over = resultOver({ row: { holes: JSON.stringify(m.holes), resultOnly: m.mark }, total: m.holes.length, writing, startedFrom: from, pressed: unpressed !== true });
         if (over === "already") return { ok: true };
         if (over !== "write") return refusedOver(over);
         Object.assign(m, { holes: card, mark: writing.resultOnly });
@@ -418,6 +420,214 @@ describe("a Final result on the desk", () => {
     expect(onScreen()).toEqual([n, n, n, n]);
     expect([thereIs(SAVE), namesIt()]).toEqual([true, true]);
     await press(SAVE);
+    heldAsResult("m1", TWO_AND_ONE);
+    expect(thereIs(SAVE)).toBe(false);
+  });
+
+  /**
+   * ANOTHER DESK CLEARS THE MATCH, AND THIS ONE STILL SHOWS THE RESULT (24 Dec 2026). Worked from the Golf Product Lead's rulings: a
+   * Clear is ended by a person who enters a result and by nothing else. "Save them now" names the result it sends, so it is a press.
+   */
+  describe("another desk has cleared the match", () => {
+    /** The Golf Product Lead's words, copied from the ruling. */
+    const TOLD = "Not saved. The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+    const PUT_BACK = "the result the other desk cleared is on the match again, and nobody pressed it";
+    const BLANK: HoleResult[] = [n, n, n, n];
+    const otherDeskClears = () => void Object.assign(club.held.m1, { holes: BLANK, mark: "", sides: { A: [n, n, n, n], B: [n, n, n, n] } });
+    const opensOnTheResult = () => open("hole-results", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
+    /** What each save of the result said of who sent it: true where nobody had pressed it. */
+    const byItself = () => sent("result").map((a) => a[6]);
+    /** `tries`: how many times this desk has sent the old result back, each of them by itself. */
+    const staysCleared = (tries = 1) => {
+      expect(club.held.m1.holes, PUT_BACK).toEqual(BLANK);
+      expect(phone.text().split(TOLD).length - 1, "the person must be told, once, that the result was taken off the match").toBe(1);
+      expect(phone.text(), "the screen says Saved beside it").not.toMatch(/\bSaved\b/);
+      expect([thereIs(SAVE), namesIt()], "nothing of hers is waiting, and she is asked to send the old result").toEqual([false, false]);
+      expect(byItself(), "the old result went as if somebody had pressed it").toEqual(new Array(tries).fill(true));
+    };
+
+    // The tap is answered, so nothing is in doubt: this holds the mark the old result goes with, and the exact list it goes in.
+    // That the screen drops a tap nobody answered (`takenOff`) is held by the rows whose tap never leaves.
+    it("a hole tapped on, answered, and tapped off: the match stays blank, and she is told once", async () => {
+      await opensOnTheResult();
+      otherDeskClears();
+      await press(ben(1));
+      expect(club.held.m1.holes, "CONTROL: the club refused a hole over a match this desk had not seen").toEqual(BLANK);
+      await press(ben(1));
+      staysCleared();
+      // The match, who won, by how much, no nines, the two cards it may have started from, the pair on the screen, and that nobody pressed it.
+      expect(sent("result"), "the put-back was not handed over in the order the club reads it").toStrictEqual([["m1", "A", "2&1", n, [TWO_AND_ONE, ["B", n, n, n]], ["m1a", "m1b"], true]]);
+    });
+
+    it.each(["reaches the club", "never leaves"])("on and off before any answer, and the tap %s: the same", async (tap) => {
+      await opensOnTheResult();
+      otherDeskClears();
+      if (tap === "never leaves") says("nosignal");
+      quick(ben(1));
+      quick(ben(1));
+      await wait();
+      staysCleared();
+    });
+
+    it("the tap never leaves, and the hole is tapped off with the signal back: the same", async () => {
+      await opensOnTheResult();
+      otherDeskClears();
+      says("nosignal");
+      await press(ben(1));
+      await press(ben(1));
+      staysCleared();
+    });
+
+    it.each([true, false])("the tap lands and its answer is lost, then the hole is tapped off (cleared in between: %s)", async (cleared) => {
+      await opensOnTheResult();
+      says("lost");
+      await press(ben(1));
+      expect(club.held.m1.holes, "CONTROL: the hole landed").toEqual(["B", n, n, n]);
+      if (cleared) otherDeskClears();
+      await press(ben(1));
+      if (cleared) return staysCleared();
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text(), "CONTROL: nobody cleared it, so it is put back and said to be").toMatch(/\bSaved\b/);
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    it("no signal for the tap or for taking it off, then Save them now: the button names the result, so it is a person's press and goes in", async () => {
+      await opensOnTheResult();
+      otherDeskClears();
+      says("nosignal", "nosignal");
+      await press(ben(1));
+      await press(ben(1));
+      expect(club.held.m1.holes, "CONTROL: nothing has left this desk").toEqual(BLANK);
+      expect(phone.text(), "CONTROL: the button says what it sends").toContain("Ann Zz v Ben Yy (the final result)");
+      await press(SAVE);
+      expect(byItself()).toEqual([true, false]);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(thereIs(SAVE)).toBe(false);
+    });
+
+    it("the put-back never leaves, then Save them now: the same", async () => {
+      await opensOnTheResult();
+      says("lost", "nosignal");
+      await press(ben(1));
+      otherDeskClears();
+      await press(ben(1));
+      expect(club.held.m1.holes, "CONTROL: the put-back has not left").toEqual(BLANK);
+      await press(SAVE);
+      expect(byItself()).toEqual([true, false]);
+      heldAsResult("m1", TWO_AND_ONE);
+    });
+
+    // Refused with another event open, the club never judged the result. It does the second time, and it is still nobody's press.
+    it("both refused for another reason, then a hole tapped on and off again: the match stays blank, and she is told once", async () => {
+      await opensOnTheResult();
+      otherDeskClears();
+      says("refused", "refused");
+      await press(ben(1));
+      await press(ben(1));
+      expect(phone.text(), "CONTROL: the club has not said that the result was taken off").not.toContain(TOLD);
+      expect([thereIs(SAVE), namesIt()]).toEqual([false, false]);
+      await press(ben(1));
+      await press(ben(1));
+      staysCleared(2);
+    });
+
+    // A page's saves reach the club in the order they were sent, so the put-back is answered before the press behind it.
+    it.each([
+      { typed: "2&1", card: TWO_AND_ONE },
+      { typed: "1 UP", card: ONE_UP },
+    ])("the put-back is still out when she presses Apply result ($typed): her press stands, and nothing says it was taken off", async ({ typed, card }) => {
+      await opensOnTheResult();
+      otherDeskClears();
+      await press(ben(1));
+      club.hold = "result";
+      await press(ben(1));
+      const putBackArrives = club.arrive;
+      expect(byItself(), "CONTROL: the put-back is on its way").toEqual([true]);
+      await enterBy(/Final result only/);
+      await apply(typed);
+      const pressArrives = club.arrive;
+      expect(byItself(), "her press went as if nobody had pressed it").toEqual([true, false]);
+      club.hold = "";
+      putBackArrives();
+      await wait();
+      expect(club.held.m1.holes, PUT_BACK).toEqual(BLANK);
+      expect(phone.text().includes("2&1"), "the answer to the old result changed the one she has just entered").toBe(typed === "2&1");
+      pressArrives();
+      await wait();
+      heldAsResult("m1", card);
+      expect(phone.text(), "her result is saved, and she is told that it was taken off").not.toContain(TOLD);
+      expect(phone.text()).toMatch(/\bSaved\b/);
+      expect(thereIs(SAVE)).toBe(false);
+      expect(byItself(), "something went again after her press").toEqual([true, false]);
+    });
+
+    it("a stroke typed over it and taken off again: the same as a hole", async () => {
+      await opensOnTheResult();
+      // With no signal for either, the desk cannot tell whether its hole is on the match: so the result is still to go.
+      says("nosignal", "nosignal");
+      await press(ben(1));
+      await press(ben(1));
+      expect(byItself(), "CONTROL: it has been tried once").toEqual([true]);
+      otherDeskClears();
+      await enterBy(/Full scorecard/);
+      says("refused");
+      await stroke(5);
+      await stroke(n);
+      expect(club.held.m1.holes, PUT_BACK).toEqual(BLANK);
+      expect(byItself(), "the old result went as if somebody had pressed it").toEqual([true, true]);
+      expect(phone.text()).toContain(TOLD);
+      expect([thereIs(SAVE), namesIt()]).toEqual([false, false]);
+    });
+
+    it("told so, she enters the result again: it is a press, and it is saved", async () => {
+      await open("match-result", theMatch("m1", { holes: TWO_AND_ONE, resultOnly: NO_NINES }));
+      otherDeskClears();
+      await enterBy(/Hole-by-hole result/);
+      await press(ben(1));
+      await press(ben(1));
+      staysCleared();
+      await enterBy(/Final result only/);
+      await apply();
+      expect(byItself()).toEqual([true, false]);
+      expect(sent("result")[1], "the press was not handed over in the order the club reads it").toStrictEqual(["m1", "A", "2&1", n, [TWO_AND_ONE], ["m1a", "m1b"], false]);
+      heldAsResult("m1", TWO_AND_ONE);
+      expect(phone.text(), "the result is saved, and the sentence still says it is not").not.toContain(TOLD);
+    });
+
+    it("told so, a hole is tapped and has no signal: it waits, and the cleared result does not go with it", async () => {
+      await opensOnTheResult();
+      otherDeskClears();
+      await press(ben(1));
+      await press(ben(1));
+      staysCleared();
+      says("nosignal");
+      await press(ann(2));
+      expect(thereIs(SAVE), "CONTROL: the hole is waiting").toBe(true);
+      await press(SAVE);
+      expect(byItself(), "the cleared result went again").toEqual([true]);
+      expect([club.held.m1.mark, club.held.m1.holes[0]], PUT_BACK).toEqual(["", n]);
+    });
+  });
+
+  // A new result typed over a blank match is not one the club held: nothing has been cleared, and it is that person's press.
+  it("a new result with no signal, then Save them now: it is saved", async () => {
+    await open("match-result", theMatch("m1"));
+    says("nosignal");
+    await apply();
+    await press(SAVE);
+    expect(sent("result").map((a) => a[6]), "a result somebody typed was sent as if nobody had").toEqual([false, false]);
+    heldAsResult("m1", TWO_AND_ONE);
+    expect(phone.text()).toMatch(/\bSaved\b/);
+  });
+
+  it("a new result with no signal, and a hole tapped over it and off again with the signal back: it is saved", async () => {
+    await open("match-result", theMatch("m1"));
+    says("nosignal", "nosignal");
+    await apply();
+    await enterBy(/Hole-by-hole result/);
+    await press(ben(1));
+    await press(ben(1));
+    expect(sent("result").map((a) => a[6]), "a result somebody typed was sent as if nobody had").toEqual([false, false]);
     heldAsResult("m1", TWO_AND_ONE);
     expect(thereIs(SAVE)).toBe(false);
   });
