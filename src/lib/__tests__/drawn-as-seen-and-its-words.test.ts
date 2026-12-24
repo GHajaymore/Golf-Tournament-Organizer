@@ -78,6 +78,17 @@ describe("row 35: drawnAsSeen, asDrawn, copyIsForThisDraw, cleanSeen, readDrawnF
     expect(drawnAsSeen({ now, seen, slotted, drawnAgain })).toBe(taken);
   });
 
+  it("stillThisDraw is drawnAsSeen, slotted, of the match's own row (asked before a press is judged in its order)", async () => {
+    const mod = await theRule();
+    const { stillThisDraw } = mod as RuleModule & { stillThisDraw: (row: Row & { drawnFrom: string }, seen: Sides | null) => boolean };
+    for (const r of DRAWN_AS_SEEN.filter((x) => x.slotted)) {
+      const row = { teamAId: "", teamBId: "", playerAId: r.now[0], playerBId: r.now[1], drawnFrom: r.drawnAgain ? '[{"a":"","b":"","at":""}]' : "" };
+      expect(stillThisDraw(row, r.seen), r.why).toBe(r.taken);
+    }
+    const sides = { teamAId: "zz-oaks", teamBId: "zz-pines", playerAId: "", playerBId: "", drawnFrom: "" };
+    expect([stillThisDraw(sides, ["zz-oaks", "zz-pines"]), stillThisDraw(sides, ["zz-pines", "zz-oaks"])], "a match of sides, by its team ids").toEqual([true, false]);
+  });
+
   it("copyIsForThisDraw is drawnAsSeen, slotted (a copy on a phone is a match's)", async () => {
     const { copyIsForThisDraw, drawnAsSeen } = await theRule();
     for (const r of DRAWN_AS_SEEN.filter((x) => x.slotted)) {

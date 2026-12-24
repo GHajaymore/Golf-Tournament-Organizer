@@ -254,7 +254,7 @@ import {
 } from "@/lib/domain/bracket-flights";
 import { reportsHoldWords, type DrawAsked } from "@/lib/domain/bracket";
 import { knockoutSetupPlace } from "@/lib/domain/draw-sections";
-import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, cleanSeen, drawnAsSeen, sidesOf, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
 import { ClubNotTold, DRAWN_ROW, fileCardsForAnOldPair, fileRowDrawnAgain, forThisDraw, noSuchMatchAnswer, OLD_PAIR_READ, type DrawnAgainRefusal, type HeldPress } from "@/lib/services/drawn-again";
 import type { WhoGoesThrough } from "@/lib/services/who-goes-through";
 // The boundary's one margin rule — a player's report and the console's result
@@ -3871,7 +3871,7 @@ export async function removeStage(stageId: string, force = false): Promise<{ ok:
 
 
 /** What a match's taps are answered (`saveMatchHoles`): `match` is the match as the club holds it (`heldAs`). */
-type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; match?: HeldMatch; notIn?: number[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch } | DrawnAgainRefusal;
+type MatchHolesAnswer = { ok: true; holes?: HoleResult[]; match?: HeldMatch; notIn?: number[] } | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; match?: HeldMatch; wait?: RefusalMarks["wait"] } | DrawnAgainRefusal;
 
 export async function saveMatchHoles(
   matchId: string,
@@ -3900,8 +3900,13 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { ...ROW_HELD, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, stage: { select: { holes: true, nine: true } } } });
+  const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { ...ROW_HELD, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, stage: { select: { holes: true, nine: true } } } });
   if (!owner) throw await notInOpenEvent(eventId, "match");
+  // Drawn again since it was asked: this card is not one of the new pair's, so it is not judged among theirs.
+  if (!stillThisDraw(owner, drawn.seen)) {
+    const again = await forThisDraw(press);
+    return again.ok ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : again;
+  }
   const noCourse = await courseNotChosenRefusal(owner.stageId, matchId, session.role === "player" ? "player" : "staff");
   if (noCourse) return { ok: false, error: noCourse };
   // Not on a round kept on stroke cards: the next card would rebuild over it.
@@ -3985,7 +3990,10 @@ export async function saveMatchHoles(
       took = judged.took;
       if (judged.wrote.length === 0) {
         const pressed = sendsColumn(sendsAfter({ sends: kept, no: owner.writeNo, before: was, after: was, page, took, whole: false }));
-        if (took.length > 0 && !(await keepThePress({ ...owner, id: matchId, eventId }, pressed))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) };
+        if (took.length > 0 && !(await keepThePress({ ...owner, id: matchId, eventId }, drawn.seen, pressed))) {
+          const again = await forThisDraw(press);
+          return again.ok ? { ok: false, error: MATCH_CHANGED_ELSEWHERE, match: await heldMatch(matchId) } : again;
+        }
         return { ok: true, match: heldAs(owner), ...named };
       }
       clean = judged.card;
@@ -4161,11 +4169,16 @@ export async function applyMatchResult(
   // The match as it is judged: read again, and judged again, where a save that says its order finds that it has moved (`JUDGED_AT_MOST`).
   let row = match;
   for (let judged = 1; ; judged += 1) {
+    // Drawn again since it was asked: this press is not one of the new pair's, so it is not judged among theirs.
+    if (!stillThisDraw(row, drawn.seen)) {
+      const again = await forThisDraw(press);
+      return again.ok ? { ok: false, error: MATCH_CHANGED_ELSEWHERE } : again;
+    }
     const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
     // In its order (`domain/save-order.ts`): an older press than one that is in writes nothing, and one the match has moved on since is asked about.
     const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: written.holes, cards: [] });
     if (inOrder.is === "older") return { ok: true, match: heldAs(row), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)) };
-    if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, inOrder.pressed)))) {
+    if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, drawn.seen, inOrder.pressed)))) {
       await enteredAgain(row);
       return startedFrom === undefined ? { ok: true } : { ok: true, match: await heldMatch(matchId) };
     }
@@ -4374,7 +4387,7 @@ export async function keepMyMatchCard(
     const res = await saveTeamScorecard(member.teamId, ballId, match.id, sent.strokes as (number | null)[], sent.pickedUp, read, from);
     if (!res.ok) {
       const there = await prisma.match.findFirst({ where: { id: match.id, eventId }, select: { id: true } });
-      return there ? { ok: false, error: res.error, theirs: res.theirs, ...(res.mayHold ? { mayHold: true as const } : {}) } : noMatchHere({ session, eventId, madeIn });
+      return there ? { ok: false, error: res.error, theirs: res.theirs, ...(res.mayHold ? { mayHold: true as const } : {}), ...(res.wait ? { wait: res.wait } : {}) } : noMatchHere({ session, eventId, madeIn });
     }
     const row = await prisma.teamScorecard.findFirst({
       where: { stageId: match.stageId, matchId: match.id, teamId: member.teamId, playerId: ballId },
@@ -4607,6 +4620,8 @@ export async function clearMatch(
           if (closedNow) return { ok: false, error: closedNow };
           const now = await tx.match.findFirst({ where: { id: matchId, eventId }, omit: { sends: false } });
           if (!now || now.scoreStatus === "confirmed") return { ok: false, error: signedOff };
+          // Drawn again since it was asked: judged against nothing of the new pair's (the words are said below).
+          if (!stillThisDraw(now, drawn.seen)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
           const length = matchHoleCount(now.holes);
           const cards = await cardsOnTheMatch(now, tx);
           // One press on the whole match, in its order (`domain/save-order.ts`). Its number is above every card's it takes away,
@@ -5065,7 +5080,7 @@ export async function saveMatchScorecard(
     if (wrote.gone) throw await notInOpenEvent(eventId, "match");
     const again = wrote.redrawn ? await forThisDraw({ eventId, session, matchId, seen, sent, from: "desk" }) : null;
     if (again && !again.ok) return again;
-    return { ok: false, error: wrote.words, ...(wrote.theirs ? { theirs: wrote.theirs } : {}), match: await heldMatch(matchId) };
+    return { ok: false, error: wrote.words, ...(wrote.theirs ? { theirs: wrote.theirs } : {}), ...(wrote.wait ? { wait: wrote.wait } : {}), match: await heldMatch(matchId) };
   }
   // The round is frozen by the writer, as for a stroke card. An entry the save left, or put back, is not worked over.
   const worked = wrote.then !== "work" || (await deriveMatchFromItsCards(eventId, match, { name: session.name, playerId: await authorPlayerId(eventId, session) }, { over: wrote.over }));
@@ -5277,7 +5292,7 @@ export async function saveTeamScorecard(
   // The match goes back, as the card does, to a screen that says what it read.
   const held = async (): Promise<Pick<TeamSaveAnswer, "match">> => (match && readCard !== undefined ? { match: await heldMatch(matchId) } : {});
   // Said where the press was, with the newer card, and nothing was written.
-  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs, ...(await held()) };
+  if (!wrote.ok) return { ok: false, error: wrote.words, theirs: wrote.theirs, ...(wrote.wait ? { wait: wrote.wait } : {}), ...(await held()) };
 
   // Team match play: recompute the match from both sides' cards, so the same
   // resolveMatch that decides singles decides this too.
@@ -5295,7 +5310,7 @@ export async function saveTeamScorecard(
 }
 
 /** What a team card's save answers: the card as its row holds it, or, refused because it changed since it was read, the newer one. `mayHold`: not ok, and the club may hold it all the same (`notTaken`). `match`: the match as the club holds it (`heldAs`). */
-type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; notIn?: number[] };
+type TeamSaveAnswer = { ok: boolean; error?: string; mayHold?: boolean; stored?: CardCell[]; theirs?: CardCell[]; match?: HeldMatch; notIn?: number[]; wait?: RefusalMarks["wait"] };
 
 /**
  * Several team cards in ONE request — `saveScorecards`, for a side's cards,

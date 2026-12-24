@@ -3,7 +3,7 @@ import { prisma } from "@/lib/db";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
-import { asDrawn, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
+import { asDrawn, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
 import { keptUnder } from "@/lib/domain/entry-under";
 import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
@@ -49,7 +49,7 @@ import type { HoleResult } from "@/lib/domain/types";
  */
 export type TappedWrite =
   | { ok: true; holes: HoleResult[]; /** The holes, by number, whose press here is an older one than what the club holds. */ notIn?: number[] }
-  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true };
+  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "later" };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -139,7 +139,7 @@ export async function writeTappedHoles(input: {
   for (let i = 0; i < TRIES; i += 1) {
     const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, under: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true } });
     if (!row) return { ok: false, error: "Match not found.", gone: true };
-    if (!drawnAsSeen({ now: sidesOf(row), seen: input.seen, slotted: true, drawnAgain: !!row.drawnFrom })) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, redrawn: true };
+    if (!stillThisDraw(row, input.seen)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, redrawn: true };
     const stored = storedHoles(row.holes, holes);
     const kept = readSends(row.sends, holes);
     const inOrder = page ? tapsInOrder({ page, writeNo: row.writeNo, sends: kept, read, sent: input.sent, stored, result: readResultOnly(row) !== null, firstHole: input.firstHole }) : null;
@@ -148,7 +148,7 @@ export async function writeTappedHoles(input: {
     if (inOrder && inOrder.wrote.length === 0) {
       // Nothing to write. A press that says what the match holds is kept (`keepThePress`), and judged again where the match has moved.
       const pressed = sendsColumn(sendsAfter({ sends: kept, no: row.writeNo, before: stored, after: stored, page, took: inOrder.took, whole: false }));
-      if (inOrder.took.length > 0 && !(await keepThePress({ ...row, id: matchId, eventId }, pressed))) continue;
+      if (inOrder.took.length > 0 && !(await keepThePress({ ...row, id: matchId, eventId }, input.seen, pressed))) continue;
       return { ok: true, holes: stored, ...named };
     }
     if (!inOrder && readResultOnly(row) && stored.some((h, n) => h !== read[n])) return { ok: false, error: FINAL_RESULT_ELSEWHERE };
@@ -189,7 +189,7 @@ export async function writeTappedHoles(input: {
       return { ok: true, holes: verdict.card, ...named };
     }
   }
-  return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
+  return { ok: false, error: "This match is being changed on another phone. Try again in a moment.", wait: "later" };
 }
 
 /**

@@ -198,6 +198,52 @@ describe("a door that is told an order hands it on", () => {
   });
 });
 
+/**
+ * A match drawn again holds another pair, and a press made for the old one is no press on the new. So whether the match is still the
+ * one the page drew (`stillThisDraw`, `domain/drawn-as-seen.ts`) is asked of the row a press is judged by, before it is judged. The
+ * one card of a side is asked for by its pair as its match is read (`asDrawn`). A match of two sides is never drawn again.
+ */
+describe("a press is asked which draw it was made for before it is judged in its order", () => {
+  /** Each top-level function that judges a press on a match, or keeps one, and whether it asks first. */
+  const judges = (src: string): Record<string, boolean> => {
+    const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+    return Object.fromEntries(
+      names.flatMap(({ at, name }, i): [string, boolean][] => {
+        const body = src.slice(at, names[i + 1]?.at ?? src.length);
+        const judged = body.search(/(?<!function )\b(?:pressInOrder|tapsInOrder|keepThePress)\(/);
+        const asked = body.search(/\bstillThisDraw\(/);
+        return judged < 0 ? [] : [[name, asked >= 0 && asked < judged]];
+      }),
+    );
+  };
+
+  it("a tapped match, a Final result and a Clear, at every door", () => {
+    const doors = Object.fromEntries([...sources].map(([file, src]) => [file, judges(src)] as const).filter(([, found]) => Object.keys(found).length > 0));
+    expect(doors).toEqual({
+      "src/app/actions/play.ts": { savePlayMatchResult: true },
+      "src/app/actions/tournament.ts": { saveMatchHoles: true, applyMatchResult: true, clearMatch: true },
+      "src/lib/services/tapped-holes-write.ts": { writeTappedHoles: true },
+    });
+  });
+
+  it("a side's stroke card, and a press that is only kept", () => {
+    const card = sources.get("src/lib/services/match-side-card.ts")!;
+    const writer = card.slice(card.indexOf("async function putSideCard("));
+    expect(writer.indexOf("...asDrawn(")).toBeGreaterThan(-1);
+    expect(writer.indexOf("judgeSave(")).toBeGreaterThan(writer.indexOf("...asDrawn("));
+    const kept = sources.get(DOOR)!;
+    expect(kept.slice(kept.indexOf("async function keepThePress(")), "kept on the pair it was made for").toMatch(/where: \{[^}]*\.\.\.asDrawn\(seen, match\)/);
+  });
+
+  it("CONTROL: the sweep sees a door that asks after it has judged, and one that never asks", () => {
+    const zz = (body: string) => judges(`export async function zzDoor() {\n${body}\n}\n`);
+    expect(zz("  pressInOrder(a);\n  stillThisDraw(row, seen);")).toEqual({ zzDoor: false });
+    expect(zz("  tapsInOrder(a);")).toEqual({ zzDoor: false });
+    expect(zz("  stillThisDraw(row, seen);\n  await keepThePress(row, seen, sends);")).toEqual({ zzDoor: true });
+    expect(zz("  stillThisDraw(row, seen);")).toEqual({});
+  });
+});
+
 describe("every write of a score stamps it, or is named with why it need not", () => {
   it("in every file that writes one", () => {
     const without = new Map<string, number>();

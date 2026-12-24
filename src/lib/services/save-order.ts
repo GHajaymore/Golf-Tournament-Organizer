@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/db";
 import { holeNumber } from "@/lib/domain/hole-number";
+import { asDrawn, type Sides } from "@/lib/domain/drawn-as-seen";
 import { asRead, type MatchStands } from "@/lib/domain/match-started-from";
 import {
   cleanSaveFrom,
@@ -137,9 +138,10 @@ export async function firstHoleOf(stageId: string): Promise<number> {
 
 /**
  * A press that says what the match holds already is a press all the same: an older one still on its way must not land after it.
- * Kept beside the match and nothing else of it touched, only while the row is the one it was judged on; false where it is not.
+ * Kept beside the match and nothing else of it touched, only while the row is the one it was judged on, and holds the pair the
+ * press was made for (`seen`, `domain/drawn-as-seen.ts`): one for an old pair is no press on the new one. False where it is not.
  */
-export async function keepThePress(match: { id: string; eventId: string; sends: string } & MatchStands, sends: string): Promise<boolean> {
-  const kept = await prisma.match.updateMany({ where: { id: match.id, eventId: match.eventId, ...asRead(match), sends: match.sends }, data: { sends } });
+export async function keepThePress(match: { id: string; eventId: string; sends: string; teamAId: string; teamBId: string } & MatchStands, seen: Sides | null, sends: string): Promise<boolean> {
+  const kept = await prisma.match.updateMany({ where: { id: match.id, eventId: match.eventId, ...asDrawn(seen, match), ...asRead(match), sends: match.sends }, data: { sends } });
   return kept.count > 0;
 }

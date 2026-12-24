@@ -498,8 +498,8 @@ export async function redrawMatchSides(tx: LockDb, input: { eventId: string; mat
   const drawnFrom = JSON.stringify([...readDrawnFrom(match.drawnFrom), { a, b, at: new Date().toISOString() }]);
   // Blank cards only, by the check above: each was opened for a player who may no longer be in the match.
   await tx.matchScorecard.deleteMany({ where: { matchId } });
-  // An entry kept under scores was the old pair's (`domain/entry-under.ts`).
-  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom, under: "" } });
+  // An entry kept under scores was the old pair's (`domain/entry-under.ts`), and so was every press kept beside it (`domain/save-order.ts`).
+  await tx.match.updateMany({ where: { id: matchId, eventId }, data: { playerAId: to[0], playerBId: to[1], drawnFrom, under: "", sends: "" } });
   return "drawn";
 }
 
