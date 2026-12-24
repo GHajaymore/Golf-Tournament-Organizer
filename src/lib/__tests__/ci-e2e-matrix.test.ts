@@ -389,9 +389,22 @@ describe("a stuck round part keeps its evidence (B171-b)", () => {
   it("the run step reads its timeout from the part, and the job's own limit is the one the numbers assume", async () => {
     expect(jobStart).toBeGreaterThan(-1);
     expect(step("${{ matrix.part.id }}")).toMatch(/^ {8}timeout-minutes:\s*\$\{\{\s*matrix\.part\.stepMinutes\s*\}\}/m);
-    expect(job).toMatch(/^ {4}timeout-minutes:\s*\$\{\{\s*matrix\.part\.id == 'mutation' && 200 \|\| 100\s*\}\}/m);
-    const { jobMinutes } = await load();
-    expect([jobMinutes("suite-phone-1of2"), jobMinutes("mutation")]).toEqual([100, 200]);
+    expect(job).toMatch(/^ {4}timeout-minutes:\s*\$\{\{\s*matrix\.part\.layer == 'mutation' && 130 \|\| 100\s*\}\}/m);
+    const { jobMinutes, partsFor } = await load();
+    // The workflow asks the part's layer and jobMinutes its id: for every part planned they are the same answer.
+    const parts = partsFor(1, { schedule: "all", countries: "all" });
+    for (const p of parts) expect(jobMinutes(p.id), p.id).toBe(p.layer === "mutation" ? 130 : 100);
+    // CONTROL: there are parts of both kinds.
+    expect(parts.filter((p) => p.layer === "mutation").length).toBeGreaterThan(1);
+    expect(jobMinutes("suite-phone-1of2")).toBe(100);
+  });
+
+  it("nothing in the round's workflow knows the mutation ratchet by one part's name: there are several", () => {
+    // With `matrix.part.id == 'mutation'` left anywhere, no part would match it, and every one would quietly
+    // get Node 20, the short limit, or no memory of the night before.
+    expect(ROUND).not.toMatch(/matrix\.part\.id\s*==/);
+    // Node 22, the job's limit, take the memory, keep the memory, keep the report.
+    expect(job.match(/matrix\.part\.layer == 'mutation'/g)).toHaveLength(5);
   });
 
   it("every planned part ends its step at least ten minutes before its job, and Playwright before its step", async () => {
