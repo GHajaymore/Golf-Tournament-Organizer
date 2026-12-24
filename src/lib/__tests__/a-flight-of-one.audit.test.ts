@@ -1,0 +1,463 @@
+import "dotenv/config";
+import { PrismaClient } from "@prisma/client";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+/**
+ * A KNOCKOUT FLIGHT THAT HOLDS ONE PLAYER, ON REAL ROWS (the Golf Product Lead's ruling of 24 Dec 2026, section 6, rows FO-1 to
+ * FO-10; the harder cases are the Test Engineer's). Written before the cure, by somebody who does not build it.
+ *
+ * Dee is alone in her flight, so she has no match to play. The app never makes her the winner. The secretary moves her, or records
+ * her as the flight's winner without a match. The other flights' places stand without hers, and hers is kept.
+ *
+ * PLACES ARE WORKED BY HAND: how many finished ahead of him, plus one. Every flight of four is won by its first seed over its
+ * second, so in his own flight that is 1st, 2nd and two level on 3rd, and everybody in a flight above is ahead of him.
+ *
+ * `recordedAlready` writes the row the press is to write, so a place is asked whether or not the press is there; the presses
+ * themselves are asked for by name (`press`), and a missing one is said to be missing.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/a-flight-of-one.audit.test.ts
+ */
+let session: Record<string, unknown> | null = null;
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers(), cookies: async () => ({ get: () => undefined, getAll: () => [], has: () => false }) }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (f: unknown) => f }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: () => null,
+}));
+vi.mock("@/lib/services/push", async (original) => ({ ...(await original<typeof import("@/lib/services/push")>()), sendPushTo: async () => {} }));
+
+import * as knockoutResults from "@/app/actions/knockout-results";
+import * as tournamentActions from "@/app/actions/tournament";
+import { BracketFlights } from "@/components/BracketFlights";
+import { BracketView } from "@/components/boards/BracketView";
+import { bracketDraws } from "@/lib/domain/my-tie";
+import { bracketFlightsPropsOf } from "../services/bracket-flights-props";
+import { bracketViewFor } from "../services/bracket-view";
+import { eventReport } from "../services/event-report";
+import { finishingPositions, flightDrawPlaces } from "../services/finish-order";
+import { championSuggestions } from "../services/honours";
+import { finishOrderFor } from "../services/series";
+import { loadEventStateUncached } from "../services/tournament";
+import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
+
+const { divideIntoFlights, moveFlightPlayer, recordTieResult, setEventStatus, setRoundClosed, setStageCut } = tournamentActions;
+
+const prisma = new PrismaClient();
+const TAG = "zz-flight-of-one";
+const ONE = ["Dee"];
+const FOUR = ["Eve", "Fay", "Gil", "Hal"];
+const OTHER_FOUR = ["Ann", "Ben", "Cal", "Gus"];
+/** Everybody, best medal first; Dee's is the worst, so a place she has can only be her flight's. */
+const EVERYBODY = [...OTHER_FOUR, ...FOUR, "Ida", ...ONE];
+const STROKE_INDEX = [7, 3, 15, 11, 1, 9, 17, 5, 13, 8, 4, 16, 12, 2, 10, 18, 6, 14];
+/** Completed long after any day the rule may be given, and before the rule was written. */
+const LONG_AFTER = new Date("2030-06-01T12:00:00.000Z");
+const BEFORE_THE_RULE = new Date("2026-12-20T12:00:00.000Z");
+/** The word each flight's results are filed under, in order. */
+const KEY = ["winners", "consolation", "flight3"];
+
+let organizationId = "";
+let made = 0;
+const members: Record<string, string> = {};
+
+interface Club {
+  eventId: string;
+  medalId: string;
+  id: Record<string, string>;
+}
+
+const scrub = async () => {
+  await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
+  await prisma.organization.deleteMany({ where: { name: { startsWith: TAG } } });
+};
+beforeAll(async () => {
+  await scrub();
+  organizationId = (await prisma.organization.create({ data: { name: `${TAG} org`, kind: "club", timeZone: "Europe/London", subscription: { create: { plan: "club", planTermsApply: true } } } })).id;
+  for (const w of EVERYBODY) members[w] = (await prisma.member.create({ data: { organizationId, name: `${TAG} ${w}`, email: `${TAG}-${w}@example.invalid`.toLowerCase() } })).id;
+}, 60_000);
+afterAll(async () => {
+  try {
+    await scrub();
+  } finally {
+    await prisma.$disconnect();
+  }
+}, 60_000);
+
+const as = (eventId: string, role: string) => {
+  session = { eventId, email: `${TAG}.${role}@example.invalid`, viewRole: role, name: `zz ${role}`, role, userId: "zz", accountId: "" };
+};
+
+/**
+ * A medal, whole cards in, and the knockout after it. `flights`: the division as it is written down, a flight of fewer than two
+ * marked as a cut made again leaves it. Without them, `field` in the arrangement `mode`. The medal is closed unless `open`.
+ */
+const tournament = async (o: { flights?: string[][]; field?: string[]; mode?: "split" | "plate"; open?: boolean }): Promise<Club> => {
+  made += 1;
+  const field = EVERYBODY.filter((w) => (o.flights?.flat() ?? o.field ?? []).includes(w));
+  const { id: eventId } = await prisma.event.create({
+    data: {
+      organizationId, name: `${TAG} ${made}`, status: "live", launchedAt: new Date(), shape: "series", dates: "2026", course: "", city: "", address: "", regDeadline: "",
+      format: "stroke", qualifyMode: "overall", qualifyOverall: field.length, bracketMode: o.flights ? "flights" : (o.mode ?? "split"), shareToken: `${TAG}-${process.pid}-${made}`,
+      customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(STROKE_INDEX),
+    },
+    select: { id: true },
+  });
+  const group = await prisma.group.create({ data: { eventId, name: "Everybody", position: 0 } });
+  const medalRound = await prisma.stage.create({ data: { eventId, position: 0, holes: 18, description: "Round 1", ...medal(), closedAt: o.open ? null : new Date() } });
+  await prisma.stage.create({ data: { eventId, position: 1, holes: 18, ...knockout() } });
+  const id: Record<string, string> = {};
+  for (const [at, w] of field.entries()) {
+    id[w] = (
+      await prisma.player.create({
+        data: { eventId, groupId: group.id, memberId: members[w], name: `${TAG} ${w}`, email: `${TAG}.${made}.${w}@example.invalid`.toLowerCase(), handicap: at + 1, handicapSource: "manual", seed: at + 1, status: "confirmed" },
+      })
+    ).id;
+    await prisma.scorecard.create({ data: { eventId, stageId: medalRound.id, playerId: id[w], strokes: JSON.stringify(over(at)), status: "approved" } });
+  }
+  if (o.flights) {
+    const flights = o.flights.map((who, i) => ({ name: `Flight ${"ABC"[i]}`, playerIds: who.map((w) => id[w]), ...(who.length < 2 ? { cutShort: true } : {}) }));
+    await prisma.event.update({ where: { id: eventId }, data: { bracketDraw: JSON.stringify({ v: 2, criterion: "handicap", flights }) } });
+  }
+  as(eventId, "admin");
+  return { eventId, medalId: medalRound.id, id };
+};
+
+const short = (words: string) => words.split(`${TAG} `).join("");
+const stateOf = async (t: Club) => (await loadEventStateUncached(t.eventId))!;
+const read = (places: ReadonlyArray<{ name: string; rank: number }>) => places.map((p) => `${p.rank} ${short(p.name)}`).sort();
+const places = async (t: Club) => read(finishingPositions(await stateOf(t)));
+const season = async (t: Club) => ((await finishOrderFor(t.eventId))?.finishers ?? []).map((f) => `${f.rank} ${EVERYBODY.find((w) => members[w] === f.memberId) ?? "?"}`).sort();
+const honours = async (t: Club) => (await championSuggestions(organizationId)).find((p) => p.eventId === t.eventId)?.suggestion;
+const labels = async (t: Club) => bracketDraws((await stateOf(t)).brackets).map((d) => d.label);
+const results = async (t: Club) => (await prisma.bracketWinner.findMany({ where: { eventId: t.eventId }, orderBy: { key: "asc" } })).map((r) => `${r.key} ${Object.keys(t.id).find((w) => t.id[w] === r.winnerId) ?? "?"}`);
+const linesOf = async (t: Club) => (await prisma.auditLog.findMany({ where: { eventId: t.eventId }, orderBy: { createdAt: "asc" } })).map((l) => short(l.detail));
+/** The lines of the record that say a player won a flight without a match. */
+const withoutAMatch = async (t: Club) => (await linesOf(t)).filter((l) => /without a match/i.test(l));
+
+const wordsOf = (html: string) => short(html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " "));
+const panel = async (t: Club, drawLock: Parameters<typeof bracketFlightsPropsOf>[1]["drawLock"] = null) =>
+  wordsOf(renderToStaticMarkup(createElement(BracketFlights, bracketFlightsPropsOf(await stateOf(t), { isAdmin: true, drawLock }))));
+const page = async (t: Club, isStaff: boolean) => {
+  const drawn = await BracketView({ view: await bracketViewFor(await stateOf(t), { isStaff }), readOnly: !isStaff, isStaff, setupMoved: false });
+  return wordsOf(renderToStaticMarkup(drawn));
+};
+
+/** THE SET-UP PRESSES. Each must be taken: a refused one would prove nothing. */
+const wins = async (t: Club, key: string, winner: string, loser: string) => {
+  const answer = await recordTieResult({ key, players: [t.id[winner], t.id[loser]], winnerId: t.id[winner], how: "played", margin: "3&2" });
+  expect(answer.ok, `SET-UP: ${winner} beats ${loser}: ${answer.error ?? ""}`).toBe(true);
+};
+/** Seeds 1 v 4 and 2 v 3, the better seed always winning; `final` false leaves the Final to be played. */
+const plays = async (t: Club, at: number, [one, two, three, four]: string[], final = true) => {
+  await wins(t, `${KEY[at]}-0-0`, one, four);
+  await wins(t, `${KEY[at]}-0-1`, two, three);
+  if (final) await wins(t, `${KEY[at]}-1-0`, one, two);
+};
+/** The row the press is to write: her flight's one key, her name, and she and nobody as the tie's two players. */
+const recordedAlready = (t: Club, at: number, who = "Dee") =>
+  prisma.bracketWinner.create({ data: { eventId: t.eventId, key: `${KEY[at]}-0-0`, winnerId: t.id[who], players: `${t.id[who]}|` } });
+const completed = (t: Club, completedAt: Date = LONG_AFTER) => prisma.event.update({ where: { id: t.eventId }, data: { status: "completed", completedAt } });
+
+type Answer = { ok: boolean; error?: string; said?: string };
+const PRESSES = { recordWinnerWithoutAMatch: "records a player as the winner of her flight without a match", takeBackWinnerWithoutAMatch: "takes that record back" };
+/** A press by its name, wherever it is filed; one that is not there is said not to be. */
+const press = (name: keyof typeof PRESSES) => {
+  const all: Record<string, unknown> = { ...tournamentActions, ...knockoutResults };
+  expect(typeof all[name], `there is a press that ${PRESSES[name]}`).toBe("function");
+  return all[name] as (key: string, playerId: string) => Promise<Answer>;
+};
+const record = (t: Club, at: number, who = "Dee") => press("recordWinnerWithoutAMatch")(`${KEY[at]}-0-0`, t.id[who]);
+const takeBack = (t: Club, at: number, who = "Dee") => press("takeBackWinnerWithoutAMatch")(`${KEY[at]}-0-0`, t.id[who]);
+const taken = (answer: Answer, what: string) => expect(answer.ok, `${what}: ${answer.error ?? ""}`).toBe(true);
+
+const NOW = "Flight B has one player, Dee, so there is no match to play.";
+const BEFORE_A_RESULT = `${NOW} Move Dee to another flight, or record Dee as the winner of Flight B.`;
+const AFTER_A_RESULT = `${NOW} Record Dee as the winner of Flight B, or leave the flight with no winner.`;
+const BY_NUMBER = `${NOW} Choose one bracket for everybody, or record Dee as the winner of Flight B.`;
+const PRESS = "Record Dee as the winner";
+
+describe("the places, the season and the honours", () => {
+  it("FO-4: the first flight holds one and nobody is recorded; the second flight finished: 2nd, 3rd and two level on 4th, and the honours propose nobody", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await completed(t);
+    const four = ["2 Eve", "3 Fay", "4 Gil", "4 Hal"];
+    expect({ places: await places(t), season: await season(t) }).toEqual({ places: four, season: four });
+    const suggestion = await honours(t);
+    expect(suggestion, "the title is the committee's to give").toMatchObject({ ok: false, reason: "unsettled" });
+  });
+
+  it("FO-5: she is recorded: she is 1st, nobody else moves, and the honours propose her", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await recordedAlready(t, 0);
+    await completed(t);
+    const five = ["1 Dee", "2 Eve", "3 Fay", "4 Gil", "4 Hal"];
+    expect({ places: await places(t), season: await season(t) }).toEqual({ places: five, season: five });
+    expect(await honours(t)).toMatchObject({ ok: true, playerId: t.id.Dee });
+  });
+
+  it("recorded and then disqualified: nobody moves up into her place, and the title is vacant", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await recordedAlready(t, 0);
+    await prisma.player.update({ where: { id: t.id.Dee }, data: { status: "disqualified" } });
+    await completed(t);
+    expect(await places(t)).toEqual(["2 Eve", "3 Fay", "4 Gil", "4 Hal"]);
+    expect(await honours(t)).toMatchObject({ ok: false, reason: "vacant" });
+  });
+
+  it.each([
+    { at: 0, where: "first", flights: [ONE, OTHER_FOUR, FOUR], others: ["2 Ann", "3 Ben", "4 Cal", "4 Gus", "6 Eve", "7 Fay", "8 Gil", "8 Hal"], hers: "1 Dee" },
+    { at: 1, where: "in the middle", flights: [OTHER_FOUR, ONE, FOUR], others: ["1 Ann", "2 Ben", "3 Cal", "3 Gus", "6 Eve", "7 Fay", "8 Gil", "8 Hal"], hers: "5 Dee" },
+    { at: 2, where: "last", flights: [OTHER_FOUR, FOUR, ONE], others: ["1 Ann", "2 Ben", "3 Cal", "3 Gus", "5 Eve", "6 Fay", "7 Gil", "7 Hal"], hers: "9 Dee" },
+  ])("three flights, hers $where: the other eight have the same places before she is recorded and after", async ({ at, flights, others, hers }) => {
+    const t = await tournament({ flights });
+    for (const [i, who] of flights.entries()) if (i !== at) await plays(t, i, who);
+    expect(await places(t), "nobody recorded").toEqual(others);
+    await recordedAlready(t, at);
+    expect(await places(t), "recorded").toEqual([...others, hers].sort());
+  });
+
+  it("CONTROL FO-6: a first flight of four with its Final unplayed: nobody has a place, in any flight", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, FOUR] });
+    await plays(t, 0, OTHER_FOUR, false);
+    await plays(t, 1, FOUR);
+    expect(await places(t)).toEqual([]);
+    await completed(t);
+    expect({ season: await season(t), honours: await honours(t) }).toEqual({ season: [], honours: expect.objectContaining({ ok: false }) });
+  });
+
+  it("a flight all of whose players were cut holds nothing: it is not in the draw, and the places start without it", async () => {
+    const t = await tournament({ flights: [[], FOUR] });
+    await plays(t, 1, FOUR);
+    expect({ draws: await labels(t), places: await places(t) }).toEqual({ draws: ["Flight B"], places: ["1 Eve", "2 Fay", "3 Gil", "3 Hal"] });
+  });
+
+  it("the middle flight empty: the third flight keeps the results filed under its own number", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, [], FOUR] });
+    await plays(t, 0, OTHER_FOUR);
+    await plays(t, 2, FOUR);
+    expect(await places(t)).toEqual(["1 Ann", "2 Ben", "3 Cal", "3 Gus", "5 Eve", "6 Fay", "7 Gil", "7 Hal"]);
+    expect(await labels(t)).toEqual(["Flight A", "Flight C"]);
+  });
+
+  it("FO-8: she is recorded and no tie was ever played: the knockout was abandoned, so the medal decides", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await recordedAlready(t, 0);
+    await completed(t);
+    expect(await places(t)).toEqual(["1 Eve", "2 Fay", "3 Gil", "4 Hal", "5 Dee"]);
+  });
+
+  it("CONTROL the same with nobody recorded: the medal decides, as it always has", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await completed(t);
+    expect(await places(t)).toEqual(["1 Eve", "2 Fay", "3 Gil", "4 Hal", "5 Dee"]);
+  });
+
+  it("CONTROL a tournament completed before the rule keeps what it published: no places, so no season points appear", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    await completed(t, BEFORE_THE_RULE);
+    expect({ places: await places(t), season: await season(t) }).toEqual({ places: [], season: [] });
+  });
+
+  it("CONTROL a flight of one never stops the tournament being completed", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    await plays(t, 1, FOUR);
+    expect(await setEventStatus(t.eventId, "completed", true, true)).toEqual({ ok: true });
+  });
+});
+
+describe("the secretary is told, and the player is", () => {
+  /** Six go through the medal and are divided 4 and 2; the medal is opened, the cut set to five, and the medal closed again. */
+  it("FO-1: the cut made again leaves Dee alone in Flight B: the close is taken and says so, and so does the panel", async () => {
+    made += 1;
+    const field = [...OTHER_FOUR, "Dee", "Ida"];
+    const { id: eventId } = await prisma.event.create({
+      data: {
+        organizationId, name: `${TAG} ${made}`, status: "live", shape: "series", dates: "", course: "", city: "", address: "", regDeadline: "", format: "stroke",
+        qualifyMode: "overall", qualifyOverall: 6, bracketMode: "flights", shareToken: `${TAG}-${process.pid}-${made}`, customPars: JSON.stringify(PARS), customStrokeIndex: JSON.stringify(STROKE_INDEX),
+      },
+      select: { id: true },
+    });
+    const flightIds = [await prisma.group.create({ data: { eventId, name: "A", position: 0 } }), await prisma.group.create({ data: { eventId, name: "B", position: 1 } })].map((g) => g.id);
+    const first = await prisma.stage.create({ data: { eventId, position: 0, holes: 18, ...medal() } });
+    const second = await prisma.stage.create({ data: { eventId, position: 1, holes: 18, ...byHand({ playedOn: dayFromNow(0) }), cutEnabled: true, cutMode: "count", cutCount: 6 } });
+    await prisma.stage.create({ data: { eventId, position: 2, holes: 18, ...knockout() } });
+    const id: Record<string, string> = {};
+    for (const [at, w] of field.entries()) {
+      id[w] = (await prisma.player.create({ data: { eventId, groupId: flightIds[at < 4 ? 0 : 1], name: `${TAG} ${w}`, email: `${TAG}.${made}.${w}@example.invalid`.toLowerCase(), handicap: at + 1, handicapSource: "manual", seed: at + 1, status: "confirmed" } })).id;
+      await prisma.scorecard.create({ data: { eventId, stageId: first.id, playerId: id[w], strokes: JSON.stringify(over(at)), status: "approved" } });
+    }
+    const t: Club = { eventId, medalId: first.id, id };
+    as(eventId, "admin");
+    taken(await setRoundClosed(first.id, true, true), "SET-UP: the medal closes and all six go through");
+    taken(await divideIntoFlights("flights", []), "SET-UP: the knockout is divided by the flights");
+    taken(await setRoundClosed(first.id, false), "SET-UP: the medal opens again");
+    taken(await setStageCut(second.id, true, "count", 5, 50), "SET-UP: the cut is five now");
+    const close: Answer = await setRoundClosed(first.id, true, true);
+    taken(close, "the close is taken");
+    expect(bracketDraws((await stateOf(t)).brackets)[1].view.rounds[0].matches.flatMap((m) => [m.a.name, m.b.name]).map(short), "SET-UP: Dee is alone in Flight B").toContain("Dee");
+    expect(short(close.said ?? ""), "said after the close").toContain(BEFORE_A_RESULT);
+    const shown = await panel(t);
+    expect([shown.includes(BEFORE_A_RESULT), shown.includes(PRESS)], "said on the panel, with the press").toEqual([true, true]);
+  });
+
+  it("the draw says it to staff and to players, and prints no bye", async () => {
+    const t = await tournament({ flights: [ONE, FOUR] });
+    for (const isStaff of [true, false]) {
+      const shown = await page(t, isStaff);
+      expect(shown, isStaff ? "staff" : "players").toContain("Dee is the only player in Flight A. No match to play.");
+      expect(shown).not.toMatch(/Dee v Bye/i);
+    }
+  });
+
+  it("one player shown, two written down: the other left before the draw was published, so she is told of as alone and can be moved", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ["Dee", "Ida"]], open: true });
+    await prisma.player.delete({ where: { id: t.id.Ida } });
+    expect(await panel(t)).toContain(BEFORE_A_RESULT);
+    taken(await moveFlightPlayer(t.id.Dee, 0), "the only player really there is moved");
+  });
+
+  it("at the finish the report says who won her flight without a match, or that nobody did", async () => {
+    const t = await tournament({ flights: [FOUR, ONE] });
+    await plays(t, 0, FOUR);
+    await completed(t);
+    const report = async () => short(JSON.stringify(await eventReport(t.eventId)));
+    expect(await report()).toContain("Flight B: no winner recorded.");
+    await recordedAlready(t, 1);
+    const recorded = await report();
+    expect(recorded).toContain("Dee won Flight B without a match.");
+    expect(recorded).not.toContain("no winner recorded");
+  });
+
+  it("FO-9: Two flights and three qualifiers: one bracket is offered instead of a move, with the press, and players see no press", async () => {
+    const t = await tournament({ mode: "split", field: ["Ann", "Ben", "Dee"] });
+    const staff = await page(t, true);
+    expect([staff.includes(BY_NUMBER), staff.includes(PRESS)]).toEqual([true, true]);
+    const player = await page(t, false);
+    expect([player.includes(NOW), player.includes(PRESS)]).toEqual([false, false]);
+    await wins(t, "winners-0-0", "Ann", "Ben");
+    const after = await page(t, true);
+    expect([after.includes(BY_NUMBER), after.includes(AFTER_A_RESULT)], "once the other flight's Final is in").toEqual([false, true]);
+  });
+
+  it("CONTROL FO-7: a plate holding one player so far says nothing of the kind and has no press", async () => {
+    const t = await tournament({ mode: "plate", field: [...OTHER_FOUR] });
+    await wins(t, "winners-0-0", "Ann", "Gus");
+    const shown = await page(t, true);
+    expect(shown, "SET-UP: the page is drawn").toContain("Ann");
+    expect([shown.includes("there is no match to play"), shown.includes("only player"), shown.includes("as the winner")]).toEqual([false, false, false]);
+  });
+});
+
+describe("moving her", () => {
+  it("FO-2: Dee moves to Flight A: five in it, she is the last seed, and Flight B is gone from the draw, the panel and the prizes", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    taken(await moveFlightPlayer(t.id.Dee, 0), "the last player of a flight may be moved");
+    const state = await stateOf(t);
+    expect(bracketDraws(state.brackets).map((d) => d.label)).toEqual(["Flight A"]);
+    const seats = state.brackets.winners.rounds[0].matches.flatMap((m) => [m.a, m.b]).filter((s) => s.playerId);
+    expect(seats.map((s) => `${s.seed} ${short(s.name)}`).sort()).toEqual(["1 Ann", "2 Ben", "3 Cal", "4 Gus", "5 Dee"]);
+    expect(flightDrawPlaces(state).map((f) => f.label)).not.toContain("Flight B");
+    expect(await panel(t)).not.toContain("Flight B");
+  });
+
+  it("out of the middle of three: the third flight is still the third, so a press from a page drawn before the move lands where it says, and its results stay its own", async () => {
+    const t = await tournament({ flights: [[...OTHER_FOUR, "Ida"], ONE, FOUR] });
+    taken(await moveFlightPlayer(t.id.Dee, 0), "Dee moves");
+    taken(await moveFlightPlayer(t.id.Ida, 2), "Ida moves to the third flight, as an older page numbers it");
+    const third = async () => bracketDraws((await stateOf(t)).brackets).find((d) => d.label === "Flight C")!.view.rounds[0].matches;
+    // Five in it now, so the one first-round tie is the fourth seed's and the fifth's.
+    const tie = (await third()).find((m) => m.a.playerId && m.b.playerId)!;
+    expect([short(tie.a.name), short(tie.b.name)].sort()).toEqual(["Hal", "Ida"]);
+    await wins(t, tie.key, "Hal", "Ida");
+    expect({ draws: await labels(t), winner: (await third()).find((m) => m.key === tie.key)?.winnerId }).toEqual({ draws: ["Flight A", "Flight C"], winner: t.id.Hal });
+  });
+
+  it("CONTROL a flight of two is not left with one", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ["Dee", "Ida"]] });
+    expect(await moveFlightPlayer(t.id.Dee, 0)).toEqual({ ok: false, error: "Flight B would be left with one player, who would have nobody to play." });
+  });
+});
+
+describe("recording her as the winner without a match", () => {
+  it("FO-3: a tie has a result: the move is refused as today, the record is taken, and one line says who won and how", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    await wins(t, "winners-0-0", "Ann", "Gus");
+    expect((await moveFlightPlayer(t.id.Dee, 0)).ok, "CONTROL: the flights are fixed").toBe(false);
+    taken(await record(t, 1), "she is recorded");
+    expect({ results: await results(t), lines: await withoutAMatch(t) }).toEqual({ results: ["consolation-0-0 Dee", "winners-0-0 Ann"], lines: [expect.stringContaining("Dee won Flight B without a match")] });
+  });
+
+  it("before any result it fixes the flights; taken back, she can be moved, and both presses are on the record", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    taken(await record(t, 1), "she is recorded");
+    expect((await moveFlightPlayer(t.id.Dee, 0)).ok, "the flights cannot be changed after it").toBe(false);
+    const seen = (await linesOf(t)).length;
+    taken(await takeBack(t, 1), "it is taken back");
+    expect({ results: await results(t), lines: (await linesOf(t)).length - seen }).toEqual({ results: [], lines: 1 });
+    taken(await moveFlightPlayer(t.id.Dee, 0), "and she is moved");
+  });
+
+  it("two staff press at the same moment: she is recorded once, with one line", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    const answers = await Promise.all([record(t, 1), record(t, 1)]);
+    expect({ taken: answers.filter((a) => a.ok).length, results: await results(t), lines: (await withoutAMatch(t)).length }).toEqual({ taken: 1, results: ["consolation-0-0 Dee"], lines: 1 });
+  });
+
+  it("one records her while another moves her: one of the two is taken, never both", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    const [recorded, moved] = await Promise.all([record(t, 1), moveFlightPlayer(t.id.Dee, 0)]);
+    expect([recorded.ok, moved.ok].filter(Boolean)).toHaveLength(1);
+    expect(await results(t)).toEqual(recorded.ok ? ["consolation-0-0 Dee"] : []);
+    expect(await labels(t)).toEqual(recorded.ok ? ["Flight A", "Flight B"] : ["Flight A"]);
+  });
+
+  it("FO-10: the medal is open again: refused in the ruling's words, and nothing is recorded", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    taken(await setRoundClosed(t.medalId, false), "SET-UP: the medal opens again");
+    const answer = await record(t, 1);
+    expect(answer.ok).toBe(false);
+    expect(answer.error).toMatch(/^(.+) is open again, so this draw may still change\. Close \1 first, then record the result\.$/);
+    expect(await results(t)).toEqual([]);
+  });
+
+  it("Two flights and two qualifiers, one each: both are recorded, 1st and 2nd", async () => {
+    const t = await tournament({ mode: "split", field: ["Ann", "Dee"] });
+    taken(await record(t, 1), "Dee, first");
+    expect(await places(t), "1st is kept for Ann").toEqual(["2 Dee"]);
+    taken(await record(t, 0, "Ann"), "then Ann");
+    expect(await places(t)).toEqual(["1 Ann", "2 Dee"]);
+  });
+
+  it("refused where there is a match to play, or nobody of that name in the flight, or it is a plate, or it is over", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE, ["Eve", "Fay"]] });
+    const refused = async (what: string, answer: Promise<Answer>) => expect((await answer).ok, what).toBe(false);
+    await refused("a flight of four", record(t, 0, "Ann"));
+    await refused("a flight of two, whose Final is to be played", record(t, 2, "Eve"));
+    await refused("a player of another flight", record(t, 1, "Ann"));
+    await refused("a flight there is none of", press("recordWinnerWithoutAMatch")("flight9-0-0", t.id.Dee));
+    await completed(t);
+    await refused("a completed tournament", record(t, 1));
+    expect(await results(t)).toEqual([]);
+
+    const plate = await tournament({ mode: "plate", field: [...OTHER_FOUR] });
+    await wins(plate, "winners-0-0", "Ann", "Gus");
+    await refused("FO-7: a plate with one loser in it so far", record(plate, 1, "Gus"));
+    expect(await results(plate)).toEqual(["winners-0-0 Ann"]);
+  });
+
+  it("a player cannot press it", async () => {
+    const t = await tournament({ flights: [OTHER_FOUR, ONE] });
+    const door = press("recordWinnerWithoutAMatch");
+    as(t.eventId, "player");
+    await expect(door("consolation-0-0", t.id.Dee)).rejects.toThrow("Only an organizer or assistant can do that");
+    expect(await results(t)).toEqual([]);
+  });
+});

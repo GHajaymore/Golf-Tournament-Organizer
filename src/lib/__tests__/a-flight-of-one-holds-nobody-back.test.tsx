@@ -1,0 +1,265 @@
+import type { ComponentProps } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * A FLIGHT THAT HOLDS ONE PLAYER (the Golf Product Lead's ruling of 24 Dec 2026, section 6): the places, the move and the words.
+ * What the presses do on real rows is `a-flight-of-one.audit.test.ts`'s.
+ *
+ * The player of a flight of one has no match to play. The app never makes her the winner; the other flights' places stand without
+ * hers; her own place is kept, so nobody moves when the club records her; and a flight whose Final is still to be played holds
+ * the list back exactly as it always has.
+ *
+ * EVERY PLACE IS WORKED BY HAND: how many finished ahead of him, plus one. In a flight of four won by the first seed that is the
+ * winner, the beaten finalist, and the two beaten semi-finalists level on third; everybody in a flight above is ahead of him.
+ */
+const club = vi.hoisted(() => ({ sent: [] as string[] }));
+vi.mock("next/navigation", async (original) => ({
+  ...(await original<typeof import("next/navigation")>()),
+  useRouter: () => ({ refresh: () => {} }),
+  useSearchParams: () => null,
+}));
+vi.mock("@/lib/bring-into-view", () => ({ bringIntoView: () => {} }));
+/** The press may be filed with the tournament's actions or with the knockout's results: either is heard. */
+const actions = vi.hoisted(() => () => {
+  const sends =
+    (name: string) =>
+    async (...given: unknown[]) => {
+      club.sent.push(`${name} ${JSON.stringify(given)}`);
+      return { ok: true };
+    };
+  const names = ["divideIntoFlights", "clearFlights", "moveFlightPlayer", "renameFlight", "reseedFlight", "undoTieResult", "setBracketWinner", "setBracketResult", "recordWinnerWithoutAMatch", "takeBackWinnerWithoutAMatch"];
+  return Object.fromEntries(names.map((name) => [name, sends(name)]));
+});
+vi.mock("@/app/actions/tournament", () => actions());
+vi.mock("@/app/actions/knockout-results", () => actions());
+
+import { BracketClient } from "@/components/BracketClient";
+import { BracketFlights } from "@/components/BracketFlights";
+import { BracketPrint } from "@/components/BracketPrint";
+import { bracketFinishOrderAll, bracketFinishOrderCombined, buildBracket, drawBrackets, flightKind, plateField, type BracketView } from "@/lib/domain/bracket";
+import { parseFlightPlan, planWithPlayerMoved, serializeFlightPlan, type FlightPlan } from "@/lib/domain/bracket-flights";
+import { myTie, myTieLine } from "@/lib/domain/my-tie";
+import type { Player } from "@/lib/domain/types";
+import { act, pressable } from "./pressable";
+
+const people = (names: readonly string[]): Player[] => names.map((name, i) => ({ id: name.toLowerCase(), name: `zz-${name}`, handicap: i, seed: i + 1 }));
+
+/** The flight at `at` (0 the first), its players in seed order; `won` lists the tie won by each, as "round-tie". */
+const flight = (at: number, names: readonly string[], won: Record<string, string> = {}): BracketView =>
+  buildBracket(flightKind(at), people(names), Object.fromEntries(Object.entries(won).map(([tie, who]) => [`${flightKind(at)}-${tie}`, who.toLowerCase()])));
+/** Four, seeds 1 v 4 and 2 v 3: both semi-finals and the Final won by the better seed. */
+const allPlayed = (names: readonly string[]) => ({ "0-0": names[0], "0-1": names[1], "1-0": names[0] });
+const finalOpen = (names: readonly string[]) => ({ "0-0": names[0], "0-1": names[1] });
+
+const read = (places: ReadonlyArray<{ name: string; rank: number }>) => places.map((p) => `${p.rank} ${p.name.replace("zz-", "")}`).sort();
+
+const ONE = ["Dee"];
+const FOUR = ["Eve", "Fay", "Gil", "Hal"];
+const OTHER_FOUR = ["Ann", "Ben", "Cal", "Gus"];
+
+describe("the places of the other flights", () => {
+  it("the first flight holds one and nobody is recorded: the second flight's four are 2nd, 3rd and two level on 4th", () => {
+    expect(read(bracketFinishOrderAll([flight(0, ONE), flight(1, FOUR, allPlayed(FOUR))]))).toEqual(["2 Eve", "3 Fay", "4 Gil", "4 Hal"]);
+  });
+
+  it("she is recorded: she is 1st and nobody else has moved; taken back, the four are where they were", () => {
+    const four = flight(1, FOUR, allPlayed(FOUR));
+    expect(read(bracketFinishOrderAll([flight(0, ONE, { "0-0": "Dee" }), four]))).toEqual(["1 Dee", "2 Eve", "3 Fay", "4 Gil", "4 Hal"]);
+    expect(read(bracketFinishOrderAll([flight(0, ONE), four])), "taken back").toEqual(["2 Eve", "3 Fay", "4 Gil", "4 Hal"]);
+  });
+
+  it("three flights, hers first, the second still out: the third flight's places start after her and the four above it", () => {
+    expect(read(bracketFinishOrderAll([flight(0, ONE), flight(1, OTHER_FOUR, finalOpen(OTHER_FOUR)), flight(2, FOUR, allPlayed(FOUR))]))).toEqual(["6 Eve", "7 Fay", "8 Gil", "8 Hal"]);
+  });
+
+  it("CONTROL three flights, hers in the middle: 5th is kept for her, recorded or not", () => {
+    const [above, below] = [flight(0, OTHER_FOUR, allPlayed(OTHER_FOUR)), flight(2, FOUR, allPlayed(FOUR))];
+    const others = ["1 Ann", "2 Ben", "3 Cal", "3 Gus", "6 Eve", "7 Fay", "8 Gil", "8 Hal"];
+    expect(read(bracketFinishOrderAll([above, flight(1, ONE), below]))).toEqual(others);
+    expect(read(bracketFinishOrderAll([above, flight(1, ONE, { "0-0": "Dee" }), below]))).toEqual([...others, "5 Dee"].sort());
+  });
+
+  it("CONTROL three flights, hers last: 9th once she is recorded, and no place before", () => {
+    const above = [flight(0, OTHER_FOUR, allPlayed(OTHER_FOUR)), flight(1, FOUR, allPlayed(FOUR))];
+    const others = ["1 Ann", "2 Ben", "3 Cal", "3 Gus", "5 Eve", "6 Fay", "7 Gil", "7 Hal"];
+    expect(read(bracketFinishOrderAll([...above, flight(2, ONE)]))).toEqual(others);
+    expect(read(bracketFinishOrderAll([...above, flight(2, ONE, { "0-0": "Dee" })]))).toEqual([...others, "9 Dee"].sort());
+  });
+
+  it("the first two flights hold one each: the third flight's winner is 3rd", () => {
+    expect(read(bracketFinishOrderAll([flight(0, ONE), flight(1, ["Ida"]), flight(2, FOUR, allPlayed(FOUR))]))).toEqual(["3 Eve", "4 Fay", "5 Gil", "5 Hal"]);
+  });
+
+  it("the first flight holds nobody, all of them cut: it has no place to keep, so the next flight starts at 1st", () => {
+    expect(read(bracketFinishOrderAll([flight(0, []), flight(1, FOUR, allPlayed(FOUR))]))).toEqual(["1 Eve", "2 Fay", "3 Gil", "3 Hal"]);
+  });
+
+  it("CONTROL a first flight of four, or of two, with its Final unplayed still holds the whole list back", () => {
+    const below = flight(1, FOUR, allPlayed(FOUR));
+    expect(bracketFinishOrderAll([flight(0, OTHER_FOUR, finalOpen(OTHER_FOUR)), below])).toEqual([]);
+    expect(bracketFinishOrderAll([flight(0, ["Ann", "Ben"]), below])).toEqual([]);
+  });
+});
+
+describe("Two flights by number: half the qualifiers each, so two make 1 and 1 and three make 2 and 1", () => {
+  const halves = (names: readonly string[], main: Record<string, string>, second: Record<string, string>) => {
+    const drawn = drawBrackets(people(names), "split");
+    return read(bracketFinishOrderCombined(buildBracket("winners", drawn.main, main), buildBracket("consolation", drawn.second, second)));
+  };
+
+  it("one each: nobody has a place until the club records one, and either may be recorded first", () => {
+    expect(halves(["Ann", "Ben"], {}, {}), "CONTROL: nobody is placed by the app").toEqual([]);
+    expect(halves(["Ann", "Ben"], {}, { "consolation-0-0": "ben" }), "Flight A's 1st is kept for Ann").toEqual(["2 Ben"]);
+    expect(halves(["Ann", "Ben"], { "winners-0-0": "ann" }, { "consolation-0-0": "ben" })).toEqual(["1 Ann", "2 Ben"]);
+  });
+
+  it("CONTROL two and one: the Final's two, and the one of Flight B only when recorded", () => {
+    expect(halves(["Ann", "Ben", "Cal"], { "winners-0-0": "ann" }, {})).toEqual(["1 Ann", "2 Ben"]);
+    expect(halves(["Ann", "Ben", "Cal"], { "winners-0-0": "ann" }, { "consolation-0-0": "cal" })).toEqual(["1 Ann", "2 Ben", "3 Cal"]);
+    expect(halves(["Ann", "Ben", "Cal"], {}, { "consolation-0-0": "cal" }), "Flight A's Final is still to be played").toEqual([]);
+  });
+});
+
+describe("a plate is not a flight", () => {
+  const field = people(OTHER_FOUR);
+  /** The plate as the main draw's first round leaves it: a place for each first-round tie, waiting until its loser is known. */
+  const plateOf = (won: Record<string, string>) => {
+    const main = buildBracket("winners", field, won);
+    return { main, plate: buildBracket("consolation", plateField(main, new Map(field.map((p) => [p.id, p]))), {}) };
+  };
+
+  it("CONTROL one loser in it so far, the main draw still on: nobody has a place", () => {
+    const { main, plate } = plateOf({ "winners-0-0": "ann" });
+    expect(bracketFinishOrderCombined(main, plate)).toEqual([]);
+  });
+
+  it("CONTROL the main draw finished: its own four places, and the plate adds nobody", () => {
+    const { main, plate } = plateOf({ "winners-0-0": "ann", "winners-0-1": "ben", "winners-1-0": "ann" });
+    expect(read(bracketFinishOrderCombined(main, plate))).toEqual(["1 Ann", "2 Ben", "3 Cal", "3 Gus"]);
+  });
+});
+
+describe("moving the last player out of a flight", () => {
+  const ids = (names: readonly string[]) => names.map((n) => n.toLowerCase());
+  /** As the app keeps it: a flight left short by a cut made again carries the mark. */
+  const planOf = (...flights: ReadonlyArray<readonly string[]>): FlightPlan =>
+    parseFlightPlan(
+      JSON.stringify({ v: 2, criterion: "handicap", flights: flights.map((f, i) => ({ name: `Flight ${"ABC"[i]}`, playerIds: ids(f), ...(f.length < 2 ? { cutShort: true } : {}) })) }),
+    )!;
+
+  it("she joins the other flight as its last seed, and the division can still be read back", () => {
+    const moved = planWithPlayerMoved(planOf(OTHER_FOUR, ONE), "dee", 0);
+    expect(moved.ok ? "" : moved.error, "the move is taken").toBe("");
+    const kept = parseFlightPlan(serializeFlightPlan((moved as { plan: FlightPlan }).plan));
+    expect(kept, "a plan that cannot be read back is no division at all").not.toBeNull();
+    expect(kept!.brackets[0].playerIds).toEqual(ids([...OTHER_FOUR, "Dee"]));
+    expect(kept!.brackets.filter((b) => b.playerIds.length > 0)).toHaveLength(1);
+  });
+
+  it("out of the middle of three: the third flight is still the third, because its results are filed under that number", () => {
+    const moved = planWithPlayerMoved(planOf(OTHER_FOUR, ONE, FOUR), "dee", 2);
+    expect(moved.ok ? "" : moved.error, "the move is taken").toBe("");
+    const kept = parseFlightPlan(serializeFlightPlan((moved as { plan: FlightPlan }).plan));
+    expect(kept?.brackets.findIndex((b) => b.playerIds.includes("eve"))).toBe(2);
+    expect(kept?.brackets[2].playerIds).toEqual(ids([...FOUR, "Dee"]));
+  });
+
+  it("CONTROL a flight of two is not left with one, and a flight of three may be left with two", () => {
+    expect(planWithPlayerMoved(planOf(OTHER_FOUR, ["Eve", "Fay"]), "eve", 0)).toEqual({ ok: false, error: "Flight B would be left with one player, who would have nobody to play." });
+    expect(planWithPlayerMoved(planOf(OTHER_FOUR, ["Eve", "Fay", "Gil"]), "eve", 0).ok).toBe(true);
+  });
+});
+
+describe("the words", () => {
+  const ALONE = "zz-Dee is the only player in Flight B. No match to play.";
+  const text = (html: string) => html.replace(/<!--[^>]*-->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const B = { label: "Flight B", view: flight(1, ONE) };
+  const A = { label: "Flight A", view: flight(0, OTHER_FOUR) };
+
+  it("the draw says it where the tie would be, and prints no bye", () => {
+    const shown = text(renderToStaticMarkup(<BracketClient winners={A.view} consolation={B.view} draws={[B, A]} seeded={[true, true]} readOnly />));
+    expect(shown).toContain(ALONE);
+    expect(shown).not.toMatch(/\bbye\b/i);
+  });
+
+  it("the printed sheet says it too", () => {
+    // `label` is asked for by this row: the sheet has only a title today, and the sentence names the flight.
+    const sheet = { view: B.view, results: {}, title: "zz Cup: Flight B", printedOn: "", seeded: true, label: "Flight B" };
+    expect(text(renderToStaticMarkup(<BracketPrint {...sheet} />))).toContain(ALONE);
+  });
+
+  it("CONTROL a flight of four says nothing of the kind", () => {
+    const shown = text(renderToStaticMarkup(<BracketClient winners={A.view} consolation={B.view} draws={[A, B]} seeded={[true, true]} readOnly />));
+    expect(shown).toContain("zz-Ann");
+    expect(shown).not.toContain("only player");
+  });
+
+  it("CONTROL nor does a plate with one loser in it", () => {
+    const field = people(OTHER_FOUR);
+    const main = buildBracket("winners", field, { "winners-0-0": "ann" });
+    const plate = buildBracket("consolation", plateField(main, new Map(field.map((p) => [p.id, p]))), {});
+    const shown = text(renderToStaticMarkup(<BracketClient winners={plate} consolation={main} mainLabel="Plate" secondLabel="Main draw" seeded={[false, true]} readOnly />));
+    expect(shown).not.toContain("only player");
+  });
+
+  it("her own line says she has no match, and does not promise an opponent", () => {
+    const mine = myTie([A, B], "dee");
+    expect(mine && myTieLine(mine)).toBe("You are the only player in Flight B, so you have no match to play. The club will tell you what happens next.");
+  });
+});
+
+describe("the flights panel", () => {
+  type Props = ComponentProps<typeof BracketFlights>;
+  const summary = (name: string, key: string, ...who: string[]) => ({ name, key, size: 4, byes: 0, rounds: 2, players: who.map((w) => ({ id: w.toLowerCase(), name: `zz-${w}`, index: "" })) });
+  const panel = (over: Partial<Props> = {}) => (
+    <BracketFlights
+      fieldSize={5} criteria={[]} shapes={[]} criterion="handicap" again={{ press: "start", criterion: "handicap", counts: [] }}
+      flights={[summary("Flight A", "winners-0-0", ...OTHER_FOUR), summary("Flight B", "consolation-0-0", ...ONE)]}
+      unplaced={[]} madeTheCut={false} cutOut={[]} published={false} departed={[]} lockBy={null} readOnly={false} finished={false} {...over}
+    />
+  );
+  const NOW = "Flight B has one player, zz-Dee, so there is no match to play.";
+  const BEFORE = `${NOW} Move zz-Dee to another flight, or record zz-Dee as the winner of Flight B.`;
+  const AFTER = `${NOW} Record zz-Dee as the winner of Flight B, or leave the flight with no winner.`;
+  const CONFIRM = "zz-Dee wins Flight B without a match. The flights cannot be changed after this, unless you take it back.";
+
+  let screen: Awaited<ReturnType<typeof pressable>>;
+  const times = (words: string) => screen.box.textContent.split(words).length - 1;
+  const recordPresses = () => screen.box.all().filter((n) => n.nodeName === "BUTTON" && n.textContent.trim() === "Record zz-Dee as the winner").length;
+  beforeEach(() => {
+    club.sent.length = 0;
+  });
+  afterEach(() => screen.close());
+
+  it("before any result: move her, or record her, each said once", async () => {
+    screen = await pressable(panel());
+    expect([times(BEFORE), times(AFTER), recordPresses()]).toEqual([1, 0, 1]);
+  });
+
+  it("once a tie has a result the move is not named, and the press is still there", async () => {
+    screen = await pressable(panel({ lockBy: "results" }));
+    expect([times(BEFORE), times(AFTER), recordPresses()]).toEqual([0, 1, 1]);
+  });
+
+  it("one press and one confirm record her: nothing is sent by the first", async () => {
+    screen = await pressable(panel());
+    expect(recordPresses(), "there is a press that records her").toBe(1);
+    screen.press(screen.button(/Record zz-Dee as the winner$/));
+    expect([times(CONFIRM), club.sent]).toEqual([1, []]);
+    screen.press(screen.button(/Record zz-Dee as the winner$/));
+    await act(() => new Promise<void>((r) => void setTimeout(r, 0)));
+    expect(club.sent).toHaveLength(1);
+    expect(club.sent[0]).toMatch(/^recordWinnerWithoutAMatch \[.*"dee".*\]$/);
+  });
+
+  it("CONTROL two flights of players who all have a match: no sentence and no press", async () => {
+    screen = await pressable(panel({ flights: [summary("Flight A", "winners-0-0", ...OTHER_FOUR), summary("Flight B", "consolation-0-0", "Eve", "Fay")] }));
+    expect([times("there is no match to play"), times("Record ")]).toEqual([0, 0]);
+  });
+
+  it("CONTROL a completed tournament offers no press", async () => {
+    screen = await pressable(panel({ finished: true, lockBy: "completed" }));
+    expect(recordPresses()).toBe(0);
+  });
+});
