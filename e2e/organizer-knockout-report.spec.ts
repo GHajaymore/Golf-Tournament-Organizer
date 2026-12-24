@@ -4,6 +4,7 @@ import { playScratch } from "./round-basis";
 import { seedOrganizer, teardownOrganizer, medalEmail, memberSession } from "./organizer-fixture.mjs";
 import { pressRadio } from "./press-radio";
 import { expectLaunched } from "./end-early";
+import { live } from "./live";
 import { statusFixture, prisma } from "./status-fixture";
 import { expectButtonInsideTheEdge, LONG_NAMES } from "./overflow";
 
@@ -316,6 +317,71 @@ test("the two buttons that record who won a tie stay on a screen 320 wide when t
     await open(page, `/entry?round=${f.stageIds[0]}`, tie);
     for (const name of LONG_NAMES) await expect(tie.locator("button.btn", { hasText: `${name} won` }), `${name} is not in the first tie`).toBeVisible();
     await expectButtonInsideTheEdge(page, " won", "Score entry, a knockout's ties");
+  } finally {
+    await f.done();
+  }
+});
+
+/**
+ * TWO PAGES OPEN ON ONE TIE (golf, 24 Dec 2026, part 4): a press says which winner its page showed, and is taken only while that is still
+ * so. The secretary and an assistant each have Score entry open before anything is recorded. The first records the top seed. The second,
+ * whose page still shows the tie open, presses the other player: refused in words on that tie, the result stands and the record holds one
+ * line. Reloaded, the second page shows the result that is in. Score entry does not redraw itself, so the older page stays old. Its own
+ * club (`zz-status-ko-two-desks-*`), deleted in the `finally`. Light: four players, one round.
+ */
+test("two pages open on one tie: the older one's press is refused in words, and the result that is in stands", async ({ browser, baseURL }, testInfo) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const f = await statusFixture(browser, baseURL, testInfo, {
+    family: "ko-two-desks",
+    players: 4,
+    saves: true,
+    event: { shape: "knockout", qualifyMode: "overall", qualifyOverall: 4, bracketMode: "single", status: "live" },
+    rounds: [{ type: "Bracket Stage", format: "Match Play", scoringBasis: "gross" }],
+  });
+  try {
+    const [s1, , , s4] = await prisma.player.findMany({ where: { eventId: f.eventId }, select: { id: true, name: true }, orderBy: { seed: "asc" } });
+    const theTie = (page: Page) => page.locator('[data-tie="winners-0-0"]');
+    const press = (page: Page, name: string) => theTie(page).getByRole("button", { name: `${name} won`, exact: true });
+    const stored = () => prisma.bracketWinner.findMany({ where: { eventId: f.eventId }, select: { key: true, winnerId: true } });
+    const lines = async () => (await prisma.auditLog.findMany({ where: { eventId: f.eventId, action: { startsWith: "knockout." } }, select: { action: true } })).map((l) => l.action);
+    const theTopSeed = [{ key: "winners-0-0", winnerId: s1.id }];
+    const first = await f.ctx.newPage();
+    const older = await f.ctx.newPage();
+    watchPageErrors(first, errors, "the first desk");
+    watchPageErrors(older, errors, "the older page");
+
+    await test.step("both pages show the tie open", async () => {
+      for (const page of [first, older]) {
+        await open(page, `/entry?round=${f.stageIds[0]}`, press(page, s4.name));
+        await live(press(page, s4.name));
+      }
+    });
+
+    await test.step("the first records the top seed", async () => {
+      await press(first, s1.name).click();
+      await expect(theTie(first).getByRole("status")).toHaveText(`Semi-finals: ${s1.name} goes through.`, { timeout: 20_000 });
+      expect(await stored()).toEqual(theTopSeed);
+      expect(await lines()).toEqual(["knockout.result"]);
+    });
+
+    await test.step("the older page presses the other player: refused on that tie, and nothing is written", async () => {
+      await expect(press(older, s4.name), "CONTROL: the older page has drawn the result by itself").toBeVisible();
+      await press(older, s4.name).click();
+      await expect(theTie(older).getByRole("alert"), "the older press was not refused in the ruling's words").toHaveText(
+        `That tie already has a result: ${s1.name} beat ${s4.name}, so nothing was recorded. Reload to see the draw as it is.`,
+        { timeout: 20_000 },
+      );
+      await expect(theTie(older).getByRole("status"), "a refused press also says who goes through").toHaveCount(0);
+      expect(await stored(), "the older press replaced the result").toEqual(theTopSeed);
+      expect(await lines(), "a refused press left a line on the record").toEqual(["knockout.result"]);
+    });
+
+    await test.step("reloaded, the older page shows the result that is in", async () => {
+      await open(older, `/entry?round=${f.stageIds[0]}`, theTie(older).getByRole("button", { name: /^Change result, / }));
+      await expect(theTie(older)).toContainText(`${s1.name} won`);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
   } finally {
     await f.done();
   }
