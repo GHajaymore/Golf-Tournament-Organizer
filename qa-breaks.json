@@ -1,0 +1,1039 @@
+[
+ {
+  "what": "1895-JOIN B1 the joined PlaySettings.save drops main's setTeesSaid(\"\") (B.1 resolved without main's one line): the earlier Save's tees sentence is drawn again beside a later Save that sent no tees",
+  "file": "src/components/PlaySettings.tsx",
+  "from": "    setTeesSaid(\"\");",
+  "to": "    void setTeesSaid;",
+  "note": "landsWithJoin: true. The line as the addendum quotes it from main 18bd15335 (B.1, the top of save, after setError and setSeenWords); it is not on d69a8acf1. Re-anchor if the builder's join places it otherwise, keeping the meaning (save no longer clears the tees sentence). Turns N1 red at 'the sentence is gone: the earlier Save's tees sentence is still drawn'; N1's Yellow CONTROL and every N2 row stay green.",
+  "unit": [
+   "src/lib/__tests__/a-tees-sentence-belongs-to-the-save-that-sent-the-tees.test.tsx"
+  ]
+ },
+ {
+  "what": "1895-JOIN B2 a Save refused (rule 2, changed) or unanswered still sends the tees press: half of one Save is kept",
+  "file": "src/components/PlaySettings.tsx",
+  "from": "        else setError(result.error ?? \"Couldn't save.\");\n        return;",
+  "to": "        else setError(result.error ?? \"Couldn't save.\");\n        if (!teeDirty) return;",
+  "note": "landsWithJoin: true. Anchored on the refusal block of save as it stands on d69a8acf1 and in the joined tree (unchanged by #1892's hunk); applies today as well. Re-anchor if the join moves it, keeping the meaning (any refusal with the tee changed falls through to setEventDefaultTee). Turns N2 and both N2 twins red at 'the tees went to the club after the club refused the Save' / 'behind a Save whose answer never came'; N1 and N2 CONTROL stay green.",
+  "unit": [
+   "src/lib/__tests__/a-tees-sentence-belongs-to-the-save-that-sent-the-tees.test.tsx"
+  ]
+ },
+ {
+  "what": "EVENT-4 after Save event's yes, the format the club said yes to is never known (asked of the hook after it forgot what was typed), so the put-back is refused as another screen's",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "                  ...(sentFacts.includes(\"format\") ? { format: sent.format } : {}),",
+  "to": "                  ...(mine(\"format\") ? { format: sent.format } : {}),",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "LA1 (Entry terms, unit) the card no longer tells the hook its answer was lost: 40, 44 stored and lost, 40 put back is refused as another screen's",
+  "file": "src/components/EntryTermsCard.tsx",
+  "from": "{ sent: Object.fromEntries(Object.entries(typedNow).filter(([fact]) => mine(fact))), shown:",
+  "to": "{ sent: {}, shown:",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "LA1b (Entry terms, browser) the same: the CI red of #1895, 48 stored and lost, 44 put back refused as 'Changed to 48 places on another screen'",
+  "file": "src/components/EntryTermsCard.tsx",
+  "from": "{ sent: Object.fromEntries(Object.entries(typedNow).filter(([fact]) => mine(fact))), shown:",
+  "to": "{ sent: {}, shown:",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "desktop",
+  "grep": "the Entry terms form stored, and its answer lost"
+ },
+ {
+  "what": "LA2 (hook) lost marks nothing: a figure typed after a lost answer still says it saw the one the first change began over",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"lost\") ?? []);\n            owed.current.add(fact);",
+  "to": "            void fact;",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "LA4 (hook) a loss forgets what that press saw: sent again untouched it says it saw the box, and a save that never reached the club is refused against the club's own figure",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"lost\") ?? []);",
+  "to": "            seen.current.set(fact, [what.sent[fact]]);",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "LA5 (hook) the mark of a loss outlives a refusal: the figure the club named is replaced by the box at the next key",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"changed\", held) ?? []);\n            owed.current.delete(fact);",
+  "to": "            void held;\n            owed.current.delete(fact);",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "LA7 (hook) a loss of one fact marks every fact typed: another fact's change begins again at its next key",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "          for (const fact of sent) {\n            // A fact sent as nothing names no part: its list stays as it was, so the next press still says what was seen. Still owed.\n            if (what.sent[fact] === undefined) { owed.current.add(fact); continue; }\n            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"lost\") ?? []);",
+  "to": "          for (const fact of [...sent, ...seen.current.keys()]) {\n            // A fact sent as nothing names no part: its list stays as it was, so the next press still says what was seen. Still owed.\n            if (fact in what.sent && what.sent[fact] === undefined) { owed.current.add(fact); continue; }\n            seen.current.set(fact, seenAfter(lists.get(fact) ?? [], what.sent[fact], \"lost\") ?? []);",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "LA8 (hook) a loss of a fact nobody typed marks it typed: it would travel with the next press",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "          for (const fact of sent) {\n            // A fact sent as nothing names no part: its list stays as it was, so the next press still says what was seen. Still owed.\n            if (what.sent[fact] === undefined) { owed.current.add(fact); continue; }\n            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"lost\") ?? []);",
+  "to": "          for (const fact of facts) {\n            // A fact sent as nothing names no part: its list stays as it was, so the next press still says what was seen. Still owed.\n            if (fact in what.sent && what.sent[fact] === undefined) { owed.current.add(fact); continue; }\n            seen.current.set(fact, seenAfter(lists.get(fact)!, what.sent[fact], \"lost\") ?? []);",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB1a a lost answer leaves its SENT figure out of what was seen: 48 stored and lost, 50 typed over it is refused as another screen's (RL-2 red, RL-1 green)",
+  "lands": "with the build: seenAfter's lost row (design section 2, '[sent, ...list]'); re-anchor 'from' on the line as built",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "[sent, ...list]",
+  "to": "[...list]",
+  "unit": [
+   "src/lib/__tests__/a-press-after-a-lost-answer-has-seen-what-it-sent.test.ts",
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "RB1b a lost answer drops the figure LAST KNOWN: 48 never reached, 50 typed is refused naming the 44 the club still holds (RL-1 red, RL-2 green)",
+  "lands": "with the build: the same line as RB1a; re-anchor 'from' on the line as built",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "[sent, ...list]",
+  "to": "[sent]",
+  "unit": [
+   "src/lib/__tests__/a-press-after-a-lost-answer-has-seen-what-it-sent.test.ts",
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "RB2a a refusal naming the figure held does not reset what was seen, on a form: after D was named, a third screen's A back lets C through (RL-5)",
+  "lands": "with the build: seenAfter's changed row ('[held]', design section 2); if useSeenFigures().press sets the named figure itself, anchor on that line in src/components/useStoredFacts.ts instead",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "[held]",
+  "to": "[held, ...list]",
+  "unit": [
+   "src/lib/__tests__/a-press-after-a-lost-answer-has-seen-what-it-sent.test.ts",
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "RB2b a refusal naming the figure held does not reset what was seen, on a box: refused naming 46, a third screen puts 44 back, and 50 typed goes over it (RL-5)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "    sawUnsettled.current.delete(row);\n    keep(row, answeredChanged(now(row), held, shownFor(row)));",
+  "to": "    keep(row, answeredChanged(now(row), held, shownFor(row)));",
+  "unit": [
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB3a a lock clears what was seen, on a form: 48 lost, the lock refuses 50, the same 50 then is refused (RL-9)",
+  "lands": "with the build: seenAfter's no row (design section 2, 'list unchanged'); if useSeenFigures().press moves nothing without calling it, anchor on its 'anything else' branch in src/components/useStoredFacts.ts instead",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "if (answer === \"no\") return list;",
+  "to": "if (answer === \"no\") return [];",
+  "unit": [
+   "src/lib/__tests__/a-press-after-a-lost-answer-has-seen-what-it-sent.test.ts",
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB3b a lock clears what was seen, on a box: 48 lost, the lock refuses 50, another screen's 46 lands, and the 50 left again goes over it without a word (RL-9; U6b)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "return keep(row, answeredNo(now(row), answer.error ?? \"That didn't save.\"));",
+  "to": "sawUnsettled.current.delete(row);\n      return keep(row, answeredNo(now(row), answer.error ?? \"That didn't save.\"));",
+  "unit": [
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "RB4 a coupled fact matched part by part: seen 9-10 and 2-3 Jan, the club's 2-10 Jan (one day of each) is taken as seen (RL-11)",
+  "lands": "with the build: judgePress, the design's own line (section 1.3); re-anchor if written otherwise",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "const heldIsSeen = sawParts.length === 0 || seen!.some((rec) => sawParts.every((p) => has(rec, p) && sameFigure(fact, p, rec[p], held[p])));",
+  "to": "const heldIsSeen = sawParts.length === 0 || sawParts.every((p) => seen!.some((rec) => has(rec, p) && sameFigure(fact, p, rec[p], held[p])));",
+  "unit": [
+   "src/lib/__tests__/a-press-after-a-lost-answer-has-seen-what-it-sent.test.ts"
+  ]
+ },
+ {
+  "what": "RB5 (bd0e27384's own fault, LA1, in the new place) the form's hook does not hear a lost answer: 44 stored and lost, 40 put back is refused as another screen's",
+  "lands": "with the build: useSeenFigures().press, its lost branch (design section 3, step 4); re-anchor 'from' on the line as built",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "\"failed\" in answer && mayHaveGoneThrough(answer.failed)",
+  "to": "\"failed\" in answer && mayHaveGoneThrough(answer.failed) && false",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "RB5b (browser) the same: the CI red of #1895, 48 stored and lost, 44 put back refused as 'Changed to 48 places on another screen'",
+  "lands": "with the build: the same line as RB5",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "\"failed\" in answer && mayHaveGoneThrough(answer.failed)",
+  "to": "\"failed\" in answer && mayHaveGoneThrough(answer.failed) && false",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "desktop",
+  "grep": "the Entry terms form stored, and its answer lost"
+ },
+ {
+  "what": "RB6 (Golf ruling (a), its one planted fault) a box whose answer may have gone through says inWords' sentence again ('check in another tab before you press it again'), not 'That may not have saved. Leave the box again to send it.'",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "answerLost(now(row), unsure ? MAY_NOT_HAVE_SAVED : (answer.error ?? MAY_NOT_HAVE_SAVED))",
+  "to": "answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED)",
+  "unit": [
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx",
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx",
+   "src/lib/__tests__/a-casual-handicap-put-back-is-sent.test.tsx",
+   "src/lib/__tests__/a-knockout-result-put-back-is-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "RB6b (browser) the same as RB6: a prize amount stored and its answer lost, with the signal gone, says inWords' 'we cannot tell whether this went through', not the box's sentence (BOX_WORDS)",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "answerLost(now(row), unsure ? MAY_NOT_HAVE_SAVED : (answer.error ?? MAY_NOT_HAVE_SAVED))",
+  "to": "answerLost(now(row), answer.error ?? MAY_NOT_HAVE_SAVED)",
+  "spec": "e2e/a-lost-answer-is-never-called-saved.spec.ts",
+  "project": "desktop",
+  "grep": "a prize amount stored, and its answer lost"
+ },
+ {
+  "what": "RB6c (the ruling's CONTROL) every failure of a box says the lost-answer sentence: no signal and signed out no longer say their own words",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "answerLost(now(row), unsure ? MAY_NOT_HAVE_SAVED : (answer.error ?? MAY_NOT_HAVE_SAVED))",
+  "to": "answerLost(now(row), MAY_NOT_HAVE_SAVED)",
+  "unit": [
+   "src/lib/__tests__/a-prize-amount-put-back-is-sent.test.tsx",
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB7a (the builder's deviation 1, box) a box's press that cannot have been stored (no signal when left, signed out) puts its figure beside the one seen: 48 not stored, 50 typed says it saw [48, 44]",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      if (unsure) lostNow();\n      else unsettled();",
+  "to": "      lostNow();",
+  "unit": [
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB7b (the builder's deviation 1, box) another event open, or any no that names no figure, puts the figure sent beside the one seen: 48 refused unrun, 50 typed says it saw [48, 44]",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "    if (held === undefined) {\n      unsettled();",
+  "to": "    if (held === undefined) {\n      lostNow();",
+  "unit": [
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB7c (the builder's deviation 1, form) a press refused unrun (signed out) or never sent (no signal) is heard as a lost answer: the 44 is added to what was seen and the form owes it",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "\"failed\" in answer && mayHaveGoneThrough(answer.failed)",
+  "to": "\"failed\" in answer && (mayHaveGoneThrough(answer.failed) || answer.failed !== undefined)",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "RB8 (the builder's deviation 2, form) a refusal naming a decision the press only SHOWED makes it typed: the format nobody touched travels, saying the refusal's figure, not what the screen shows",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "          for (const fact of sent) {\n            const shape = what.shown[fact] ?? lists.get(fact)![0];",
+  "to": "          for (const fact of facts) {\n            const shape = what.shown[fact] ?? lists.get(fact)![0];",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "F1 a door that answers with nothing is not thrown as 'The press was not answered.': Save dates and Save settings throw on to React and take the form away",
+  "lands": "with the build: useSeenFigures().press, the design's section 7 F1 line inside inWords; re-anchor 'from' if the answer is not named 'a'",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "if (!a) throw new Error(\"The press was not answered.\");",
+  "to": "if (!a) return a;",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "F2 a fact sent with no figure and lost puts 'nothing' first in what was seen: the next press names no part of it and another screen's 50 is written over unjudged (SEEN-13 red, SEEN-14 green)",
+  "lands": "with the build: useSeenFigures().press, its lost branch (design section 7 F2); re-anchor on the line as built",
+  "file": "src/components/useStoredFacts.ts",
+  "from": "if (what.sent[fact] === undefined) { owed.current.add(fact); continue; }",
+  "to": "if (what.sent[fact] === undefined) owed.current.add(fact);",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "F3 a box put back after a lock keeps the locked press's seen figure: another screen's 30 shown, 35 typed is refused 'Changed to $30 on another screen' (F3 red, its CONTROL green)",
+  "lands": "with the build: leave()'s 'before' (design section 7 F3); re-anchor on the line as built",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "was.notSaved ? sawUnsettled.current.get(row) : undefined",
+  "to": "sawUnsettled.current.get(row)",
+  "unit": [
+   "src/lib/__tests__/a-lost-prize-amount-typed-over-is-the-persons-own.test.tsx"
+  ]
+ },
+ {
+  "what": "F4a Save dates tells the hook an empty last day as typed: after a lost 9 Jan one-day event, 10 Jan as the last day is refused as another screen's",
+  "lands": "with the build: EventSetupClient's Save dates press (:415 at f9d28e584), the first of two copies of the line; re-anchor if the two become one",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "endOn: sent.endOn || sent.startOn",
+  "nth": 1,
+  "to": "endOn: sent.endOn",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "F5a Save event predicts the typed card dropped on every move: after a lost rename the organizer's own name is refused as another screen's (both F5 lost rows red, the twin green)",
+  "lands": "with the build: the form's asStored course (:687 at f9d28e584), the first call of typedCardIsKept in the file; re-anchor if the builder computes it once",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "typedCardIsKept(",
+  "nth": 1,
+  "to": "false && typedCardIsKept(",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "F5c the one rule forgets a rename: typedCardIsKept is true only when the venue did not move, so the form (and detailsAnswer) drop a renamed typed course's card",
+  "lands": "with the build: typedCardIsKept in src/lib/courses.ts (design section 4, its last clause); re-anchor on the clause as built",
+  "file": "src/lib/courses.ts",
+  "from": "asked.course.trim() !== \"\"",
+  "to": "asked.course.trim() !== \"\" && false",
+  "unit": [
+   "src/lib/__tests__/a-lost-save-typed-over-event-setup-and-play-settings.test.tsx"
+  ]
+ },
+ {
+  "what": "FX1 a box-leave box left untouched is sent all the same (prize hard cases)",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "to": "  if (box.onWay.length >= 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "unit": [
+   "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "FX2 the same (casual handicap hard cases)",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "to": "  if (box.onWay.length >= 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "unit": [
+   "src/lib/__tests__/an-untouched-casual-handicap-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "FX3 the same (knockout margin hard cases)",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "to": "  if (box.onWay.length >= 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "unit": [
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "FX4 the same, in the browser: Runner-up left untouched puts its 30 over another tab's 40 (PB1)",
+  "file": "src/lib/domain/typed-box.ts",
+  "from": "  if (box.onWay.length > 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "to": "  if (box.onWay.length >= 0 || box.notSaved) return boxLeft(box, inBox, stored);",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "prizes PB1"
+ },
+ {
+  "what": "FX5 a decision typed over one never seen is stored, not refused (the one rule: entry terms, expense, card, tee, policy)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "    if (fact.decides && !heldIsSeen) {",
+  "to": "    if (fact.decides && !heldIsSeen && sentParts.length < 0) {",
+  "audit": [
+   "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX6 the same, for a member's index, email, handicap id and gender",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "    if (fact.decides && !heldIsSeen) {",
+  "to": "    if (fact.decides && !heldIsSeen && sentParts.length < 0) {",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX7 the same, for Save event's course and days (N4, N4b, N6)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "    if (fact.decides && !heldIsSeen) {",
+  "to": "    if (fact.decides && !heldIsSeen && sentParts.length < 0) {",
+  "audit": [
+   "src/lib/__tests__/a-fact-nobody-sent-is-left-as-the-club-holds-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX8 the same figure sent twice is refused, not Saved (rule 4)",
+  "file": "src/lib/domain/seen-figure.ts",
+  "from": "    if (differ.length === 0) continue; // rule 4: the club holds it already",
+  "to": "    if (differ.length < 0) continue; // rule 4: the club holds it already",
+  "audit": [
+   "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused.audit.test.ts",
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX9 Save event: a rename writes the course from what was sent, so an unsent course is wiped (ER1, ER2)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const venueSent = writes.has(\"course\") || writes.has(\"courseId\") || writes.has(\"courseMode\");",
+  "to": "  const venueSent = writes.size >= 0;",
+  "also": [
+   {
+    "from": "  const course = open ? \"\" : String(whole.course ?? \"\");",
+    "to": "  const course = open ? \"\" : String(data.course ?? \"\");"
+   },
+   {
+    "from": "  const sentId = String(whole.courseId ?? \"\").trim();",
+    "to": "  const sentId = String(data.courseId ?? \"\").trim();"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-fact-nobody-sent-is-left-as-the-club-holds-it.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX10 a prize amount moved between the read and the write is overwritten (LB-P)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId, ...seen.guard }, data: written });",
+  "to": "    moved = await prisma.prize.updateMany({ where: { id: prizeId, eventId }, data: written });",
+  "audit": [
+   "src/lib/__tests__/a-prize-amount-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX11 an expense whose amount, payer or split moved between the read and the write is overwritten (LB-X)",
+  "file": "src/app/actions/expenses.ts",
+  "from": "          where: { id: existing.id, eventId, ...(splitWritten ? { amountCents: existing.amountCents, paidBy: existing.paidBy } : {}) },",
+  "to": "          where: { id: existing.id, eventId },",
+  "also": [
+   {
+    "from": "        if (JSON.stringify([splitOf(shares), payersOf(payments)]) !== heldSplit) throw new Error(EXPENSE_MOVED);",
+    "to": "        if (JSON.stringify([splitOf(shares), payersOf(payments)]) !== heldSplit && heldSplit === \"never\") throw new Error(EXPENSE_MOVED);"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/an-expense-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX12 a player's own index sent again is refused as changed meanwhile, not Saved",
+  "file": "src/app/actions/player-index.ts",
+  "from": "    if (index === f.from && kind === f.fromKind && f.stored.handicapSource !== \"none\" && membersHoldIt) return { ok: true };",
+  "to": "    if (index === f.from && kind === f.fromKind && f.stored.handicapSource.length < 0 && membersHoldIt) return { ok: true };",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw.audit.test.ts"
+  ],
+  "reanchored": "re-anchored on the correction pass (23 Dec): the resend line now also asks whether Members holds it (review item 7)."
+ },
+ {
+  "what": "FX13 Edit member sends the whole form, so the index it opened with goes over another organizer's (M1)",
+  "file": "src/components/RosterClient.tsx",
+  "from": "    const press = { ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), saw: { ...seenOf.current } } as Partial<MemberInput>;",
+  "to": "    const press = { ...form, ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), saw: { ...seenOf.current } } as Partial<MemberInput>;",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "members M1:"
+ },
+ {
+  "what": "FX14 Save entry terms sends every term, so the 40 places it was drawn with go over another organizer's 30 (ET1)",
+  "file": "src/components/EntryTermsCard.tsx",
+  "from": "      const pressed = { opens: mine(\"regOpens\") ? opens : undefined, closes: mine(\"regDeadline\") ? closes : undefined, cap: mine(\"capacity\") ? cap : undefined };",
+  "to": "      const pressed = { opens: mine(\"regOpens\") ? opens : opens, closes, cap };",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "entry terms ET1:"
+ },
+ {
+  "what": "FX15 Players & scoring sends every setting, so a tee policy nobody chose is sent (TP1-3)",
+  "file": "src/components/PlaySettings.tsx",
+  "from": "    const mine = Object.fromEntries(keys.map((k) => [k, form[k]])) as Partial<TournamentSettings>;",
+  "to": "    const mine = { ...form, ...Object.fromEntries(keys.map((k) => [k, form[k]])) } as Partial<TournamentSettings>;",
+  "unit": [
+   "src/lib/__tests__/a-tee-policy-nobody-chose-is-not-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "FX16 Entries cannot close before they open: the opening day this press did not send is not named",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      : { ok: false, error: `Entries cannot close before they open, on ${formatDeadline(opens, locale)}. Move the closing day to that day or later.` };",
+  "to": "      : { ok: false, error: `Entries cannot close before they open${locale ? \".\" : \"\"} Move the closing day to the opening day or later.` };",
+  "audit": [
+   "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C12 (UB12 re-anchored) Members: Save changes drops the note that was typed",
+  "file": "src/components/RosterClient.tsx",
+  "from": "    const press = { ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), saw: { ...seenOf.current } } as Partial<MemberInput>;",
+  "to": "    const press = { ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), notes: undefined, saw: { ...seenOf.current } } as Partial<MemberInput>;",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "members MC1 CONTROL: nobody else changed the index"
+ },
+ {
+  "what": "C13 (UB13 re-anchored) Members: the index typed over another organizer's 10.1 already showing is not the one sent",
+  "file": "src/components/RosterClient.tsx",
+  "from": "    const press = { ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), saw: { ...seenOf.current } } as Partial<MemberInput>;",
+  "to": "    const press = { ...Object.fromEntries([...typed.current].map((k) => [k, form[k]])), ...(typed.current.has(\"handicap\") ? { handicap: Number.NaN } : {}), saw: { ...seenOf.current } } as Partial<MemberInput>;",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "members MC3 CONTROL: the form opened on another organizer"
+ },
+ {
+  "what": "C14 (UB14 re-anchored) Save event: a rename loses the course (browser control)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ...(venueSent ? { course, courseId, courseMode: open ? \"open\" : \"fixed\", ...clearedCard } : {}),",
+  "to": "    ...(venueSent ? { course, courseId, courseMode: open ? \"open\" : \"fixed\", ...clearedCard } : writes.has(\"name\") ? { courseId: null } : {}),",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "event details EC1 CONTROL: nobody else changed anything"
+ },
+ {
+  "what": "C15 (UB15 re-anchored) the same, on real rows",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ...(venueSent ? { course, courseId, courseMode: open ? \"open\" : \"fixed\", ...clearedCard } : {}),",
+  "to": "    ...(venueSent ? { course, courseId, courseMode: open ? \"open\" : \"fixed\", ...clearedCard } : writes.has(\"name\") ? { courseId: null } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-fact-nobody-sent-is-left-as-the-club-holds-it-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C16 (UB16 re-anchored) Save event: the course chosen over another organizer's Thornwick already showing is not the one stored (browser control)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        where: { id: sentId, organizationId: held.organizationId },",
+  "to": "        where: { id: held.courseId ?? \"\", organizationId: held.organizationId },",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "event details EC3 CONTROL: the screen opened on another organizer"
+ },
+ {
+  "what": "C17 (UB17 re-anchored) the same, on real rows",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        where: { id: sentId, organizationId: held.organizationId },",
+  "to": "        where: { id: held.courseId ?? \"\", organizationId: held.organizationId },",
+  "audit": [
+   "src/lib/__tests__/a-fact-nobody-sent-is-left-as-the-club-holds-it-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C18 (UB18 re-anchored) Save event: the overall result typed is not stored",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...(writes.has(\"format\") ? { format } : {}),",
+  "to": "      ...(writes.has(\"format\") ? { format: \"stroke\" } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-fact-nobody-sent-is-left-as-the-club-holds-it-controls.audit.test.ts"
+  ],
+  "reanchor": "joined with main 5e6e8ebca: `format` is worked out once, above the transaction"
+ },
+ {
+  "what": "C19 (UB19 re-anchored) Entry terms: the closing day typed is not stored (ET-C2)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ...(writes.has(\"regDeadline\") ? { regDeadline: String(whole.regDeadline ?? \"\").slice(0, 80) } : {}),",
+  "to": "    ...(writes.has(\"regDeadline\") ? { regDeadline: \"\" } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C20 (UB20 re-anchored) Entry terms, in the browser: the closing day typed is not stored (ETC1)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ...(writes.has(\"regDeadline\") ? { regDeadline: String(whole.regDeadline ?? \"\").slice(0, 80) } : {}),",
+  "to": "    ...(writes.has(\"regDeadline\") ? { regDeadline: \"\" } : {}),",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "entry terms ETC1 CONTROL: nobody else changed anything"
+ },
+ {
+  "what": "C21 (UB21 re-anchored) Expense edit: the description typed is not stored (X-C2, rule 3)",
+  "file": "src/app/actions/expenses.ts",
+  "from": "    ...(writes.has(\"description\") ? { description: clean.data.description } : {}),",
+  "to": "    ...(writes.has(\"description\") ? { description: existing.description } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C26 (UB26 re-anchored) Edit member: a preferred tee typed is not stored (MP-1, rule 3)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),",
+  "to": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k) && k !== \"preferredTee\"),",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C27 (UB27 re-anchored) Edit member: an email typed is not stored (ME-C1, ME-C2)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),",
+  "to": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k) && k !== \"email\"),",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C28 (UB28 re-anchored) Edit member: a handicap id typed is not stored (MH-C1)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),",
+  "to": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k) && k !== \"ghin\"),",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C29 (UB29 re-anchored) Edit member: a gender chosen is not stored (MG-C1)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),",
+  "to": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k) && k !== \"gender\"),",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C30 (UB30 re-anchored) Edit member: a note typed with an index is not stored (N7-C)",
+  "file": "src/app/actions/roster.ts",
+  "from": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k)),",
+  "to": "    Object.entries(cleanMemberData(sent)).filter(([k]) => writes.has(k) && k !== \"notes\"),",
+  "audit": [
+   "src/lib/__tests__/a-member-press-is-judged-against-what-it-saw-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C31 (UB31 re-anchored) Entry terms: the opening day typed is not stored (ET-O3, ET-O3b)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    ...(writes.has(\"regOpens\") ? { regOpens: opens } : {}),",
+  "to": "    ...(writes.has(\"regOpens\") ? { regOpens: opens && \"\" } : {}),",
+  "audit": [
+   "src/lib/__tests__/a-figure-typed-over-a-changed-one-is-refused-controls.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C32 (UB32 re-anchored) Save event: a course chosen keeps the old course's own card (N4b twin)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const clearedCard = answer.dropTheTypedCard\n      ? { customPars: \"\", customYards: \"\", customStrokeIndex: \"\" }\n      : {};",
+  "to": "    const clearedCard = answer.dropTheTypedCard\n      ? {}\n      : {};",
+  "audit": [
+   "src/lib/__tests__/a-fact-nobody-sent-is-left-as-the-club-holds-it-controls.audit.test.ts"
+  ],
+  "reanchor": "joined with main 5e6e8ebca: whether the card goes is `detailsAnswer`'s"
+ },
+ {
+  "what": "G1 (guard re-pinned) a prize amount is sent without what the box showed, so another screen's change is written over",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "(saw) => updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) })",
+  "to": "() => updatePrize(p.id, { amount: typed })",
+  "unit": [
+   "src/lib/__tests__/prize-amounts-are-sent-in-order.test.ts"
+  ]
+ },
+ {
+  "what": "G2 (guard re-pinned) the casual round's handicap press says it saw the index it is sending, not the one the box showed",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "saw: saw((shown) => ({ handicap: indexSeen(shown) }))",
+  "to": "saw: { handicap: read.value }",
+  "unit": [
+   "src/lib/__tests__/a-typed-figure-is-read-one-way.test.ts"
+  ]
+ },
+ {
+  "what": "G3 (guard re-pinned) the index a box showed is read its own way (rounded), not as the one reader reads it",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "return read.kind === \"index\" ? read.value : undefined;",
+  "to": "return read.kind === \"index\" ? Math.round(read.value) : undefined;",
+  "unit": [
+   "src/lib/__tests__/a-typed-figure-is-read-one-way.test.ts"
+  ]
+ },
+ {
+  "what": "G4 (guard re-pinned) the casual round's handicap goes to the shared action without what the box showed",
+  "file": "src/components/CasualRoundPanel.tsx",
+  "from": "saw: saw((shown) => ({ handicap: indexSeen(shown) }))",
+  "to": "saw: { handicap: read.value }",
+  "unit": [
+   "src/lib/__tests__/nav-casual-round.test.ts"
+  ]
+ },
+ {
+  "what": "G5 (guard re-pinned) Save dates calls the unlocked action without what the person saw of the days",
+  "file": "src/components/EventSetupClient.tsx",
+  "from": "setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative, { saw })",
+  "to": "setTournamentDates(sent.startOn, sent.endOn, sent.datesTentative)",
+  "unit": [
+   "src/lib/__tests__/dates-outlive-the-lock.test.ts"
+  ]
+ },
+ {
+  "what": "TE1 (review 1; joined) the card is written with no look at what was read, neither under the lock nor on the write: a card saved between the read and the write is written over",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "(await tx.course.updateMany({ where: theCardRead, data })).count;",
+  "to": "(await tx.course.updateMany({ where: { id: courseId }, data })).count;",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "const still = await tx.course.count({ where: theCardRead });",
+    "to": "const still = await tx.course.count({ where: { id: courseId } });"
+   }
+  ],
+  "reanchor": "main moved the write to services/corrected-card.ts and looks again under the locks: one guard alone is covered by the other, so the fault takes both"
+ },
+ {
+  "what": "TE2 (review 1, after the fix) the tee's figures are written with no guard: a rating or slope saved between the read and the write is written over",
+  "file": "src/app/actions/courses.ts",
+  "from": "...(figures ? { courseRating: existing.courseRating, slopeRating: existing.slopeRating } : {})",
+  "to": "...(figures ? {} : {})",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TE3 (review 4, after the fix) the tee policy is written with no guard on the policy that was read: another screen's policy is written over",
+  "file": "src/app/actions/settings.ts",
+  "from": "  const guarded = judged.write.includes(\"teePolicy\") ? { teePolicy: event.teePolicy } : {};",
+  "to": "  const guarded = {};",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TE4 (review 5, after the fix) the prize amount is judged without what the person saw: an amount changed elsewhere is written over",
+  "file": "src/app/actions/tournament.ts",
+  "from": "pressAsSeen(PRIZE_FACTS, held, { ...patch, saw: data?.saw })",
+  "to": "pressAsSeen(PRIZE_FACTS, held, { ...patch })",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TE5 (caller sweep, valid now) the prize amount box calls the seen door without what it saw",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) })",
+  "to": "updatePrize(p.id, { amount: typed })",
+  "unit": [
+   "src/lib/__tests__/every-caller-of-a-seen-door-says-what-it-saw.test.ts"
+  ]
+ },
+ {
+  "what": "TE6 (caller sweep, after the fix of review 3 and the Entries index) the prize amount box says it saw the row as it is now, not what the box showed",
+  "file": "src/components/PrizesClient.tsx",
+  "from": "updatePrize(p.id, { amount: typed, saw: saw((amount) => ({ amount })) })",
+  "to": "updatePrize(p.id, { amount: typed, saw: { amount: p.amount } })",
+  "unit": [
+   "src/lib/__tests__/every-caller-of-a-seen-door-says-what-it-saw.test.ts"
+  ]
+ },
+ {
+  "what": "TE7 (Golf 23 Dec section 1, after the fix) the kind is dropped from the entry's index refusal: 'Changed to 12.4 on another screen' beside a nine-hole 12.4 (U5, U5b)",
+  "reanchor": "anchor holds on 3b33545df (the top of signupRefusal); reanchor on build head if the build rewrites that line. Caught only once U5 is green.",
+  "file": "src/app/actions/tournament.ts",
+  "from": "): SignupResult {\n  if (fact === \"email\") return",
+  "to": "): SignupResult {\n  if (fact !== \"email\") return { ok: false, error: typedOverUnseen(indexFigure(player.handicap), indexFigure(Number(patch.handicap))), changed: { handicap: player.handicap, handicapType: (player as { handicapType?: string }).handicapType } };\n  if (fact === \"email\") return",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "TE8 (Golf 23 Dec section 2, after the fix) saveClubCourse answers CARD_CHANGED to a press that said what it saw, when the card moves between the read and the write (LB-C)",
+  "reanchor": "anchor holds on 3b33545df (saveClubCourse's answer to a refused write, 4-space indent; applySourceCard's 2-space twin is not touched); reanchor on build head if the build rewrites that line. Caught only once LB-C is green, and only on the 'in between' landing.",
+  "file": "src/app/actions/courses.ts",
+  "from": "      return worked.error === CARD_CHANGED && saidWhatItSaw ? await cardMovedSince(existing) : worked;",
+  "to": "      return worked;",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ],
+  "reanchored": "re-anchored on the correction pass (23 Dec): saveClubCourse's answer to a refused card write is now `cardMovedSince` for a seen press. Caught once LB-C is green, on the 'in between' landing."
+ },
+ {
+  "what": "TE9 (Golf 23 Dec section 3, after the fix) a lock refusal moves what the press saw: after the Reopen the 25 goes as seen over the 40, and is stored (U6b)",
+  "reanchor": "anchor holds on 3b33545df (useTypedBoxes, the refusal that names no figure); on 3b33545df a lock never reaches it (review item 6), so it is caught only once U6 is green; reanchor on build head if the build rewrites these two lines.",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "      unsettled();\n      return keep(row, answeredNo(now(row), answer.error ?? \"That didn't save.\"));",
+  "to": "      sawUnsettled.current.set(row, known);\n      return keep(row, answeredNo(now(row), answer.error ?? \"That didn't save.\"));",
+  "unit": [
+   "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "FX17 (review 2, RV1) Money's Save changes sends the amount, who paid and the split though only the description was touched: pressed again after the refusal, the $60 nobody typed goes over another organizer's $80",
+  "reanchor": "re-anchored on claude/rows-lb-s1w by the second-read builder: the one flag is now a part per control (`sends`), and since B the untouched boxes take the club's figure after a refusal, which alone would mask this fault on the second press. So the break sends every part AND takes out the put-back (both halves of 'the $60 nobody typed goes over $80').",
+  "file": "src/components/MoneyClient.tsx",
+  "from": "    const sends = (part: LinePart) => !editing || touched.current.has(part);",
+  "to": "    const sends = (part: LinePart) => !editing || touched.current.has(part) || part.length > 0;",
+  "also": [
+   {
+    "from": "        if (res.changed) theClubsFiguresInUntouchedParts(res.changed);",
+    "to": "        if (res.changed && res.ok) theClubsFiguresInUntouchedParts(res.changed);"
+   }
+  ],
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "money RV1"
+ },
+ {
+  "what": "FX18 (review 2, RV2) Save tees sends the rating and slope though only the name was touched: the 131 nobody typed goes over another organizer's 135",
+  "reanchor": "re-anchored on claude/rows-lb-s1w by the second-read builder: the one flag is now a box per figure (`sends`); the break sends the rating and slope on every edit AND takes out B's put-back, which alone would mask it on the second press.",
+  "file": "src/components/TeeEditor.tsx",
+  "from": "    const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box);",
+  "to": "    const sends = (box: TeeBox) => !aSetOpened || typedBoxes.current.has(box) || box !== \"par\";",
+  "also": [
+   {
+    "from": "      if (!res.ok && res.changed) theClubsFiguresInUntypedBoxes(res.changed);",
+    "to": "      if (!res.ok && res.changed && res.ok) theClubsFiguresInUntypedBoxes(res.changed);"
+   }
+  ],
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "tees RV2"
+ },
+ {
+  "what": "FX19 (review 2, RV3) Save course sends every row of the card though only the name was touched: the stroke indexes nobody typed go over another organizer's",
+  "file": "src/components/CourseLibrary.tsx",
+  "from": "    const sends = (row: \"pars\" | \"yards\" | \"strokeIndex\") => !editing || typedRows.current.has(row);",
+  "to": "    const sends = (row: \"pars\" | \"yards\" | \"strokeIndex\") => !editing || typedRows.current.has(row) || row.length > 0;",
+  "also": [
+   {
+    "from": "      if (!res.ok && res.changed) theClubsCardInUntypedHoles(res.changed);",
+    "to": "      if (!res.ok && res.changed && res.ok) theClubsCardInUntypedHoles(res.changed);"
+   }
+  ],
+  "reanchor": "anchor holds; 'also' added on claude/rows-lb-s1w by the second-read builder: B's put-back alone would mask this fault on the second press (the untouched holes take the club's figure), so the break takes it out too.",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "course card RV3"
+ },
+ {
+  "what": "FX20 (review 3, RV4) the entry's email says it saw the box's address at the leave, not when the typing began: another organizer's corrected address, arrived mid-box, is sent as seen and written over",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: shown } });",
+  "to": "commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: e.target.defaultValue } });",
+  "spec": "e2e/a-box-nobody-typed-in-sends-nothing.spec.ts",
+  "project": "desktop",
+  "grep": "entries RV4"
+ },
+ {
+  "what": "FX21 (review 3, caller sweep test 2) the entry's email reads what was seen off the row at the press",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: shown } });",
+  "to": "commitUpdate(p.id, { email: e.target.value.trim(), saw: { email: p.email ?? \"\" } });",
+  "unit": [
+   "src/lib/__tests__/every-caller-of-a-seen-door-says-what-it-saw.test.ts"
+  ]
+ },
+ {
+  "what": "FX22 (review 6, U6/U6c/U6d) any refusal that names no figure is taken as 'changed on another screen': a lock throws away what was typed and puts the club's figure in the box",
+  "file": "src/components/useTypedBoxes.ts",
+  "from": "saysChangedElsewhere(answer.error) && list.length > 0 && !list.includes(known) ? known : undefined;",
+  "to": "(saysChangedElsewhere(answer.error) || !answer.ok) && list.length > 0 && !list.includes(known) ? known : undefined;",
+  "unit": [
+   "src/lib/__tests__/an-untouched-prize-amount-sends-nothing.test.tsx",
+   "src/lib/__tests__/an-untouched-casual-handicap-sends-nothing.test.tsx",
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx"
+  ]
+ },
+ {
+  "what": "FX23 (review 8, U8a) a refused entry-terms press asks for no redraw",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    // Refused: every screen is drawn again with what the club holds (design section 3); the card keeps what was typed.\n    await refresh();",
+  "to": "    // Refused: every screen is drawn again with what the club holds (design section 3); the card keeps what was typed.",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX24 (review 8, U8b) a refused Edit member press asks for no redraw",
+  "file": "src/app/actions/roster.ts",
+  "from": "    // Refused: the screens are drawn again with what the club holds (design section 3); the form keeps what was typed.\n    await refresh();",
+  "to": "    // Refused: the screens are drawn again with what the club holds (design section 3); the form keeps what was typed.",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX25 (review 8, U8c) a refused expense press asks for no redraw",
+  "file": "src/app/actions/expenses.ts",
+  "from": "    // Refused: the screens are drawn again with what the club holds (design section 3), the pressing one keeps its typing.\n    revalidatePath(\"/\", \"layout\");",
+  "to": "    // Refused: the screens are drawn again with what the club holds (design section 3), the pressing one keeps its typing.",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX26 (review 8, U8d) a refused tee-policy press asks for no redraw",
+  "file": "src/app/actions/settings.ts",
+  "from": "    // Refused: every screen is drawn again with the policy the club holds (design section 3); the card keeps the choice.\n    await refresh();",
+  "to": "    // Refused: every screen is drawn again with the policy the club holds (design section 3); the card keeps the choice.",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX27 (review 9, U9) a cleared prize amount refused over one never seen is said as 'You typed $0.00'",
+  "file": "src/app/actions/tournament.ts",
+  "from": "error: typed === 0 ? clearedOverUnseen(now) : typedOverUnseen(now, prizeWords(typed ?? 0, currency))",
+  "to": "error: typed === 0 ? typedOverUnseen(now, prizeWords(0, currency)) : typedOverUnseen(now, prizeWords(typed ?? 0, currency))",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX28 (review 9, LB-PF) an amount that moved at both writes is answered 'That prize isn't in this tournament'",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (!now) return { ok: false, error: \"That prize isn't in this tournament.\" };\n    return prizeRefusal(eventId, now.amount, patch.amount);",
+  "to": "    if (now) return { ok: false, error: \"That prize isn't in this tournament.\" };\n    return { ok: false, error: \"That prize isn't in this tournament.\" };",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX29 (review 10, U10) an expense sent exactly as held writes an 'expense.update' line on the record",
+  "file": "src/app/actions/expenses.ts",
+  "from": "  if (Object.keys(scalar).length === 0) {\n    revalidatePath(\"/\", \"layout\");",
+  "to": "  if (Object.keys(scalar).length < 0) {\n    revalidatePath(\"/\", \"layout\");",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX30 (review 7, U7) a resend asking for Members as well is answered Saved while Members still holds the old figure",
+  "file": "src/app/actions/player-index.ts",
+  "from": "    const membersHoldIt = !input?.alsoMember || (",
+  "to": "    const membersHoldIt = !!input || !input?.alsoMember || (",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX31 (review 5, U5d) a figure typed over a nine-hole index, kind not chosen, is stored as an eighteen-hole figure",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const kind = saidKind(patch.handicapType) ?? (sawOf(patch) ? indexKind(player.handicapType) : kindOfFigure(patch.handicap, null, player));",
+  "to": "    const kind = saidKind(patch.handicapType) ?? kindOfFigure(patch.handicap, null, player);",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX32 (review 5, U5) an entry's index is judged without its kind: 9.8 typed over an eighteen-hole 12.4 is stored over another organizer's nine-hole 12.4",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  { name: \"handicap\", parts: [\"handicap\", \"handicapType\"], decides: true,",
+  "to": "  { name: \"handicap\", parts: [\"handicap\"], decides: true,",
+  "audit": [
+   "src/lib/__tests__/a-seen-press-is-judged-whole-and-answered-truly.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX33 (review 1, LB-C) saveClubCourse reads the course a second time for its write, so a card saved between the two reads is matched and written over",
+  "file": "src/app/actions/courses.ts",
+  "from": "    const existing = heldRow ?? (await prisma.course.findFirst({ where: { id: input.id, organizationId } }));",
+  "to": "    const existing = (await prisma.course.findFirst({ where: { id: input.id, organizationId } })) ?? heldRow;",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX34 (review 1, LB-T) saveTee reads the tees a second time for its write, so a slope saved between the two reads is matched and written over",
+  "file": "src/app/actions/courses.ts",
+  "from": "  const existing = held ?? (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId } } }) : null);",
+  "to": "  const existing = (teeId ? await prisma.tee.findFirst({ where: { id: teeId, courseId, course: { organizationId } } }) : null) ?? held;",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "FX35 (review 4, LB-TP) the tee policy resent as held is still written, unguarded, over one another organizer chose between the read and the write",
+  "file": "src/app/actions/settings.ts",
+  "from": "        (k !== \"teePolicy\" || judged.write.includes(\"teePolicy\")) &&",
+  "to": "        (k !== \"teePolicy\" || judged.write.length >= 0) &&",
+  "audit": [
+   "src/lib/__tests__/a-card-a-tee-or-a-policy-moved-between-the-read-and-the-write.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JM1 (the join) the tee policy asks the rounds rule behind the Event lock and drops its answer: a first card that landed is played off another set",
+  "file": "src/app/actions/settings.ts",
+  "from": "        if (frozen) return frozen;",
+  "to": "        if (frozen && !policyMoves) return frozen;",
+  "unit": [
+   "src/lib/__tests__/round-changes-ask-the-rounds-rule.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-tee-press-and-a-first-card-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JM2 (the join) a press of Event details that changes nothing writes an empty update, whose count of 0 is read as another screen's change",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (Object.keys(data2).length > 0) {",
+  "to": "    if (Object.keys(data2).length >= 0) {",
+  "audit": [
+   "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JM3 (the join) Take the directory's card, its card moved at the write: answered in Save course's words, not the Check source sentence with the card now held",
+  "file": "src/app/actions/courses.ts",
+  "from": "  if (worked.error === CARD_CHANGED) return comparedCardMoved(course);",
+  "to": "  if (worked.error === CARD_CHANGED && !worked.error) return comparedCardMoved(course);",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-that-saw-the-card-is-never-told-card-changed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JM4 (the join) a card the club already held is answered with main's kept-rounds sentence, though this press kept nothing",
+  "file": "src/components/CourseLibrary.tsx",
+  "from": "played === \"keep-history\" && !res.already ?",
+  "to": "played === \"keep-history\" ?",
+  "unit": [
+   "src/lib/__tests__/take-the-directorys-card-says-what-check-source-compared.test.ts"
+  ]
+ },
+ {
+  "what": "JM5 (the join, F5 on main's side) a typed course only given another name loses its card at the save",
+  "file": "src/lib/courses.ts",
+  "from": "asked.course.trim() !== \"\"",
+  "to": "asked.course.trim() === \"\"",
+  "audit": [
+   "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JM6 (the join) main's refusal of another course for a round with scores is answered as another screen's change, not in its own words",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (\"refused\" in answer) throw new CourseNotSaved(answer.refused);\n    // A published round still to play",
+  "to": "    if (\"refused\" in answer) throw new Error(SEEN_MOVED);\n    // A published round still to play",
+  "audit": [
+   "src/lib/__tests__/a-course-changed-or-taken-away-after-scores.audit.test.ts"
+  ]
+ },
+ {
+  "what": "JM7 (the join, JM4 on Save course) a card the club already held is answered with the kept-rounds sentence, though this press wrote nothing and another desk may have re-scored them",
+  "file": "src/components/CourseLibrary.tsx",
+  "from": "!res.already && played === \"keep-history\"",
+  "to": "played === \"keep-history\"",
+  "unit": [
+   "src/lib/__tests__/take-the-directorys-card-says-what-check-source-compared.test.ts",
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ }
+]
