@@ -1603,7 +1603,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       expect(raced.ran, "its tries were not all beaten: this step did not run").toBe(8);
       expect(res.ok).toBe(false);
       expect((await w.now()).tapped[0], "CONTROL: hole 1 did not land").toBeNull();
-      expect(withNoCard(res), "a hole the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(withNoCard(res), "a hole the club takes in a moment is put away as one it never will").toEqual({ wait: "moment", fate: "again" });
       expect(await answered(() => taps(w, won("A"))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
     });
 
@@ -1631,7 +1631,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
       const res = await answered(() => sends(w, strokes(5)));
       expect(raced.ran, "the card never reached its write: this step did not run").toBe(1);
       expect(res.ok).toBe(false);
-      expect(withNoCard(res), "a card the club takes in a moment is put away as one it never will").toEqual({ wait: "later", fate: "again" });
+      expect(withNoCard(res), "a card the club takes in a moment is put away as one it never will").toEqual({ wait: "moment", fate: "again" });
       expect(await answered(() => sends(w, strokes(5))), "CONTROL: the same send a moment later is taken").toMatchObject({ ok: true });
     });
 

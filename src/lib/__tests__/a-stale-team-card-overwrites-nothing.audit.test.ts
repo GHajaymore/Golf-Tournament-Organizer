@@ -229,7 +229,7 @@ describe.each(doors)("another save lands between this one's read and its write, 
     );
     const res = await sent.out;
     expect(res.ok).toBe(false);
-    expect(res.wait, "a card the club takes in a moment reads as one it never will").toBe("later");
+    expect(res.wait, "a card the club takes in a moment reads as one it never will").toBe("moment");
     expect(await ball(), "the other phone's 12th was overwritten").toEqual(put(NINE, 12, 4));
     const again = await save(put(NINE, 10, 5), NINE);
     expect(again.ok, again.error).toBe(true);
