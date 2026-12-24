@@ -48,6 +48,12 @@ export function boardWaitsWords({ round, course, points, over }: { round: string
   return `${cannotBeWorkedOut({ round, course, points }, over)} The scores entered are kept.`;
 }
 
+/**
+ * On the Bracket after a cut, in place of how many can still be drawn (golf ruling, 24 Dec 2026): the board's own sentence for the round the
+ * draw is made from (`boardWaitsWords`), and what puts it right. "Nobody who made the cut can still be drawn" sent her to undo the cut.
+ */
+export const nobodyDrawnWords = (boardWaits: string): string => `${boardWaits} Nobody can be drawn until the stroke index is added.`;
+
 /** A round with scores in it that cannot be worked out: what it is called, where it is played, and what it is scored in. */
 export interface WaitingRound {
   round: string;

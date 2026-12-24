@@ -198,6 +198,7 @@ import { figureRefusal } from "@/lib/domain/committee-figure";
 import { ensureRegistrationCode, drawRegistrationCode } from "@/lib/services/guest-entry";
 import { formatAccessCode } from "@/lib/code-format";
 import { phoneRequiredFor, PLANS } from "@/lib/plans";
+import { pressFailureWords } from "@/lib/press-in-words";
 import { STAGE_DESCRIPTIONS, isStageType, isHeadToHead, isPlayingRound, isKnockoutRound, KNOCKOUT_STAGE_TYPES, MAX_ROUNDS_AT_ONCE } from "@/lib/stage-types";
 import { randomUUID } from "node:crypto";
 import { isCupSession, lineupHidden, LINEUP_HIDDEN, keepsConcession, type CupFormatAsk } from "@/lib/domain/cup-lineup";
@@ -7527,6 +7528,7 @@ export async function setEventStatus(
    * The yes to what completing asks about (rounds nobody played, a result that cannot be worked out): THE QUESTION'S OWN WORDS, sent back.
    * A bare yes was taken whatever had come up since the box was drawn, so a yes to a round nobody played completed past net skins that
    * could not be worked out, and nobody was told their stakes were going back. Any other words, or a yes with none, are asked again.
+   * A bare `true` is a page from before that day, which can only ever say `true` again: it is told to reload.
    */
   agreedTo = "",
 ): Promise<{ ok: boolean; error?: string; needsDeleteConfirm?: boolean; needsUnplayedConfirm?: boolean }> {
@@ -7608,6 +7610,7 @@ export async function setEventStatus(
      * ask is answered with the question, as `confirmDelete` is; and so is a yes to another question,
      * which is what a page left open sends once something else has come up (24 Dec 2026).
      */
+    if (request.asks && (agreedTo as unknown) === true) return { ok: false, error: pressFailureWords("old-screen", { not: "Not completed" }) };
     if (request.asks && agreedTo !== request.asks) return { ok: false, needsUnplayedConfirm: true, error: request.asks };
 
     /**

@@ -29,7 +29,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
-import { boardWaitsWords, noNetOrderWords, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound, type WhyNoStrokes } from "../domain/board-without-an-index";
+import { boardWaitsWords, nobodyDrawnWords, noNetOrderWords, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound, type WhyNoStrokes } from "../domain/board-without-an-index";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn, type DrawLine } from "../domain/who-may-be-drawn";
@@ -1054,7 +1054,8 @@ export interface EventState {
   qualifyingGroups: GroupStanding[];
   /**
    * Staff's words where the draw holds fewer than the number because players were cut (`drawIsShortWords`): overall, or one
-   * a flight. Empty where no cut was made before the knockout, or nobody is short. Optional only for hand-built test states.
+   * a flight; or one sentence alone, where the round it is drawn from has no stroke index (`nobodyDrawnWords`). Empty where no cut was
+   * made before the knockout, or nobody is short. Optional only for hand-built test states.
    */
   drawIsShort?: string[];
   /** A cut was made into a round before the knockout (`aCutWasMadeBeforeTheKnockout`). Optional only for hand-built test states. */
@@ -3364,6 +3365,8 @@ export async function loadEventStateUncached(
   let qualifierIds: Set<string>;
   // Each line of the knockout, and how many who made the cut can still be drawn into it (`drawIsShortWords`).
   let drawLines: DrawLine[] = [];
+  // Drawn on cards nobody can be ranked off, for want of a stroke index: the board's sentence for that round. Matches are not ranked on cards.
+  const cardWaits = qualifiesOnCards ? qualifyingTable.boardWaits : null;
   if (qualifiesOnCards) {
     // Ranked, not merely started. A card that stopped short holds no position,
     // and a player with no position cannot take a qualifying place off somebody
@@ -3420,8 +3423,12 @@ export async function loadEventStateUncached(
         ? [{ flight: null, places: event.qualifyOverall, left: stillIn(qualifyingOverall).length }]
         : qualifyingGroups.map((gs) => ({ flight: flightLabel(gs.group.name, groups.findIndex((g) => g.id === gs.group.id)), places: event.qualifyPerGroup, left: stillIn(gs.ranked).length }));
   }
-  /** Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). */
-  const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? drawIsShortWords(drawLines) : [];
+  /**
+   * Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). Where
+   * the card is why, that is said, once, and no line of the number: nobody has missed anything (ruling, 24 Dec 2026).
+   */
+  const whyShort = cardWaits ? [nobodyDrawnWords(cardWaits)] : drawIsShortWords(drawLines);
+  const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? whyShort : [];
 
   /**
    * A KNOCKOUT WITH NOTHING BEFORE IT: EVERY ENTRANT IS IN THE DRAW.

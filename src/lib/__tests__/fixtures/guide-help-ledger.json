@@ -1460,7 +1460,7 @@
 {"k":"help:sent:don't tap the hole again. that","t":"don't tap the hole again. that clears it.","w":8},
 {"k":"help:card:says this phone had another score?","t":"says this phone had another score? press the right one on that hole.","w":13},
 {"k":"help:card:says a hole was cleared on","t":"says a hole was cleared on this phone? clear it again if needed.","w":13},
-{"k":"guide:special:steps:a cut before the knockout. only a player","t":"a cut before the knockout. only a player who made every cut made before the knockout can be drawn, whatever wa","w":168},
+{"k":"guide:special:steps:a cut before the knockout. only a player","t":"a cut before the knockout. only a player who made every cut made before the knockout can be drawn, whatever wa","w":188},
 {"k":"guide:special:steps:if a cut is made again after the","t":"if a cut is made again after the field was divided, anybody it now leaves out comes out of their flight at onc","w":219},
 {"k":"help:knockout:only players who made every cut","t":"only players who made every cut are drawn.","w":8},
 {"k":"help:knockout:cut made again before a tie","t":"cut made again before a tie is played? the draw is corrected.","w":12},

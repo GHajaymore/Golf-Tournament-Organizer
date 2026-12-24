@@ -17,6 +17,7 @@ import {
 } from "@/lib/services/course-after-scores";
 import type { CourseForAMatch } from "@/lib/services/match-course-saved";
 import { matchLeavesItsCourse, matchPlayedAt, matchVenueRefusal, type PlayedWhere } from "@/lib/services/match-played-at";
+import { roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { courseGoneSince, onlyItsTeesOrNine, recordMovedRound, roundMayMove } from "@/lib/services/round-course-saved";
 import { scoredOffTheSet } from "@/lib/services/set-of-tees-in-use";
 import { tournamentRead, tournamentsRead } from "@/lib/services/tournament-read";
@@ -754,6 +755,9 @@ export async function setStageCourse(
   const busy = await refusedIfBusy(() => prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | "ask-again" | null> => {
     // Event first, as every writer that goes on to lock its matches does (B140).
     await lockEventFirst(tx, eventId);
+    // A new course was asked for the card the round AS READ needs, as Save on the round asks it (24 Dec 2026). Its tees and its nine are asked for none.
+    const moved = venue.to.courseId === venue.from.courseId ? null : await roundChangedMeanwhile(tx, { eventId, stageId }, stage);
+    if (moved) return { ok: false, error: moved };
     // ASKED AGAIN NOW THAT NOBODY ELSE CAN WRITE: what another desk did while this one was pressing (golf ruling, 2026-12-20).
     const may = changed ? await roundMayMove(tx, eventId, stageId, going, { assistant: session?.role === "assistant", otherChanges: false, only: onlyItsTeesOrNine(venue) }) : null;
     if (may === "ask-again" || may?.ok === false) return may;
