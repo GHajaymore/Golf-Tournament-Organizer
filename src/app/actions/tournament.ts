@@ -33,6 +33,7 @@ import { prisma } from "@/lib/db";
 import { getSession, setActiveEvent } from "@/lib/auth";
 import { sessionOnScreen, sessionOrRefusal } from "@/lib/services/shown-event";
 import { NoSuchMatch, ScoreBeforePublish, SignedOutOfScoring, notInOpenEvent, orOtherEvent, refusalAnswer } from "@/lib/services/score-refusal";
+import { asCardAnswer, scoresNotTaken, scoresNotTakenRead } from "@/lib/services/scores-not-taken";
 import { leftTheFieldRefusal } from "@/lib/services/left-the-field";
 import { leftTheFieldWords, notTaken, ROUND_NOT_OPEN_WORDS, ScoreRefused } from "@/lib/domain/score-refusal";
 import { linkLeftTheField } from "@/lib/guest-auth";
@@ -4848,6 +4849,11 @@ export async function saveScorecard(
   // checks the playerId, leaving the round free to point anywhere.
   await assertEventStage(eventId, stageId);
   await assertEventPlayer(eventId, playerId);
+  // Asked before whose card it is, which would refuse it as a stranger's and lose the scores: the club takes the figures.
+  if (session.role === "player" && !drawnForAnother(says?.drawnFor, { stageId, playerId })) {
+    const notTheirs = await scoresNotTaken({ eventId, stageId, playerId, by: { door: "signed-in", who: session }, sent: { strokes, pickUps: says?.pickUps, read: readCard, readPickUps: says?.readPickUps, from: says?.from } });
+    if (notTheirs) return asCardAnswer(notTheirs);
+  }
   await assertMayKeepCard(session, eventId, stageId, playerId);
   // A card drawn for another round is refused in words, with this round's card as it stands. Nothing is written.
   const anothers = drawnForAnother(says?.drawnFor, { stageId, playerId });
@@ -4954,6 +4960,9 @@ export type SavedCardAnswer = {
   error?: string;
   /** Not ok, and the club may hold the card all the same (`notTaken`). */
   mayHold?: boolean;
+  /** Not ok, and the club has every figure of it on its record; or refused only for now (`SaveCardResult`). */
+  forGood?: true;
+  waits?: true;
   stored?: (number | null)[];
   theirs?: (number | null)[];
   pickUps?: PickUpMark[];
@@ -5019,6 +5028,8 @@ export async function saveScorecards(
               error: r.refused ?? r.conflict.words ?? "This card was changed elsewhere — reload to see it.",
               // The newer card, so the screen can put both in front of the person. A refusal in words has nothing to choose between.
               ...(r.refused ? {} : { theirs: r.conflict.strokes, pickUps: r.conflict.pickUps }),
+              ...(r.forGood ? { forGood: r.forGood } : {}),
+              ...(r.waits ? { waits: r.waits } : {}),
               ...ordered(r),
             },
       );
@@ -10174,6 +10185,19 @@ export async function dismissOldPairNotice(stageId: string): Promise<{ ok: boole
   await logAudit(eventId, OLD_PAIR_READ, "Read the scores entered for the pair before this one", { matchId: match.id });
   await refresh();
   return { ok: true };
+}
+
+/**
+ * GOT IT, on Score entry: the club has read the scores a phone sent for a player it no longer keeps score for (`scoresNotTakenFor`).
+ * Staff only. The notice goes from the round; each line stays in Recent changes. `shown`: the lines that were on the screen, so
+ * one that came in while they were read is not put away unread.
+ */
+export async function dismissScoresNotTaken(stageId: string, shown?: string[]): Promise<{ ok: boolean; error?: string }> {
+  const eventId = await requireStaffEvent();
+  await assertEventStage(eventId, String(stageId));
+  const read = await scoresNotTakenRead(eventId, String(stageId), Array.isArray(shown) ? shown.map(String) : undefined);
+  await refresh();
+  return read ? { ok: true } : { ok: false, error: "More scores came in while you were reading. They are shown now. Read them, then press Got it." };
 }
 
 /** Whether this knockout plays off for third. Off by default. */

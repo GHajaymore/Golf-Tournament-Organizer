@@ -76,10 +76,12 @@ export type RefusalMarks = {
    * the clock (said by the writer of the card; two different scores on one hole are never this).
    */
   wait?: "code" | "later" | "moment";
+  /** The same, of a stroke card whose sentence says all of it, where the scores are kept included: the tee sheet is hidden. */
+  waits?: true;
 };
 
 /** Every mark there is. Carried by name, and read only where each means something (`sendFate`, and `notOkAnswer` for `mayHold`). */
-const MARKS = ["forGood", "stopped", "at", "open", "mayHold", "wait"] as const satisfies readonly (keyof RefusalMarks)[];
+const MARKS = ["forGood", "stopped", "at", "open", "mayHold", "wait", "waits"] as const satisfies readonly (keyof RefusalMarks)[];
 
 /** The marks an answer came with, and nothing else of it. */
 export function marksOf(res: RefusalMarks): RefusalMarks {

@@ -1,5 +1,5 @@
 import { holeNumber } from "@/lib/domain/hole-number";
-import { figureOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { answerOf, figureOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
 
 /**
  * SAVE ONLY WHAT THIS SCREEN CHANGED, AND ONLY IF THE STORED VALUE IS THE ONE
@@ -154,9 +154,10 @@ const resultSaid = (winner: HoleWon, margin: string, sides: PairNames): string =
 /** One tapped hole: "hole 1 won by zz-Ann", "hole 2 halved", "hole 3 cleared". */
 const holeSaid = (h: { hole: number; won: HoleWon | null }, sides: PairNames): string =>
   h.won === null ? `hole ${h.hole} cleared` : h.won === "H" ? `hole ${h.hole} halved` : `hole ${h.hole} won by ${wonBy(h.won, sides)}`;
+/** A score in words. `none`: what a hole with no score is, taken off by a press or never entered. */
+const scoreSaid = (cell: CardCell, none: "cleared" | "blank"): string => (cell === null ? none : cell === "P" ? "picked up" : String(cell));
 /** One hole of a stroke card: "hole 1: 5", "hole 2: picked up", "hole 3: cleared". */
-const strokesSaid = (h: { hole: number; strokes: CardCell }): string =>
-  `hole ${h.hole}: ${h.strokes === null ? "cleared" : h.strokes === "P" ? "picked up" : h.strokes}`;
+const strokesSaid = (h: { hole: number; strokes: CardCell }): string => `hole ${h.hole}: ${scoreSaid(h.strokes, "cleared")}`;
 
 /** The match as it is now, said to one reader. */
 const NOW_LEAD = {
@@ -343,7 +344,8 @@ export function clubHasEveryFigure<R extends { ok: false; error: string }>(refus
 
 /** A card the club did not take, as the phone wrote it down: what is said of it once its match cannot be looked up. */
 export type KeptOnThePhone = {
-  kind: "holes" | "scores" | "result";
+  /** `card`: a stroke card of a round, for a player and not for a match. */
+  kind: "holes" | "scores" | "result" | "card";
   /** The pair it was made for. Null: the copy did not say. */
   names: readonly [string, string] | null;
   matchWord: string | null;
@@ -353,10 +355,13 @@ export type KeptOnThePhone = {
   copy: unknown;
   /** The number of the card's first hole: 10 on a back nine. */
   firstHole?: number;
+  /** The round, by its label, for a card of a round. */
+  round?: string;
 };
 
 /** That card in words, never as cells (cells invite a tap): whose match, and every hole, score or result it holds. */
 export function keptCardWords(kept: KeptOnThePhone): { match: string; held: string } {
+  if (kept.kind === "card") return { match: [kept.holder ?? "A player", kept.round].filter(Boolean).join(", "), held: heldInWords(kept, null) };
   const pair: PairNames | null = kept.names ? { a: kept.names[0], b: kept.names[1] } : null;
   const match = pair ? `${paired(pair)}${kept.matchWord ? `, ${kept.matchWord}` : ""}` : "A match on this phone";
   return { match, held: heldInWords(kept, pair) };
@@ -367,18 +372,23 @@ export function keptCardWords(kept: KeptOnThePhone): { match: string; held: stri
  *   sending   on its way, or waiting for a signal
  *   shown     made at the round code and read at My match, which does not send it
  *   later     the club cannot take it yet, and `why` is the door's own sentence
+ *   waits     the same, and that sentence says all of it: what it waits for, and where the scores are until then
  *   code      the round code on this phone has ended
  */
-export type NotSentYet = { is: "sending" | "shown" | "code" } | { is: "later"; why: string };
+export type NotSentYet = { is: "sending" | "shown" | "code" } | { is: "later" | "waits"; why: string };
 
 /** `holder` is said where the ball is not the reader's own: null, or none, says whose match and no more. */
 export function notSentYetWords(kept: Pick<KeptOnThePhone, "kind" | "names" | "holder">, now: NotSentYet): string {
-  const what = kept.kind === "scores" ? "scores" : "holes";
+  const what = kept.kind === "holes" ? "holes" : "scores";
+  if (now.is === "waits") return now.why;
   if (now.is === "later") {
     const why = now.why.trim();
     return `The club cannot take these ${what} yet: ${why && !/[.!?]$/.test(why) ? `${why}.` : why} They are kept on this phone and sent again each time this page is opened.`;
   }
   if (now.is === "code") return `The round code on this phone has ended, so these ${what} cannot be sent. Enter the round code again and they are sent.`;
+  if (kept.kind === "card") {
+    return `This phone holds scores entered for ${kept.holder ? `${kept.holder}, who` : "a player who"} is not on your card page now. The club does not have them yet. They are being sent to the club.`;
+  }
   const match = kept.names ? paired({ a: kept.names[0], b: kept.names[1] }) : "a match that is no longer on this page";
   return [
     `This phone holds ${what} entered${now.is === "shown" ? " at the round code" : ""} for ${kept.holder ? `${kept.holder} in ` : ""}${match}.`,
@@ -387,13 +397,16 @@ export function notSentYetWords(kept: Pick<KeptOnThePhone, "kind" | "names" | "h
   ].join(" ");
 }
 
-/** The club TOOK that copy after all: which holes, and whose match. `whose` card of strokes it was: at the round code nobody is "you". */
-export function savedAfterAllWords(kept: KeptOnThePhone, whose: "your" | "this phone's"): string {
+/**
+ * The club TOOK that copy after all: which holes, and whose match. `whose` card of strokes it was: at the round code nobody is "you",
+ * and a card of a round is its player's, by name.
+ */
+export function savedAfterAllWords(kept: KeptOnThePhone, whose: string): string {
   const { cells, read } = cellsHeld(kept);
   const differs = cells.flatMap((c, i) => ((c ?? null) !== (read[i] ?? null) ? [i] : []));
   const holes = (differs.length > 0 ? differs : cells.flatMap((c, i) => ((c ?? null) !== null ? [i] : []))).map((i) => holeNumber(i, kept.firstHole ?? 1));
   const listed = `${holes.length === 1 ? "hole" : "holes"} ${holesListed(holes)}`;
-  const what = holes.length === 0 ? "this card" : kept.kind === "scores" ? `${whose} ${holes.length === 1 ? "score" : "scores"} for ${listed}` : listed;
+  const what = holes.length === 0 ? "this card" : kept.kind !== "holes" ? `${whose} ${holes.length === 1 ? "score" : "scores"} for ${listed}` : listed;
   return `The club saved ${what}${kept.names ? `${FOR}${paired({ a: kept.names[0], b: kept.names[1] })}` : ""}.`;
 }
 
@@ -419,12 +432,116 @@ function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
   // Every hole it holds, not only the ones it changed: this is said where the club has no such match to hold the rest.
   const holes = Array.from({ length: Math.max(cells.length, read.length) }, (_, i) => i).filter((i) => (cells[i] ?? null) !== null || (read[i] ?? null) !== null);
   const at = (i: number): number => holeNumber(i, kept.firstHole ?? 1);
+  if (kept.kind === "card") {
+    const { from } = of as { from?: { n?: unknown } | null };
+    const sent = holesOfACopy({ cells: cells.map((v) => answerOf(v as KeptHole)), read: read.map((v) => answerOf(v as KeptHole)), pressed: Array.isArray(from?.n) ? (from.n as unknown[]) : null });
+    return sent.length ? `Scores, ${sent.map(({ index, cell }) => strokesSaid({ hole: at(index), strokes: cell })).join(", ")}.` : "";
+  }
   if (kept.kind === "holes") {
     return sentence(holes.map((i) => holeSaid({ hole: at(i), won: wonOf(cells[i]) }, pair ?? ON_ITS_CARD)).join(", "));
   }
   const strokes = (v: unknown): CardCell => (typeof v === "number" || v === "P" ? v : null);
   const said = holes.map((i) => strokesSaid({ hole: at(i), strokes: strokes(cells[i]) }));
   return said.length ? `${pair && kept.holder ? `${kept.holder}'s scores` : "Scores"}, ${said.join(", ")}.` : "";
+}
+
+/* ── SCORES A PHONE SENDS FOR A PLAYER ITS KEEPER WAS ONCE DRAWN WITH (Golf Product Lead, 23 Dec 2026) ──────────────────
+ *
+ * Moved, withdrawn, disqualified, or the card approved since: they are not that phone's to put on a card. The club takes the
+ * FIGURES, on its record, and a person puts them on. Every sentence of it is here, and what is read back off the line is read
+ * by the pattern beside the one that writes it.
+ */
+
+/** Why they were not taken. `sender gone`: the one who kept them has left the field. */
+export type NotTakenWhy =
+  | { is: "another group"; group: string }
+  | { is: "no group" }
+  | { is: "withdrawn" }
+  | { is: "disqualified" }
+  | { is: "approved" }
+  | { is: "sender gone"; how: "withdrawn" | "disqualified" };
+
+/** One hole of them: its number, what was sent (oldest first, where two sends differ) and what the card has. Null sent: cleared by a press. */
+export type HoleNotTaken = { hole: number; sent: CardCell | readonly CardCell[]; card: CardCell };
+
+/**
+ * THE HOLES A STROKE COPY HOLDS, as its keeper left them. `pressed`: the number of each hole's last press, where the copy says it
+ * (`SaveFrom`): those holes and no others, and one of them with no score was cleared. Without it, the holes with a score that is not
+ * just the one the page had read. A blank is then left out: cleared or never entered, nobody can say.
+ */
+export function holesOfACopy(copy: { cells: readonly CardCell[]; read: readonly CardCell[]; pressed: readonly unknown[] | null }): { index: number; cell: CardCell }[] {
+  const { cells, read, pressed } = copy;
+  return cells.flatMap((cell, index) => ((pressed ? (pressed[index] ?? null) !== null : cell !== null && cell !== (read[index] ?? null)) ? [{ index, cell }] : []));
+}
+
+const PUT_BACK = "Nothing to do unless";
+const theirs = (name: string): string => `${name}'s`;
+
+/** What the notice says under a player's last line, once. `one`: one hole of them. */
+function notTakenTail(kind: "enter" | "put back" | "reopen", player: string, one: boolean): string {
+  if (kind === "put back") return `${PUT_BACK} ${player} is put back.`;
+  if (kind === "reopen") return `If the card is wrong, reopen it and enter ${one ? "it" : "them"}.`;
+  return `If ${player} played ${one ? "that hole, enter it" : "those holes, enter them"} on ${theirs(player)} card.`;
+}
+
+/** The three sentences: the phone's, the club's line, and what the notice says under it. `own`: the player's own phone. */
+export function scoresNotTakenWords(input: { sender: string; player: string; own?: boolean; why: NotTakenWhy; holes: readonly HoleNotTaken[] }): { phone: string; club: string; tail: string } {
+  const { sender, player, own, why, holes } = input;
+  const one = holes.length === 1;
+  const numbers = holes.map((h) => h.hole);
+  const [phoneWhy, clubWhy] = ((): [string, string] => {
+    switch (why.is) {
+      case "another group":
+        return [`${player} is in another group now`, `${player} is in ${why.group} now, not ${theirs(sender)} group.`];
+      case "no group":
+        return [`${player} is not in your group now`, `${player} is not in a group on the tee sheet.`];
+      case "withdrawn":
+      case "disqualified":
+        return [`${player} is not in this round now`, `${player} is ${why.is}.`];
+      case "approved":
+        return [`${theirs(player)} card is approved`, `${theirs(player)} card is approved.`];
+      case "sender gone":
+        return ["You are not in this round now", `${sender} is ${why.how} and does not keep score now.`];
+    }
+  })();
+  const sent = holes.map((h) => `hole ${h.hole}: ${(Array.isArray(h.sent) ? (h.sent as readonly CardCell[]) : [h.sent as CardCell]).map((cell) => scoreSaid(cell, "cleared")).join(", then ")}`).join(", ");
+  const has = holes.map((h) => `hole ${h.hole}: ${scoreSaid(h.card, "blank")}`).join(", ");
+  return {
+    phone: `${phoneWhy}, so ${one ? "hole" : "holes"} ${holesListed(numbers)} ${wasOrWere(holes.length)} not saved on ${why.is === "sender gone" ? theirs(player) : "their"} card. The club has been told the scores.`,
+    club: `${theirs(sender)} phone sent ${own ? `${theirs(player)} scores` : `scores for ${player}`}, ${sent}. ${one ? "It was" : "They were"} not saved: ${clubWhy} ${theirs(player)} card has ${has}.`,
+    tail: notTakenTail(why.is === "withdrawn" || why.is === "disqualified" ? "put back" : why.is === "approved" ? "reopen" : "enter", player, one),
+  };
+}
+
+/** The sheet is only hidden: nothing is told, and nothing goes. */
+export const sheetHiddenWords = (player: string): string =>
+  `The club has hidden the tee sheet for this round, so ${theirs(player)} scores cannot be sent yet. They are kept on this phone and will be sent when the tee sheet is shown again.`;
+
+const SAID_CELL = "(?:picked up|cleared|\\d+)";
+const NOT_TAKEN_LINE = new RegExp(`, (hole \\d+: ${SAID_CELL}(?:, (?:then|hole \\d+:) ${SAID_CELL})*)\\. (?:They were|It was) not saved: (.*)$`);
+
+/** What one of the club's own lines holds, read back off it: each hole and every figure sent for it, oldest first. */
+export function sentOnTheLine(line: string): Map<number, CardCell[]> {
+  const holes = NOT_TAKEN_LINE.exec(line)?.[1] ?? "";
+  const cell = (said: string): CardCell => (said === "picked up" ? "P" : said === "cleared" ? null : Number(said));
+  return new Map(
+    [...holes.matchAll(new RegExp(`hole (\\d+): (${SAID_CELL}(?:, then ${SAID_CELL})*)`, "g"))].map(([, hole, said]): [number, CardCell[]] => [Number(hole), said.split(", then ").map(cell)]),
+  );
+}
+
+/** That line with another send ADDED: nothing sent before goes from it. A figure sent again is not said twice, and the newest stands last. */
+export function withTheNewSend(had: ReadonlyMap<number, readonly CardCell[]>, sent: readonly { hole: number; cell: CardCell }[]): Map<number, CardCell[]> {
+  const now = new Map([...had].map(([hole, cells]): [number, CardCell[]] => [hole, [...cells]]));
+  for (const { hole, cell } of sent) now.set(hole, [...(now.get(hole) ?? []).filter((was) => was !== cell), cell]);
+  return new Map([...now].sort(([a], [b]) => a - b));
+}
+
+/** What a line says is to be done about it, for the notice: the sentence, and whether the card is one to open. Read off its reason. */
+export function toDoAbout(line: string, player: string): { tail: string; opens: boolean } {
+  const why = NOT_TAKEN_LINE.exec(line)?.[2] ?? "";
+  // "is withdrawn." ends the reason only where the PLAYER left: a scorer who did "does not keep score now".
+  const kind = / is (?:withdrawn|disqualified)\. /.test(why) ? "put back" : /'s card is approved\. /.test(why) ? "reopen" : "enter";
+  return { tail: notTakenTail(kind, player, sentOnTheLine(line).size === 1), opens: kind !== "put back" };
 }
 
 /** The match as it is now, for the one press beside the words ("Open zz-Cat v zz-Ann"): said here, joined nowhere else. */

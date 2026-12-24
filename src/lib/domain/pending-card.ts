@@ -108,7 +108,7 @@ export type SendFate = "taken" | "again" | "forgotten" | "kept";
 export function sendFate(res: unknown, plain: "again" | "kept" = "again"): SendFate {
   if (!res || typeof res !== "object") return "again";
   const said = res as { ok?: unknown } & { [mark in keyof RefusalMarks]?: unknown };
-  if (said.wait) return "again";
+  if (said.wait || said.waits) return "again";
   if (said.ok === true) return "taken";
   if (said.forGood === true) return "forgotten";
   if (said.stopped === "kept") return "kept";

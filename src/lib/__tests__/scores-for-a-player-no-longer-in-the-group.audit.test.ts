@@ -663,6 +663,8 @@ describe("who is sending", () => {
 
   it("a hole picked up is said so, and a hole cleared only where the copy itself marks it (T19)", async () => {
     await withClub({ kept: "each" }, async (t) => {
+      // Picking up is for a Stableford round, on this card as on the player's own.
+      await prisma.stage.update({ where: { id: t.stageId }, data: { scoringBasis: "stableford" } });
       await moves(t, "Bea", 2);
       const strokes = card(t, null, 7);
       const pickUps = strokes.map((s) => (s === null ? null : true));

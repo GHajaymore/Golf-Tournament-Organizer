@@ -27,13 +27,14 @@ import { matchIsOver, storedMatchIsOver } from "@/lib/domain/match";
 import { marginRefusal } from "@/lib/domain";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { ordered, readSends, type OrderAnswer } from "@/lib/domain/save-order";
-import { notTaken } from "@/lib/domain/score-refusal";
+import { notTaken, ScoreRefused } from "@/lib/domain/score-refusal";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { finalResultWrite, landedMeanwhile } from "@/lib/services/final-result";
 import { writeScorecard, certifyCard, assertRoundOpen } from "@/lib/services/scorecard-write";
 import { MISSED_THE_CUT_REFUSAL, toldCutField } from "@/lib/services/stroke-cut";
 import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
+import { scoresNotTaken } from "@/lib/services/scores-not-taken";
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
 import { codeWriter, firstHoleOf, JUDGED_AT_MOST, keepThePress, namedNotIn, onlyAPressCame, pageOf, pressInOrder, stampsOf } from "@/lib/services/save-order";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
@@ -121,6 +122,8 @@ export interface ClaimResult {
    */
   stopped?: "kept";
   at?: string;
+  /** Refused only for now: the tee sheet is hidden, and the same card is taken once it is shown again (`scoresNotTaken`). */
+  waits?: true;
   /** The press beside those words, for a player still in the match: "Open zz-Cat v zz-Ann". */
   open?: string;
   /** The match as the club holds it after a stroke card, with the entry kept under its scores (`domain/entry-under.ts`). */
@@ -791,6 +794,26 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
   const notStarted = await playRefusedBecause(session.eventId);
   if (notStarted) return { ok: false, error: notStarted };
 
+  const asked = typeof opts?.playerId === "string" && opts.playerId ? opts.playerId : session.playerId;
+  // Asked before whose card it is and before the group is claimed (`keeperGate`): the club takes the figures of a player this phone
+  // once kept score for. A line that could not be written is thrown past this, and the phone tries again.
+  if (asked !== session.playerId) {
+    try {
+      const notTheirs = await scoresNotTaken({
+        eventId: session.eventId,
+        stageId: session.stageId,
+        playerId: asked,
+        by: { door: "code", playerId: session.playerId },
+        sent: { strokes, pickUps: opts?.pickUps, read: opts?.read, readPickUps: opts?.readPickUps, from: opts?.from },
+      });
+      if (notTheirs?.is === "there") return { ok: true, card: notTheirs.card.strokes, pickUps: notTheirs.card.marks, writeNo: notTheirs.card.writeNo };
+      if (notTheirs) return { ok: false, error: notTheirs.words, ...(notTheirs.is === "told" ? { forGood: true } : { waits: true }) };
+    } catch (e) {
+      if (!(e instanceof ScoreRefused)) throw e;
+      return notTaken(e, "Couldn't save that card.");
+    }
+  }
+
   // A closed round takes no more cards from a player — see `assertRoundOpen`.
   try {
     await assertRoundOpen(session.eventId, session.stageId);
@@ -806,7 +829,6 @@ export async function savePlayCard(strokes: (number | null)[], opts?: PlaySaveOp
    * anybody's card. `keeperGate` decides the second case, and refuses a phone
    * that is not the group's scorer — its own card included.
    */
-  const asked = typeof opts?.playerId === "string" && opts.playerId ? opts.playerId : session.playerId;
   const kept = await keeperGate({
     eventId: session.eventId,
     stageId: session.stageId,
