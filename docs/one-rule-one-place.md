@@ -49,6 +49,9 @@ found there. The work goes back to step 1 and climbs.
 
 ## Done so far
 
+- **An id a page sends is one id** (24 Dec 2026): `oneId` in `domain/one-id.ts`, asked at the top of a
+  server action, the string itself or null. `an-id-a-page-sends-is-read-as-one-id.test.ts` reads every
+  action and names one that hands an id on without it.
 - **Who a press puts into a pot, and who it takes out** (24 Dec 2026):
   `namesTouched` in `domain/who-is-in.ts`, asked by all three doors (a side game,
   the skins, a contest), with `stakesKept` beside it for who is in and has no box of

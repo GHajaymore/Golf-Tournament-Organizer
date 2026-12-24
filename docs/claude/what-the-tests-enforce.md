@@ -10,6 +10,11 @@ impossible. Extend these rather than working around them.
 - `audit-idor.test.ts` — a row id an action is handed belongs to the caller: looked up with a
   scope key, or compared afterwards. That is ALL it asks. This line used to read "every server
   action checks authorization", which it does not: an action that takes no id is not its subject.
+- `an-id-a-page-sends-is-read-as-one-id.test.ts` (2026-12-24) — an id a page sends is read as one id
+  (`oneId`, `String(...)`, a refusal by its type, or `findUnique`) before a query that finds or
+  changes rows by comparing a field is given it, in every server action and through the functions it
+  hands the id to. It names the action, the argument and the query. Its reader is `ids-a-page-sends.ts`,
+  whose header says what it cannot see. It does not ask whose row it is: that is `audit-idor`.
 - `club-actions-check-the-role.test.ts` — an action that works on the caller's club asks their
   ROLE (`canEdit`), not only which club they are in. Added 2026-10-11 after deleting that check
   from one action left every guard green.
