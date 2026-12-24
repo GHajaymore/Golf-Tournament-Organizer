@@ -121,7 +121,7 @@ describe("completing with a round nobody has played", () => {
     expect(await state(eventId, rounds[1]), "asking changed something").toEqual({ status: "live", roundClosed: false });
     // A public endpoint: anything but the question's own words is not a yes, and is answered with the question again.
     for (const crafted of ["false", 1, "true", "Round 2 has no scores."]) {
-      const answer = await setEventStatus(eventId, "completed", crafted as boolean, crafted as string);
+      const answer = await setEventStatus(eventId, "completed", crafted as unknown as boolean, crafted as string);
       expect(answer, JSON.stringify(crafted)).toMatchObject({ ok: false, needsUnplayedConfirm: true });
     }
     // `true` is what a page opened before 24 Dec 2026 sends, whatever its box had shown. No yes either, and it is told to reload.
