@@ -222,8 +222,8 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 - every question that may make the draw again asks `keepPublishedDraw` on a transaction that holds the lock (its
   client is its first, required argument): the close on its own transaction after the mark and the cut, a corrected
   card in a closed round and the Committee's other presses through `askTheDrawAgain`, a withdrawal on its own;
-- a first result, a report and its approval each ask a draw owed a question before they read the tie (`askTheOwedDraw`, 23 Dec
-  2026), as the first thing after the lock;
+- a first result, a report, its approval and the record of a flight's only player each ask a draw owed a question before they read
+  the tie (`askTheOwedDraw`, 23 and 24 Dec 2026), straight after the lock (the last once the tournament is known not to be over);
 - a report waiting counts as played (`knockoutHasBeenPlayed`, Q3): it keeps the draw, and the arrangement and the
   flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
   clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own
@@ -233,7 +233,8 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
 A score saved in an OPEN round takes no event lock: `drawAgainIfClosed` reads `closedAt` outside it, and only a
 closed round's question queues. **That read and the mark behind it each hold the round's row ALONE** (23 Dec 2026): the read is
 `FOR SHARE` in a transaction of its own, so it waits for a close of that round and for no other score; the mark
-(`Stage.drawOwedAt`) is one bare UPDATE, which needs no lock on the event and so lands while the tournament is busy. Never move
+(`Stage.drawOwedAt`) is one UPDATE in a transaction of its own, which needs no lock on the event and so lands while the tournament is
+busy. Each waits 8 s at most, and a wait that runs out never fails the score already saved (`orBusy`). Never move
 either into a caller's transaction: a first card holds the event as it is written and a close holds the event and then the
 round, so the two would each wait for the other (40P01). Under READ COMMITTED a transaction that waited on the lock reads what the one before
 it committed, which is why each check of the tie is asked after `lockEventFirst` and not before.

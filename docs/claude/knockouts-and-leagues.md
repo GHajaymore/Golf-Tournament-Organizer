@@ -121,7 +121,11 @@ closed read the round as open, so the draw was made without it and nobody asked.
 gave up, and nothing remembered it. Now `drawAgainIfClosed` reads the round behind any close of it under way
 (`roundIsClosed`, `FOR SHARE`), marks it (`Stage.drawOwedAt`, A080) and then asks. Only `keepPublishedDraw` with `again` takes a
 mark off, FIRST, before it reads a score: a mark it takes off was written after its score, so the scores it then reads have
-it, and one written meanwhile stays for the next to ask. Re-opening the round takes no mark off; the next close asks. Busy, the
+it, and one written meanwhile stays for the next to ask.
+**No wait after a score is saved fails the save** (24 Dec 2026): the read of the round and the mark each wait 8 s at most
+(`roundIsClosed`, `markTheDrawOwed`), a wait that ran out or that the database ended (`57014`) is busy like the others
+(`redrawBusy`), and so is the line of Recent changes behind it (`orBusy`); any other fault is thrown. A close holds the round from
+its mark to its commit, 15 s at the very most: past the first 8 s the round is taken for closed, so the question is put. Re-opening the round takes no mark off; the next close asks. Busy, the
 staff who pressed read it beside "Saved." and Recent changes keeps a line (`DRAW_NOT_CHECKED_WORDS`, `drawNotCheckedLine`).
 **One sentence for a card, a match and a cut** (Golf Product Lead, 24 Dec 2026): it names **Check the draw** on the Bracket and nothing
 else. Saving the same card again still asks the draw, unsaid (`savedAgain`); a sweep refuses a source that tells anybody to.
@@ -138,8 +142,12 @@ back. Strokes tapped into a match while an earlier one is still being saved are 
 saves in `actions/play.ts` ask as the desk's do, the phone is told nothing of the draw, and Recent changes always says so, in the
 name of "A phone at the round code" (`cardAsRoundClosedLine`). The Committee's strokes for a player with no index ask too.
 **No knockout result is recorded on a draw owed a question** (Golf Product Lead, 23 Dec 2026). `recordTieUnderLock`,
-`fileTieReportUnderLock` and `approveTieReportUnderLock` ask it first (`askTheOwedDraw`), behind the event's lock and before they read
+`fileTieReportUnderLock`, `approveTieReportUnderLock` and `recordLoneWinnerUnderLock` (the only player of a flight) ask it first
+(`askTheOwedDraw`), behind the event's lock and before they read
 the tie: a tie that has gone is refused in the words those doors already have, and the refusal is returned, so the new draw commits.
+A tie that is still there in a draw made again IS recorded, which holds the draw from then on; so the answer carries what the draw said
+(`draw`: "The draw has changed. ...") and every screen that records a result shows it. A player who reports is told nothing of it: the
+record has the line. The sweep in `a-draw-owed-a-question.test.ts` finds every function that writes a first result or a report.
 A result changed or taken back asks nothing: it stands on a tie with a result, which holds the draw. The Bracket says
 "The draw has not been checked against the latest scores." to staff, with **Check the draw** (`DrawNotChecked`, `checkTheOwedDraw`),
 never to a player and never on a completed tournament. **Complete asks no draw and moves none**, a knockout called off deciding
