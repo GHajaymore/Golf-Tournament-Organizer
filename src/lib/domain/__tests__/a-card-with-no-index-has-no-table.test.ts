@@ -90,6 +90,27 @@ describe("the words in place of the table", () => {
     );
   });
 
+  /**
+   * TWO COURSES, EACH SHORT OF SOMETHING ELSE (the ruling's second addendum, B3). "the stroke index and the card" read as one course short of
+   * both, so the way out names neither: the sentences before it have said what each one lacks. One kind only: as above.
+   */
+  it("what it asks where one course has no index and another no card: the way out is what each course is missing", () => {
+    const links = { round: "Round 1", course: "zz links", points: true };
+    const onLinks: NetSkinsNotWorkedOut = { round: "Round 1", course: "zz links", why: "no-index", itsBoardWaits: false };
+    const onMeadow: NetSkinsNotWorkedOut = { round: "Round 2", course: "zz meadow", why: "no-card", itsBoardWaits: false };
+    const each = "To have a result, add what each course is missing in the course library on Event details first.";
+    const meadow = "Net skins on Round 2 can't be worked out: zz meadow has no course card with par and stroke index.";
+    expect(completingWithoutAnIndex({ rounds: [links], nobodyIsPlaced: true, netSkins: [onMeadow] }), "a board and a pot").toBe(
+      `Round 1's points can't be worked out: zz links has no stroke index on its card. ${meadow} Completing now gives nobody a place. The scores entered are kept. Stakes in net skins go back to whoever put them in. ${each}`,
+    );
+    expect(completingWithoutAnIndex({ rounds: [], nobodyIsPlaced: false, netSkins: [onLinks, onMeadow] }), "two pots").toBe(
+      `Net skins on Round 1 can't be worked out: zz links has no stroke index on its card. ${meadow} Completing now leaves the games with no winner, and everyone takes back what they put in. ${each}`,
+    );
+    expect(completingWithoutAnIndex({ rounds: [], nobodyIsPlaced: false, netSkins: [{ ...onMeadow, round: "Round 1" }, onMeadow] }), "CONTROL: two pots short of the same thing").toContain(
+      "To have a result, add the card in the course library on Event details first.",
+    );
+  });
+
   it("a shared picture of the board carries the same words and no names", () => {
     const view: BoardKindView = {
       kind: "standard", teamRound: false, teamRows: [], teamBasis: "net", pairTotals: null, holeCount: 18, skins: null, modStableford: null, nassau: null,

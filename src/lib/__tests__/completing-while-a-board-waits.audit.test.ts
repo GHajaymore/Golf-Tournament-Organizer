@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
-import { boardWords, GROSS_MEDAL, NET_MEDAL, noIndexClub, PARS, POINTS_INDEX, STABLEFORD, type Day, type Holds, type RoundData, type Session } from "./no-index-fixture";
+import { boardWords, GROSS_MEDAL, J, NET_MEDAL, noIndexClub, PARS, POINTS_INDEX, STABLEFORD, type Day, type Holds, type RoundData, type Session } from "./no-index-fixture";
 
 /**
  * A TOURNAMENT IS COMPLETED WHILE ITS BOARD CANNOT BE WORKED OUT, on real rows (Test Engineer, 24 Dec 2026). Tests only, written
@@ -27,12 +27,14 @@ vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => null, createPlay
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
 const { saveClubCourse } = await import("@/app/actions/courses");
-const { setEventStatus, setPrizeWinner, setRoundClosed } = await import("@/app/actions/tournament");
+const { saveScorecard, setEventStatus, setPrizeWinner, setRoundClosed } = await import("@/app/actions/tournament");
 const { RULES_CORRECTED_ON } = await import("@/lib/domain/rule-dates");
 const { moneyFor } = await import("@/lib/services/expenses");
 const { liveBoard } = await import("@/lib/services/live-board");
 const { prizeAwardWhenNow, prizeFieldFor } = await import("@/lib/services/prize-field");
+const { roundsMissingCards } = await import("@/lib/services/round-card-lines");
 const { finishOrderFor } = await import("@/lib/services/series");
+const { skinsPotFor } = await import("@/lib/services/skins-pot");
 const { boardWaitsFor, loadEventState, standingRows } = await import("@/lib/services/tournament");
 const { tournamentStatusNow } = await import("@/lib/services/tournament-status");
 const { weekViewFor } = await import("@/lib/services/week-view");
@@ -40,6 +42,18 @@ const { weekViewFor } = await import("@/lib/services/week-view");
 const prisma = new PrismaClient();
 const TAG = "zz-complete-waits";
 const club = noIndexClub(prisma, TAG);
+
+/** What the box was showing: the questions as the page reads them. */
+type Shown = NonNullable<Awaited<ReturnType<typeof tournamentStatusNow>>>["status"]["asks"];
+const shownIn = async (day: Day): Promise<Shown> => (await tournamentStatusNow(day.eventId))!.status.asks;
+/**
+ * COMPLETE ANYWAY, PRESSED IN A BOX THAT SHOWED `shown`: THE ONE PLACE THAT SAYS HOW THE YES CARRIES WHAT WAS ASKED (K5). It is sent here as
+ * the question's own words, after the yes. The builder fits this line to the parameter he makes, and no row changes. A bare count is not
+ * enough: in two of the three rows as many things are asked after as before.
+ */
+type CompleteAnyway = (eventId: string, status: string, confirmDelete: boolean, confirmUnplayed: boolean, asked: string) => Promise<{ ok: boolean; error?: string }>;
+const sendYes: CompleteAnyway = setEventStatus;
+const yesTo = (day: Day, shown: Shown) => sendYes(day.eventId, "completed", false, true, shown.complete ?? "");
 
 const overPar = (at14: number) => PARS.map((p, h) => (h === 13 ? p + at14 : p + 1));
 const RIGHT = [
@@ -249,6 +263,83 @@ describe("Complete is asked while a board waits", () => {
   });
 });
 
+/**
+ * A YES IS TO THE QUESTION IT WAS SHOWN (the review of 24 Dec 2026, K5; the ruling's addendum, A3: stakes never go back unsaid). The box was
+ * open while another desk went on working, and Complete anyway is then pressed on something else. The new question is asked, nothing is
+ * written, and the yes to THAT one completes.
+ */
+describe("a yes to one question does not answer another that has come up since", () => {
+  const WASHED_OUT = "Round 2 has no scores. Completing will close it as not played, and results will be decided on the rounds played.";
+  const NO_WINNER = "Completing now leaves the game with no winner, and everyone takes back what they put in.";
+  const noIndexOnTheGame = (day: Day) => `Net skins on Round 1 can't be worked out: ${day.courseName} has no stroke index on its card.`;
+  /** Round 2's cards come in, from the desk that was still waiting for them. */
+  const roundTwoIsPlayed = async ({ day, who }: Played) => {
+    await club.card(day.eventId, day.rounds[1], who.ann, overPar(1));
+    await club.card(day.eventId, day.rounds[1], who.ben, overPar(3));
+    await club.card(day.eventId, day.rounds[1], who.cal, overPar(1));
+  };
+
+  const SINCE: { what: string; stage: () => Promise<Played>; first: (day: Day) => string; change: (p: Played) => Promise<unknown>; second: (day: Day) => string }[] = [
+    {
+      // One thing asked, and one thing asked: a count cannot tell them apart.
+      what: "Round 2 had no scores; they come in, and Round 2 cannot be worked out",
+      stage: async () => played("pars", [{ ...STABLEFORD, courseId: (await club.course("whole", POINTS_INDEX)).id }, STABLEFORD], { scored: [0] }),
+      first: () => WASHED_OUT,
+      change: roundTwoIsPlayed,
+      second: (day) => `${noIndex("Round 2", day, "points")} ${NOBODY} ${FIRST}`,
+    },
+    {
+      // Two and two, and both kinds were shown: it is Round 2 that nobody was told of.
+      what: "Round 1 waited and Round 2 had no scores; now both wait",
+      stage: async () => played("pars", [STABLEFORD, STABLEFORD], { scored: [0] }),
+      first: (day) => `${WASHED_OUT} ${question(day)}`,
+      change: roundTwoIsPlayed,
+      second: (day) => `${noIndex("Round 1", day, "points")} ${noIndex("Round 2", day, "points")} ${NOBODY} ${FIRST}`,
+    },
+    {
+      what: "Round 2 had no scores; now there are net skins on Round 1 as well, 10.00 each",
+      stage: async () => played("pars", [GROSS_MEDAL, GROSS_MEDAL], { scored: [0] }),
+      first: () => WASHED_OUT,
+      change: ({ day, who }) => club.skins(day.eventId, day.rounds[0], true, "back", 1000, [who.ann, who.ben]),
+      second: (day) => `${WASHED_OUT} ${noIndexOnTheGame(day)} ${NO_WINNER} ${FIRST}`,
+    },
+  ];
+
+  /** RED until K5 is built, all three: a yes is a plain true, so today each one completes and nobody was told. */
+  it.each(SINCE)("Q. $what: the new question is asked, nothing is written, and the yes to that one completes", async ({ stage, first, change, second }) => {
+    const p = await stage();
+    const shown = await shownIn(p.day);
+    expect(shown.complete, "FIXTURE: what the box showed").toBe(first(p.day));
+    await change(p);
+    expect(await yesTo(p.day, shown), "COMPLETED on a yes to something else").toMatchObject({ ok: false, needsUnplayedConfirm: true, error: second(p.day) });
+    expect(await stored(p.day)).toEqual({ status: "live", completedAt: null });
+    expect(await yesTo(p.day, await shownIn(p.day)), "the yes to the new question").toMatchObject({ ok: true });
+    expect((await stored(p.day)).status).toBe("completed");
+  });
+
+  /** RED: the same press, asked of the money. Completed, the game is over with no winner and every stake has gone back. */
+  it("Q. the net skins that came since are not ended by it: the pot still waits, and its stakes are still in it", async () => {
+    const p = await SINCE[2].stage();
+    const shown = await shownIn(p.day);
+    await SINCE[2].change(p);
+    await yesTo(p.day, shown);
+    const pot = await skinsPotFor(p.day.eventId, p.day.rounds[0], true, "back", "");
+    expect(pot?.notWorkedOut).toMatchObject({ why: "no-index", over: false });
+    expect(pot?.result?.provisional).toBe(true);
+  });
+
+  /** GREEN today, and to stay so. A corrected score asks nothing new: the question is the same one. */
+  it.each(SINCE)("CONTROL Q. ($what): with nothing new asked, a score corrected meanwhile, the yes completes", async ({ stage, first }) => {
+    const p = await stage();
+    const shown = await shownIn(p.day);
+    const cards = { eventId: p.day.eventId, stageId: p.day.rounds[0], playerId: p.who.ben };
+    await prisma.scorecard.updateMany({ where: cards, data: { strokes: J(overPar(2)) } });
+    expect((await shownIn(p.day)).complete, "FIXTURE: the same question").toBe(first(p.day));
+    expect(await yesTo(p.day, shown)).toMatchObject({ ok: true });
+    expect((await stored(p.day)).status).toBe("completed");
+  });
+});
+
 describe("after the yes, the words stay and nobody has a place", () => {
   /** RED until cured: today the wrong table is published the moment it is completed. */
   it.each([
@@ -358,6 +449,101 @@ describe("what was completed before the day keeps what it published", () => {
     await club.completedOn(day.eventId, new Date(RULES_CORRECTED_ON));
     expect(boardWaitsFor(await stateOf(day))).toBe(boardWords("Round 1", day.courseName, "points", true));
     expect(await table(day)).toEqual([]);
+  });
+});
+
+/**
+ * POINTS ARE ALWAYS PLAYED OFF HANDICAP (`basisFor`; Rule 21.1b with Rules of Handicapping, Appendix E), whatever the round's row says. A row
+ * from before that was settled may say "gross", which is also what a round is given when nothing is said, and three readers took it at its
+ * word (the review of 24 Dec 2026, K2): the board, the card a tournament keeps, and what a round needs of its course.
+ */
+describe("a Stableford whose row says gross gives strokes all the same", () => {
+  const STORED_GROSS: RoundData = { ...STABLEFORD, scoringBasis: "gross" };
+  /** One golfer, no scores yet, and the secretary at the desk. */
+  async function toPlay(holds: Holds, round: RoundData) {
+    const { day, session: secretary } = await club.day(holds, [round]);
+    session.current = secretary;
+    return { day, ann: await club.golfer(day.eventId, "Ann", 0) };
+  }
+  const missing = async (day: Day) => (await roundsMissingCards(day.eventId)).map((r) => r.course);
+  const cardsIn = (day: Day) => prisma.scorecard.count({ where: { eventId: day.eventId } });
+
+  /** RED until K2 is built: today it reads 18, 17 and 18, and the last shares first place. */
+  it("G1. the board: the words, nobody placed anywhere, no prize opened, and Complete asks", async () => {
+    const { day } = await played("pars", [STORED_GROSS]);
+    const says = boardWords("Round 1", day.courseName, "points", false);
+    expect(await table(day)).toEqual([]);
+    expect(boardWaitsFor(await stateOf(day))).toBe(says);
+    expect((await weekViewFor(day.eventId, day.rounds[0]))?.waits).toBe(says);
+    expect(await placedAnywhere(day)).toEqual(NOBODY_ANYWHERE);
+    expect(prizeFieldFor(await stateOf(day), await prizeAwardWhenNow(day.eventId)).waits.nobody).toBe(
+      `Nobody has a place: ${day.courseName} has no stroke index on its card. Choose a winner only if the committee has worked the result out by hand.`,
+    );
+    expect(await asked(day)).toBe(question(day));
+  });
+
+  /** RED: today Keep is offered and taken, and cuts the round off from the only card that can score it. */
+  it("G2. the index is saved: Keep is not offered, and is refused if it is sent; Re-score gives 36, 25 and 18", async () => {
+    const { day } = await played("pars", [STORED_GROSS]);
+    expect(await saveCard(day)).toMatchObject({ ok: false, needsConfirm: true, cannotKeep: { away: [], noCard: [], noIndex: [day.eventName] } });
+    const kept = await saveCard(day, "keep-history");
+    expect(kept.ok).toBe(false);
+    expect(kept.error).toContain(`${day.eventName} was scored on a card with no stroke index, so it has no old card to keep.`);
+    expect(await saveCard(day, "rescore")).toMatchObject({ ok: true });
+    expect(await table(day)).toEqual(RIGHT);
+  });
+
+  /** RED: today it is said to have its card, so it is published and takes scores. */
+  it("G3. what it needs of its course: it is named as short of its card, and its first card is refused", async () => {
+    const { day, ann } = await toPlay("pars", STORED_GROSS);
+    expect(await missing(day)).toEqual([day.courseName]);
+    expect(JSON.stringify(await saveScorecard(day.rounds[0], ann, overPar(1)))).toContain(
+      `Round 1 can't take scores yet: ${day.courseName} has no course card with par and stroke index.`,
+    );
+    expect(await cardsIn(day)).toBe(0);
+  });
+
+  /** GREEN today, and to stay so: the ruling's one day holds for this row as for any other. */
+  it("CONTROL G. completed before the day: the table it published, and no words", async () => {
+    const { day } = await played("pars", [STORED_GROSS]);
+    await club.completedOn(day.eventId, new Date(Date.parse(RULES_CORRECTED_ON) - 86_400_000));
+    expect(boardWaitsFor(await stateOf(day))).toBeNull();
+    expect(inNameOrder(await table(day))).toEqual(PUBLISHED);
+  });
+
+  /** GREEN today. */
+  it("CONTROL G. the same row where the course has its whole card: 36, 25 and 18, nothing asked, nothing missing, everybody placed", async () => {
+    const { day } = await played("whole", [STORED_GROSS]);
+    expect(boardWaitsFor(await stateOf(day))).toBeNull();
+    expect(await table(day)).toEqual(RIGHT);
+    expect(await missing(day)).toEqual([]);
+    expect(await complete(day)).toMatchObject({ ok: true });
+    expect(await placedAnywhere(day)).toEqual({ board: 3, ranked: 3, sheet: 3, share: 3, prizes: 3, season: 3 });
+  });
+
+  /** GREEN today: a gross medal really is gross, and needs par alone. */
+  it("CONTROL G. a gross medal on pars alone: placed, nothing asked, Keep offered, and its first card taken", async () => {
+    const { day, who } = await played("pars", [GROSS_MEDAL]);
+    expect(boardWaitsFor(await stateOf(day))).toBeNull();
+    expect((await stateOf(day)).strokeStandings.find((s) => s.player.id === who.ann)).toMatchObject({ rank: 1, ranked: true, gross: 90 });
+    expect(await asked(day)).toBeNull();
+    expect(await saveCard(day)).toMatchObject({ needsConfirm: true, cannotKeep: { away: [], noCard: [] } });
+    expect(await saveCard(day, "keep-history")).toMatchObject({ ok: true });
+    const fresh = await toPlay("pars", GROSS_MEDAL);
+    expect(await missing(fresh.day)).toEqual([]);
+    expect(await saveScorecard(fresh.day.rounds[0], fresh.ann, overPar(1))).toMatchObject({ ok: true });
+    expect(await cardsIn(fresh.day)).toBe(1);
+  });
+
+  /**
+   * GREEN today, and the row a cure is most likely to turn red. A medal whose row says nothing is read as net by every board (`weekBasis`),
+   * while `basisFor`, which is for what is WRITTEN, makes "gross" of nothing: asked of such a row it would call it gross.
+   */
+  it("CONTROL G. a medal whose row says nothing is still net: it waits for the index, and is short of its card", async () => {
+    const { day } = await played("pars", [{ ...NET_MEDAL, scoringBasis: "" }]);
+    expect(boardWaitsFor(await stateOf(day))).toBe(boardWords("Round 1", day.courseName, "net scores", false));
+    expect(await missing(day)).toEqual([day.courseName]);
+    expect((await saveCard(day, "keep-history")).ok).toBe(false);
   });
 });
 

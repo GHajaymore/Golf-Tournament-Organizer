@@ -736,8 +736,14 @@ describe("a round that reads a course nobody chose for it", () => {
   const ofMoney = async (t: Made) => (await ask(t, f.first, await teeOf(f.first))).question.lines.filter((l) => l.includes("Side games"));
   const ROUND_2_MONEY = ["Side games already settled in Round 2 are worked out again too, so what is left to pay can change."];
 
-  /** Who won the 10th in Round 2's net skins, or null where nobody did. With no card the pot is not worked (golf ruling, 24 Dec 2026, A4). */
-  const tenth = async (t: Made) => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId ?? null;
+  /** Who won the 10th in Round 2's net skins, or null where nobody did. */
+  const tenth = async (t: Made) => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId;
+  /** Round 2's net skins with no card to work them on (golf ruling, 24 Dec 2026, A4). A pot nobody has made gives the same reason, so both are asked. */
+  const notWorked = async (t: Made) => {
+    const view = await skinsPotFor(t.event, t.two, true, "full", "");
+    return { made: !!view?.potId, why: view?.notWorkedOut?.why };
+  };
+  const WAITS_FOR_A_CARD = { made: true, why: "no-card" };
 
   it("side games settled in the OTHER round are asked about by its name, and their skins do move", async () => {
     const t = await played();
@@ -749,7 +755,7 @@ describe("a round that reads a course nobody chose for it", () => {
     // 10, so his 10 strokes reach it as her 21 do: 3 to her 4.
     expect(await press(() => saveScorecard(t.two, t.ann, FIVES)), "fixture: her card").toEqual(DONE);
     expect(await press(() => saveScorecard(t.two, t.ben, FIVES.map((s, i) => (i === 9 ? 4 : s)))), "fixture: his card").toEqual(DONE);
-    expect(await tenth(t), "fixture: not worked, with no card").toBeNull();
+    expect(await notWorked(t), "fixture: not worked, with no card").toEqual(WAITS_FOR_A_CARD);
     expect(await ofMoney(t)).toEqual(ROUND_2_MONEY);
 
     await prisma.settlement.deleteMany({ where: { eventId: t.event } });
@@ -817,9 +823,9 @@ describe("a round that reads a course nobody chose for it", () => {
     const t = await grossMatchToo();
     await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: true, buyInCents: 500, entrants: entrants(t) } });
     await closeRoundTwo(t);
-    expect(await tenth(t), "fixture: not worked, with no card").toBeNull();
+    expect(await notWorked(t), "fixture: not worked, with no card").toEqual(WAITS_FOR_A_CARD);
     expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Skins (Net)"));
-    expect(await tenth(t), "its money did not move").toBeNull();
+    expect(await notWorked(t), "its money did not move").toEqual(WAITS_FOR_A_CARD);
     await openRoundTwo(t);
     await choose(t, f.first);
     expect(await tenth(t)).toBe(t.ben);

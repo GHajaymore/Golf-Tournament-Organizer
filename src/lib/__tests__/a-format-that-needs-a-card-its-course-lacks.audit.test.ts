@@ -585,6 +585,98 @@ describe("a round already short of its card, and the scoring press", () => {
 });
 
 /**
+ * ANOTHER DESK CHANGES THE ROUND ITSELF, BETWEEN THIS PRESS READING IT AND ITS TURN TO WRITE (Principal Engineer's review of 24 Dec 2026,
+ * question 4, K1). Each press works out what to write from the round as it read it, so what it wrote was of a round that is gone: a medal
+ * just made Stableford was stored gross, and an allowance another desk had just set was put back with no word.
+ *
+ * WHAT IS RIGHT: the round has moved, so the press writes nothing and says to reload. Only the round's own terms are in it (its format, Net
+ * or Gross, the allowance and its split): a day changed meanwhile stops nothing (CONTROL L4), and a new course is asked for its card (L4).
+ * The words are asked for only as "reload", so that the ones the app already has may be used.
+ */
+describe("the round is changed by another desk while a press on it waits its turn", () => {
+  type Terms = { format?: string; scoringBasis?: string; handicapAllowance?: number; allowanceWeights?: number[] };
+  const NET_95: Round = { ...MEDAL, scoringBasis: "net", handicapAllowance: 95 };
+  const MOVED: { what: string; starts: Round; theirs: Terms; act: (stageId: string) => Promise<{ ok: boolean; error?: string }>; alone: Terms }[] = [
+    {
+      what: "a net medal is being made gross, and it becomes Stableford",
+      starts: NET_95,
+      theirs: { format: "Stableford", scoringBasis: "net" },
+      act: (id) => setStageScoringBasis(id, "gross"),
+      alone: { format: "Stroke Play", scoringBasis: "gross" },
+    },
+    {
+      what: "a gross medal is being made net, and it becomes scored both ways",
+      starts: MEDAL,
+      theirs: { scoringBasis: "both" },
+      act: (id) => setStageScoringBasis(id, "net"),
+      alone: { format: "Stroke Play", scoringBasis: "net" },
+    },
+    {
+      // As it was read this press changes nothing, so a round read again only where something changes is not read again here.
+      what: "net is pressed on a Stableford, and it becomes a gross medal",
+      starts: STABLEFORD,
+      theirs: { format: "Stroke Play", scoringBasis: "gross" },
+      act: (id) => setStageScoringBasis(id, "net"),
+      alone: { format: "Stableford", scoringBasis: "net" },
+    },
+    {
+      what: "a net medal is being made Stableford, and its allowance goes from 95% to 80%",
+      starts: NET_95,
+      theirs: { handicapAllowance: 80 },
+      act: (id) => setStageFormat(id, "Stableford"),
+      alone: { format: "Stableford", scoringBasis: "net", handicapAllowance: 95 },
+    },
+    {
+      what: "a gross medal is being made skins, and it becomes net",
+      starts: MEDAL,
+      theirs: { scoringBasis: "net" },
+      act: (id) => setStageFormat(id, "Skins"),
+      alone: { format: "Skins", scoringBasis: "gross" },
+    },
+    {
+      what: "a gross medal is being made skins, and it becomes Stableford",
+      starts: MEDAL,
+      theirs: { format: "Stableford", scoringBasis: "net" },
+      act: (id) => setStageFormat(id, "Skins"),
+      alone: { format: "Skins", scoringBasis: "gross" },
+    },
+    {
+      what: "foursomes is pressed again, and the pair's split is set to 60 and 40",
+      starts: { ...MEDAL, format: "Foursomes" },
+      theirs: { allowanceWeights: [60, 40] },
+      act: (id) => setStageFormat(id, "Foursomes"),
+      alone: { format: "Foursomes", allowanceWeights: [] },
+    },
+  ];
+  /** The press, made while another desk holds the tournament and saves `terms` on the round. */
+  const whileTheySave = (t: Made, terms: Terms, act: (stageId: string) => Promise<{ ok: boolean; error?: string }>) =>
+    pressedWhileHeld(prisma, t.eventId, (tx) => tx.stage.update({ where: { id: t.stageId }, data: terms }), () => press(() => act(t.stageId)));
+  const lines = (t: Made) => prisma.auditLog.count({ where: { eventId: t.eventId } });
+
+  /** RED today, all seven: each press writes what it had worked out before its turn, over what the other desk saved. */
+  it.each(MOVED)("M. $what: the press stores nothing and says to reload, and pressed again it is judged on the round as it is", async ({ starts, theirs, act }) => {
+    const t = await tournament("whole", starts);
+    const [was, said] = [await settings(t.stageId), await lines(t)];
+    const { answer, waited } = await whileTheySave(t, theirs, act);
+    expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
+    expect(await settings(t.stageId), "the round is not as the other desk left it").toEqual({ ...was, ...theirs });
+    expect(answer.ok, "TAKEN, off a round that is gone").toBe(false);
+    expect(answer.error).toMatch(/reload/i);
+    expect(await lines(t), "nothing changed, so nothing is written in Recent changes").toBe(said);
+    expect(await press(() => act(t.stageId)), "pressed again").toMatchObject({ ok: true });
+  });
+
+  /** GREEN today, and to stay so: a cure that refuses whenever it had to wait turns these red. */
+  it.each(MOVED)("CONTROL M. the same press ($what), but the other desk saves the round as it was: taken", async ({ starts, act, alone }) => {
+    const t = await tournament("whole", starts);
+    const { answer, waited } = await whileTheySave(t, await settings(t.stageId), act);
+    expect(waited, "STAGING: the press never waited for the other desk").toBe(true);
+    expect(answer).toMatchObject({ ok: true });
+    expect(await settings(t.stageId)).toMatchObject(alone);
+  });
+});
+
+/**
  * THE WORDS ARE NOT ENOUGH: NOBODY MAY BE RANKED BENEATH THEM. A cure that shows the words and leaves the rows as they were passes every
  * row that asks for the words, so these ask what is worked off the table: a cut, a prize, a pairs' total, a nine-hole round.
  */
