@@ -66,15 +66,19 @@ const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
  * What takes a card away, and what is kept of its presses with it: how many statements, and what a press from before then meets. A
  * card deleted with its round, its match or its player by the database itself is not read here, and nor is a match: a save for one
  * that is gone is refused by its name.
+ *
+ * `leaves`: play may go on in that round for that player, so each card taken leaves its number on the round (`Stage.cleared`), and a card
+ * begun after it starts from there: a press from before is an old one there too (serious row 49, 24 Dec 2026). Where it is false, the
+ * reason is the one written.
  */
-const TAKES_A_CARD_AWAY: Record<string, { removes: number; why: string }> = {
-  "src/app/actions/tournament.ts: clearRoundScores": { removes: 3, why: "an organizer empties a round, naming all it shows: a press from before it is judged on the new card, as a page that says no order is" },
-  "src/lib/services/match-started-from.ts: takeCardsOff": { removes: 2, why: "a Clear of a match, itself in order: it is kept on the match, and a card begun after it starts from there (`sendsOfANewCard`)" },
-  "src/lib/services/round-cards.ts: redrawMatchSides": { removes: 1, why: "a match given other players, and only blank cards: a page that drew the old pair is refused by the pair it drew (`asDrawn`)" },
-  "src/lib/services/regroup.ts: generateCutRound": { removes: 1, why: "a round's cards dealt again, refused under the lock where one has a score (`redrawRefusalUnderLock`)" },
-  "src/lib/services/stroke-cut.ts: applyStrokeCut": { removes: 1, why: "the card of a player who missed the cut: that player is out of the round, and the holes are put on the record" },
-  "src/lib/services/purge.ts: deleteRoundRows": { removes: 2, why: "the round or the tournament is deleted, and a save for it finds neither" },
-  "src/lib/services/demo-club.ts: advanceDemoReplay": { removes: 1, why: "the invented club's day begun again: no person keeps a card in it" },
+const TAKES_A_CARD_AWAY: Record<string, { removes: number; leaves: boolean; why: string }> = {
+  "src/app/actions/tournament.ts: clearRoundScores": { removes: 3, leaves: true, why: "an organizer empties a round, or some players' cards, and it is scored again" },
+  "src/lib/services/match-started-from.ts: takeCardsOff": { removes: 2, leaves: false, why: "a Clear of a match, itself in order: it is kept on the match, and a card begun after it starts from there (`sendsOfANewCard`)" },
+  "src/lib/services/round-cards.ts: redrawMatchSides": { removes: 1, leaves: false, why: "a match given other players, and only blank cards: a page that drew the old pair is refused by the pair it drew (`asDrawn`)" },
+  "src/lib/services/regroup.ts: generateCutRound": { removes: 1, leaves: true, why: "a round's cards dealt again, refused under the lock where one has a score (`redrawRefusalUnderLock`): one whose score was taken off is dealt again too" },
+  "src/lib/services/stroke-cut.ts: applyStrokeCut": { removes: 1, leaves: false, why: "the card of a player who missed the cut: that player is out of the round, and the holes are put on the record" },
+  "src/lib/services/purge.ts: deleteRoundRows": { removes: 2, leaves: false, why: "the round or the tournament is deleted, and a save for it finds neither" },
+  "src/lib/services/demo-club.ts: advanceDemoReplay": { removes: 1, leaves: false, why: "the invented club's day begun again: no person keeps a card in it" },
 };
 
 const WRITE = /\b[A-Za-z_$][\w$]*\.(scorecard|matchScorecard|teamScorecard|match)\.(create|createMany|createManyAndReturn|update|updateMany|updateManyAndReturn|upsert)\s*\(/g;
@@ -127,6 +131,24 @@ function scoresWrittenIn(src: string): { inFunction: string; stamps: boolean }[]
 function cardsTakenIn(src: string): string[] {
   const names = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
   return [...src.matchAll(REMOVE)].map((m) => names.filter((f) => f.at < m.index).at(-1)?.name ?? "");
+}
+
+/** The same over every file given: "file: function", and how many. */
+function cardsTakenAcross(files: ReadonlyMap<string, string>): Record<string, number> {
+  const takes: Record<string, number> = {};
+  for (const [file, src] of files) for (const name of cardsTakenIn(src)) takes[`${file}: ${name}`] = (takes[`${file}: ${name}`] ?? 0) + 1;
+  return takes;
+}
+
+/** The functions that write the numbers a Clear leaves (`clearedColumn`), by "file: function": in their own words, or by calling one that does. */
+function leaveTheNumber(files: ReadonlyMap<string, string>): Set<string> {
+  const bodies = [...files].flatMap(([file, src]) => {
+    const starts = [...src.matchAll(FUNCTION)].map((m) => ({ at: m.index, name: m[1] ?? m[2] }));
+    return starts.map(({ at, name }, i) => ({ where: `${file}: ${name}`, name, body: src.slice(at, starts[i + 1]?.at ?? src.length) }));
+  });
+  const inItsOwnWords = bodies.filter(({ name, body }) => name !== "clearedColumn" && /\bclearedColumn\(/.test(body));
+  const calls = (body: string, own: string): boolean => inItsOwnWords.some(({ name }) => name !== own && new RegExp(`\\b${name}\\(`).test(body));
+  return new Set(bodies.filter((b) => inItsOwnWords.includes(b) || calls(b.body, b.name)).map(({ where }) => where));
 }
 
 /** What only the rule does: read a stored column, name a hole that is not in, or weigh a page's press or the number it had heard. */
@@ -264,18 +286,41 @@ describe("every write of a score stamps it, or is named with why it need not", (
   });
 
   it("and every function that takes a card away is named, with what a press from before it meets", () => {
-    const takes = new Map<string, number>();
-    for (const [file, src] of sources) {
-      for (const name of cardsTakenIn(src)) takes.set(`${file}: ${name}`, (takes.get(`${file}: ${name}`) ?? 0) + 1);
-    }
     const named = Object.fromEntries(Object.entries(TAKES_A_CARD_AWAY).map(([where, { removes }]) => [where, removes]));
-    expect(Object.fromEntries(takes), "a card taken away, and what was kept of its presses with it: say here what a press from before it meets").toEqual(named);
+    expect(cardsTakenAcross(sources), "a card taken away, and what was kept of its presses with it: say here what a press from before it meets").toEqual(named);
   });
 
   it("CONTROL: the sweep sees a card taken away by any client, one or many, and nothing else that is deleted", () => {
     const by = (call: string) => cardsTakenIn(`export async function zzTakes(db: Db) {\n  await ${call};\n}\n`);
     for (const call of ["prisma.scorecard.deleteMany({ where })", "tx.matchScorecard.delete({ where: { id } })", "db.teamScorecard.deleteMany({ where: { id } })"]) expect(by(call), call).toEqual(["zzTakes"]);
     for (const call of ["tx.match.deleteMany({ where })", "tx.roundHandicap.deleteMany({ where })", "tx.scorecard.updateMany({ where, data })"]) expect(by(call), call).toEqual([]);
+  });
+
+  /** RED when written (24 Dec 2026): nothing leaves a number. Green once both of these doors do. */
+  it("a function that takes a card away in a round that goes on leaves its number on the round", () => {
+    const leave = leaveTheNumber(sources);
+    const must = Object.entries(TAKES_A_CARD_AWAY).filter(([, { leaves }]) => leaves).map(([where]) => where);
+    expect(must.filter((where) => !leave.has(where)), "takes a card away and leaves no number behind it: a save from before it is written on the next card").toEqual([]);
+  });
+
+  it("CONTROL: a delete planted in a new function is named, and so is one that leaves no number where it should", () => {
+    const wipes = (inside: string) => `export async function zzWipesARound(tx: Db) {\n  await tx.scorecard.deleteMany({ where });\n${inside}}\n`;
+    const planted = "src/lib/services/zz-planted.ts";
+    const named = Object.keys(cardsTakenAcross(new Map([...sources, [planted, wipes("")]]))).filter((where) => !(where in TAKES_A_CARD_AWAY));
+    expect(named).toEqual([`${planted}: zzWipesARound`]);
+
+    const keeps = "async function zzKeepsTheNumbers(tx: Db) {\n  await tx.stage.update({ where, data: { cleared: clearedColumn(marks) } });\n}\n";
+    const leave = (src: string) => leaveTheNumber(new Map([[planted, src]])).has(`${planted}: zzWipesARound`);
+    expect(leave(wipes("")), "it leaves none").toBe(false);
+    expect(leave(wipes("  await tx.stage.update({ where, data: { cleared: clearedColumn(marks) } });\n")), "in its own words").toBe(true);
+    expect(leave(keeps + wipes("  await zzKeepsTheNumbers(tx);\n")), "through another").toBe(true);
+    expect(leave(keeps + wipes("")), "one that is only there beside it").toBe(false);
+  });
+
+  it("the numbers a Clear leaves are read and written by the rule alone", () => {
+    const copy = /JSON\.(?:parse|stringify)\([^)]*\bcleared\b/;
+    expect(copy.test("const marks = JSON.parse(stage.cleared);"), "CONTROL: a copy is seen").toBe(true);
+    expect(filesWhere(copy).filter((file) => file !== HOME)).toEqual([]);
   });
 });
 
@@ -289,7 +334,7 @@ describe("what is kept of the presses stays at the club", () => {
 
   it("every table that keeps an order leaves it out of a read that does not name it, at both clients", () => {
     expect(modelsWith("sends")).toEqual(["match", "matchScorecard", "scorecard", "teamScorecard"]);
-    expect(Object.entries(KEPT_FROM_READS).filter(([, kept]) => kept.sends).map(([model]) => model).sort()).toEqual(modelsWith("sends"));
+    expect(Object.entries(KEPT_FROM_READS).filter(([, kept]) => "sends" in kept).map(([model]) => model).sort()).toEqual(modelsWith("sends"));
     const db = sources.get("src/lib/db.ts")!;
     expect(db.match(/new PrismaClient\(/g)).toHaveLength(2);
     expect(db.match(/\bomit: KEPT_FROM_READS\b/g)).toHaveLength(2);
@@ -301,6 +346,13 @@ describe("what is kept of the presses stays at the club", () => {
    */
   it("the write number that came with it is left out of a read that does not name it, where nothing read it before", () => {
     expect(KEPT_FROM_READS.scorecard.writeNo && KEPT_FROM_READS.teamScorecard.writeNo).toBe(true);
+  });
+
+  /** RED when written (24 Dec 2026): there is no such column yet. A round is read on nearly every page, and a whole field's numbers are long. */
+  it("the numbers a Clear leaves on a round are left out of a read that does not name them", () => {
+    const kept: Partial<Record<string, Partial<Record<string, boolean>>>> = KEPT_FROM_READS;
+    expect(modelsWith("cleared"), "prisma/schema.prisma keeps no `cleared` on a round (design section 6, A082)").toEqual(["stage"]);
+    expect(kept.stage?.cleared, "src/lib/db.ts hands `Stage.cleared` to every read of a round").toBe(true);
   });
 
   it("only the writers name `sends`, and never a page or a component", () => {
