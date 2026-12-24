@@ -1,0 +1,42 @@
+[
+  {
+    "what": "G4: the read no longer takes who the cut took out from the stored mark, so nobody is said to be out after the write",
+    "file": "src/lib/services/tournament.ts",
+    "from": "const ids = [...new Set([...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));",
+    "to": "const ids = [...new Set([...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G4: who the cut took out of a flight is never said",
+    "file": "src/lib/domain/who-may-be-drawn.ts",
+    "from": ".filter((f) => f.names.length > 0)",
+    "to": ".filter((f) => f.names.length > 99)",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+    "unit": [
+      "src/lib/domain/__tests__/a-flight-keeps-what-the-cut-took.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G4: the close that would publish the draw goes through with somebody who made the cut in no flight",
+    "file": "src/app/actions/tournament.ts",
+    "from": "            if (inNoFlight) return { ok: false, error: inNoFlight };",
+    "to": "            if (inNoFlight && !inNoFlight) return { ok: false, error: inNoFlight };",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+    "audit": [
+      "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+    ]
+  },
+  {
+    "what": "G4: Divide again is not offered after the cut changed the division (re-anchored at the join)",
+    "file": "src/components/BracketFlights.tsx",
+    "from": "const divideAgain = canChange && cutMovedTheDivision && again.press === \"divide\";",
+    "to": "const divideAgain = canChange && !cutMovedTheDivision && again.press === \"divide\";",
+    "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts"
+  }
+]
