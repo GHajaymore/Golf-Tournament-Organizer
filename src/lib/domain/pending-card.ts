@@ -23,7 +23,7 @@
 
 import { takeInStored, type KeptOnThePhone } from "@/lib/domain/card-write";
 import type { AsideHole } from "@/lib/domain/club-card";
-import { cleanSeen } from "@/lib/domain/drawn-as-seen";
+import { cleanSeen } from "@/lib/domain/seen-sides";
 import { holeNumber } from "@/lib/domain/hole-number";
 import type { RefusalMarks } from "@/lib/domain/match-card-base";
 import { holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
