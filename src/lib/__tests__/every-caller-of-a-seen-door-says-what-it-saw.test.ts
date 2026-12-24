@@ -43,15 +43,15 @@ const walk = (dir: string): string[] =>
 
 /** Each door, and the word its press says what was seen with. */
 const DOORS: Record<string, "saw" | "expectedFrom"> = {
+  updatePrize: "saw",
+  setBracketResult: "saw",
+  updateSignup: "saw",
   // The set a tee control showed (Golf, 23 Dec 2026, "The tee doors and what the screen showed"): the tournament's, a flight's, a
   // player's own and a course's standard tees. RED until the build of slot 17: seven screens press them and none says what it showed.
   setEventDefaultTee: "saw",
   setFlightTee: "saw",
   setPlayerTee: "saw",
   setStandingTees: "saw",
-  updatePrize: "saw",
-  setBracketResult: "saw",
-  updateSignup: "saw",
   saveEvent: "saw",
   setTournamentDates: "saw",
   saveEntryTerms: "saw",
