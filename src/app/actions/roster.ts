@@ -17,7 +17,7 @@ import { clubHandicapBody, homeBodyId } from "@/lib/domain/handicap-body";
 import { indexLabel, indexRefusal } from "@/lib/domain/handicap-label";
 import { isWoman } from "@/lib/domain/handicap";
 import { indexChangedMeanwhile, keptSentence, lookAgain, savedKeeping, type SeenFact } from "@/lib/domain/seen-figure";
-import { pressAsSeen, sawOf } from "@/lib/services/seen-press";
+import { movedInBetween, pressAsSeen, sawOf } from "@/lib/services/seen-press";
 import { askedInEighteens, eighteenHoleFigure, heldIndex, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "@/lib/domain/stored-index";
 import { championFor } from "@/lib/services/honours";
 import { CHAMPION_REFUSAL, NAMED_BY_THE_COMMITTEE, SHARED_TITLE } from "@/lib/domain/honours";
@@ -461,8 +461,6 @@ function memberRefusal(fact: string, m: MemberHeld): string {
   const w = memberWords(fact, m);
   return lookAgain(w.subject, w.now);
 }
-/** Not the stored row any more: the guarded write found nothing to write. */
-const MOVED_IN_BETWEEN = (e: unknown) => !!e && typeof e === "object" && (e as { code?: unknown }).code === "P2025";
 
 export async function updateMember(memberId: string, input: Partial<MemberInput> & { saw?: Record<string, unknown> }): Promise<RosterResult> {
   const { organizationId } = await requireRosterOrg();
@@ -565,7 +563,7 @@ export async function updateMember(memberId: string, input: Partial<MemberInput>
         data: { ...data, smsOptIn: textChoiceAfter(member, contactAfter, "staff") },
       });
     } catch (e) {
-      if (!MOVED_IN_BETWEEN(e)) throw e;
+      if (!movedInBetween(e)) throw e;
       const now = await prisma.member.findFirst({ where: { id: memberId, organizationId } });
       const again = now ? pressAsSeen(MEMBER_FACTS, memberFacts(now), input) : null;
       await refresh();

@@ -68,7 +68,7 @@ import { findFormat, needsTeams, sideSizeRange } from "@/lib/formats";
 import { teamEntryChoices, resolveTeamEntry, sideOnlyCost, teamEntryFixedReason } from "@/lib/domain/team-entry";
 import { effectiveAllowance, effectiveCountBest, recommendedAllowance, snakeDraw } from "@/lib/services/teams";
 import type { RoundScoringInfo } from "@/components/RoundTeamScoring";
-import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, type BestBallSheetPriced } from "@/lib/round-allowance";
+import { bestBallAllowanceSaid, individualAllowanceFor, isSinglesMatchRound, roundListPricing, roundSplitShares, type BestBallSheetPriced } from "@/lib/round-allowance";
 import { drawBrackets, isBracketMode } from "@/lib/domain/bracket";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { TimelineHero, TimelineStep } from "@/components/RoundsTimeline";
@@ -123,7 +123,7 @@ function teamScoringFor(s: {
     allowanceIsConvention: !!f.allowanceIsConvention,
     bestBall: bestBallAllowanceSaid(s, bestBallSheet),
     recommendedShares: declared,
-    shares: s.allowanceWeights.length === f.sideSize ? s.allowanceWeights : declared,
+    shares: roundSplitShares(s),
     sharesOverridden: s.allowanceWeights.length === f.sideSize,
     countBest: f.engine === "team-aggregate" ? effectiveCountBest(s.format, s.countBest) : null,
     countBestOverridden: s.countBest > 0,

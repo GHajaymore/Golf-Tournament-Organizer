@@ -18,6 +18,8 @@ import { inWords, mayHaveGoneThrough, type PressFailure } from "@/lib/press-in-w
 import { Icon } from "./Icon";
 import { useAction } from "./useAction";
 import { useStoredFacts } from "./useStoredFacts";
+import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
+import { TickIn } from "./TickIn";
 
 /**
  * The skins pot on one week of a league.
@@ -173,7 +175,15 @@ function RoundSkins({
   const { pending, error, run } = useAction();
   // One per game on the screen, so each game's captions name its own boxes.
   const fid = useId();
+  /**
+   * THE BUY-IN BOX FOLLOWS WHAT IS STORED UNTIL SOMEBODY TYPES IN IT (piece D of D19-UNTOUCHED-BOX: rule 1 and rule 2). `typedFrom` is
+   * what it showed, the buy-in and the note beside it, when the typing began: null, nobody typed, and Save sends no buy-in at all (a
+   * figure nobody typed is never sent over one another screen saved since). After a refusal it is the figure the club named, so the
+   * next Save says it saw that one (N6).
+   */
   const [buyIn, setBuyIn] = useState(money(view.buyInCents));
+  const [typedFrom, setTypedFrom] = useState<{ buyInCents: number; stakeNote: string } | null>(null);
+  const shownBuyIn = typedFrom ? buyIn : money(view.buyInCents);
   const [scope, setScope] = useState<SkinsScope>(view.scope);
   const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState("");
@@ -213,20 +223,32 @@ function RoundSkins({
   const saveSetup = () => {
     setListPressed(false);
     setSetupPressed(true);
-    const cents = parseBuyIn(buyIn);
-    const refused = moneyBoxRefusal(buyIn, cents, MAX_EXPENSE_CENTS);
+    const cents = parseBuyIn(shownBuyIn);
+    const refused = moneyBoxRefusal(shownBuyIn, cents, MAX_EXPENSE_CENTS);
     setSetupError(refused ?? "");
     if (refused) return;
-    run(
-      () =>
-        saveSkinsPot(activeStageId, {
-          buyInCents: cents,
-          net: view.net,
-          scope,
-          groupKey,
-        }),
-      () => setSetupPressed(false),
-    );
+    const settled = () => {
+      setSetupPressed(false);
+      setTypedFrom(null);
+    };
+    // ANOTHER NINE IS ANOTHER POT (Golf, 23 Dec, piece D 2): started at the buy-in on screen, having seen nothing there. The door
+    // refuses it where that pot already stands, and never starts one at nothing.
+    if (scope !== view.scope) {
+      run(() => saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: { buyInCents: null, stakeNote: null } }), settled);
+      return;
+    }
+    // The same pot, nothing typed: nothing to send (rule 1), so a figure another screen saved since is never written over.
+    const seen = typedFrom;
+    if (!seen) {
+      settled();
+      return;
+    }
+    run(async () => {
+      const res = await saveSkinsPot(activeStageId, { buyInCents: cents, net: view.net, scope, groupKey, saw: { buyInCents: seen.buyInCents, stakeNote: seen.stakeNote } });
+      // Refused for a figure never seen: the one the club named is what the next Save, typed over it, saw.
+      if (!res.ok && res.changed) setTypedFrom(res.changed);
+      return res;
+    }, settled);
   };
   const setupRefusal = setupPressed ? setupError || error : "";
 
@@ -396,7 +418,16 @@ function RoundSkins({
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end" }}>
         <div className="field" style={{ width: 120 }}>
           <label htmlFor={`${fid}-buyin`}>Buy-in ({symbol})</label>
-          <input id={`${fid}-buyin`} className="input" inputMode="decimal" value={buyIn} onChange={(e) => setBuyIn(e.target.value)} />
+          <input
+            id={`${fid}-buyin`}
+            className="input"
+            inputMode="decimal"
+            value={shownBuyIn}
+            onInput={() => {
+              if (!typedFrom) setTypedFrom({ buyInCents: view.buyInCents, stakeNote: view.stakeNote });
+            }}
+            onChange={(e) => setBuyIn(e.target.value)}
+          />
         </div>
         {/* What was agreed instead of money, shown where the money would be.
             An empty buy-in box on its own says "nobody has priced this yet",
@@ -485,32 +516,25 @@ function RoundSkins({
         */}
         {!list && view.pendingIds.length > 0 && (
           <div style={{ marginTop: 10 }}>
-            <span className="card-kicker">Asked to join</span>
+            <span className="card-kicker">{askedToJoin(view.pendingIds.length)}</span>
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
+              {/* Tick in, never "take": TourneyHQ records who is in and never moves money, and the control carries no
+                  figure (Golf, "Piece D: four more" 2). */}
               {view.pendingIds.map((id) => (
-                <button
+                <TickIn
                   key={id}
-                  type="button"
-                  className="btn btn-secondary touch-target"
+                  name={name(id)}
                   disabled={pending}
-                  style={{ fontSize: 13, padding: "6px 12px" }}
                   onClick={() => {
                     setSetupPressed(false);
                     setListPressed(false);
-                    run(() =>
-                      confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true),
-                    );
+                    run(() => confirmSkinsEntry(activeStageId, view.net, view.scope, groupKey, id, true));
                   }}
-                >
-                  {/* A sentence, so the amount carries its currency — this card's own rule (see `withSymbol`
-                      above). It read "take 5.00": five of what, on the one button here that is about
-                      taking somebody's money. Found by the first browser test to ask into a pot (2026-10-13). */}
-                  {name(id)} — take {withSymbol(view.buyInCents)}
-                </button>
+                />
               ))}
             </div>
             <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
-              Their money isn&rsquo;t in yet, so they are not in the pot. Tap when they hand it over.
+              {TICK_IN_LINE}
             </p>
           </div>
         )}

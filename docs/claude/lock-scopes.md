@@ -102,8 +102,8 @@ only records money and never moves it (hard rule 7).
 | offer (asks `money`) | `addPrize`, `updatePrize`, `removePrize`, `applyPrizeStructure` | the prize table |
 | offer | `setOnePrizePerPlayer`, `setPrizeCounts` | the one-prize rule |
 | offer | `addContest`, `removeContest` | a contest's definition |
-| offer | `saveSkinsPot`, `removeSkinsPot` | a pot's definition and stake |
-| offer | `saveSideGame`, `removeSideGame` | a side game's definition and stake |
+| offer | `saveSkinsPot`, `removeSkinsPot` | a pot's definition and stake; a start asks `money` as "start a skins game", a change as "change a skins game" |
+| offer | `saveSideGame`, `removeSideGame` | a side game's definition and stake; a start asks `money` as "start a side game", a change as "change a side game" |
 | offer | `setEventMoneyMode`, `setPotEntryMode` | the money mode, how a pot is entered |
 | ledger (no lock) | `setPrizeWinner` | awarding a prize is done once the result is final |
 | ledger | `setContestEntrants`, `requestContestEntry`, `confirmContestEntry`, `setContestWinners` | who is in, who has paid, who won |
@@ -118,6 +118,15 @@ only records money and never moves it (hard rule 7).
 
 `entry fee as set up` is `saveEntryTerms` / `saveEvent`, which already lock (`field`, `details`) at launch and at completion.
 `every-lock-scope-is-asked.test.ts` classifies every exported action of these files, so a new one cannot arrive without a side.
+
+**The order a press of the two game doors is judged in** (piece D, 23 Dec 2026). `saveSideGame` and `saveSkinsPot` take ONE press,
+`{ saw }` (a stake changed, with what the box showed) or `{ start: { playerIds } }` (a game started with its players), read by
+`gamePressOf` (`domain/game-press.ts`). Inside `requirePotAccess(stageId, groupKey, { first })`: who is pressing, the event, the
+round and the archive; then the `first` hook, which asks the lock and refuses an unclear press; then, for a player, the name and
+whose it is. No game is read before the lock, so the lock's verb follows the PRESS, never whether a game stands: `{ start }` says
+"start…", and `{ saw }` or an unclear press says "change…". So a completed tournament answers with
+the lock's words before any word about the press or the name. The answer carries `lock` and, when a start meets a game that
+already stands, `where` (`{ says, href }`: Winners & money, or Side games).
 
 ## A closed round and a signed-off result are not scopes, they are the sink's (B128, 27 Nov 2026)
 

@@ -21,6 +21,7 @@ import {
   holesWerePlayed,
   isAbsentPairAnswer,
   weeksUpToTheLastOver,
+  type AbsentPairAnswer,
 } from "@/lib/domain/absent-pair";
 import { ABSENT_PAIR_RULE_CHANGED, PAIR_ABSENCE_TAKEN_BACK, PAIR_ABSENT } from "@/lib/domain/confirm-again";
 import { matchResultStored } from "@/lib/domain/committee-figure";
@@ -30,9 +31,11 @@ import { seatLatePair } from "@/lib/services/league-seat";
 import { unopposedThisWeek } from "@/lib/services/league-unopposed";
 import { leagueWeekPlan, type LeagueWeekPlan } from "@/lib/services/league-week";
 import type { ScopeLock } from "@/lib/domain/tournament-status";
-import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { isLeaguePointsSystem, LEAGUE_POINTS_LABEL, type LeaguePointsSystem } from "@/lib/domain/league-meeting";
+import { choseOverUnseen, typedOverUnseen, type SeenFact } from "@/lib/domain/seen-figure";
+import { onlyWritten, pressAsSeen } from "@/lib/services/seen-press";
 import { leagueWeekMeetings, noPairWords, unopposedPairs } from "@/lib/domain/league-draw";
-import { isLeaguePlayoffSize } from "@/lib/domain/league-playoff";
+import { isLeaguePlayoffSize, type LeaguePlayoffSize } from "@/lib/domain/league-playoff";
 import { carrierNamesFor, matchCarrierGroup } from "@/lib/services/match-carrier";
 import { REDRAW_BUSY_REFUSAL, hasAStroke, lockEventFirst, redrawBusy, redrawRefusalFor, redrawRefusalUnderLock, refusedIfBusy } from "@/lib/services/round-cards";
 import { boardChanged } from "@/lib/services/board-refresh";
@@ -82,6 +85,8 @@ export type LeagueResult =
       error: string;
       /** Set when the tournament is completed: the screen catches up with it (`useCaughtUp`). */
       lock?: ScopeLock;
+      /** A setting typed over one this person never saw: what the club holds, for the screen to show (`domain/seen-figure.ts`). */
+      changed?: Record<string, unknown>;
     };
 
 /**
@@ -491,6 +496,36 @@ const MAX_LEAGUE_PAIRS = 24;
 const MAX_MATCH_BONUS = 18;
 
 /**
+ * THE LEAGUE'S FIVE SETTINGS ARE FIVE FACTS, EACH RULE 2 (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026,
+ * 6): each decides how results become the table, which clubs go through or what a pair that does not turn up has lost.
+ */
+const LEAGUE_FACTS: readonly SeenFact[] = ["points", "matchBonus", "pairs", "playoffs", "absentPair"].map((name) => ({ name, parts: [name], decides: true }));
+type LeagueHeld = { points: string; matchBonus: number; pairs: number; playoffs: number; absentPair: AbsentPairAnswer };
+type LeagueSent = { points?: LeaguePointsSystem | ""; matchBonus?: number; pairs?: number; playoffs?: LeaguePlayoffSize; absentPair?: AbsentPairAnswer };
+const leagueHeld = (e: { leaguePoints: string; leagueMatchBonus: number; leaguePairs: number; leaguePlayoffClubs: number; leagueAbsentPair: string }): LeagueHeld => ({
+  points: e.leaguePoints,
+  matchBonus: e.leagueMatchBonus,
+  pairs: e.leaguePairs,
+  playoffs: e.leaguePlayoffClubs,
+  absentPair: absentPairNow(e.leagueAbsentPair),
+});
+/** Thrown inside the write when a setting moved between the judge's read and the write: judged again from a fresh read. */
+const LEAGUE_SEEN_MOVED = "league setting moved between its read and its write";
+const systemWords = (system: string): string => (isLeaguePointsSystem(system) ? LEAGUE_POINTS_LABEL[system] : "Not a league");
+const many = (n: number, one: string, more: string): string => `${n} ${n === 1 ? one : more}`;
+/** The ruling's sentence for the one setting refused, a select named by its own option words (ruling 6). */
+function leagueRefusal(fact: string, held: LeagueHeld, sent: LeagueSent): string {
+  if (fact === "points") return choseOverUnseen(systemWords(held.points), systemWords(sent.points ?? ""));
+  if (fact === "matchBonus") return typedOverUnseen(many(held.matchBonus, "point", "points"), String(sent.matchBonus ?? 0));
+  if (fact === "pairs") return typedOverUnseen(many(held.pairs, "pair", "pairs"), String(sent.pairs ?? 0));
+  if (fact === "playoffs") {
+    const chose = sent.playoffs ?? 0;
+    return choseOverUnseen(held.playoffs > 0 ? `play-offs for ${held.playoffs} clubs` : "no play-offs", chose > 0 ? `${chose} clubs` : "no play-offs");
+  }
+  return choseOverUnseen(ABSENT_PAIR_LABEL[held.absentPair], ABSENT_PAIR_LABEL[sent.absentPair ?? held.absentPair]);
+}
+
+/**
  * THE LEAGUE'S OWN RULES: how results become points, and how many pairs a
  * club puts up.
  *
@@ -514,12 +549,14 @@ const MAX_MATCH_BONUS = 18;
  * a convenience, and this is a public endpoint.
  */
 export async function setLeagueSettings(input: {
-  points: unknown;
-  matchBonus: unknown;
-  pairs: unknown;
-  playoffs: unknown;
+  points?: unknown;
+  matchBonus?: unknown;
+  pairs?: unknown;
+  playoffs?: unknown;
   /** What happens to a pair that does not turn up. Left out, it stays as it is. */
   absentPair?: unknown;
+  /** What the person saw of each setting they changed (D19-UNTOUCHED-BOX; `domain/seen-figure.ts`). */
+  saw?: unknown;
 }): Promise<LeagueResult> {
   const session = await sessionOnScreen();
   if (!session) throw new Error("Not authenticated");
@@ -530,84 +567,172 @@ export async function setLeagueSettings(input: {
   const locked = await refuseIfCompleted(eventId, "sides", "change the league's settings");
   if (locked) return locked;
 
-  const points =
-    input.points === "" ? "" : isLeaguePointsSystem(input.points) ? input.points : null;
-  if (points === null) {
-    return { ok: false, error: "Pick one of the listed scoring systems." };
-  }
-  const bonus = input.matchBonus;
-  if (typeof bonus !== "number" || !Number.isInteger(bonus) || bonus < 0 || bonus > MAX_MATCH_BONUS) {
-    return { ok: false, error: `The match bonus is a whole number from 0 to ${MAX_MATCH_BONUS}.` };
-  }
-  const pairs = input.pairs;
-  if (typeof pairs !== "number" || !Number.isInteger(pairs) || pairs < 0 || pairs > MAX_LEAGUE_PAIRS) {
-    return { ok: false, error: `Pairs per club is a whole number from 0 to ${MAX_LEAGUE_PAIRS}.` };
-  }
-
-  const playoffs = input.playoffs;
-  if (!isLeaguePlayoffSize(playoffs)) {
-    return { ok: false, error: "Play-offs are for 2, 4 or 8 clubs, or none." };
-  }
-  const absentAnswer = input.absentPair;
-  if (absentAnswer !== undefined && !isAbsentPairAnswer(absentAnswer)) {
-    return { ok: false, error: "Pick one of the listed answers for a pair that does not turn up." };
-  }
-
-  const before = await prisma.event.findUnique({
-    where: { id: eventId },
-    select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, leaguePlayoffClubs: true, leagueAbsentPair: true },
-  });
-  if (!before) return { ok: false, error: "Tournament not found." };
-
-  const data = { leaguePoints: points, leagueMatchBonus: bonus, leaguePairs: pairs, leaguePlayoffClubs: playoffs };
-  // Switched off with no weekly sign-up either, this is a tournament like any other from here: the plan's limit is asked at
-  // that change, whichever way the settings are written below, and a refusal writes none of them.
-  const change = { leaguePoints: points };
-  if (absentAnswer === undefined || absentAnswer === absentPairNow(before.leagueAbsentPair)) {
-    const saved = await changeWithinLimit(eventId, change, (tx) => tx.event.update({ where: { id: eventId }, data }));
-    if (!saved.ok) return saved;
-  } else {
-    /**
-     * CHANGED MID-SEASON, IT APPLIES FROM THAT WEEK ON: the weeks already over keep the answer they were played under,
-     * and a pair already marked absent in a week still going is judged by the new one.
-     */
-    const leagueAbsentPair = absentPairChanged(before.leagueAbsentPair, absentAnswer, weeksUpToTheLastOver(await leagueWeeks(eventId)));
-    const marked = await prisma.match.findMany({
-      where: { eventId, absentSide: { notIn: ["", BOTH_ABSENT] } },
-      select: { id: true, stageId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, resultOnly: true, absentSide: true },
-    });
-    const judged = marked.filter((m) => absenceOf(m) !== null && !holesWerePlayed(m) && absentPairAnswerFor(leagueAbsentPair, m.stageId) !== absentPairAnswerFor(before.leagueAbsentPair, m.stageId));
-    const lengthOf = new Map((await prisma.stage.findMany({ where: { eventId }, select: { id: true, holes: true } })).map((s) => [s.id, holesPlayed(s.holes)]));
-    const settings = { where: { id: eventId }, data: { ...data, leagueAbsentPair } };
-    if (judged.length === 0) {
-      const saved = await changeWithinLimit(eventId, change, (tx) => tx.event.update(settings));
-      if (!saved.ok) return saved;
-    } else {
-      const allowance = await allowanceOfEvent(eventId);
-      const saved = await takeBackAwardsWith(eventId, ABSENT_PAIR_RULE_CHANGED, async (tx) => {
-        const refusal = await longEventRefusal(tx, allowance, eventId, change);
-        if (refusal) return { ok: false as const, error: refusal };
-        await tx.event.update(settings);
-        for (const m of judged) {
-          await tx.match.updateMany({
-            where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
-            data: absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18),
-          });
-        }
-      });
-      if (!saved.ok) return saved;
+  /**
+   * ONLY WHAT IS SENT IS WRITTEN (D19-UNTOUCHED-BOX, rule 1; the Golf Product Lead's ruling of 22 Dec 2026, 6): a setting left out
+   * stays as the club holds it, whoever set it. Each one sent is judged here, and against what was seen below.
+   */
+  const given = (input ?? {}) as Record<string, unknown>;
+  const has = (key: string) => Object.prototype.hasOwnProperty.call(given, key) && given[key] !== undefined;
+  const sent: LeagueSent = {};
+  if (has("points")) {
+    const points = given.points === "" ? "" : isLeaguePointsSystem(given.points) ? given.points : null;
+    if (points === null) {
+      return { ok: false, error: "Pick one of the listed scoring systems." };
     }
-    await logAudit(eventId, "league-absent-pair", `A pair that does not turn up: ${ABSENT_PAIR_LABEL[absentPairNow(before.leagueAbsentPair)]} -> ${ABSENT_PAIR_LABEL[absentAnswer]}`);
-    boardChanged(eventId);
+    sent.points = points;
   }
-  await logAudit(
-    eventId,
-    "league-settings",
-    `League scoring ${before.leaguePoints || "off"} (bonus ${before.leagueMatchBonus}, pairs ${before.leaguePairs}, play-offs ${before.leaguePlayoffClubs})` +
-      ` -> ${points || "off"} (bonus ${bonus}, pairs ${pairs}, play-offs ${playoffs})`,
-  );
+  if (has("matchBonus")) {
+    const bonus = given.matchBonus;
+    if (typeof bonus !== "number" || !Number.isInteger(bonus) || bonus < 0 || bonus > MAX_MATCH_BONUS) {
+      return { ok: false, error: `The match bonus is a whole number from 0 to ${MAX_MATCH_BONUS}.` };
+    }
+    sent.matchBonus = bonus;
+  }
+  if (has("pairs")) {
+    const pairs = given.pairs;
+    if (typeof pairs !== "number" || !Number.isInteger(pairs) || pairs < 0 || pairs > MAX_LEAGUE_PAIRS) {
+      return { ok: false, error: `Pairs per club is a whole number from 0 to ${MAX_LEAGUE_PAIRS}.` };
+    }
+    sent.pairs = pairs;
+  }
+  if (has("playoffs")) {
+    const playoffs = given.playoffs;
+    if (!isLeaguePlayoffSize(playoffs)) {
+      return { ok: false, error: "Play-offs are for 2, 4 or 8 clubs, or none." };
+    }
+    sent.playoffs = playoffs;
+  }
+  if (has("absentPair")) {
+    const answer = given.absentPair;
+    if (!isAbsentPairAnswer(answer)) {
+      return { ok: false, error: "Pick one of the listed answers for a pair that does not turn up." };
+    }
+    sent.absentPair = answer;
+  }
+
+  const readLeague = () =>
+    prisma.event.findUnique({
+      where: { id: eventId },
+      select: { leaguePoints: true, leagueMatchBonus: true, leaguePairs: true, leaguePlayoffClubs: true, leagueAbsentPair: true },
+    });
+  const moved = (e: unknown) => e instanceof Error && e.message === LEAGUE_SEEN_MOVED;
+  /**
+   * Judged against what is held, and written only over it. A setting another screen saved between that read and the write is
+   * judged again from a fresh read, as the cup is (one retry): refused in rule 2 words if the press would now go over it, written
+   * once more if it would now pass (the other screen stored exactly what was sent, or the press said nothing of what it saw), and
+   * refused only if it moves again.
+   */
+  let lastHeld: LeagueHeld | null = null;
+  let lastWritten: readonly string[] = [];
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const before = await readLeague();
+    if (!before) return { ok: false, error: "Tournament not found." };
+
+    // Each setting decides the table (rule 2): one typed over a figure this person never saw refuses the whole press, nothing written
+    // and nothing judged again; one sent as the club holds it is no change (rule 4).
+    const held = leagueHeld(before);
+    const seen = pressAsSeen(LEAGUE_FACTS, held, { ...sent, saw: given.saw });
+    if (!seen.ok) {
+      revalidatePath("/teams");
+      return { ok: false, error: leagueRefusal(seen.fact, held, sent), changed: seen.changed };
+    }
+    const written = onlyWritten(sent, seen.write);
+    if (Object.keys(written).length === 0) return { ok: true };
+    lastHeld = held;
+    lastWritten = seen.write;
+    const points = written.points ?? held.points;
+    const bonus = written.matchBonus ?? held.matchBonus;
+    const pairs = written.pairs ?? held.pairs;
+    const playoffs = written.playoffs ?? held.playoffs;
+    const absentAnswer = written.absentPair;
+    const data = {
+      ...(written.points !== undefined ? { leaguePoints: written.points } : {}),
+      ...(written.matchBonus !== undefined ? { leagueMatchBonus: written.matchBonus } : {}),
+      ...(written.pairs !== undefined ? { leaguePairs: written.pairs } : {}),
+      ...(written.playoffs !== undefined ? { leaguePlayoffClubs: written.playoffs } : {}),
+    };
+    // Written only over what was judged: a setting another screen saved between that read and this write is judged again, never
+    // written over unseen.
+    const guard = {
+      ...(seen.guard.points !== undefined ? { leaguePoints: before.leaguePoints } : {}),
+      ...(seen.guard.matchBonus !== undefined ? { leagueMatchBonus: before.leagueMatchBonus } : {}),
+      ...(seen.guard.pairs !== undefined ? { leaguePairs: before.leaguePairs } : {}),
+      ...(seen.guard.playoffs !== undefined ? { leaguePlayoffClubs: before.leaguePlayoffClubs } : {}),
+      ...(seen.guard.absentPair !== undefined ? { leagueAbsentPair: before.leagueAbsentPair } : {}),
+    };
+    // Switched off with no weekly sign-up either, this is a tournament like any other from here: the plan's limit is asked at
+    // that change, whichever way the settings are written below, and a refusal writes none of them.
+    const change = written.points !== undefined ? { leaguePoints: written.points } : {};
+    const writeOver = async (tx: Prisma.TransactionClient, also: { leagueAbsentPair?: string } = {}) => {
+      const wrote = await tx.event.updateMany({ where: { id: eventId, ...guard }, data: { ...data, ...also } });
+      if (wrote.count === 0) throw new Error(LEAGUE_SEEN_MOVED);
+      return wrote;
+    };
+    if (absentAnswer === undefined) {
+      try {
+        const saved = await changeWithinLimit(eventId, change, (tx) => writeOver(tx));
+        if (!saved.ok) return saved;
+      } catch (e) {
+        if (!moved(e)) throw e;
+        continue;
+      }
+    } else {
+      /**
+       * CHANGED MID-SEASON, IT APPLIES FROM THAT WEEK ON: the weeks already over keep the answer they were played under,
+       * and a pair already marked absent in a week still going is judged by the new one.
+       */
+      const leagueAbsentPair = absentPairChanged(before.leagueAbsentPair, absentAnswer, weeksUpToTheLastOver(await leagueWeeks(eventId)));
+      const marked = await prisma.match.findMany({
+        where: { eventId, absentSide: { notIn: ["", BOTH_ABSENT] } },
+        select: { id: true, stageId: true, teamAId: true, teamBId: true, holes: true, forfeitedBy: true, resultOnly: true, absentSide: true },
+      });
+      const judged = marked.filter((m) => absenceOf(m) !== null && !holesWerePlayed(m) && absentPairAnswerFor(leagueAbsentPair, m.stageId) !== absentPairAnswerFor(before.leagueAbsentPair, m.stageId));
+      const lengthOf = new Map((await prisma.stage.findMany({ where: { eventId }, select: { id: true, holes: true } })).map((s) => [s.id, holesPlayed(s.holes)]));
+      try {
+        if (judged.length === 0) {
+          const saved = await changeWithinLimit(eventId, change, (tx) => writeOver(tx, { leagueAbsentPair }));
+          if (!saved.ok) return saved;
+        } else {
+          const allowance = await allowanceOfEvent(eventId);
+          const saved = await takeBackAwardsWith(eventId, ABSENT_PAIR_RULE_CHANGED, async (tx) => {
+            const refusal = await longEventRefusal(tx, allowance, eventId, change);
+            if (refusal) return { ok: false as const, error: refusal };
+            await writeOver(tx, { leagueAbsentPair });
+            for (const m of judged) {
+              await tx.match.updateMany({
+                where: { id: m.id, eventId, holes: m.holes, forfeitedBy: m.forfeitedBy, absentSide: m.absentSide },
+                data: absenceWritten(m.absentSide, absentAnswer, lengthOf.get(m.stageId) ?? 18),
+              });
+            }
+          });
+          if (!saved.ok) return saved;
+        }
+      } catch (e) {
+        if (!moved(e)) throw e;
+        continue;
+      }
+      await logAudit(eventId, "league-absent-pair", `A pair that does not turn up: ${ABSENT_PAIR_LABEL[absentPairNow(before.leagueAbsentPair)]} -> ${ABSENT_PAIR_LABEL[absentAnswer]}`);
+      boardChanged(eventId);
+    }
+    await logAudit(
+      eventId,
+      "league-settings",
+      `League scoring ${before.leaguePoints || "off"} (bonus ${before.leagueMatchBonus}, pairs ${before.leaguePairs}, play-offs ${before.leaguePlayoffClubs})` +
+        ` -> ${points || "off"} (bonus ${bonus}, pairs ${pairs}, play-offs ${playoffs})`,
+    );
+    revalidatePath("/teams");
+    return { ok: true };
+  }
+  // Moved at both writes: said for what it is, from what the club holds now. The fact named is the one the press would be refused
+  // on now; if it would pass now, the one that moved since the last read, so the sentence never names a setting that did not change.
+  const now = await readLeague();
+  if (!now) return { ok: false, error: "Tournament not found." };
+  const heldAtLast = leagueHeld(now);
+  const again = pressAsSeen(LEAGUE_FACTS, heldAtLast, { ...sent, saw: given.saw });
+  const movedFact = lastWritten.find((f) => lastHeld !== null && lastHeld[f as keyof LeagueHeld] !== heldAtLast[f as keyof LeagueHeld]);
+  const fact = (again.ok ? (movedFact ?? lastWritten[0]) : again.fact) as keyof LeagueHeld;
   revalidatePath("/teams");
-  return { ok: true };
+  return { ok: false, error: leagueRefusal(fact, heldAtLast, sent), changed: { [fact]: heldAtLast[fact] } };
 }
 
 export type LeagueDrawResult =

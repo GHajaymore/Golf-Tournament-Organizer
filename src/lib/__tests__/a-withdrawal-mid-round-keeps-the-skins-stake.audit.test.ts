@@ -40,6 +40,7 @@ vi.mock("@/lib/services/push", async (importOriginal) => ({
 const { saveSkinsPot, setSkinsEntrants } = await import("@/app/actions/skins");
 const { removeSignup, saveScorecard, setRoundClosed } = await import("@/app/actions/tournament");
 const { skinsPotFor } = await import("@/lib/services/skins-pot");
+const { NOTHING_SEEN } = await import("@/lib/domain/game-press");
 const { moneyFor } = await import("@/lib/services/expenses");
 
 const prisma = new PrismaClient();
@@ -123,7 +124,7 @@ async function ledger(): Promise<Record<Who, number>> {
 }
 
 it("no amount is said until the round is closed, and then his 10.00 is in the pot and his holes count", async () => {
-  expect(await saveSkinsPot(t.round, { buyInCents: 1000, net: false, scope: "full" })).toEqual({ ok: true });
+  expect(await saveSkinsPot(t.round, { buyInCents: 1000, net: false, scope: "full", ...NOTHING_SEEN })).toMatchObject({ ok: true });
   expect(await setSkinsEntrants(t.round, false, "full", NAMES.map((who) => t.player[who]))).toEqual({ ok: true });
 
   expect(await saveScorecard(t.round, t.player.Dan, firstHoles(CARDS.Dan, DAN_WALKS_IN_AFTER))).toMatchObject({ ok: true });

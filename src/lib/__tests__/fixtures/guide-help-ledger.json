@@ -361,7 +361,7 @@
 {"k":"guide:money:steps:if nobody may take home two placing prizes,","t":"if nobody may take home two placing prizes, tick one prize per player above the list. the lines are then shown","w":137},
 {"k":"guide:money:h:skins","t":"skins","w":1},
 {"k":"guide:money:steps:set the buy-in and holes (full round, front","t":"set the buy-in and holes (full round, front or back nine), then save.","w":13},
-{"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":68},
+{"k":"guide:money:steps:mark who has paid in (change, then save","t":"mark who has paid in (change, then save who paid in, or everyone with a card). players who tapped “i'm in” app","w":73},
 {"k":"guide:money:steps:the pot shows its arithmetic and says provisional","t":"the pot shows its arithmetic and says provisional until every hole is in, or until you close the round. settli","w":197},
 {"k":"guide:money:h:side games and group games","t":"side games and group games","w":5},
 {"k":"guide:money:list:settled by the scores: low gross, low net,","t":"settled by the scores: low gross, low net, birdies, eagles, the match and nassau — set a stake per player. the","w":56},
@@ -1415,7 +1415,7 @@
 {"k":"guide:faq:faq:“another event is open in this browser now”:answer:you opened another event in a second tab ~90125fd5b9","t":"you opened another event in a second tab or window, or the one on this screen was deleted on another device. n","w":79},
 {"k":"guide:faq:faq:handicaps look wrong:answer:check the member's index, the round's course and ~f29129d179","t":"check the member's index, the round's course and tees, and the round's allowance. a round on a course with no ","w":263},
 {"k":"guide:money:list:a round's money is final once every hole","t":"a round's money is final once every hole is in and every card is returned, or once you close the round. until ","w":110},
-{"k":"guide:money:list:a group's own game stays with the people","t":"a group's own game stays with the people who agreed it: drawing the tee sheet again never moves it to whoever ","w":55},
+{"k":"guide:money:list:a group's own game stays with the people","t":"a group's own game stays with the people who agreed it: drawing the tee sheet again never moves it to whoever ","w":71},
 {"k":"help:money:games pay once every card is","t":"games pay once every card is signed or approved. closing the round pays too.","w":14},
 {"k":"help:money:a casual round pays once every","t":"a casual round pays once every hole is in.","w":9},
 {"k":"help:money:a new tee sheet never moves","t":"a new tee sheet never moves a group's game to other people.","w":12},
@@ -1444,5 +1444,8 @@
 {"k":"guide:create:steps:counts for a season? once the first day","t":"counts for a season? once the first day is picked, if a season of your club's could take the copy on that day,","w":186},
 {"k":"guide:field:steps:with a tee column, check the list shows","t":"with a tee column, check the list shows the tees too: a line above the rows says what the column will do, and ","w":154},
 {"k":"help:money:in pairs or a team, each","t":"in pairs or a team, each with your own ball? in stroke play, games pay when the round is closed.","w":20},
-{"k":"guide:money:steps:mark who has paid in: press change, tick","t":"mark who has paid in: press change, tick the names, then save who paid in. everyone with a card ticks everybod","w":91}
+{"k":"guide:money:steps:mark who has paid in: press change, tick","t":"mark who has paid in: press change, tick the names, then save who paid in. everyone with a card ticks everybod","w":96},
+{"k":"help:money:starting a side game? you're in","t":"starting a side game? you're in it. your {organizer} adds the rest.","w":12},
+{"k":"help:money:your group already has that game?","t":"your group already has that game? change it on side games.","w":11},
+{"k":"guide:faq:faq:“changed to … on another screen”:answer:somebody else saved that figure while your screen ~92b5d845c2","t":"somebody else saved that figure while your screen was open. a box you did not touch keeps their figure, and sa","w":277}
 ]

@@ -33,7 +33,7 @@ import { live } from "./live";
  *                      Side games · Add a game, Start this game  → "add a contest"
  *                      Side games · Remove this game             → "remove a contest"
  *                      Money in this tournament · a mode         → "change how money is handled"
- *   A player's Money   Start a side game · Start it with 2       → "change a skins game"
+ *   A player's Money   Start a side game · Start it              → "start a skins game"
  *
  * THE LEDGER IS NOT BEHIND IT: on the completed tournament the organizer names a contest's winner and a player adds a
  * shared expense — both written. THEN REOPEN, pressed on the dashboard as the organizer would: the status is live
@@ -280,8 +280,9 @@ test("every offer-side control on a completed tournament is refused in words; th
       on: mine,
       path: "/me/money",
       heading: /^Money$/,
-      // A member cannot reopen, so the app's words name who can: "Ask the Organizer to reopen it".
-      said: DONE("change a skins game").replace("Reopen it", "Ask the Organizer to reopen it"),
+      // A member cannot reopen, so the app's words name who can: "Ask the Organizer to reopen it". A start's verb is "start"
+      // (Golf, 23 Dec, "Gaps decided" (c); the Principal Engineer's design, section 3).
+      said: DONE("start a skins game").replace("Reopen it", "Ask the Organizer to reopen it"),
       reopenOnBanner: false,
       press: async (p) => {
         // The game starter sits under the screen's one extender.
@@ -290,9 +291,9 @@ test("every offer-side control on a completed tournament is refused in words; th
         await p.getByRole("button", { name: "Start a side game" }).click();
         const card = p.locator("section.card", { has: p.getByText("Start a side game", { exact: true }) }).first();
         await card.getByLabel("What to call it").fill(`${MARK} sweep`);
-        await card.getByRole("button", { name: new RegExp(ada.name) }).click();
-        await card.getByRole("button", { name: new RegExp(bram.name) }).click();
-        await card.getByRole("button", { name: "Start it with 2" }).click();
+        // A player starts it with herself in and nobody else (Golf, 23 Dec, "Piece D: consent and wording" 1): no field to tick.
+        await expect(card.getByRole("button", { name: new RegExp(bram.name) }), "a player is offered the field to put in her game").toHaveCount(0);
+        await card.getByRole("button", { name: "Start it", exact: true }).click();
       },
     });
     expect(await prisma.skinsPot.count({ where: { eventId, groupKey: `${MARK} sweep` } }), "a player's side game was started on a completed tournament").toBe(0);

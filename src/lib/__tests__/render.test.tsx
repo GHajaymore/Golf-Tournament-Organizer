@@ -8226,19 +8226,19 @@ describe("starting a side game", () => {
   ];
 
   it("renders closed, as one button and nothing else", () => {
-    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={GROUPS} />);
+    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={GROUPS} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 
   it("renders with no tee sheet at all", () => {
     // A casual round with no draw published is still a round people bet on,
     // and `groups` is optional precisely so it does not have to be invented.
-    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} />);
+    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 
   it("renders with an empty field, which is the first day of every event", () => {
-    const html = render(<SideBetStart stageId="s1" field={[]} taken={[]} groups={[]} />);
+    const html = render(<SideBetStart stageId="s1" field={[]} taken={[]} groups={[]} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 
@@ -8246,7 +8246,7 @@ describe("starting a side game", () => {
     // A withdrawal after the draw was published. The picker must not blow up
     // mapping an id that resolves to nothing.
     const stale = [{ name: "Group 1", playerIds: ["ann", "ghost"] }];
-    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={stale} />);
+    const html = render(<SideBetStart stageId="s1" field={FIELD} taken={[]} groups={stale} asPlayer={false} />);
     expect(html).toMatch(/side game/i);
   });
 });

@@ -332,7 +332,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/SendResetLink.tsx": 1,
   "src/components/SetupQuestions.tsx": 1,
   "src/components/SideAllowanceRework.tsx": 1,
-  "src/components/SideBetStart.tsx": 4,
+  "src/components/SideBetStart.tsx": 2,
   "src/components/Sidebar.tsx": 2,
   "src/components/SingleMatchRulePicker.tsx": 3,
   "src/components/TeamMatchesControl.tsx": 1,
@@ -365,7 +365,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 297;
+const STILL_BARE_IN_ALL = 295;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

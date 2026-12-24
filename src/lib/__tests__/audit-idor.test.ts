@@ -574,8 +574,9 @@ describe("an ad-hoc side bet is still somebody's, not everybody's", () => {
     expect(fn).toMatch(/entrants\.size === 0/);
     // Refused, thrown or returned — the rule answers rather than throwing so
     // the player gets a sentence rather than a crashed screen.
+    // With or without the word that says whose the name is (`whose`, piece D), which a door uses to say the start form's sentence.
     expect(fn).toMatch(
-      /(throw new Error|return no)\("Only somebody in this game can change it"\)/,
+      /(throw new Error|return no)\("Only somebody in this game can change it"(, "not-in-it")?\)/,
     );
   });
 

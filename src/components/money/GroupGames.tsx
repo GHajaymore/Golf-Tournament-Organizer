@@ -25,6 +25,7 @@ import { golfTermsForEvent } from "@/lib/services/organization";
 import { gamesShownTo } from "@/lib/services/money-shown";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { sideGamesWorkedAgain } from "@/lib/services/course-chosen-notes";
+import { myPlayerIds } from "@/lib/services/me";
 import { ownSkinsOnly, potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { fieldGamesHome } from "@/lib/domain/money-parts";
 
@@ -376,6 +377,18 @@ export async function GroupGames({
   const fieldForBets = [...state.confirmed]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((p) => ({ id: p.id, name: p.name }));
+  /**
+   * A PLAYER STARTS A GAME WITH HIMSELF IN (piece D, the design's A1 and A2): his own entry, and the people under each name he is
+   * SHOWN, by store, from the reads above (`groupPotRows`, `namedSideGames`, both through `games.shows`), cut to the field.
+   */
+  const asPlayer = session.viewRole === "player";
+  const inField = new Set(fieldForBets.map((p) => p.id));
+  const myIds = asPlayer ? (games.mine.size > 0 ? games.mine : await myPlayerIds(session.eventId, session.email)) : new Set<string>();
+  const myPlayerId = [...myIds].find((id) => inField.has(id));
+  const under = [
+    ...groupPotRows.map((r) => ({ name: r.groupKey, store: "skins" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+    ...namedSideGames.map((g) => ({ name: g.groupKey, store: "side" as const, people: g.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+  ];
 
   return (
     <div {...(asSection ? { id: "groups", style: { scrollMarginTop: 16 } } : {})}>
@@ -633,6 +646,9 @@ export async function GroupGames({
               ...adHocNames.map((name) => ({ name, kind: "skins" })),
               ...sideGameKeys,
             ]}
+            asPlayer={asPlayer}
+            playerId={myPlayerId}
+            under={under}
           />
         </details>
       )}
@@ -647,6 +663,9 @@ export async function GroupGames({
             ...adHocNames.map((name) => ({ name, kind: "skins" })),
             ...sideGameKeys,
           ]}
+          asPlayer={asPlayer}
+          playerId={myPlayerId}
+          under={under}
         />
       )}
     </div>

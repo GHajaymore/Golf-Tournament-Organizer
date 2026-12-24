@@ -750,6 +750,15 @@ describe("rounds and formats", () => {
       { label: "Allowance", action: "setStageAllowance", to: "100", sent: 100, was: 0, saved: "Allowance saved.", button: "Save allowance" },
     ];
     type Line = (typeof LINES)[number];
+    /** Each press of the line: the round, the figure and that it is a correction. */
+    const pressed = (line: Line) => sentOf(line.action).map((args) => args.slice(0, 3));
+    /**
+     * And what travels after them: the allowance's press says what was seen (Golf, 22 Dec, piece D 7a and 8; its figures are pinned in
+     * `rounds-card.test.tsx`), the scoring's carries nothing more.
+     */
+    const seenFigure = (arg: unknown) => typeof (arg as { saw?: { allowance?: unknown } } | undefined)?.saw?.allowance === "number";
+    const restOf = (line: Line) =>
+      sentOf(line.action).map((args) => (line.action === "setStageAllowance" ? args.length === 4 && seenFigure(args[3]) : args.length === 3));
     const correct = async () => {
       press("Change it for 12 cards");
       await answered();
@@ -762,7 +771,8 @@ describe("rounds and formats", () => {
       pick(line.to);
       club.answers[line.action] = [lost()];
       await correct();
-      expect(sentOf(line.action)).toEqual([["r1", line.sent, true]]);
+      expect(pressed(line)).toEqual([["r1", line.sent, true]]);
+      expect(restOf(line), "what was seen travels with the allowance, and nothing more with the scoring").toEqual([true]);
       expect(said(), "a lost answer is said").toContain(LOST);
     };
 
@@ -773,7 +783,8 @@ describe("rounds and formats", () => {
       expect(answer("r1").props.checked, "the round in doubt, not every round").toBe(true);
       expect(said()).not.toContain(line.saved);
       await correct();
-      expect(sentOf(line.action)).toEqual([["r1", line.sent, true], ["r1", line.was, true]]);
+      expect(pressed(line)).toEqual([["r1", line.sent, true], ["r1", line.was, true]]);
+      expect(restOf(line), "what was seen travels with the allowance, and nothing more with the scoring").toEqual([true, true]);
       expect(said()).toContain(line.saved);
       expect(said()).not.toContain(LEFT_UNSURE);
     });

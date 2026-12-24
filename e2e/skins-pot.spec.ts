@@ -114,9 +114,13 @@ test("a player asks into the skins, the organizer takes the money, two more are 
     // ── the organizer takes the money ───────────────────────────────────────
     pot = await card();
     await expect(pot, "an empty pot is shown with somebody in it").toContainText(/In the pot — 0 players/i);
-    const take = pot.getByRole("button", { name: /— take \$5\.00$/ });
-    await expect(take, "the organizer is not shown who asked to join").toHaveCount(1);
-    await take.click();
+    // Golf, 23 Dec ("Piece D: four more" 2): "Tick in <Name>", no stake on the control, and the card says what a tick does.
+    await expect(pot).toContainText("Asked to join (1)");
+    await expect(pot).toContainText("They are not in the game until you tick them in.");
+    await expect(pot, "the skins card still speaks of taking money").not.toContainText(/— take|hand it over/);
+    const tickIn = pot.getByRole("button", { name: /^Tick in / });
+    await expect(tickIn, "the organizer is not shown who asked to join").toHaveCount(1);
+    await tickIn.click();
     await expect.poll(paid, { timeout: 20_000, message: "taking the money did not put the player in the pot" }).toBe(1);
     pot = await card();
     await expect(pot).toContainText(/In the pot — 1 player(?!s)/i);

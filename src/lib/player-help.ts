@@ -531,6 +531,8 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "It shows your share of costs and any winnings.",
       "It shows your own balance, never another player's.",
       "You see the field's games, your group's and your own.",
+      "Starting a side game? You're in it. Your {organizer} adds the rest.",
+      "Your group already has that game? Change it on Side games.",
       "Low gross and low net wait until the results are published.",
       "Only people playing in the event can add a cost.",
       "A card in dispute holds its games until it is settled.",

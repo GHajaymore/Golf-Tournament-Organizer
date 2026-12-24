@@ -154,9 +154,8 @@ test("both rounds today and one player never comes for the first: nobody is held
       await expect(skins).toBeVisible({ timeout: 1_500 });
     }).toPass({ timeout: 30_000 });
     await skins.getByPlaceholder("Saturday sweep").fill("zz Afternoon skins");
-    const people = skins.locator("button.touch-target[aria-pressed]:not(.btn)");
-    for (const i of [0, 1]) await people.nth(i).click();
-    await skins.getByRole("button", { name: "Start it with 2" }).click();
+    // A player starts it with himself in and nobody else (Golf, 23 Dec, "Piece D: consent and wording" 1): nobody to tick.
+    await skins.getByRole("button", { name: "Start it", exact: true }).click();
     await expect
       .poll(
         async () =>

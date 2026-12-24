@@ -552,6 +552,8 @@ export const FULL_ONLY = [
   "e2e/a-sides-money-waits-for-the-close.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
+  // D19-UNTOUCHED-BOX piece D (SB-L, SB-F4): a player's start over a game that arrived after her form was drawn says where to change it, as a link; a game she is not shown gives her form nothing.
+  "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
   // Lane N PR A with state machine PR 9a: no handicap index in a net round - the launch dialog names the player first (plain event, league).
   "e2e/no-index-warning-in-the-launch-dialog.spec.ts",

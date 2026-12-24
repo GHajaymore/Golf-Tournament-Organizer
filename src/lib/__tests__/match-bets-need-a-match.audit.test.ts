@@ -1,6 +1,10 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
+/** What a stake box showed when the typing began: the stake and the note beside it (one fact). */
+const seenAt = (buyInCents: number, stakeNote = "") => ({ saw: { buyInCents, stakeNote } });
 
 /**
  * A NASSAU NEEDS A MATCH (2026-09-29).
@@ -71,17 +75,17 @@ const games = (stageId: string, kind: string) => prisma.sideGame.count({ where: 
 describe("a bet on a match needs a match", () => {
   it("refuses a Nassau, or a bet on the match, on a stroke round — and writes nothing", async () => {
     for (const kind of ["nassau", "match"]) {
-      const r = await saveSideGame(strokeStage, kind, 500);
+      const r = await saveSideGame(strokeStage, kind, 500, "", undefined, NOTHING_SEEN);
       expect(r.ok, `${kind} was accepted on a stroke round`).toBe(false);
       expect("error" in r && r.error).toMatch(/need a match, and nobody in this round is playing one/);
       expect(await games(strokeStage, kind)).toBe(0);
     }
     // Played for a pint is still a bet on a match that is not there.
-    expect((await saveSideGame(strokeStage, "nassau", 0, "", "a pint")).ok).toBe(false);
+    expect((await saveSideGame(strokeStage, "nassau", 0, "", "a pint", NOTHING_SEEN)).ok).toBe(false);
   });
 
   it("CONTROL: takes one on a head-to-head round", async () => {
-    const r = await saveSideGame(matchStage, "nassau", 500);
+    const r = await saveSideGame(matchStage, "nassau", 500, "", undefined, NOTHING_SEEN);
     expect(r.ok).toBe(true);
     expect(await games(matchStage, "nassau")).toBe(1);
   });
@@ -90,14 +94,14 @@ describe("a bet on a match needs a match", () => {
     // A round whose format changed after it was staked — the one way such a
     // row exists, and the screen keeps it visible so it can be removed.
     await prisma.sideGame.create({ data: { eventId, stageId: strokeStage, kind: "nassau", buyInCents: 500, groupKey: "" } });
-    const r = await saveSideGame(strokeStage, "nassau", 0);
+    const r = await saveSideGame(strokeStage, "nassau", 0, "", undefined, seenAt(500));
     expect(r.ok, "the stranded stake could not be removed").toBe(true);
     const row = await prisma.sideGame.findFirst({ where: { stageId: strokeStage, kind: "nassau" } });
     expect(row?.buyInCents).toBe(0);
   });
 
   it("CONTROL: a pot the cards decide is still fine on a stroke round", async () => {
-    expect((await saveSideGame(strokeStage, "birdies", 500)).ok).toBe(true);
+    expect((await saveSideGame(strokeStage, "birdies", 500, "", undefined, NOTHING_SEEN)).ok).toBe(true);
   });
 });
 
@@ -128,8 +132,8 @@ describe("a match played with one ball a side", () => {
 
   for (const kind of ["match", "nassau"]) {
     it(`takes a new price for ${kind === "match" ? "the match" : "a Nassau"}`, async () => {
-      expect((await saveSideGame(foursomes, kind, 500)).ok, `${kind} could not be staked on a foursomes match`).toBe(true);
-      const again = await saveSideGame(foursomes, kind, 1000);
+      expect((await saveSideGame(foursomes, kind, 500, "", undefined, NOTHING_SEEN)).ok, `${kind} could not be staked on a foursomes match`).toBe(true);
+      const again = await saveSideGame(foursomes, kind, 1000, "", undefined, seenAt(500));
       expect(again.ok, `${kind} could not be re-priced`).toBe(true);
       const row = await prisma.sideGame.findFirst({ where: { stageId: foursomes, kind } });
       expect(row?.buyInCents).toBe(1000);
@@ -138,7 +142,7 @@ describe("a match played with one ball a side", () => {
 
   it("CONTROL: a pot the cards decide is still refused there, and says why", async () => {
     for (const kind of ["birdies", "low-net", "low-gross"]) {
-      const r = await saveSideGame(foursomes, kind, 500);
+      const r = await saveSideGame(foursomes, kind, 500, "", undefined, NOTHING_SEEN);
       expect(r.ok, `${kind} was accepted on a round with no individual scores`).toBe(false);
       expect("error" in r && r.error).toMatch(/one ball per side/);
     }

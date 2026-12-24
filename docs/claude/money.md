@@ -20,6 +20,16 @@ A Nassau passes both tests and is correctly paid LIVE. `nassauNets` pays only se
 nobody has started. Gating it would be withholding a settled result — the opposite failure, and
 just as wrong. So judge each side game on its own; they do not behave alike.
 
+**A side game starts in one press, and a start never re-prices** (piece D, 23 Dec 2026). The starter's form sends
+`{ start: { playerIds } }` once: the game and its players are one create (`entrants.createMany` nested), never a save followed
+by a second press to add people. A player's start names himself (`START_NEEDS_YOU`) and only people already under that name; the
+organizer adds anybody else (`whoMayBeNamed`, `consentRefusal` in `services/game-people.ts`). A start under a name that already
+has a game writes nothing: the same game and players is answered with the game, anything else is refused with `where` to change
+it, so a start can never change a stake somebody else set. A stake box sends `{ saw }`, what it showed when the typing began,
+and a stake changed on another screen meanwhile is not overwritten (`judgeStake`). An asker waits under **Asked to join (N)**
+until a starter or the organizer presses **Tick in ‹Name›** (`askedToJoin`, `tickIn`, `TICK_IN_LINE` in `domain/pot-entry.ts`):
+the control carries no money figure, because the app records money and never takes it.
+
 **The app says "side game", never "bet"** (Ajay, 2026-10-21: "side games will resonate with our
 moto of no gambling"). On every screen, in the guide and in the player's Help, not only on the
 public pages that ads land on. `public-pages-never-say-bet.test.ts` sweeps the whole of `src` for

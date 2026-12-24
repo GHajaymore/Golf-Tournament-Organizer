@@ -1,6 +1,6 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { addContest, setContestEntrants, setContestWinners, removeContest, confirmContestEntry } from "@/app/actions/contests";
 import { ContestSponsor } from "./ContestSponsor";
 import { shownOnBoard } from "@/lib/domain/contest-board";
@@ -30,6 +30,11 @@ import { MAX_EXPENSE_CENTS } from "@/lib/domain/expenses";
 import { contestLine, type ContestState } from "@/lib/domain/money-layout";
 import { disqualifiedWinnerWords } from "@/lib/domain/confirm-again";
 import { stakeKeptName, takeOutWords, type PotPress, type StakeKept } from "@/lib/domain/who-is-in";
+import { askedToJoin, TICK_IN_LINE } from "@/lib/domain/pot-entry";
+import { TickIn } from "./TickIn";
+import { useSaveQueue } from "./useSaveQueue";
+import { useTypedBoxes } from "./useTypedBoxes";
+import { SeenLine } from "./SeenLine";
 
 /**
  * The derived pots, in the order a club would read them. Nassau is last and
@@ -282,11 +287,27 @@ function RoundGames({
   const caughtUp = useCaughtUp();
   /** What asks the money lock: busy, or the definitions are shut. Entrants, payments and winners ask only `pending`. */
   const offerBusy = pending || locked;
-  /** A stake box's refusal, said beside that row's box. */
+  /** A stake box's refusal of what was typed (junk, too much), said beside that row's box. */
   const [stakeSaid, setStakeSaid] = useState<{ kind: string; error: string } | null>(null);
   /** "Start this game" refused, said beside it. */
   const [createSaid, setCreateSaid] = useState("");
-  const saveStatus = useSaveStatus(pending, error || createSaid || stakeSaid);
+  /**
+   * THE STAKE BOXES SAVE WHEN THEY ARE LEFT, ONLY WHAT WAS TYPED, AND SAY WHAT WAS SEEN (piece D of D19-UNTOUCHED-BOX: rule 1 and
+   * rule 2; `useTypedBoxes` is the one place that applies it). A box nobody typed in sends nothing, so the figure it was drawn with is
+   * never posted over one another screen saved since; a typed box says the stake it showed when the typing began and the note beside
+   * it then (one fact, Golf's "Piece D, Fable" 1), and a refusal names what the club holds in the line beside it.
+   */
+  const queue = useSaveQueue();
+  const stakes = useTypedBoxes(new Map(DERIVED_ROWS.map((row) => [row.kind, sideGames.find((g) => g.kind === row.kind)?.buyInCents ?? 0] as const)), {
+    read: (el) => (el.value.trim() ? parse(el.value) : 0),
+    write: (c) => (c ? plain(c) : ""),
+    queue,
+    say: money,
+    heldAs: (changed) => (typeof changed.buyInCents === "number" ? changed.buyInCents : undefined),
+  });
+  /** The note beside each stake when typing began in its box: what was seen of it, kept by the form, never read off the row at the press. */
+  const noteWhenTyped = useRef(new Map<string, string | null>());
+  const saveStatus = useSaveStatus(pending, error || createSaid || stakeSaid || stakes.anyNotSaved);
   const [adding, setAdding] = useState(false);
   const [kind, setKind] = useState<ContestKind>("closest-pin");
   const [name, setName] = useState("");
@@ -573,7 +594,12 @@ function RoundGames({
                     // boxes of one name, and the text-box crawl (2026-10-21) could not tell the Low
                     // gross stake from the Birdie pot's once a save moved the row.
                     aria-label={`Stake for ${row.label}`}
-                    defaultValue={game ? plain(game.buyInCents) : ""}
+                    defaultValue={game && game.buyInCents ? plain(game.buyInCents) : ""}
+                    ref={stakes.box(row.kind)}
+                    onInput={(e) => {
+                      if (!noteWhenTyped.current.has(row.kind)) noteWhenTyped.current.set(row.kind, game ? game.stakeNote : null);
+                      stakes.typing(row.kind)(e);
+                    }}
                     placeholder="0.00"
                     disabled={offerBusy}
                     style={{ width: 82, minHeight: 44, textAlign: "right" }}
@@ -592,20 +618,18 @@ function RoundGames({
                         const refused = moneyBoxRefusal(text, cents, MAX_EXPENSE_CENTS);
                         if (refused) {
                           saidAfterPress(() => setStakeSaid({ kind: row.kind, error: refused }));
-                          box.value = game ? plain(game.buyInCents) : "";
+                          stakes.putBack(row.kind, box);
+                          noteWhenTyped.current.delete(row.kind);
                           return;
                         }
-                      } else if (!game) {
-                        setStakeSaid(null);
-                        return;
                       }
                       setStakeSaid(null);
                       setError("");
-                      if (game && cents === game.buyInCents) return;
-                      startTransition(async () => {
-                        const res = caughtUp(await saveSideGame(stageId, row.kind, cents, groupKey));
-                        if (!res.ok) setStakeSaid({ kind: row.kind, error: res.error ?? "That stake didn't save." });
-                      });
+                      const noteSeen = noteWhenTyped.current.get(row.kind) ?? null;
+                      noteWhenTyped.current.delete(row.kind);
+                      stakes.leave(row.kind, cents, (saw) =>
+                        saveSideGame(stageId, row.kind, cents, groupKey, undefined, { saw: { buyInCents: saw ?? null, stakeNote: noteSeen } }),
+                      );
                     }}
                   />
                 </label>
@@ -640,6 +664,12 @@ function RoundGames({
                 {stakeSaid?.kind === row.kind && (
                   <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
                     <Icon name="warning-circle" /> {stakeSaid.error}
+                  </p>
+                )}
+                <SeenLine words={stakes.said(row.kind)} />
+                {stakes.notSaved(row.kind) && (
+                  <p className="form-error" role="alert" style={{ margin: 0, flexBasis: "100%" }} ref={bringIntoView}>
+                    <Icon name="warning-circle" /> {stakes.notSaved(row.kind)}
                   </p>
                 )}
               </div>
@@ -689,21 +719,15 @@ function RoundGames({
                     background: "color-mix(in srgb, var(--color-accent) 8%, transparent)",
                   }}
                 >
-                  <span className="card-kicker">
-                    Asked to join — take their money ({game.pending.length})
-                  </span>
+                  <span className="card-kicker">{askedToJoin(game.pending.length)}</span>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                     {game.pending.map((p) => (
-                      <PersonChip
-                        key={p.playerId}
-                        name={`${p.name} · ${money(game.buyInCents)}`}
-                        on={false}
-                        tone="in"
-                        disabled={pending}
-                        onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))}
-                      />
+                      <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmSideGameEntry(game.id, p.playerId, true))} />
                     ))}
                   </div>
+                  <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
+                    {TICK_IN_LINE}
+                  </p>
                 </div>
               )}
 
@@ -857,19 +881,15 @@ function RoundGames({
                   background: "color-mix(in srgb, var(--color-accent) 8%, transparent)",
                 }}
               >
-                <span className="card-kicker">Asked to join — take their money ({c.pending.length})</span>
+                <span className="card-kicker">{askedToJoin(c.pending.length)}</span>
                 <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 6 }}>
                   {c.pending.map((p) => (
-                    <PersonChip
-                      key={p.playerId}
-                      name={`${p.name} · ${money(c.buyInCents)}`}
-                      on={false}
-                      tone="in"
-                      disabled={pending}
-                      onClick={() => run(() => confirmContestEntry(c.id, p.playerId, true))}
-                    />
+                    <TickIn key={p.playerId} name={p.name} disabled={pending} onClick={() => run(() => confirmContestEntry(c.id, p.playerId, true))} />
                   ))}
                 </div>
+                <p className="text-muted" style={{ fontSize: 13, margin: "8px 0 0", lineHeight: 1.5 }}>
+                  {TICK_IN_LINE}
+                </p>
               </div>
             )}
 

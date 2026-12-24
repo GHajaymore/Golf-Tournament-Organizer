@@ -6,6 +6,12 @@ import { isSkinsScope } from "@/lib/domain/skins-pot";
 import { perPlayerPotRefusal } from "@/lib/domain/shared-ball";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { requirePotAccess } from "@/lib/services/game-access";
+import {
+  NAME_TAKEN, UNCLEAR_GAME_PRESS, alreadyAPot, alreadyHas, enterABuyIn, gamePressOf, groupNameIsTheirs, judgeStake, nameHeldByAGame, sameStart, skinsGameLabel,
+  stakeRefusal, stakeSent, type GamePress, type WhereToChange,
+} from "@/lib/domain/game-press";
+import { consentRefusal, isUniqueViolation, whereToChange, whoMayBeNamed } from "@/lib/services/game-people";
+import type { ScopeLock } from "@/lib/domain/tournament-status";
 import { potScopeOn } from "@/lib/services/skins-pot";
 import { getSession } from "@/lib/auth";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
@@ -49,6 +55,14 @@ import { currencyForEvent } from "@/lib/services/organization";
 export interface SkinsResult {
   ok: boolean;
   error?: string;
+  /** The pot a press made or changed, or the one standing that a start found was its own (rule 4). */
+  id?: string;
+  /** A start over a standing pot: the room this person has its box in, as a link (the lock's `WayOut` shape). */
+  where?: WhereToChange;
+  /** A refusal from the money lock: the lock, for the screen to draw. */
+  lock?: ScopeLock;
+  /** The card's Save refused under rule 2: what the club holds now, for the card to take as the figure now seen. */
+  changed?: { buyInCents: number; stakeNote: string };
 }
 
 function refresh() {
@@ -79,44 +93,77 @@ async function potRefusalFor(stageId: string): Promise<string | null> {
 }
 
 /**
- * Set up (or change) the pot on a round.
+ * Start, or change what it is played for, the pot on a round (piece D: the Principal Engineer's "one press" design and its
+ * Amendment; Golf's rulings of 23 Dec 2026). The same two presses as `saveSideGame`, read by the same `gamePressOf`:
  *
- * Creates it on first save, so an organizer never has to "start a pot" as a
- * separate step before setting a buy-in.
+ *   { saw }     the skins card's Save: what the card showed of the buy-in and its note when typing began. A Save with the buy-in
+ *               untouched sends no buy-in and writes nothing. Another nine is ANOTHER pot: the card sends the buy-in on screen and
+ *               saw nothing there, so it starts that pot, is refused where one already stands, and is never started at nothing.
+ *   { start }   the start form: the pot AND its people, in one nested create, all or nothing; never a re-price of a pot standing.
+ *
+ * Creates the pot on its first priced Save, so an organizer never has to "start a pot" as a separate step before setting a buy-in.
  */
 export async function saveSkinsPot(
   stageId: string,
   input: {
-    buyInCents: number;
+    /** Absent: the card's buy-in box was not typed in, so nothing of it is sent (rule 1). */
+    buyInCents?: number;
     net: boolean;
     scope: string;
     groupKey?: string;
     /**
-     * What the pot is being played for, when that is not money.
-     *
-     * Ignored the moment a buy-in is passed — see the note beside the write.
-     * Optional, so every existing caller keeps writing what it wrote before.
+     * What the pot is being played for, when that is not money. Ignored the moment a buy-in is passed (`stakeSent`); absent from
+     * the card's Save, which has no note box, so the card never touches a note.
      */
     stakeNote?: string;
-  },
+  } & GamePress,
 ): Promise<SkinsResult> {
-  const groupKey = (input.groupKey ?? "").trim();
-  // Staff for the field's pot; a player in that fourball for the group's own.
-  const access = await requirePotAccess(stageId, groupKey);
-  if (!access.ok) return { ok: false, error: access.error };
+  const groupKey = typeof input?.groupKey === "string" ? input.groupKey.trim() : "";
+  const asked = gamePressOf(input);
+  // Staff for the field's pot; a player in that fourball for the group's own. Between who is pressing and whose the name is: the
+  // lock, then whether the press is clear (Golf, "Gaps decided" (c) and (d)).
+  const access = await requirePotAccess(stageId, groupKey, {
+    first: async (eventId) => {
+      // The pot's definition is what was OFFERED: shut at completion, Reopen the way out (PR L). Who is in it and who has paid are not.
+      if (asked?.kind === "start") {
+        const locked = await refuseIfLocked(eventId, "money", "start a skins game");
+        if (locked) return locked;
+      } else {
+        const locked = await refuseIfLocked(eventId, "money", "change a skins game");
+        if (locked) return locked;
+      }
+      return asked ? null : { ok: false, error: UNCLEAR_GAME_PRESS };
+    },
+  });
+  if (!access.ok) {
+    if (access.lock) return { ok: false, error: access.error, lock: access.lock };
+    if (asked?.kind !== "start" || !access.whose) return { ok: false, error: access.error };
+    // The start form's own two sentences, said at the door too ("Stake on Money" 1): nothing of anybody's game, no link.
+    if (access.whose === "a-group-not-his") return { ok: false, error: groupNameIsTheirs(groupKey) };
+    if (!isSkinsScope(input.scope)) return { ok: false, error: "Choose the front nine, the back nine, or all eighteen." };
+    const scope = await potScopeOn(stageId, input.net === true, groupKey, input.scope);
+    const ofThatKind = await prisma.skinsPot.findUnique({
+      where: { stageId_net_scope_groupKey: { stageId, net: input.net === true, scope, groupKey } },
+      select: { id: true },
+    });
+    return { ok: false, error: ofThatKind ? nameHeldByAGame(skinsGameLabel(input.net === true, scope, await nineHoles(stageId))) : NAME_TAKEN };
+  }
   const eventId = access.eventId;
-  // The pot's definition is what was OFFERED: shut at completion, Reopen the way out (PR L). Who is in it and who has paid are not.
-  const locked = await refuseIfLocked(eventId, "money", "change a skins game");
-  if (locked) return locked;
+  if (!asked) return { ok: false, error: UNCLEAR_GAME_PRESS };
 
-  const buyIn = Math.round(input.buyInCents);
+  const net = input.net === true;
+  const sentCents = asked.kind === "start" ? (input.buyInCents ?? 0) : input.buyInCents;
+  const buyIn = sentCents === undefined ? undefined : Math.round(Number(sentCents));
   // Bounded top AND bottom, the same ceiling every other money action uses
   // (side-games.ts, contests.ts). requirePotAccess lets a PLAYER set their own
   // fourball's pot, so an unbounded buy-in here is an untrusted number reaching
   // the settle-up maths — buyIn × entrants flows straight into the ledger.
-  if (!Number.isFinite(buyIn) || buyIn < 0 || buyIn > MAX_EXPENSE_CENTS) {
+  if (buyIn !== undefined && (!Number.isFinite(buyIn) || buyIn < 0 || buyIn > MAX_EXPENSE_CENTS)) {
     return { ok: false, error: "Enter a buy-in per player, or zero to switch it off." };
   }
+  // Money and a "playing for a pint" note are two different agreements about the same pot, so a buy-in replaces the note.
+  // Enforced at the write, for the reason `saveSideGame` gives at length (`stakeSent`).
+  const note = (buyIn ?? 0) > 0 ? "" : (typeof input.stakeNote === "string" ? input.stakeNote : "").trim().slice(0, STAKE_NOTE_MAX);
   /**
    * NOT ON A ROUND WHERE THE SIDE PLAYS ONE BALL.
    *
@@ -135,15 +182,15 @@ export async function saveSkinsPot(
    * Only TURNING ONE ON is refused: a pot staked before the round was set to
    * one card for the side must still come off, so zero and no note goes through.
    */
-  const refusal = buyIn > 0 || (input.stakeNote ?? "").trim() ? await potRefusalFor(stageId) : null;
+  const refusal = (buyIn ?? 0) > 0 || note ? await potRefusalFor(stageId) : null;
   if (refusal) return { ok: false, error: refusal };
   if (!isSkinsScope(input.scope)) {
     return { ok: false, error: "Choose the front nine, the back nine, or all eighteen." };
   }
   // On a nine-hole round all three name the same game, so a save under a
   // second one edits the pot there is rather than starting another beside it
-  // — see `potScopeOn`.
-  input = { ...input, scope: await potScopeOn(stageId, input.net, groupKey, input.scope) };
+  // — see `potScopeOn`. Asked here, after the lock and whose the name is.
+  const scope = await potScopeOn(stageId, net, groupKey, input.scope);
 
   // Keyed on the round, the scoring, THE SCOPE and THE GROUP. A league night
   // runs four games — front and back, each gross and net — and without the
@@ -155,17 +202,15 @@ export async function saveSkinsPot(
   // each running their own net front-nine skins are two pots, and without it
   // the second one saved would overwrite the first — the same silent loss of
   // somebody's money, one scope wider.
-  // Money and a "playing for a pint" note are two different agreements about
-  // the same pot, so a buy-in replaces the note. Enforced at the write, for
-  // the reason `saveSideGame` gives at length.
-  const note = buyIn > 0 ? "" : (input.stakeNote ?? "").trim().slice(0, STAKE_NOTE_MAX);
-  const data = { buyInCents: buyIn, stakeNote: note };
-  const pot = await prisma.skinsPot.upsert({
-    where: { stageId_net_scope_groupKey: { stageId, net: input.net, scope: input.scope, groupKey } },
-    create: { eventId, stageId, net: input.net, scope: input.scope, groupKey, ...data },
-    update: data,
-  });
-
+  const key = { stageId_net_scope_groupKey: { stageId, net, scope, groupKey } };
+  const standingNow = () =>
+    prisma.skinsPot.findUnique({
+      where: key,
+      select: { id: true, buyInCents: true, stakeNote: true, entrants: { where: { confirmed: true }, select: { playerId: true } } },
+    });
+  const currency = await currencyForEvent(eventId);
+  const said = (c: number) => money(c, currency);
+  const label = skinsGameLabel(net, scope, await nineHoles(stageId));
   /**
    * A CASUAL ROUND'S SKINS ARE EVERYONE'S, HOWEVER LATE THEY START
    * (2026-10-07). Setup writes a stake for everybody playing
@@ -175,24 +220,135 @@ export async function saveSkinsPot(
    * with nobody in it, everybody playing goes in, as setup does. A pot that
    * already has entrants is somebody's decision and is left alone.
    */
-  if (groupKey === "" && (buyIn > 0 || note)) {
+  const everyoneIn = async (): Promise<string[]> => {
+    if (groupKey !== "") return [];
     const event = await prisma.event.findUnique({ where: { id: eventId }, select: { shape: true } });
-    if (isMatch(event?.shape) && (await prisma.skinsEntry.count({ where: { potId: pot.id } })) === 0) {
-      const field = await prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } });
-      await prisma.skinsEntry.createMany({
-        data: field.map((p) => ({ potId: pot.id, playerId: p.id })),
-        skipDuplicates: true,
+    if (!isMatch(event?.shape)) return [];
+    return (await prisma.player.findMany({ where: { eventId, status: "confirmed" }, select: { id: true } })).map((p) => p.id);
+  };
+
+  if (asked.kind === "start") {
+    const cents = buyIn ?? 0;
+    const sent = { buyInCents: cents, stakeNote: note, playerIds: asked.playerIds };
+    /** A pot standing under the name: the same start is Started, nothing written; anything else is refused in one sentence. */
+    const overStanding = async (pot: NonNullable<Awaited<ReturnType<typeof standingNow>>>): Promise<SkinsResult> => {
+      if (sameStart({ ...pot, confirmed: pot.entrants.map((e) => e.playerId) }, sent)) return { ok: true, id: pot.id };
+      const where = await whereToChange(eventId, stageId);
+      return { ok: false, error: alreadyHas(groupKey || "This round", label, pot, where, said), where };
+    };
+    const standing = await standingNow();
+    if (standing) return overStanding(standing);
+
+    const people = await whoMayBeNamed({ eventId, stageId, groupKey, store: "skins", isStaff: access.isStaff, playerId: access.playerId, ids: asked.playerIds });
+    if (people) return { ok: false, error: people };
+
+    // ONE nested create: the pot and its people, or neither.
+    let made: { id: string };
+    try {
+      made = await prisma.skinsPot.create({
+        data: {
+          eventId,
+          stageId,
+          net,
+          scope,
+          groupKey,
+          buyInCents: cents,
+          stakeNote: note,
+          entrants: { createMany: { data: asked.playerIds.map((playerId) => ({ playerId, confirmed: true })) } },
+        },
+        select: { id: true },
       });
+    } catch (e) {
+      // Somebody's start landed first on the same key: read once more and judged as standing. One read, never a loop.
+      if (!isUniqueViolation(e)) throw e;
+      const first = await standingNow();
+      if (!first) throw e;
+      return overStanding(first);
+    }
+    await logAudit(
+      eventId,
+      "skins.pot",
+      `${potName(net, scope, groupKey)} started at ${cents > 0 ? `${said(cents)} a head` : note || "no stake"}, ${asked.playerIds.length} in`,
+    );
+    refresh();
+    return { ok: true, id: made.id };
+  }
+
+  // THE SKINS CARD'S SAVE: rule 2 on what the pot is played for, the buy-in and its note one fact.
+  const sent = stakeSent(buyIn, note);
+  const standing = await standingNow();
+  const held = standing ? { buyInCents: standing.buyInCents, stakeNote: standing.stakeNote } : { buyInCents: 0, stakeNote: "" };
+  const sawNothing = asked.saw.buyInCents === null && asked.saw.stakeNote === null;
+  const refused = (now: typeof standing): SkinsResult => {
+    const holds = now ? { buyInCents: now.buyInCents, stakeNote: now.stakeNote } : null;
+    // A press that saw nothing there and finds a pot: another nine, or a first Save, over a pot this card never showed.
+    const error = holds && sawNothing && (holds.buyInCents > 0 || holds.stakeNote.trim()) ? alreadyAPot(label, holds, said) : stakeRefusal(holds, sent, said);
+    return { ok: false, error, changed: holds ?? { buyInCents: 0, stakeNote: "" } };
+  };
+  const judged = judgeStake(held, sent, asked.saw);
+  if (!judged.ok) return refused(standing);
+  // Another nine with nothing on the card's buy-in: nothing is started (Golf, piece D 2).
+  if (!standing && scope !== "full" && !(sent.buyInCents ?? 0) && !sent.stakeNote) return { ok: false, error: enterABuyIn(scope) };
+  if (judged.write.length === 0) return { ok: true, ...(standing ? { id: standing.id } : {}) };
+
+  let id: string;
+  if (standing) {
+    // Guarded on the figure read: another phone's buy-in landing between the read and the write writes nothing here.
+    const wrote = await prisma.skinsPot.updateMany({ where: { id: standing.id, buyInCents: held.buyInCents, stakeNote: held.stakeNote }, data: sent });
+    if (wrote.count === 0) {
+      const now = await standingNow();
+      const again = now ? judgeStake({ buyInCents: now.buyInCents, stakeNote: now.stakeNote }, sent, asked.saw) : null;
+      if (now && again?.ok && again.write.length === 0) return { ok: true, id: now.id };
+      return refused(now);
+    }
+    id = standing.id;
+    const priced = (sent.buyInCents ?? held.buyInCents) > 0 || !!(sent.stakeNote ?? held.stakeNote);
+    if (priced && standing.entrants.length === 0) {
+      const all = await everyoneIn();
+      if (all.length > 0 && (await prisma.skinsEntry.count({ where: { potId: id } })) === 0) {
+        await prisma.skinsEntry.createMany({ data: all.map((playerId) => ({ potId: id, playerId })), skipDuplicates: true });
+      }
+    }
+  } else {
+    const all = (sent.buyInCents ?? 0) > 0 || sent.stakeNote ? await everyoneIn() : [];
+    try {
+      const made = await prisma.skinsPot.create({
+        data: {
+          eventId,
+          stageId,
+          net,
+          scope,
+          groupKey,
+          buyInCents: sent.buyInCents ?? 0,
+          stakeNote: sent.stakeNote ?? "",
+          ...(all.length > 0 ? { entrants: { createMany: { data: all.map((playerId) => ({ playerId })) } } } : {}),
+        },
+        select: { id: true },
+      });
+      id = made.id;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e;
+      const now = await standingNow();
+      const again = now ? judgeStake({ buyInCents: now.buyInCents, stakeNote: now.stakeNote }, sent, asked.saw) : null;
+      if (now && again?.ok && again.write.length === 0) return { ok: true, id: now.id };
+      return refused(now);
     }
   }
+
+  const stored = { buyInCents: sent.buyInCents ?? held.buyInCents, stakeNote: sent.stakeNote ?? held.stakeNote };
   await logAudit(
     eventId,
     "skins.pot",
     // In the round's currency: this printed "500c a head" (2026-10-07).
-    `${potName(input.net, input.scope, groupKey)} set to ${buyIn > 0 ? `${money(buyIn, await currencyForEvent(eventId))} a head` : note || "no stake"}`,
+    `${potName(net, scope, groupKey)} set to ${stored.buyInCents > 0 ? `${said(stored.buyInCents)} a head` : stored.stakeNote || "no stake"}`,
   );
   refresh();
-  return { ok: true };
+  return { ok: true, id };
+}
+
+/** Whether the round is nine holes: there the three scopes are one game, and a pot's name says no nine. */
+async function nineHoles(stageId: string): Promise<boolean> {
+  return (await prisma.stage.findUnique({ where: { id: stageId }, select: { holes: true } }))?.holes === 9;
 }
 
 /**
@@ -308,24 +464,11 @@ export async function setSkinsEntrants(
        * `requestSkinsEntry`, which only ever writes the caller — plus the
        * caller themselves. Six friends each tap "I'm in" and one of them ticks
        * them off, which is exactly what the pending-and-confirm machinery is
-       * for. An organizer is unaffected: staff may name anyone.
+       * for. An organizer is unaffected: staff may name anyone. The rule is
+       * `consentRefusal`'s, the one copy the start asks too.
        */
-      const asked = await prisma.skinsPot.findMany({
-        where: { stageId, groupKey: key },
-        select: { entrants: { select: { playerId: true } } },
-      });
-      const consented = new Set(asked.flatMap((p) => p.entrants.map((e) => e.playerId)));
-      if (access.playerId) consented.add(access.playerId);
-      const uninvited = broughtIn.filter((id) => !consented.has(id));
-      if (uninvited.length > 0) {
-        return {
-          ok: false,
-          error:
-            uninvited.length === 1
-              ? "One of those players hasn't asked to join this game. They can put their own name down, then you can tick them in."
-              : `${uninvited.length} of those players haven't asked to join this game. They can put their own names down, then you can tick them in.`,
-        };
-      }
+      const notAsked = await consentRefusal("skins", stageId, key, access.playerId, broughtIn);
+      if (notAsked) return { ok: false, error: notAsked };
     }
   }
 
