@@ -6,12 +6,19 @@
  * Nothing is imported until it is called, so the calling file's stand-ins (who is signed in) are the ones it meets.
  */
 
-/** The marks of every round, as a page opened now is handed them: over the matches it draws, here the ones stored now. */
+/** The marks of every round, as a page opened now is handed them: over the matches and the cards its state was read with, here the ones stored now. */
 export async function shownNow(eventId: string): Promise<Record<string, readonly string[]>> {
   const { prisma } = await import("@/lib/db");
   const { scoresShownByRound } = await import("@/lib/services/scores-shown");
-  const rounds = await prisma.stage.findMany({ where: { eventId }, select: { id: true } });
-  return scoresShownByRound(eventId, { rounds: rounds.map((s) => s.id), matches: await prisma.match.findMany({ where: { eventId } }) });
+  const where = { eventId };
+  const [rounds, matches, cards, sideCards, matchCards] = await Promise.all([
+    prisma.stage.findMany({ where, select: { id: true } }),
+    prisma.match.findMany({ where }),
+    prisma.scorecard.findMany({ where }),
+    prisma.teamScorecard.findMany({ where, select: { id: true, stageId: true, strokes: true, pickedUp: true } }),
+    prisma.matchScorecard.findMany({ where }),
+  ]);
+  return scoresShownByRound(eventId, { rounds: rounds.map((s) => s.id), matches }, { cards, sideCards, matchCards });
 }
 
 export async function clearAsShown(stageId: string, playerIds: string[] = []) {

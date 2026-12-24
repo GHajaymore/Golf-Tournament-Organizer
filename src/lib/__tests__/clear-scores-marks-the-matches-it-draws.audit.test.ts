@@ -21,6 +21,10 @@ import { STAGE_TYPES } from "@/lib/stage-types";
  * player's card, blank, while its sides' cards stood stored: Clear scores took them unseen. The list opens the round's own screen
  * instead, and whatever the list was the only door to is there: its matches' approval, and Clear scores for one kept by tapping.
  *
+ * AND THE CARDS ARE MARKED FROM THE ROWS THE PAGE'S STATE WAS READ WITH (24 Dec 2026), as the matches are, and the list of rounds draws
+ * those very rows. Every one of them, as stored: one left out of the marks is a round whose clear is always refused. And one saved since
+ * has no mark, whether the page draws it (a side's own screen, a match's strokes) or not (the list of rounds): the clear is refused.
+ *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts
  */
 const prisma = new PrismaClient();
@@ -55,7 +59,7 @@ vi.mock("@/components/KnockoutTies", async (original) => ({ ...(await original<o
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
 const { clearRoundScores, confirmMatches, reopenMatch } = await import("@/app/actions/tournament");
-const { loadEventState } = await import("@/lib/services/tournament");
+const { loadEventState, loadEventStateUncached } = await import("@/lib/services/tournament");
 const { default: EntryPage } = await import("@/app/(app)/entry/page");
 const { correctionColumns } = await import("./correction-fixture");
 
@@ -125,15 +129,21 @@ function partsOf(node: unknown, out: Part[] = []): Part[] {
   }
   return out;
 }
-/** The page as the organizer is sent it: each match's card, and the marks its Clear scores hands back. */
-const page = async () => {
-  const screen = partsOf(await EntryPage({ searchParams: Promise.resolve({ round: stageId }) })).find((p) => "scoresShown" in p.props && "rounds" in p.props);
+/** The page as the organizer is sent it, `at` a round: its matches' and its players' cards, and the marks its Clear scores hands back. */
+const page = async (at = stageId) => {
+  const screen = partsOf(await EntryPage({ searchParams: Promise.resolve({ round: at }) })).find((p) => "scoresShown" in p.props && "rounds" in p.props);
   if (!screen) throw new Error("the page drew no Score entry");
-  const rounds = screen.props.rounds as { stageId: string; matches: { id: string; holes: (string | null)[] }[] }[];
-  const matches = rounds.find((r) => r.stageId === stageId)!.matches;
+  const rounds = screen.props.rounds as {
+    stageId: string;
+    matches: { id: string; holes: (string | null)[]; bStrokes: (number | null)[] }[];
+    stroke: { cardsByPlayer: Record<string, unknown[]> };
+  }[];
+  const { matches, stroke } = rounds.find((r) => r.stageId === at)!;
   return {
     first: (id: string) => matches.find((m) => m.id === id)!.holes[0],
-    marks: (screen.props.scoresShown as Record<string, string[]>)[stageId] ?? [],
+    strokesOfB: (id: string) => matches.find((m) => m.id === id)!.bStrokes,
+    card: (playerId: string) => stroke.cardsByPlayer[playerId],
+    marks: (screen.props.scoresShown as Record<string, string[]>)[at] ?? [],
   };
 };
 const holesOf = async (id: string) => (await prisma.match.findUniqueOrThrow({ where: { id } })).holes;
@@ -176,6 +186,28 @@ describe("the marks on Score entry are of the matches it draws", () => {
     const answer = await clearRoundScores(stageId, [], shown.marks);
     expect(await holesOf(blank), "a result the page never showed was cleared").toBe(firstHole("A"));
     expect(answer).toMatchObject({ ok: false, cleared: 0 });
+  });
+
+  /** One player's strokes on a match's card, the first hole of it. */
+  const strokesOn = (matchId: string, slot: "A" | "B") => prisma.matchScorecard.create({ data: { eventId, matchId, slot, strokes: JSON.stringify([5, ...new Array(17).fill(null)]) } });
+
+  it("the strokes on a match's card are marked in the round its match is in: the page's own marks clear them", async () => {
+    await strokesOn(begun, "A");
+    const shown = await page();
+    expect(shown.marks, "the match, and the card under it").toHaveLength(2);
+    expect(await clearRoundScores(stageId, [], shown.marks)).toMatchObject({ ok: true });
+    expect(await prisma.matchScorecard.count({ where: { matchId: begun } })).toBe(0);
+  });
+
+  it("strokes put on a match's card after the state was read: drawn and not marked, so the clear is refused and they stand", async () => {
+    await strokesOn(begun, "A");
+    layout.read = await loadEventState(eventId);
+    await strokesOn(begun, "B");
+    const shown = await page();
+    layout.read = null;
+    expect(shown.strokesOfB(begun)[0], "CONTROL: the page reads a match's strokes for itself, after its state").toBe(5);
+    expect(await clearRoundScores(stageId, [], shown.marks)).toMatchObject({ ok: false, cleared: 0, changed: true });
+    expect(await prisma.matchScorecard.count({ where: { matchId: begun } })).toBe(2);
   });
 });
 
@@ -286,6 +318,22 @@ describe("a round played in pairs", () => {
     expect(screen.offered, "offered over cards this screen does not draw").toBe(false);
   });
 
+  it("a side's card saved after the state was read: its own screen draws it and has no mark for it, so the clear is refused and it stands", async () => {
+    const id = await matchIn("Round Robin", "Four-Ball", "", BLANK);
+    layout.read = await loadEventState(eventId);
+    const strokes = JSON.stringify([5, ...new Array(17).fill(null)]);
+    await prisma.teamScorecard.create({ data: { eventId, stageId: pairs, matchId: id, teamId: oaks, playerId: people[0], strokes } });
+    const parts = await partsAt(pairs);
+    layout.read = null;
+    const sides = parts.find((p) => "teams" in p.props && "note" in p.props)?.props.teams as { matchId: string; cards: { playerId: string; strokes: (number | null)[] }[] }[] | undefined;
+    const drawn = sides?.filter((t) => t.matchId === id).flatMap((t) => t.cards).find((c) => c.playerId === people[0]);
+    expect(drawn?.strokes[0], "CONTROL: the side's screen reads its cards for itself, after its state").toBe(5);
+    const marks = parts.find((p) => "sideCards" in p.props && "scoresShown" in p.props)?.props.scoresShown as string[] | undefined;
+    expect(marks, "marked, though the state never held it").toEqual([]);
+    expect(await clearRoundScores(pairs, [], marks ?? [])).toMatchObject({ ok: false, cleared: 0, changed: true });
+    expect((await prisma.teamScorecard.findMany({ where: { stageId: pairs } })).map((c) => c.strokes)).toEqual([strokes]);
+  });
+
   it.each([
     ["a round robin of pairs", "Round Robin", "Four-Ball", "holes", ["oaks", "elms"]],
     ["a cup's session in pairs", "Team Session", "Four-Ball", "", ["oaks", "elms"]],
@@ -364,5 +412,58 @@ describe("a round played in pairs", () => {
     const own = await openedAt(pairs, pairs);
     expect(await clearRoundScores(pairs, [], own.marks)).toMatchObject({ ok: true });
     expect(await holesOf(id)).toBe(BLANK);
+  });
+});
+
+describe("the marks on Score entry are of the players' cards its state was read with, and those are the cards it draws", () => {
+  let medal = "";
+  const holes = (...first: number[]) => JSON.stringify([...first, ...new Array(18 - first.length).fill(null)]);
+  beforeAll(async () => {
+    medal = (await prisma.stage.create({ data: { eventId, position: 3, type: "Stroke Play Round", format: "Stroke Play", holes: 18, scoringBasis: "gross" } })).id;
+  });
+  beforeEach(async () => {
+    await prisma.scorecard.deleteMany({ where: { stageId: medal } });
+  });
+  const card = (who: number, strokes: string, status = "entered") => prisma.scorecard.create({ data: { eventId, stageId: medal, playerId: people[who], strokes, status } });
+  const standing = async () => Object.fromEntries((await prisma.scorecard.findMany({ where: { stageId: medal } })).map((c) => [people.indexOf(c.playerId), c.strokes]));
+
+  it("every stored card is marked, also of somebody who has withdrawn and one in dispute: the page's own marks clear the round", async () => {
+    await card(0, holes(5));
+    await card(1, holes(4));
+    await card(2, holes(6), "disputed");
+    await prisma.player.update({ where: { id: people[1] }, data: { status: "withdrawn" } });
+    try {
+      const shown = await page(medal);
+      expect(shown.marks, "a stored card has no mark, so this round's clear is refused for ever").toHaveLength(3);
+      expect(shown.card(people[1])?.[0], "the withdrawn player's card is marked and not handed to the screen").toBe(4);
+      expect(await clearRoundScores(medal, [], shown.marks)).toMatchObject({ ok: true, cleared: 3 });
+      expect(await standing()).toEqual({});
+    } finally {
+      await prisma.player.update({ where: { id: people[1] }, data: { status: "confirmed" } });
+    }
+  });
+
+  it.each([
+    ["somebody's first card", 1, [4], 0],
+    ["another hole on a card already there", 0, [5, 4], 1],
+  ] as const)("%s, saved after the state was read: neither drawn nor marked, so the clear is refused and every card stands", async (_what, who, now, hole) => {
+    await card(0, holes(5));
+    layout.read = await loadEventState(eventId);
+    if (who === 0) await prisma.scorecard.updateMany({ where: { stageId: medal, playerId: people[0] }, data: { strokes: holes(...now) } });
+    else await card(who, holes(...now));
+    const after = await standing();
+    const shown = await page(medal);
+    layout.read = null;
+    expect(shown.card(people[0])?.[0], "CONTROL: the page draws the card its state holds").toBe(5);
+    expect(shown.card(people[who])?.[hole] ?? null, "drawn, over marks made before it").toBeNull();
+    const answer = await clearRoundScores(medal, [], shown.marks);
+    expect(await standing(), "a score the page never showed was cleared").toEqual(after);
+    expect(answer).toMatchObject({ ok: false, cleared: 0, changed: true });
+  });
+
+  it("who qualified is read with a disputed card counted as it stands, and the rows handed over are still as stored", async () => {
+    await card(0, holes(5), "disputed");
+    const asked = await loadEventStateUncached(eventId, undefined, undefined, { whoQualified: true });
+    expect(asked?.scoreRows?.cards.filter((c) => c.stageId === medal).map((c) => c.status)).toEqual(["disputed"]);
   });
 });

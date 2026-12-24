@@ -171,7 +171,7 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
 
 **And only the scores its page showed (19 Dec 2026).** The clear took whatever was stored when it ran: an older open page, or a second press
 after a lost answer, emptied a match entered since. Score entry is drawn with one mark for each stored score (`scoresShownByRound`,
-`services/scores-shown.ts`, read BEFORE the scores), the press hands back the marks it was asked over, and the clear makes the marks of the rows
+`services/scores-shown.ts`; of the rows its state was read with, as stored, BEFORE any card it reads for itself), the press hands back the marks it was asked over, and the clear makes the marks of the rows
 it is about to empty with the same function, on its transaction, after holding each row (`holdScores`: a save on a row already there waits for
 no event lock). One it was not handed refuses the whole clear (`SCORES_CHANGED_SINCE`); no marks at all (`readScoresShown`) is refused too.
 **The marks are the ones the page was OPENED with, kept where the cards are** (`EntryModes`, `TeamClearScores`: `useState`). The entry
