@@ -30,7 +30,7 @@ function writers(): string[] {
       const text = stripComments(readFileSync(f, "utf8"));
       const lines = text.split(/\r?\n/);
       lines.forEach((line, i) => {
-        if (!/\.player\.(update|updateMany|create|createMany|upsert)\(/.test(line)) return;
+        if (!/\.player\.(update|updateMany|create|createMany|createManyAndReturn|upsert)\(/.test(line)) return;
         const block = lines.slice(i, i + 14).join("\n");
         if (!/\bgroupId\b/.test(block)) return;
         let name = "(top level)";

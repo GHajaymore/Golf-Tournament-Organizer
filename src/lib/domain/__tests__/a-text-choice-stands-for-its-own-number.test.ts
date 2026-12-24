@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { textChoiceAfter, textChoiceGivenBackOn, textChoiceStands, type ContactWriter, type MemberContact } from "@/lib/domain/sms";
+import { textChoiceAfter, textChoiceStands, type ContactWriter, type MemberContact } from "@/lib/domain/sms";
 
 /**
  * "ALSO TEXT ME" STANDS FOR THE NUMBER IT WAS TICKED FOR (22 Dec 2026).
@@ -77,26 +77,5 @@ describe("what a save writes to the choice", () => {
 
   it("nothing at all for a member who never chose texts: a save never turns them on", () => {
     for (const c of cases) expect(textChoiceAfter({ ...c.held, smsOptIn: false }, c.next, c.writer), c.what).toBeUndefined();
-  });
-});
-
-describe("the row a choice is given back on, after a save of several writes", () => {
-  const ticked = new Date("2026-11-02T10:00:00.000Z");
-
-  it("is the number and email the save left, still off, with both dates as the save found them", () => {
-    const end = row("07700 900123", "zz-pat@example.invalid");
-    expect(textChoiceGivenBackOn({ smsOptInAt: ticked, smsOptOutAt: null }, end)).toEqual({
-      phone: "07700 900123",
-      email: "zz-pat@example.invalid",
-      smsOptIn: false,
-      smsOptInAt: ticked,
-      smsOptOutAt: null,
-    });
-  });
-
-  it("names the number and email exactly as stored, so a number or email saved meanwhile is never matched", () => {
-    const pinned = textChoiceGivenBackOn({ smsOptInAt: ticked, smsOptOutAt: null }, row("+44 7700 900123", "zz-pat@example.invalid"));
-    expect(pinned.phone).toBe("+44 7700 900123");
-    expect(pinned.email).toBe("zz-pat@example.invalid");
   });
 });

@@ -212,7 +212,7 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
     "saveTournamentSettings(blockSave(form, \"howIn\"))": "how players get in, rule 3 until ruled (review, 'Not built'); it never carries the tee policy",
   },
   "src/app/actions/tournament.ts": {
-    "setPlayerTee(entered.id, match.teeId)": "the entry file's Tee column, put on an entry the same press has just made: no screen showed a set for it",
+    "setPlayerTee(entered[i], match.teeId)": "the entry file's Tee column, put on an entry the same press has just made: no screen showed a set for it",
   },
   "src/components/RegistrationClient.tsx": {
     "commitUpdate(p.id, { handicapType: kind })": "a kind for an entry with no index: there is no figure to have seen (review, 'Checked and right')",

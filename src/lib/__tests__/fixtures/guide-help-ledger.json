@@ -178,7 +178,7 @@
 {"k":"guide:field:steps:choose when someone enters: auto-confirm to capacity or","t":"choose when someone enters: auto-confirm to capacity or approve each entry.","w":11},
 {"k":"guide:field:h:add players yourself","t":"add players yourself","w":3},
 {"k":"guide:field:steps:under add someone new: player name, then member","t":"under add someone new: player name, then member or guest (not a club member). a member belongs to the club; ad","w":228},
-{"k":"guide:field:steps:or import csv with a header row: a","t":"or import csv with a header row: a name column (or first name and last name), plus phone if this tournament as","w":149},
+{"k":"guide:field:steps:or import csv with a header row: a","t":"or import csv with a header row: a name column (or first name and last name), plus phone if this tournament as","w":205},
 {"k":"guide:field:steps:before anything is added you see check the","t":"before anything is added you see check the list: every row as member or guest (not a club member), how many of","w":82},
 {"k":"guide:field:steps:the field shows member or guest beside each","t":"the field shows member or guest beside each name, and no email yet beside a member without one; add it in thei","w":42},
 {"k":"guide:field:steps:a guest's player link (no email, no app):","t":"a guest's player link (no email, no app): on a guest's row press player link. a panel opens under the row and ","w":426},
@@ -191,7 +191,7 @@
 {"k":"guide:field:steps:whoever uses the link is emailed a 6-digit","t":"whoever uses the link is emailed a 6-digit code and types it back before they are entered, so nobody can enter","w":64},
 {"k":"guide:field:steps:share it from invite players: edit the message,","t":"share it from invite players: edit the message, then whatsapp, sms, share…, copy message or copy link.","w":17},
 {"k":"guide:field:steps:under pending approval, press accept or decline. beyond","t":"under pending approval, press accept or decline. beyond capacity, entries go to the waitlist and are promoted ","w":23},
-{"k":"guide:field:list:remove someone with × (or select several and","t":"remove someone with × (or select several and delete n selected). a player who has already played is withdrawn ","w":62},
+{"k":"guide:field:list:remove someone with × (or select several and","t":"remove someone with × (or select several and delete n selected). a player who has already played is withdrawn ","w":96},
 {"k":"guide:field:h:on the day: withdrawals and late entries","t":"on the day: withdrawals and late entries","w":7},
 {"k":"guide:field:where:set up → entries, once the tournament is","t":"set up → entries, once the tournament is launched","w":9},
 {"k":"guide:field:steps:the banner reads under way and says what","t":"the banner reads under way and says what is still open. an assistant can do all of this as well as the {organi","w":40},
@@ -1492,5 +1492,7 @@
 {"k":"help:match:match conceded? only your {organizer} can","t":"match conceded? only your {organizer} can change that too.","w":20},
 {"k":"guide:day:steps:a round played in pairs or teams has","t":"a round played in pairs or teams has a screen of its own, with its sides' cards or its matches. choose the rou","w":82},
 {"k":"help:sent:scores still on this phone show","t":"scores still on this phone show above your match. they send by themselves.","w":13},
-{"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10}
+{"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10},
+{"k":"guide:start:steps:a line is saved only when the app","t":"a line is saved only when the app is sure who it is. one it is not sure of is left out and named, and nothing ","w":146},
+{"k":"guide:field:steps:two players with one name (a father and","t":"two players with one name (a father and son, say) are told apart by a handicap id or a member number, never by","w":258}
 ]

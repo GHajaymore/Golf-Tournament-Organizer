@@ -35,23 +35,24 @@ function sources(dir = "src", out: string[] = []): string[] {
   return out;
 }
 
-/** Every `.player.create(` call in a file, as the text of the call. */
+/** Every `.player.create(` call in a file, and the writes of a whole list (the entry file's), as the text of the call. */
 function playerCreates(code: string): string[] {
   const out: string[] = [];
-  const needle = ".player.create(";
-  let at = code.indexOf(needle);
-  while (at >= 0) {
-    let depth = 0;
-    let i = at + needle.length;
-    for (; i < code.length; i += 1) {
-      if (code[i] === "(") depth += 1;
-      else if (code[i] === ")") {
-        if (depth === 0) break;
-        depth -= 1;
+  for (const needle of [".player.create(", ".player.createMany(", ".player.createManyAndReturn("]) {
+    let at = code.indexOf(needle);
+    while (at >= 0) {
+      let depth = 0;
+      let i = at + needle.length;
+      for (; i < code.length; i += 1) {
+        if (code[i] === "(") depth += 1;
+        else if (code[i] === ")") {
+          if (depth === 0) break;
+          depth -= 1;
+        }
       }
+      out.push(code.slice(at, i));
+      at = code.indexOf(needle, i);
     }
-    out.push(code.slice(at, i));
-    at = code.indexOf(needle, i);
   }
   return out;
 }
@@ -84,6 +85,8 @@ describe("a member entered in a tournament keeps her gender", () => {
     expect(writesGender(".player.create({ data: { eventId, memberId, name, gender: await memberGender(memberId) } })")).toBe(true);
     expect(writesGender(".player.create({ data: { eventId, memberId, name,\n gender,\n } })")).toBe(true);
     expect(writesGender(".player.create({ data: { eventId, memberId, name, handicapType } })")).toBe(false);
+    // A list written in one go is a door like any other.
+    expect(playerCreates("await tx.player.createManyAndReturn({ data: lines.map((l) => ({ memberId: l.memberId, name: l.name })) })").filter((c) => forAMember(c) && !writesGender(c))).toHaveLength(1);
     // `genderless` is not `gender`.
     expect(writesGender(".player.create({ data: { eventId, memberId, genderless: 1 } })")).toBe(false);
   });
@@ -98,7 +101,7 @@ describe("a member entered in a tournament keeps her gender", () => {
   it("the entry import reads the file's Gender column into the roster row it matches", () => {
     const code = readSource("src/app/actions/tournament.ts");
     const body = code.slice(code.indexOf("export async function importCsvSignups"), code.indexOf("export async function setInviteMessage"));
-    expect(body).toMatch(/upsertMember\([\s\S]*?gender: cell\(table, cols, "gender"\)[\s\S]*?"staff"/);
+    expect(body).toMatch(/upsertMember\([\s\S]*?gender: saidCell\(table, cols, "gender"\)[\s\S]*?"staff"/);
     expect(body).toMatch(/gender: \(await memberGender\(memberId\)\)/);
   });
 });

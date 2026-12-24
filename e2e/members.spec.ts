@@ -190,6 +190,20 @@ test("the secretary adds, corrects, retires, imports and enters members from the
     await expect(row(page, cy)).toHaveCount(1);
   });
 
+  await test.step("a line that may be Bo or somebody else of his name is left out and named, and he is as he was", async () => {
+    const unsure = ["name,email,handicap", `${bo},${mail("bo-other")},18`, `${cy},${mail("cy")},18.1`].join("\n");
+    await page.locator('input[type="file"]').setInputFiles({ name: "members.csv", mimeType: "text/csv", buffer: Buffer.from(unsure, "utf8") });
+    const summary = page.getByRole("status").filter({ hasText: /left out/ });
+    await expect(summary).toBeVisible({ timeout: 20_000 });
+    await expect(summary).toContainText("1 updated");
+    await expect(summary).toContainText(
+      `1 line was left out, because the app cannot tell which member it is: ${bo}. Nothing was changed or added for that name. Add or correct it by hand in Members.`,
+    );
+    await open(page);
+    await expect(row(page, bo)).toHaveCount(1);
+    await expect(row(page, bo)).toContainText("+2.4");
+  });
+
   await test.step("put two of them into the tournament from here; the list then says so", async () => {
     await page.getByLabel(`Select ${bo}`).check();
     await page.getByLabel(`Select ${ada}`).check();

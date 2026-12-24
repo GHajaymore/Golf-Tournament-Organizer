@@ -161,6 +161,20 @@ describe("the entry list imported from a file with a Tee column", () => {
     expect(row?.courseHandicap).toBe(9);
   });
 
+  it("a cell that says there is nothing in it asks for nothing: N/A is a blank at the check, at the import and on Members", async () => {
+    as(own);
+    const file = ["Name,Email,Phone,Handicap,Tee", `${name("Fin")},${at("fin")},07700 900149,9,N/A`, `${name("Joy")},${at("joy")},07700 900150,9,none`];
+    const check = await checkTheList(file);
+    expect(wordsIn(rowOf(check, "Fin"))).not.toMatch(/tees called/);
+    expect(wordsIn(rowOf(check, "Joy"))).not.toMatch(/tees called/);
+    const res = await bringIn(file);
+    expect(res.teesNotSet, "named as a player whose tees could not be found").toBeUndefined();
+    for (const who of ["fin", "joy"]) {
+      expect(await entry(who)).toMatchObject({ preferredTee: "", teeId: null });
+      expect(await onMembers(who)).toBe("");
+    }
+  });
+
   it("CONTROL: a file with no Tee column still comes in, with nothing said about tees", async () => {
     as(own);
     await bringIn(["Name,Email,Phone,Handicap", `${name("Eve")},${at("eve")},07700 900145,9`]);
