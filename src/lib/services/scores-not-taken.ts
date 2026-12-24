@@ -18,7 +18,7 @@ import { firstHoleForRound, holeNumber } from "@/lib/domain/hole-number";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { cardRevision } from "@/lib/domain/pending-card";
 import { cardCells, cleanPickUpMarks, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
-import { cleanSaveFrom } from "@/lib/domain/save-order";
+import { lastPresses } from "@/lib/domain/save-order";
 import { cleanStrokes } from "@/lib/domain/score-payload";
 import { parseTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { onceDrawnTogether } from "@/lib/domain/tee-sheet-change";
@@ -118,7 +118,7 @@ export async function scoresNotTaken(input: {
   const marks = marksSent(sent.pickUps, clean, holes, firstHole);
   refuseANewPickUp(stage, { clean, marks }, card);
   const has = cardCells(card.strokes, card.marks);
-  const held = holesOfACopy({ cells: cardCells(clean, marks ?? []), read: readBy(sent, holes), pressed: pressedOn(sent.from, holes) });
+  const held = holesOfACopy({ cells: cardCells(clean, marks ?? []), read: readBy(sent, holes), pressed: lastPresses(sent.from, holes) });
   // The club has exactly those scores, so there is nothing to tell and nothing to wait for.
   if (held.every(({ index, cell }) => sameHole(cell, has[index]))) return { is: "there", words: "", card };
   // A hole its keeper cleared is told with the rest, blank on the card or not: a Clear is a press.
@@ -163,12 +163,6 @@ function whyNot(input: { sender: Entry; target: Entry; stage: Round; sheet: TeeS
 function readBy(sent: SentCard, holes: number): CardCell[] {
   const read = sent.read === undefined ? null : cleanStrokes(sent.read, holes);
   return read ? cardCells(read, (sent.readPickUps === undefined ? null : cleanPickUpMarks(sent.readPickUps, holes)) ?? []) : [];
-}
-
-/** The number of each hole's last press, where the save says its order; null where it says none. */
-function pressedOn(from: unknown, holes: number): readonly (number | null)[] | null {
-  const order = cleanSaveFrom(from, holes);
-  return typeof order === "string" ? null : order.n;
 }
 
 /** When staff last said they had read this round's notice; null for never. */

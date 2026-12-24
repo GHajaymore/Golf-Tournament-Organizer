@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
-import { onKeptChange, usePendingCard } from "./usePendingCard";
+import { onKeptChange, usePendingCard, type PendingCard } from "./usePendingCard";
 import { changedElsewhereWords, keptCardWords, notSentYetWords, sameHole, savedAfterAllWords, type AnyHole, type CardCell, type NotSentYet, type SaidOver } from "@/lib/domain/card-write";
 import { holesNamed } from "@/lib/domain/card-saves";
 import { answerOf, answersOf, figuresOf, keptCard, marksOf, type KeptHole } from "@/lib/domain/phone-card";
@@ -23,6 +23,7 @@ import {
   type KeptReader,
   type MatchesOnThePage,
   type RoundCardsOnThePage,
+  type SendOutcome,
   type StrandedMatchCopy,
   type StrandedStrokeCopy,
 } from "@/lib/domain/pending-card";
@@ -136,6 +137,84 @@ const strokesOf =
   (matchId, cells, read, seen, madeIn, from) =>
     ball ? doors.scores(matchId, cells, read, seen, madeIn, from, ball) : from ? doors.scores(matchId, cells, read, seen, madeIn, from) : doors.scores(matchId, cells, read, seen, madeIn);
 
+/** What the queue is told of one copy (`usePendingCard`), but for the two things that are the same of every copy with no card on the page. */
+type Queue<T> = {
+  stageId: string;
+  playerId: string;
+  drawnFrom: T | null;
+  cells: (copy: T) => readonly unknown[];
+  kept: KeptAs;
+  copyKept?: (copy: T) => unknown;
+  send: (copy: T) => Promise<SendOutcome<T>>;
+};
+/** How it was answered, and the one way off the queue where the phone's store would not keep that. */
+type SentFromHere = Pick<PendingCard<unknown>, "answered" | "clearRecovered">;
+
+/**
+ * SENT FROM HERE, WITH NO CARD ON THE PAGE: a card's own queue, for a match's copy and for a round's alike. With no card to put right, a
+ * plain refusal is the last word (`refusedIs`), and an answer is kept until it has been read (`keepsTheAnswer`).
+ */
+function useSentFromHere<T>(key: string, onSettled: (key: string) => void, queue: Queue<T>): SentFromHere {
+  const { recovered, takeUp, push, answered, clearRecovered } = usePendingCard<T>({
+    ...queue,
+    refusedIs: "kept",
+    keepsTheAnswer: true,
+  });
+  /** Put back in the queue ONCE, as it was found: its own pair, where it was made and whose it is. A page that was only opened changes none of that. */
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!recovered || pushed.current) return;
+    pushed.current = true;
+    takeUp();
+    push(recovered);
+  }, [recovered, takeUp, push]);
+
+  const settled = answered?.fate === "taken" || answered?.fate === "forgotten";
+  useEffect(() => {
+    if (settled) onSettled(key);
+  }, [settled, onSettled, key]);
+  return { answered, clearRecovered };
+}
+
+/** What such a copy says of itself: the club has it, the club has been told, or `unsent`, and why. */
+function AsAnswered({
+  sent,
+  match,
+  saved,
+  changed,
+  onDone,
+  unsent,
+}: {
+  sent: SentFromHere;
+  match: string;
+  /** Said once the club has taken it, and `changed` where it has another score on a hole of it. */
+  saved: string;
+  changed: string;
+  onDone: () => void;
+  unsent: (now: NotSentYet) => ReactNode;
+}) {
+  const { answered, clearRecovered } = sent;
+  const fate = answered?.fate;
+  if (fate === "taken") return <Saved match={match} words={saved} changed={changed} onDone={onDone} />;
+  if (fate === "forgotten") {
+    // The phone's store would not keep the answer, so the copy is still in the queue: put away with the answer, or it is sent for ever.
+    return (
+      <Block heading={TOLD} lines={[match, answered?.words ?? ""]}>
+        <GotIt
+          onClick={() => {
+            clearRecovered();
+            onDone();
+          }}
+        />
+      </Block>
+    );
+  }
+  const words = answered?.words ?? "";
+  // Refused for good, and the store would not keep it: it stays in the queue, and goes again when the page is opened.
+  const now: NotSentYet = answered?.waits ? { is: "waits", why: words } : answered?.wait === "code" ? { is: "code" } : answered?.wait === "later" || fate === "kept" ? { is: "later", why: words } : { is: "sending" };
+  return <>{unsent(now)}</>;
+}
+
 type Copy = StrandedMatchCopy["copy"];
 type FromCopy = {
   found: StrandedMatchCopy;
@@ -151,9 +230,8 @@ type FromCopy = {
  * Only a card on the screen sent its copy, and a final drawn again takes the card away: the hole sat on the phone, nobody was
  * told, and the club never heard of it.
  *
- * It is a card's queue with no card: the same hook, the copy pushed back as it was found, and the one sender for a copy that is
- * not the page's (`sendAsMade`). With no card to put right, a plain refusal is the last word (`refusedIs`), and an answer is
- * kept until it has been read (`keepsTheAnswer`). Once the answer is on the phone the copy is off the queue, so this is drawn no
+ * It is a card's queue with no card (`useSentFromHere`): the copy pushed back as it was found, and the one sender for a copy that is
+ * not the page's (`sendAsMade`). Once the answer is on the phone the copy is off the queue, so this is drawn no
  * more and the record is listed in its place; it draws the answer itself only where there is no record: taken, or a full store.
  */
 function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
@@ -161,14 +239,12 @@ function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
   const kept = keptAsRead(found, reader);
   /** The holes the club did not take from it, though it took the rest: said with the answer. */
   const [changed, setChanged] = useState("");
-  const { recovered, takeUp, push, answered, clearRecovered } = usePendingCard<Copy>({
+  const sent = useSentFromHere<Copy>(key, onSettled, {
     stageId,
     playerId: id,
     drawnFrom: null,
     cells: (copy) => copy.strokes,
     kept,
-    refusedIs: "kept",
-    keepsTheAnswer: true,
     send: async (copy) => {
       const asMade = { matchId, copy, holes: Math.max(copy.strokes.length, copy.read.length) };
       const res =
@@ -184,40 +260,17 @@ function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
       return { serverHolds: { ...copy, strokes: stored }, theirsWins: true };
     },
   });
-  /** Put back in the queue ONCE, as it was found: its own pair, where it was made and whose it is. A page that was only opened changes none of that. */
-  const pushed = useRef(false);
-  useEffect(() => {
-    if (!recovered || pushed.current) return;
-    pushed.current = true;
-    takeUp();
-    push(recovered);
-  }, [recovered, takeUp, push]);
-
-  const fate = answered?.fate;
-  const settled = fate === "taken" || fate === "forgotten";
-  useEffect(() => {
-    if (settled) onSettled(key);
-  }, [settled, onSettled, key]);
-
   const copy = keptCopy(kept, { copy: found.copy, words: "", at: "" });
-  const { match } = keptCardWords(copy);
-  if (fate === "taken") return <Saved match={match} words={savedAfterAllWords(copy, reader.door === "me" ? "your" : "this phone's")} changed={changed} onDone={() => onDone(key)} />;
-  if (fate === "forgotten") {
-    // The phone's store would not keep the answer, so the copy is still in the queue: put away with the answer, or it is sent for ever.
-    return (
-      <Block heading={TOLD} lines={[match, answered?.words ?? ""]}>
-        <GotIt
-          onClick={() => {
-            clearRecovered();
-            onDone(key);
-          }}
-        />
-      </Block>
-    );
-  }
-  // Refused for good, and the store would not keep it: it stays in the queue, and goes again when the page is opened.
-  const now: NotSentYet = answered?.wait === "code" ? { is: "code" } : answered?.wait === "later" || fate === "kept" ? { is: "later", why: answered?.words ?? "" } : { is: "sending" };
-  return <NotSent found={found} reader={reader} now={now} />;
+  return (
+    <AsAnswered
+      sent={sent}
+      match={keptCardWords(copy).match}
+      saved={savedAfterAllWords(copy, reader.door === "me" ? "your" : "this phone's")}
+      changed={changed}
+      onDone={() => onDone(key)}
+      unsent={(now) => <NotSent found={found} reader={reader} now={now} />}
+    />
+  );
 }
 
 /** One stroke card for the club, exactly as it was made: whose, what was read, and which press on each hole was the last. */
@@ -244,15 +297,13 @@ function StrandedStrokes({ found, send, onSettled, onDone }: { found: StrandedSt
   const { key, stageId, playerId, kept, from } = found;
   const [changed, setChanged] = useState("");
   const inFull = (card: KeptHole[]) => ({ strokes: card, read: found.read ?? [], from });
-  const { recovered, takeUp, push, answered, clearRecovered } = usePendingCard<KeptHole[]>({
+  const sent = useSentFromHere<KeptHole[]>(key, onSettled, {
     stageId,
     playerId,
     drawnFrom: found.read,
     cells: answersOf,
     kept,
     copyKept: inFull,
-    refusedIs: "kept",
-    keepsTheAnswer: true,
     send: async (card) => {
       const read = card.map((_, i) => found.read?.[i] ?? null);
       const res = await send({ stageId, playerId, by: kept.by.playerId, card: figuresOf(card), read: figuresOf(read), pickUps: marksOf(card), readPickUps: marksOf(read), from });
@@ -281,38 +332,18 @@ function StrandedStrokes({ found, send, onSettled, onDone }: { found: StrandedSt
       return { serverHolds: now, theirsWins: true };
     },
   });
-  const pushed = useRef(false);
-  useEffect(() => {
-    if (!recovered || pushed.current) return;
-    pushed.current = true;
-    takeUp();
-    push(recovered);
-  }, [recovered, takeUp, push]);
-
-  const fate = answered?.fate;
-  const settled = fate === "taken" || fate === "forgotten";
-  useEffect(() => {
-    if (settled) onSettled(key);
-  }, [settled, onSettled, key]);
-
   const copy = keptCopy(kept, { copy: inFull(found.card), words: "", at: "" });
   const { match, held } = keptCardWords(copy);
-  const words = answered?.words ?? "";
-  if (fate === "taken") return <Saved match={match} words={savedAfterAllWords(copy, `${kept.holder ?? "that player"}'s`)} changed={changed} onDone={() => onDone(key)} />;
-  if (fate === "forgotten") {
-    return (
-      <Block heading={TOLD} lines={[match, words]}>
-        <GotIt
-          onClick={() => {
-            clearRecovered();
-            onDone(key);
-          }}
-        />
-      </Block>
-    );
-  }
-  const now: NotSentYet = answered?.waits ? { is: "waits", why: words } : answered?.wait === "code" ? { is: "code" } : answered?.wait === "later" || fate === "kept" ? { is: "later", why: words } : { is: "sending" };
-  return <Block heading={NOT_SENT} lines={[match, notSentYetWords({ kind: "card", names: null, holder: kept.holder }, now), held]} />;
+  return (
+    <AsAnswered
+      sent={sent}
+      match={match}
+      saved={savedAfterAllWords(copy, `${kept.holder ?? "that player"}'s`)}
+      changed={changed}
+      onDone={() => onDone(key)}
+      unsent={(now) => <Block heading={NOT_SENT} lines={[match, notSentYetWords(copy, now), held]} />}
+    />
+  );
 }
 
 /**

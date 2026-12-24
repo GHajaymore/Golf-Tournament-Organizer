@@ -1,5 +1,6 @@
 import { holeNumber } from "@/lib/domain/hole-number";
 import { answerOf, figureOf, holeWords, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { lastPresses } from "@/lib/domain/save-order";
 
 /**
  * SAVE ONLY WHAT THIS SCREEN CHANGED, AND ONLY IF THE STORED VALUE IS THE ONE
@@ -433,8 +434,8 @@ function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
   const holes = Array.from({ length: Math.max(cells.length, read.length) }, (_, i) => i).filter((i) => (cells[i] ?? null) !== null || (read[i] ?? null) !== null);
   const at = (i: number): number => holeNumber(i, kept.firstHole ?? 1);
   if (kept.kind === "card") {
-    const { from } = of as { from?: { n?: unknown } | null };
-    const sent = holesOfACopy({ cells: cells.map((v) => answerOf(v as KeptHole)), read: read.map((v) => answerOf(v as KeptHole)), pressed: Array.isArray(from?.n) ? (from.n as unknown[]) : null });
+    const pressed = lastPresses((of as { from?: unknown }).from, cells.length);
+    const sent = holesOfACopy({ cells: cells.map((v) => answerOf(v as KeptHole)), read: read.map((v) => answerOf(v as KeptHole)), pressed });
     return sent.length ? `Scores, ${sent.map(({ index, cell }) => strokesSaid({ hole: at(index), strokes: cell })).join(", ")}.` : "";
   }
   if (kept.kind === "holes") {
@@ -469,7 +470,7 @@ export type HoleNotTaken = { hole: number; sent: CardCell | readonly CardCell[];
  * (`SaveFrom`): those holes and no others, and one of them with no score was cleared. Without it, the holes with a score that is not
  * just the one the page had read. A blank is then left out: cleared or never entered, nobody can say.
  */
-export function holesOfACopy(copy: { cells: readonly CardCell[]; read: readonly CardCell[]; pressed: readonly unknown[] | null }): { index: number; cell: CardCell }[] {
+export function holesOfACopy(copy: { cells: readonly CardCell[]; read: readonly CardCell[]; pressed: readonly (number | null)[] | null }): { index: number; cell: CardCell }[] {
   const { cells, read, pressed } = copy;
   return cells.flatMap((cell, index) => ((pressed ? (pressed[index] ?? null) !== null : cell !== null && cell !== (read[index] ?? null)) ? [{ index, cell }] : []));
 }
