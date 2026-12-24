@@ -1,0 +1,10 @@
+[
+  {
+    "what": "the line left after a successful check. Red: both browser tests",
+    "file": "src/components/DrawNotChecked.tsx",
+    "from": "const asks = owed !== null && owed !== answer?.to;",
+    "to": "const asks = [owed, answer].some((x) => x !== null);",
+    "spec": "e2e/a-draw-owed-a-check.spec.ts",
+    "project": "phone"
+  }
+]
