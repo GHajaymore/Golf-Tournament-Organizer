@@ -245,17 +245,20 @@ describe("one desk says Ann won, the other says Dee won, and the tie had no resu
   });
 });
 
-const { reportBracketResult: reportFromAPhone } = await import("@/app/actions/tournament");
+const { reportBracketResult: reportFromAPhone, rejectBracketReport: turnsDown } = await import("@/app/actions/tournament");
+const { otherResultsReported } = await import("@/lib/services/knockout-result");
 
 /**
  * THE FIRST REPORT DOES NOT VANISH (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, "Follows"). A tie holds one report and
  * a second is written over it. Where the OTHER player put a different winner over it, one line on Recent changes says what both reported.
- * A player who corrects her own, or a second report that names the same winner, writes nothing extra. What the desk's two screens
+ * A player who corrects her own, or a second report that names the same winner, writes nothing extra. And beside the report that waits the
+ * desk is told where the two disagree by the LAST thing each of them said (fifteenth sheet, item 9: D1 to D9). What the desk's two screens
  * draw of it is `knockout-ties-on-score-entry.test.tsx`'s, and the whole way through is the browser's (`organizer-knockout-report.spec.ts`).
  */
 describe("the other player reports another winner over a report that waits", () => {
-  // Five past two at a club in New York, on a summer's day: worked by hand, four hours behind.
-  const FIVE_PAST_TWO = new Date("2026-06-12T18:05:00Z");
+  // A summer's day at a club in New York: worked by hand, four hours behind, so five past two there is five past six.
+  const IN_NEW_YORK = { "14:05": "18:05", "14:10": "18:10", "14:20": "18:20", "14:30": "18:30", "14:40": "18:40" } as const;
+  type Clock = keyof typeof IN_NEW_YORK;
   const zone = (timeZone: string) => watch.organization.update({ where: { id: organizationId }, data: { timeZone } });
   beforeAll(async () => void (await zone("America/New_York")));
   afterAll(async () => void (await zone("")));
@@ -271,13 +274,21 @@ describe("the other player reports another winner over a report that waits", () 
       session = before;
     }
   }
+  /** Sent at that minute: the report and its line on Recent changes carry one instant, and it is set back to it here. */
+  async function sendsAt(w: World, clock: Clock, report: Sent): Promise<void> {
+    expect(await sends(w, report), `FIXTURE: ${report.join(" ")}`).toEqual({ ok: true });
+    const row = await watch.bracketReport.findFirstOrThrow({ where: { eventId: w.eventId } });
+    const then = { createdAt: new Date(`2026-06-12T${IN_NEW_YORK[clock]}:00Z`) };
+    await watch.bracketReport.update({ where: { id: row.id }, data: then });
+    const lines = await watch.auditLog.updateMany({ where: { eventId: w.eventId, action: "knockout.report", createdAt: row.createdAt }, data: then });
+    expect(lines.count, "FIXTURE: the report's own line, at the report's own instant").toBe(1);
+  }
   /** These reports, one after the other, the first of them at five past two. */
   async function sent(...reports: Sent[]): Promise<World> {
     const w = await medal(true);
-    for (const [i, r] of reports.entries()) {
-      expect(await sends(w, r), `FIXTURE: ${r.join(" ")}`).toEqual({ ok: true });
-      if (i === 0) await watch.bracketReport.updateMany({ where: { eventId: w.eventId }, data: { createdAt: FIVE_PAST_TWO } });
-    }
+    const [first, ...rest] = reports;
+    await sendsAt(w, "14:05", first);
+    for (const r of rest) expect(await sends(w, r), `FIXTURE: ${r.join(" ")}`).toEqual({ ok: true });
     return w;
   }
   const allLines = async (w: World) => (await watch.auditLog.findMany({ where: { eventId: w.eventId }, orderBy: [{ createdAt: "asc" }, { id: "asc" }], select: { action: true, detail: true } }));
@@ -310,6 +321,58 @@ describe("the other player reports another winner over a report that waits", () 
     expect(await replaced(w)).toEqual([]);
     expect((await allLines(w)).filter((l) => l.action.startsWith("knockout."))).toEqual(await reportLines(w));
     expect(await reportLines(w)).toHaveLength(reports.length);
+  });
+
+  /** What the desk's two screens are given to say beside the report that waits: who reported the other result, and the club's time. */
+  const beside = async (w: World) => {
+    const rows = await watch.bracketReport.findMany({ where: { eventId: w.eventId } });
+    return Object.fromEntries(await otherResultsReported(w.eventId, "America/New_York", rows));
+  };
+  /** One of the ruling's rows: what was sent and when, the report that waits, who is said beside it ("" for nobody), and the lines written. */
+  type SentAt = [at: Clock, by: Finalist, winner: Finalist, margin: string];
+  type Row = { row: string; reports: SentAt[]; waiting: Sent; says: readonly [Finalist, Clock] | ""; lines: number };
+  const D1: SentAt[] = [["14:05", "Ann", "Ann", "3&2"], ["14:20", "Dee", "Dee", "1 up"]];
+  const D4: SentAt[] = [...D1, ["14:30", "Dee", "Ann", "3&2"]];
+  const DISAGREE: Row[] = [
+    { row: "D1. Dee's over Ann's, another winner", reports: D1, waiting: ["Dee", "Dee", "1 up"], says: ["Ann", "14:05"], lines: 1 },
+    { row: "D2. and Dee corrects her own margin: they disagree still", reports: [...D1, ["14:30", "Dee", "Dee", "2&1"]], waiting: ["Dee", "Dee", "2&1"], says: ["Ann", "14:05"], lines: 1 },
+    { row: "D3. and Ann reports that Dee won: they agree", reports: [...D1, ["14:30", "Ann", "Dee", "1 up"]], waiting: ["Ann", "Dee", "1 up"], says: "", lines: 1 },
+    { row: "D4. and Dee corrects hers to Ann: they agree", reports: D4, waiting: ["Dee", "Ann", "3&2"], says: "", lines: 1 },
+    { row: "D5. D4, and Dee changes back: they disagree again", reports: [...D4, ["14:40", "Dee", "Dee", "1 up"]], waiting: ["Dee", "Dee", "1 up"], says: ["Ann", "14:05"], lines: 1 },
+    { row: "D6. and Ann sends hers again: it is Dee who said the other result", reports: [...D1, ["14:30", "Ann", "Ann", "3&2"]], waiting: ["Ann", "Ann", "3&2"], says: ["Dee", "14:20"], lines: 2 },
+    { row: "D7. Ann corrects her own margin first: the time is of her last", reports: [["14:05", "Ann", "Ann", "3&2"], ["14:10", "Ann", "Ann", "2&1"], ["14:20", "Dee", "Dee", "1 up"]], waiting: ["Dee", "Dee", "1 up"], says: ["Ann", "14:10"], lines: 1 },
+    { row: "D9. Dee names Ann too, by another margin", reports: [["14:05", "Ann", "Ann", "3&2"], ["14:20", "Dee", "Ann", "2&1"]], waiting: ["Dee", "Ann", "2&1"], says: "", lines: 0 },
+    // Not in the ruling's table, and it follows from its rule.
+    { row: "each says that the other one won", reports: [["14:05", "Ann", "Dee", "3&2"], ["14:20", "Dee", "Ann", "1 up"]], waiting: ["Dee", "Ann", "1 up"], says: ["Ann", "14:05"], lines: 1 },
+    { row: "one report", reports: [["14:05", "Ann", "Ann", "3&2"]], waiting: ["Ann", "Ann", "3&2"], says: "", lines: 0 },
+    { row: "Ann corrects her own winner, and Dee has said nothing", reports: [["14:05", "Ann", "Ann", "3&2"], ["14:10", "Ann", "Dee", "3&2"]], waiting: ["Ann", "Dee", "3&2"], says: "", lines: 0 },
+  ];
+  it.each(DISAGREE)("beside the report that waits: $row", async ({ reports, waiting, says, lines }) => {
+    const w = await medal(true);
+    for (const [clock, ...report] of reports) await sendsAt(w, clock, report);
+    const [by, winner, margin] = waiting;
+    expect(await waits(w), "CONTROL: the report that waits").toEqual([{ reportedById: w.id[by], winnerId: w.id[winner], result: margin }]);
+    expect(await beside(w)).toEqual(says ? { [FIRST]: { by: `${TAG} ${says[0]}`, at: says[1] } } : {});
+    expect(await replaced(w), "Report replaced, on Recent changes").toHaveLength(lines);
+  });
+  it("beside the report that waits: D8. Dee's was turned down and she reports the same again, so Ann's of before is not said of it", async () => {
+    const w = await medal(true);
+    for (const [clock, ...report] of D1) await sendsAt(w, clock, report);
+    expect(Object.keys(await beside(w)), "CONTROL: they disagree until it is turned down").toEqual([FIRST]);
+    expect(await turnsDown(FIRST, { by: w.id.Dee, winnerId: w.id.Dee, margin: "1 up" }), "FIXTURE").toMatchObject({ ok: true });
+    await sendsAt(w, "14:40", ["Dee", "Dee", "1 up"]);
+    expect(await beside(w)).toEqual({});
+    expect(await replaced(w), "the line about the first two is there, and no other").toHaveLength(1);
+  });
+  it("a report left waiting from before the draw changed is of another tie: nothing is said of it beside Dee's, or on the record", async () => {
+    const w = await medal(true);
+    await sendsAt(w, "14:05", ["Ann", "Ann", "3&2"]);
+    // The tie Ann reported held Eve and not Dee, as its row says.
+    await watch.bracketReport.updateMany({ where: { eventId: w.eventId }, data: { players: `${w.id.Ann}|${w.id.Eve}` } });
+    await sendsAt(w, "14:20", ["Dee", "Dee", "1 up"]);
+    expect(await waits(w), "CONTROL: Dee's waits").toEqual([{ reportedById: w.id.Dee, winnerId: w.id.Dee, result: "1 up" }]);
+    expect(await beside(w), "Ann's report of another tie is said of this one").toEqual({});
+    expect(await replaced(w), "Ann never reported beating Dee").toEqual([]);
   });
 
   it("CONTROL. a report that is refused, or that finds none waiting, replaces nothing", async () => {

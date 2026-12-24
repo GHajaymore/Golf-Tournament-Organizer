@@ -5841,20 +5841,10 @@ export async function reportBracketResult(
   const mine = await myPlayerIds(eventId, session.email);
   const margin = cleanMargin(result);
   // Every check of the tie, and the report's row, under the event's lock (`fileTieReportUnderLock`, 5.2).
+  // Its line on Recent changes too, in the same write.
   const { fileTieReportUnderLock } = await import("@/lib/services/knockout-result");
   const filed = await fileTieReportUnderLock({ eventId, key, winnerId, result: margin, seen: sides, reporterIds: mine, actor: session.name || "system", at: new Date() });
   if (!filed.ok) return { ok: false, error: filed.error };
-
-  const { tie, reporterId } = filed;
-  const m = tie.match;
-  const reporter = m.a.playerId === reporterId ? m.a.name : m.b.name;
-  const winner = m.a.playerId === winnerId ? m.a.name : m.b.name;
-  const loser = m.a.playerId === winnerId ? m.b.name : m.a.name;
-  await logAudit(
-    eventId,
-    "knockout.report",
-    `${tie.round}: ${winner} beat ${loser}${margin ? ` ${margin}` : ""}, reported by ${reporter} for approval`,
-  );
   await refresh();
   return { ok: true };
 }

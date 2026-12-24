@@ -219,10 +219,10 @@ describe("the ties as Score entry lists them", () => {
 });
 
 /**
- * THE OTHER PLAYER REPORTED THE OTHER RESULT (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, "Follows"): a tie holds one
- * report, the last, and the desk is told of the one it was put over, before it approves. `other`: who, and the club's time.
+ * THE OTHER PLAYER REPORTED THE OTHER RESULT (Golf Product Lead, 24 Dec 2026, fifteenth sheet, item 9): a tie holds one report, the
+ * last, and the desk is told before it approves where the other player's last names the other winner. `other`: who, and the club's time.
  */
-describe("a report put over the other player's says so, on Score entry's card and on the Bracket's list", () => {
+describe("a report the other player disagrees with says so, on Score entry's card and on the Bracket's list", () => {
   const TOLD = "P Invented 1 reported the other result at 14:05. Ask both players before you approve.";
   const report = (other: { by: string; at: string } | null) => ({ key: "winners-0-0", winnerId: "p4", result: "1 up", reportedBy: "P Invented 4", reportedById: "p4", other });
   const drawn = async (other: { by: string; at: string } | null) => {
@@ -241,7 +241,7 @@ describe("a report put over the other player's says so, on Score entry's card an
     expect(html.indexOf(TOLD)).toBeGreaterThan(html.indexOf("Reported by P Invented 4"));
   });
 
-  it.each(SCREENS)("CONTROL. %s: nothing of it where no report was put over another", async (screen) => {
+  it.each(SCREENS)("CONTROL. %s: nothing of it where nobody disagrees", async (screen) => {
     const html = (await drawn(null))[screen];
     expect(html).toContain("Reported by P Invented 4");
     expect(html).not.toContain("the other result");

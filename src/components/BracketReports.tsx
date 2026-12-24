@@ -2,6 +2,7 @@
 import { useState, useTransition } from "react";
 import { approveBracketReport, rejectBracketReport } from "@/app/actions/tournament";
 import { reportShown } from "@/lib/domain/drawn-as-seen";
+import { otherResultWords, type OtherResult } from "@/lib/domain/knockout-ties";
 
 export interface BracketReportRow {
   key: string;
@@ -15,6 +16,8 @@ export interface BracketReportRow {
   result: string;
   reportedBy: string;
   reportedById: string;
+  /** The other player, where the last thing he reported names the other winner. */
+  other?: OtherResult | null;
 }
 
 /**
@@ -80,6 +83,7 @@ export function BracketReports({ rows }: { rows: BracketReportRow[] }) {
                 {r.a} v {r.b}: <strong>{r.winner}</strong> won{r.result ? ` ${r.result}` : ""}
               </div>
               <div style={{ fontSize: 13, color: "var(--color-neutral-500)" }}>Reported by {r.reportedBy}</div>
+              {r.other && <div style={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{otherResultWords(r.other)}</div>}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <button

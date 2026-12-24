@@ -41,7 +41,7 @@ import { flightLabel } from "@/lib/domain/flight-label";
 import { loneFlightWords, loneHasLeftRefusal, wonWithoutAMatch, type LoneFlight } from "@/lib/domain/flight-of-one";
 import { firstPlaceLineOf } from "@/lib/domain/prize-line";
 import { bracketDraws, myTie, tieByKey, tieReportRefusal } from "@/lib/domain/my-tie";
-import { drawRoundWords, laterTieHold, playOffShows, thirdPlaceCard, thirdPlaceFrom, type TieHold } from "@/lib/domain/knockout-ties";
+import { drawRoundWords, laterTieHold, playOffShows, thirdPlaceCard, thirdPlaceFrom, type OtherResult, type TieHold } from "@/lib/domain/knockout-ties";
 import { beatWords } from "@/lib/domain/knockout-play-by";
 import { matchHasBegun } from "@/lib/domain/single-match";
 import { resolveThirdPlace, THIRD_PLACE_IN_FLIGHTS } from "@/lib/domain/third-place";
@@ -182,6 +182,54 @@ export function reportSetAsideLine(said: ReportSaid & { clock: string; now: TieN
 /** The club's own Set aside (the press "Turn down"), on the record: who reported what, when, and that the tie is open. */
 function reportTurnedDownLine(said: ReportSaid & { clock: string; draw: string }): string {
   return [`Report set aside: ${reportedHow(said)} at ${said.clock}; the tie stays open.`, said.draw].filter(Boolean).join(" ");
+}
+
+/**
+ * A report put over the other player's, who named the other winner (Golf Product Lead, 24 Dec 2026, fourteenth sheet, section 1, "Follows"):
+ * a tie holds one report, so what the first said is kept here.
+ */
+function reportReplacedLine(was: ReportSaid & { clock: string }, now: ReportSaid): string {
+  return `Report replaced: ${reportedHow(was)} at ${was.clock}; ${reportedHow({ ...now, reporter: `${now.reporter} then` })}.`;
+}
+
+/** The Recent changes line of every report a player files. Read back by `otherResultsReported`, just below. */
+function reportLine(said: { round: string; winner: string; loser: string; margin: string; reporter: string }): string {
+  return `${said.round}: ${said.winner} beat ${said.loser}${marginSaid(said.margin)}, reported by ${said.reporter} for approval`;
+}
+const REPORTED_BY = /, reported by (.+) for approval$/;
+
+/**
+ * WHERE THE TWO PLAYERS DISAGREE, for each report that waits, by tie (Golf Product Lead, 24 Dec 2026, fifteenth sheet, item 9): the LAST
+ * thing the player whose report is not waiting reported names the other winner. Who that is, and when, on the club's clock. A player who
+ * corrects his own report is still disagreed with, and two who come to agree are not.
+ *
+ * A tie holds one report, so what the other said last is on the line his own report wrote. The line is about the report's row
+ * (`AuditLog.matchId`, a line's subject), which goes when the report is approved, turned down or set aside: the next starts afresh.
+ *
+ * One read, and none where no report waits.
+ */
+export async function otherResultsReported(
+  eventId: string,
+  timeZone: string,
+  waiting: readonly { id: string; key: string; reportedBy: string; reportedById: string; winnerId: string }[],
+): Promise<Map<string, OtherResult>> {
+  if (waiting.length === 0) return new Map();
+  const lines = await prisma.auditLog.findMany({
+    where: { eventId, action: "knockout.report", matchId: { in: waiting.map((r) => r.id) } },
+    orderBy: { createdAt: "desc" },
+    select: { matchId: true, createdAt: true, detail: true },
+  });
+  const said = lines.map((l) => ({ ...l, by: REPORTED_BY.exec(l.detail)?.[1] ?? "" }));
+  return new Map(
+    waiting.flatMap((r): [string, OtherResult][] => {
+      const other = said.find((l) => l.matchId === r.id && l.by !== "" && l.by !== r.reportedBy);
+      if (!other) return [];
+      // Each of the two says who won, he or the other: they disagree where both claim it, or neither does.
+      const theOtherClaimsIt = other.detail.includes(`: ${other.by} beat `);
+      if (theOtherClaimsIt !== (r.winnerId === r.reportedById)) return [];
+      return [[r.key, { by: other.by, at: clubClock(other.createdAt, timeZone) }]];
+    }),
+  );
 }
 
 /** What every line calls somebody whose row is gone. */
@@ -605,7 +653,7 @@ export async function fileTieReportUnderLock(input: {
   reporterIds: ReadonlySet<string>;
   actor: string;
   at: Date;
-}): Promise<{ ok: true; tie: NonNullable<ReturnType<typeof tieByKey>>; reporterId: string } | { ok: false; error: string }> {
+}): Promise<{ ok: true } | { ok: false; error: string }> {
   return refusedIfBusy(
     () =>
       prisma.$transaction(async (tx) => {
@@ -627,12 +675,29 @@ export async function fileTieReportUnderLock(input: {
         await writeTheDrawDown(tx, input.eventId, state, "report", input.actor);
         const players = tiePlayers(m);
         const margin = cleanMargin(input.result);
-        await tx.bracketReport.upsert({
-          where: { eventId_key: { eventId: input.eventId, key: input.key } },
-          create: { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: margin, reportedById: reporterId, reportedBy, players },
+        const tieAt = { eventId_key: { eventId: input.eventId, key: input.key } };
+        // One report a tie: what this one is written over goes with it, so the other player's other result is put on the record first.
+        const was = await tx.bracketReport.findUnique({ where: tieAt });
+        const inThisTie = (id: string) => id === m.a.playerId || id === m.b.playerId;
+        const wasOf = was ? sidesRead(was.players) : null;
+        const ofThisTie = was !== null && (wasOf ? tieHolds(m, wasOf) : inThisTie(was.reportedById) && inThisTie(was.winnerId));
+        // One left waiting from before the draw changed is nobody's in this tie: its row goes, and what was said on it is not said of this one.
+        if (was && !ofThisTie) await tx.bracketReport.delete({ where: { id: was.id } });
+        if (was && ofThisTie && was.reportedById !== reporterId && was.winnerId !== input.winnerId) {
+          const first = { reporter: was.reportedBy, won: was.winnerId === was.reportedById, other: reportedBy, margin: was.result };
+          const second = { reporter: reportedBy, won: input.winnerId === reporterId, other: was.reportedBy, margin };
+          const detail = reportReplacedLine({ ...first, clock: clubClock(was.createdAt, state.timeZone) }, second);
+          await tx.auditLog.create({ data: { eventId: input.eventId, actor: input.actor, action: "knockout.report-replaced", detail, createdAt: input.at } });
+        }
+        const filed = await tx.bracketReport.upsert({
+          where: tieAt,
+          create: { eventId: input.eventId, key: input.key, winnerId: input.winnerId, result: margin, reportedById: reporterId, reportedBy, players, createdAt: input.at },
           update: { winnerId: input.winnerId, result: margin, reportedById: reporterId, reportedBy, players, createdAt: input.at },
         });
-        return { ok: true as const, tie, reporterId };
+        const [winner, loser] = m.a.playerId === input.winnerId ? [m.a.name, m.b.name] : [m.b.name, m.a.name];
+        const line = reportLine({ round: tie.round, winner, loser, margin, reporter: reportedBy });
+        await tx.auditLog.create({ data: { eventId: input.eventId, matchId: filed.id, actor: input.actor, action: "knockout.report", detail: line, createdAt: input.at } });
+        return { ok: true as const };
       }, UNDER_THE_EVENT_LOCK),
     EVENT_BUSY_REFUSAL,
   );

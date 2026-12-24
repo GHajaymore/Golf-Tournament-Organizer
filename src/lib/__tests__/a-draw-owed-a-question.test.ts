@@ -53,7 +53,9 @@ const NEW = [5, 1, 2, 3].map(P);
 const event = () => fake.db.Event[0] as Row;
 const medal = () => fake.db.Stage[0] as Row;
 const drawn = () => JSON.parse(event().bracketDraw as string);
-const lines = () => ((fake.db.AuditLog ?? []) as Row[]).map((l) => `${l.actor}: ${l.detail}`);
+/** What the record says of the draw: a player's report writes a line of its own beside it (`reportLines`). */
+const lines = () => ((fake.db.AuditLog ?? []) as Row[]).filter((l) => l.action !== "knockout.report").map((l) => `${l.actor}: ${l.detail}`);
+const reportLines = () => ((fake.db.AuditLog ?? []) as Row[]).filter((l) => l.action === "knockout.report");
 const busy = () => {
   fake.hooks.onLock = () => {
     throw new Error("canceling statement due to lock timeout");
@@ -308,6 +310,7 @@ describe("a result, a report and an approval ask an owed draw first", () => {
       expect(answer).toMatchObject({ ok: true });
       expect(JSON.stringify(answer)).not.toContain("draw has changed");
       expect([reports(), drawn(), lines()]).toEqual([1, NOW, [`zz Sec: ${CHANGED}`]]);
+      expect(reportLines(), "the report's own line, about the row it is kept on").toMatchObject([{ matchId: (fake.db.BracketReport as Row[])[0].id, detail: expect.stringMatching(/: zz p02 beat zz p03 3&2, reported by zz p02 for approval$/) }]);
     });
   });
 

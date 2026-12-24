@@ -19,7 +19,7 @@ import { BracketView } from "@/components/boards/BracketView";
 import { BracketReports, type BracketReportRow } from "@/components/BracketReports";
 import { DisqualifiedInDrawAdvice } from "@/components/DisqualifiedInDrawAdvice";
 import { DrawNotChecked } from "@/components/DrawNotChecked";
-import { disqualifiedInDraw } from "@/lib/services/knockout-result";
+import { disqualifiedInDraw, otherResultsReported } from "@/lib/services/knockout-result";
 import { drawMayBeChecked } from "@/lib/domain/bracket";
 import { openTieReport } from "@/lib/domain/my-tie";
 import { toPlay, playByFormRounds } from "@/lib/domain/knockout-play-by";
@@ -95,14 +95,15 @@ export default async function BracketPage() {
   // off the draw on screen, so the list and the bracket cannot disagree about
   // who is in the tie; a report for a tie the draw no longer holds is left out
   // here and set aside by `approveBracketReport` if anybody reaches it.
-  const reports: BracketReportRow[] = isStaff
-    ? (await prisma.bracketReport.findMany({ where: { eventId: session.eventId }, orderBy: { createdAt: "asc" } }))
-        .map((r) => {
-          const open = openTieReport(draws, r);
-          return open ? { key: r.key, ...open, winnerId: r.winnerId, result: r.result, reportedBy: r.reportedBy, reportedById: r.reportedById } : null;
-        })
-        .filter((r): r is BracketReportRow => r !== null)
-    : [];
+  const filed = isStaff ? await prisma.bracketReport.findMany({ where: { eventId: session.eventId }, orderBy: { createdAt: "asc" } }) : [];
+  // Where the other player says that the other one won: one read more, and only while a report waits.
+  const others = await otherResultsReported(session.eventId, state.timeZone, filed);
+  const reports: BracketReportRow[] = filed
+    .map((r): BracketReportRow | null => {
+      const open = openTieReport(draws, r);
+      return open ? { key: r.key, ...open, winnerId: r.winnerId, result: r.result, reportedBy: r.reportedBy, reportedById: r.reportedById, other: others.get(r.key) } : null;
+    })
+    .filter((r): r is BracketReportRow => r !== null);
 
   // The latest score the draw was not asked about (`Stage.drawOwedAt`), or null: nothing is asked of a completed tournament's draw,
   // nor of one there is nothing to check in (`drawMayBeChecked`).

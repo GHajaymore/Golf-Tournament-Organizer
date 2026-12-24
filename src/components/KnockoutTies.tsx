@@ -3,7 +3,7 @@ import { useState, useTransition } from "react";
 import { recordTieResult, approveBracketReport, rejectBracketReport, keepMyMatchResult, clearMatch } from "@/app/actions/tournament";
 import { undoTieResult } from "@/app/actions/knockout-results";
 import { reportShown } from "@/lib/domain/drawn-as-seen";
-import { goesThroughWords, playOffShows, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
+import { goesThroughWords, otherResultWords, playOffShows, THIRD_PLACE_KEY, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
 import { bringIntoView } from "@/lib/bring-into-view";
 import type { HoleResult } from "@/lib/domain/types";
 import { Icon } from "./Icon";
@@ -189,6 +189,7 @@ function TieRow({ tie, said, onSaid }: { tie: EntryTie; said: string; onSaid: (s
             <div style={{ display: "flex", flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
               <span style={{ ...PLAIN, flex: "1 1 12rem", minWidth: 0 }}>
                 Reported by {tie.report.reportedBy}: <strong>{tie.report.winner}</strong> won{tie.report.margin}
+                {tie.report.other && <span style={{ display: "block", fontWeight: 600 }}>{otherResultWords(tie.report.other)}</span>}
               </span>
               <button
                 type="button"

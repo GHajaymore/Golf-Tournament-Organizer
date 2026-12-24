@@ -625,3 +625,11 @@ who reported, who won, the margin as the row holds it) and are taken only while 
 (`reportAsThePageShowed`, through `reportAsSeenUnderLock`). It is asked straight after the lock, before an owed draw is
 asked: a refused press writes nothing at all. After a refusal the page is NOT refreshed, so a second press can never
 approve a report nobody has read. Never compare by the clock: replaced and then filed again as it was, it is the one shown.
+
+**The first report does not vanish (24 Dec 2026).** Where the OTHER player puts a different winner over a report that waits,
+`fileTieReportUnderLock` writes one Recent changes line ("Report replaced: …", `knockout.report-replaced`); a player's own
+correction writes none. And both screens say beside the report that waits who reported the other result and when, while the
+LAST thing each of the two reported names a different winner (`otherResultsReported`: one read of `AuditLog`, and none where
+no report waits). It reads the other player's last `knockout.report` line, which is about the report's own row (`matchId`):
+the row goes when the report is approved, turned down or set aside, or when a report of another tie, left from before the draw
+changed, is written over: nothing said before that is said of the next one. That line is written in the report's own transaction.
