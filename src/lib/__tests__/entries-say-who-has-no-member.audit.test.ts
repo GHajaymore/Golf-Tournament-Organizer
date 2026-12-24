@@ -1,0 +1,124 @@
+import "dotenv/config";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+
+const jar = vi.hoisted(() => new Map<string, string>());
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (name: string) => {
+      const value = jar.get(name);
+      return value === undefined ? undefined : { name, value };
+    },
+    set: (name: string, value: string) => void jar.set(name, value),
+    delete: (name: string) => void jar.delete(name),
+  }),
+  headers: async () => new Headers(),
+}));
+vi.mock("next/cache", () => ({
+  revalidatePath: () => {},
+  revalidateTag: () => {},
+  unstable_cache: (fn: unknown) => fn,
+}));
+
+import { addSignup, importCsvSignups } from "@/app/actions/tournament";
+import { registerForEvent } from "@/app/actions/register";
+import { addFieldToRoster } from "@/app/actions/roster";
+import { MARK, at, TOM, cleanup, secretary, club, asTheSecretary, provedAs, member, entriesOf, twoToms, csv } from "./entries-doors-fixtures";
+
+/**
+ * WHERE THE APP IS NOT SURE WHICH MEMBER AN ENTRY IS, IT SAYS SO (Golf Product Lead, 24 Dec 2026, section 4c 2 to 4), ON REAL ROWS.
+ *
+ * The Entries doors file such an entry under nobody and write on no member, which is right, and said nothing: the secretary took
+ * the entry for the member's. Now Add player, the entry list and "add the field to Members" name them. The entry link, which
+ * anybody can open, never does: it would tell a stranger who is on the club's list.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/entries-say-who-has-no-member.audit.test.ts
+ */
+
+const prisma = new PrismaClient();
+let organizerId = "";
+beforeAll(async () => {
+  await cleanup(prisma);
+  organizerId = await secretary(prisma);
+});
+afterAll(async () => {
+  try {
+    await cleanup(prisma);
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+const ANN = `${MARK} Ann Moss`;
+const NOT_LINKED = `1 player was entered without a link to Members, because the app cannot tell which member it is: ${TOM}. Nothing was changed in Members.`;
+
+describe("Add player", () => {
+  it("a name two members share: entered, and said to have no link to Members", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say add unsure");
+    await asTheSecretary(jar, organizerId, t.eventId);
+    const r = await addSignup({ name: TOM, handicap: 16 });
+    expect(r.ok, r.error).toBe(true);
+    expect(r.said ?? "").toContain(NOT_LINKED);
+    expect((await entriesOf(prisma, t)).map((e) => e.memberId)).toEqual([null]);
+  });
+
+  it("control: the son by his handicap ID, and a guest of the name, are entered with nothing said about Members", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say add sure");
+    await asTheSecretary(jar, organizerId, t.eventId);
+    const son = await addSignup({ name: TOM, ghin: "7002", handicap: 20.5 });
+    const guest = await addSignup({ name: ANN, handicap: 16, standing: "guest" });
+    expect([son.ok, guest.ok]).toEqual([true, true]);
+    expect(`${son.said ?? ""}${guest.said ?? ""}`).not.toContain("Members");
+  });
+});
+
+describe("the entry list", () => {
+  it("names who was entered without a link, and only them", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say list unsure");
+    await asTheSecretary(jar, organizerId, t.eventId);
+    const r = await importCsvSignups(csv("name,email,handicap", `${TOM},,16`, `${ANN},${at("say-ann")},18`));
+    expect(r.error).toBeUndefined();
+    expect([r.imported, r.notLinked, r.sameName]).toEqual([2, [{ name: TOM, lines: 1 }], undefined]);
+  });
+
+  it("a second row of a name with nothing to tell it apart is named; the same row twice, and one already in the field, stay a count", async () => {
+    const c = await club(prisma, organizerId, "say list same name");
+    await asTheSecretary(jar, organizerId, c.eventId);
+    const r = await importCsvSignups(csv("name,handicap", `${TOM},12.4`, `${TOM},21.4`, `${ANN},18`, `${ANN},18`));
+    expect([r.imported, r.sameName, r.skippedDuplicates]).toEqual([2, [{ name: TOM, lines: 1 }], 1]);
+    const again = await importCsvSignups(csv("name,handicap", `${TOM},30.0`));
+    expect([again.imported, again.sameName, again.skippedDuplicates]).toEqual([0, undefined, 1]);
+    expect((await entriesOf(prisma, c)).map((e) => e.name).sort()).toEqual([ANN, TOM].sort());
+  });
+});
+
+describe("the field added to Members", () => {
+  it("names who was not added, adds the rest, and changes neither member of the name", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say field");
+    await prisma.player.createMany({
+      data: [
+        { eventId: t.eventId, name: TOM, handicap: 16, seed: 1, status: "confirmed" },
+        { eventId: t.eventId, name: ANN, email: at("say-field-ann"), handicap: 18, seed: 2, status: "confirmed" },
+      ],
+    });
+    await asTheSecretary(jar, organizerId, t.eventId);
+    const r = await addFieldToRoster();
+    expect(r).toMatchObject({ ok: true, added: 1, linked: 1, notAdded: [{ name: TOM, lines: 1 }] });
+    const [father, son] = await Promise.all([member(prisma, t.father), member(prisma, t.son)]);
+    expect([father.handicap, son.handicap]).toEqual([12.4, 20.1]);
+    expect(await prisma.member.count({ where: { organizationId: t.orgId } })).toBe(3);
+  });
+});
+
+describe("the entry link, which anybody can open", () => {
+  it("never says that a name could be one of the club's members", async () => {
+    const t = await twoToms(prisma, organizerId, "father made first", "say link");
+    await prisma.member.update({ where: { id: t.father }, data: { email: at("say-link") } });
+    // Somebody of another name on the father's address: filed under nobody (the entry still stands).
+    await provedAs(prisma, jar, at("say-link"), ANN);
+    const r = await registerForEvent(t.token, { name: ANN, email: at("say-link"), handicap: "16", handicapType: "18" });
+    expect(r.ok, r.error).toBe(true);
+    expect((await entriesOf(prisma, t)).map((e) => e.memberId)).toEqual([null]);
+    expect(JSON.stringify(r)).not.toMatch(/Members|cannot tell/);
+  });
+});
