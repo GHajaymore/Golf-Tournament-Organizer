@@ -8,6 +8,7 @@ import { forgetUnsent, usePlayKeeper } from "./usePlayKeeper";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { leavePlay, savePlayCard, certifyPlayCard } from "@/app/actions/play";
 import { HoleByHoleCard } from "./HoleByHoleCard";
+import { ChangedHole, statusWithChanged } from "./ChangedHole";
 import { useClubCard, type CardQuestion, type ClubAnswer } from "./useClubCard";
 import { CardConflict } from "./CardConflict";
 import { Icon } from "./Icon";
@@ -20,6 +21,7 @@ import { answersOf, figuresOf, holedIn, keptCard, marksOf, pickedUpAt, type Kept
 import { certifyPrompt } from "@/lib/domain/card-approval";
 import { askedNow, takenInWords } from "@/lib/domain/card-write";
 import { cardRevision, noSignal, NOT_SIGNED_NO_SIGNAL, setAsideWords } from "@/lib/domain/pending-card";
+import { ordered, type SaveFrom } from "@/lib/domain/save-order";
 import { scoreRefusalWords } from "@/lib/domain/score-refusal";
 import { cardOpen, untilItComes } from "@/lib/play-files";
 
@@ -105,26 +107,27 @@ export function PlayCardStep(props: PlayProps) {
    * PHONE READ, so the server writes only the holes this phone changed and only where the stored hole is still the one
    * read (`writeWhatChanged`). A hole the committee or the group's scorer saved since is not written over. Refused over a
    * hole both changed, it answers with the club's card; any other refusal is its words. What was SAID of each hole goes
-   * beside its figure, for the card sent and the card read (A063).
+   * beside its figure, for the card sent and the card read (A063); and which press on each hole is the last (`from`).
    */
-  const saveByCode = async (sent: KeptHole[], read: KeptHole[], playerId?: string): Promise<ClubAnswer> => {
+  const saveByCode = async (sent: KeptHole[], read: KeptHole[], from: SaveFrom | undefined, playerId?: string): Promise<ClubAnswer> => {
     const res = await savePlayCard(figuresOf(sent), {
       ...keeperOpts(),
       read: figuresOf(read),
       pickUps: marksOf(sent),
       readPickUps: marksOf(read),
       drawnFor,
+      ...(from ? { from } : {}),
       ...(playerId ? { playerId } : {}),
     });
     heardKeeper(res);
     const held = res.card ? keptCard(res.card, res.pickUps, holeCount0) : null;
     if (!res.ok) {
       if (!held) throw new Error(res.error ?? "Couldn't save that card.");
-      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held } };
+      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held }, ...ordered(res) };
     }
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
     const stored = held ?? keptCard([], [], holeCount0);
-    return { ok: true, revision: cardRevision(answersOf(stored)), stored };
+    return { ok: true, revision: cardRevision(answersOf(stored)), stored, ...ordered(res) };
   };
   // What each answer does to the card on the screen, the retry's and Certify's included: `useClubCard`.
   const cardQueue = useClubCard({
@@ -133,10 +136,12 @@ export function PlayCardStep(props: PlayProps) {
     // Not on a phone following the group: it keeps no card to send.
     enabled: !following,
     drawn: drawnCard,
+    writeNo: props.cardWriteNo,
+    firstHole: props.firstHole ?? 1,
     // A tournament that takes whole cards: kept on the phone until the last
     // hole is in, then sent on its own.
     holding: !!props.submitWhole && card.filter((h) => typeof h === "number" && h > 0).length < holeCount0,
-    write: (strokes, read) => saveByCode(strokes, read),
+    write: (strokes, read, _revision, from) => saveByCode(strokes, read, from),
     shown: () => cardNow.current,
     take: (taken) => {
       putCard(taken.card);
@@ -303,7 +308,7 @@ export function PlayCardStep(props: PlayProps) {
    * (2026-11-05): the same save, saying whose card it is. Refused in words when
    * the card has moved to another phone, like the scorer's own.
    */
-  const savePartnerByCode: PartnerSave = (_stage, partnerId, sent, _revision, read) => saveByCode(sent, read, partnerId);
+  const savePartnerByCode: PartnerSave = (_stage, partnerId, sent, _revision, read, from) => saveByCode(sent, read, from, partnerId);
   const keepsTheGroup = role === "keeper" && (props.partners?.length ?? 0) > 0;
   const bar =
     props.group && role ? (
@@ -453,6 +458,7 @@ export function PlayCardStep(props: PlayProps) {
             {clubChanged}
           </p>
         )}
+        <ChangedHole over={cardQueue.over} firstHole={props.firstHole ?? 1} />
         {/* Its own line, which a press on another hole does not take away: it stays until this hole is pressed. */}
         {setAsideWords(cardQueue.aside, null, props.firstHole ?? 1).map((line) => (
           <p key={line} role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
@@ -464,7 +470,9 @@ export function PlayCardStep(props: PlayProps) {
             same words as the marks on each hole above. */}
         <p role="status" style={{ fontSize: 14, margin: 0, lineHeight: 1.5 }}>
           {cardQueue.status.tone === "idle"
-            ? filledHoles > 0
+            ? cardQueue.over.length > 0
+              ? statusWithChanged(cardQueue.status, { over: cardQueue.over, firstHole: props.firstHole ?? 1 })
+              : filledHoles > 0
               ? `${cardQueue.status.label} — ${filledHoles} of ${holeCount} holes in`
               : ""
             : cardQueue.status.label}

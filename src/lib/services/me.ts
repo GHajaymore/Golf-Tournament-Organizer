@@ -292,6 +292,8 @@ export interface MyRound {
      * correction made in the meantime with nobody noticing.
      */
     revision: string;
+    /** The card's write number: what a save says the page had seen (`domain/save-order.ts`). */
+    writeNo: number;
   } | null;
 }
 
@@ -680,7 +682,7 @@ export async function meFor(
 
   const row = await prisma.scorecard.findFirst({
     where: { eventId: state.event.id, stageId: stage.id, playerId },
-    select: { strokes: true, pickUpMarks: true, status: true },
+    select: { strokes: true, pickUpMarks: true, status: true, writeNo: true },
   });
   let card: MyRound["card"] = null;
   if (row) {
@@ -706,6 +708,7 @@ export async function meFor(
       // on its answers ("P" for a pick-up) as the server does, so the two sides
       // hash the same array rather than two shapes of it.
       revision: cardRevision(answersOf(kept)),
+      writeNo: row.writeNo,
     };
   }
   // A closed round with nothing of this player's on it — see the field. Not

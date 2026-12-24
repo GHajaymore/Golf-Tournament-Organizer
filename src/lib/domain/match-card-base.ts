@@ -1,7 +1,7 @@
 import { adoptStored, sameHole, twoAnswers, type AnyHole, type CardCell, type PairNames, type SaidOver } from "@/lib/domain/card-write";
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
-import { pressesOnACard } from "@/lib/domain/page-presses";
+import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
 import { namesRead, type KeptAs } from "@/lib/domain/pending-card";
 import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
@@ -456,17 +456,9 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
     own = noneOwn();
     presses.replaced();
   };
-  /**
-   * The order these holes go with. None where one of them differs from what was read and from what the club last said, and nobody
-   * pressed it here: with an order it would be left out and nobody told, and without one it is judged as it always was.
-   */
-  const orderOf = (strokes: readonly (C | null)[], read: readonly (C | null)[]): SaveFrom | undefined => {
-    const order = presses.orderOf(strokes);
-    if (!order) return undefined;
-    const { n: numbers } = order;
-    const nobodys = (cell: C | null, i: number) => sameHole(cell ?? undefined, read[i] ?? undefined) || sameHole(cell ?? undefined, club.read[i] ?? undefined);
-    return numbers.every((no, i) => no !== null || nobodys(strokes[i] ?? null, i)) ? order : undefined;
-  };
+  /** The order these holes go with. */
+  const orderOf = (strokes: readonly (C | null)[], read: readonly (C | null)[]): SaveFrom | undefined =>
+    speaksForAll<C>(presses.orderOf(strokes), strokes, [read, club.read], (a, b) => sameHole(a, b));
   /**
    * `over`: tapped over a Final result, so every hole on the copy was tapped, the same as the result or not.
    * The memory is put on the copy here, so it is in the type whatever card was handed in.
@@ -481,7 +473,7 @@ export function matchCardSender<C extends AnyHole = CardCell>(drawn: readonly (C
       .filter(([, values]) => values.length > 0);
     return unheard.length > 0 ? { ...inOrder, unheard } : inOrder;
   };
-  const tookUp = (copy: { strokes: readonly (C | null)[]; from?: unknown }): void => presses.takeUp(copy.from, fitCard<C | null>(copy.strokes, holes));
+  const tookUp = (copy: { strokes: readonly (C | null)[]; from?: unknown }): void => void presses.takeUp(copy.from, fitCard<C | null>(copy.strokes, holes));
   const remembers = (copy: QueuedMatchCard<C>): (C | null)[] => {
     // The copy itself may have been sent, and the answer not come: what it changed is in doubt with the rest.
     const found: ClubCard<C> = { read: club.read, unheard: memoryFound<C>(copy.unheard) };

@@ -16,6 +16,8 @@ export interface PartnerCard {
   strokes: KeptHole[];
   /** The stored card's revision, so a stale write comes back as a conflict. */
   revision: string;
+  /** The card's write number, 0 where there is none yet: what a save of this page says it has seen (`domain/save-order.ts`). */
+  writeNo: number;
   status: string;
 }
 
@@ -48,7 +50,7 @@ export async function partnerCardsFor(input: {
 
   const rows = await prisma.scorecard.findMany({
     where: { eventId: input.eventId, stageId: input.stage.id, playerId: { in: ids } },
-    select: { playerId: true, strokes: true, pickUpMarks: true, status: true },
+    select: { playerId: true, strokes: true, pickUpMarks: true, status: true, writeNo: true },
   });
   const rowOf = new Map(rows.map((r) => [r.playerId, r]));
 
@@ -72,6 +74,7 @@ export async function partnerCardsFor(input: {
         // No card yet is NO_CARD_REVISION, not "" — the empty string means
         // "write unconditionally" to the server (see the card page).
         revision: row ? cardRevision(answersOf(strokes)) : NO_CARD_REVISION,
+        writeNo: row?.writeNo ?? 0,
         status: row?.status ?? "entered",
       },
     ];

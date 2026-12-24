@@ -404,7 +404,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       // erase a round somebody entered on the ninth tee.
       const existing = await prisma.scorecard.findFirst({
         where: { eventId: event.id, stageId: cardStage.id, playerId: session.playerId },
-        select: { strokes: true, pickUpMarks: true, status: true },
+        select: { strokes: true, pickUpMarks: true, status: true, writeNo: true },
       });
       const holeCount = holesPlayed(cardStage.holes);
       // Each hole's figure with what was said of it, so a pick-up opens as one and a score as a score.
@@ -456,7 +456,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
       const mateCards = mates.length
         ? await prisma.scorecard.findMany({
             where: { eventId: event.id, stageId: cardStage.id, playerId: { in: mates } },
-            select: { playerId: true, strokes: true, pickUpMarks: true, status: true },
+            select: { playerId: true, strokes: true, pickUpMarks: true, status: true, writeNo: true },
           })
         : [];
       const cardsByPlayer: Record<string, KeptHole[]> = Object.fromEntries(
@@ -472,6 +472,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
                 name: memberNames.get(id) ?? "",
                 strokes: cardsByPlayer[id] ?? [],
                 revision: "",
+                writeNo: mateCards.find((c) => c.playerId === id)?.writeNo ?? 0,
                 status: mateCards.find((c) => c.playerId === id)?.status,
                 shots: roundCard
                   ? Array.from({ length: holeCount }, (_, h) => holeStrokesReceived(theirs, roundCard.strokeIndex[h] ?? 18, holeCount))
@@ -509,6 +510,7 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
           strokeIndex={roundCard?.strokeIndex ?? []}
           firstHole={firstHoleOf(roundCard)}
           card={entered}
+          cardWriteNo={existing?.writeNo ?? 0}
           /* Signed already (or approved): the card opens saying so, not offering to be signed again
              (2026-10-21 — found by the first browser test to certify a card by code). */
           signed={existing?.status === "certified" || existing?.status === "approved"}

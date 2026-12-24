@@ -559,17 +559,20 @@ export type TakenIn<C extends KeptHole = KeptHole> = {
  * Whoever calls this moves what the phone has READ on to `stored` in the same breath as the screen takes `card`.
  * Moving the read alone is the fault this was written for: the old figure still on the screen then looks like a change,
  * and the next save puts it back over the committee's.
+ *
+ * `disputed`: the holes the club itself says are in dispute, by index, as `twoAnswers` is told them. Both changed those, however
+ * the figures look: one given a score and cleared again since reads just as this phone had it.
  */
-type Takes<C extends KeptHole> = { shown: readonly (C | null)[]; base: readonly (C | null)[]; stored: readonly (C | null)[] };
+type Takes<C extends KeptHole> = { shown: readonly (C | null)[]; base: readonly (C | null)[]; stored: readonly (C | null)[]; disputed?: readonly number[] };
 /** A card that holds figures and nothing else (the console's side cards) gets figures back. */
 export function takeInStored(input: Takes<number>): TakenIn<number>;
 export function takeInStored(input: Takes<KeptHole>): TakenIn;
 export function takeInStored(input: Takes<KeptHole>): TakenIn {
-  const { shown, base, stored } = input;
-  const adopted = adoptStored<KeptHole>(shown, base, stored);
+  const { shown, base, stored, disputed } = input;
+  const adopted = adoptStored<KeptHole>(shown, base, stored).map((mine, i) => (disputed?.includes(i) ? (shown[i] ?? null) : mine));
   const both = adopted.flatMap((mine, i) => {
     const club = stored[i] ?? null;
-    return !sameAnswer(mine, club) && !sameAnswer(club, base[i]) ? [i] : [];
+    return !sameAnswer(mine, club) && (!sameAnswer(club, base[i]) || disputed?.includes(i) === true) ? [i] : [];
   });
   const card = adopted.map((mine, i) => (both.includes(i) ? (stored[i] ?? null) : mine));
   const changed = card.flatMap((now, i) => {

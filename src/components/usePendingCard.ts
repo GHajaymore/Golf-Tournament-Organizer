@@ -13,6 +13,7 @@ import {
   NeverTaken,
   notTakenKey,
   pendingKey,
+  pressOrderKey,
   RETRY_EVERY_MS,
   ReturnedRefusal,
   sendFate,
@@ -848,6 +849,7 @@ export function usePendingCard<T>({
       forget();
       try {
         window.localStorage.removeItem(unansweredKey(stageId, playerId));
+        window.localStorage.removeItem(pressOrderKey(stageId, playerId));
         window.localStorage.removeItem(goneRoundKey(stageId));
       } catch {
         /* nothing to take off a store that cannot be reached */

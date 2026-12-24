@@ -132,6 +132,8 @@ export interface PlayProps {
    * round somebody entered at the turn.
    */
   card?: KeptHole[];
+  /** The club's number for that card (`Scorecard.writeNo`), 0 where nobody has begun one: what each save says it has seen. */
+  cardWriteNo?: number;
   /**
    * Whether this card is already signed (certified by the player, or approved by the committee).
    * It started unsigned on every visit, so a signed card offered "Certify my card" again.

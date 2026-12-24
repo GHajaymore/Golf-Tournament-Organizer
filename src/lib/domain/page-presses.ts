@@ -63,6 +63,18 @@ interface Press<C extends SavedCell> {
 
 export type PressesOnACard<C extends SavedCell> = ReturnType<typeof pressesOnACard<C>>;
 
+/**
+ * An order, where it speaks for every hole of the card that needs it. A hole nobody pressed is left out by the club, so where one
+ * says something none of the cards in `known` says (what was read, what the club last said), the save goes with no order and is
+ * judged as it always was, rather than have that hole left out and nobody told.
+ */
+export function speaksForAll<C extends SavedCell>(order: SaveFrom | undefined, cells: readonly (C | null)[], known: readonly (readonly (C | null)[])[], same: (a: C | null, b: C | null) => boolean): SaveFrom | undefined {
+  if (order === undefined) return undefined;
+  const { n: numbers } = order;
+  const nobodys = (i: number): boolean => known.some((card) => same(cells[i] ?? null, card[i] ?? null));
+  return numbers.every((no, i) => no !== null || nobodys(i)) ? order : undefined;
+}
+
 /** One card's presses. `writeNo`: the club's number for it as it was drawn; none, and it says no order. */
 export function pressesOnACard<C extends SavedCell>(card: { holes: number; writeNo: number | undefined; same: (a: C | null, b: C | null) => boolean; page?: OpenPage }) {
   const { holes, same, page = HERE } = card;
@@ -119,18 +131,19 @@ export function pressesOnACard<C extends SavedCell>(card: { holes: number; write
       presses = presses.map(() => null);
       unsaid = false;
     },
-    /** A copy found on the phone, laid on this card: its presses are this card's, exactly as they were made. */
-    takeUp: (order: unknown, cells: readonly (C | null)[]): void => {
-      if (clubNo === undefined) return;
+    /** A copy found on the phone, laid on this card: its presses are this card's, exactly as they were made. Answers with its order, null where it says none. */
+    takeUp: (order: unknown, cells: readonly (C | null)[]): SaveFrom | null => {
+      if (clubNo === undefined) return null;
       const made = orderOnACopy(order, holes);
       if (made === null) {
         unsaid = true;
-        return;
+        return null;
       }
       const { p, seen, n: numbers } = made;
       name = p;
       page.past(Math.max(0, ...numbers.map((no) => no ?? 0)) + PAST_A_COPY);
       presses = numbers.map((no, i) => (no === null ? null : { no, asOf: seen, said: cells[i] ?? null, heard: false }));
+      return made;
     },
   };
 }

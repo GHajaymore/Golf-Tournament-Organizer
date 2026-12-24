@@ -889,6 +889,14 @@ export function unansweredKey(stageId: string, playerId: string): string {
 }
 
 /**
+ * Where the order of the presses on a kept stroke card is (`domain/page-presses.ts`), with the card it was made for: the copy itself
+ * is a list of holes and has no place for it. A match's copy carries its own.
+ */
+export function pressOrderKey(stageId: string, playerId: string): string {
+  return `tourneyhq:press-order:${stageId}:${playerId}`;
+}
+
+/**
  * The last card this phone sent and was told is stored, for as long as the tab lives (`sessionStorage`).
  *
  * A page loaded again while a save is on its way is drawn without that hole, and the save is answered to the page being

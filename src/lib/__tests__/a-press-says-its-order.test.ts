@@ -148,4 +148,9 @@ it("nothing but the page's own module makes an order, and every copy is given it
     expect(source.match(/sender\.copyOf[<(]/g), file).toHaveLength(1);
     expect(source, file).toMatch(/sender\.pressed\(/);
   }
+  // A stroke card's copy is a list of holes, so its order is kept beside it, in the breath the copy is made in.
+  const strokes = readSource("src/components/useClubCard.ts");
+  expect(strokes.match(/presses\.orderOf\(/g)).toHaveLength(1);
+  expect(strokes.match(/queue\.push\(/g)).toHaveLength(1);
+  expect(strokes).toMatch(/presses\.pressed\(hole, card\[hole\] \?\? null\);/);
 });
