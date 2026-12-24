@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -286,8 +287,8 @@ describe("a score pressed on X's card while Y is the open event", () => {
     saveMatchScorecard: () => saveMatchScorecard(row.match, "A", CARD),
     saveTeamScorecard: () => saveTeamScorecard(row.teamA, "", row.match, CARD),
     saveTeamScorecards: () => saveTeamScorecards([{ teamId: row.teamA, playerId: "", matchId: row.match, strokes: CARD }]),
-    confirmMatch: () => confirmMatch(row.match),
-    disputeMatch: () => disputeMatch(row.match),
+    confirmMatch: async () => confirmMatch(row.match, await asShown(row.match)),
+    disputeMatch: async () => disputeMatch(row.match, await asShown(row.match)),
     setMatchCourse: () => setMatchCourse(row.match, null, "front"),
     nameMatchVenue: () => nameMatchVenue(row.match, { newCourse: { name: "Zz Links", city: "", address: "", pars: CARD, yards: [], strokeIndex: [] } } as never),
   };

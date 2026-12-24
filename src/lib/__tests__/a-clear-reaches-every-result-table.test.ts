@@ -14,7 +14,7 @@ import { readSource } from "./source";
 
 /** Result tables a clear deliberately leaves, each with the fact that makes it so. */
 const KEPT_BY_A_CLEAR: Record<string, string> = {
-  bracketWinner: "a knockout's winner is recorded on the Bracket, and Score entry offers no Clear scores on a bracket round: its results are cleared on the Bracket",
+  bracketWinner: "a knockout's winner is recorded on the Bracket and cleared there: Score entry offers Clear scores on a knockout only in pairs, for the sides' cards",
   bracketReport: "a player's report of a knockout result, cleared with the tie on the Bracket, as its winner is",
 };
 
@@ -52,6 +52,27 @@ describe("a clear reaches every result table, or says why not", () => {
     const reached = clearedOnTheTransaction(body);
     const missed = tables.filter((t) => !reached.has(t) && !(t in KEPT_BY_A_CLEAR));
     expect(missed, "clear it in clearRoundScores (on `tx`), or name it in KEPT_BY_A_CLEAR with the reason").toEqual([]);
+  });
+
+  /**
+   * AND IT ASKS ABOUT EVERY KIND OF SCORE IT EMPTIES (19 Dec 2026). A table cleared and not marked is a score taken that no page was
+   * asked about; one marked and not held first can be saved between the question and the delete.
+   */
+  it("every table a clear empties is one whose scores the page names, and whose rows are held before they are asked about", () => {
+    const marks = readSource("src/lib/services/scores-shown.ts");
+    const NOT_A_SCORE = ["roundHandicap"]; // the figure the round was played off, released with the scores it was taken for
+    const emptied = [...clearedOnTheTransaction(body)].filter((t) => !NOT_A_SCORE.includes(t));
+    expect(emptied.length, "CONTROL: the sweep sees what a clear empties").toBeGreaterThanOrEqual(5);
+    for (const t of emptied) {
+      expect(marks, `${t} is emptied by a clear, and no mark is made of it`).toContain(`db.${t}.findMany(`);
+      const model = `"${t[0].toUpperCase()}${t.slice(1)}"`;
+      const held = (marks + body).split("\n").some((line) => line.includes(`FROM ${model}`) && line.includes("FOR UPDATE"));
+      expect(held, `${t} is asked about without being held`).toBe(true);
+    }
+    const at = (what: string) => body.indexOf(what);
+    expect(at("holdScores(tx, eventId, stageId)")).toBeGreaterThan(at("lockEventFirst(tx, eventId)"));
+    expect(at("scoreMarks(taken, tx)")).toBeGreaterThan(at("holdScores(tx, eventId, stageId)"));
+    expect(at("deleteMany(")).toBeGreaterThan(at("scoreMarks(taken, tx)"));
   });
 
   it("a kept table is still a result table, and is not reached after all (it cannot outlive its reason)", () => {

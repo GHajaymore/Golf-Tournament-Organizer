@@ -223,7 +223,10 @@ describe("the final drawn, then the round behind it reopened", () => {
     expect((await createSingleMatch(e.finalId, "yes" as unknown as boolean)).error).toMatch(/already has its match/);
     expect(await players(), "a press that did not ask changed who plays").toEqual([e.ids.ann, e.ids.bea]);
 
+    // An entry kept under scores is about the two it was drawn for. No press leaves one on a match nobody has begun, so it is put there.
+    await prisma.match.update({ where: { id: matchId }, data: { under: "{}" } });
     expect(await createSingleMatch(e.finalId, true)).toEqual({ ok: true });
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { under: true } })).under, "kept under another two players' match").toBe("");
     expect(await players()).toEqual([e.ids.cat, e.ids.ann]);
     expect((await e.look()).drawn).toBeNull();
     const line = await prisma.auditLog.findFirst({ where: { eventId: e.eventId, action: "single-match", matchId }, orderBy: { createdAt: "desc" } });

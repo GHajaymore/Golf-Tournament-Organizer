@@ -18,11 +18,16 @@ const ClearScores = dynamic(() => orNeedsSignal(() => import("./ClearScores").th
  * entered wrongly (the wrong round, a file imported twice, a test run) could not be cleared from the app, and the
  * action behind it left every side card behind anyway. ORGANIZER ONLY, as `clearRoundScores` is; the page decides
  * that, and the action refuses anybody else.
+ *
+ * It clears the scores the page was OPENED with (`opened`), as the cards beside it do show (19 Dec 2026; the reason is in
+ * `EntryModes`). The page gives the two one key, so they open together.
  */
 export function TeamClearScores(props: {
   stageId: string;
   roundLabel: string;
   players: Array<{ id: string; name: string }>;
+  /** What the press names as the scores it was shown over (`ClearScores`): read once, as this opens. */
+  scoresShown: readonly string[];
   locked: boolean;
   sideCards: number;
   playerCards: number;
@@ -31,8 +36,11 @@ export function TeamClearScores(props: {
   payments: number;
   sides: ClearSide[];
   matches: ClearTeamMatch[];
+  inSides: boolean;
+  resultsUnder: readonly (readonly string[])[];
 }) {
   const [open, setOpen] = useState(false);
+  const [opened] = useState(props.scoresShown);
   return (
     <div style={{ marginBottom: 16 }}>
       {!open && (
@@ -46,7 +54,7 @@ export function TeamClearScores(props: {
           <Icon name="eraser" /> Clear scores
         </button>
       )}
-      {open && <ClearScores key={props.stageId} {...props} onClose={() => setOpen(false)} />}
+      {open && <ClearScores key={props.stageId} {...props} scoresShown={opened} onClose={() => setOpen(false)} />}
     </div>
   );
 }

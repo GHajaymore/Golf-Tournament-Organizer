@@ -2,6 +2,10 @@ import { test, expect, type Page, type Browser } from "./coverage";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
 import { keepCardOf } from "./keep-on-play";
+import { concedesAsItIsSaved } from "./concedes-as-it-is-saved";
+import { pressRadio } from "./press-radio";
+import { marginToHoles } from "../src/lib/domain/match";
+import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
  * A ROUND-CODE PLAYER SIGNS THEIR CARD, AND PHONES IN A MATCH RESULT (2026-10-21).
@@ -29,6 +33,17 @@ import { keepCardOf } from "./keep-on-play";
  *   while the screen is open, a result is
  *   saved                                 → refused, said beside Save result, and
  *                                           nothing stored changes
+ *   the organizer records that the holder
+ *   conceded as her result is being saved → not taken, and never asked "Replace?": her
+ *                                           phone says who conceded and who won, beside
+ *                                           Save result, and the concession stands
+ *   he recorded it hours before, and her
+ *   page is from before that              → the same, pressed twice and again after a
+ *                                           reload: only the organizer takes it off, and
+ *                                           the Committee's record has it once
+ *   her phone holds the result, with no
+ *   signal, while he records one          → the signal back, the phone sends it by itself:
+ *                                           told the same, and it is not sent again
  *
  * Its own club, tournament, two rounds and two invented players, deleted
  * afterwards. WHAT IT CANNOT SEE: a net match (gross here), a match kept on
@@ -290,6 +305,176 @@ test("a match result phoned in by code is stored as the holes it means, and read
     await expect(page.getByText(/Match over: Wren 3&2\. Nothing more to enter\./), "after a reload the card does not read the result back").toBeVisible({ timeout: 20_000 });
     expect(errors, errors.join("\n")).toEqual([]);
   } finally {
+    await ctx.close();
+  }
+});
+
+test("a result typed on a phone as the organizer records a concession is not taken: the phone says who conceded and who won, and the concession stands", async ({ browser, baseURL }) => {
+  test.setTimeout(150_000);
+  const NOT_PLAYED = { holes: JSON.stringify(new Array(18).fill(null)), resultOnly: "", under: "", forfeitedBy: "", scoreStatus: "pending", scoredAt: null };
+  await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
+  const ctx = await signedOut(browser, baseURL);
+  const errors: string[] = [];
+  const asked: string[] = [];
+  try {
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "Wren, by the code");
+    // A phone that asks "Replace?" is answered yes, so a question put to a player also takes the concession off, and is seen twice.
+    page.on("dialog", (d) => {
+      asked.push(d.message());
+      void d.accept();
+    });
+    await enter(page, MATCH, WREN);
+    await page.getByText("Final result", { exact: true }).click();
+    await page.getByText("Wren won", { exact: true }).click();
+    await page.getByPlaceholder(/3&2/).fill("2&1");
+    const save = page.getByRole("button", { name: "Save result" });
+    await expect(save).toBeEnabled();
+    await concedesAsItIsSaved(prisma, { matchId: ids.match, by: ids.wren }, () => save.click());
+
+    const refused = page.getByText(
+      `Not saved. The organizer recorded that ${WREN} conceded this match, so ${THEA} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
+    );
+    await expect(refused, "the phone does not say who conceded and who won").toBeVisible({ timeout: 20_000 });
+    await expect(refused, "the refusal is not on screen where Save result was pressed").toBeInViewport();
+    await expect(page.getByRole("button", { name: "Result saved" }), "a result that was not taken reads as saved").toHaveCount(0);
+    expect(asked, "a player was asked whether to replace what the organizer recorded").toEqual([]);
+    const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { forfeitedBy: true } });
+    expect({ forfeitedBy, ...(await matchRow()) }, "the concession did not stand, or a hole was written under it").toEqual({ forfeitedBy: ids.wren, status: "pending", played: 0, bUp: 0, scored: false });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
+    await ctx.close();
+  }
+});
+
+// Golf Product Lead, 24 Dec 2026, sheet s, cases 1 and 3: every press used to take the concession off, and only the first of them raced it.
+test("a result typed on a page from before a concession is not taken, however often it is pressed, nor after a reload", async ({ browser, baseURL }) => {
+  test.setTimeout(150_000);
+  const NOT_PLAYED = { holes: JSON.stringify(new Array(18).fill(null)), resultOnly: "", under: "", forfeitedBy: "", scoreStatus: "pending", scoredAt: null };
+  await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
+  await prisma.auditLog.deleteMany({ where: { eventId: ids.event, action: "match.result-not-taken" } });
+  const ctx = await signedOut(browser, baseURL);
+  const errors: string[] = [];
+  const asked: string[] = [];
+  try {
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "Wren, by the code");
+    page.on("dialog", (d) => {
+      asked.push(d.message());
+      void d.accept();
+    });
+    /** “Wren won 2&1”, sent once and answered in full: she reads the ruling's words where she pressed. */
+    const wrenWins = async (press: string) => {
+      await page.getByPlaceholder(/3&2/).fill("2&1");
+      const save = page.getByRole("button", { name: "Save result" });
+      await expect(save, press).toBeEnabled({ timeout: 20_000 });
+      const answer = page.waitForResponse((r) => r.request().method() === "POST" && !!r.request().headers()["next-action"], { timeout: 20_000 });
+      await save.click();
+      await (await answer).finished();
+      const refused = page.getByText(
+        `Not saved. The organizer recorded that ${WREN} conceded this match, so ${THEA} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
+      );
+      await expect(refused, `${press}: the phone does not say who conceded and who won`).toBeVisible({ timeout: 20_000 });
+      await expect(refused, `${press}: not on screen where Save result was pressed`).toBeInViewport();
+      const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { forfeitedBy: true } });
+      expect({ forfeitedBy, played: (await matchRow()).played }, `${press} took the concession off, or wrote a hole under it`).toEqual({ forfeitedBy: ids.wren, played: 0 });
+    };
+    const opensTheForm = async () => {
+      await page.getByText("Final result", { exact: true }).click();
+      await page.getByText("Wren won", { exact: true }).click();
+    };
+    await enter(page, MATCH, WREN);
+    await opensTheForm();
+    // On the console meanwhile: Wren did not turn up, and the organizer recorded it.
+    await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: ids.wren, scoredAt: new Date() } });
+    await wrenWins("the first press");
+    await wrenWins("the same screen again");
+    await page.goto(`/play?bust=${Date.now()}`);
+    await expect(page.getByRole("heading", { level: 1 })).toContainText(WREN, { timeout: 30_000 });
+    await opensTheForm();
+    await wrenWins("the page drawn since");
+    expect(asked, "a player was asked whether to replace what the organizer recorded").toEqual([]);
+    expect(await prisma.auditLog.count({ where: { eventId: ids.event, action: "match.result-not-taken" } }), "Recent changes has one line of it").toBe(1);
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
+    await ctx.close();
+  }
+});
+
+/*
+ * CASE 4 of the same sheet. A typed result goes by itself in one way: a hole tapped over it had no answer, and is taken off again, so
+ * the phone sends the result back as the result. Here that waits with no signal while the organizer records a concession.
+ */
+test("a result the phone sends by itself when the signal is back does not take off a concession recorded meanwhile, and is not sent again", async ({ browser, baseURL }) => {
+  test.setTimeout(240_000);
+  const NOT_PLAYED = { holes: JSON.stringify(new Array(18).fill(null)), resultOnly: "", under: "", forfeitedBy: "", scoreStatus: "pending", scoredAt: null };
+  const twoAndOne = marginToHoles("B", "2&1", 18);
+  await prisma.match.update({ where: { id: ids.match }, data: { ...NOT_PLAYED, holes: JSON.stringify(twoAndOne), resultOnly: resultOnlyColumn(twoAndOne, NO_NINES), scoredAt: new Date() } });
+  // No service worker: a save it sent would go past the route below.
+  const ctx = await browser.newContext({ baseURL, storageState: { cookies: [], origins: [] }, serviceWorkers: "block" });
+  const errors: string[] = [];
+  let loses = false;
+  let lost = 0;
+  let sends = 0;
+  try {
+    const page = await ctx.newPage();
+    watchPageErrors(page, errors, "Wren, by the code");
+    await page.route("**/*", async (route) => {
+      const req = route.request();
+      if (req.method() !== "POST" || !req.headers()["next-action"]) return route.continue();
+      sends += 1;
+      if (!loses) return route.continue();
+      // The club takes it and answers in full; only then is the answer dropped.
+      await route.fetch();
+      lost += 1;
+      await route.abort("connectionfailed");
+    });
+    const heldNow = async () => {
+      const { forfeitedBy } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { forfeitedBy: true } });
+      const { played, bUp } = await matchRow();
+      return { forfeitedBy, played, bUp };
+    };
+    const ONE_HOLE = { forfeitedBy: ids.thea, played: 1, bUp: 1 };
+
+    await test.step("the 1st tapped over the 2&1: the club has it, and the answer never comes back", async () => {
+      await enter(page, MATCH, WREN);
+      await expect(page.getByText(/Match over: Wren 2&1\./), "CONTROL: the page opens on the typed result").toBeVisible({ timeout: 20_000 });
+      await pressRadio(page.getByRole("radio", { name: "Hole by hole" }));
+      loses = true;
+      await page.getByRole("button", { name: `Hole 1 to ${WREN}`, exact: true }).click();
+      await expect.poll(() => lost, { timeout: 20_000, message: "STAGING: the hole was never sent, or its answer was not lost" }).toBeGreaterThan(0);
+      expect(await heldNow(), "STAGING: the hole is in and the result is gone").toEqual({ ...ONE_HOLE, forfeitedBy: "" });
+    });
+
+    await test.step("no signal: the hole is taken off again, so the result is what waits; the organizer records that Thea conceded", async () => {
+      await ctx.setOffline(true);
+      loses = false;
+      await page.getByRole("button", { name: /^Hole 1, / }).click();
+      await page.getByRole("button", { name: `Hole 1 to ${WREN}`, exact: true }).click();
+      await expect(page.getByRole("button", { name: /^Hole 1, not played/ }), "STAGING: the hole is still on the card").toBeVisible({ timeout: 20_000 });
+      await prisma.match.update({ where: { id: ids.match }, data: { forfeitedBy: ids.thea, scoredAt: new Date() } });
+    });
+
+    await test.step("the signal is back: the phone is told who conceded, the concession stands, and nothing more is sent", async () => {
+      sends = 0;
+      await ctx.setOffline(false);
+      const told = page.getByRole("status").filter({
+        hasText: `Not saved. The organizer recorded that ${THEA} conceded this match, so ${WREN} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
+      });
+      await expect(told, "the phone does not say what became of the result").toBeVisible({ timeout: 45_000 });
+      expect(sends, "CONTROL: nothing was sent, so nothing was refused").toBeGreaterThan(0);
+      expect(await heldNow(), "the phone's own send took the concession off, with nobody pressing anything").toEqual(ONE_HOLE);
+      const before = sends;
+      // The queue tries again every 15 seconds (`RETRY_EVERY_MS`). A wait for an absence has nothing to poll for.
+      await page.waitForTimeout(20_000);
+      expect(sends - before, "it went on being sent").toBe(0);
+      expect(await heldNow()).toEqual(ONE_HOLE);
+    });
+    expect(errors, errors.join("\n")).toEqual([]);
+  } finally {
+    await prisma.match.update({ where: { id: ids.match }, data: NOT_PLAYED });
     await ctx.close();
   }
 });

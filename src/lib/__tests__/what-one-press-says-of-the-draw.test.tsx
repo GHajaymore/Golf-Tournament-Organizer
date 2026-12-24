@@ -210,7 +210,7 @@ const thirdWinsByOneAndNotTwo = async (closed: boolean) => {
   return (await T.saveMatchHoles(THREE_V_FOUR, holesWon("A", 1), [holesWon("A", 2)])) as RealAnswer;
 };
 /** What an answer holds beside the card itself. */
-const THE_CARD = new Set(["stored", "storedPickUps", "revision", "status", "holes", "replaced"]);
+const THE_CARD = new Set(["stored", "storedPickUps", "revision", "status", "holes", "replaced", "match"]);
 const beside = (answer: object): Extra => Object.fromEntries(Object.entries(answer).filter(([k, v]) => v !== undefined && !THE_CARD.has(k)));
 /** What the answer says of the draw where it was asked and stands: whatever the same save into an open round does not say. */
 async function addsWhenItStands(press: (closed: boolean) => Promise<RealAnswer>): Promise<Extra> {

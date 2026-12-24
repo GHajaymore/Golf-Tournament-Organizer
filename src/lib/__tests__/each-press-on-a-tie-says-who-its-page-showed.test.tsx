@@ -33,7 +33,7 @@ import { KnockoutTies } from "@/components/KnockoutTies";
 import { KnockoutToPlay } from "@/components/KnockoutToPlay";
 import { buildBracket } from "@/lib/domain/bracket";
 import { scoreEntryTies, type EntryTie, type ThirdPlaceCard } from "@/lib/domain/knockout-ties";
-import type { Player } from "@/lib/domain/types";
+import type { HoleResult, Player } from "@/lib/domain/types";
 import { act, pressable, type Pressable } from "./pressable";
 
 const people: Player[] = ["Ann Zed", "Bob Zed", "Cal Zed", "Dee Zed"].map((name, i) => ({ id: `p${i + 1}`, name, handicap: i, seed: i + 1, groupId: null }));
@@ -53,7 +53,12 @@ const theDraw = (winners: Record<string, string>) => (
 const tie = (winnerId: string): EntryTie => ({
   key: KEY, round: "Semi-finals", a: { id: ANN.id, name: ANN.name }, b: { id: DEE.id, name: DEE.name }, state: winnerId ? "decided" : "to-play", winnerId, margin: "", report: null,
 });
-const playOff = (over: Partial<ThirdPlaceCard>): ThirdPlaceCard => ({ matchId: "zz-m", a: { id: DEE.id, name: DEE.name }, b: { id: CAL.id, name: CAL.name }, state: "decided", winnerId: "", ...over });
+/** What the play-off's card was drawn from: its holes and its stroke cards. A press names them too, and who conceded (`unnamedByClear`). */
+const HOLES: HoleResult[] = ["A", "H", null];
+const STROKES = { A: [[4, 4, null]], B: [[5, 4, null]] };
+const playOff = (over: Partial<ThirdPlaceCard>): ThirdPlaceCard => ({
+  matchId: "zz-m", a: { id: DEE.id, name: DEE.name }, b: { id: CAL.id, name: CAL.name }, state: "decided", winnerId: "", stands: HOLES, strokes: STROKES, ...over,
+});
 
 /**
  * ANN'S REPORT, WAITING, as each page reads it off its row (fourteenth sheet, section 1). She typed "3 and 2", which Score entry draws as
@@ -111,15 +116,16 @@ const PRESSES: { where: string; drawn: ReactElement; press: () => void | Promise
   },
   ...(
     [
-      ["won by Dee", { winnerId: DEE.id }, DEE.id],
-      ["halved", {}, "halved"],
-      ["part played", { state: "under-way" }, "under way"],
+      ["won by Dee", { winnerId: DEE.id }, undefined, DEE.id],
+      ["conceded by Cal", { winnerId: DEE.id, concededBy: CAL.id }, CAL.id, DEE.id],
+      ["halved", {}, undefined, "halved"],
+      ["part played", { state: "under-way" }, undefined, "under way"],
     ] as const
-  ).map(([shown, over, showed]) => ({
+  ).map(([shown, over, conceded, showed]) => ({
     where: `the play-off for third, ${shown}`,
     drawn: <KnockoutTies ties={[]} waiting={0} thirdPlace={playOff(over)} />,
     press: clears,
-    sends: ["clearMatch", "zz-m", [DEE.id, CAL.id], showed],
+    sends: ["clearMatch", "zz-m", [DEE.id, CAL.id], [HOLES], conceded, STROKES, showed],
     says: "That result has changed since this page was loaded: Cal Zed beat Dee Zed, so nothing was taken back. Reload to see the draw as it is.",
   })),
   // R2, R5 and R11: both presses on a report, on both screens, say which report was on the page.

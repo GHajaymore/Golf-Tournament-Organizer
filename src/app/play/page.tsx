@@ -12,6 +12,7 @@ import { playerEntryRefusal, roundScoring, ORGANIZER_KEEPS_THIS_ROUND } from "@/
 import { keeperFor, groupTitleFor } from "@/lib/services/group-keeping";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { matchIsOver } from "@/lib/domain/match";
+import { standingInWords } from "@/lib/domain/match-started-from";
 import { sidesAgree, matchSidesOf, endCheckRule } from "@/lib/services/attestation";
 import type { GroupKeepingView, EndCheckView } from "@/components/PlayGroupKeeping";
 import type { GroupPartner } from "@/components/GroupScoring";
@@ -21,6 +22,7 @@ import { brandForEvent, formattingForEvent, golfTermsForEvent } from "@/lib/serv
 import { zoneOfEvent } from "@/lib/services/club-clock";
 import { matchCardFor, matchStrokeCardFor } from "@/lib/services/match-card";
 import { matchStartsFor } from "@/lib/services/match-start";
+import type { HoleResult } from "@/lib/domain/types";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { oneCardPerSide } from "@/lib/domain/team-entry";
 import { PlayClient } from "@/components/PlayClient";
@@ -39,6 +41,7 @@ import { casualKeepRefusalFor } from "@/lib/services/close-terms";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { cutFeederName, toldCutField } from "@/lib/services/stroke-cut";
 import { lineupHidden } from "@/lib/domain/cup-lineup";
+import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { isMatch } from "@/lib/tournament-shape";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { courseChosenNotes } from "@/lib/services/course-chosen-notes";
@@ -106,6 +109,12 @@ export default async function PlayPage({ searchParams }: { searchParams: Promise
       {await playRound({ session, searchParams })}
     </>
   );
+}
+
+/** Every match of the round with its pair, by id and nothing else of it (`MatchesOnThePage`). */
+async function pairsOf(stageId: string) {
+  const matches = await prisma.match.findMany({ where: { stageId }, select: { id: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true }, orderBy: { id: "asc" } });
+  return matches.map((m) => ({ id: m.id, seen: sidesOf(m) }));
 }
 
 async function playRound({ session, searchParams }: { session: PlaySession; searchParams: Promise<{ m?: string }> }) {
@@ -199,10 +208,14 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
         : undefined;
   const brand = await brandForEvent(event.id);
   // Every screen below lists what this phone kept that the club did not take, one with no match too: the match may be gone.
+  // With it, which copies still on the phone have no card to send them: the matches this phone keeps, one not to be shown yet
+  // too, and the round's matches as they are drawn now. No list of a lineup not announced: whoever holds the page could read it.
   const keptCards = {
     reader: { door: "code" as const, eventId: session.eventId, stageId: session.stageId, playerId: session.playerId },
     zone: await zoneOfEvent(event.id),
     locale: (await formattingForEvent(event.id)).locale,
+    mine: [...drawn, ...groupDrawn].map((m) => m.id),
+    offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },
   };
   /**
    * This round's course was chosen after it was scored, and his own strokes or his own match moved with it: said over his card.
@@ -617,22 +630,26 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
    * author, `sidesAgree` under the check's rule — so the buttons offered are
    * the ones the actions will take.
    */
-  let matchHoles: unknown = [];
+  let matchHoles: HoleResult[] = [];
   try {
-    matchHoles = JSON.parse(match.holes || "[]");
+    const stored: unknown = JSON.parse(match.holes || "[]");
+    matchHoles = Array.isArray(stored) ? (stored as HoleResult[]) : [];
   } catch {
     matchHoles = [];
   }
+  const wentOff = checkOn ? (await matchStartsFor(event.id))(match).startHole : 1;
   const status = effectiveScoreStatus(match, allowsAutoConfirm(settings));
   const matchCheck: EndCheckView | undefined = checkOn
     ? {
         kind: "match",
         matchId: match.id,
-        over: matchIsOver(Array.isArray(matchHoles) ? matchHoles : [], (await matchStartsFor(event.id))(match).startHole),
+        over: matchIsOver(matchHoles, wentOff),
         status: status === "disputed" ? "disputed" : status === "pending" ? "pending" : "confirmed",
         author: match.enteredById !== "" && match.enteredById === session.playerId,
         inMatch: drawn.some((d) => d.id === match.id),
         agreed: sidesAgree(await matchSidesOf(match), match, endCheckRule(settings.attestBy)),
+        result: standingInWords(match, wentOff, { a: card.match.aName, b: card.match.bName }) ?? "",
+        seen: { card: matchHoles, forfeitedBy: match.forfeitedBy },
       }
     : undefined;
 

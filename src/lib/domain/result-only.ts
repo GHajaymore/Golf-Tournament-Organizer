@@ -101,6 +101,42 @@ export function hasTypedResultMark(row: { resultOnly?: string | null }): boolean
 }
 
 /**
+ * NOBODY TYPED THIS RESULT: ITS STROKE CARDS MADE IT (19 Dec 2026). The other thing the column can say, written by the one
+ * writer of a result worked from cards, over the holes it worked out.
+ *
+ * Whether somebody had entered a result was asked of the cards: a hole won with no score under it was taken for a tap. A side
+ * whose partners have all withdrawn gives its holes away unplayed, so the match its cards had finished read as somebody's
+ * result, and every later stroke was refused. The writer knows, so the writer says. Like the Final result's mark it holds only
+ * while the card is the one it names; and it is no Final result to `readResultOnly`, which looks for `card`.
+ */
+export function workedFromCardsColumn(card: readonly HoleResult[]): string {
+  return JSON.stringify({ worked: [...card] });
+}
+
+/** Whether the row says its stroke cards made holes that are not the ones on it now: somebody has tapped one since. */
+export function marksOtherHoles(row: { holes: string; resultOnly: string }): boolean {
+  try {
+    const mark: unknown = JSON.parse(row.resultOnly || "null");
+    return typeof mark === "object" && mark !== null && Array.isArray((mark as { worked?: unknown }).worked) && !isWorkedFromCards(row);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether these holes are the ones the stroke cards made. A row stored before the mark says nothing, and is not. */
+export function isWorkedFromCards(row: { holes: string; resultOnly: string }): boolean {
+  if (row.resultOnly === "") return false;
+  try {
+    const mark: unknown = JSON.parse(row.resultOnly);
+    const card = typeof mark === "object" && mark !== null ? asHoles((mark as { worked?: unknown }).worked) : null;
+    const now = asHoles(JSON.parse(row.holes));
+    return card !== null && now !== null && card.length > 0 && card.length === now.length && card.every((h, i) => h === now[i]);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * The nines are asked only where they mean something: over eighteen holes (a
  * nine-hole match is one segment, and its result is the whole Nassau), and only
  * for a match a Nassau reads — a Nassau side game on the round, a league or

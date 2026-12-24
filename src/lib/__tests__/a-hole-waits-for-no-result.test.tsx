@@ -74,7 +74,7 @@ describe("a hole tapped while a Final result is on its way", () => {
     if (club.slow) await new Promise((r) => setTimeout(r, club.slow));
     return says;
   };
-  const saveResult: Parameters<typeof MatchKeeper>[0]["saveResult"] = async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, unpressed) => {
+  const saveResult: Parameters<typeof MatchKeeper>[0]["saveResult"] = async (_id, winner, margin, _nines, startedFrom, _seen, _madeIn, _concession, unpressed) => {
     await new Promise<void>((r) => (club.answer = r));
     if (club.result === "lost") throw new TypeError("Failed to fetch");
     if (club.result === "refused") return { ok: false, error: "The committee has closed this round, so nothing was saved." };

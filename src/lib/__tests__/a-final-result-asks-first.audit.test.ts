@@ -73,11 +73,12 @@ const row = async () => {
 };
 const staff = () => (signedIn = { eventId, email: `${TAG}.desk@example.invalid`.toLowerCase(), viewRole: "admin", name: "Desk", role: "admin" });
 
+/** `drew`: whose concession the page drew. Left out by a page from before 24 Dec 2026. */
 const DOORS = {
-  "the round code": (read: HoleResult[]) => savePlayMatchResult(matchId, "A", "3&2", { startedFrom: [read] }),
-  "the round code, a page from before 19 Dec 2026": (read: HoleResult[]) => savePlayMatchResult(matchId, "A", "3&2", { readHoles: read }),
-  "the player app": (read: HoleResult[]) => keepMyMatchResult(matchId, "A", "3&2", null, [read]),
-  "the desk": (read: HoleResult[]) => (staff(), applyMatchResult(matchId, "A", "3&2", null, [read])),
+  "the round code": (read: HoleResult[], drew?: string) => savePlayMatchResult(matchId, "A", "3&2", { startedFrom: [read], concession: drew }),
+  "the round code, a page from before 19 Dec 2026": (read: HoleResult[], _drew?: string) => savePlayMatchResult(matchId, "A", "3&2", { readHoles: read }),
+  "the player app": (read: HoleResult[], drew?: string) => keepMyMatchResult(matchId, "A", "3&2", null, [read], undefined, undefined, drew),
+  "the desk": (read: HoleResult[], drew?: string) => (staff(), applyMatchResult(matchId, "A", "3&2", null, [read], undefined, drew)),
 };
 
 describe.each(Object.entries(DOORS))("%s", (_door, save) => {
@@ -128,17 +129,18 @@ describe.each(LISTS)("%s: every card this phone may have left at the club", (_do
 
 /**
  * A CONDITION OF THE RESULTS TRAIN (QA's gate on #1777, 13 Dec 2026): the same result over a concession, at all three doors.
- * Without `undoesConcession` the door answers "already there" and the match goes on standing as conceded under "Saved".
+ * Without `undoesConcession` the desk answers "already there" and the match goes on standing as conceded under "Saved". Since
+ * 24 Dec 2026 (Golf Product Lead) only the desk takes one off: a player's own result, already in, is there and changes nothing.
  */
-describe.each(Object.entries(DOORS))("%s: the same result over a concession", (_door, save) => {
+describe.each(Object.entries(DOORS))("%s: the same result over a concession", (door, save) => {
   const saved = marginToHoles("A", "3&2", 18);
   const conceded = async () => (await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).forfeitedBy;
-  it("takes the concession off; at the next press it is already there, and a signature stands", async () => {
+  it(`${door === "the desk" ? "takes the concession off" : "it is already there, and the concession stands"}; at the next press it is already there, and a signature stands`, async () => {
     expect((await save(FOUR)).ok).toBe(true);
     await prisma.match.update({ where: { id: matchId }, data: { forfeitedBy: ids[1] } });
-    expect(await save(saved)).toMatchObject({ ok: true });
-    expect([await conceded(), (await row()).holes]).toEqual(["", saved]);
-    await prisma.match.update({ where: { id: matchId }, data: { attestedBy: JSON.stringify([ids[1]]) } });
+    expect(await save(saved, ids[1])).toMatchObject({ ok: true });
+    expect([await conceded(), (await row()).holes]).toEqual([door === "the desk" ? "" : ids[1], saved]);
+    await prisma.match.update({ where: { id: matchId }, data: { forfeitedBy: "", attestedBy: JSON.stringify([ids[1]]) } });
     expect((await save(saved)).ok).toBe(true);
     expect((await row()).attestedBy).toEqual([ids[1]]);
   });

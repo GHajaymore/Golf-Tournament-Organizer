@@ -40,6 +40,9 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   // score entry's kept typing and one name-reader out of the venues. It works with no signal, so nothing on it may load late instead.
   { file: "src/components/useClubCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
   { file: "src/lib/domain/club-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
+  // The queue it shares with the two match pages: what only their list reads is `kept-copies.ts`, and one name from here brought the match card back.
+  { file: "src/components/usePendingCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
+  { file: "src/lib/domain/pending-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
   { file: "src/lib/domain/card-heading.ts", never: ["./venue", "@/lib/domain/venue"] },
 ];
 

@@ -25,3 +25,20 @@ export async function sideNamesOf(eventId: string, teamIds: string[], db: LockDb
   });
   return new Map(teams.map((t) => [t.id, t.name]));
 }
+
+/** A match's two sides in words, for a sentence about its result: the two players, or the two teams. */
+export async function matchSideNames(
+  match: { eventId: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string },
+  db: LockDb = prisma,
+): Promise<{ a: string; b: string }> {
+  if (match.playerAId && match.playerBId) {
+    const rows = await db.player.findMany({
+      where: { eventId: match.eventId, id: { in: [match.playerAId, match.playerBId] } },
+      select: { id: true, name: true },
+    });
+    const of = (id: string) => rows.find((r) => r.id === id)?.name ?? "";
+    return { a: of(match.playerAId) || "Side A", b: of(match.playerBId) || "Side B" };
+  }
+  const named = await sideNamesOf(match.eventId, [match.teamAId, match.teamBId].filter(Boolean), db);
+  return { a: named.get(match.teamAId) || "Side A", b: named.get(match.teamBId) || "Side B" };
+}
