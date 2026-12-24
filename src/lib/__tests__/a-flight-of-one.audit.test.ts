@@ -59,7 +59,7 @@ import { loadEventStateUncached } from "../services/tournament";
 import { byHand, dayFromNow, knockout, medal, over, PARS } from "./knockout-draw-club";
 import { pressable } from "./pressable";
 
-const { divideIntoFlights, moveFlightPlayer, recordTieResult, removeSignup, setEventStatus, setPrizeWinner, setRoundClosed, setStageCut } = tournamentActions;
+const { divideIntoFlights, moveFlightPlayer, openCorrection, recordTieResult, removeSignup, setEventStatus, setPrizeWinner, setRoundClosed, setStageCut } = tournamentActions;
 
 const prisma = new PrismaClient();
 const TAG = "zz-flight-of-one";
@@ -458,6 +458,8 @@ describe("the secretary is told, and the player is", () => {
     taken(await setRoundClosed(first.id, true, true), "SET-UP: the medal closes and all six go through");
     taken(await divideIntoFlights("flights", []), "SET-UP: the knockout is divided by the flights");
     taken(await setRoundClosed(first.id, false), "SET-UP: the medal opens again");
+    // The cut is locked while the tournament is live: a committee correction is how a club changes it.
+    taken(await openCorrection("rounds", "The cut was set at six in error"), "SET-UP: the correction opens");
     taken(await setStageCut(second.id, true, "count", 5, 50), "SET-UP: the cut is five now");
     const close: Answer = await setRoundClosed(first.id, true, true);
     taken(close, "the close is taken");
