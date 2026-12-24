@@ -22,6 +22,7 @@ import type { DrawnSides } from "@/lib/domain/match-card-base";
 import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { matchWordOf } from "@/lib/domain/title-match";
 import { readResultOnly, type ResultOnly } from "@/lib/domain/result-only";
+import { concessionLine, concessionTermsOf } from "@/lib/services/concession-kept";
 import { ninesAskedFor } from "@/lib/services/final-result";
 
 /**
@@ -61,6 +62,8 @@ export interface KeptMatch {
   startHole?: number;
   /** The number of the match's last write, as these holes were read with it: what this page has `seen` (`domain/save-order.ts`). */
   writeNo?: number;
+  /** One side conceded and these holes make a winner all the same: who, and which of the two decides (`concessionLine`). Absent for no such match. */
+  concededLine?: string;
 }
 
 /** Everything the match card (`MatchKeeper`) is drawn from. */
@@ -267,6 +270,10 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
 
   const aName = sideNames?.get(match.teamAId) ?? playerA?.name ?? "Side A";
   const bName = sideNames?.get(match.teamBId) ?? playerB?.name ?? "Side B";
+  const { startHole, wentOff } = matchStartsIn(event, [{ id: match.stageId, teeSheet: stage?.teeSheet }], (teamId) =>
+    members.filter((x) => x.teamId === teamId).map((x) => x.playerId),
+  )(match);
+  const concededLine = concessionLine(concessionTermsOf(stage?.type, event), match, startHole, { a: aName, b: bName });
   return {
     sides: { ids: sidesOf(match), names: [aName, bName] },
     drawnAgain: !!match.drawnFrom,
@@ -290,10 +297,9 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       // A Final result rather than a card, and whether its form asks the nines (QS2).
       resultOnly: readResultOnly(match),
       asksNines: await ninesAskedFor(match),
-      startHole: matchStartsIn(event, [{ id: match.stageId, teeSheet: stage?.teeSheet }], (teamId) =>
-        members.filter((x) => x.teamId === teamId).map((x) => x.playerId),
-      )(match).wentOff,
+      startHole: wentOff,
       writeNo: match.writeNo,
+      ...(concededLine ? { concededLine } : {}),
     },
     // The round's own hole count, sent explicitly rather than inferred from
     // the length of the card. A card can be absent, or a different length

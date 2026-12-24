@@ -4,6 +4,7 @@ import { useStateHere } from "./useStateHere";
 import type { ReactNode } from "react";
 import { usePendingCard } from "./usePendingCard";
 import { CardConflict } from "./CardConflict";
+import { ConcessionBeneath } from "./ConcessionBeneath";
 import { HoleByHoleCard } from "./HoleByHoleCard";
 import { matchStandingText, resolveMatch, storedMatchStart } from "@/lib/domain/match";
 import { matchSideLabels } from "@/lib/domain/match-sides";
@@ -310,6 +311,7 @@ function StrokeCard(props: MatchStrokeKeeperProps) {
               ? `Match over: ${matchStandingText(standing, sideA, sideB)}.`
               : matchStandingText(standing, sideA, sideB)}
         </p>
+        <ConcessionBeneath line={props.match.concededLine} won={standing.complete} />
 
         <HoleByHoleCard
           players={[{ id: "me", name: props.holderName, shotsOn: (h: number) => props.card.shots[h] ?? 0 }]}

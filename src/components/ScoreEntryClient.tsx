@@ -89,6 +89,7 @@ import { setMatchCourse } from "@/app/actions/courses";
 import { VenuePrompt, type VenueCourse } from "./VenuePrompt";
 import { Icon } from "./Icon";
 import { MicNote } from "./MicNote";
+import { ConcessionBeneath } from "./ConcessionBeneath";
 import { ConfirmButton } from "./ConfirmButton";
 import { startDictation, type Dictation } from "@/lib/dictation";
 import { holeNumber } from "@/lib/domain/hole-number";
@@ -273,6 +274,8 @@ export interface EntryMatch {
    * because it is the one they will not check".
    */
   forfeitedBy?: string;
+  /** That somebody conceded and the scores make a winner all the same, in a sentence (`concessionLine`). Undo concession is offered then too. */
+  concededLine?: string;
 }
 
 const CONFIRM_META: Record<string, { label: string; tag: string }> = {
@@ -1665,6 +1668,8 @@ function EntryScreen({
    * 3 to play" says without saying.
    */
   const statusBig = matchStandingText(resolution, aLabel, bLabel);
+  /** Somebody conceded this match: it decides the match, or it is kept beneath a won card. */
+  const concededHere = !!active.forfeitedBy || !!active.concededLine;
 
   const hasCourseData = pars.length > 0;
 
@@ -2004,6 +2009,12 @@ function EntryScreen({
               )}
             </div>
           </div>
+
+          {active.concededLine && resolution.complete && (
+            <div style={{ marginTop: 10 }}>
+              <ConcessionBeneath line={active.concededLine} won />
+            </div>
+          )}
 
           {cardWaits ? (
             <div style={{ marginTop: 12 }}>{oldTypingNote(active.id)}</div>
@@ -2626,8 +2637,10 @@ function EntryScreen({
           {/* Nothing to draw on a round nobody reviews unless there is a
               concession to undo — an empty strip otherwise. A match conceded
               after nine holes is settled too: its card is not, and reading the
-              card alone left no way to undo one that was recorded by mistake. */}
-          {(resolution.complete || !!active.forfeitedBy) && (reviews || (isAdmin && !!active.forfeitedBy)) && (
+              card alone left no way to undo one that was recorded by mistake.
+              One kept beneath a won card is undone here too, or it would
+              decide the match again the next time a score is put right. */}
+          {(resolution.complete || !!active.forfeitedBy) && (reviews || (isAdmin && concededHere)) && (
             <div
               style={{
                 display: "flex",
@@ -2676,14 +2689,14 @@ function EntryScreen({
                     `requireAdminEvent`, so an assistant would get a button
                     that only ever errors. Undo only; recording one is offered
                     below, where there is room to say which side. */}
-                {isAdmin && active.forfeitedBy && (
+                {isAdmin && concededHere && (
                   <ConfirmButton
                     className="btn btn-secondary"
                     icon="arrow-counter-clockwise"
                     label="Undo concession"
                     title="Undo the concession"
                     confirmLabel="Undo it"
-                    note="Puts the match back to whatever the card says."
+                    note={active.forfeitedBy ? "Puts the match back to whatever the card says." : "The scores decide the match, and the concession does not come back."}
                     disabled={saveState === "saving"}
                     onConfirm={() => doForfeit("")}
                   />

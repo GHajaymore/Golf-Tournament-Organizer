@@ -37,6 +37,7 @@ import { countedHoles, marginRefusal, marginToHoles, matchIsOverAfter, matchStan
 import { holesSkipped } from "@/lib/domain/next-hole";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { Icon } from "./Icon";
+import { ConcessionBeneath } from "./ConcessionBeneath";
 import { HoleResultCard } from "./HoleResultCard";
 import { firstName } from "@/lib/format";
 import { matchSideLabels, sideMarks, wonBy } from "@/lib/domain/match-sides";
@@ -846,6 +847,7 @@ function TapCard(props: MatchKeeperProps) {
             <p style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{text}</p>
           );
         })()}
+        <ConcessionBeneath line={m.concededLine} won={resolveMatch(holes, readFrom).complete} />
 
         {/* ONE HOLE AT A TIME (2026-10-07). This was eighteen tiles of three
             13px buttons about 28px tall under the thumb of somebody walking

@@ -5,11 +5,12 @@ import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { asDrawn, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
 import { keptUnder } from "@/lib/domain/entry-under";
-import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
+import { matchIsOver } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { hasTypedResultMark, readResultOnly } from "@/lib/domain/result-only";
 import { judgeSave, readSends, sendsAfter, sendsColumn, wholeIsOwn, type Page, type Sends } from "@/lib/domain/save-order";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
+import { overTheConcession, recordConcession, type ConcessionTerms } from "@/lib/services/concession-kept";
 import { keepThePress, namedDisputed, namedNotIn, pageOf, type SaidOrder } from "@/lib/services/save-order";
 import { isResultWrittenOut } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
@@ -35,7 +36,7 @@ import type { HoleResult } from "@/lib/domain/types";
  * A HOLE IS NOT A RESULT (the results train, 13 Dec 2026). A concession leaves the holes as they were, so a tap waiting on a phone
  * with no signal still fitted the card, and took off a concession the committee had recorded since, the match reading Live
  * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match WON on
- * that card takes the concession off (`scoreOverConcession`, below, which every door that saves a hole or a stroke asks).
+ * that card sets the concession aside, kept beneath it (`domain/concession-kept.ts`, which every door that saves a hole or a stroke asks).
  *
  * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
  * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
@@ -53,26 +54,6 @@ export type TappedWrite =
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
-
-/**
- * WHAT A HOLE OR A STROKE WRITES ABOUT A CONCESSION, and when the match was scored: the one rule, at every door that saves
- * a card (C1 of the results train's review, 14 Dec 2026). The phones' taps, the desk's holes, a stroke card, a file of
- * holes and a corrected venue all ask here; spread it into the write.
- *
- * A concession is final (Rule 3.2b(2)), so it stands, with the day it was settled, until the CARD ITSELF IS WON, a result
- * is entered, or an organizer undoes it. Won, not only played out: a match level after its last hole may still be conceded
- * in a play-off, and the halved 18th may be the score that was waiting on a phone. It is the question a concession is
- * refused by (`concessionRefusal`), so the two cannot disagree. A card that is won means the concession was recorded
- * against the wrong name, or the wrong match, and the true card corrects it.
- *
- * `also` is `clearsConcession`: nothing in a cup, where it is the organizer's and outlives the cards. A typed RESULT is not
- * a card and does not come here. The caller's write must also ask that `forfeitedBy` is still what it was read as.
- */
-export function scoreOverConcession(input: { holes: HoleResult[]; startHole: number; forfeitedBy: string; also: { forfeitedBy?: string } }): { forfeitedBy?: string; scoredAt?: Date | null } {
-  const { holes, startHole, forfeitedBy, also } = input;
-  if (forfeitedBy && concessionRefusal(holes, startHole) === null) return {};
-  return { ...also, scoredAt: matchIsOver(holes, startHole) ? new Date() : null };
-}
 
 /**
  * A tapped match whose save says its order, judged (`judgeSave`): the card to write and the holes on it that move, or the
@@ -126,8 +107,8 @@ export async function writeTappedHoles(input: {
   /** May a match not yet over be saved (a tournament that takes whole cards says no). */
   mayBePartial: boolean;
   enteredBy: { name: string; playerId: string };
-  /** What a match won on its card writes over a concession (`clearsConcession`). */
-  also?: { forfeitedBy?: string };
+  /** What a concession on this match is judged by (`concessionTerms`). */
+  terms: ConcessionTerms;
   /** Which page sends it, and which press on each hole is its last. */
   order?: SaidOrder;
 }): Promise<TappedWrite> {
@@ -137,7 +118,7 @@ export async function writeTappedHoles(input: {
   const startOf = await matchStartsFor(eventId);
   const page = pageOf(input.order, holes, matchId);
   for (let i = 0; i < TRIES; i += 1) {
-    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, scoreStatus: true, under: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true } });
+    const row = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { holes: true, resultOnly: true, forfeitedBy: true, absentSide: true, scoreStatus: true, scoredAt: true, under: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true } });
     if (!row) return { ok: false, error: "Match not found.", gone: true };
     if (!stillThisDraw(row, input.seen)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, redrawn: true };
     const stored = storedHoles(row.holes, holes);
@@ -165,16 +146,15 @@ export async function writeTappedHoles(input: {
     if (row.scoreStatus === "confirmed") return { ok: false, error: SIGNED_OFF_MATCH_REFUSAL, writeNo };
     const { startHole } = startOf(row, verdict.card);
     if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it.", writeNo };
+    // A hole tapped on a phone is the newest entry: what was kept under scores ends (domain/entry-under.ts), and a concession does not.
+    const wrote = { holes: JSON.stringify(verdict.card), ...overTheConcession(input.terms, { row, holes: verdict.card, startHole, entryUnder: "" }) };
     const won = await prisma.match.updateMany({
-      // A concession recorded since the read leaves the holes as they were, so it is asked for by name.
-      where: { id: matchId, eventId, ...asDrawn(input.seen, row), holes: row.holes, forfeitedBy: row.forfeitedBy, sends: row.sends, scoreStatus: { not: "confirmed" } },
+      // A concession recorded or taken back since the read leaves the holes as they were, so it is asked for by name.
+      where: { id: matchId, eventId, ...asDrawn(input.seen, row), holes: row.holes, forfeitedBy: row.forfeitedBy, under: row.under, sends: row.sends, scoreStatus: { not: "confirmed" } },
       data: {
         ...STAMPED,
         sends: sendsColumn(sendsAfter({ sends: kept, no: row.writeNo + 1, before: stored, after: verdict.card, page, took: inOrder?.took ?? [], whole: false })),
-        ...scoreOverConcession({ holes: verdict.card, startHole, forfeitedBy: row.forfeitedBy, also: input.also ?? {} }),
-        holes: JSON.stringify(verdict.card),
-        // A hole tapped on a phone is the newest entry: what was kept under scores ends (domain/entry-under.ts).
-        under: "",
+        ...wrote,
         scoreStatus: "pending",
         confirmedById: null,
         // Who wrote it, by name and by player id (the author never signs their own result: `services/attestation.ts`), and
@@ -187,6 +167,7 @@ export async function writeTappedHoles(input: {
     if (won.count > 0) {
       // A hole won, lost or halved is a day of play (`markScoreDay`); a hole only cleared is not. Both doors come through here.
       if (verdict.wrote.some((n) => verdict.card[n] !== null)) await markScoreDay(eventId, row.stageId);
+      await recordConcession(eventId, { ...row, id: matchId }, wrote, input.enteredBy.name);
       return { ok: true, holes: verdict.card, writeNo: writeNo + 1, ...named };
     }
   }

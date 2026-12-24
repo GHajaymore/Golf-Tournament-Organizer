@@ -67,6 +67,7 @@ import Link from "@/components/RoomLink";
 import { Fragment, type ComponentProps, type ReactNode } from "react";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { matchCardFor } from "@/lib/services/match-card";
+import { concessionLine, concessionTermsOf } from "@/lib/services/concession-kept";
 import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { matchWordOf } from "@/lib/domain/title-match";
 import { ninesAskedOnRound } from "@/lib/services/final-result";
@@ -1407,6 +1408,8 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // Stored on the match and read by `resolveMatch`; until now no
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
+            // And the same of one kept beneath a card that is won, in the words both sides' own cards say it in.
+            concededLine: concessionLine(concessionTermsOf(stage.type, state.event), m, m.startHole, { a: nameById.get(m.playerAId) ?? "—", b: nameById.get(m.playerBId) ?? "—" }) ?? undefined,
             holes,
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).

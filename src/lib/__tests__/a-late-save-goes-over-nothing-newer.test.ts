@@ -77,7 +77,7 @@ const TAPPED: Door = {
   put: putMatch,
   holds: holdsMatch,
   save: async ({ nth, sent, read }) =>
-    (await writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps(read), sent: taps(sent), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" }, order: inTurn(nth) })).ok,
+    (await writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps(read), sent: taps(sent), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" }, terms: { cup: false, clock: false }, order: inTurn(nth) })).ok,
 };
 const READ: Door = {
   name: "a stroke card that says what it read (writeScorecard, readCard: round code and Score entry)",
@@ -223,7 +223,7 @@ describe("a whole stroke card that names nothing it was built on, and a press ta
 });
 describe("the row is busy, and the save fails every time it is tried", () => {
   const busy = [
-    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" } }) },
+    { name: "a match tapped on a phone", door: TAPPED, rows: fake.match, write: () => writeTappedHoles({ eventId: "e", matchId: "m", holes: NINE, firstHole: 1, read: taps("A"), sent: taps("B"), mayBePartial: true, seen: null, enteredBy: { name: "Ann Zz", playerId: "a" }, terms: { cup: false, clock: false } }) },
     { name: "a stroke card", door: READ, rows: fake.scorecard, write: () => writeScorecard({ ...card, strokes: strokes(5), readCard: strokes(4) }) },
   ];
   it.each(busy)("case 18 (Part 2) NEW: $name: the answer is \"Not saved\", and never that somebody changed it elsewhere", async ({ door, rows, write }) => {

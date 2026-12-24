@@ -36,7 +36,7 @@ import { ROW_HELD, keptUnder } from "@/lib/domain/entry-under";
 import { asRead, standsKey } from "@/lib/domain/match-started-from";
 import { keptOnceWorked } from "@/lib/services/match-started-from";
 import { matchStartsFor } from "@/lib/services/match-start";
-import { scoreOverConcession } from "@/lib/services/tapped-holes-write";
+import { concessionTerms, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { MATCH_KEPT_COMPLETED, matchKeptClosed } from "@/lib/domain/course-after-scores-words";
 import { leagueOf } from "@/lib/domain/league-of";
@@ -48,8 +48,8 @@ import type { MatchOfTheSheet } from "@/lib/domain/match-start";
  * What takes a concession off: `{ forfeitedBy: "" }`, and nothing in a cup,
  * where it is the organizer's and outlives whatever the players save. Spread
  * into the write of a typed RESULT (`applyMatchResult`, `savePlayMatchResult`,
- * a file of results); a hole or a stroke card hands it to `scoreOverConcession`,
- * which takes a concession off only where the card is won. Who did not turn up goes with it (`Match.absentSide`, a league's
+ * a file of results), which ends a concession; a hole or a stroke card asks `overTheConcession`,
+ * which keeps it beneath a won card. Who did not turn up goes with it (`Match.absentSide`, a league's
  * reason for the result it had): the pair turned up after all, and the match has a result of its own.
  */
 export async function clearsConcession(matchId: string): Promise<{ forfeitedBy?: string; absentSide?: string }> {
@@ -147,8 +147,8 @@ async function singlesCardsAndVenue(matchId: string): Promise<string> {
 /**
  * THE ONE WRITE OF A RESULT WORKED FROM ITS CARDS: the holes, who saved the card, and nothing signed for another scoreline.
  *
- * A concession stands unless the card is won (`scoreOverConcession`): one stroke waiting on a phone undid it, and the match
- * read Live again. One recorded while this was worked is read again, never written over.
+ * A concession stands unless the card is won, and is kept beneath one that is (`overTheConcession`): one stroke waiting on a phone
+ * undid it, and the match read Live again. One recorded while this was worked is read again, never written over.
  *
  * Nor is anything entered, put back, signed off or disputed while these cards were worked (`judged`, `keptOnceWorked`): it
  * stands, and the answer is false. An entry these cards went over stays kept under them. The write lands only on the row that
@@ -166,7 +166,7 @@ async function storeFromCards(
   /** The matches this save may write over, by `standsKey`; null for a file of cards, which replaces what is there. */
   judged: Set<string> | null,
 ): Promise<boolean> {
-  const also = await clearsConcession(match.id);
+  const terms = await concessionTerms(match.id);
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, holes);
   const seen = sidesOf({ teamAId: match.teamAId ?? "", teamBId: match.teamBId ?? "", playerAId: match.playerAId ?? "", playerBId: match.playerBId ?? "" });
   const worked = workedFromCards(holes, enteredBy);
@@ -174,18 +174,20 @@ async function storeFromCards(
   for (let i = 0; i < 8; i += 1) {
     const row = await prisma.match.findFirst({
       where: { id: match.id, eventId },
-      select: { ...ROW_HELD, teamAId: true, teamBId: true, playerAId: true, playerBId: true },
+      select: { ...ROW_HELD, scoredAt: true, teamAId: true, teamBId: true, playerAId: true, playerBId: true },
     });
     if (!row) break;
     if (!drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return true;
     // A file of cards replaces what is there and keeps none of it: it names no match, and nobody is there to take a score off.
     const under = judged ? await keptOnceWorked(sides, row, judged, worked.holes, holes.length) : "";
     if (under === null) return false;
+    const wrote = { ...worked, ...overTheConcession(terms, { row, holes, startHole, entryUnder: under }) };
     const { count } = await prisma.match.updateMany({
       where: { id: match.id, eventId, ...asDrawn(seen, row), ...asRead(row) },
-      data: { ...worked, under, ...scoreOverConcession({ holes, startHole, forfeitedBy: row.forfeitedBy, also }), ...STAMPED },
+      data: { ...wrote, ...STAMPED },
     });
     if (count > 0) {
+      await recordConcession(eventId, { ...row, id: match.id, stageId: match.stageId }, wrote, enteredBy.name);
       // Its own result: a card that landed meanwhile is worked over it.
       judged?.add(standsKey(worked));
       return true;
@@ -194,7 +196,7 @@ async function storeFromCards(
   throw new Error("This match is being changed by somebody else. Try again in a moment.");
 }
 
-/** The columns a result worked from cards is made of, but for the concession and the day it was scored (`scoreOverConcession`). */
+/** The columns a result worked from cards is made of, but for the concession and the day it was scored (`overTheConcession`). */
 function workedFromCards(holes: HoleResult[], enteredBy: { name: string; playerId: string }) {
   return {
     holes: JSON.stringify(holes),
@@ -711,6 +713,7 @@ export async function moveMatchTo(
     );
     if (!wrote.ok) return "closed" in wrote ? { ok: false, error: matchKeptClosed(await roundCalled(eventId, match.stageId)) } : wrote;
     if (wrote.count === 0) continue;
+    if (worked) await recordConcession(eventId, match, worked, enteredBy.name);
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
     const landed = JSON.stringify(JSON.parse(cards)[0]) !== JSON.stringify(JSON.parse(await read())[0]);
     if (landed && next) {
@@ -833,7 +836,8 @@ async function cameFromItsCards(match: MatchRow, sides: boolean, work: (at: Play
 }
 
 /**
- * The columns of a result worked again: what a card's own save stores, and a concession kept unless the card is won.
+ * The columns of a result worked again: what a card's own save stores, and a concession as the new holes leave it. A course change
+ * ends none: the card it no longer wins gives the match back to the concession, and one it wins now is won over it.
  *
  * A RESULT IN DISPUTE STAYS IN DISPUTE (19 Dec 2026). A card's own save puts it back to pending, and a player's is refused over a
  * dispute for that reason (`mayWriteMatch`). Here nobody ruled on the match: a course was chosen or its card corrected, so the
@@ -849,12 +853,12 @@ async function cameFromItsCards(match: MatchRow, sides: boolean, work: (at: Play
  */
 async function asStored(eventId: string, match: MatchRow, next: HoleResult[], enteredBy: { name: string; playerId: string }) {
   const { startHole } = (await matchStartsFor(eventId))({ ...match, holes: "" }, next);
-  const also = await clearsConcession(match.id);
-  const over = match.forfeitedBy !== "" || matchIsOver(next, startHole);
-  const dispute = over && match.scoreStatus === "disputed" ? { scoreStatus: match.scoreStatus } : {};
   const kept = keptUnder(match);
   const under = kept ? JSON.stringify({ ...kept, over: JSON.stringify(next) }) : "";
-  return { ...workedFromCards(next, enteredBy), under, ...dispute, ...scoreOverConcession({ holes: next, startHole, forfeitedBy: match.forfeitedBy, also }) };
+  const conceded = overTheConcession(await concessionTerms(match.id), { row: match, holes: next, startHole, entryUnder: under });
+  const over = (conceded.forfeitedBy ?? match.forfeitedBy) !== "" || matchIsOver(next, startHole);
+  const dispute = over && match.scoreStatus === "disputed" ? { scoreStatus: match.scoreStatus } : {};
+  return { ...workedFromCards(next, enteredBy), ...dispute, ...conceded };
 }
 
 /** A match whose result came from its cards, and the holes it held when that was asked. */
@@ -925,6 +929,7 @@ export async function workAgainOnTheNewCard(
       { maxWait: 5_000, timeout: 15_000 },
     );
     if (count === "completed") return { completed: true };
+    if (count > 0) await recordConcession(eventId, match, worked);
     if (count > 0) return { disputeEnded: disputeEnded(match.scoreStatus, worked.scoreStatus) };
   }
   throw new Error("A match played on this course is being changed by somebody else. The card is saved; open that match and save its card again.");

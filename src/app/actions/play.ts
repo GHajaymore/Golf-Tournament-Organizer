@@ -36,7 +36,8 @@ import { writeMatchSideCard } from "@/lib/services/match-side-card";
 import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round-cards";
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
 import { codeWriter, firstHoleOf, JUDGED_AT_MOST, keepThePress, namedNotIn, onlyAPressCame, pageOf, pressInOrder, stampsOf } from "@/lib/services/save-order";
-import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { HeldMatch } from "@/lib/domain/entry-under";
 import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead, type SeenResult } from "@/lib/domain/match-started-from";
@@ -448,9 +449,9 @@ export async function savePlayMatchHoles(
   if (!clean) {
     return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   }
-  // A prize given on the result this changes is confirmed again, as at the desk; and a card that is won takes a concession off.
+  // A prize given on the result this changes is confirmed again, as at the desk; and a card that is won keeps a concession beneath it.
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
-  const concession = await clearsConcession(matchId);
+  const terms = await concessionTerms(matchId);
   // A phone that says what it READ writes only the holes it changed (C2). One that does not is an older page: below.
   if (opts?.readHoles !== undefined) {
     const wrote = await writeTappedHoles({
@@ -463,7 +464,7 @@ export async function savePlayMatchHoles(
       seen,
       mayBePartial: canPlayerSavePartial(settings),
       enteredBy: { name: session.playerName, playerId: session.playerId },
-      also: concession,
+      terms,
       order: { from: opts.from, writer: codeWriter(session) },
     });
     if (!wrote.ok) {
@@ -498,6 +499,7 @@ export async function savePlayMatchHoles(
 
   let row = match;
   for (let tried = 1; ; tried += 1) {
+    const wrote = { holes: JSON.stringify(clean), ...overTheConcession(terms, { row, holes: clean, startHole, entryUnder: "" }) };
     const written = await prisma.match.updateMany({
       // A result, a sign-off or a concession recorded since the read is not written over: the page is told, and reads the match again.
       // Nor is a press taken since: what is kept of it would be lost, and an older one still on its way would land.
@@ -506,9 +508,7 @@ export async function savePlayMatchHoles(
         // It says no order: the holes it changed are stamped, and nobody's press with them.
         ...stampsOf({ writeNo: row.writeNo, sends: readSends(row.sends, roundHoles), before: storedHoles(row.holes, roundHoles) }, clean, null, []),
         ...STAMPED,
-        holes: JSON.stringify(clean),
-        under: "",
-        ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: row.forfeitedBy, also: concession }),
+        ...wrote,
         scoreStatus: "pending",
         confirmedById: null,
         // Who wrote it down, by name AND by player id. The id is what stops the
@@ -522,7 +522,10 @@ export async function savePlayMatchHoles(
         attestedBy: "[]",
       },
     });
-    if (written.count > 0) break;
+    if (written.count > 0) {
+      await recordConcession(session.eventId, row, wrote, session.playerName);
+      break;
+    }
     const now = tried < JUDGED_AT_MOST ? await prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId }, omit: { sends: false } }) : null;
     if (!onlyAPressCame(row, now)) return (await drawnAgainAtTheCode(session, matchId, entered)) ?? { ok: false, error: MATCH_CHANGED_ELSEWHERE };
     row = now;
@@ -1059,7 +1062,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
   const order = { from: opts?.from, writer: codeWriter(session) };
   const kept = { ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   // This phone cannot say which result it had seen, so strokes never go over one somebody entered: an organizer clears it first.
-  const over: OverAMatch = { match, startedFrom: undefined };
+  const over: OverAMatch = { match, startedFrom: undefined, by: session.playerName };
   try {
     if (slot) {
       const wrote = await writeMatchSideCard({
@@ -1288,8 +1291,9 @@ export async function confirmPlayMatch(matchId: string, seen: SeenResult): Promi
     data: {
       scoreStatus: outcome.status,
       attestedBy: JSON.stringify(outcome.attestedBy),
-      // Signed, it is this result and no other: what was kept under its scores ends (`domain/entry-under.ts`).
-      under: "",
+      // Signed, it is this result and no other: what was kept under its scores ends (`domain/entry-under.ts`). A concession beneath
+      // ends when the result is approved, so not with a signature the committee or another player has still to follow.
+      under: outcome.status === "confirmed" ? "" : await concessionThroughAPress(match.id, match),
       ...(outcome.status === "confirmed" ? { confirmedById: null, confirmedBy: session.playerName } : {}),
     },
   });
@@ -1351,7 +1355,7 @@ export async function disputePlayMatch(matchId: string, seen: SeenResult): Promi
   const unseen = await whyNotJudged(match, seen, "disputed");
   if (unseen) return { ok: false, error: unseen };
   if (status === "disputed") return { ok: true, status: "disputed", outstanding: 0, agreed: false };
-  const moved = await prisma.match.updateMany({ where: { id: match.id, eventId: session.eventId, ...asRead(match) }, data: { scoreStatus: "disputed", under: "" } });
+  const moved = await prisma.match.updateMany({ where: { id: match.id, eventId: session.eventId, ...asRead(match) }, data: { scoreStatus: "disputed", under: await concessionThroughAPress(match.id, match) } });
   if (moved.count === 0) {
     if (!(await judgedMeanwhile(match, "disputed"))) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
     return { ok: true, status: "disputed", outstanding: 0, agreed: false };

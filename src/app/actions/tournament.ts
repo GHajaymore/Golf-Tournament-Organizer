@@ -113,7 +113,7 @@ import { reviewCards, isCardLocked, isPartnerCardSigned, filledHoles, LOCKED_CAR
 import { cleanHoleResults, cleanStartingCards, cleanStrokes, isStroke, strokeFault } from "@/lib/domain/score-payload";
 import { cardRevision, overwritesUnseenFromAll, unanchoredMatchSave, MATCH_CHANGED_ELSEWHERE, MAX_STARTING_CARDS, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { fileMatchSideCard, writeMatchSideCard } from "@/lib/services/match-side-card";
-import { ROW_HELD, heldAs, keptUnder, putBack, rulingOnTappedHoles, type HeldMatch } from "@/lib/domain/entry-under";
+import { ROW_HELD, concessionUnder, heldAs, keptUnder, putBack, rulingOnTappedHoles, type HeldMatch } from "@/lib/domain/entry-under";
 import {
   APPROVED_FROM_AN_OLDER_PAGE,
   MATCH_STANDS,
@@ -131,7 +131,8 @@ import {
 import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
-import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, scoreOverConcession, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
+import { concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
 import { ordered, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
 import { firstHoleOf, JUDGED_AT_MOST, keepThePress, namedNotIn, onlyAPressCame, pageOf, pressInOrder, writerOf } from "@/lib/services/save-order";
 import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
@@ -3904,7 +3905,7 @@ export async function saveMatchHoles(
   // by `resolveMatch(list).complete`: an empty list was a finished match, and
   // ["A"] an eighteen-hole match won 1 up
   // (`a-match-result-is-a-card-of-its-length.audit.test.ts`).
-  const columns = { ...ROW_HELD, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, stage: { select: { holes: true, nine: true } } } as const;
+  const columns = { ...ROW_HELD, scoredAt: true, writeNo: true, sends: true, stageId: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true, drawnFrom: true, stage: { select: { holes: true, nine: true } } } as const;
   const owner = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: columns });
   if (!owner) throw await notInOpenEvent(eventId, "match");
   // Drawn again since it was asked: this card is not one of the new pair's, so it is not judged among theirs.
@@ -3932,7 +3933,7 @@ export async function saveMatchHoles(
       seen: drawn.seen,
       mayBePartial: mayReportPartialCard(settings, session.role),
       enteredBy: { name: session.name, playerId: await authorPlayerId(eventId, session) },
-      also: await clearsConcession(matchId),
+      terms: await concessionTerms(matchId),
       order: { from, writer: writerOf(session) },
     });
     if (wrote.ok) {
@@ -4053,7 +4054,15 @@ export async function saveMatchHoles(
   // Any score edit resets confirmation to pending — including an organizer's,
   // so a correction always goes back through approval.
   const author = await authorPlayerId(eventId, session);
-  const concession = await clearsConcession(matchId);
+  // A concession stands until the card is WON, so an organizer who conceded
+  // it to the wrong name and then enters the true card has the card decide,
+  // and one hole put right undoes nothing. It is kept beneath a won card, and
+  // stands again when the card is no longer won (`domain/concession-kept.ts`).
+  // To take one back there is Undo concession, the organizer's and on the record.
+  const result =
+    ruling.then === "back"
+      ? putBack(ruling.entry, new Date(), startOf({ ...owner, holes: ruling.entry.holes }).startHole)
+      : { holes: JSON.stringify(clean), ...overTheConcession(await concessionTerms(matchId), { row: owner, holes: clean, startHole, entryUnder: ruling.under }) };
   /** Over the row as it was read. Asked again, by a save that says no order, where a press came in and nothing else moved (`onlyAPressCame`). */
   const writeOver = (row: { writeNo: number; sends: string }) => prisma.match.updateMany({
     // Over the row it compared, or over nothing: a hole, a result, a sign-off or a concession landing between that read
@@ -4061,16 +4070,10 @@ export async function saveMatchHoles(
     // And only on the pair it was entered for (`asDrawn`): an entry kept from before a redraw is put back on nobody.
     // Nor over a press taken since: what is kept of it would be lost, and an older one still on its way would land.
     where: { id: matchId, eventId, ...asDrawn(drawn.seen, owner), ...asRead(owner), sends: row.sends },
-    data: ruling.then === "back" ? { ...STAMPED, sends: sendsOver(row), ...putBack(ruling.entry, new Date(), startOf({ ...owner, holes: ruling.entry.holes }).startHole) } : {
+    data: ruling.then === "back" ? { ...STAMPED, sends: sendsOver(row), ...result } : {
       ...STAMPED,
       sends: sendsOver(row),
-      holes: JSON.stringify(clean),
-      under: ruling.under,
-      // A concession stands until the card is WON, so an organizer who conceded
-      // it to the wrong name and then enters the true card has the card decide,
-      // and one hole put right undoes nothing. To take one back on an unfinished
-      // card there is Undo concession, the organizer's and on the record.
-      ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: owner.forfeitedBy, also: concession }),
+      ...result,
       scoreStatus: "pending",
       confirmedById: null,
       // Who wrote it, and a clean slate of signatures — as `applyMatchResult`
@@ -4101,6 +4104,7 @@ export async function saveMatchHoles(
     if (now.scoreStatus !== "confirmed") throw new ScoreRefused(MATCH_CHANGED_ELSEWHERE);
     throw new ScoreRefused(SIGNED_OFF_MATCH_REFUSAL);
   }
+  await recordConcession(eventId, { ...owner, id: matchId }, result, session.name);
   await takeBackAwardsIfChanged(eventId, owner.stageId, stood, SCORE_CORRECTED);
   await drawAgainIfClosed(eventId, owner.stageId);
   if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);
@@ -4538,7 +4542,8 @@ export async function forfeitMatch(
     forfeitedBy,
     // Nobody is "not turning up" once the concession that said so is taken off, or another is recorded in its place.
     absentSide: "",
-    // Nor is anything kept under the scores: the concession is the newest word on this match, and so is taking it back.
+    // Nor is anything kept under the scores: the concession is the newest word on this match, and so is taking it back. One kept
+    // beneath a won card ends here too, whichever was pressed.
     under: "",
     // Recording a forfeit settles the match, so it is scored and dated like
     // any other result. UNDOING one restores the card's own state rather
@@ -4551,9 +4556,11 @@ export async function forfeitMatch(
         ? { scoreStatus: "pending", scoredAt: null, confirmedById: null, confirmedBy: "" }
         : {}),
   };
-  // Recorded or taken back, the result moves, so a prize given on the old one is asked again (G4).
-  if (forfeitedBy || match.forfeitedBy) {
-    const back = await takeBackAwardsWith(eventId, forfeitedBy ? CONCESSION_RECORDED : CONCESSION_TAKEN_BACK, async (tx) => {
+  // Recorded or taken back, the result moves, so a prize given on the old one is asked again (G4). Taken back from beneath a won
+  // card nothing moves: the scores decided the match, and do still.
+  const beneath = concessionUnder(match);
+  if (forfeitedBy || match.forfeitedBy || beneath) {
+    const back = await takeBackAwardsWith(eventId, forfeitedBy ? CONCESSION_RECORDED : match.forfeitedBy ? CONCESSION_TAKEN_BACK : null, async (tx) => {
       // Over the match it was judged on, and the pair it was drawn with: a result that landed since is not conceded away.
       const moved = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, match), ...asRead(match) }, data: { ...data, ...STAMPED } });
       if (moved.count === 0) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
@@ -4566,7 +4573,7 @@ export async function forfeitMatch(
   await logAudit(
     eventId,
     forfeitedBy ? "match.forfeit" : "match.forfeit.undo",
-    forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || "none"})`,
+    forfeitedBy ? `Forfeited by ${forfeitedBy}` : `Forfeit removed (was ${match.forfeitedBy || beneath || "none"})`,
     { matchId },
   );
   await drawAgainIfClosed(eventId, match.stageId);
@@ -5108,7 +5115,7 @@ export async function saveMatchScorecard(
     readCard,
     holes: holesPlayed(cardStage?.holes),
     firstHole: firstHoleForRound(cardStage),
-    over: { match, startedFrom, stands: stands === true },
+    over: { match, startedFrom, stands: stands === true, by: session.name },
     order: { from, writer: writerOf(session) },
   });
   // Said where the press was, and nothing was written: with the newer card where that is why, and the match as the club holds it.
@@ -5322,7 +5329,7 @@ export async function saveTeamScorecard(
     holes: cardHoles,
     firstHole: firstHoleForRound(stage),
     // These cards cannot say which match they had seen, so a new score never goes over a result somebody entered.
-    over: match && { match, startedFrom: undefined },
+    over: match && { match, startedFrom: undefined, by: session.name },
     order: { from, writer: writerOf(session) },
   });
   // The match goes back, as the card does, to a screen that says what it read.
@@ -5516,8 +5523,9 @@ export async function confirmMatch(matchId: string, seen: SeenResult): Promise<C
       data: {
         scoreStatus: outcome.status,
         attestedBy: JSON.stringify(outcome.attestedBy),
-        // Signed, it is this result and no other: what was kept under its scores ends (`domain/entry-under.ts`).
-        under: "",
+        // Signed, it is this result and no other: what was kept under its scores ends (`domain/entry-under.ts`). A concession
+        // beneath ends when the result is approved, so not while others have still to sign.
+        under: outcome.status === "confirmed" ? "" : await concessionThroughAPress(matchId, match),
         // Named only once the result is actually confirmed. Recording a
         // signatory on a card still waiting for two more would put a name
         // against a result nobody has agreed yet.
@@ -5695,7 +5703,7 @@ export async function disputeMatch(matchId: string, seen: SeenResult): Promise<{
   if (unseen) return { ok: false, error: unseen };
   const moved = await prisma.match.updateMany({
     where: { id: matchId, eventId, ...asRead(match) },
-    data: { scoreStatus: "disputed", under: "" },
+    data: { scoreStatus: "disputed", under: await concessionThroughAPress(matchId, match) },
   });
   // Only what happened is on the record.
   if (moved.count === 0) return (await judgedMeanwhile(match, "disputed")) ? { ok: true } : { ok: false, error: MATCH_CHANGED_ELSEWHERE };
@@ -5716,12 +5724,14 @@ export async function reopenMatch(matchId: string): Promise<{ ok: boolean; error
   const eventId = await requireAdminEvent();
   const resultsClosed = await refuseScoreWriteIfCompleted(eventId, "reopen a result");
   if (resultsClosed) return { ok: false, error: resultsClosed };
-  const match = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { stageId: true, ...MATCH_STANDS } });
+  const match = await prisma.match.findFirst({ where: { id: matchId, eventId }, select: { stageId: true, absentSide: true, scoredAt: true, ...MATCH_STANDS } });
   if (!match) return { ok: false, error: "That match isn't in this tournament." };
+  // Approved, by a person or by the clock, there is none left to keep: the score put right after this brings nothing back.
+  const under = await concessionThroughAPress(matchId, match);
   const back = await takeBackAwardsWith(eventId, MATCH_REOPENED, async (tx) => {
     const moved = await tx.match.updateMany({
       where: { id: matchId, eventId, ...asRead(match) },
-      data: { scoreStatus: "pending", under: "", scoredAt: new Date(), confirmedById: null, confirmedBy: "" },
+      data: { scoreStatus: "pending", under, scoredAt: new Date(), confirmedById: null, confirmedBy: "" },
     });
     // As `disputeMatch`: nothing reopened, nothing recorded, and no award taken back.
     if (moved.count === 0) return { ok: false, error: MATCH_CHANGED_ELSEWHERE };
@@ -9091,23 +9101,24 @@ export async function importScores(
       // Over the holes tapped so far, as the row has them now; a Final result written out is not holes anybody played.
       // A concession stands unless the holes are a match won (`scoreOverConcession`); one recorded meanwhile is read again.
       // And only on the pair the row was read for: drawn again meanwhile, "A" is another player's hole (`asDrawn`).
-      const also = await clearsConcession(found.id);
+      const terms = await concessionTerms(found.id);
       const seen = sidesOf(found);
       let landed = 0;
       let drawnAgain = false;
       for (let i = 0; i < 5 && landed === 0; i += 1) {
-        const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { ...MATCH_STANDS, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
+        const now = await prisma.match.findFirst({ where: { id: found.id, eventId }, select: { ...MATCH_STANDS, absentSide: true, scoredAt: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true } });
         if (!now) break;
         drawnAgain = !drawnAsSeen({ now: sidesOf(now), seen, slotted: true, drawnAgain: false });
         if (drawnAgain) break;
         const tapped = !readResultOnly(now) ? storedHoles(now.holes, fileHoles.length) : [];
         const holes = blanksKeepSaved(fileHoles, tapped, fileHoles.length);
-        const over = scoreOverConcession({ holes, startHole: startOf(found, holes).startHole, forfeitedBy: now.forfeitedBy, also });
+        const over = { holes: JSON.stringify(holes), ...overTheConcession(terms, { row: now, holes, startHole: startOf(found, holes).startHole, entryUnder: "" }) };
         const { count } = await prisma.match.updateMany({
           where: { id: found.id, eventId, ...asDrawn(seen, now), ...asRead(now) },
-          data: { ...STAMPED, holes: JSON.stringify(holes), under: "", ...over, scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: importedBy },
+          data: { ...STAMPED, ...over, scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: importedBy },
         });
         landed = count;
+        if (count > 0) await recordConcession(eventId, { ...now, id: found.id, stageId: found.stageId }, over);
       }
       if (landed === 0) {
         problems.push((drawnAgain ? await fileRowDrawnAgain({ eventId, matchId: found.id, seen }) : null) ?? MATCH_BEING_CHANGED);

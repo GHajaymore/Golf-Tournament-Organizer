@@ -35,8 +35,10 @@ import {
   type MatchStands,
   type SeenByClear,
 } from "@/lib/domain/match-started-from";
+import { concessionOnRecord } from "@/lib/domain/concession-kept";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
 import { asDrawn, sidesOf, STAMPED } from "@/lib/domain/drawn-as-seen";
+import { underStillKept } from "@/lib/services/concession-kept";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { matchSideNames } from "@/lib/services/side-names";
 import { effectiveScoreStatus, settingsOf } from "@/lib/services/tournament";
@@ -84,6 +86,8 @@ export interface OverAMatch {
   startedFrom: unknown;
   /** "The match shown stands over these scores" (`rulingOnACard`). */
   stands?: boolean;
+  /** Who saves the card, for the history where an entry comes back with its concession. */
+  by: string;
 }
 /** What becomes of the match: left as it is, worked from its cards next, or put back already. */
 export type MatchThen = "leave" | "work" | "back";
@@ -107,19 +111,21 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
   const { match, startedFrom, stands } = over;
   const sides: Sides = { teamAId: match.teamAId, teamBId: match.teamBId };
   await tx.$queryRaw`SELECT "id" FROM "Match" WHERE "id" = ${match.id} FOR UPDATE`;
-  const row = await tx.match.findUnique({ where: { id: match.id }, select: ROW_HELD });
+  const row = await tx.match.findUnique({ where: { id: match.id }, select: { ...ROW_HELD, scoredAt: true } });
   if (!row) return { may: "no", words: "That match is no longer in this tournament." };
+  // A concession beneath a result the clock has approved is not kept again with the entry these scores go over.
+  const standing = { ...row, under: await underStillKept(match.id, row, tx) };
   const cards = await matchCards({ id: match.id, ...sides }, total, tx);
   const sheet = { ...match, holes: row.holes };
   const startOf = await matchStartsFor(match.eventId, tx);
   const { startHole } = startOf(sheet);
-  const ruling = rulingOnACard({ row, sides, cards, key, now: now(cards[key] ?? new Array<CardCell>(total).fill(null)), total, startHole, startedFrom, seen: standsKey(match), stands });
+  const ruling = rulingOnACard({ row: standing, sides, cards, key, now: now(cards[key] ?? new Array<CardCell>(total).fill(null)), total, startHole, startedFrom, seen: standsKey(match), stands });
   if (ruling.may === "no") {
     if (ruling.why === "signed") return { may: "no", words: RESULT_STANDS_MEANWHILE };
     if (ruling.why === "holes") return { may: "no", words: strokesNotSavedOverHolesWords(holesWithScores(row.holes, [])) };
     return { may: "no", words: strokesNotSavedWords(resultInWords(row.holes, startHole, await matchSideNames(match, tx)), sides.teamAId && sides.teamBId ? "sides" : "players") };
   }
-  const left = ruling.then === "back" ? row : leftOnTheRow(row, ruling);
+  const left = ruling.then === "back" ? row : leftOnTheRow(standing, ruling);
   return {
     may: "yes",
     then: ruling.then,
@@ -127,10 +133,14 @@ export async function ruleOnTheCard(tx: Prisma.TransactionClient, over: OverAMat
     finish: async () => {
       if (ruling.then === "back") {
         const { entry } = ruling;
-        await tx.match.updateMany({
+        const startsAt = startOf({ ...match, holes: entry.holes }).startHole;
+        const back = putBack(entry, new Date(), startsAt);
+        const { count } = await tx.match.updateMany({
           where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },
-          data: { ...putBack(entry, new Date(), startOf({ ...match, holes: entry.holes }).startHole), ...STAMPED },
+          data: { ...back, ...STAMPED },
         });
+        const line = count > 0 ? concessionOnRecord({ ...match, forfeitedBy: row.forfeitedBy }, back, startsAt) : null;
+        if (line) await tx.auditLog.create({ data: { eventId: match.eventId, matchId: match.id, actor: over.by || "system", ...line } });
       } else if (left.under !== row.under || left.resultOnly !== row.resultOnly) {
         await tx.match.updateMany({
           where: { id: match.id, ...asDrawn(sidesOf(match), match), ...asRead(row) },

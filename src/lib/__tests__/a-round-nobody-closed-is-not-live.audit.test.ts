@@ -165,7 +165,7 @@ describe("a match tapped on a phone is a day of play (both doors end in writeTap
     return { e, matchId: m.id, today };
   }
   const tap = (e: { id: string }, matchId: string, sent: Array<"A" | "B" | "H" | null>, read: Array<"A" | "B" | "H" | null>) =>
-    writeTappedHoles({ eventId: e.id, matchId, holes: 18, firstHole: 1, read, sent, seen: null, mayBePartial: true, enteredBy: { name: "Invented Player 1", playerId: "" } });
+    writeTappedHoles({ eventId: e.id, matchId, holes: 18, firstHole: 1, read, sent, seen: null, mayBePartial: true, enteredBy: { name: "Invented Player 1", playerId: "" }, terms: { cup: false, clock: false } });
 
   it("a hole won marks the day once and reads Live with Suspend offered; a hole only cleared marks nothing", async () => {
     const { e, matchId, today } = await matchRound("tapped");

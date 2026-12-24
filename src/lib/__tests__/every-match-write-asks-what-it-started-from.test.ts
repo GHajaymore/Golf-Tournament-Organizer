@@ -18,7 +18,7 @@ const ROOT = process.cwd();
 const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
   "src/app/actions/play.ts: savePlayMatchResult": { writes: 1, why: "a typed result asks `resultOver` of the holes and the mark, loses to a sign-off in the write, and says what landed (`landedMeanwhile`)" },
   "src/app/actions/tournament.ts: applyMatchResult": { writes: 1, why: "the same question at the desk (`resultOver`, `landedMeanwhile`)" },
-  "src/lib/services/tapped-holes-write.ts: writeTappedHoles": { writes: 1, why: "its own compare: the holes, the concession and no sign-off, after a Final result is refused by `readResultOnly`" },
+  "src/lib/services/tapped-holes-write.ts: writeTappedHoles": { writes: 1, why: "its own compare: the holes, the concession on the row and any kept beneath the scores, and no sign-off, after a Final result is refused by `readResultOnly`" },
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "its own compare: the holes, the concession and who was absent, as read" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "only a match nobody turned up for, compared on the holes, the concession and who was absent" },
   "src/app/actions/tournament.ts: importScores": { writes: 1, why: "a file of results replaces what is there, as its screen says; its holes and cards do use `asRead`" },
@@ -41,6 +41,13 @@ const ASKS_ANOTHER_WAY: Record<string, { writes: number; why: string }> = {
  */
 const SAYS_UNDER_ELSEWHERE: Record<string, { writes: number; why: string; says?: RegExp }> = {
   "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "in the one `data` both ways of the press share", says: /\bunder:\s*""/ },
+  // A hole or a stroke ends an entry kept, or keeps it, and says what becomes of a concession beneath with it (`domain/concession-kept.ts`).
+  "src/lib/services/tapped-holes-write.ts: writeTappedHoles": { writes: 1, why: "worked by the rule, and spread in as `wrote`", says: /\bwrote = \{[^\n]*\boverTheConcession\([\s\S]*\.\.\.wrote,/ },
+  "src/app/actions/play.ts: savePlayMatchHoles": { writes: 1, why: "the same", says: /\bwrote = \{[^\n]*\boverTheConcession\([\s\S]*\.\.\.wrote,/ },
+  "src/app/actions/tournament.ts: saveMatchHoles": { writes: 1, why: "the same, or the entry put back", says: /\bresult =[\s\S]*\bputBack\([\s\S]*\boverTheConcession\([\s\S]*\.\.\.result,/ },
+  "src/app/actions/tournament.ts: importScores": { writes: 1, why: "the same, for a file of holes; its results empty it", says: /\bover = \{[^\n]*\boverTheConcession\([\s\S]*\.\.\.over,/ },
+  "src/lib/services/match-from-cards.ts: storeFromCards": { writes: 1, why: "the same, with what `keptOnceWorked` keeps", says: /\bwrote = \{[^\n]*\boverTheConcession\([^\n]*\bentryUnder: under\b[\s\S]*\.\.\.wrote,/ },
+  "src/lib/services/match-started-from.ts: ruleOnTheCard": { writes: 1, why: "the entry put back; its other write names it", says: /\bback = putBack\([\s\S]*\.\.\.back,/ },
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "`noResult` empties it, both ways", says: /\bnoResult\(/ },
   "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played: kept through the move, with the holes worked there", says: /\basStored\(/ },
   "src/lib/services/match-from-cards.ts: workAgainOnTheNewCard": { writes: 1, why: "a card corrected: kept, with the holes worked on the new one", says: /\basStored\(/ },
@@ -208,7 +215,7 @@ describe("every write over a match asks for the row it read", () => {
       }
       const named = Object.fromEntries(Object.entries(SAYS_UNDER_ELSEWHERE).map(([where, { writes }]) => [where, writes]));
       expect(Object.fromEntries(without), 'a write that leaves what was kept: put `under: ""` in its data').toEqual(named);
-      expect(saying, "CONTROL: the sweep reads the writers that do").toBeGreaterThanOrEqual(20);
+      expect(saying, "CONTROL: the sweep reads the writers that do").toBeGreaterThanOrEqual(17);
       for (const [where, { says }] of Object.entries(SAYS_UNDER_ELSEWHERE)) {
         const [file, name] = where.split(": ");
         if (says) expect(bodyOf(file, name), where).toMatch(says);

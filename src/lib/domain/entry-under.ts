@@ -23,6 +23,10 @@ import { isWorkedFromCards, readResultOnly, workedFromCardsColumn } from "./resu
  *
  * It is read only while the holes written in its place are still the row's (`keptUnder`), so a writer that forgot rule 5 could
  * still bring nothing back over holes somebody entered. No database here: the club and the screens ask the same functions.
+ *
+ * A CONCESSION BENEATH A WON CARD IS KEPT IN THE SAME PLACE (24 Dec 2026), beside the entry or alone: `conceded`, the side that
+ * conceded. What puts it there and what brings it back is `domain/concession-kept.ts`; here is only how it is written and read. Rule
+ * 5 is not its rule: a tap, a card or a course writes it again with the new holes, and only what ends a concession leaves it out.
  */
 
 /** The columns of an entry: what it said, and whose it was. */
@@ -34,6 +38,8 @@ export interface Entry {
   scoreStatus: string;
   enteredBy: string;
   enteredById: string;
+  /** The side whose concession was kept beneath this entry when it was kept itself; absent for none. */
+  conceded?: string;
 }
 /** A match's stroke cards: "A" and "B" between two players, `sideCardKey` between sides. A pick-up is a score, "P". */
 export type MatchCards = Record<string, CardCell[]>;
@@ -75,8 +81,43 @@ const entryOf = (row: RowHeld): Entry => ({
   scoreStatus: row.scoreStatus,
   enteredBy: row.enteredBy,
   enteredById: row.enteredById,
+  ...(concessionUnder(row) !== "" ? { conceded: concessionUnder(row) } : {}),
 });
 const store = (kept: EntryUnder): string => JSON.stringify(kept);
+
+/** `Match.under` with this concession in it, beside the entry already there or alone. `over`: the holes that won the card, as stored. */
+export function withConcession(under: string, conceded: string, over: string): string {
+  if (conceded === "") return under;
+  const entry: unknown = under === "" ? {} : JSON.parse(under);
+  return JSON.stringify({ ...(entry as object), over, conceded });
+}
+
+/**
+ * THE SIDE WHOSE CONCESSION IS KEPT BENEATH THIS MATCH'S WON CARD, or "". Read as an entry is: only while the holes it was kept under
+ * are still the row's. A concession that stands on the row itself is `forfeitedBy`, and nothing is beneath it.
+ */
+export function concessionUnder(row: { holes: string; forfeitedBy: string; under: string }): string {
+  if (!row.under || row.forfeitedBy) return "";
+  try {
+    const kept = JSON.parse(row.under) as { over?: unknown; conceded?: unknown } | null;
+    // The match is not worked from its cards yet: the entry is on the row still, with what was beneath it.
+    if (kept?.over === null) return keptUnder(row)?.entry.conceded ?? "";
+    return kept?.over === row.holes && typeof kept.conceded === "string" ? kept.conceded : "";
+  } catch {
+    return "";
+  }
+}
+
+/** What is left of `Match.under` when the entry in it ends and the concession does not. */
+export const concessionAlone = (row: { holes: string; forfeitedBy: string; under: string }): string => withConcession("", concessionUnder(row), row.holes);
+
+/** The same column with no concession in it: approved since, so nothing brings one back, the entry's own put aside by that card with it. */
+export function withoutConcession(under: string): string {
+  const kept = JSON.parse(under) as { conceded?: string; entry?: Entry };
+  if (!kept.entry) return "";
+  const forfeitedBy = kept.entry.forfeitedBy === kept.conceded ? "" : kept.entry.forfeitedBy;
+  return JSON.stringify({ ...kept, conceded: undefined, entry: { ...kept.entry, conceded: undefined, forfeitedBy } });
+}
 
 const isCell = (v: unknown): v is CardCell => v === null || v === "P" || typeof v === "number";
 function parsed(raw: string): EntryUnder | null {
@@ -109,6 +150,7 @@ function parsed(raw: string): EntryUnder | null {
         scoreStatus: text("scoreStatus"),
         enteredBy: text("enteredBy"),
         enteredById: text("enteredById"),
+        ...(typeof e.conceded === "string" ? { conceded: e.conceded } : {}),
       },
     };
   } catch {
@@ -164,7 +206,7 @@ export const putBack = (entry: Entry, now: Date, startHole: number) => ({
   confirmedById: null,
   confirmedBy: "",
   attestedBy: "[]",
-  under: "",
+  under: withConcession("", entry.conceded ?? "", entry.holes),
 });
 
 /** What one card's save does to its match. `no`: nothing is written, and the answer says why. */
@@ -207,16 +249,16 @@ export function rulingOnACard(input: {
   if (kept?.by === "cards") {
     // The row still holds the entry until the match is worked, so a new score over it is asked the same question.
     const onTheRow = kept.over === null;
-    if (onTheRow && input.stands === true && named) return { may: "yes", then: "leave", under: "" };
+    if (onTheRow && input.stands === true && named) return { may: "yes", then: "leave", under: concessionAlone(row) };
     if (onTheRow && puts && unnamed) return refused;
     // Kept once: the cards are not taken again, or a score already over it would pass for one that was there before.
     return anyNewScore(kept.cards, { ...cards, [key]: now }) ? { may: "yes", then: "work", under: row.under } : { may: "yes", then: "back", entry: kept.entry };
   }
-  const under = kept ? row.under : "";
+  const under = kept ? row.under : concessionAlone(row);
   // What the cards made, or nothing yet: worked again, whatever this save changes, so one that stopped before is finished.
-  if (!entered(row, before)) return { may: "yes", then: "work", under: "" };
+  if (!entered(row, before)) return { may: "yes", then: "work", under: concessionAlone(row) };
   if (!puts) return { may: "yes", then: "leave", under };
-  if (input.stands === true && named) return { may: "yes", then: "leave", under: "" };
+  if (input.stands === true && named) return { may: "yes", then: "leave", under: concessionAlone(row) };
   if (unnamed) return refused;
   return { may: "yes", then: "work", under: store({ by: "cards", entry: entryOf(row), cards, over: null }) };
 }
@@ -228,7 +270,7 @@ export function rulingOnACard(input: {
  * written down, and `underOnceWorked` reads it there. Whatever anybody enters in between writes holes or a mark of its own.
  */
 export function leftOnTheRow(row: RowHeld, ruling: Extract<CardRuling, { then: "leave" | "work" }>): Pick<RowHeld, "under" | "resultOnly"> {
-  const byTheCards = ruling.then === "work" && ruling.under === "" ? holesIn(row.holes) : [];
+  const byTheCards = ruling.then === "work" && parsed(ruling.under) === null ? holesIn(row.holes) : [];
   const toMark = byTheCards.some((h) => h !== null) && !isWorkedFromCards(row);
   return { under: ruling.under, resultOnly: toMark ? workedFromCardsColumn(byTheCards) : row.resultOnly };
 }
@@ -236,6 +278,8 @@ export function leftOnTheRow(row: RowHeld, ruling: Extract<CardRuling, { then: "
 /**
  * MAY THE HOLES WORKED FROM THE CARDS BE STORED OVER THIS ROW, and what does it keep? Asked of the row again on every try: what
  * was entered, put back, signed off or cleared since the cards were read stands, and null is the answer.
+ *
+ * A concession beneath is not in the answer: whoever stores the holes asks `scoreOverConcession` what becomes of it.
  *
  * Over an entry that is kept they may, whatever its sign-off: the save that kept it was let write over it. A match halved by
  * absence while they were worked is the league's answer to a pair that was playing, so they may, and the halve is kept.

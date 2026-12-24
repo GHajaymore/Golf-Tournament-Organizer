@@ -32,6 +32,7 @@ import {
   type MatchLeft,
   type Standing,
 } from "../domain/course-put-right";
+import { concessionOnRecord } from "../domain/concession-kept";
 import { asRead } from "../domain/match-started-from";
 import { playedOnBy } from "./courses";
 import { actorName, takeBackAwardsWith } from "./confirm-again";
@@ -86,6 +87,8 @@ interface MatchMove {
   left: MatchLeft;
   /** Its dispute goes with its result. */
   ended: boolean;
+  /** The history's line where its concession is set aside, or stands again. */
+  conceded: ReturnType<typeof concessionOnRecord>;
   /** The two sides as the record carries them: a player's id, or a side's joined. */
   a: string;
   b: string;
@@ -278,7 +281,7 @@ async function planFor(at: { eventId: string; organizationId: string }, stageId:
     const now = standingOf(holes, startHole);
     const ended = disputeEnded(match.scoreStatus, data.scoreStatus);
     const left = matchLeft({ holes, scoreStatus: data.scoreStatus, forfeitedBy: data.forfeitedBy ?? match.forfeitedBy }, startHole, ended);
-    return [{ match, at: result, was, now, left, ended, a: onSide(match.teamAId, match.playerAId), b: onSide(match.teamBId, match.playerBId) }];
+    return [{ match, at: result, was, now, left, ended, conceded: concessionOnRecord(match, data, startHole), a: onSide(match.teamAId, match.playerAId), b: onSide(match.teamBId, match.playerBId) }];
   });
 
   const names = new Map((await prisma.player.findMany({ where: { eventId }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
@@ -410,6 +413,7 @@ export async function chooseTheCourseItWasPlayedOn(
     await tx.auditLog.createMany({
       data: [
         ...plan.moved.map((m) => ({ eventId, actor, matchId: m.match.id, action: MATCH_WORKED_AGAIN, detail: matchWorkedAgainDetail(m.a, m.b, m.was, m.now, plan.course.name, tees, m.ended) })),
+        ...plan.moved.flatMap((m) => (m.conceded ? [{ eventId, actor, matchId: m.match.id, ...m.conceded }] : [])),
         { eventId, actor, matchId: stageId, action: ROUND_COURSE_CHOSEN, detail: roundCourseChosenDetail(label, plan.course.name, tees, plan.strokes) },
       ],
     });
