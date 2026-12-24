@@ -5,8 +5,8 @@ import { clubToday } from "../domain/club-clock";
 import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
 
 /**
- * WHAT IS SAID OF SCORES SENT FOR A PLAYER WHO IS NO LONGER IN THE SCORER'S GROUP (golf ruling, 23 Dec 2026, sections 2 to 4), written
- * before the build. Every sentence below is the ruling's, whole: one for the scorer's phone, one line for the club, and one at the end of
+ * WHAT IS SAID OF SCORES SENT FOR A PLAYER WHO IS NO LONGER IN THE SCORER'S GROUP (golf ruling, 23 Dec 2026, sections 2 to 4 and its
+ * follow-ups of that evening, which are the later word), written before the build. Every sentence below is the ruling's, whole: one for the scorer's phone, one line for the club, and one at the end of
  * the notice on Score entry. And the sentence after a Move on the day of play.
  *
  * THE ADAPTER (`said`). The design has ONE words function, `scoresNotTakenWords` in `domain/card-write.ts`, and does not give its
@@ -14,13 +14,24 @@ import { readSource, stripComments, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  *
  * All red until the build, each with "not built yet" as its reason, but those called CONTROL.
  */
-type Why = { is: "another group"; group: string } | { is: "no group" } | { is: "withdrawn" } | { is: "disqualified" } | { is: "approved" };
+type Why =
+  | { is: "another group"; group: string }
+  | { is: "no group" }
+  | { is: "withdrawn" }
+  | { is: "disqualified" }
+  | { is: "approved" }
+  /** The scorer is the one who left (follow-up 3). */
+  | { is: "sender gone"; how: "withdrawn" | "disqualified" };
+/** A score, "P" for a hole picked up, null for one cleared (on the card: blank). */
+type Figure = number | "P" | null;
 interface Sent {
   sender: string;
   player: string;
+  /** The player's own phone. */
+  own?: boolean;
   why: Why;
-  /** Each hole the copy holds that the card does not have: the hole's own number, the score sent, and the card's (null for blank). */
-  holes: { hole: number; sent: number; card: number | null }[];
+  /** Each hole the copy holds that the card does not have: the hole's own number, what was sent (oldest first where two sends differ), and the card's. */
+  holes: { hole: number; sent: Figure | Figure[]; card: Figure }[];
 }
 interface Said {
   phone: string;
@@ -70,7 +81,8 @@ describe("scores for a player no longer in the scorer's group, in words", () => 
     const why: Why = { is: "another group", group: "Group 2" };
     const one = await said({ sender: ANN, player: BEA, why, holes: [TWO[0]] });
     expect(one.phone).toBe(`zz-Bea is in another group now, so hole 1 was not saved on their card. ${TOLD}`);
-    expect(one.club).toBe("zz-Ann's phone sent scores for zz-Bea, hole 1: 6. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: blank.");
+    expect(one.club).toBe("zz-Ann's phone sent scores for zz-Bea, hole 1: 6. It was not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: blank.");
+    expect(one.tail).toBe("If zz-Bea played that hole, enter it on zz-Bea's card.");
     const three = await said({ sender: ANN, player: BEA, why, holes: [10, 11, 13].map((hole) => ({ hole, sent: 5, card: null })) });
     expect(three.phone).toBe(`zz-Bea is in another group now, so holes 10, 11 and 13 were not saved on their card. ${TOLD}`);
     expect(three.club).toContain("sent scores for zz-Bea, hole 10: 5, hole 11: 5, hole 13: 5.");
@@ -104,6 +116,37 @@ describe("scores for a player no longer in the scorer's group, in words", () => 
       club: `${SENT_TWO} They were not saved: zz-Bea's card is approved. zz-Bea's card has hole 1: 5, hole 2: 4.`,
       tail: "If the card is wrong, reopen it and enter them.",
     });
+  });
+
+  it("the scorer withdrawn or disqualified: the phone says so to them, and the club may still enter the scores", async () => {
+    for (const how of ["withdrawn", "disqualified"] as const) {
+      expect(await said({ sender: ANN, player: BEA, why: { is: "sender gone", how }, holes: TWO }), how).toEqual({
+        phone: `You are not in this round now, so holes 1 and 2 were not saved on zz-Bea's card. ${TOLD}`,
+        club: `${SENT_TWO} They were not saved: zz-Ann is ${how} and does not keep score now. ${BOTH_BLANK}`,
+        tail: ENTER_THEM,
+      });
+    }
+  });
+
+  it("a withdrawn player's own holes: the line names one player, not one player twice", async () => {
+    const words = await said({ sender: ANN, player: ANN, own: true, why: { is: "withdrawn" }, holes: TWO });
+    expect(words.club).toBe("zz-Ann's phone sent zz-Ann's scores, hole 1: 6, hole 2: 7. They were not saved: zz-Ann is withdrawn. zz-Ann's card has hole 1: blank, hole 2: blank.");
+    expect(words.tail).toBe("Nothing to do unless zz-Ann is put back.");
+    expect(words.phone).toBe(`zz-Ann is not in this round now, so holes 1 and 2 were not saved on their card. ${TOLD}`);
+  });
+
+  it("a hole picked up, one cleared, and one sent twice with two scores: each is said as it was sent, the newest last", async () => {
+    const { club } = await said({
+      sender: ANN,
+      player: BEA,
+      why: { is: "another group", group: "Group 2" },
+      holes: [
+        { hole: 1, sent: [6, 5], card: null },
+        { hole: 2, sent: null, card: 4 },
+        { hole: 3, sent: "P", card: "P" },
+      ],
+    });
+    expect(club).toBe("zz-Ann's phone sent scores for zz-Bea, hole 1: 6, then 5, hole 2: cleared, hole 3: picked up. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: blank, hole 2: 4, hole 3: picked up.");
   });
 });
 

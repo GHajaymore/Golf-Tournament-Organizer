@@ -453,7 +453,7 @@ describe("every way the desk can part two players is remembered", () => {
       const both = await lines(t);
       expect(both, "one sender's line was written over by the other's").toHaveLength(2);
       expect(both).toContain(`${SENT} zz-Bea is in Group 3 now, not zz-Ann's group. ${BOTH_BLANK}`);
-      expect(both).toContain("zz-Eve's phone sent scores for zz-Bea, hole 1: 4. They were not saved: zz-Bea is in Group 3 now, not zz-Eve's group. zz-Bea's card has hole 1: blank.");
+      expect(both).toContain("zz-Eve's phone sent scores for zz-Bea, hole 1: 4. It was not saved: zz-Bea is in Group 3 now, not zz-Eve's group. zz-Bea's card has hole 1: blank.");
       expect(await cardOf(t, "Bea")).toEqual([null, null]);
     });
   });
@@ -465,7 +465,7 @@ describe("every way the desk can part two players is remembered", () => {
       expect(await sends(t, "Ann", t.ids.Cat, card(t, 3))).toEqual(FOR_GOOD(`zz-Cat is in another group now, so hole 1 was not saved on their card. ${TOLD}`));
       expect(await lines(t)).toEqual([
         `${SENT} zz-Bea is in Group 1 now, not zz-Ann's group. ${BOTH_BLANK}`,
-        "zz-Ann's phone sent scores for zz-Cat, hole 1: 3. They were not saved: zz-Cat is in Group 1 now, not zz-Ann's group. zz-Cat's card has hole 1: blank.",
+        "zz-Ann's phone sent scores for zz-Cat, hole 1: 3. It was not saved: zz-Cat is in Group 1 now, not zz-Ann's group. zz-Cat's card has hole 1: blank.",
       ]);
       expect([await cardOf(t, "Bea"), await cardOf(t, "Cat")]).toEqual([[null, null], [null, null]]);
       // Her own holes are hers wherever she plays.
@@ -546,12 +546,24 @@ describe("one line for one card", () => {
     });
   });
 
-  it("five sends, each with another hole or another score: one line, with the last of each", async () => {
+  it("five sends, each with another hole or another score: one line, and nothing that was sent goes from it (T17)", async () => {
     await withClub({ kept }, async (t) => {
       await moves(t, "Bea", 2);
       for (const held of [[6], [6, 7], [6, 7, 5], [6, 8, 5], [6, 8, 5, 4]]) await sends(t, "Ann", t.ids.Bea, card(t, ...held));
       expect(await lines(t)).toEqual([
-        "zz-Ann's phone sent scores for zz-Bea, hole 1: 6, hole 2: 8, hole 3: 5, hole 4: 4. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: blank, hole 2: blank, hole 3: blank, hole 4: blank.",
+        "zz-Ann's phone sent scores for zz-Bea, hole 1: 6, hole 2: 7, then 8, hole 3: 5, hole 4: 4. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: blank, hole 2: blank, hole 3: blank, hole 4: blank.",
+      ]);
+    });
+  });
+
+  it("a second send reads the card again: what her new scorer entered in between is in the line's ending (T17)", async () => {
+    await withClub({ kept }, async (t) => {
+      await moves(t, "Bea", 2);
+      await sends(t, "Ann", t.ids.Bea, card(t, 6, 7));
+      expect((await sends(t, "Eve", t.ids.Bea, card(t, 4))).ok, "fixture: the new scorer's hole was not saved").toBe(true);
+      await sends(t, "Ann", t.ids.Bea, card(t, 5));
+      expect(await lines(t)).toEqual([
+        "zz-Ann's phone sent scores for zz-Bea, hole 1: 6, then 5, hole 2: 7. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: 4, hole 2: blank.",
       ]);
     });
   });
@@ -589,7 +601,8 @@ describe("one line for one card", () => {
         await sends(t, "Ann", t.ids.Bea, card(t, score));
         const now = await lines(t);
         expect(now, `after ${score} sends, each read before the next`).toHaveLength(Math.min(score, 5));
-        expect(now.some((l) => l.includes(`hole 1: ${score}.`)), `the club has no record of the ${score} just sent`).toBe(true);
+        // What was sent before stays in the line, the newest last: "hole 1: 1, then 2."
+        expect(now.some((l) => new RegExp(`hole 1: (?:\\d, then )*${score}\\.`).test(l)), `the club has no record of the ${score} just sent`).toBe(true);
         await atTheDesk(t, async () => {
           await gotIt(t.stageId);
           return { ok: true };
@@ -625,8 +638,45 @@ describe("who is sending", () => {
       expect(await sends(t, "Bea", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(`zz-Bea is not in this round now, so holes 1 and 2 were not saved on their card. ${TOLD}`));
       const [line, ...more] = await lines(t);
       expect(more).toEqual([]);
-      expect(line.startsWith("zz-Bea's phone sent scores for zz-Bea, hole 1: 6, hole 2: 7. They were not saved: zz-Bea is withdrawn."), line).toBe(true);
+      expect(line.startsWith("zz-Bea's phone sent zz-Bea's scores, hole 1: 6, hole 2: 7. They were not saved: zz-Bea is withdrawn."), line).toBe(true);
       expect(await cardOf(t, "Bea")).toEqual([null, null]);
+    });
+  });
+
+  it("the scorer withdrawn or disqualified, the player still in the group: the club has the line, and no card is touched (T18)", async () => {
+    for (const [how, press] of [
+      ["withdrawn", (t: Club) => removeSignup(t.ids.Ann)],
+      ["disqualified", (t: Club) => disqualifyPlayer(t.ids.Ann, "zz a wrong card")],
+    ] as const) {
+      await withClub({ kept: "each" }, async (t) => {
+        await atTheDesk(t, () => press(t));
+        expect(await sends(t, "Ann", t.ids.Bea, card(t, 6, 7))).toEqual(FOR_GOOD(`You are not in this round now, so holes 1 and 2 were not saved on zz-Bea's card. ${TOLD}`));
+        expect(await lines(t)).toEqual([`${SENT} zz-Ann is ${how} and does not keep score now. ${BOTH_BLANK}`]);
+        expect([await cardOf(t, "Ann"), await cardOf(t, "Bea")]).toEqual([[null, null], [null, null]]);
+        // Somebody she was never drawn with is no more hers for having left.
+        const stranger = await sends(t, "Ann", t.ids.Gus, card(t, 6, 7));
+        expect([stranger.ok, stranger.forGood]).toEqual([false, false]);
+        expect(await lines(t)).toHaveLength(1);
+      });
+    }
+  });
+
+  it("a hole picked up is said so, and a hole cleared only where the copy itself marks it (T19)", async () => {
+    await withClub({ kept: "each" }, async (t) => {
+      await moves(t, "Bea", 2);
+      const strokes = card(t, null, 7);
+      const pickUps = strokes.map((s) => (s === null ? null : true));
+      const send = async (from?: unknown) => {
+        signIn(t, "Ann");
+        return answerOf(() => saveScorecard(t.stageId, t.ids.Bea, strokes, undefined, undefined, { pickUps, drawnFor: { stageId: t.stageId, playerId: t.ids.Bea }, ...(from ? { from } : {}) } as never));
+      };
+      // No order with it, so nobody can say whether hole 1 was cleared or never entered: it is left out.
+      await send();
+      expect((await lines(t))[0]).toContain("sent scores for zz-Bea, hole 2: picked up. It was not saved:");
+      // The order says there was a press on hole 1, and it holds no score.
+      await send({ p: "zz-page-1", seen: 0, n: strokes.map((_, i) => (i === 0 ? 1 : i === 1 ? 2 : null)) });
+      expect((await lines(t))[0]).toContain("sent scores for zz-Bea, hole 1: cleared, hole 2: picked up. They were not saved:");
+      expect(await lines(t)).toHaveLength(1);
     });
   });
 
