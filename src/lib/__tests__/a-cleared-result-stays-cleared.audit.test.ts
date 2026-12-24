@@ -74,6 +74,8 @@ const INDEX = Array.from({ length: 18 }, (_, i) => i + 1);
 /** By hand: 3&2 is three up with two to play, so it is over on the 16th and the last two are not played. */
 const THREE_AND_TWO = { won: 3, notPlayed: 2 };
 let matchId = "";
+/** The match's two players, as the page draws them: a Clear or a score names its pair, and one naming any other is refused (`forThisDraw`). */
+let pair = { aId: "", bId: "" };
 
 async function scrub() {
   await prisma.event.deleteMany({ where: { name: { startsWith: TAG } } });
@@ -96,6 +98,7 @@ beforeAll(async () => {
       prisma.player.create({ data: { eventId, groupId: group.id, name: `${TAG} ${who}`, email: `${TAG}.${who}@example.invalid`.toLowerCase(), handicap: 0, seed: i + 1, status: "confirmed" } }),
     ),
   );
+  pair = { aId: ann.id, bId: bea.id };
   const stage = await prisma.stage.create({
     data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross", lineupPublished: true },
   });
@@ -132,7 +135,7 @@ describe("a Final result cleared, with a score over it that never got through", 
     expect(before.holes.filter((h) => h === "A").length - before.holes.filter((h) => h === "B").length).toBe(THREE_AND_TWO.won);
 
     const onTheDesk: EntryMatch = {
-      id: matchId, aId: "a", bId: "b", aName: "Ann Zz", bName: "Bea Yy", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
+      id: matchId, ...pair, aName: "Ann Zz", bName: "Bea Yy", aHandicap: 0, bHandicap: 0, groupName: "", round: 1, label: "Match 1",
       holes: before.holes, resultOnly: { front: null, back: null }, status: "pending", aStrokes: EMPTY, bStrokes: EMPTY,
     };
     const phone = await pressable(createElement("i"));
