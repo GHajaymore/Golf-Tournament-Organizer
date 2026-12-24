@@ -11,35 +11,40 @@ import { endCorrectionOn, openCorrectionOn } from "./correction-fixture";
  * THE CLUB, zz-ANN'S PHONE AND THE DESK'S TWO CLEARS, for the rows of serious row 49 (24 Dec 2026): a save that landed and was never
  * heard of, sent again after the club cleared it. The rows are in `a-cleared-card-stays-clear-when-the-save-is-sent-again.audit.test.ts`
  * (a match cleared, and what is remembered of a round's Clear) and `a-cleared-round-stays-clear-when-the-save-is-sent-again.audit.test.ts`
- * (a round cleared, the first score of a card). Read here by both, so the two walk one phone and one club.
+ * (a round cleared, the first score of a card). Read here by both, so the two walk one phone and one club. The rows of section 8 of the
+ * design "a cleared round stays clear" (24 Dec 2026) read it too: `a-cleared-round-marks-only-the-cards-it-took`,
+ * `a-cleared-round-and-the-scores-after-it`, `a-cleared-round-gives-back-the-cards-of-a-cut`, `a-save-lands-while-a-round-is-cleared` and
+ * `a-page-drawn-after-a-clear-is-told-its-number`.
  *
  * The phone's order (`from`) is made by the phones' own maker (`page-presses.ts`), and the resend is the SAME copy. Each page starts
  * from the number its screen is drawn with: the card's, and for a card nobody has begun its match's, or 0 where it is in no match.
  *
  * Importing this file makes the invented club before the rows and removes it after them.
  */
-const prisma = new PrismaClient();
+export const prisma = new PrismaClient();
 const MARK = "zz-cleared-sent-again";
 const EMAIL = `${MARK}.desk@example.invalid`;
-const session = { email: EMAIL, name: `${MARK} desk`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
-vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+export const session = { email: EMAIL, name: `${MARK} desk`, eventId: "", role: "admin", viewRole: "admin", userId: "", accountId: "" };
+vi.mock("@/lib/auth", async (original) => ({ ...(await original<object>()), getSession: async () => session, setActiveEvent: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
-vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
+vi.mock("@/lib/play-auth", async (original) => ({ ...(await original<object>()), getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
 const { clearMatch, saveTeamScorecard } = await import("@/app/actions/tournament");
 const { savePlayCard, savePlayMatchCard, savePlayMatchHoles } = await import("@/app/actions/play");
 const { clearAsShown } = await import("./clear-as-shown");
 
-const HOLES = 18;
+export const HOLES = 18;
 const NAMES = { a: "zz-Ann", b: "zz-Ben" };
-export const ids = { event: "", ann: "", ben: "", medal: "", singles: "", match: "", sides: "", sideMatch: "", blues: "", whites: "", scramble: "", pair: "" };
+export const ids = {
+  event: "", ann: "", ben: "", cal: "", dee: "", medal: "", singles: "", match: "", sides: "", sideMatch: "", blues: "", whites: "", scramble: "", pair: "", balls: "", duo: "",
+};
 
 type Strokes = (number | null)[];
-const BLANK: Strokes = new Array<number | null>(HOLES).fill(null);
+export const BLANK: Strokes = new Array<number | null>(HOLES).fill(null);
 const NO_HOLES: HoleResult[] = new Array<HoleResult>(HOLES).fill(null);
 /** A card with one hole on it, by the number on the card. */
-const only = (hole: number, strokes: number): Strokes => BLANK.map((v, i) => (i === hole - 1 ? strokes : v));
+export const only = (hole: number, strokes: number): Strokes => BLANK.map((v, i) => (i === hole - 1 ? strokes : v));
 
 async function scrub() {
   const orgs = await prisma.organization.findMany({ where: { name: { startsWith: MARK } }, select: { id: true } });
@@ -68,6 +73,7 @@ beforeAll(async () => {
   ids.ann = await player("Ann", 1);
   ids.ben = await player("Ben", 2);
   const [cal, dee] = [await player("Cal", 3), await player("Dee", 4)];
+  Object.assign(ids, { cal, dee });
   ids.medal = (
     await prisma.stage.create({ data: { eventId: event.id, position: 0, type: "Stroke Play Round", format: "Stroke Play", holes: HOLES, scoringBasis: "gross" } })
   ).id;
@@ -99,6 +105,11 @@ beforeAll(async () => {
     await prisma.stage.create({ data: { eventId: event.id, position: 3, type: "Stroke Play Round", format: "Scramble", holes: HOLES, scoringBasis: "gross" } })
   ).id;
   ids.pair = await side(ids.scramble, "reds", [ids.ann, cal]);
+  // And a four-ball medal: each partner's own ball has a card of its own, in no match either.
+  ids.balls = (
+    await prisma.stage.create({ data: { eventId: event.id, position: 4, type: "Stroke Play Round", format: "Four-Ball", holes: HOLES, scoringBasis: "gross" } })
+  ).id;
+  ids.duo = await side(ids.balls, "greens", [ids.ann, cal]);
 }, 120_000);
 
 afterAll(async () => {
@@ -109,8 +120,29 @@ afterAll(async () => {
   }
 });
 
-/** Every row begins with rounds nobody has scored. */
+/**
+ * THE NUMBER A CLEARED CARD LEAVES ON ITS ROUND, as it is stored (`Stage.cleared`: the card's key, and a number). Asked of the row whole
+ * and by no name the client knows, because the column is the cure's own: null while the table has none. A stroke card's key is
+ * `p:<player>`; a side's card in no match `t:<side>:<player>`, the player "" where the side keeps one card.
+ */
+export async function marksOn(stageId: string): Promise<Record<string, number> | null> {
+  const rows = await prisma.$queryRaw<{ cleared: string | null }[]>`SELECT to_jsonb(s) ->> 'cleared' AS cleared FROM "Stage" s WHERE s.id = ${stageId}`;
+  const cleared = rows[0]?.cleared ?? null;
+  if (cleared === null) return null;
+  return cleared === "" ? {} : (JSON.parse(cleared) as Record<string, number>);
+}
+/** The same, for a row that is about the numbers themselves: it fails in words while there is nowhere to keep one. */
+export async function numbersLeftOn(stageId: string): Promise<Record<string, number>> {
+  const marks = await marksOn(stageId);
+  expect(marks, "Stage has no column `cleared` yet (design section 6, A082): a cleared card leaves its number nowhere").not.toBeNull();
+  return marks ?? {};
+}
+/** The number a page drawn NOW is told for a card nobody has begun: what its Clear left, or 0. */
+export const toldNow = async (stageId: string, key: string): Promise<number> => (await marksOn(stageId))?.[key] ?? 0;
+
+/** Every row begins with rounds nobody has scored, and none ever cleared. */
 beforeEach(async () => {
+  if ((await marksOn(ids.medal)) !== null) await prisma.$executeRaw`UPDATE "Stage" SET "cleared" = '' WHERE "eventId" = ${ids.event}`;
   await prisma.scorecard.deleteMany({ where: { eventId: ids.event } });
   await prisma.matchScorecard.deleteMany({ where: { eventId: ids.event } });
   await prisma.teamScorecard.deleteMany({ where: { eventId: ids.event } });
@@ -144,30 +176,32 @@ export interface Answer {
   /** What the phone says of it, in words: the club's own refusal, or the phone's sentence for a hole the club names as not in. "": nothing. */
   says: string;
   writeNo: number | undefined;
+  /** All of it, as the door gave it. */
+  whole: unknown;
 }
 /** `notIn` is the holes by number, and the phone draws its sentence from them (`useClubCard`, `MatchKeeper`). */
 function heardAs(res: { ok: boolean; error?: string; notIn?: number[]; writeNo?: number }, mine: HoleResult | number, tapped: boolean): Answer {
   const over = (res.notIn ?? []).map((hole) => ({ index: hole - 1, mine, now: null }));
-  return { ok: res.ok, says: res.ok ? changedElsewhereWords(over, 1, tapped ? NAMES : null) : (res.error ?? ""), writeNo: res.writeNo };
+  return { ok: res.ok, says: res.ok ? changedElsewhereWords(over, 1, tapped ? NAMES : null) : (res.error ?? ""), writeNo: res.writeNo, whole: res };
 }
 
 /* ── zz-Ann's phone ─────────────────────────────────────────────────────────────────────────────────────────────────── */
 
-type Door<C> = (cells: (C | null)[], read: (C | null)[], from: unknown) => Promise<Answer>;
+export type Door<C> = (cells: (C | null)[], read: (C | null)[], from: unknown) => Promise<Answer>;
 /** A save as the phone made it: sent now, or again, it is the same each time. */
 export interface Save {
   send: () => Promise<Answer>;
 }
-interface Phone<C> {
-  /** She presses that hole. */
-  press: (hole: number, value: C) => Save;
+export interface Phone<C> {
+  /** That hole is pressed. null: it is cleared. */
+  press: (hole: number, value: C | null) => Save;
   /** That save's answer reached the phone. */
   hears: (answer: Answer) => void;
 }
-/** A page just opened on a card nobody has begun, drawn with the club's number for it. */
-function annsPhone<C extends SavedCell>(writeNo: number, door: Door<C>): Phone<C> {
-  let screen = new Array<C | null>(HOLES).fill(null);
-  let club = [...screen];
+/** A page just opened, drawn with the club's number for the card, and blank unless it is given what it drew. */
+export function aPhone<C extends SavedCell>(writeNo: number, door: Door<C>, drawn?: readonly (C | null)[]): Phone<C> {
+  let screen: (C | null)[] = drawn ? [...drawn] : new Array<C | null>(HOLES).fill(null);
+  let club: (C | null)[] = [...screen];
   const presses = pressesOnACard<C>({ holes: HOLES, writeNo, same: (a, b) => a === b, page: openPage() });
   let last: ReturnType<typeof presses.orderOf>;
   return {
@@ -186,8 +220,9 @@ function annsPhone<C extends SavedCell>(writeNo: number, door: Door<C>): Phone<C
   };
 }
 const numberOf = async (matchId: string) => (await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { writeNo: true } })).writeNo;
-const atTheCodeOf = (stageId: string) => {
-  play = { eventId: ids.event, stageId, playerId: ids.ann, playerName: NAMES.a, roundLabel: "Round" };
+/** Whose phone is at the round's code: zz-Ann's, unless it is said. */
+export const atTheCodeOf = (stageId: string, playerId: string = ids.ann) => {
+  play = { eventId: ids.event, stageId, playerId, playerName: playerId === ids.ann ? NAMES.a : NAMES.b, roundLabel: "Round" };
 };
 
 /* ── The desk's two Clears ──────────────────────────────────────────────────────────────────────────────────────────── */
@@ -201,11 +236,11 @@ export async function clearTheMatch(matchId: string) {
   const press = pressesOnACard<string>({ holes: HOLES, writeNo, same: (a, b) => a === b, page: openPage() }).whole();
   return clearMatch(matchId, undefined, [JSON.parse(holes) as HoleResult[]], "", shown, press);
 }
-/** Clear scores on the whole round, by the organizer: on a live tournament that is a committee correction. */
-export async function clearTheRound(stageId: string) {
+/** Clear scores by the organizer, on the whole round or on the players ticked: on a live tournament that is a committee correction. */
+export async function clearTheRound(stageId: string, playerIds: string[] = []) {
   await openCorrectionOn(prisma, ids.event, "rounds");
   try {
-    return await clearAsShown(stageId);
+    return await clearAsShown(stageId, playerIds);
   } finally {
     await endCorrectionOn(prisma, ids.event);
   }
@@ -215,6 +250,8 @@ export async function clearTheRound(stageId: string) {
 
 export interface Writer {
   name: string;
+  /** The round it is played in. */
+  stage: () => string;
   /** Hole 5 entered on Ann's phone, on a card nobody has begun: the save, ready to send. */
   aSave: () => Promise<Save>;
   held: () => Promise<Held>;
@@ -223,23 +260,29 @@ export interface Writer {
   clearRound: () => Promise<{ ok: boolean; error?: string }>;
 }
 
-const strokeDoor: Door<number> = async (cells, read, from) => {
-  atTheCodeOf(ids.medal);
-  return heardAs(await savePlayCard(cells, { read, from }), 4, false);
-};
+export const strokeDoorFor =
+  (playerId: () => string): Door<number> =>
+  async (cells, read, from) => {
+    atTheCodeOf(ids.medal, playerId());
+    return heardAs(await savePlayCard(cells, { read, from }), 4, false);
+  };
 const matchCardDoor =
   (stageId: () => string, matchId: () => string): Door<number> =>
   async (cells, read, from) => {
     atTheCodeOf(stageId());
     return heardAs(await savePlayMatchCard(matchId(), cells, { read, from }), 4, false);
   };
-/** A scramble pair's card has no round code page: it goes by Score entry's door, here with the desk signed in. */
-const pairDoor: Door<number> = async (cells, read, from) => heardAs(await saveTeamScorecard(ids.pair, "", "", cells, undefined, read, from), 4, false);
+/** A side's card in no match has no round code page: it goes by Score entry's door, here with the desk signed in. */
+export const sideDoorFor =
+  (teamId: () => string, playerId: () => string): Door<number> =>
+  async (cells, read, from) =>
+    heardAs(await saveTeamScorecard(teamId(), playerId(), "", cells, undefined, read, from), 4, false);
 
 export const TAPPED: Writer = {
   name: "tapped holes (writeTappedHoles)",
+  stage: () => ids.singles,
   aSave: async () =>
-    annsPhone<"A" | "B" | "H">(await numberOf(ids.match), async (cells, read, from) => {
+    aPhone<"A" | "B" | "H">(await numberOf(ids.match), async (cells, read, from) => {
       atTheCodeOf(ids.singles);
       return heardAs(await savePlayMatchHoles(ids.match, cells, { readHoles: read, from }), "A", true);
     }).press(5, "A"),
@@ -250,10 +293,11 @@ export const TAPPED: Writer = {
 
 export const CARD_IN_A_MATCH: Writer = {
   name: "a player's stroke card in a match (writeMatchSideCard)",
+  stage: () => ids.singles,
   aSave: async () => {
     // zz-Ben's 5 is in already, so Ann's 4 wins her the hole.
     await prisma.matchScorecard.create({ data: { eventId: ids.event, matchId: ids.match, slot: "B", strokes: JSON.stringify(only(5, 5)) } });
-    return annsPhone<number>(await numberOf(ids.match), matchCardDoor(() => ids.singles, () => ids.match)).press(5, 4);
+    return aPhone<number>(await numberOf(ids.match), matchCardDoor(() => ids.singles, () => ids.match)).press(5, 4);
   },
   held: async () => {
     const rows = await prisma.matchScorecard.findMany({ where: { matchId: ids.match }, select: { slot: true, strokes: true } });
@@ -265,11 +309,12 @@ export const CARD_IN_A_MATCH: Writer = {
 
 export const SIDE_IN_A_MATCH: Writer = {
   name: "a side's card in a match (writeTeamCard)",
+  stage: () => ids.sides,
   aSave: async () => {
     await prisma.teamScorecard.create({
       data: { eventId: ids.event, stageId: ids.sides, matchId: ids.sideMatch, teamId: ids.whites, playerId: "", strokes: JSON.stringify(only(5, 5)) },
     });
-    return annsPhone<number>(await numberOf(ids.sideMatch), matchCardDoor(() => ids.sides, () => ids.sideMatch)).press(5, 4);
+    return aPhone<number>(await numberOf(ids.sideMatch), matchCardDoor(() => ids.sides, () => ids.sideMatch)).press(5, 4);
   },
   held: async () => {
     const rows = await prisma.teamScorecard.findMany({ where: { matchId: ids.sideMatch }, select: { teamId: true, strokes: true } });
@@ -281,6 +326,11 @@ export const SIDE_IN_A_MATCH: Writer = {
 
 /** A card in no match, and the save a phone makes on it once it has heard the club take an earlier hole. */
 export interface MedalWriter extends Writer {
+  /** The card's key on its round, once a Clear has taken it. */
+  key: () => string;
+  door: Door<number>;
+  /** A page opened on that card, told this number and drawn with this card (blank where none is said). */
+  phone: (writeNo: number, drawn?: readonly (number | null)[]) => Phone<number>;
   /** Hole 4 is in and heard. The save is hole 5's, on the same page. */
   aLaterSave: () => Promise<Save>;
 }
@@ -291,29 +341,46 @@ const later = async (phone: Phone<number>): Promise<Save> => {
   return phone.press(5, 4);
 };
 
-export const SIDE_IN_A_MEDAL: MedalWriter = {
-  name: "a side's card in a medal (writeTeamCard)",
-  aSave: async () => annsPhone<number>(0, pairDoor).press(5, 4),
-  aLaterSave: () => later(annsPhone<number>(0, pairDoor)),
-  held: async () => {
-    const rows = await prisma.teamScorecard.findMany({ where: { stageId: ids.scramble }, select: { strokes: true } });
-    return { cards: rows.map((r) => cardLine("A", r.strokes)).sort(), holes: "" };
-  },
-  landed: { cards: ["A 5:4"], holes: "" },
-  clearRound: () => clearTheRound(ids.scramble),
-};
+/** The three cards in no match, each made of its door and of what the club holds of it. */
+function medalWriter(card: Pick<MedalWriter, "name" | "stage" | "key" | "door"> & { cards: () => Promise<string[]> }): MedalWriter {
+  const { name, stage, key, door, cards } = card;
+  const phone = (writeNo: number, drawn?: readonly (number | null)[]) => aPhone<number>(writeNo, door, drawn);
+  return {
+    name, stage, key, door, phone,
+    aSave: async () => phone(0).press(5, 4),
+    aLaterSave: () => later(phone(0)),
+    held: async () => ({ cards: (await cards()).sort(), holes: "" }),
+    landed: { cards: ["A 5:4"], holes: "" },
+    clearRound: () => clearTheRound(stage()),
+  };
+}
 
-export const STROKE_CARD: MedalWriter = {
+export const SIDE_IN_A_MEDAL = medalWriter({
+  name: "a side's card in a medal (writeTeamCard)",
+  stage: () => ids.scramble,
+  key: () => `t:${ids.pair}:`,
+  door: sideDoorFor(() => ids.pair, () => ""),
+  cards: async () => (await prisma.teamScorecard.findMany({ where: { stageId: ids.scramble }, select: { strokes: true } })).map((r) => cardLine("A", r.strokes)),
+});
+
+/** zz-Ann's own ball in a four-ball medal: "A", and anybody else's card in that round "B". */
+export const OWN_BALL = medalWriter({
+  name: "a partner's own ball in a medal (writeTeamCard)",
+  stage: () => ids.balls,
+  key: () => `t:${ids.duo}:${ids.ann}`,
+  door: sideDoorFor(() => ids.duo, () => ids.ann),
+  cards: async () =>
+    (await prisma.teamScorecard.findMany({ where: { stageId: ids.balls }, select: { playerId: true, strokes: true } })).map((r) => cardLine(r.playerId === ids.ann ? "A" : "B", r.strokes)),
+});
+
+export const STROKE_CARD = medalWriter({
   name: "a stroke card (writeScorecard)",
-  aSave: async () => annsPhone<number>(0, strokeDoor).press(5, 4),
-  aLaterSave: () => later(annsPhone<number>(0, strokeDoor)),
-  held: async () => {
-    const rows = await prisma.scorecard.findMany({ where: { stageId: ids.medal }, select: { playerId: true, strokes: true } });
-    return { cards: rows.map((r) => cardLine(r.playerId === ids.ann ? "A" : "B", r.strokes)).sort(), holes: "" };
-  },
-  landed: { cards: ["A 5:4"], holes: "" },
-  clearRound: () => clearTheRound(ids.medal),
-};
+  stage: () => ids.medal,
+  key: () => `p:${ids.ann}`,
+  door: strokeDoorFor(() => ids.ann),
+  cards: async () =>
+    (await prisma.scorecard.findMany({ where: { stageId: ids.medal }, select: { playerId: true, strokes: true } })).map((r) => cardLine(r.playerId === ids.ann ? "A" : "B", r.strokes)),
+});
 
 /* ── The two steps every row is made of ─────────────────────────────────────────────────────────────────────────────── */
 
@@ -324,8 +391,13 @@ export async function landsUnheard(writer: Writer, save: Save, landed: Held = wr
 }
 
 /** The desk clears; the very same save goes again; the club still holds nothing, and the phone says which hole is not on the card. */
-export async function clearedThenSentAgain(writer: Writer, save: Save, clear: () => Promise<{ ok: boolean; error?: string }>): Promise<void> {
-  const nothing: Held = { cards: [], holes: writer.landed.holes === "" ? "" : NO_HOLE };
+export async function clearedThenSentAgain(
+  writer: Writer,
+  save: Save,
+  clear: () => Promise<{ ok: boolean; error?: string }>,
+  /** No card and no hole, unless the round gives its players a blank card back. */
+  nothing: Held = { cards: [], holes: writer.landed.holes === "" ? "" : NO_HOLE },
+): Promise<void> {
   expect(await clear(), "CONTROL: it was cleared").toMatchObject({ ok: true });
   expect(await writer.held(), "CONTROL: nothing is left").toEqual(nothing);
   const again = await save.send();
