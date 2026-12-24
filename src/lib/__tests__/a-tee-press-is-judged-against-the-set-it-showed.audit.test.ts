@@ -158,7 +158,7 @@ interface Door {
   holds: (t: Made, teeId: Shown) => Promise<unknown>;
   held: (t: Made) => Promise<Shown>;
   chose: (set: string) => string;
-  /** The ruling writes this sentence for a flight. For the other three it is the DEFAULT, by the same pattern, marked for Golf. */
+  /** Ruled for all four (23 Dec 2026 for a flight; 24 Dec, third sheet, section 3, for the others). A course's is worded apart. */
   tookOff: string;
 }
 const NOT_SAVED = "since this page was opened, so your choice was not saved. Choose again if";
@@ -196,7 +196,8 @@ const STANDARD: Door = {
   holds: (t, teeId) => prisma.course.update({ where: { id: t.course }, data: { standingTeeId: teeId } }),
   held: async (t) => (await prisma.course.findUniqueOrThrow({ where: { id: t.course }, select: { standingTeeId: true } })).standingTeeId,
   chose: (set) => `Somebody chose ${set} as ${COURSE}'s standard tees ${NOT_SAVED} ${set} is wrong.`,
-  tookOff: `Somebody took the standard tees off ${COURSE} ${NOT_SAVED} that is wrong.`,
+  // "Took the standard tees off zz Ardmore" reads as if a set of tees was deleted from the course: this is what the box then shows.
+  tookOff: `Somebody set ${COURSE}'s standard tees back to Not chosen yet ${NOT_SAVED} that is wrong.`,
 };
 
 const firstCard = async (t: Made): Promise<unknown> => {

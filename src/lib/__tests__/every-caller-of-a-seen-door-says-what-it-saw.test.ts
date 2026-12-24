@@ -52,6 +52,8 @@ const DOORS: Record<string, "saw" | "expectedFrom"> = {
   setFlightTee: "saw",
   setPlayerTee: "saw",
   setStandingTees: "saw",
+  // Who the page showed as a contest's winner (Golf, 24 Dec 2026, third sheet, 1b). RED until the build of slot 17: two presses, neither says.
+  setContestWinners: "saw",
   saveEvent: "saw",
   setTournamentDates: "saw",
   saveEntryTerms: "saw",
