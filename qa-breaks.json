@@ -1,0 +1,1170 @@
+[
+  {
+    "what": "RR54: Score entry forgets the old pair's kept typing when 4.2-a's words are FIRST SHOWN, not on Got it (its copies are no longer held). Row 54 must go red ('the copy was forgotten when the words were first shown').",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "    held: matches.filter((m) => forAnOldPair[m.id]).flatMap(idsOf),",
+    "to": "    held: [],",
+    "unit": [
+      "src/lib/__tests__/typing-kept-for-a-pair-drawn-again-is-not-put-back.test.tsx"
+    ]
+  },
+  {
+    "what": "RR55: the mark dropped. matchCardSender no longer throws NeverTaken on forGood, so the copy is never forgotten and the card stays read-only (the state 4.3-b forbids). Row 55 must go red ('the card never opened').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "  if (said.forGood === true) return \"forgotten\";",
+    "to": "  if (said.forGood === true && said.ok === true) return \"forgotten\";",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx",
+      "src/lib/__tests__/a-tap-on-a-final-drawn-again-is-not-sent-again.test.tsx"
+    ]
+  },
+  {
+    "what": "RS1 (Retry stop fault 1): the NeverTaken handler keeps `queued` true. The 1-l row must go red ('a final answer is still in the send queue').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        setQueued(false);\n        setRefused(false);\n        setHeld(false);\n        setStopped(true);",
+    "to": "        setQueued(true);\n        setRefused(false);\n        setHeld(false);\n        setStopped(true);",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS2 (Retry stop fault 2): `value.current` left set after the stop. R1 must go red ('the signal came back and the stopped copy was sent again').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        value.current = null;\n        madeOver.current = null;\n        queuedAt.current = 0;\n        setQueued(false);",
+    "to": "        madeOver.current = null;\n        queuedAt.current = 0;\n        setQueued(false);",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS3 (Retry stop fault 3): 'kept' handled as 'forgotten'. The 1-l row must go red ('the copy left the phone').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "          if (e.fate === \"kept\" && keptNow.current) keepNotTaken(",
+    "to": "          if (e.fate === \"kept\" && keptNow.current && e.at === \"zz\") keepNotTaken(",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS4 (Retry stop fault 4): the copy flagged in place, left under pendingKey. R2 must go red ('sent again on the second mount').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "          if (window.localStorage.getItem(key) === onDevice.current) forget();\n        } catch {\n          /* still under",
+    "to": "          if (e.fate === \"forgotten\" && window.localStorage.getItem(key) === onDevice.current) forget();\n        } catch {\n          /* still under",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS5 (Retry stop fault 5): holeSyncs ignores `stopped`. The 1-l row must go red (''Not sent' promises another try').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "    return input.stopped ? \"notSaved\" : input.refused",
+    "to": "    return input.stopped ? \"refused\" : input.refused",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS6 (Retry stop fault 6): syncStatus without the `stopped` branch. R3 must go red ('the status line is not 'Not saved. <the sentence>'').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "  if (s.stopped) {",
+    "to": "  if (s.stopped && s.waitingMs < 0) {",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS7a (Retry stop fault 7, the keeper's wrapper): MatchKeeper's rebuild of the answer drops `stopped`. The 1-l row must go red ('a final answer is still in the send queue').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "...refusalOf(answer, \"Couldn't save.\")",
+    "to": "...refusalOf({ error: answer.error }, \"Couldn't save.\")",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS7b (Retry stop fault 7, sendAgainstBase): its refusal drops `stopped`. The 1-l row and R4 (stroke keeper) must go red.",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "...refusalOf(res, \"Couldn't save that card.\")",
+    "to": "...refusalOf({ error: res.error }, \"Couldn't save that card.\")",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS7c (Retry stop fault 7, the round code's wrapper): PlayMatchStep's keptHoles drops `stopped`. R4 (round code) must go red ('the round code's wrapper dropped the mark').",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "{ ...keeperOpts(), readHoles, seen, madeIn });\n    heardKeeper(res);\n    return res;",
+    "to": "{ ...keeperOpts(), readHoles, seen, madeIn });\n    heardKeeper(res);\n    return { ok: res.ok, error: res.error, holes: res.holes };",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS8a (Retry stop fault 8): every refusal read as stopped. Row 36 must go red ('a refusal the club may yet take was dropped').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "  return said.stopped === \"kept\" ? \"kept\" : \"again\";",
+    "to": "  return \"kept\";",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS8b (Retry stop fault 8): a thrown answer read as stopped. Row 33's thrown row must go red ('a thrown answer is no answer: the copy must stay').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "    } catch (e) {\n      /**\n       * THE LAST WORD",
+    "to": "    } catch (thrown) {\n      const e = thrown instanceof Error && !(thrown instanceof NeverTaken) && !(thrown instanceof TypeError) ? new NeverTaken(thrown.message, \"kept\", \"\") : thrown;\n      /**\n       * THE LAST WORD",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS8c (Retry stop fault 8): a TypeError read as stopped. R8 must go red ('no signal, then signal: the tap was not sent again').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "    } catch (e) {\n      /**\n       * THE LAST WORD",
+    "to": "    } catch (thrown) {\n      const e = thrown instanceof TypeError ? new NeverTaken(thrown.message, \"kept\", \"\") : thrown;\n      /**\n       * THE LAST WORD",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS9a (Retry stop fault 9): the 1-l branch answers without stoppedKept. Row 17 (Bea) must go red ('1-l answered without the mark').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "stoppedKept(answer(\"not-in-it\").error, new Date())",
+    "to": "{ ok: false, error: answer(\"not-in-it\").error }",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RS9b (Retry stop fault 9; since the ruling on PR 2's questions there is ONE maker, noSuchMatchAnswer): 3-c answered without the mark. Row 48 must go red ('3-c answered without the mark').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "stoppedKept(noLongerListedWords(), input.now)",
+    "to": "{ ok: false, error: noLongerListedWords() }",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RS9c (Retry stop fault 9): the 3-c door THROWS. R11 must go red ('3-c was THROWN at these doors').",
+    "file": "src/app/actions/play.ts",
+    "from": "  if (!match) return notInThisRound(session, opts);\n\n  const settings",
+    "to": "  if (!match) throw new Error(notInThisRound(session, opts).error);\n\n  const settings",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RS11 (Retry stop fault 11): the outbox removed before the kept key is written. R5 must go red ('the send queue's copy was removed before the kept copy was written').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "          if (e.fate === \"kept\" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words: e.message, at: e.at }));\n          if (window.localStorage.getItem(key) === onDevice.current) forget();",
+    "to": "          if (window.localStorage.getItem(key) === onDevice.current) forget();\n          if (e.fate === \"kept\" && keptNow.current) keepNotTaken(window.localStorage, keptKey, keptCopy(keptNow.current, { copy: sent, words: e.message, at: e.at }));",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RS12 (Retry stop fault 12): the stop moves a newer copy than the one answered. R6 must go red ('the card pushed while hole 1 was out was never sent').",
+    "file": "src/components/usePendingCard.ts",
+    "from": "        if (value.current !== sent) {\n          goAgain = true;",
+    "to": "        if (value.current !== sent && goAgain) {\n          goAgain = true;",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "KP1 (Kept copies fault 1): the code reader ignores by.door. KC4 second half must go red ('a copy kept by signed-in Dee is opened by a round code').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "(by.door === \"code\" && by.stageId === reader.stageId)",
+    "to": "by.stageId === reader.stageId",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP2 (Kept copies fault 2): the code reader ignores by.stageId. KC2b must go red ('the same player under ANOTHER round's code sees it').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "(by.door === \"code\" && by.stageId === reader.stageId)",
+    "to": "by.door === \"code\"",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP3 (Kept copies fault 3, and Golf's 'the list not filtered by player'): the list not filtered by player. K4 and KC2 must go red ('another player's kept card was shown').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "  if (by.playerId !== reader.playerId || by.eventId !== reader.eventId) return false;",
+    "to": "  if (by.eventId !== reader.eventId) return false;",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP4 (Kept copies fault 4): replacement by pair only. KC5 must go red ('the first player's kept card was replaced').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "a.kind === b.kind && a.by.door === b.by.door && a.by.playerId === b.by.playerId && pairKept",
+    "to": "a.kind === b.kind && pairKept",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP5 (Kept copies fault 5): by.playerId taken from holderId. KC6 must go red ('the scorer's kept card is not listed for the scorer').",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "  const whose = keptAs(props.kept, {",
+    "to": "  const whose = keptAs(props.kept && { ...props.kept, playerId: props.holderId }, {",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP6 (Kept copies fault 6): forgetUnsent also removes the kept key. KC8 must go red ('forgetUnsent also removed the kept record').",
+    "file": "src/components/usePlayKeeper.ts",
+    "from": "      window.localStorage.removeItem(clubHeldKey(stageId, k));",
+    "to": "      window.localStorage.removeItem(clubHeldKey(stageId, k));\n      window.localStorage.removeItem(notTakenKey(stageId, k));",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ],
+    "also": [
+      {
+        "from": "import { clubHeldKey, pendingKey } from \"@/lib/domain/pending-card\";",
+        "to": "import { clubHeldKey, notTakenKey, pendingKey } from \"@/lib/domain/pending-card\";"
+      }
+    ]
+  },
+  {
+    "what": "KP7 (Kept copies fault 7): Remove deletes the whole key. KC5 must go red ('Dee's Remove took Cal's kept card too').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "    if (left.length === 0) store.removeItem(key);",
+    "to": "    if (left.length < entries.length) store.removeItem(key);",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP8 (Kept copies fault 8): the time written in the browser's zone. KC11 must go red ('line 5 is not written in the club's zone').",
+    "file": "src/components/KeptCards.tsx",
+    "from": "fieldsAt(new Date(at), zone || undefined)",
+    "to": "fieldsAt(new Date(at), zone === \"zz\" ? zone : undefined)",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP10 (Kept copies fault 10): a press outside the queue not kept. KC10 must go red ('a result answered 'kept' outside the queue was not kept').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "            matchQueue.letGo(res, { ...pressedCopy, seen:",
+    "to": "            if (!res.error) matchQueue.letGo(res, { ...pressedCopy, seen:",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP11 (Kept copies fault 11): a malformed entry removed, or thrown on. KC7 must go red ('a malformed entry was thrown on' / 'reading removed or rewrote a malformed entry').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "    .flatMap((key) => entriesAt(store.getItem(key)))",
+    "to": "    .flatMap((key) => {\n      const good = entriesAt(store.getItem(key)).filter((entry) => readKept(entry) !== null);\n      store.setItem(key, JSON.stringify(good));\n      return good;\n    })",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KP12 (Kept copies fault 12): the mounted keeper reads without the by filter. KC9 must go red ('Cal's kept holes were laid on Dee's card').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "kept.kind === card.kind && keptFor(reader, kept) ? [kept] : [];",
+    "to": "kept.kind === card.kind && (keptFor(reader, kept) || kept.matchId === card.matchId) ? [kept] : [];",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KG1 (Golf, Kept card: the list reads the send queue's key). K1 must go red ('no block for the card the club did not take').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "key.startsWith(NOT_TAKEN)",
+    "to": "key.startsWith(\"tourneyhq:pending-card:\")",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KG2 (Golf, Kept card): the block draws a cell that can be tapped. K5 must go red ('the block is not one press, Remove from this phone').",
+    "file": "src/components/KeptCards.tsx",
+    "from": "              <Icon name=\"warning-circle\" /> Not saved: kept on this phone only\n            </p>",
+    "to": "              <Icon name=\"warning-circle\" /> Not saved: kept on this phone only\n            </p>\n            <button type=\"button\" aria-label=\"Hole 1\">\n              {held}\n            </button>",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KG3 (Golf, Kept card: Remove without the question). K3 must go red ('Remove did not ask first').",
+    "file": "src/components/KeptCards.tsx",
+    "from": "onClick={() => setAsking(record)}",
+    "to": "onClick={() => remove(record)}",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "KG5 (Golf, Kept card: the record written without names). K1 must go red ('the block does not say whose match it was').",
+    "file": "src/lib/domain/pending-card.ts",
+    "from": "    names: namesRead((refused.copy as { names?: unknown } | null)?.names),",
+    "to": "    names: null,",
+    "unit": [
+      "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+    ]
+  },
+  {
+    "what": "NR1: a changed semi-final no longer moves the play-off for third. Row 11 CONTROL must go red ('the play-off did not follow the changed semi-final').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (existing) await syncThirdPlace(eventId);",
+    "to": "  if (existing && eventId === \"\") await syncThirdPlace(eventId);",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR2 (rows 6/47): the results file's hole results written without the pair they were matched to. Row 6 must go red ('is on Cat v Ann, where side A is Cat').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          where: { id: found.id, eventId, ...asDrawn(seen, now), forfeitedBy: now.forfeitedBy },",
+    "to": "          where: { id: found.id, eventId, forfeitedBy: now.forfeitedBy },",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR3 (row 7/47): the results file's result counted as written whatever its write matched. Row 7 must go red ('a row nobody took is counted as written').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      if (filed.count === 0) {",
+    "to": "      if (filed.count < 0) {",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR4 (row 8): a result worked from two cards stored on whoever is drawn now. Row 8 must go red ('a result worked from Ann's and Bea's cards was written on Cat v Ann').",
+    "file": "src/lib/services/match-from-cards.ts",
+    "from": "    if (!drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return;",
+    "to": "    if (eventId === \"\" && !drawnAsSeen({ now: sidesOf(row), seen, slotted: true, drawnAgain: false })) return;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "forfeitedBy: row.forfeitedBy, ...asDrawn(seen, row) },",
+        "to": "forfeitedBy: row.forfeitedBy, ...(eventId === \"\" ? asDrawn(seen, row) : {}) },"
+      }
+    ]
+  },
+  {
+    "what": "NR5 (row 9): the play-off judged and taken down without holding its row. Row 9's races must go red ('was TAKEN, and then deleted with the play-off').",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "AND round = 0 ORDER BY id FOR UPDATE",
+    "to": "AND round = 0 ORDER BY id",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR6 (row 9, a card only): the take-down asks the holes and not the cards. The strokes-on-a-card row must go red ('a play-off with a score on it was taken down').",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "matchHasBegun(playoff, playoff.matchScorecards)",
+    "to": "matchHasBegun(playoff, [])",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR7 (rows 10/44): the play-off for third called the final. Rows 10/44 must go red on their sentences.",
+    "file": "src/lib/domain/title-match.ts",
+    "from": "  if (match.round === 0) return \"third\";",
+    "to": "  if (match.round === 0) return \"final\";",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR8 (1-k, Golf item 3): a result with no pair names a winner. The pair-less result row must go red.",
+    "file": "src/lib/domain/card-write.ts",
+    "from": "whatWasSent(sent, was ?? ON_ITS_CARD)",
+    "to": "whatWasSent(sent, was ?? (sent.kind === \"result\" ? input.now : ON_ITS_CARD))",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR9 (1-b, Golf item 5): the tail decided by the newest line only. The mixed notice row must go red ('a mixed notice still says the tail, once').",
+    "file": "src/lib/domain/card-write.ts",
+    "from": "    if (pair) return ifItHadBegun(pair, word);",
+    "to": "    return pair ? ifItHadBegun(pair, word) : null;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "NR10 (row 32, the stroke card): MatchStrokeKeeper lays a copy made for another draw on the card. Its two rows must go red ('were laid on her card for Cat v Ann').",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "    if (!queuedForThisDraw(recovered, page)) {",
+    "to": "    if (!queuedForThisDraw(recovered, page) && props.holderId === \"\") {",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI-b: where the copy was made is not compared (always read as made here). P2 must go red ('not the door's plain sentence, or it carries a mark').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "madeHere(cleanMadeIn(input.madeIn), input.here) ?",
+    "to": "madeHere(cleanMadeIn(input.madeIn), input.here) || input.plain !== \"\" ?",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "MI-d: cleanMadeIn's bound dropped. P4 must go red (130 characters).",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "raw.length <= LONGEST_MADE_IN ?",
+    "to": "raw.length <= LONGEST_MADE_IN * 10 ?",
+    "unit": [
+      "src/lib/__tests__/drawn-as-seen-and-its-words.test.ts"
+    ]
+  },
+  {
+    "what": "MI-e: the round code's stroke-card door no longer holds its round. P2 must go red at that door ('for another round's match'), and P3 ('does not hold the round').",
+    "file": "src/app/actions/play.ts",
+    "from": "    prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId, stageId: session.stageId } }),",
+    "to": "    prisma.match.findFirst({ where: { id: matchId, eventId: session.eventId } }),",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ],
+    "nth": 3
+  },
+  {
+    "what": "MI-f: noSuchMatchAnswer asked for staff as well. The desk's CONTROL row must go red ('the desk was told its card is on this phone').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "  if (at.session.role !== \"player\") return { ok: false, error: plain };",
+    "to": "  if (at.session.role === \"\") return { ok: false, error: plain };",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "MI-g: assertOwnMatch no longer reads its own event. P3 must go red for match-membership.ts ('assertOwnMatch: match.findFirst does not hold the event').",
+    "file": "src/lib/services/match-membership.ts",
+    "from": "    where: { id: matchId, eventId },\n    include: { stage: { select: { type: true, lineupPublished: true } } },",
+    "to": "    where: { id: matchId },\n    include: { stage: { select: { type: true, lineupPublished: true } } },",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "P5-a: the match's earlier pairs are not asked (the ruling's rule 2 dropped). P5's rows for Ann v Dan and Cat v Bea must go red ('a pair the club cannot place is not answered in 1-m's words').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  if (seen && !unknown && !before.some(",
+    "to": "  if (seen && !unknown && before.length === 0 && !before.some(",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "PL1 (section 3): a pair-less stroke card answered 'Your scores for holes 1 and 2'. The /me/match and round-code pair-less rows must go red ('not the ruled sentence').",
+    "file": "src/lib/domain/card-write.ts",
+    "from": "  if (!was) return `${holeOrHoles(holes)} ${wasOrWere(holes.length)} not saved`;",
+    "to": "  if (!was && sent.kind === \"strokes\") return `Your ${scoresFor(holes)} not saved`;\n  if (!was) return `${holeOrHoles(holes)} ${wasOrWere(holes.length)} not saved`;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "PL2 (section 2): another ball's pair-less line does not say it was another player's card. The 'ANOTHER ball with no pair' row must go red ('the line does not name the session's player only').",
+    "file": "src/lib/domain/card-write.ts",
+    "from": " : \"scores for another player's card\"",
+    "to": " : \"a player's scores\"",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "PL3 (section 2): the round code's own ball, no pair, written as another player's card. The two 'Ann's OWN card with no pair' rows must go red ('the session says whose card it is').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  const own = ball === null || (\"playerId\" in ball ? mine.includes(ball.playerId) : whoseId !== undefined && mine.includes(whoseId));",
+    "to": "  const own = ball !== null && \"playerId\" in ball && ball.playerId === \"\";",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "PL4 (section 2): the desk's pair-less card names the player in slot A today. The 'Score entry's card with NO pair' row must go red ('not the ruled sentence').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  const was = seen ? named(seen, names) : null;",
+    "to": "  const was = seen ? named(seen, names) : actor.at === \"desk\" ? nowNamed : null;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "asSaid(input.sent, { seen, names,",
+        "to": "asSaid(input.sent, { seen: seen ?? (actor.at === \"desk\" ? now : null), names,"
+      }
+    ]
+  },
+  {
+    "what": "PL5 (row 43, ruled 8.2): a card's player not checked against the pair sent with it. Row 43 must go red, drawn again and never drawn again ('not the out-of-date page's sentence (8.2): the player named was not checked against the pair sent', or 'a card for a player outside its own pair was TAKEN').",
+    "file": "src/app/actions/play.ts",
+    "from": "!ofSides && !seen.includes(ball))",
+    "to": "!ofSides && ball.length === 0)",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "MI1 (M1): the keeper never says where its copy was made. M1 must go red ('a save does not say where its copy was made').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose)",
+    "to": "queuedFor<HoleResult>({ strokes: cells, read }, props.sides, null)",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI2 (M2): the sender hands the page's own word for a copy made elsewhere. M2 must go red ('the page's own was sent for a copy made elsewhere').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "(madeIn ? props.saveHoles(id, cells, read, seen, madeIn) :",
+    "to": "(madeIn ? props.saveHoles(id, cells, read, seen, madeInAt(props.kept)) :",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI2b (M2b): a fallback to the page's for a copy that does not say. M2b must go red ('a copy that did not say was given the page's').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": ": seen ? props.saveHoles(id, cells, read, seen) :",
+    "to": ": seen ? props.saveHoles(id, cells, read, seen, madeInAt(props.kept)) :",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI3 (M3): the stroke keeper replaces its copy's word with the page's. M3 must go red ('the page's own was sent for a stroke card made elsewhere').",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "sender({ save: props.save, matchId: props.match.id, value })",
+    "to": "sender({ save: props.save, matchId: props.match.id, value: { ...value, madeIn: queued(value).madeIn } })",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI4a (M4): the round code's wrapper (keptHoles -> savePlayMatchHoles) does not pass madeIn on. M4's row for the holes must go red, and no other M4 row ('a save does not say where its copy was made', or the word missing from that door's options).",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "{ ...keeperOpts(), readHoles, seen, madeIn });",
+    "to": "{ ...keeperOpts(), readHoles, seen, madeIn: undefined });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI4b (M4): the round code's wrapper (keptResult -> savePlayMatchResult) does not pass madeIn on. M4's row for a Final result must go red, and no other M4 row ('a save does not say where its copy was made', or the word missing from that door's options).",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "readHoles: startedFrom?.[0], seen, madeIn }",
+    "to": "readHoles: startedFrom?.[0], seen, madeIn: undefined }",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI4c (M4): the round code's wrapper (the holder's card -> savePlayMatchCard) does not pass madeIn on. M4's row for one player's stroke card must go red, and no other M4 row ('a save does not say where its copy was made', or the word missing from that door's options).",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "=> keepMatchCard(matchId, strokes, read, seen, madeIn);",
+    "to": "=> keepMatchCard(matchId, strokes, read, seen, undefined);",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI4d (M4): the round code's wrapper (each ball a scorer keeps -> savePlayMatchCard with playerId) does not pass madeIn on. M4's row for every ball a group's scorer keeps must go red, and no other M4 row ('a save does not say where its copy was made', or the word missing from that door's options).",
+    "file": "src/components/PlayMatchStep.tsx",
+    "from": "keepMatchCard(matchId, strokes, read, seen, madeIn, { playerId: b.id })",
+    "to": "keepMatchCard(matchId, strokes, read, seen, undefined, { playerId: b.id })",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "MI5 (M5): /entry (kept: null) sends the page's event. M5 must go red ('/entry sent the page's event: it keeps no copy, and has nowhere to name').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose)",
+    "to": "queuedFor<HoleResult>({ strokes: cells, read }, props.sides, whose ?? { by: { door: \"me\", playerId: \"\", eventId: props.stageId ?? \"\", stageId: \"\" }, matchId: m.id, kind: \"holes\", matchWord: null, holder: null })",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RW13 (row 13, /entry): staff on /entry who are in neither pair get the player's sentence and a club line. Row 13 must go red at the secretary's row ('the desk is the club: no 'phone sent' line').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  if (!who) {\n    if (actor.staff) return answer(\"desk\");",
+    "to": "  if (!who && actor.staff) who = \"staff\";\n  if (!who) {\n    if (actor.staff) return answer(\"desk\");",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RW34a (row 34, goOn): a card put together with another phone's is queued bare. Sweep 5 must go red ('a card is queued without the pair it was made for').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    push(queued(cells, read));",
+    "to": "    push({ strokes: cells, read });",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts",
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "RW34b (row 34, Try again): the same for save(). Sweep 5 must go red ('a card is queued without the pair it was made for').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    matchQueue.push(queued(now.current.cells, now.current.base));",
+    "to": "    matchQueue.push({ strokes: now.current.cells, read: now.current.base });",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "RW43p (row 43, a pick-up): the club's line writes 'P' for a pick-up. The words row must go red on 'picked up'.",
+    "file": "src/lib/domain/card-write.ts",
+    "from": "h.strokes === \"P\" ? \"picked up\"",
+    "to": "h.strokes === \"P\" ? \"P\"",
+    "unit": [
+      "src/lib/__tests__/drawn-as-seen-and-its-words.test.ts"
+    ]
+  },
+  {
+    "what": "RW45a (row 45, Score entry): the refusal draws no Open press. Its four rows must go red ('the refusal leaves the secretary on a match that is no longer drawn, with no press to open the one that is').",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "openAs && openAs.note === saveNote && (",
+    "to": "openAs && openAs.note === saveNote && openAs.name === \"\" && (",
+    "unit": [
+      "src/lib/__tests__/a-final-drawn-again-offers-one-press-to-open-it.test.tsx"
+    ]
+  },
+  {
+    "what": "RW45b (row 45): the press does not draw the page again. The same rows and Ann's must go red ('the press does not draw the page again').",
+    "file": "src/components/DrawnAgainNote.tsx",
+    "from": "onClick={() => startTransition(() => router.refresh())}",
+    "to": "onClick={() => startTransition(() => (name === \"\" ? router.refresh() : undefined))}",
+    "unit": [
+      "src/lib/__tests__/a-final-drawn-again-offers-one-press-to-open-it.test.tsx"
+    ]
+  },
+  {
+    "what": "RW45c (row 45): a player no longer in the match is offered the press. Bea's row must go red ('Bea was offered a match she is not in').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "reader === \"desk\" || reader === \"in-it\"",
+    "to": "reader === \"desk\" || reader === \"in-it\" || reader === \"out-of-it\"",
+    "unit": [
+      "src/lib/__tests__/a-final-drawn-again-offers-one-press-to-open-it.test.tsx"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RW21 (row 21, the extra case): A075's second clause dropped, so a play-off for third drawn again before A075 is not marked. The row must go red ('a save with no pair, from a page that may still show Dee v Cal, was TAKEN for the match against Bob').",
+    "file": "prisma/migrations/A075_a_redrawn_match_remembers_its_sides/migration.sql",
+    "from": "AND l.detail LIKE 'The play-off for third is now %'",
+    "to": "AND l.detail LIKE 'zz-never%'",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "RR54b (row 54): the card takes typing before Got it, under the words, and keeps it like any typing. The row 'until Got it, the card takes no typing' must go red ('a keystroke for Cat v Ann wrote over Ann v Bea's kept typing').",
+    "file": "src/components/ScoreEntryClient.tsx",
+    "from": "  const cardWaits = !!forAnOldPair[active.id];",
+    "to": "  const cardWaits = !!forAnOldPair[active.id] && active.id === \"\";",
+    "unit": [
+      "src/lib/__tests__/typing-kept-for-a-pair-drawn-again-is-not-put-back.test.tsx"
+    ],
+    "also": [
+      {
+        "from": "      {matches.filter((m) => m.id !== active.id && forAnOldPair[m.id]).map((m) => oldTypingNote(m.id))}",
+        "to": "      {matches.filter((m) => forAnOldPair[m.id]).map((m) => oldTypingNote(m.id))}"
+      },
+      {
+        "from": "    held: matches.filter((m) => forAnOldPair[m.id]).flatMap(idsOf),",
+        "to": "    held: matches.filter((m) => forAnOldPair[m.id] && !tapped.current.has(m.id)).flatMap(idsOf),"
+      }
+    ]
+  },
+  {
+    "what": "SW1 (sweep 1): one result write without the write number. Must go red ('a match result is written without ...STAMPED').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...concession,",
+    "to": "    data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, ...concession,",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "SW1b (sweep 1): one result write without the pair in its WHERE. Must go red ('a match result is written without ...asDrawn( in its WHERE').",
+    "file": "src/lib/services/tapped-holes-write.ts",
+    "from": "eventId, ...asDrawn(input.seen, row), holes: row.holes,",
+    "to": "eventId, holes: row.holes,",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "SW2 (sweep 2): the play-off's sides moved by hand again. Must go red ('a second writer of a match's sides').",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "    const moved = await redrawMatchSides(tx, { eventId, matchId: playoff.id, to: [pairing.a.playerId, pairing.b.playerId] });\n    if (moved !== \"drawn\") return { did: \"kept\" };",
+    "to": "    const moved = await tx.match.updateMany({ where: { id: playoff.id, eventId }, data: { playerAId: pairing.a.playerId, playerBId: pairing.b.playerId } });\n    if (moved.count === 0) return { did: \"kept\" };",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "SW3 (sweep 3): the desk's concession is a single-row update again. Must go red ('a result is written by a single-row update').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      const { count } = await tx.match.updateMany({ where: { id: matchId, eventId, ...asDrawn(drawn.seen, match) }, data: { ...data, ...STAMPED } });\n      if (count === 0) return",
+    "to": "      const done = await tx.match.update({ where: { id: matchId }, data: { ...data, ...STAMPED } });\n      if (!done) return",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "SW4 (sweep 4): a keeper's `kept` prop made optional. Must go red ('a page can mount this card without saying `kept`').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "  kept: KeptAt | null;",
+    "to": "  kept?: KeptAt | null;",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ],
+    "also": [
+      {
+        "from": "function TapCard(props: MatchKeeperProps) {",
+        "to": "function TapCard(given: MatchKeeperProps) {\n  const props = { ...given, kept: given.kept ?? null };"
+      }
+    ]
+  },
+  {
+    "what": "SW5 (the sink sweep): the round code's result door finds its match and never asks which draw, before its write or after. Must go red ('a score sent for the old pair is written on whoever is drawn there now').",
+    "file": "src/app/actions/play.ts",
+    "from": "sent: { kind: \"result\", winner, margin } } as const;\n  const drawnAgain = await drawnAgainAtTheCode(session, match, entered);\n  if (drawnAgain) return drawnAgain;",
+    "to": "sent: { kind: \"result\", winner, margin } } as const;",
+    "unit": [
+      "src/lib/__tests__/every-player-match-write-asks-the-sink.test.ts"
+    ],
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ],
+    "also": [
+      {
+        "from": "  const told = savedResult.count === 0 ? await drawnAgainAtTheCode(session, matchId, entered) : null;",
+        "to": "  const told: DrawnAgainRefusal | null = entered.seen === undefined ? outOfDate() : null;"
+      }
+    ]
+  },
+  {
+    "what": "MX1: a waiting report no longer counts as play. The matrix cell must go red at every size ('is reported and waiting, and the draw may move under it').",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  return played.results > 0 || played.reports > 0;",
+    "to": "  return played.results > 0 || played.reports < 0;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "MX2: a match's pair compared in either order. The matrix cell must go red ('a match's hole TAKEN': the same two, changed over).",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "  if (input.slotted) return seen[0] === now[0] && seen[1] === now[1];",
+    "to": "  if (input.slotted && now[0] === now[1]) return seen[0] === now[0] && seen[1] === now[1];",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "MX3: a save that names no pair taken on a match drawn again. The matrix cell must go red ('a match drawn again took a hole that names no pair').",
+    "file": "src/lib/domain/drawn-as-seen.ts",
+    "from": "  if (seen === null) return !input.drawnAgain;",
+    "to": "  if (seen === null) return !input.drawnAgain || now.length === 2;",
+    "unit": [
+      "src/lib/__tests__/matrix.test.ts"
+    ]
+  },
+  {
+    "what": "MI2c (M2c, the ruling 9.1): goOn pushes the recovered value bare for a copy FOR this draw. M2c must go red ('a copy for this draw was sent as it was found, not with this page's word'), and sweep 5 ('a card is queued without the pair it was made for').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "    if (laid) goOn(laid.cells, laid.base);",
+    "to": "    if (laid) {\n      take(laid);\n      push(recovered);\n    }",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx",
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "MI3c (M2c, the stroke card): the same in the stroke keeper. 'M2c, the stroke card' must go red ('a stroke card for this draw was sent as it was found, not with this page's word').",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "    push(queued({ strokes: back, read: fitCard(kept.read ?? drawn, holeCount) }));",
+    "to": "    push(kept);",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx",
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "S5a (sweep 5, the ruling 9.5): the reload rule dropped, so a copy from another draw goes as the page's. Sweep 5 must go red ('in exactly ONE place (0: the keeper has no reload rule)').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "      push(copy);\n      return;",
+    "to": "      push(queued(copy.strokes, copy.read));\n      return;",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "SW1c (sweep 1, the ruling 9.6): the results file writes a match's card bare again. Must go red ('a match card is written outside match-side-card.ts').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        const filed = await fileMatchSideCard({ eventId, matchId: theirs[0].id, slot, seen: pair, teams: theirs[0], strokes: card });",
+    "to": "        const filed = (await prisma.matchScorecard.upsert({ where: key, update: { strokes: JSON.stringify(card), ...STAMPED }, create: { eventId, matchId: theirs[0].id, slot, strokes: JSON.stringify(card), writeNo: 1 } })) ? (\"filed\" as Awaited<ReturnType<typeof fileMatchSideCard>>) : \"busy\";",
+    "unit": [
+      "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+    ]
+  },
+  {
+    "what": "F6c (row 6c): the slot taken from the listed row with no asDrawn. Row 6c must go red ('a card the file holds for Ann v Bea is on Cat v Ann, where slot A is Cat').",
+    "file": "src/lib/services/match-side-card.ts",
+    "from": "eventId, ...asDrawn(card.seen, card.teams) }",
+    "to": "eventId, ...(matchId === \"\" ? asDrawn(card.seen, card.teams) : {}) }",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F6d (row 6d): case 2 dropped, so a file made before the redraw is taken for whoever is still in the match. Row 6d must go red ('Ann's card against Bea, from a file made before the redraw, is on Cat v Ann').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    matchRound && isStrokeShape(shape as ScoreImportShape)\n      ? await fileCardsForAnOldPair(",
+    "to": "    matchRound && !isStrokeShape(shape as ScoreImportShape)\n      ? await fileCardsForAnOldPair(",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F6e (row 6e): the stamp left off the create, so the database refuses the right file (TQ013). Row 6e must go red ('the right file for Cat v Ann stopped half way with no words').",
+    "file": "src/lib/services/match-side-card.ts",
+    "from": "create: { eventId, matchId, slot, strokes: JSON.stringify(strokes), ...STAMPED_NEW },",
+    "to": "create: { eventId, matchId, slot, strokes: JSON.stringify(strokes) },",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1a (the play-off follows a changed semi-final, the event's lock held): the busy lock fails the press at the second try, instead of being tried again. BOTH F1 rows must go red (let go inside the tries; held past all of them).",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "      if (!redrawBusy(e)) throw e;\n      reportBusy(e);",
+    "to": "      if (!redrawBusy(e) || tries > 1) throw e;\n      reportBusy(e);",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1a2: the busy lock fails the press at once, as before the cure. BOTH F1 rows must go red.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "      if (!redrawBusy(e)) throw e;\n      reportBusy(e);",
+    "to": "      if (!redrawBusy(e) || tries > 0) throw e;\n      reportBusy(e);",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1b: held past every try, and nothing on the club's record says so. The F1 row 'held past all three' must go red on the club's line.",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "  await logAudit(eventId, \"third-place\", PLAY_OFF_NOT_CHECKED);",
+    "to": "  if (eventId === \"\") await logAudit(eventId, \"third-place\", PLAY_OFF_NOT_CHECKED);",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F1c: tried once only. The F1 row 'let go inside the tries' must go red (the play-off still shows the old pair).",
+    "file": "src/lib/services/knockout-result.ts",
+    "from": "tries <= 3",
+    "to": "tries <= 1",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F2 (a player of the earlier pair whose entry was deleted since): the condition put back, so both ids must be players of the event though the match's own record holds the pair. F2's three door rows must go red; its controls stay green.",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  if (seen && unknown && !seen.every(",
+    "to": "  if (seen && !seen.every(",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "SC1 (the scorer who keeps the group's card and is in neither pair): never asked whether this phone keeps the card, so the club is not told. The scorer's two rows must go red; its control stays green.",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "const scorer = mine.length > 0 && (await",
+    "to": "const scorer = mine.length > 1 && (await",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "F6c2 (row 6c): the match is not remembered after its first card is refused, so the file says the same line twice. Row 6c must go red (one line for the match).",
+    "file": "src/app/actions/tournament.ts",
+    "from": "          if (drawnAgain) notTaken.add(theirs[0].id);",
+    "to": "          if (drawnAgain && notTaken.size < 0) notTaken.add(theirs[0].id);",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "PS1 (P3, the card's one writer): `putSideCard` no longer holds its own event when it reads the match again. P3 must go red for match-side-card.ts ('does not hold the event').",
+    "file": "src/lib/services/match-side-card.ts",
+    "from": "where: { id: matchId, eventId, ...asDrawn(card.seen, card.teams) }",
+    "to": "where: { id: matchId, ...asDrawn(card.seen, card.teams) }",
+    "audit": [
+      "src/lib/__tests__/a-play-off-taken-down-keeps-the-card.audit.test.ts"
+    ]
+  },
+  {
+    "what": "SW5b (the draw sweep): the signed-in doors' helper says yes and never asks the verdict. Must go red ('says yes to a door and never asks').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  return (await refuseIfDrawnAgain({ eventId, row, actor, seen, sent: input.sent })) ?? { ok: true, seen };",
+    "to": "  return actor.at === \"desk\" || input.sent ? { ok: true, seen } : { ok: true, seen };",
+    "unit": [
+      "src/lib/__tests__/every-player-match-write-asks-the-sink.test.ts"
+    ]
+  },
+  {
+    "what": "PS2 (row 4b, the second redraw inside one save): My match takes the slot from the row it read last, not from the pair the card was made for. The new row 4b must go red ('the line names the player by a slot read after the final was drawn again').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "      const [first, second] = pair ?? sidesOf(match);",
+    "to": "      const [first, second] = sidesOf(match);",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "PS3 (row 4b): a slot never counts as the sender's own card, so Ann is told of another player's card. The new row 4b must go red (the player's words are not 'Your scores').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  const own = ball === null || (\"playerId\" in ball ? mine.includes(ball.playerId) : whoseId !== undefined && mine.includes(whoseId));",
+    "to": "  const own = ball === null || (\"playerId\" in ball ? mine.includes(ball.playerId) : false);",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "MR1 (row 45, the margin): a margin typed with more spaces is left off the club's line while the phone is told to forget it. The row '3  &  2' must go red ('the margin was left out').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "=== null ? { kind: \"result\", winner, margin: typed } : null;",
+    "to": "=== null ? { kind: \"result\", winner, margin: typed === margin ? typed : \"\" } : null;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "MR2 (row 45, the margin): a margin no door takes is put on the club's record as typed. The row 'a margin no door takes' must go red ('what somebody typed is on the club's record').",
+    "file": "src/lib/services/drawn-again.ts",
+    "from": "  return marginRefusal(winner, typed, LONGEST_CARD) === null ?",
+    "to": "  return marginRefusal(winner, typed, LONGEST_CARD) !== undefined ?",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "WH1: a queued copy does not say whose it is. W1 and W2 (both doors) must go red (no `by`, `matchWord` or `firstHole` on the phone).",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "...(madeIn ? { madeIn } : {}), ...saidOnTheCopy(kept) };",
+    "to": "...(madeIn ? { madeIn } : {}), ...saidOnTheCopy(null) };",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH2: the desk's copy says something of whose it is. W3 must go red.",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "...saidOnTheCopy(kept) };",
+    "to": "...saidOnTheCopy(kept ?? { matchWord: \"match\" }) };",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH3: a stroke card's copy does not name the ball's player. W2 must go red (no `holder`).",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "holder: props.holderName, firstHole: props.firstHole });",
+    "to": "holder: null, firstHole: props.firstHole });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH4a: the stroke card's copy does not say it starts on the 10th. W2 must go red (no `firstHole`).",
+    "file": "src/components/MatchStrokeKeeper.tsx",
+    "from": "holder: props.holderName, firstHole: props.firstHole });",
+    "to": "holder: props.holderName, firstHole: 1 });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH4b: the tapped card's copy does not say it starts on the 10th. W1 must go red ('a card from the 10th does not say where it starts').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "holder: null, firstHole: props.firstHole ?? 1 });",
+    "to": "holder: null, firstHole: 1 });",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH5: any number is read as the 10th. The reader's table must go red (a card from the 1st), and W1 with it.",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "...(firstHole === 10 ?",
+    "to": "...(typeof firstHole === \"number\" ?",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts",
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH6a: a blank or missing player is read as somebody. The reader's table must go red (a blank playerId, no playerId).",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "return isWord(playerId) && isWord(eventId)",
+    "to": "return isWord(eventId)",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ]
+  },
+  {
+    "what": "WH6b: a missing event is read as one. The reader's table must go red (a blank eventId, no eventId).",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "return isWord(playerId) && isWord(eventId) &&",
+    "to": "return isWord(playerId) &&",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ]
+  },
+  {
+    "what": "WH6c: a missing round is read as one. The reader's table must go red (a blank stageId, no stageId).",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "isWord(eventId) && isWord(stageId) ?",
+    "to": "isWord(eventId) ?",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ]
+  },
+  {
+    "what": "WH6d: any door is read. The reader's table must go red ('no such door').",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "  if (door !== \"me\" && door !== \"code\") return null;",
+    "to": "  if (!door) return null;",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ]
+  },
+  {
+    "what": "WH7: a blank word is read as one. The reader's table must go red ('blank words').",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "typeof v === \"string\" && v !== \"\";",
+    "to": "typeof v === \"string\";",
+    "unit": [
+      "src/lib/__tests__/match-card-base.test.ts"
+    ]
+  },
+  {
+    "what": "WH8a: the tapped card hands the save whose copy it is. W1 must go red ('a save was handed more than').",
+    "file": "src/components/MatchKeeper.tsx",
+    "from": "(madeIn ? props.saveHoles(id, cells, read, seen, madeIn) :",
+    "to": "(madeIn ? (props.saveHoles as (...sent: unknown[]) => Promise<Saved>)(id, cells, read, seen, madeIn, value.by) :",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "WH8b: the sender hands a stroke card's save whose copy it is. W2 must go red ('a save was handed more than').",
+    "file": "src/lib/domain/match-card-base.ts",
+    "from": "sendAgainstBase({ save: input.save,",
+    "to": "sendAgainstBase({ save: (id, c, r, s, w) => (input.save as (...sent: unknown[]) => ReturnType<MatchCardSave<C>>)(id, c, r, s, w, input.value.by),",
+    "unit": [
+      "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+    ]
+  },
+  {
+    "what": "LK1 (row 4, the lock order): a side's card no longer takes the event before the match, so its first card and Draw again wait for each other and the database ends one. Row 4 must go red ('the redraw is refused for that and nothing else').",
+    "file": "src/lib/services/match-side-card.ts",
+    "from": "await tx.$executeRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;",
+    "to": "void eventId;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "LF1 (row 6d): Bea's card, named in the match's own line, is said a second time as not drawn in a match. Row 6d must go red ('the match is not named, once').",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        if (theirs.length === 0 && saidByName.has(row.playerId)) continue;",
+    "to": "        if (theirs.length === 1 && saidByName.has(row.playerId) && notTaken.has(theirs[0].id)) continue;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "LF2 (row 6d, Dan's card): anybody with no match is silent once one match's line is said. The row with Dan's card must go red (\"one line for the match drawn again, and Dan's own\").",
+    "file": "src/app/actions/tournament.ts",
+    "from": "        if (theirs.length === 0 && saidByName.has(row.playerId)) continue;",
+    "to": "        if (theirs.length === 0 && saidByName.size > 0) continue;",
+    "audit": [
+      "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+    ]
+  },
+  {
+    "what": "LC1 (row 3b): a redraw reads the round's side cards without locking them. Row 3b must go red ('did not lock the round's rows first').",
+    "file": "src/lib/services/round-cards.ts",
+    "from": "WHERE m.\"stageId\" = ${stageId} ORDER BY ms.id FOR UPDATE OF ms`",
+    "to": "WHERE m.\"stageId\" = ${stageId} ORDER BY ms.id`",
+    "audit": [
+      "src/lib/__tests__/a-redraw-and-a-tap-meet.audit.test.ts"
+    ]
+  },
+  {
+    "what": "BW1 (the round code): a match card the database ended is answered in the database's own text. Both 'ended by the database' rows by the round code must go red.",
+    "file": "src/app/actions/play.ts",
+    "from": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "to": "    if (redrawBusy(e) && matchId === \"\") {\n      reportBusy(e);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW2 (the round code): the busy answer carries an empty card, which opens 'which card' on the phone. The same two rows must go red (the whole answer).",
+    "file": "src/app/actions/play.ts",
+    "from": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "to": "    if (redrawBusy(e)) {\n      reportBusy(e);\n      return { ok: false, error: EVENT_BUSY_REFUSAL, card: [], theirs: [] };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW3 (My match): a match card the database ended is answered in the database's own text. Both 'ended by the database' rows by My match must go red.",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "to": "    if (redrawBusy(err) && matchId === \"\") {\n      reportBusy(err);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "BW4 (My match): the busy answer carries an empty card. The same two rows must go red (the whole answer).",
+    "file": "src/app/actions/tournament.ts",
+    "from": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ok: false, error: EVENT_BUSY_REFUSAL };",
+    "to": "    if (redrawBusy(err)) {\n      reportBusy(err);\n      return { ok: false, error: EVENT_BUSY_REFUSAL, card: [], theirs: [] };",
+    "unit": [
+      "src/lib/__tests__/a-match-card-that-waited-too-long-is-told-in-words.test.ts"
+    ]
+  },
+  {
+    "what": "LK2 (the lock order, swapped and not removed): a side's card takes its match before the event. 'takes the Event in share, then its Match' must go red ('the event before the match').",
+    "file": "src/lib/services/match-side-card.ts",
+    "from": "        await tx.$executeRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;\n        await tx.$executeRaw`SELECT id FROM \"Match\" WHERE id = ${matchId} FOR SHARE`;",
+    "to": "        await tx.$executeRaw`SELECT id FROM \"Match\" WHERE id = ${matchId} FOR SHARE`;\n        await tx.$executeRaw`SELECT id FROM \"Event\" WHERE id = ${eventId} FOR KEY SHARE`;",
+    "unit": [
+      "src/lib/__tests__/event-lock-is-taken-first.test.ts"
+    ]
+  }
+]
