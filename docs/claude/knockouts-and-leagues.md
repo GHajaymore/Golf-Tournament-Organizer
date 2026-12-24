@@ -119,8 +119,8 @@ withdrawal a change, so saving any card gave everybody a new opponent (QA gate 1
 **The question is written down before it is put (23 Dec 2026).** Two ways it was lost. A score landing while its round was being
 closed read the round as open, so the draw was made without it and nobody asked. And an ask that found the tournament busy
 gave up, and nothing remembered it. Now `drawAgainIfClosed` reads the round behind any close of it under way
-(`roundIsClosed`, `FOR SHARE`), marks it (`Stage.drawOwedAt`, A080) and then asks. Only `keepPublishedDraw` with `again` takes a
-mark off, FIRST, before it reads a score: a mark it takes off was written after its score, so the scores it then reads have
+(`roundIsClosed`, `FOR SHARE`), marks it (`Stage.drawOwedAt`, A080) and then asks. Only `keepPublishedDraw` with `again` takes a round's
+mark off (a division's own has its own answer, below), FIRST, before it reads a score: a mark it takes off was written after its score, so the scores it then reads have
 it, and one written meanwhile stays for the next to ask.
 **No wait after a score is saved fails the save** (24 Dec 2026): the read of the round and the mark each wait 8 s at most
 (`roundIsClosed`, `markTheDrawOwed`), a wait that ran out or that the database ended (`57014`) is busy like the others
@@ -152,6 +152,18 @@ A result changed or taken back asks nothing: it stands on a tie with a result, w
 "The draw has not been checked against the latest scores." to staff, with **Check the draw** (`DrawNotChecked`, `checkTheOwedDraw`),
 never to a player and never on a completed tournament. **Complete asks no draw and moves none**, a knockout called off deciding
 nothing; the qualifying rounds it closes are left owed a check (`closedWithoutAsking`), so a result after Reopen asks first.
+**A DIVISION INTO FLIGHTS that no close and no result had fixed when Complete closed the last round is owed a check too, for who has
+left** (Golf Product Lead, 24 Dec 2026): Complete marks the KNOCKOUT'S OWN round (`flightsNotFixedYet`, `flightsOwedACheck`). A mark on
+the qualifying round says a score came in, which moves nobody in a division, so the two are never confused. **Check the draw**, or the
+next result, then takes out who left through `leaversOutOfTheFlights`, exactly as a close does, and that is the only thing that takes
+this mark off; `drawMayBeChecked` is the page's question. Rows FL-1 to FL-6 in `a-flight-of-one.audit.test.ts`.
+**THE FIRST RESULT WAITS FOR THE ROUNDS BEFORE THE KNOCKOUT** (Golf Product Lead, 24 Dec 2026, KO-1 to KO-10). A first result holds the
+draw for good, so while a playing round before the knockout is open it is refused, at the winner's press, at Approve and at a player's
+report (`openRoundThisWaitsFor`, asked behind the event's lock in `tieWriteUnderLock` and `fileTieReportUnderLock`). Once a result or a
+report waiting holds the draw, every result is recorded as always, whatever is open. The report on the very tie being answered does not
+count, for the answer takes it away. In flights with a cut between the open round and the knockout it is asked flight by flight, because
+`divisionFollowsTheCut` still moves a flight nobody has played in. The press that opens the round says so (`openingHoldsBackResults`).
+The words are `resultWaitsWords`, `reportWaitsWords` and `resultsWaitWords`. Rows: `a-result-waits-for-an-open-round.audit.test.ts`.
 Tests: `a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts`, `a-corrected-card-asks-the-draw-again.test.ts`,
 `a-draw-owed-a-question.test.ts`, `e2e/a-draw-owed-a-check.spec.ts`.
 

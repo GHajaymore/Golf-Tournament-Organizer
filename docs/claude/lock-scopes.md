@@ -224,6 +224,8 @@ players its page drew (`seen`) and is judged under `lockEventFirst`:
   card in a closed round and the Committee's other presses through `askTheDrawAgain`, a withdrawal on its own;
 - a first result, a report, its approval and the record of a flight's only player each ask a draw owed a question before they read
   the tie (`askTheOwedDraw`, 23 and 24 Dec 2026), straight after the lock (the last once the tournament is known not to be over);
+- the first result, and the first report, wait until every round before the knockout is closed (`openRoundThisWaitsFor`, 24 Dec 2026):
+  asked on the locked transaction, so a colleague opening the round that instant is counted, or waits;
 - a report waiting counts as played (`knockoutHasBeenPlayed`, Q3): it keeps the draw, and the arrangement and the
   flights are not changed under it. The doors that move them (`setBracketMode`, `keepDivision` behind dividing and
   clearing the flights, `keepFlights` behind moving and reseeding) may say so early, but DECIDE on their own

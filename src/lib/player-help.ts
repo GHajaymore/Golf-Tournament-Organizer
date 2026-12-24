@@ -393,7 +393,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Only player in your flight? You have no match to play. The club will tell you what happens next.",
       "Only players who made every cut are drawn.",
       "Cut made again before a tie is played? The draw is corrected.",
-      "Played it? Tap [[Report the result]].",
+      "Played it? Tap [[Report the result]]. Round before it still open? Wait until it is closed.",
       "The {organizer} confirms it, and the winner moves on.",
       "Draw changed since your page opened? Your result is not sent on.",
       "It names your match as it is now. The {organizer} is told.",

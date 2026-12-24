@@ -542,7 +542,8 @@ export function stillInTheDraw(...views: BracketView[]): { stillIn: number; draw
  * when it stands: a player who withdraws keeps his place and his tie is a walkover,
  * and nobody else's tie moves. Players see a tournament once it is launched, and a
  * draw made from a qualifying round is provisional until every round before the
- * knockout is closed. The first result fixes it too, whichever comes first.
+ * knockout is closed. The first result fixes it too, before that on a tournament not launched yet, and
+ * is taken only once those rounds are closed (`openRoundThisWaitsFor`).
  */
 export function drawIsPublished(
   event: { status: string },
