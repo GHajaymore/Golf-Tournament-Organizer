@@ -322,7 +322,7 @@ describe("a prize line for 1st says so, and says nothing else", () => {
   const forFirst = (line: string, flights: string[]) => firstPlaceLineOf(line, flights);
   const AB = ["Flight A", "Flight B"];
 
-  it.each(["Winner", "1st place", "First prize", "Overall champion", "Club champion", "Tournament winner", "Winner's trophy", "Champion of the event"])("the tournament's own: %s", (line) => {
+  it.each(["Winner", "1st place", "First prize", "Overall champion", "Club champion", "Tournament winner", "Winner's prize", "Champion of the event"])("the tournament's own: %s", (line) => {
     expect(forFirst(line, AB)).toEqual({ flight: null });
   });
 
@@ -348,6 +348,14 @@ describe("a prize line for 1st says so, and says nothing else", () => {
     "2nd prize",
     "Overall prize",
     "The committee's choice",
+    // A flight, and not which one.
+    "Flight winner",
+    "Flight winners",
+    "First flight prize",
+    "First flight trophy",
+    // Another cup the club plays for, or a flight of that name that has gone.
+    "Cup winner",
+    "Winner's trophy",
   ])("not for 1st, or it does not say: %s", (line) => {
     expect(forFirst(line, AB)).toBeNull();
   });
