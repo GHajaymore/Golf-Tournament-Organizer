@@ -7918,15 +7918,11 @@ describe("the organization roles read as Commissioner", () => {
   it("shows the person stored as `owner` under the new label", async () => {
     // The mapping, which is the thing that could break: the label changed and
     // the stored value did not, because `owner` gates sixteen authorization
-    // sites. This fixture's person has orgRole "owner", so a checked control
-    // proves the label is reading that value rather than a renamed one.
-    //
-    // Not asserted via `value="owner"`: the radios carry the value in an
-    // onChange closure, so it never reaches the markup. Asserting a string
-    // that cannot appear would be a test that only ever proved itself wrong.
+    // sites. This fixture's person has orgRole "owner", so the option chosen in
+    // their drop-down proves the label is reading that value rather than a
+    // renamed one.
     const html = await panel();
-    expect(html).toContain("Commissioner");
-    expect(html).toContain("checked");
+    expect(html).toMatch(/<option[^>]*value="owner"[^>]*selected=""[^>]*>Commissioner</);
   });
 });
 

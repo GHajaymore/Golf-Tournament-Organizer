@@ -103,7 +103,7 @@ export const GUIDE_STEPS: GuideSection[] = [
           "A role at the club is changed the same way as one on a tournament: pick it, then confirm. It reaches further — an **Admin** is an {organizer} on every tournament the club runs, and the confirmation says so before you agree.",
           "Anyone added can leave again themselves, from Your account → Your clubs. A club's only Commissioner can't leave until somebody else is one.",
           "**Taking somebody off the club's staff ends every event they run.** Remove them, make them a Member, or let them leave, and each {organizer} or assistant place they hold on the club's events ends in the same press. The question says how many events that is, and names any with no other {organizer}: you become the {organizer} of those. Somebody leaving who is the only {organizer} of an event chooses who takes it first, then presses [[Leave and hand over]]. Where they are entered to play they stay a player, and their results stay.",
-          "Only a **Commissioner** can make someone a Commissioner, change a Commissioner's role, remove one, or delete the club. An **Admin** can add, change and remove people up to Admin, and the buttons for anything more are greyed with the reason beside them. A club always keeps at least one Commissioner.",
+          "Only a **Commissioner** can make someone a Commissioner, change a Commissioner's role, remove one, or delete the club. An **Admin** can add, change and remove people up to Admin, and anything more is greyed with the reason beside it. A club always keeps at least one Commissioner.",
         ],
       },
     ],

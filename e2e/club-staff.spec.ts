@@ -1,6 +1,6 @@
 import { createHmac } from "node:crypto";
-import { test, expect, closeAll, type Page } from "./coverage";
-import { readFileSync } from "node:fs";
+import { test, expect, closeAll, type Locator, type Page } from "./coverage";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { PrismaClient } from "@prisma/client";
 import { watchPageErrors } from "./page-errors";
@@ -9,6 +9,8 @@ import { signedInNow } from "../scripts/session-cookie.mjs";
 import { makeClub, dropClub, makeEvent, signIn, signInWith, sessionOf } from "./rounds-fixture";
 import { openStaffAndAccess, openAccessSection, openClubTab } from "./console/clubSettings";
 import { live } from "./live";
+import { overflowing } from "./overflow";
+import { expectAtLeastPx } from "./at-least-px";
 
 /**
  * WHO RUNS THE CLUB: SOMEBODY ADDED, MOVED DOWN, MOVED UP, AND REMOVED.
@@ -91,6 +93,9 @@ test.afterAll(async () => {
   await prisma.$disconnect();
 });
 
+/** One person's role in the club's list: a drop-down named for them. */
+const roleOf = (row: Locator) => row.getByLabel(/^Role for /);
+
 /** What the person gets when they ask for a tournament's Registration screen: "in", or where they were sent instead. */
 async function asks(page: Page): Promise<string> {
   await page.goto(`/registration?bust=${Date.now()}`);
@@ -124,13 +129,18 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     };
     const membership = () => prisma.organizationMember.findUnique({ where: { organizationId_userId: { organizationId: clubId, userId: person.id } } });
     const row = () => desk.locator("tbody tr", { hasText: email }).first();
+    /** Picks a role in one person's drop-down, once the page is live: a choice made before that is put back. */
+    const pick = async (whose: Locator, role: string) => {
+      await live(roleOf(whose));
+      await roleOf(whose).selectOption({ label: role });
+    };
     const addCard = () => desk.locator(".card", { has: desk.locator(".card-title", { hasText: /^Add staff$/ }) }).last();
     const addAs = async (role: string) => {
       await settings();
       const add = addCard();
       await add.getByLabel("Name").fill(TYPED_NAME);
       await add.getByLabel("Email").fill(email);
-      await add.locator("label.seg-opt", { hasText: new RegExp(`^\\s*${role}\\s*$`) }).click();
+      await add.getByLabel("Role", { exact: true }).selectOption({ label: role });
       await add.getByRole("button", { name: "Add staff" }).click();
     };
 
@@ -178,7 +188,7 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     await expect(row(), "somebody who has been back is still shown as not opened yet").not.toContainText("not opened yet");
 
     // ── moved down: asked first ─────────────────────────────────────────────
-    await row().locator("label.seg-opt", { hasText: /^\s*Member\s*$/ }).click();
+    await pick(row(), "Member");
     await expect(row(), "picking a role does not ask before it changes one").toContainText(`Make ${THEIR_NAME} a member?`);
     expect((await membership())?.role, "one press changed somebody's role at the club without asking").toBe("admin");
     await expect(row(), "the question does not say what the person keeps").toContainText("Morgan stays a player where entered.");
@@ -188,13 +198,13 @@ test("the secretary adds somebody to the club, changes their role, removes them,
 
     // ── moved up: asked first, and told what it hands over ──────────────────
     await settings();
-    await row().locator("label.seg-opt", { hasText: /^\s*Admin\s*$/ }).click();
+    await pick(row(), "Admin");
     await expect(row(), "making somebody an Admin does not say what that hands over").toContainText(`${THEIR_NAME} becomes an organizer on every tournament this`);
-    // Cancelled first: the radios go back, and nothing is changed.
+    // Cancelled first: the drop-down goes back, and nothing is changed.
     await row().getByRole("button", { name: "Cancel" }).click();
-    await expect(row().locator("label.seg-opt", { hasText: /^\s*Member\s*$/ }).locator("input"), "cancelling did not put the role back on the screen").toBeChecked();
+    await expect(roleOf(row()), "cancelling did not put the role back on the screen").toHaveValue("member");
     expect((await membership())?.role, "cancelling changed the role").toBe("member");
-    await row().locator("label.seg-opt", { hasText: /^\s*Admin\s*$/ }).click();
+    await pick(row(), "Admin");
     await row().getByRole("button", { name: `Yes — make ${THEIR_NAME} Admin` }).click();
     await expect.poll(async () => (await membership())?.role, { timeout: 20_000, message: "the role was not changed back" }).toBe("admin");
     await arrive();
@@ -216,7 +226,7 @@ test("the secretary adds somebody to the club, changes their role, removes them,
     const mine = () => desk.locator("tbody tr", { hasText: secretary.email }).first();
     const seat = () => prisma.organizationMember.findUnique({ where: { id: commissionerSeat } });
     await settings();
-    await mine().locator("label.seg-opt", { hasText: /^\s*Admin\s*$/ }).click();
+    await pick(mine(), "Admin");
     await expect(mine(), "the only Commissioner is not warned that this will be refused").toContainText("This is the only Commissioner — promote someone else first, or this will be refused.");
     await mine().getByRole("button", { name: /^Yes — make / }).click();
     const kept = desk.getByText("This is the only Commissioner — make someone else a Commissioner first.");
@@ -277,7 +287,7 @@ test.describe("@redesign", () => {
       // ── added as a Member, kept after a reload ────────────────────────────
       await add.getByLabel("Name").fill(TYPED_NAME);
       await add.getByLabel("Email").fill(email);
-      await add.locator("label.seg-opt", { hasText: /^\s*Member\s*$/ }).click();
+      await add.getByLabel("Role", { exact: true }).selectOption({ label: "Member" });
       await add.getByRole("button", { name: "Add staff" }).click();
       await expect.poll(async () => (await membership())?.role, { timeout: 20_000, message: "the person was not added" }).toBe("member");
       await expect(staff.locator("tbody tr", { hasText: email }).first(), "the person added is not listed before the reload").toBeVisible();
@@ -288,7 +298,8 @@ test.describe("@redesign", () => {
 
       // ── the only Commissioner is kept: told before, refused after, where they pressed ─
       const mine = staff.locator("tbody tr", { hasText: `${mark}-secretary@example.invalid` }).first();
-      await mine.locator("label.seg-opt", { hasText: /^\s*Admin\s*$/ }).click();
+      await live(roleOf(mine));
+      await roleOf(mine).selectOption({ label: "Admin" });
       await expect(mine, "the only Commissioner is not warned that this will be refused").toContainText("This is the only Commissioner — promote someone else first, or this will be refused.");
       await mine.getByRole("button", { name: /^Yes — make / }).click();
       const kept = page.getByText("This is the only Commissioner — make someone else a Commissioner first.");
@@ -309,6 +320,60 @@ test.describe("@redesign", () => {
       await expect(again.getByLabel("Currency", { exact: true }), "the club default is not kept after a reload").toHaveValue("EUR");
 
       expect(errors, "a screen threw").toEqual([]);
+    } finally {
+      await closeAll(desk);
+      await dropClub(mark);
+    }
+  });
+
+  /**
+   * THE ROLE IS A DROP-DOWN, AND A PERSON IS WHOLE ON THE SCREEN (UI/UX review, 23 Dec 2026). The four radios broke into three
+   * ragged rows at every width, the last column was cut at 1280, and on a phone the name was off the screen. A long name and a long
+   * address, on purpose. A role is picked, looked at and cancelled, so nothing is saved. Each project is one width: 320, 393, 1280.
+   */
+  test("a person on the staff list is whole on the screen: name, role and presses", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(150_000);
+    const mark = `zz-staffcard-${testInfo.project.name}`;
+    const club = await makeClub(mark);
+    const desk = await browser.newContext({ ...testInfo.project.use, baseURL, storageState: undefined });
+    try {
+      const { event } = await makeEvent(club, "Spring Medal", { stages: [{}] });
+      const longName = "Zz Bartholomew Featherstonehaugh-Cholmondeley";
+      const email = `${mark}-bartholomew.featherstonehaugh@example.invalid`;
+      const person = await prisma.user.create({ data: { email, name: longName, password: "x:unusable", emailVerifiedAt: new Date() } });
+      await prisma.organizationMember.create({ data: { organizationId: club.orgId, userId: person.id, role: "member" } });
+      await signIn(desk, baseURL!, club, event.id);
+      const page = await desk.newPage();
+      await openStaffAndAccess(page);
+      const staff = await openAccessSection(page, "club");
+      const row = staff.locator("tbody tr", { hasText: email }).first();
+      await expect(roleOf(row), "the person's role is not a drop-down").toHaveValue("member");
+
+      const width = page.viewportSize()!.width;
+      const phone = width <= 640;
+      const list = (await staff.locator(".table-scroll", { has: page.getByText(email) }).first().boundingBox())!;
+      const right = Math.min(width, list.x + list.width) + 1;
+      const whole = async (what: Locator, says: string, target: boolean) => {
+        const box = (await what.boundingBox())!;
+        expect(box.x, `${says} starts left of the list at ${width}px`).toBeGreaterThanOrEqual(list.x - 1);
+        expect(box.x + box.width, `${says} is cut at the edge of the list at ${width}px`).toBeLessThanOrEqual(right);
+        if (phone && target) expectAtLeastPx(box.height, 48, says);
+      };
+      await whole(row.getByText(email).first(), "the address", false);
+      await whole(roleOf(row), "the role", true);
+      await whole(row.getByTitle("Remove from organization"), "Remove", true);
+
+      await live(roleOf(row));
+      await roleOf(row).selectOption({ label: "Admin" });
+      const yes = row.getByRole("button", { name: /^Yes — make / });
+      await expect(yes, "picking a role does not ask before it changes one").toBeVisible();
+      await whole(yes, "the Yes press, with the whole name on it", true);
+      const pictures = join("test-results", "standard-setup-under-ten-names");
+      mkdirSync(pictures, { recursive: true });
+      await page.screenshot({ path: join(pictures, `staff-${width}.png`), fullPage: true, animations: "disabled" });
+      expect(await overflowing(page), `Staff & access: something runs past the edge at ${width}px`).toEqual([]);
+      await row.getByRole("button", { name: "Cancel" }).click();
+      await expect(roleOf(row), "cancelling did not put the role back").toHaveValue("member");
     } finally {
       await closeAll(desk);
       await dropClub(mark);

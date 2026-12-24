@@ -837,8 +837,8 @@ export function RegistrationClient({
                 </th>
                 <th style={{ width: 32 }}>#</th>
                 <th>Player</th>
-                <th style={{ width: 96, textAlign: "right" }}>Hcp</th>
                 {showTees && <th style={{ minWidth: 108 }}>Tees</th>}
+                <th style={{ width: 96, textAlign: "right" }}>Hcp</th>
                 <th>Email</th>
                 <th>Phone</th>
                 {showFlight && <th>Flight</th>}

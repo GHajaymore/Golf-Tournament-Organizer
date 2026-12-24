@@ -622,10 +622,18 @@ textarea.input { min-height: 90px; resize: vertical; }
   padding: 10px 0; border-bottom: 1px solid var(--color-divider);
 }
 .prize-row:last-child { border-bottom: 0; }
-.prize-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* The row wraps: the winner list takes what the amount and the bin leave, and the reasons go on lines of their own under it. */
+.prize-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.prize-controls > select { flex: 1 1 0; min-width: 150px; }
+.prize-controls > :is([role="status"], [data-award-waits], [data-confirm-again]) { order: 2; }
 @media (max-width: 640px) {
   .prize-wide { display: none; }
   .prize-narrow { display: flex; flex-direction: column; }
+  .prize-controls > .input.input, .prize-controls > .btn.btn { min-height: 48px; }
+  .prize-controls > .btn.btn { min-width: 48px; }
+}
+@media (max-width: 359px) {
+  .prize-controls > select { flex-basis: 100%; order: 1; }
 }
 /* An empty list keeps its message, which lives in the table. */
 @media (max-width: 640px) {
@@ -808,6 +816,13 @@ textarea.input { min-height: 90px; resize: vertical; }
   width: 100%;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Eighteen holes and three totals: scrolled sideways on a phone, whole at a desk, where the frame leaves 924px. */
+.sc.sc-eighteen { min-width: 960px; }
+@media (min-width: 1200px) {
+  .sc.sc-eighteen { min-width: 900px; }
+  .sc.sc-eighteen :is(th, td):not(:first-child) { padding-inline: 2px; }
 }
 
 .sc th,

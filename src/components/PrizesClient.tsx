@@ -284,7 +284,6 @@ export function PrizesClient({
         value={p.winnerId ?? ""}
         disabled={Boolean(awardRefusal) && !p.winnerId}
         aria-label={`Winner of ${p.category}`}
-        style={asCells ? undefined : { flex: 1, minWidth: 0 }}
         onChange={(e) => {
           const chosen = e.target.value;
           setRowRefused(null);

@@ -1,0 +1,51 @@
+/*
+ * THE CLUB'S LISTS OF PEOPLE ON A PHONE: Members and Staff & access (UI/UX review, 23 Dec 2026). Both are wider than
+ * a phone, so the presses sat a sideways scroll away from the name they act on. Below 641px each row is drawn as a
+ * card: the name first, then what is said about them, then the presses at 48px. ONE copy of the controls, laid out twice.
+ * Above it only the column widths and the wrapping of a long name or address are said here.
+ * Its own sheet, imported by the two screens, so a player's page never loads it. The child selectors outrank the
+ * shared `.table` rules whichever sheet comes first.
+ */
+.table.people-members { min-width: 820px; }
+/* Staff & access has about 600px at a 1280 window, beside the Add staff box: five columns fit it only if the words may wrap. */
+.table.people-staff th,
+.table.people-staff td { padding-inline: 8px; white-space: normal; }
+.people-staff .people-name { min-width: 110px; overflow-wrap: anywhere; }
+.people-staff .people-line { min-width: 120px; overflow-wrap: anywhere; }
+.people-staff .people-role { min-width: 166px; }
+.people-staff .tag { white-space: normal; border-radius: var(--radius-md); }
+/* The Yes press carries the person's whole name; `.btn` never wraps, so a long one widened the column. */
+.people-role .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+
+@media (max-width: 640px) {
+  .stat-grid.people-tiles { display: none; }
+  .table.people-table,
+  .table.people-table > thead,
+  .table.people-table > tbody { display: block; width: 100%; min-width: 0; }
+  .table.people-table > thead > tr,
+  .table.people-table > tbody > tr {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px;
+    padding-block: 8px; border-bottom: 1px solid var(--color-divider);
+  }
+  .table.people-table > tbody:last-child > tr:last-child { border-bottom: 0; }
+  .table.people-table > thead > tr > th,
+  .table.people-table > tbody > tr > td { width: auto; min-width: 0; padding: 0; border-bottom: 0; }
+  /* The headings name columns that are gone. Members keeps Select all, and the word beside it. */
+  .table.people-table > thead > tr > th:nth-child(n + 3),
+  .table.people-staff > thead { display: none; }
+
+  .table.people-table > tbody > tr > .people-name { flex: 1 1 140px; overflow-wrap: anywhere; }
+  .table.people-table > tbody > tr > .people-line { flex: 1 0 100%; overflow-wrap: anywhere; }
+  .table.people-table > tbody > tr > .people-fact { flex: 0 1 auto; overflow-wrap: anywhere; }
+  .table.people-table > tbody > tr > .people-fact::before { content: attr(data-label) ": "; color: var(--color-text-muted); }
+  .table.people-table > tbody > tr > .people-do { flex: 1 0 auto; }
+  .table.people-members > tbody > tr > .people-do,
+  .table.people-table > tbody > tr > td[colspan] { flex: 1 0 100%; }
+
+  .people-tick { display: inline-grid; place-items: center; min-width: 48px; min-height: 48px; }
+  .people-do .btn + .btn { margin-left: 4px; }
+  .people-name a { display: inline-flex; align-items: center; min-height: 48px; }
+  .people-table .btn.btn { min-height: 48px; }
+  .people-table .btn.btn-icon { width: 48px; height: 48px; }
+  .people-table .input.people-pick { min-height: 48px; }
+}

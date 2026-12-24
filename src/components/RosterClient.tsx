@@ -14,6 +14,7 @@ import { indexLabel, indexFigure, hasIndex, NO_INDEX } from "@/lib/domain/handic
 import { parseHandicapInput, STAFF_HANDICAP_REFUSAL } from "@/lib/domain/registration-intake";
 import { memberHistoryHref, type ConsoleMode } from "@/lib/console-url";
 import { Icon } from "./Icon";
+import "./people-table.css";
 import { useAction } from "./useAction";
 import { pressFailure } from "@/lib/domain/shown-event";
 import {
@@ -412,7 +413,7 @@ export function RosterClient({
         </div>
       )}
 
-      <div className="stat-grid" style={{ marginBottom: 16 }}>
+      <div className="stat-grid people-tiles" style={{ marginBottom: 16 }}>
         <div className="card elev-sm" style={{ gap: 2 }}>
           <span className="card-kicker">Active members</span>
           <div style={{ fontFamily: "var(--font-heading)", fontSize: 24 }}>{activeCount}</div>
@@ -833,16 +834,18 @@ export function RosterClient({
           </p>
         ) : (
         <div className="table-scroll" style={{ marginTop: 10 }}>
-          <table className="table" style={{ fontSize: 13, minWidth: 820 }}>
+          <table className="table people-table people-members" style={{ fontSize: 13 }}>
             <thead>
               <tr>
                 <th style={{ width: 34 }}>
-                  <input
-                    type="checkbox"
-                    checked={allVisibleSelected}
-                    onChange={toggleAll}
-                    aria-label="Select all"
-                  />
+                  <label className="people-tick">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSelected}
+                      onChange={toggleAll}
+                      aria-label="Select all"
+                    />
+                  </label>
                 </th>
                 <th style={{ minWidth: 190 }}>Name</th>
                 <th style={{ width: 70 }}>Index</th>
@@ -857,14 +860,16 @@ export function RosterClient({
                 <Fragment key={m.id}>
                 <tr style={{ opacity: m.status === "active" ? 1 : 0.55 }}>
                   <td>
-                    <input
-                      type="checkbox"
-                      checked={selected.has(m.id)}
-                      onChange={() => toggle(m.id)}
-                      aria-label={`Select ${m.name}`}
-                    />
+                    <label className="people-tick">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(m.id)}
+                        onChange={() => toggle(m.id)}
+                        aria-label={`Select ${m.name}`}
+                      />
+                    </label>
                   </td>
-                  <td style={{ fontWeight: 500 }}>
+                  <td className="people-name" style={{ fontWeight: 500 }}>
                     {history ? <Link href={memberHistoryHref(m.id, "/roster", history.mode)}>{m.name}</Link> : m.name}
                     {m.memberNumber && (
                       <span className="text-muted" style={{ fontSize: 13, marginLeft: 6 }}>
@@ -939,13 +944,13 @@ export function RosterClient({
                       <span className="text-muted" style={{ fontSize: 13 }}>{NO_INDEX} yet</span>
                     )}
                   </td>
-                  <td className="text-muted" style={{ fontSize: 13 }}>
+                  <td className="text-muted people-line" style={{ fontSize: 13 }}>
                     {m.email || "—"}
                     {m.phone && <div>{m.phone}</div>}
                   </td>
-                  <td style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{m.entryCount}</td>
-                  <td className="text-muted" style={{ fontSize: 13 }}>{m.lastEvent || "—"}</td>
-                  <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                  <td className="people-fact" data-label="Played" style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>{m.entryCount}</td>
+                  <td className="text-muted people-fact" data-label="Last event" style={{ fontSize: 13 }}>{m.lastEvent || "—"}</td>
+                  <td className="people-do" style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                     {/* What this member's own approved cards say they should
                         play off. Opened one member at a time: the record costs
                         several queries each, and a club of two hundred would

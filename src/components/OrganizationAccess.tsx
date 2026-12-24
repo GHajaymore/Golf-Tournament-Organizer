@@ -18,6 +18,7 @@ import { mayChangeMembership } from "@/lib/domain/membership-rule";
 import { describeOrgRoleChange, describeStaffRemoval } from "@/lib/access-roles";
 import { seatsEndedWords } from "@/lib/domain/staff-leaving";
 import { RoleChangeConfirm } from "./AccessClient";
+import "./people-table.css";
 import { bringIntoView } from "@/lib/bring-into-view";
 import { EMAIL_MAX, PERSON_NAME_MAX } from "@/lib/domain/typed-limits";
 
@@ -343,12 +344,12 @@ export function OrganizationAccess({
             </p>
           )}
           <div className="table-scroll">
-            <table className="table" style={{ fontSize: 13 }}>
+            <table className="table people-table people-staff" style={{ fontSize: 13 }}>
               <thead>
                 <tr>
                   <th>Name</th>
                   <th>Email</th>
-                  <th style={{ width: 210 }}>Organization role</th>
+                  <th style={{ width: 166 }}>Organization role</th>
                   <th style={{ width: 90 }}>Tournaments</th>
                   <th style={{ width: 44 }} />
                 </tr>
@@ -356,7 +357,7 @@ export function OrganizationAccess({
               <tbody>
                 {staff.map((p) => (
                   <tr key={p.email}>
-                    <td style={{ fontWeight: 500 }}>
+                    <td className="people-name" style={{ fontWeight: 500 }}>
                       {p.name || "—"}
                       {/* No tooltip on the tag: "invited" is the state —
                           asked, not yet signed in. The title said the same
@@ -369,24 +370,23 @@ export function OrganizationAccess({
                         </span>
                       )}
                     </td>
-                    <td className="text-muted" style={{ fontSize: 13 }}>{p.email}</td>
-                    <td>
-                      <div className="seg">
+                    <td className="text-muted people-line" style={{ fontSize: 13 }}>{p.email}</td>
+                    <td className="people-line people-role">
+                      <select
+                        className="input people-pick"
+                        aria-label={`Role for ${p.name || p.email}`}
+                        value={(confirm?.memberId === p.memberId ? confirm.next : null) ?? p.orgRole ?? ""}
+                        disabled={!canEdit || pending}
+                        // Re-picking the role they hold just withdraws the question.
+                        onChange={(e) => setConfirm(e.target.value === p.orgRole ? null : { memberId: p.memberId!, next: e.target.value })}
+                      >
                         {ORG_ROLE_OPTS.map((o) => (
-                          <label className="seg-opt" key={o.v}>
-                            <input
-                              type="radio"
-                              name={`orgrole-${p.memberId}`}
-                              checked={((confirm?.memberId === p.memberId ? confirm.next : null) ?? p.orgRole) === o.v}
-                              disabled={!canEdit || pending || (p.orgRole !== o.v && !mayDo(p.orgRole, o.v).ok)}
-                              // Re-picking the role they hold just withdraws the question.
-                              onChange={() => setConfirm(p.orgRole === o.v ? null : { memberId: p.memberId!, next: o.v })}
-                            />
+                          <option key={o.v} value={o.v} disabled={p.orgRole !== o.v && !mayDo(p.orgRole, o.v).ok}>
                             {o.l}
-                          </label>
+                          </option>
                         ))}
-                      </div>
-                      {/* ASKED, THEN DONE. This committed on the radio: one stray tap
+                      </select>
+                      {/* ASKED, THEN DONE. This committed on the pick: one stray tap
                           made a member an organizer on every tournament the club
                           runs, or a co-organizer a guest, and the only sign was
                           the row redrawing. A tournament's access screen has
@@ -430,10 +430,10 @@ export function OrganizationAccess({
                         </p>
                       )}
                     </td>
-                    <td style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
+                    <td className="people-fact" data-label="Tournaments" style={{ textAlign: "center", fontVariantNumeric: "tabular-nums" }}>
                       {Object.keys(p.access).length}
                     </td>
-                    <td style={{ textAlign: "right" }}>
+                    <td className="people-do" style={{ textAlign: "right" }}>
                       {/* Revoking a colleague's access to every event the club
                           runs, from an unlabelled × in a table row. */}
                       {/* It ASKS, where a change of role asks: what ends with it
@@ -486,21 +486,14 @@ export function OrganizationAccess({
             />
           </div>
           <div className="field">
-            <span className="field-caption" id={`${fid}-role`}>Role</span>
-            <div className="seg" role="group" aria-labelledby={`${fid}-role`}>
+            <label htmlFor={`${fid}-role`}>Role</label>
+            <select id={`${fid}-role`} className="input" value={role} disabled={!canEdit || pending} onChange={(e) => setRole(e.target.value)}>
               {ORG_ROLE_OPTS.map((o) => (
-                <label className="seg-opt" key={o.v}>
-                  <input
-                    type="radio"
-                    name="neworgrole"
-                    checked={role === o.v}
-                    disabled={!canEdit || pending || (o.v === "owner" && !mayDo(null, "owner").ok)}
-                    onChange={() => setRole(o.v)}
-                  />
+                <option key={o.v} value={o.v} disabled={o.v === "owner" && !mayDo(null, "owner").ok}>
                   {o.l}
-                </label>
+                </option>
               ))}
-            </div>
+            </select>
             {canEdit && !mayDo(null, "owner").ok && (
               <p className="text-muted" style={{ fontSize: 13, margin: "4px 0 0" }}>
                 {(() => { const v = mayDo(null, "owner"); return v.ok ? null : v.reason; })()}

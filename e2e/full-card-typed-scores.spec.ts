@@ -3,6 +3,8 @@ import { watchPageErrors } from "./page-errors";
 import { seedScoreEntryDay, dropScoreEntryDay, ScoreEntryPage, type ScoreEntryDay } from "./console/scoreEntry";
 import { CARD_PARS, prisma, returnCard, signIn } from "./rounds-fixture";
 import { live } from "./live";
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * A SCORE TYPED ON THE FULL CARD IS THE SCORE SAVED (C0, 12 Dec 2026). Wrong score: the secretary tapped a held 2, typed
@@ -107,6 +109,38 @@ test.describe("Score entry's full card", () => {
       want[1] = 4;
       await expect.poll(rowNow, { timeout: 20_000, message: "the row holds what was typed" }).toEqual(want);
       expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  });
+
+  /**
+   * THE TOTAL IS ON THE SCREEN AT A DESK (UI/UX review, 23 Dec 2026). Eighteen holes and three totals were 960px in the 938 there
+   * are at 1280, and 924 where the window has a scroll bar, so TOT was cut off. A phone still scrolls the card inside its frame.
+   */
+  test("at a desk eighteen holes and the total are on the screen together", async ({ browser, baseURL }, testInfo) => {
+    test.setTimeout(90_000);
+    const read = await cardHolds();
+    const context = await browser.newContext({ ...testInfo.project.use, baseURL: baseURL!, serviceWorkers: "block" });
+    try {
+      await signIn(context, baseURL!, day.club, day.eventId);
+      const page = await context.newPage();
+      const hole = await openFullCard(page, read);
+      const card = page.locator(".sc-wrap", { has: hole(1) });
+      const total = card.locator("thead th").last();
+      await expect(total, "the card's last column is not its total").toHaveText("Tot");
+      const pictures = join("test-results", "standard-setup-under-ten-names");
+      mkdirSync(pictures, { recursive: true });
+      const { width, height } = page.viewportSize()!;
+      // 1265 is a window of 1280 with a scroll bar of its own.
+      for (const wide of width >= 1280 ? [width, 1265] : [width]) {
+        await page.setViewportSize({ width: wide, height });
+        const frame = (await card.boundingBox())!;
+        expect(frame.x + frame.width, `the card's frame runs past the edge at ${wide}px`).toBeLessThanOrEqual(wide + 1);
+        const tot = (await total.boundingBox())!;
+        if (wide >= 1265) expect(tot.x + tot.width, `the total is cut off at ${wide}px`).toBeLessThanOrEqual(frame.x + frame.width + 1);
+        await page.screenshot({ path: join(pictures, `score-entry-${wide}.png`), fullPage: true, animations: "disabled" });
+      }
     } finally {
       await context.close();
     }

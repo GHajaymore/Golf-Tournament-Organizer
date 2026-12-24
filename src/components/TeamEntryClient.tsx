@@ -778,7 +778,7 @@ export function TeamEntryClient({
                   )}
                 </div>
                 <div className="sc-wrap">
-                  <table className="sc" style={{ minWidth: holes > 9 ? 960 : 560 }}>
+                  <table className={isEighteen ? "sc sc-eighteen" : "sc"} style={isEighteen ? undefined : { minWidth: 560 }}>
                     <thead>
                       <tr>
                         <th>Hole</th>
