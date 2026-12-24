@@ -53,13 +53,26 @@ function previewDatabaseUrl(): string | undefined {
 const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 /**
+ * WHICH PRESS PUT A SCORE THERE STAYS AT THE CLUB (A079, 24 Dec 2026). These columns are for the writers alone
+ * (`domain/save-order.ts`), so no read is handed them unless it names them: `select: { sends: true }`, or
+ * `omit: { sends: false }` on a read of the whole row. `Match` and `MatchScorecard` keep their write number, as before.
+ * The clients are given as plain ones: a row's type still lists the columns, and a read that did not name them holds none.
+ */
+export const KEPT_FROM_READS = {
+  match: { sends: true },
+  matchScorecard: { sends: true },
+  scorecard: { sends: true, writeNo: true },
+  teamScorecard: { sends: true, writeNo: true },
+} as const;
+
+/**
  * The test server's client, which also puts down the table of each read (`e2e-read-count.ts`). Null everywhere else:
  * every deployment, every other server and every test is given the plain client below.
  */
 function countingClient(): PrismaClient | null {
   const file = readsLogFile();
   if (!file) return null;
-  const client = new PrismaClient({ log: [{ emit: "stdout", level: "error" }, { emit: "event", level: "query" }] });
+  const client = new PrismaClient({ omit: KEPT_FROM_READS, log: [{ emit: "stdout", level: "error" }, { emit: "event", level: "query" }] });
   client.$on("query", (e) => noteRead(file, e.query));
   return client as unknown as PrismaClient;
 }
@@ -67,9 +80,10 @@ function countingClient(): PrismaClient | null {
 export const prisma =
   globalForPrisma.prisma ??
   countingClient() ??
-  new PrismaClient({
+  (new PrismaClient({
+    omit: KEPT_FROM_READS,
     ...(previewDatabaseUrl() ? { datasourceUrl: previewDatabaseUrl() } : {}),
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
-  });
+  }) as unknown as PrismaClient);
 
 if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
