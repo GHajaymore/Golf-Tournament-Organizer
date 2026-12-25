@@ -1,0 +1,141 @@
+[
+ {
+  "what": "browser s6: a hole taken off once the page is opened again does not name the result under it [rewritten 25 Dec: it left a name unused, which stops the build]",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "            kept: heldAs(m).kept,",
+  "to": "            kept: heldAs(m).kept && null,",
+  "unit": [],
+  "audit": [],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "grep": "a result comes back when"
+ },
+ {
+  "what": "D1: the desk is told and never asked, as before 24 Dec. Red: the desk's spec at no (nothing asked), and three rows of the screen's own",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const gave = over?.conceded ? sideThatConceded(",
+  "to": "const gave = over?.conceded && over.holes.length < 0 ? sideThatConceded(",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D2: a no is taken for a yes. Red: the desk's spec at no (the concession is gone), and the screen's rows of a no",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (!window.confirm(words.ask)) return",
+  "to": "if (!window.confirm(words.ask) && over.holes.length < 0) return",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D3: a yes sends nothing. Red: the desk's spec at yes, and the screen's row of a yes",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (!window.confirm(words.ask)) return",
+  "to": "if (window.confirm(words.ask)) return",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D4: the question names the player who did not concede. Red: the desk's spec at the question, and the screen's three rows",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "`${gave === \"A\" ? m.aName : m.bName} conceded`",
+  "to": "`${gave === \"B\" ? m.aName : m.bName} conceded`",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D7: the desk's result is written over a concession it never read. Red: the desk's spec (never asked, and the concession is gone) (re-aimed at the join of the desk and the phone)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "} : {}), ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom",
+  "to": "} : {}), ...(clears ? { absentSide: match.absentSide } : {}), ...(startedFrom",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D8: the club asks the desk without saying it is a concession. Red: the desk's spec at the question",
+  "file": "src/lib/services/final-result.ts",
+  "from": "changed: { holes: holesIn(row.holes), result: true, conceded: true } }, line: null };",
+  "to": "changed: { holes: holesIn(row.holes), result: true } }, line: null };",
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D9: after a no the screen says the words of a phone that cannot ask, and not the question's own. Red: the desk's spec at no, and the screen's rows of a no",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "return { ...res, error: words.kept };",
+  "to": "return res;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at the desk as a concession is recorded"
+ },
+ {
+  "what": "D1: the desk's door does not ask before it writes. Red: the desk's rows, case 6, and the second desk in a browser",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (standing === \"stands\" || standing === \"gone\") return overConcession(",
+  "to": "if (standing === \"gone\") return overConcession(",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at a second desk, over a concession its page is too old to show"
+ },
+ {
+  "what": "G1 (Golf, re-aimed at the second pass): what the phone sends by itself says what its page draws, so an organizer's phone takes the concession off with nobody having pressed a result. Red: the hole tapped and taken off, on a page that draws the concession and on one drawn again between the taps; the page drawn again with no signal, and the match opened again; the phone and the club's real doors together; and an organizer's own match in a browser",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "value.seen, value.madeIn, \"\", true);",
+  "to": "value.seen, value.madeIn, m.concession, true);",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "phone",
+  "grep": "an organizer's own match on a phone, conceded"
+ },
+ {
+  "what": "D2: Score entry's first press does not say what its page drew, so a wrong name can never be put right without a question. Red: the screen's rows of case 11, and the browser's control after a reload",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "let concession = press === \"result\" ? concessionMark(m) : \"\";",
+  "to": "let concession = \"\";",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at a second desk, over a concession its page is too old to show"
+ },
+ {
+  "what": "3a: who conceded is said by the short label, with two full stops. Red: the reloaded desk does not say Conceded by Zz Bram, and the screen's own two rows",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const whoGave = gaveLabel.endsWith(\".\") ?",
+  "to": "const whoGave = gaveLabel.endsWith(\"..\") ?",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/two-phones-one-match.spec.ts",
+  "project": "desktop",
+  "grep": "a result typed at a second desk"
+ }
+]
