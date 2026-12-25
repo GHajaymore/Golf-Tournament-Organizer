@@ -1,0 +1,20 @@
+[
+ {
+  "what": "E2 cure: a set the course doesn't have is not named beside its row on Check the list",
+  "file": "src/lib/domain/entry-file-tees.ts",
+  "from": "    return `No tees called",
+  "to": "    if (match.said.length >= 0) return null;\n    return `No tees called",
+  "audit": [
+   "src/lib/__tests__/the-entry-files-tee-is-kept.audit.test.ts"
+  ]
+ },
+ {
+  "what": "[course cards] G-I4 a take with nothing changed does not mark the card checked by the person who compared it",
+  "file": "src/app/actions/courses.ts",
+  "from": "    ...(keptOwnIndex ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? \"\" }),",
+  "to": "    ...(keptOwnIndex || next.pars.length >= 0 ? {} : { verifiedAt: new Date(), verifiedBy: session?.name ?? \"\" }),",
+  "audit": [
+   "src/lib/__tests__/taking-the-directory-card-keeps-its-guards.audit.test.ts"
+  ]
+ }
+]
