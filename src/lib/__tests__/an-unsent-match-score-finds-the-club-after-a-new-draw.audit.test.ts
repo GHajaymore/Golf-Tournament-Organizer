@@ -218,13 +218,14 @@ it("S4b. the round code, tapped, the final drawn again without Bea: whatever nam
 });
 
 /**
- * Golf 5.2: nobody opens a name that has no match, so Bea's strokes are sent by whoever the phone is opened as next: Dan, in neither
- * pair, or Cat or Ann, who are in the final now. Whoever it is, the line is Bea's scores and nobody's phone.
+ * Golf 5.2: nobody opens a name that has no match, so Bea's strokes are sent by whoever the phone is opened as next: Cat or
+ * Ann, who are in the final now, or Dan, in neither pair. Whoever it is, the line is Bea's scores and nobody's phone. Cat is first: a
+ * send already on the record adds no line, so a name on a later one would not be seen.
  */
-it("the round code, strokes: Bea's card, sent once she is out of the final by a phone opened as Dan, twice, then as Cat and as Ann: told as Bea's and never 'your'; ONE club line, her scores, nobody's phone (RED on the base)", async () => {
+it("the round code, strokes: Bea's card, sent once she is out of the final by a phone opened as Cat, then as Dan, twice, and as Ann: told as Bea's and never 'your'; ONE club line, her scores, nobody's phone (RED on the base)", async () => {
   const w = await final("cards");
   await w.drawAgain();
-  for (const [time, who] of [["first", "dan"], ["second", "dan"], ["third, as Cat,", "cat"], ["fourth, as Ann,", "ann"]] as const) {
+  for (const [time, who] of [["first, as Cat,", "cat"], ["second, as Dan,", "dan"], ["third, as Dan,", "dan"], ["fourth, as Ann,", "ann"]] as const) {
     w.atTheCode(who);
     const res = (await savePlayMatchCard(w.matchId, TWO_SCORES, { read: BLANK, seen: [w.ids.ann, w.ids.bea], madeIn: `${w.eventId}|${w.stageId}`, playerId: w.ids.bea })) as Answer;
     expect(res.ok, `the ${time} send was TAKEN for Cat v Ann`).toBe(false);
