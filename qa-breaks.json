@@ -1,0 +1,38 @@
+[
+ {
+  "what": "A pairs event whose board waits still gives its season points and its champion",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "if (!totals && roundWaitsFor(state, round) !== null) return",
+  "to": "if (!totals && roundWaitsFor(state, round) === \"zz\") return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A pairs event places nobody even where its card gives the strokes",
+  "file": "src/lib/services/side-finish.ts",
+  "from": "if (!totals && roundWaitsFor(state, round) !== null) return",
+  "to": "if (!totals) return",
+  "audit": [
+   "src/lib/__tests__/completing-while-a-board-waits.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A winner still in the field goes out of the pot on one press, and loses the win unasked",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "if (on && won.has(p.id)) return <AskFirstChip",
+  "to": "if (on && won.has(\"zz\")) return <AskFirstChip",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "Everybody in the pot is asked about, winner or not",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "if (on && won.has(p.id)) return <AskFirstChip",
+  "to": "if (on) return <AskFirstChip",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ }
+]
