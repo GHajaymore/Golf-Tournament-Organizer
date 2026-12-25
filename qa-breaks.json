@@ -1,0 +1,11 @@
+[
+ {
+  "what": "A read that hands the page a second argument is not counted",
+  "file": "src/lib/__tests__/firefox-main-world-reads.ts",
+  "from": "(?:,[^)=]*)?",
+  "to": "(?:)",
+  "unit": [
+   "src/lib/__tests__/firefox-main-world-reads-are-not-added.test.ts"
+  ]
+ }
+]
