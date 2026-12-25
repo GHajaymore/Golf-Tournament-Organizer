@@ -115,6 +115,8 @@ if (startAgain) {
   if (again.saved) writeFileSync(INCREMENTAL, JSON.stringify(again.saved));
   night.push(...again.lines);
   if (again.ran) {
+    // The artifact holds what was counted, not the extra run's own report (its .html is still that one's).
+    writeFileSync(REPORT, JSON.stringify(report));
     const extra = minutesSince(t0);
     night.push(abortsLine(`extra run (${extra} min)`, abortsOf(LOG)));
     minutes = Math.round((minutes + extra) * 10) / 10;
