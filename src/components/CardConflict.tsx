@@ -59,7 +59,8 @@ export function CardConflict({
   firstHole = 1,
   whose = "",
   won,
-  said,
+  // Not `said`: that is this chooser's own name for what a hole holds, below.
+  said: clubSaid,
 }: {
   /** The club's own sentence for this refusal (it cleared these holes with the round), in place of the chooser's body. The columns and the buttons are as ever. */
   said?: string;
@@ -146,7 +147,7 @@ export function CardConflict({
     : {
         // Nothing of the signal (19 Dec 2026): a phone with full signal all round is asked this too.
         title: "This card was changed somewhere else",
-        body: said ?? "Somebody else, usually the committee, changed a score on this card that is different from yours. Your holes are still here and nothing has been sent. Pick which card is right; only one of you was standing on",
+        body: clubSaid ?? "Somebody else, usually the committee, changed a score on this card that is different from yours. Your holes are still here and nothing has been sent. Pick which card is right; only one of you was standing on",
         mineLabel: "Mine",
         theirsLabel: "Theirs",
         keepLabel: "Keep mine",
