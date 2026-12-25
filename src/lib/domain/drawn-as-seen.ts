@@ -18,29 +18,14 @@
  */
 import { cleanMargin, marginSaid } from "./score-payload";
 import { clearedOverUnseen, judgePress, typedOverUnseen, type SeenFact } from "./seen-figure";
+import { cleanSeen, LONGEST_ID, type Sides } from "./seen-sides";
 
-/** Two sides in slot order [A, B]: team ids on a match of sides, else player ids. */
-export type Sides = readonly [string, string];
+// Read by the player's own card, which needs nothing else here: a file of their own keeps the rest off that page.
+export { cleanSeen, type Sides };
 
 /** The ONE reader of a row's sides: pages, doors and the results file all name a match's sides this way. */
 export function sidesOf(row: { teamAId: string; teamBId: string; playerAId: string; playerBId: string }): Sides {
   return row.teamAId || row.teamBId ? [row.teamAId, row.teamBId] : [row.playerAId, row.playerBId];
-}
-
-/** The longest id a page can send: a cuid is 25, a test's invented id a little more. */
-const LONGEST_ID = 64;
-
-/**
- * What a door was sent, made safe: nothing (undefined or null) is `null`; two different, non-empty strings of at most
- * 64 characters are the sides; ANYTHING else ("one id, the same id twice, three, a number, an object") is "bad".
- */
-export function cleanSeen(raw: unknown): Sides | null | "bad" {
-  if (raw === undefined || raw === null) return null;
-  if (!Array.isArray(raw) || raw.length !== 2) return "bad";
-  const [a, b] = raw as unknown[];
-  const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= LONGEST_ID;
-  if (!id(a) || !id(b) || a === b) return "bad";
-  return [a, b];
 }
 
 /** The place a copy was made at: the event on a player's own match page; the event and the round at the round code. */

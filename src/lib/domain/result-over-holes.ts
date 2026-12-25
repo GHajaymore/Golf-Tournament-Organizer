@@ -11,7 +11,12 @@ import type { HoleResult } from "@/lib/domain/types";
  * the other with nobody asked: the screen counted only its own holes. So a result names the match it was typed over, as a
  * tap does, and where the club holds anything else the person is asked, told how many holes are there or what result.
  */
-export type ResultOver = { holes: HoleResult[]; result: boolean };
+export type ResultOver = {
+  holes: HoleResult[];
+  result: boolean;
+  /** Somebody conceded it, which its holes do not say: a screen that words this from the holes cannot ask about it. */
+  conceded?: true;
+};
 
 /** A result's refusal where the club holds something the person has not seen. `changed` is for a screen that can ask. */
 export type ResultSaved = {
@@ -47,7 +52,7 @@ export function resultOver(input: {
   startedFrom: unknown;
   /** The row holds a concession, and this save takes it off. */
   undoesConcession?: boolean;
-  /** Somebody pressed this result. False: a screen put back, by itself, the one it was showing (`MatchKeeper`, Score entry). */
+  /** Somebody pressed this result. False: a screen put back, by itself, the one it was showing (`MatchKeeper`). */
   pressed: boolean;
 }): "write" | "already" | ResultOver {
   const { row, total, writing, startedFrom, undoesConcession = false, pressed } = input;

@@ -45,7 +45,8 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 const { writeScorecard } = await import("@/lib/services/scorecard-write");
 const { scoreWrite, cardOfRow, SCORE_WRITE_TRANSACTION } = await import("@/lib/services/side-in-round");
 const { joinerTakesSideFigure, sideLostAMember } = await import("@/lib/services/round-handicap");
-const { clearRoundScores, saveTeamScorecard, importScores, importTeamScores } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
+const { saveTeamScorecard, importScores, importTeamScores } = await import("@/app/actions/tournament");
 const { DEFAULT_SETTINGS } = await import("@/lib/tournament-settings");
 const { correctionColumns } = await import("./correction-fixture");
 

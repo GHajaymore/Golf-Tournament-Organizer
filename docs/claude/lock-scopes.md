@@ -144,7 +144,7 @@ offline replay say it where the press was (the queue keeps the copy on the phone
 day where players approve (the signed-off sentence), read through `effectiveScoreStatus`: a phone's late resend put both back
 to pending. A dispute is settled as before, by staff on Score entry, Confirm or Reopen, and by the other side's Confirm where
 players approve. Let off: a casual round (`reviewsScores`), and a concession more than a day old, which a late hole leaves
-standing until the card is won or a result is entered. A concession in dispute is refused, for the committee to settle.
+standing until the card is won or the organizer enters a result over it. A concession in dispute is refused, for the committee to settle.
 In a browser it is the spec's second test, on an OPEN round: on a closed one the close answers first and this is never asked.
 
 ## A redraw and a tap at the same moment (B134, 28 Nov 2026)
@@ -152,7 +152,7 @@ In a browser it is the spec's second test, on an OPEN round: on a closed one the
 `drawLeagueWeek`, `generateTeamMatches` and `autoDrawTeams` re-ask the redraw rule inside their transaction through ONE function,
 `redrawRefusalUnderLock` (`services/round-cards.ts`), which first locks `FOR UPDATE`, in this order, **Event, Team (the round's sides),
 Match, MatchScorecard, TeamScorecard**, each `ORDER BY id`, with `SET LOCAL lock_timeout = '3s'`. A hole tap takes no lock and gains no
-statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event and then the Match in share before its own row
+statement: its `UPDATE "Match"` already takes that row's lock. A side's card takes the Event in share and then holds the Match before its own row
 (since 23 Dec 2026, the section on n13 below). So a tap in flight is waited for and seen (the redraw is refused in words), and one
 arriving later waits and finds its row gone (told, never silently lost). Keep the order: another order can deadlock two redraws. The premise is that every other writer is ONE statement; a new writer
 that locks Match and then Team or Event in a multi-statement transaction breaks it (a deadlock or lock timeout is told as
@@ -177,6 +177,24 @@ Now each takes `lockEventFirst` as its transaction's first statement and asks it
 - `removeStage` asks again before its first delete (`purgeRound`'s `refusedNow`): completed, or more scores than it was asked on.
 - `generateCutRound` asks the redraw rule again (`redrawRefusalUnderLock`) into a medal and into a round robin, and answers `played`. Into a
   medal it locks the round's cards `FOR UPDATE` first: a hole typed on a blank card is an UPDATE, which waits for no event lock.
+
+**And only the scores its page showed (19 Dec 2026).** The clear took whatever was stored when it ran: an older open page, or a second press
+after a lost answer, emptied a match entered since. Score entry is drawn with one mark for each stored score (`scoresShownByRound`,
+`services/scores-shown.ts`; of the rows its state was read with, as stored, BEFORE any card it reads for itself), the press hands back the marks it was asked over, and the clear makes the marks of the rows
+it is about to empty with the same function, on its transaction, after holding each row (`holdScores`: a save on a row already there waits for
+no event lock). One it was not handed refuses the whole clear (`SCORES_CHANGED_SINCE`); no marks at all (`readScoresShown`) is refused too.
+**The marks are the ones the page was OPENED with, kept where the cards are** (`EntryModes`, `TeamClearScores`: `useState`). The entry
+screens copy the stored cards into what is being typed once, so a redraw (a save made here, a refusal, the phone waking) brings new marks and
+leaves the old cards on screen; handing back the redraw's marks cleared a score nobody had seen. So after a save on the page the clear is
+refused, and its button **Open this page again** loads the page at the same round. Typing not saved comes back (`useKeptTyping`), and where it
+lies over a score the club has changed since, the club's is said beside it (`clubSinceWords`). Matches are marked from the rows drawn
+(`state.matches`), never read a second time, and for every round whose screen offers Clear scores (`offersClearScores`: a knockout in pairs
+included, a knockout of players not). The list of rounds is handed none for a round in pairs or teams (`listOffersClearScores`): it draws none of
+its sides' cards, and sends you to the round's own screen. One mark a score, so clearing one player is not refused because another group scored, and a score already gone
+refuses nothing. Held by `a-clear-of-scores-names-what-it-showed.audit.test.ts` and `clear-scores-names-what-it-showed.test.tsx`.
+**A result kept under a match's scores (`Match.under`, `domain/entry-under.ts`) is one of them (24 Dec 2026).** The clear ends it, and the match may
+look exactly as it did before that result was entered, so it is in the match's mark, the match is counted, and the confirm says how many go
+(`resultsUnderLine`), for ticked players too. **A new column that holds a score on a match goes in `MARKED_MATCH`, its filter and its mark, all three.**
 
 **A clear takes scores, not players (F1).** Who made a cut is recorded only as who holds a card for the round, so where a cut gave those cards
 out (`cutGaveOutCards`, `domain/cut-ready.ts`) `clearRoundScores` gives each holder it clears a blank card back in the same transaction, and
@@ -263,12 +281,14 @@ what:
   inside `takeBackAwardsWith`, which does). If a draw is in flight it waits on the match's row lock, checks its WHERE again on the new row, and matches 0: the door then asks
   `refuseIfDrawnAgain` for the words;
 - **a stroke card** has no pair of its own, so it is written in a short transaction that takes the event `FOR KEY SHARE` and
-  then the match `FOR SHARE`, reads the row again with `asDrawn`, and then writes the card (`services/match-side-card.ts`, the
+  then the match `FOR UPDATE`, reads the row again with `asDrawn`, and then writes the card (`services/match-side-card.ts`, the
   one writer: the desk, a phone and a file of results). **Event first, though the card asks for nothing on it:** a side's first
   card is an INSERT, and its foreign key takes the event `FOR KEY SHARE` by itself. Taken after the match, that met a draw
   the wrong way round (the draw holds the event and waits for the match; the card holds the match and waits for the event), and
-  the database ended one of the two. Two cards share both rows and never wait for each other; a card waits for a press that
-  called `lockEventFirst`, and then finds the match as that press left it. A wait that runs out (P2028), or a card the database
+  the database ended one of the two. Two sides' cards of ONE match take turns, each judged on what the other stored (what becomes of an entered result,
+  `ruleOnTheCard`): held in share first and for update after, each would wait for the other to let go. Cards of different matches
+  share the event and never wait for each other. A card waits for a press that called `lockEventFirst`, and then finds the match
+  as that press left it. A wait that runs out (P2028), or a card the database
   ended (40P01), is answered at a player's two doors (`savePlayMatchCard`, `keepMyMatchCard`) in the busy sentence and with NO card,
   so the phone keeps its copy and sends it again: both doors return what they catch, and a returned message is not hidden in
   production as a thrown one is. The order itself is held by `event-lock-is-taken-first.test.ts`;

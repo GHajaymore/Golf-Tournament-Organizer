@@ -32,7 +32,7 @@ import { readSource } from "./source";
  * and every match of the round again. It asks inside, in words of its own, once for the question and again under the lock.
  */
 const WRITES =
-  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|writeBracketWinner|recordTieUnderLock|recordLoneWinnerUnderLock|fileTieReportUnderLock|approveTieReportUnderLock|setTieReportAsideUnderLock|reworkSide|drawSideMatches|putMatchAt|matchPlayedAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard|chooseTheCourseItWasPlayedOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
+  /\b(prisma|tx|db)\.(match|matchScorecard|teamScorecard|scorecard|bracketWinner|bracketReport|leaguePlayoffHole|roundHandicap)\.(upsert|create|createMany|update|updateMany|updateManyAndReturn|delete|deleteMany)\(|\b(prisma|tx|db)\.player\.(update|updateMany)\(\s*\{[^;]*\bstatus\b|\b(writeScorecard|writeTeamCard|writeMatchSideCard|certifyCard|clearTieResult|writeBracketWinner|recordTieUnderLock|recordLoneWinnerUnderLock|fileTieReportUnderLock|approveTieReportUnderLock|setTieReportAsideUnderLock|reworkSide|drawSideMatches|putMatchAt|matchPlayedAt|writeRoundVenue|roundHolesOn|workAgainOnTheNewCard|writeScoringCard|chooseTheCourseItWasPlayedOn)\(|\bfirstPlacePlayoffs: storePlayoffs\(/;
 /** The one completed-tournament check (or its completion-only sibling, which a league's `sides` lock and a cup's lock use). */
 const ASKS = /\brefuseScoreWriteIfCompleted\(|\bmatchVenueRefusal\(|\brefuseIfCompleted\(|\bwriteScorecard\(|\bwriteScoringCard\(|\bchooseTheCourseItWasPlayedOn\(/;
 
@@ -111,6 +111,7 @@ describe("every result writer asks the one completed-tournament check", () => {
       "knockout-results.ts recordWinnerWithoutAMatch",
       "knockout-results.ts takeBackWinnerWithoutAMatch",
       "tournament.ts disputeMatch",
+      "tournament.ts confirmMatches",
       "tournament.ts reopenMatch",
       "tournament.ts approveScorecard",
       "tournament.ts approveRound",
@@ -141,6 +142,8 @@ describe("every result writer asks the one completed-tournament check", () => {
     });
     expect(planted.map((w) => w.name)).toEqual(["zzSave", "zzWin", "zzDq"]);
     for (const w of planted) expect(asksBeforeWriting(w.body), w.name).toBe(false);
+    // A batch that answers which rows it wrote is a write like any other.
+    expect(scoreWriters({ "zz4.ts": "\nexport async function zzSign(ids: string[]) {\n  await prisma.match.updateManyAndReturn({ where: { id: { in: ids } }, data: { scoreStatus: \"confirmed\" } });\n}\n" })).toHaveLength(1);
     // An ask AFTER the write has already changed the result.
     expect(asksBeforeWriting("zz() {\n await prisma.bracketWinner.deleteMany({});\n await refuseScoreWriteIfCompleted(e);\n}")).toBe(false);
     expect(asksBeforeWriting("zz() {\n await refuseScoreWriteIfCompleted(e);\n await prisma.bracketWinner.deleteMany({});\n}")).toBe(true);

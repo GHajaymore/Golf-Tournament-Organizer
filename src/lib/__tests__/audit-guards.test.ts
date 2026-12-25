@@ -2200,7 +2200,7 @@ describe("confirming a match is not painted before the server answers", () => {
     expect(confirmHandler, "the promise must not be thrown away").not.toMatch(
       /void\s+confirmMatch\(/,
     );
-    expect(confirmHandler).toMatch(/await confirmMatch\(/);
+    expect(confirmHandler).toMatch(/await (?:inTurn\(\(\) => )?confirmMatch\(/);
   });
 
   it("takes the status from the server, not from the button", () => {

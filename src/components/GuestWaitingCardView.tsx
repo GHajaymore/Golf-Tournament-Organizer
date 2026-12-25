@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GUEST_WORDS } from "@/lib/domain/guest-entry";
+import { GUEST_WAITING_WORDS } from "@/lib/domain/guest-waiting-words";
 import { formatClock } from "@/lib/domain/locale";
 import { startWaitingRefresh } from "@/lib/waiting-refresh";
 import { dropOnRestore, heldGuestCode, onGuestCodeGone } from "@/lib/guest-code-memory";
@@ -27,7 +27,7 @@ export function waitingStamp(at: Date, locale: string, zone: string) {
 }
 
 export function GuestWaitingCardView({ eventName, dates, extra, pass, name, locale, zone }: { eventName: string; dates: string; extra?: string; pass: string | null; name: string | null; locale: string; zone: string }) {
-  const W = GUEST_WORDS;
+  const W = GUEST_WAITING_WORDS;
   /** The instant is the phone's, read only on the client when a check is made, never while rendering. */
   const stamp = () => waitingStamp(new Date(), locale, zone);
   const router = useRouter();

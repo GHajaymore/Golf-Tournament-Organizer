@@ -80,7 +80,8 @@ vi.mock("@/lib/db", async () => {
 });
 
 const { chooseCoursePlayed, deleteClubCourse, setStageCourse } = await import("@/app/actions/courses");
-const { applyMatchResult, clearRoundScores, divideIntoFlights, openCorrection, saveCustomCourse, saveScorecard, setBracketWinner } = await import("@/app/actions/tournament");
+const { applyMatchResult, divideIntoFlights, openCorrection, saveCustomCourse, saveScorecard, setBracketWinner } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { saveRound } = await import("@/app/actions/rounds");
 const { loadEventState } = await import("../services/tournament");
 const { roundToPutRight, roundsToPutRight } = await import("../services/course-not-chosen");

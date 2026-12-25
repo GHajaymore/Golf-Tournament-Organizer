@@ -62,10 +62,10 @@ const clubTakesHoles = (card: HoleResult[], read: HoleResult[]): { ok: boolean; 
   row = { ...row, holes: verdict.card };
   return { ok: true, holes: row.holes };
 };
-/** A result, judged by the real rule. `sent` is what the phone handed over: match, winner, margin, nines, started from, pair, made in, and its own word. */
+/** A result, judged by the real rule. `sent` is what the phone handed over: match, winner, margin, nines, started from, pair, made in, whose concession it drew, and its own word. */
 const clubTakesResult = (sent: unknown[]): ResultSaved => {
   const writing = resultRow(sent[1] as Winner, String(sent[2] ?? ""));
-  const asked = { row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom: sent[4], pressed: sent[7] !== true };
+  const asked = { row: { holes: JSON.stringify(row.holes), resultOnly: row.resultOnly }, total: SIX, writing, startedFrom: sent[4], pressed: sent[8] !== true };
   const over = resultOver(asked);
   if (over === "already") return { ok: true };
   if (over !== "write") return refusedOver(over);
@@ -82,7 +82,7 @@ const theCard = (held: Row, { ids, kept }: Whose) => (
     saveHoles={(_id, card, read) => post(() => clubTakesHoles(card, read), (error) => ({ ok: false, error }))}
     saveResult={(...sent: unknown[]) => {
       handedOver.push(sent);
-      results.push({ winner: sent[1], margin: sent[2], byItself: sent[7] === true });
+      results.push({ winner: sent[1], margin: sent[2], byItself: sent[8] === true });
       return post<ResultSaved>(() => clubTakesResult(sent), (error) => ({ ok: false, error }));
     }}
   />
@@ -291,7 +291,7 @@ describe("the desk clears the match, and a hole is tapped on and off", () => {
     expect(saysSent(), "her hole is with the club, and the card does not say so").toBe(1);
   });
 
-  it("what the phone hands over with it: the match, the result, every card it may go over, the pair, where it was made, and that nobody pressed it", async () => {
+  it("what the phone hands over with it: the match, the result, every card it may go over, the pair, where it was made, that it drew nobody conceding, and that nobody pressed it", async () => {
     const hers: Whose = { ids: ["a", "b"], kept: { door: "me", playerId: "zz-ann", eventId: "e1", stageId: "s1", matchWord: "match" } };
     await onThePhone(R, hers);
     deskClears();
@@ -300,7 +300,7 @@ describe("the desk clears the match, and a hole is tapped on and off", () => {
     await tap(3, "A");
     await doing(third.answer);
     await settle();
-    expect(handedOver).toEqual([["m1", "A", "2&1", null, [R.holes, withHole(3, "A")], ["a", "b"], "e1", true]]);
+    expect(handedOver).toEqual([["m1", "A", "2&1", null, [R.holes, withHole(3, "A")], ["a", "b"], "e1", "", true]]);
   });
 });
 

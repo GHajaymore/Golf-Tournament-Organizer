@@ -339,7 +339,7 @@ test("the secretary corrects where a match was played after its cards are in: th
       await openMatch(page, "zzAnn");
       await expect(page.getByText(/zzBea 3&2/).locator("visible=true").first()).toBeVisible();
       await playedAt(page, "away");
-      await expect(page.getByText("The result was worked again from the cards.", { exact: false }), "the secretary is not told the result was worked again").toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText("The result was worked out again from the two cards.", { exact: false }), "the secretary is not told the result was worked again").toBeVisible({ timeout: 20_000 });
       await expect(page.getByText(/zzBea 2&1/).locator("visible=true").first(), "the screen still shows the old result").toBeVisible();
       expect((await row(match.id)).courseId).toBe(away.id);
       expect(await holesOf(match.id)).toEqual(bWins(16, 17, 18));

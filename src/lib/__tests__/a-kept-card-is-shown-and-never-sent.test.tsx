@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MatchKeeper } from "@/components/MatchKeeper";
 import { MatchStrokeKeeper } from "@/components/MatchStrokeKeeper";
 import { forgetUnsent } from "@/components/usePlayKeeper";
+import * as keptCopies from "@/lib/domain/kept-copies";
 import * as pendingCard from "@/lib/domain/pending-card";
 import { pendingKey, RETRY_EVERY_MS } from "@/lib/domain/pending-card";
 import type { HoleResult } from "@/lib/domain/types";
@@ -76,8 +77,8 @@ function notTakenKey(stageId: string, id: string): string {
 }
 /** ONE reader (Kept copies, section 3): `keptCopiesFor(reader, store)`, newest first. */
 function keptCopiesFor(reader: Reader, store: unknown): Array<{ matchId?: string; kind?: string; at?: string }> {
-  const read = (pendingCard as unknown as Record<string, unknown>).keptCopiesFor;
-  expect(typeof read, "pending-card.ts has no keptCopiesFor (Kept copies, section 3: ONE reader of the kept records)").toBe("function");
+  const read = (keptCopies as unknown as Record<string, unknown>).keptCopiesFor;
+  expect(typeof read, "kept-copies.ts has no keptCopiesFor (Kept copies, section 3: ONE reader of the kept records)").toBe("function");
   return (read as (r: Reader, s: unknown) => Array<{ matchId?: string; kind?: string; at?: string }>)(reader, store);
 }
 const KEPT_CARDS = join(process.cwd(), "src", "components", "KeptCards.tsx");
@@ -431,6 +432,18 @@ describe("KC1 to KC11 (Principal Engineer, Kept copies on both doors, 23 Dec; RE
     expect((drawn.now as Drawn).holes[0], "CONTROL: Cal's own card holds Cal's kept hole").toBe("A");
     expect(phone.text(), "CONTROL: Cal's card says why it was not saved").toContain(THREE_C);
     expect(club.calls.length, "the mounted keeper SENT the kept copy (read at mount, never sent)").toBe(sent);
+  });
+
+  // The review of ac670efed: "Not saved. Not saved. This match has been changed since." Once is enough, as at the refusal itself.
+  it("KC12. the club's sentence opens with “Not saved.”: the card opened again says it once, and the sentence whole", async () => {
+    const REST = "zz-Dee did not turn up for this match. Reload to see it.";
+    await stoppedOn(by(CAL), `Not saved. ${REST}`, [[1, "A"]]);
+    phone.show(tapCard(by(CAL)));
+    await wait(10);
+    expect((drawn.now as Drawn).holes[0], "STAGING: the kept hole is on the card").toBe("A");
+    const said = phone.box.all().filter((x) => x.getAttribute("role") === "status").map((x) => x.textContent);
+    expect(said).toContain(`Not saved. ${REST}`);
+    expect(count(phone.text(), "Not saved. Not saved.")).toBe(0);
   });
 
   it.each([

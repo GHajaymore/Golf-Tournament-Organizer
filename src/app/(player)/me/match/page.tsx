@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { Match } from "@prisma/client";
 import { screenMetadata } from "@/lib/screen-metadata";
 import { requirePlayingViewer } from "@/lib/page-helpers";
 import { loadEventState, settingsOf } from "@/lib/services/tournament";
@@ -51,13 +52,36 @@ export default async function MyMatchPage({ searchParams }: { searchParams: Prom
   if (!state) redirect("/");
   const me = await meFor(state, session);
   const { locale } = await formattingForEvent(state.event.id);
+  const hers = await matchesOf(state.event.id, me.playerId);
   return (
     <>
-      {/* Above whatever this page draws, a match or none: the card the club did not take is for a match that may be gone. */}
-      <KeptCards reader={me.playerId ? { door: "me", eventId: state.event.id, playerId: me.playerId } : null} zone={state.timeZone} locale={locale} />
-      {await myMatch({ session, state, me, searchParams })}
+      {/* Above whatever this page draws, a match or none: what this phone still holds is for a match that may be gone. Every match
+          of this player's is named, one whose lineup is not announced too: its own card sends its copy. */}
+      <KeptCards
+        reader={me.playerId ? { door: "me", eventId: state.event.id, playerId: me.playerId } : null}
+        zone={state.timeZone}
+        locale={locale}
+        mine={hers.mine.map((x) => x.id)}
+        offered={null}
+        doors={{ holes: keepMyMatchHoles, scores: keepMyMatchCard }}
+      />
+      {await myMatch({ session, state, me, searchParams, ...hers })}
     </>
   );
+}
+
+/** Every match this player is in, their own or a side's, and the sides they are on. */
+async function matchesOf(eventId: string, playerId: string | null): Promise<{ sides: string[]; mine: Match[] }> {
+  if (!playerId) return { sides: [], mine: [] };
+  const sides = (await prisma.teamMember.findMany({ where: { playerId, team: { eventId } }, select: { teamId: true } })).map((t) => t.teamId);
+  const mine = await prisma.match.findMany({
+    where: {
+      eventId,
+      OR: [{ playerAId: playerId }, { playerBId: playerId }, ...(sides.length ? [{ teamAId: { in: sides } }, { teamBId: { in: sides } }] : [])],
+    },
+    orderBy: [{ round: "asc" }, { id: "asc" }],
+  });
+  return { sides, mine };
 }
 
 type Viewer = Awaited<ReturnType<typeof requirePlayingViewer>>;
@@ -65,48 +89,30 @@ type State = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
 type Me = Awaited<ReturnType<typeof meFor>>;
 
 /** The match itself, or why there is none to keep. */
-async function myMatch({ session, state, me, searchParams }: { session: Viewer; state: State; me: Me; searchParams: Promise<{ m?: string }> }) {
+async function myMatch({ session, state, me, searchParams, sides, mine }: { session: Viewer; state: State; me: Me; searchParams: Promise<{ m?: string }>; sides: string[]; mine: Match[] }) {
   const settings = settingsOf(state.event);
 
-  const sides = me.playerId
-    ? (await prisma.teamMember.findMany({ where: { playerId: me.playerId, team: { eventId: state.event.id } }, select: { teamId: true } })).map((t) => t.teamId)
-    : [];
-  const [mine, stages] = await Promise.all([
-    me.playerId
-      ? prisma.match.findMany({
-          where: {
-            eventId: state.event.id,
-            OR: [
-              { playerAId: me.playerId },
-              { playerBId: me.playerId },
-              ...(sides.length ? [{ teamAId: { in: sides } }, { teamBId: { in: sides } }] : []),
-            ],
-          },
-          orderBy: [{ round: "asc" }, { id: "asc" }],
-        })
-      : [],
-    prisma.stage.findMany({
-      where: { eventId: state.event.id },
-      orderBy: { position: "asc" },
-      select: {
-        id: true,
-        type: true,
-        position: true,
-        courseId: true,
-        format: true,
-        holes: true,
-        nine: true,
-        lineupPublished: true,
-        // How the organizer has each round's matches kept (`matchKeptBy`).
-        scoreInput: true,
-        scoringBasis: true,
-        matchKeptBy: true,
-        // Who enters this round's scores (`roundScoring`).
-        scoreKeeping: true,
-        endCheck: true,
-      },
-    }),
-  ]);
+  const stages = await prisma.stage.findMany({
+    where: { eventId: state.event.id },
+    orderBy: { position: "asc" },
+    select: {
+      id: true,
+      type: true,
+      position: true,
+      courseId: true,
+      format: true,
+      holes: true,
+      nine: true,
+      lineupPublished: true,
+      // How the organizer has each round's matches kept (`matchKeptBy`).
+      scoreInput: true,
+      scoringBasis: true,
+      matchKeptBy: true,
+      // Who enters this round's scores (`roundScoring`).
+      scoreKeeping: true,
+      endCheck: true,
+    },
+  });
   const stageById = new Map(stages.map((s) => [s.id, s]));
   // A cup lineup the organizer has not announced is nobody's match yet.
   const open = mine

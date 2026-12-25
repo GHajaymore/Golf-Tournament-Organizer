@@ -14,6 +14,10 @@
  */
 export const noResult = (holes: number) => ({
   holes: JSON.stringify(new Array(holes).fill(null)),
+  // What the result was goes with it, or the same holes tapped again would be read as the old cards' (domain/result-only.ts).
+  resultOnly: "",
+  // Nor does an entry kept under its scores come back after a clear (domain/entry-under.ts).
+  under: "",
   forfeitedBy: "",
   // Who did not turn up went with the result it was recorded as (domain/absent-pair.ts).
   absentSide: "",
@@ -23,6 +27,9 @@ export const noResult = (holes: number) => ({
   confirmedBy: "",
   attestedBy: "[]",
 });
+
+/** The marks of every score stored for each round, by its id: what a page hands its Clear scores (`services/scores-shown.ts`). */
+export type ScoresShown = Readonly<Record<string, readonly string[]>>;
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -36,11 +43,26 @@ export const CLEAR_SCORES_EXPLAINED = {
 /**
  * Above the whole-round confirm, when the round holds side cards: how many of each go, and that the handicaps are
  * taken again from the first new card. Null when there is no side card (a medal of players' own cards says nothing
- * new).
+ * new). `inSides`: the round is played in sides, whose screen draws no player's own card. One typed for it all the same
+ * goes with the rest, so it is said whenever there is one.
  */
-export function sideCardsLine(sideCards: number, playerCards: number): string | null {
-  if (sideCards <= 0) return null;
+export function sideCardsLine(sideCards: number, playerCards: number, inSides: boolean): string | null {
+  if (sideCards <= 0) {
+    if (!inSides || playerCards <= 0) return null;
+    return `This clears ${plural(playerCards, "player card", "player cards")}, which this screen does not show. Handicaps for this round are released and will be taken again from the first new card.`;
+  }
   return `This clears ${plural(sideCards, "side card", "side cards")} as well as ${plural(playerCards, "player card", "player cards")}. Handicaps for this round are released and will be taken again from the first new card.`;
+}
+
+/**
+ * Above the confirm, whole round or ticked players, when a match being cleared holds a result entered before the scores
+ * that went over it (`Match.under`): the screens of a round in sides do not draw it, and a clear ends it. Null when none does.
+ */
+export function resultsUnderLine(results: number): string | null {
+  if (results <= 0) return null;
+  return results === 1
+    ? "This also removes 1 result entered before the scores now on its match."
+    : `This also removes ${results} results entered before the scores now on their matches.`;
 }
 
 const staysAsDecided = (kept: number) =>
@@ -124,6 +146,16 @@ export function signedOffRefusal(n: number): string {
     ? "One match here has been signed off. Reopen it first: clearing a signed-off match would delete the result and the record of who signed it."
     : `${n} matches here have been signed off. Reopen them first: clearing a signed-off match would delete the result and the record of who signed it.`;
 }
+
+/**
+ * Refused: a score in what is being cleared is not one the page was opened with (19 Dec 2026): saved or changed since, on this page
+ * or another phone, or after a clear whose answer was lost. An open page's cards do not show it, so it is opened again (`ClearScores`).
+ */
+export const SCORES_CHANGED_SINCE =
+  "Some scores here were saved or changed after this page was opened, so nothing was cleared. Open this page again, look at the scores, then clear them.";
+
+/** Refused: the press names no scores at all, as a page opened before the app was updated sends. */
+export const SCORES_NOT_NAMED = "This page cannot say which scores it showed you, so nothing was cleared. Reload it, look at the scores, then clear them.";
 
 /** Refused: the round is marked finished (`Stage.closedAt`). */
 export function finishedRefusal(round: string): string {

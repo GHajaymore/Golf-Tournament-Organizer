@@ -1774,7 +1774,7 @@ describe("forfeits, at every field size", () => {
       const players = field(n);
       const cleared = roundRobinWithForfeit(players).map((m) => {
         const blank = noResult(m.holes.length);
-        return { ...m, ...blank, holes: JSON.parse(blank.holes) as Match["holes"] };
+        return { ...m, ...blank, resultOnly: null, holes: JSON.parse(blank.holes) as Match["holes"] };
       });
       for (const s of aggregateStats(players, cleared, DEFAULT_SCORING).values()) {
         expect([s.played, s.wins, s.losses, s.ties, s.points, s.holesWon]).toEqual([0, 0, 0, 0, 0, 0]);
