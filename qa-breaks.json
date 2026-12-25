@@ -1,0 +1,428 @@
+[
+ {
+  "what": "a card that keeps its pars and loses only its stroke index is not asked about: the directory's nine holes with no index are taken",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "return (was.hasCard && !now.hasCard) || (was.hasIndex && !now.hasIndex);",
+  "to": "return was.hasCard && !now.hasCard;",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "only a lost stroke index is asked about: a gross round's pars are emptied where the card held eighteen noughts",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "return (was.hasCard && !now.hasCard) || (was.hasIndex && !now.hasIndex);",
+  "to": "return was.hasIndex && !now.hasIndex;",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a completed tournament's round nobody played stops the save too",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "if (t.organizationId !== organizationId || t.completed || stillToPlay(t).size === 0) continue;",
+  "to": "if (t.organizationId !== organizationId || stillToPlay(t).size === 0) continue;",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a draft stops the save, before anybody has published it",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "return t.published && !t.casual ? roundCardLines(t.id, undefined, db) : null;",
+  "to": "return !t.casual ? roundCardLines(t.id, undefined, db) : null;",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round that had no card before this save is laid at its door",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "if (line.itself === \"missing\" && was && was.itself !== \"missing\" && toPlay.has(line.stageId))",
+  "to": "if (line.itself === \"missing\" && was && toPlay.has(line.stageId))",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round closed with nobody in it is still to be played",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "new Set(t.rounds.filter((r) => r.playing && !r.scored && !r.closed).map((r) => r.id));",
+  "to": "new Set(t.rounds.filter((r) => r.playing && !r.scored).map((r) => r.id));",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the course is called by the new name that was not saved",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "bare.push({ round: line.label, tournament: t.name, course: was.course });",
+  "to": "bare.push({ round: line.label, tournament: t.name, course: line.course });",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two rounds still to play there are said as one",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "course: atCourse(first.course), count: bare.length, taken, door });",
+  "to": "course: atCourse(first.course), count: 1, taken, door });",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "THE RULE UNDONE: the round is left with no card and the save says nothing",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "if (stillNeeded) throw new CourseNotSaved(stillNeeded);",
+  "to": "if (stillNeeded && count === 0) throw new CourseNotSaved(stillNeeded);",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "refused in the right words, with the empty card written all the same",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "if (stillNeeded) throw new CourseNotSaved(stillNeeded);",
+  "to": "if (stillNeeded) return { refused: { ok: false, error: stillNeeded } };",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the tournaments are read before they are locked, so a Publish that lands in between is not seen",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "const held = await holdEveryTournamentAt(tx, courseId);",
+  "to": "const early = await tournamentsRead(tx, { id: { in: (await tx.event.findMany({ where: { courses: { some: { courseId } } }, select: { id: true } })).map((e) => e.id) } }); const held = await holdEveryTournamentAt(tx, courseId);",
+  "also": [
+   {
+    "from": "const read = await tournamentsRead(tx, { id: { in: held } });",
+    "to": "const read = early;"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the pars went too, and only the stroke index is asked for",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "takenFromTheCard(old, next), answer.door)",
+  "to": "takenFromTheCard(old, next) === \"par\" ? \"par\" : \"index\", answer.door)",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Keep kept a tournament on the old card, and the door does not say so",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "if (keeping) keptOnTheOld = true;",
+  "to": "if (!keeping) keptOnTheOld = true;",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ]
+ },
+ {
+  "what": "every scored round is said to keep its card where this press kept none",
+  "file": "src/lib/domain/card-corrected-words.ts",
+  "from": "return [kept ? \"Every round",
+  "to": "return [kept !== null ? \"Every round",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts",
+   "src/lib/__tests__/take-the-directorys-card-says-what-check-source-compared.test.ts"
+  ]
+ },
+ {
+  "what": "flights drawn off a round scored by hand are by handicap for now, for good",
+  "file": "src/lib/domain/draw-seeding.ts",
+  "from": "if (state.scoredByHand?.decides || isStraightKnockout(state.stages)) return",
+  "to": "if (isStraightKnockout(state.stages)) return",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the Bracket's sentence for a field in flights is the one for a single draw",
+  "file": "src/lib/services/bracket-view.ts",
+  "from": "if (state.flights) return flightsDrawWords(",
+  "to": "if (state.flights && state.stages.length === 0) return flightsDrawWords(",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a straight knockout in flights says the whole field is in one order",
+  "file": "src/components/BracketClient.tsx",
+  "from": "const seededFrom = straight && !inFlights ?",
+  "to": "const seededFrom = straight || !inFlights ?",
+  "unit": [
+   "src/lib/__tests__/a-flight-of-one-holds-nobody-back.test.tsx"
+  ]
+ },
+ {
+  "what": "nobody can be drawn, over the eight names of the draw already made",
+  "file": "src/lib/services/tournament.ts",
+  "from": "[nobodyDrawnWords(cardWaits, drawHoldsPlayers)]",
+  "to": "[nobodyDrawnWords(cardWaits, drawHoldsPlayers && drawLines.length < 0)]",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "with no cut before the knockout, an empty draw says nothing of the card that is why",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const drawIsShort = bracketIdx > 0 ? whyShort : [];",
+  "to": "const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? whyShort : [];",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a division into flights that holds its players is said to hold nobody",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const drawHoldsPlayers = mode === \"flights\" ? held.length > 0 : qualifiers.length > 0;",
+  "to": "const drawHoldsPlayers = qualifiers.length > 0;",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a knockout in flights with nothing before it is by handicap for now, for good",
+  "file": "src/lib/domain/draw-seeding.ts",
+  "from": "if (state.scoredByHand?.decides || isStraightKnockout(state.stages)) return",
+  "to": "if (state.scoredByHand?.decides) return",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a round played in the app says by handicap too, so nothing says the flights were seeded by it",
+  "file": "src/lib/domain/draw-seeding.ts",
+  "from": "return placed ? \"Each flight is its own knockout, seeded in order.\"",
+  "to": "return placed ? \"Each flight is its own knockout, by handicap, lowest first.\"",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Take the directory's card says Not saved, and to put back what nobody took out",
+  "file": "src/app/actions/courses.ts",
+  "from": "asked: settled.asked, door: \"directory\" }",
+  "to": "asked: settled.asked, door: \"editor\" }",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the editor's Save is answered in the directory's words, with nothing to put back",
+  "file": "src/app/actions/courses.ts",
+  "from": "asked: settled.asked, door: \"editor\" }",
+  "to": "asked: settled.asked, door: \"directory\" }",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "several rounds are asked to move as if they were one, at either door",
+  "file": "src/lib/domain/course-put-right.ts",
+  "from": "const orMove = `or choose another course for ${one ? f.round : \"each of them\"}",
+  "to": "const orMove = `or choose another course for ${f.count > 0 ? f.round : \"each of them\"}",
+  "unit": [
+   "src/lib/domain/__tests__/course-put-right.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a card that never had a stroke index is asked for one back",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "return hasUsableIndex(old.strokeIndex) && !hasUsableIndex(next.strokeIndex) ? \"both\" : \"par\";",
+  "to": "return (hasUsableIndex(old.strokeIndex) || parseHoleArray(old.strokeIndex)) && !hasUsableIndex(next.strokeIndex) ? \"both\" : \"par\";",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "THE RULE UNDONE, as the secretary sees it: the emptied index is saved, and nothing is said",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "if (stillNeeded) throw new CourseNotSaved(stillNeeded);",
+  "to": "if (stillNeeded && count === 0) throw new CourseNotSaved(stillNeeded);",
+  "spec": "e2e/club-course.spec.ts",
+  "project": "desktop",
+  "grep": "is refused beside Save with the boxes left as typed"
+ },
+ {
+  "what": "a refused Save shuts the editor, and what she typed goes with it",
+  "file": "src/components/CourseLibrary.tsx",
+  "from": "setError(res.error ?? \"Couldn't save the course.\");",
+  "to": "resetForm(); setNotice(res.error ?? \"Couldn't save the course.\");",
+  "spec": "e2e/club-course.spec.ts",
+  "project": "phone",
+  "grep": "is refused beside Save with the boxes left as typed"
+ },
+ {
+  "what": "the Draw line says the order of the field of a first round divided into flights. Red: nothing before the knockout, and the field is divided",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const everyone = x.divided ?",
+  "to": "const everyone = x.divided && !x.first ?",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ]
+ },
+ {
+  "what": "the Draw line of one bracket with nothing before it says the qualified draw's sentence. Red: control, a knockout that is the first round",
+  "file": "src/lib/domain/rounds-rows.ts",
+  "from": "const everyone = x.divided ?",
+  "to": "const everyone = x.divided || x.first ?",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ]
+ },
+ {
+  "what": "the screen never says the field is divided. Red: both ask drawMadeOn, the source row",
+  "file": "src/app/(app)/stages/page.tsx",
+  "from": "drawDivided: !!state.flights,",
+  "to": "drawDivided: false,",
+  "unit": [
+   "src/lib/__tests__/the-draw-line-says-what-the-bracket-says.test.ts"
+  ]
+ },
+ {
+  "what": "the press is answered with why only where a cut was made. Red: no cut, and nobody drawn yet; no cut, and the draw published",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "const short = state?.drawIsShort ?? [];",
+  "to": "const cutSet = (await tx.stage.count({ where: { eventId, cutEnabled: true } })) > 0;\n          const short = cutSet ? (state?.drawIsShort ?? []) : [];",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the line of the number is said with no cut. Red: CONTROL no cut, on that same card",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const shortForTheCut = cutMadeBeforeTheKnockout ?",
+  "to": "const shortForTheCut = cutMadeBeforeTheKnockout || drawLines.length > 0 ?",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the pars gone and the index left typed is said to need both. Red: what was taken is the pars alone",
+  "file": "src/lib/services/course-after-scores.ts",
+  "from": "return hasUsableIndex(old.strokeIndex) && !hasUsableIndex(next.strokeIndex) ? \"both\" : \"par\";",
+  "to": "return hasUsableIndex(old.strokeIndex) ? \"both\" : \"par\";",
+  "audit": [
+   "src/lib/__tests__/a-round-to-play-keeps-its-card.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 5: the press says the draw's own sentence with the card's after it. Red: the-bracket-says-the-card-after-a-cut, 'no cut, and the draw published: it stays' and 'the draw was published before the index went', each at asksFor(6); who-goes-through-once-a-tie-has-a-result, 'its card has no stroke index', the toEqual",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "said: [cardIsWhy ? \"\" : told.said, ...short]",
+  "to": "said: [told.said, ...short]",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts",
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 5, the record: 'Fewer than two players' where the card is why. Red: the-bracket-says-the-card-after-a-cut, 'no cut, and the draw published: it stays', the toEqual on the record; who-goes-through-once-a-tie-has-a-result, 'its card has no stroke index', the toEqual",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "cardIsWhy ? short.join(\" \") : told.record",
+  "to": "told.record",
+  "audit": [
+   "src/lib/__tests__/the-bracket-says-the-card-after-a-cut.audit.test.ts",
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ruling 5, control: any kept draw is laid at the card's door. Red: who-goes-through-once-a-tie-has-a-result, 'its scores cleared since', the toEqual with KEPT",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "const cardIsWhy = told.kept && !!state?.drawWaitsForItsCard;",
+  "to": "const cardIsWhy = told.kept;",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "flights: the card is never said there, and the draw's 'until the stroke index is added' comes back after the flights' words. Red in who-goes-through-once-a-tie-has-a-result: line 673, toEqual, in 'its card has no stroke index: the card first, and the index before Start again on ...' (both screens)",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "const cardWaits = state?.drawWaitsForItsCard ?? null;",
+  "to": "const cardWaits = null as string | null;",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "flights: the promise the index will not keep is said after the right words. Red in who-goes-through-once-a-tie-has-a-result: line 673, toEqual, in 'its card has no stroke index: the card first, and the index before Start again on ...' (both screens)",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "...(cardWaits ? [] : short)]",
+  "to": "...short]",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "flights: the record leaves the card out. Red in who-goes-through-once-a-tie-has-a-result: line 673, toEqual, in 'its card has no stroke index: the card first, and the index before Start again on ...' (both screens)",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "record: [flightsStayRecord(cardWaits)]",
+  "to": "record: [flightsStayRecord(null)]",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "flights: she is sent to Start again before the card is mended. Red in who-goes-through-once-a-tie-has-a-result: line 673, toEqual, in 'its card has no stroke index: the card first, and the index before Start again on ...' (both screens)",
+  "file": "src/lib/domain/who-goes-through.ts",
+  "from": "const first = cardWaits ? \"add the stroke index, then \" : \"\";",
+  "to": "const first = \"\";",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "flights, control: the index is asked for where the card is fine. Red in who-goes-through-once-a-tie-has-a-result: line 688, toEqual, in 'CONTROL: its card is fine: the flights' words as they were'; and line 613, 'divided, then Top 8 to Top 4'",
+  "file": "src/lib/domain/who-goes-through.ts",
+  "from": "const first = cardWaits ? \"add the stroke index, then \" : \"\";",
+  "to": "const first = \"add the stroke index, then \";",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the walkover is not said on screen where the card is why. Red in who-goes-through-once-a-tie-has-a-result: line 529, toEqual, in 'its card has no stroke index, and Hal has withdrawn'",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "...short].concat(walkovers)",
+  "to": "...short]",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the walkover is not on the record where the card is why. Red in who-goes-through-once-a-tie-has-a-result: line 529, toEqual, in 'its card has no stroke index, and Hal has withdrawn'",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": ": told.record, ...walkovers]",
+  "to": ": told.record]",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ },
+ {
+  "what": "control: the walkover is said twice where the card is fine. Red in who-goes-through-once-a-tie-has-a-result: line 543, toEqual, in 'CONTROL: its scores cleared since, the card fine, and Hal has withdrawn'",
+  "file": "src/lib/services/who-goes-through.ts",
+  "from": "const walkovers = cardIsWhy && state ?",
+  "to": "const walkovers = state ?",
+  "audit": [
+   "src/lib/__tests__/who-goes-through-once-a-tie-has-a-result.audit.test.ts"
+  ]
+ }
+]
