@@ -133,6 +133,7 @@ import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
+import { clearArgumentsInPlace, resultArgumentsInPlace } from "@/lib/domain/arguments-in-place";
 import { cardKey, ordered, readCleared, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
 import {
   blankCardFrom,
@@ -4183,6 +4184,8 @@ export async function applyMatchResult(
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
   matchId = String(matchId);
+  // A page open across a release says `unpressed` one place earlier: read into its own place before anything is made of either.
+  ({ concession: concessionDrawn, unpressed } = resultArgumentsInPlace(concessionDrawn, unpressed));
   const press = { eventId, session, matchId, seen, sent: { kind: "result", winner, margin }, from: "desk" } as const;
   const drawn = await forThisDraw(press);
   if (!drawn.ok) return drawn;
@@ -4646,6 +4649,8 @@ export async function clearMatch(
 ): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch } & OrderAnswer> {
   const { eventId, session, settings } = await requireScoreEntry();
   matchId = String(matchId);
+  // A page open across a release says what its play-off showed where the starting cards are read: no card was named by it.
+  ({ startedFrom, showed } = clearArgumentsInPlace(startedFrom, showed));
   const press = { eventId, session, matchId, seen, sent: { kind: "clear" }, from: "desk" } as const;
   const drawn = await forThisDraw(press);
   if (!drawn.ok) return drawn;
