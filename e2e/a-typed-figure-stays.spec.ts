@@ -233,12 +233,13 @@ test("a card typed over a cleared result: the first score box stays at one heigh
 
     const heights: { when: string; px: number }[] = [];
     const measure = async (when: string) => {
-      const px = await box(0).evaluate((el) => {
-        const list = document.querySelector("button.match-row");
-        if (!list) throw new Error("the list of matches is not on the page");
-        return el.getBoundingClientRect().top - list.getBoundingClientRect().top;
-      });
-      heights.push({ when, px: Math.round(px) });
+      // `boundingBox`, never `evaluate`: a labelled box read in the page's own world can end the tests' Firefox (B183, e2e-traps.md).
+      const rows = page.locator("button.match-row");
+      if ((await rows.count()) === 0) throw new Error("the list of matches is not on the page");
+      const [first, list] = await Promise.all([box(0).boundingBox(), rows.first().boundingBox()]);
+      if (!list) throw new Error("the list of matches is not on the page");
+      if (!first) throw new Error("the first score box is not on the page");
+      heights.push({ when, px: Math.round(first.y - list.y) });
     };
     const answers = await holdTheAnswers(page, match.id);
     letAllGo = answers.letAllGo;
