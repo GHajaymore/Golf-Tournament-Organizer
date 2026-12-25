@@ -1,0 +1,1025 @@
+[
+ {
+  "what": "5: a result entered at the desk leaves what was kept [was 422 of the whole train; re-aimed at part A]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "resultOnly: written.resultOnly, under: \"\", ...undone,",
+  "to": "resultOnly: written.resultOnly, ...undone,",
+  "unit": [
+   "src/lib/__tests__/every-match-write-asks-what-it-started-from.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "redraw 74, moved for the join: SW1 (sweep 1): one result write without the write number. Must go red ('a match result is written without ...STAMPED'). [was 558 of the whole train; re-aimed at part A]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    data: { ...STAMPED, holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: \"\", ...undone,",
+  "to": "    data: { holes: JSON.stringify(written.holes), resultOnly: written.resultOnly, under: \"\", ...undone,",
+  "unit": [
+   "src/lib/__tests__/a-write-is-for-the-draw-it-saw.test.ts"
+  ]
+ },
+ {
+  "what": "D6: one yes covers every concession after it. Red: the screen's row of two concessions [was 571 of the whole train; re-aimed at part A]",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (!over || gave === null) return res;",
+  "to": "if (!over || gave === null) return res;\n        if (started !== from) {\n          started = [over.holes];\n          concession = concessionMark(res.match ?? {});\n          continue;\n        }",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "D10: the yes does not say which concession it is for. Red: the screen's row of a yes [was 575 of the whole train; re-aimed at part A]",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "concession = concessionMark(res.match ?? {});",
+  "to": "concession = \"\";",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "D11: the club does not ask which concession a yes is for, so one recorded while the question was open is taken off unseen. Red: the stand-in's rows of a change before the read and of one taken back [was 576 of the whole train; with 577 beside it, both now one line of the rule]",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "return by === \"staff\" && drew === concessionMark(row) ?",
+  "to": "return by === \"staff\" && drew !== \"\" ?",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts",
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "D13: a concession replaced at the desk leaves no line in Recent changes. Red: the stand-in's row of a yes [was 578 of the whole train; re-aimed at part A]",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (standing === \"may-go\") await concessionReplaced(",
+  "to": "if (standing === \"may-go\" && total < 0) await concessionReplaced(",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "The Committee's line could not be written, and the phone is told all the same that it may forget its copy [was 588 of the whole train; re-aimed at part A]",
+  "file": "src/lib/services/final-result.ts",
+  "from": "    () => false,\n  );\n  return { ...(recorded",
+  "to": "    () => true,\n  );\n  return { ...(recorded",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "A5: the concession is looked at only where the page says what it started from. Red: 'a page from before screens said', both phones (re-aimed at the join of the desk and the phone) [was 608 of the whole train; re-aimed at part A]",
+  "file": "src/lib/services/final-result.ts",
+  "from": "  if (standing === \"stands\") return overConcession({ standing, row, writing, phoneOf });",
+  "to": "  if (standing === \"stands\" && startedFrom !== undefined) return overConcession({ standing, row, writing, phoneOf });",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A11: a concession taken back in that moment is told as a sign-off. Red: 'the concession taken back in that moment', at each door [was 614 of the whole train; only an absence taken back reaches that line now]",
+  "file": "src/lib/services/final-result.ts",
+  "from": "  return moved ? elsewhere() : null;\n}",
+  "to": "  return null;\n}",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "A14: a pair that did not turn up is told as having conceded. Red: 'a pair recorded as not turning up in that moment conceded nothing' [was 617 of the whole train; re-aimed at part A]",
+  "file": "src/lib/services/final-result.ts",
+  "from": "  if (lostByAbsence(row)) {",
+  "to": "  if (lostByAbsence(row) && names.a === \"\") {",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "The typed result under a concession is still read out as how the match ended",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(matchQueue.noMoreTries || (!conceded && !(openedOn && under.current === null)))",
+  "to": "(matchQueue.noMoreTries || (!(conceded && holeCount < 0) && !(openedOn && under.current === null)))",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "N1: the way on is drawn in the box of a refused result as well as under the concession, so it is there twice. Red: the hole tapped and taken off on a page that draws the concession, on Final result",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!conceded && props.next}",
+  "to": "{props.next}",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "N2: a conceded match offers no way on from it, by either door. Red: 'the way on from it is there, once, whichever way the card is open'",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "so ${won} is the winner.`}\n          </p>\n          {props.next}",
+  "to": "so ${won} is the winner.`}\n          </p>\n          {holeCount < 0 && props.next}",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "N3: a match to be played later, recorded as a true result was on its way, stops that result for good. Red: 'they'll play it later' recorded in that moment (H8)",
+  "file": "src/lib/services/final-result.ts",
+  "from": "if (moved && row.absentSide !== \"\" && !later) return",
+  "to": "if (moved && row.absentSide !== \"\" && (!later || total > 0)) return",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "N4: neither pair turning up, or a match halved by an absence, is taken for one to be played later, so the phone goes on sending. Red: H8's control of neither pair turning up",
+  "file": "src/lib/services/final-result.ts",
+  "from": "absence !== null && absence.who !== \"both\" && absence.answer === \"later\";",
+  "to": "absence !== null && (absence.who === \"both\" || absence.answer !== \"loses\");",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "N5: Save them now says what the page draws by then, so a concession recorded after the result was typed is taken off with nobody asked. Red: a result waiting to go, and the page drawn again with a concession on it (H3), no and yes",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "let concession = press === \"result\" ? concessionMark(m) : \"\";",
+  "to": "let concession = concessionMark(m);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "N6: Score entry says that a pair which did not turn up conceded. Red: 'under the card the desk is told of a pair that did not turn up'",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{lostByAbsence(active)\n",
+  "to": "{lostByAbsence(active) && totalHoles < 0\n",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "N7: a card made ready for the queue carries a concession again. Red: H7, the copy that names none",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "sides: DrawnSides, kept: KeptAs | null): QueuedMatchCard<C> {",
+  "to": "sides: DrawnSides, kept: KeptAs | null, concession?: string): QueuedMatchCard<C> & { concession?: string } {",
+  "also": [
+   {
+    "from": "...(madeIn ? { madeIn } : {}), ...saidOnTheCopy(kept) };",
+    "to": "...(madeIn ? { madeIn } : {}), ...(concession ? { concession } : {}), ...saidOnTheCopy(kept) };"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/match-card-base.test.ts"
+  ]
+ },
+ {
+  "what": "N8 (sweep): only a helper that is spread is seen, so one chosen with a question, given whole or kept under another name is not. Red: the sweep's planted writers (H10), and its table",
+  "file": "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts",
+  "from": "const how = itsOwn ? `(?<!\\\\.)\\\\.${helper}\\\\(` : `(?<!(?<!\\\\.)\\\\.)(?<![\\\\w\"'\\`])${helper}\\\\b(?!\\\\??:)|\\\\.${helper}\\\\(`;",
+  "to": "const how = itsOwn && helper === \"\" ? \"\" : `\\\\.\\\\.\\\\.\\\\(?\\\\s*(?:await )?${helper}\\\\(`;",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "the same RESULT typed again answered before the draw is asked. Red: W1-r",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const asked = await savedAgain(session, eventId, match.stageId);",
+  "to": "    const asked = {};",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Score entry: it is not said where another card was not taken [re-aimed at the saved results as corrected]",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "[notTakenWords() || CANNOT_TELL_WHY, drawNote].filter(Boolean)",
+  "to": "[notTakenWords() || CANNOT_TELL_WHY].filter(Boolean)",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "7 and 8 meet: Score entry: the last press's words stay for the next one [re-aimed at the saved results as corrected]",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "      setOfTheDraw([]);\n      // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.\n",
+  "to": "      // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.\n",
+  "unit": [
+   "src/lib/__tests__/typed-scores-survive.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD, the press rule] the match's note is cleared while a save is out. Red: the three quick strokes [re-aimed at the saved results as corrected]",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "      setOfTheDraw([]);\n      // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.\n      setClearedOff((prev) => prev.filter((id) => id === selectedId));\n    }\n    outstanding.current += 1;",
+  "to": "      // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.\n      setClearedOff((prev) => prev.filter((id) => id === selectedId));\n    }\n    setOfTheDraw([]);\n    outstanding.current += 1;",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "[BUILT HEAD] a match tapped while the tournament is busy says nothing of the draw. Red: the match on Score entry",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);\n  await refresh(eventId);\n  return { ok: true, ...drawForStaff(session, draw),",
+  "to": "  if (clean.some((h) => h !== null)) await markScoreDay(eventId, owner.stageId);\n  await refresh(eventId);\n  return { ok: true, ...drawForStaff(session, draw && null),",
+  "unit": [
+   "src/lib/__tests__/what-one-press-says-of-the-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "F4: a Clear that lands between the read and the write is judged as if somebody had pressed",
+  "file": "src/lib/services/final-result.ts",
+  "from": "undoesConcession: standing === \"may-go\", pressed });",
+  "to": "undoesConcession: standing === \"may-go\", pressed: pressed || true });",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F5: the phone does not say it sent the result by itself",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "value.seen, value.madeIn, \"\", true);",
+  "to": "value.seen, value.madeIn, \"\");",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ]
+ },
+ {
+  "what": "F9: the player app's door does not hand the mark on",
+  "file": "src/app/actions/tournament.ts",
+  "from": "nines, startedFrom, seen, concession, unpressed);",
+  "to": "nines, startedFrom, seen, concession, unpressed && undefined);",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F10: the round code's page does not hand the mark on",
+  "file": "src/components/PlayMatchStep.tsx",
+  "from": "startedFrom, seen, madeIn, concession, unpressed }, nines);",
+  "to": "startedFrom, seen, madeIn, concession, unpressed: unpressed && undefined }, nines);",
+  "unit": [
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ]
+ },
+ {
+  "what": "F27: the Final result tab still says the match is over",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(matchQueue.noMoreTries || (!conceded && !(openedOn && under.current === null)))",
+  "to": "(matchQueue.noMoreTries || (!conceded && !(openedOn && under.current === null && holeCount < 0)))",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F36: a result does not say the pair it is for",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "sent, started, seenOf(m), concession, false));",
+  "to": "sent, started, undefined, concession, false));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SR1: Score entry's result goes as one nobody pressed. Red: the list the club is handed, and a new result with no signal",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "sent, started, seenOf(m), concession, false));",
+  "to": "sent, started, seenOf(m), concession, true));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SR2: Score entry hands the concession and the mark over in the other's place. Red: the list the club is handed",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "sent, started, seenOf(m), concession, false));",
+  "to": "sent, started, seenOf(m), false, concession));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SR3: the player app's door hands them on in the other's place, so a result nobody pressed goes over a cleared match. Red: the player app's rows",
+  "file": "src/app/actions/tournament.ts",
+  "from": "nines, startedFrom, seen, concession, unpressed);",
+  "to": "nines, startedFrom, seen, unpressed, concession);",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SR4: this desk's own Clear with no answer is told as somebody else's. Red: the control of the rule",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (!answer || was.doubted || !blank(next.held.card)",
+  "to": "if (!answer || !blank(next.held.card)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "SR5: a score that the club keeps the result under is told as a Clear. Red: the control of the rule",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "!blank(next.held.card) || next.held.kept) return null;",
+  "to": "!blank(next.held.card)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "SR6: a result cleared under a hole the club had taken is not said. Red: the row of that hole, in the rule and on the desk",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (held.laid?.result && (shown.result || blank(shown.card)))",
+  "to": "if (held.laid?.result && was.seq < 0)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SR7: a result cleared under a stroke the club had taken is told as one changed elsewhere, with no way on. Red: the stroke saved over it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "return held.kept?.result && shown.result ? asMatch(held.kept) : null;",
+  "to": "return held.kept?.result && shown.result && blank(shown.card) ? asMatch(held.kept) : null;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SR8: the same result is said twice, as taken off and as changed elsewhere. Red: a score that was taken",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "...goneHere.filter(({ match }) => !sameMatch(match, off))]",
+  "to": "...goneHere]",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ]
+ },
+ {
+  "what": "SR10: over a cleared match the desk is told that it was changed elsewhere, beside the sentence for a Clear. Red: a hole tapped on, and refused",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (f.raw === MATCH_CHANGED_ELSEWHERE && resultsOff.some(({ id }) => id === f.id)) return",
+  "to": "if (f.raw === MATCH_CHANGED_ELSEWHERE && resultsOff.some(({ id }) => id === `${f.id}:`)) return",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SR11: the desk says Saved and nothing else where a hole taken off found the match cleared. Red: on and off before any answer",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (notSaved.length === 0 && !resultsOffWords) return",
+  "to": "if (notSaved.length === 0) return",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF4 (SR9 re-aimed) a hole tapped on the match does not put it away. Red: told so, a hole is tapped and has no signal",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "!refused && (event.is === \"tap\" || event.is",
+  "to": "!refused && (event.is",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF5 a result entered does not put the note of the hole away. Red: 2d, told so, she enters the result again",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "(event.is === \"tap\" || event.is === \"result\" || (event",
+  "to": "(event.is === \"tap\" || (event",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF6 her own Clear, taken, leaves the sentence. Red: 1f",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "|| (event.is === \"cleared\" && event.answer === \"saved\"));",
+  "to": "|| (event.is === \"cleared\" && event.answer === \"saved\" && !m.id));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF7 her own Clear puts it away though it was not taken. Red: 1f, the other way",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "(event.is === \"cleared\" && event.answer === \"saved\"));",
+  "to": "event.is === \"cleared\");",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF8 a hole tapped while her Clear is out, and not entered, puts it away. Red: a hole tapped while her Clear is out",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const enteredAnew = !refused && (",
+  "to": "const enteredAnew = (",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF10 (SR12 re-aimed) the club's match has a hole or a result again, and the sentence stays. Red: 1c, and the tap still out when she presses Apply result",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "conceded || step.next.held.card.some((h) => h !== null)) offNoMore",
+  "to": "conceded) offNoMore",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF11 a result cleared and then conceded: she is told to enter one. Red: somebody concedes at another desk, before",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "    else if (cleared) setClearedOff",
+  "to": "    if (cleared) setClearedOff",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF14 the note asks her to tap again anything missing, over a cleared result. Red: 2a",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "step.next.held.card, cleared)).join",
+  "to": "step.next.held.card, false)).join",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF15 the note says a result was cleared where a phone changed the holes. Red: 2g",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "step.next.held.card, cleared)).join",
+  "to": "step.next.held.card, true)).join",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "GF16 two holes are asked for as one. Red: 2a, with a hole before it that had no signal",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        holes.length === 1\n",
+  "to": "        holes.length > 0\n",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "a score the page never showed is cleared",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (unseen > 0) return {",
+  "to": "if (unseen > 1_000) return {",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a press that names no score is let through",
+  "file": "src/app/actions/tournament.ts",
+  "from": "filter(({ mark }) => !marks.has(mark))",
+  "to": "filter(({ mark }) => marks.size > 0 && !marks.has(mark))",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the door takes any words for a mark",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "typeof m === \"string\" && /^[0-9a-f]{16}$/.test(m)",
+  "to": "typeof m === \"string\"",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "the door takes a list of any length",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "raw.length > MOST_MARKS",
+  "to": "raw.length > MOST_MARKS * 99",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "players' cards are not asked about",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "cardRows(where.cards, db)",
+  "to": "cardRows({ ...where.cards, id: \"\" }, db)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "sides' cards are not asked about",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "sideCardRows(where.sideCards, db)",
+  "to": "sideCardRows({ ...where.sideCards, id: \"\" }, db)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "matches are not asked about",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "where: where.matches,",
+  "to": "where: { ...where.matches, id: \"\" },",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "the cards of a match are not asked about",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "matchCardRows(where.matchCards, db)",
+  "to": "matchCardRows({ ...where.matchCards, id: \"\" }, db)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "league play-off results are not asked about",
+  "file": "src/app/actions/tournament.ts",
+  "from": "playoffs: whole ? { eventId, stageId, overrode: false } : null,",
+  "to": "playoffs: null,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a card entered again with the same scores reads as the old one",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "markOf(\"card\", c.id, ",
+  "to": "markOf(\"card\", ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a ball picked up since is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "c.strokes, c.pickUpMarks, c.certifiedBy,",
+  "to": "c.strokes, c.certifiedBy,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a card signed since is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "c.pickUpMarks, c.certifiedBy, c.status",
+  "to": "c.pickUpMarks, c.status",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a card disputed since is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "c.status === \"disputed\")",
+  "to": "c.status === \"never\")",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "reopening an approved card refuses the clear it was reopened for",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "c.status === \"disputed\")",
+  "to": "c.status)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a side's ball picked up since is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "markOf(\"side card\", c.id, c.strokes, c.pickedUp)",
+  "to": "markOf(\"side card\", c.id, c.strokes)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "holes entered since on a match are not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "markOf(\"match\", m.id, m.holes, ",
+  "to": "markOf(\"match\", m.id, ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a Final result over the same holes is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.holes, m.resultOnly, m.forfeitedBy,",
+  "to": "m.holes, m.forfeitedBy,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match entered again, hole for hole, is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": ", m.scoredAt?.toISOString() ?? null, m.under)",
+  "to": ", m.under)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match disputed since is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.scoreStatus === \"disputed\"",
+  "to": "m.scoreStatus === \"never\"",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match a player agreed to since is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.attestedBy, m.scoredAt?.",
+  "to": "m.scoredAt?.",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a concession in a match not begun is no score",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.forfeitedBy !== \"\" || ",
+  "to": "m.forfeitedBy === \"never\" || ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a pair marked absent in a match not begun is no score",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.absentSide !== \"\" || ",
+  "to": "m.absentSide === \"never\" || ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a stroke on a match card is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "markOf(\"match card\", c.id, c.strokes)",
+  "to": "markOf(\"match card\", c.id)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a play-off hole decided the other way is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "p.clubHighId, p.winnerId, p.note",
+  "to": "p.clubHighId, p.note",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a side's card saved while the clear runs is taken unseen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "FROM \"TeamScorecard\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id FOR UPDATE",
+  "to": "FROM \"TeamScorecard\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match saved while the clear runs is taken unseen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "FROM \"Match\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id FOR UPDATE",
+  "to": "FROM \"Match\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a match card saved while the clear runs is taken unseen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "ORDER BY c.id FOR UPDATE OF c",
+  "to": "ORDER BY c.id",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a play-off hole saved while the clear runs is taken unseen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "FROM \"LeaguePlayoffHole\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id FOR UPDATE",
+  "to": "FROM \"LeaguePlayoffHole\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a committee decision the clear keeps is marked as a score",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "playoffMarks({ eventId, stageId: { in: [...rounds] }, overrode: false }, prisma)",
+  "to": "playoffMarks({ eventId, stageId: { in: [...rounds] } }, prisma)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ticking one player is refused because another group scored",
+  "file": "src/app/actions/tournament.ts",
+  "from": "matches: { eventId, id: { in: matchIds } },",
+  "to": "matches: { eventId, stageId },",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "ticking one player clears everybody's card",
+  "file": "src/app/actions/tournament.ts",
+  "from": "cards: { eventId, stageId, ...(whole ? {} : { playerId: { in: scoped } }) },",
+  "to": "cards: { eventId, stageId },",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a refusal leaves the old scores on the page",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (busy.changed) revalidatePath(\"/\", \"layout\");",
+  "to": "void busy.changed;",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "a page redrawn under the question answers for it",
+  "file": "src/components/ClearScores.tsx",
+  "from": "[...picked], askedOver)",
+  "to": "[...picked], scoresShown)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "the press hands over no scores",
+  "file": "src/components/ClearScores.tsx",
+  "from": "setAskedOver(scoresShown);",
+  "to": "setAskedOver([]);",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "after a refusal the same question still stands",
+  "file": "src/components/ClearScores.tsx",
+  "from": "if (\"failed\" in res || res.changed)",
+  "to": "if (\"failed\" in res)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "after a lost answer the same question still stands",
+  "file": "src/components/ClearScores.tsx",
+  "from": "if (\"failed\" in res || res.changed)",
+  "to": "if (\"changed\" in res && res.changed)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "the page reads its scores before their marks",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "const state = await loadEventState(session.eventId);",
+  "to": "await prisma.scorecard.findMany({ where: { eventId: session.eventId } });\n  const state = await loadEventState(session.eventId);",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "a round's Clear is handed another round's marks",
+  "file": "src/components/EntryModes.tsx",
+  "from": "opened[round.stageId] ?? []",
+  "to": "Object.values(opened)[0] ?? []",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "B1: a redraw hands Score entry marks newer than its cards",
+  "file": "src/components/EntryModes.tsx",
+  "from": "scoresShown={opened[round.stageId] ?? []}",
+  "to": "scoresShown={scoresShown[round.stageId] ?? []}",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "B1: a redraw hands a team round marks newer than its cards",
+  "file": "src/components/TeamClearScores.tsx",
+  "from": "scoresShown={opened}",
+  "to": "scoresShown={props.scoresShown}",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "B1: a team round's Clear scores can open afresh beside older cards",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "<Fragment key={`${activeStage.id} ${clears}`}>",
+  "to": "<Fragment key={activeStage.id}>",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "B1: a refused clear offers no way on",
+  "file": "src/components/ClearScores.tsx",
+  "from": "setOutOfDate(!(\"failed\" in res) && res.changed === true);",
+  "to": "setOutOfDate(\"failed\" in res);",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "a clear refused for another reason sends the organizer round again",
+  "file": "src/components/ClearScores.tsx",
+  "from": "setOutOfDate(!(\"failed\" in res) && res.changed === true);",
+  "to": "setOutOfDate(true);",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "the page is opened again at another round",
+  "file": "src/components/ClearScores.tsx",
+  "from": "url.searchParams.set(\"round\", stageId);",
+  "to": "url.searchParams.delete(\"round\");",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "the page opened again only jumps down the page: no load, the old cards stay",
+  "file": "src/components/ClearScores.tsx",
+  "from": "url.hash = \"\";",
+  "to": "url.hash = \"top\";",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "a player's score typed over the club's hides it, and nothing says so",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "if (since) setClubSince(",
+  "to": "if (since.length > 9_999) setClubSince(",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "a side's score typed over the club's hides it, and nothing says so",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "if (since) setClubSince(",
+  "to": "if (since.length > 9_999) setClubSince(",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "a player's card saved still says the club holds another score",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "(said[id] ? { ...said, [id]: \"\" } : said)",
+  "to": "(id === \"\" ? { ...said, [id]: \"\" } : said)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "a side's card saved still says the club holds another score",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "(said[key] ? { ...said, [key]: \"\" } : said)",
+  "to": "(key === \"\" ? { ...said, [key]: \"\" } : said)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "the holes said are the ones the club has NOT changed",
+  "file": "src/lib/domain/kept-typing.ts",
+  "from": "!sameHole(back.read[i], stored[i] ?? null)",
+  "to": "sameHole(back.read[i], stored[i] ?? null)",
+  "unit": [
+   "src/lib/domain/__tests__/kept-typing.test.ts"
+  ]
+ },
+ {
+  "what": "M1: matches are marked from a second read, not the rows drawn",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "matches: state.matches }, state.scoreRows",
+  "to": "matches: await prisma.match.findMany({ where: { eventId: session.eventId } }) }, state.scoreRows",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M2: a knockout in pairs is left out of the marks, and its Clear scores is always refused [re-aimed: the page says beside the rounds whether there can be a play-off hole]",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "rounds: state.stages.filter((s) => offersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => s.id), playoffs, matches: state.matches",
+  "to": "rounds: state.stages.filter((s) => !isKnockoutRound(s.type)).map((s) => s.id), playoffs, matches: state.matches",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a stroke changed on a player's card is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "markOf(\"card\", c.id, c.strokes, ",
+  "to": "markOf(\"card\", c.id, ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a stroke changed on a side's card is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "markOf(\"side card\", c.id, c.strokes, ",
+  "to": "markOf(\"side card\", c.id, ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a concession over holes played is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.resultOnly, m.forfeitedBy, m.absentSide,",
+  "to": "m.resultOnly, m.absentSide,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a pair gone home from a match under way is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.resultOnly, m.forfeitedBy, m.absentSide,",
+  "to": "m.resultOnly, m.forfeitedBy,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: what was said of a play-off hole is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "p.winnerId, p.note, p.decidedAt.toISOString()",
+  "to": "p.winnerId, p.decidedAt.toISOString()",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a play-off hole decided again, the same way, is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "p.winnerId, p.note, p.decidedAt.toISOString()",
+  "to": "p.winnerId, p.note",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a play-off hole's first club changed is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "p.id, p.clubLowId, p.clubHighId,",
+  "to": "p.id, p.clubHighId,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a play-off hole's second club changed is not seen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "p.id, p.clubLowId, p.clubHighId,",
+  "to": "p.id, p.clubLowId,",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "L2: a player's card saved while the clear runs is taken unseen",
+  "file": "src/app/actions/tournament.ts",
+  "from": "SELECT id FROM \"Scorecard\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id FOR UPDATE",
+  "to": "SELECT id FROM \"Scorecard\" WHERE \"eventId\" = ${eventId} AND \"stageId\" = ${stageId} ORDER BY id",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M2: the one rule forgets the sides' own screen",
+  "file": "src/lib/domain/clear-scores-offered.ts",
+  "from": "=> round.sides || !round.knockout;",
+  "to": "=> !round.knockout;",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ }
+]
