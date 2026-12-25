@@ -52,10 +52,10 @@ export const READ_BUDGETS = {
     hardTop: 98,
   },
   // No LeaguePlayoffHole here: Clear scores looks for one only where a league's could be recorded (`playoffHolesCanBe`), and a league's
-  // Score entry is one read more than this. An ordinary tournament's stays at the count CI made.
+  // Score entry is one read more than this. Counted again by CI (25 Dec 2026), 126 before: Clear scores is marked from the rows already read.
   "scored-entry": {
     what: "Score entry of a round scored on a typed card (/entry)",
-    ceiling: { Event: 19, Stage: 14, Player: 13, Organization: 8, Scorecard: 8, Course: 6, Group: 6, EventCourse: 5, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
+    ceiling: { Event: 17, Player: 13, Stage: 13, Organization: 8, Course: 6, Group: 6, Scorecard: 6, EventCourse: 4, MatchScorecard: 4, OrganizationMember: 4, SideGame: 4, TeamScorecard: 4, Tee: 4, Account: 3, AuditLog: 3, RoundHandicap: 3, BracketWinner: 2, Match: 2, SkinsPot: 2, Subscription: 2, Team: 2, User: 2, BracketReport: 1, Contest: 1, Member: 1, PlatformSetting: 1, Prize: 1, Settlement: 1 },
     hardTop: 126,
   },
 } as const satisfies Record<string, ReadBudget>;

@@ -52,7 +52,7 @@ const LABEL_SOURCE: Record<string, string> = {
   "Try saving again": "src/lib/domain/score-refusal.ts",
   // A guest's player link (J39/J40): /p and the guest's shell draw these from the link's one words module.
   "Open my card": "src/lib/domain/player-link.ts",
-  "Forget me on this phone": "src/lib/domain/player-link.ts",
+  "Forget me on this phone": "src/lib/domain/guest-waiting-words.ts",
 };
 
 /** JSX writes an apostrophe as an entity; read the screen the way it renders. */

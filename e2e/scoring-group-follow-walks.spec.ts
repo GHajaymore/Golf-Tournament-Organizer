@@ -3,6 +3,7 @@ import { test, expect } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import * as rf from "./rounds-fixture";
+import { textContentsOf } from "./firefox-two-worlds"; // a Firefox 159 workaround; tripwire at Playwright 1.66
 
 /**
  * THE TWO WALKS OWED ON THE SCORING GROUP (QA's gate of 19 Dec 2026, case D), as the secretary.
@@ -254,7 +255,7 @@ test("a course left for later, then one venue ticked: Score entry gives the stro
       await page.goto(`/entry?round=${stages[0].id}&bust=${Date.now()}`);
       const picker = page.locator(`[id="${stages[0].id}-entry-player"]`);
       await expect(picker, "Score entry draws no list of the players").toBeVisible({ timeout: 30_000 });
-      const options = (await picker.locator("option").allInnerTexts()).map((t) => t.trim()).sort();
+      const options = (await textContentsOf(picker.locator("option"))).map((t) => t.trim()).sort();
       expect(options, "the players are not given the strokes of the rated White").toEqual(["zzAnn Moor (Index 20.6 · plays off 22)", "zzCat Reed (Index 15.0 · plays off 16)"]);
       await live(picker, "the list of players");
       await picker.selectOption(players[0].id);
@@ -264,7 +265,11 @@ test("a course left for later, then one venue ticked: Score entry gives the stro
       await wholeCard(page);
       const scores = page.locator("table.sc").first().locator("tbody tr").last();
       const shots = async () => {
-        const cells = await scores.locator("td").evaluateAll((tds) => tds.map((td) => Number(td.querySelector("[data-shots]")?.getAttribute("data-shots") ?? 0)));
+        const cells: number[] = [];
+        for (let i = 0, n = await scores.locator("td").count(); i < n; i++) {
+          const shot = scores.locator("td").nth(i).locator("[data-shots]");
+          cells.push((await shot.count()) ? Number((await shot.first().getAttribute("data-shots")) ?? 0) : 0);
+        }
         // Label, nine holes, Out, nine holes, In, Total.
         return [...cells.slice(1, 10), ...cells.slice(11, 20)];
       };

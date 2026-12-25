@@ -804,6 +804,15 @@ describe("a Final result on the desk", () => {
       expect(phone.text().match(/Conceded by Ann[.]|Ann did not turn up[.]/g)).toEqual([says]);
     });
 
+    // "Ann Y." is what tells the two apart on this screen, and the sentence's own full stop made it "Conceded by Ann Y..".
+    it.each([
+      ["a concession", { forfeitedBy: "m1b" }, "Conceded by Ann Yy."],
+      ["a pair that did not turn up", { forfeitedBy: "m1b", absentSide: "m1b" }, "Ann Yy did not turn up."],
+    ])("two who share a first name, %s: the one who gave it up is written out", async (_what, over, says) => {
+      await open("match-result", theMatch("m1", { bName: "Ann Yy", ...over }));
+      expect(phone.text().match(/Conceded by [^.]*[.]+|Ann \S+ did not turn up[.]+/g)).toEqual([says]);
+    });
+
     it("yes: it goes again, over the holes the club said it holds, naming who conceded, and is saved", async () => {
       await open("match-result", theMatch("m1"));
       club.held.m1.holes = ["B", n, n, n];

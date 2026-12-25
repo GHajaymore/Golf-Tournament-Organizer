@@ -1922,6 +1922,20 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     expect((await w.now()).tapped.slice(0, 3), "the match is not worked from the two cards").toEqual(["H", "A", "B"]);
   });
 
+  it("6f. CONTROL: Cat's first card typed at the desk after the redraw, on a page that shows her none, is taken, and Ann's after it works the match (25 Dec)", async () => {
+    // Gross. Hole 1: 4 and 4, halved. Hole 2: Cat 4, Ann 5, side A's. Hole 3: Cat 5, Ann 4, side B's. Rule 3.2a(1).
+    const w = await redrawn("cards");
+    expect(await scoredCards(w), "CONTROL: neither side has a card yet, so each save makes its row").toEqual([]);
+    const finalNow = (await w.now()).id;
+    const pair = [w.ids.cat, w.ids.ann];
+    asStaff();
+    const cats = await answered(() => saveMatchScorecard(finalNow, "A", three(4, 4, 5), three(), pair));
+    expect(cats.ok, `Cat's own card, made after the redraw, was refused: ${cats.error ?? ""}`).toBe(true);
+    const anns = await answered(() => saveMatchScorecard(finalNow, "B", three(4, 5, 4), three(), pair));
+    expect(anns.ok, `Ann's own card, made after the redraw, was refused: ${anns.error ?? ""}`).toBe(true);
+    expect((await w.now()).tapped.slice(0, 3), "the match is not worked from the two cards").toEqual(["H", "A", "B"]);
+  });
+
   /**
    * 8, looked at TWICE (QA's ruling on NR4, 24 Dec). The two presses land between the store's read of the match and its write. The
    * end alone cannot see a wrong write: the cards went with the redraw, so the second look works the match again from none and
