@@ -96,8 +96,33 @@ async function linesOutOfSight(words: Locator, settleMs = 1500): Promise<string[
   );
 }
 
+/**
+ * A button is scrolled to where the person would have it. The page is asked for it by the place it stands at, never through the
+ * locator: a button found by its name and then read in the page's own world can take the tests' Firefox down (`firefox-two-worlds.ts`).
+ */
+async function scrolledTo(control: Locator, block: "center" | "end") {
+  await control.scrollIntoViewIfNeeded();
+  const at = await control.boundingBox();
+  if (!at) throw new Error("the button is not drawn");
+  const found = await control.page().evaluate(
+    ({ at, block }) => {
+      const same = (a: number, b: number) => Math.abs(a - b) < 1;
+      const button = document
+        .elementsFromPoint(at.x + at.width / 2, at.y + at.height / 2)
+        .map((under) => under.closest("button"))
+        .find((it) => {
+          const box = it?.getBoundingClientRect();
+          return !!box && same(box.x, at.x) && same(box.y, at.y) && same(box.width, at.width);
+        });
+      button?.scrollIntoView({ block, behavior: "instant" });
+      return !!button;
+    },
+    { at, block },
+  );
+  expect(found, "the button was not found where it stands, so nothing was scrolled").toBe(true);
+}
 /** The control a person is about to use, in the middle of the phone, as they would have scrolled it. */
-const inTheMiddle = (control: Locator) => control.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+const inTheMiddle = (control: Locator) => scrolledTo(control, "center");
 
 /** Both are in front of the person at once: what they used, whole, and every line of what it answered. */
 async function seenBeside(words: Locator, used: Locator, what: string) {
@@ -158,7 +183,7 @@ onAPhone("Save rules on points that are not numbers: the reason is in front of t
   await page.locator("#season-points").fill("50, thirty");
   const save = page.getByRole("button", { name: "Save rules" });
   // Scrolled down until the button shows, and no further: in the middle of the window, the line under it was in sight by luck.
-  await save.evaluate((el) => el.scrollIntoView({ block: "end", behavior: "instant" }));
+  await scrolledTo(save, "end");
   await save.click();
   const words = page.locator("main p.form-error").filter({ hasText: "Points must be numbers, like 100, 80, 65." });
   await expect(words).toBeVisible({ timeout: 20_000 });
@@ -204,10 +229,11 @@ onAPhone("Manage with the row's name scrolled off the top: the reason is not beh
   const manage = page.getByRole("button", { name: `Manage ${goes.name}`, exact: true });
   await live(manage);
   await prisma.event.delete({ where: { id: goes.id } });
-  const under = await page.locator(".m-topbar").evaluate((el) => el.getBoundingClientRect().bottom);
-  await manage.evaluate((el, bar) => window.scrollBy({ top: el.getBoundingClientRect().top - bar - 8, behavior: "instant" }), under);
+  const bar = (await page.locator(".m-topbar").boundingBox())!;
+  const top = (await manage.boundingBox())!.y;
+  await page.evaluate((by) => window.scrollBy({ top: by, behavior: "instant" }), top - (bar.y + bar.height) - 8);
   const row = page.locator("tr").filter({ hasText: goes.name });
-  expect(await row.evaluate((el) => el.getBoundingClientRect().top), "CONTROL: the row still starts in sight").toBeLessThan(0);
+  expect((await row.boundingBox())!.y, "CONTROL: the row still starts in sight").toBeLessThan(0);
   await manage.click();
   const words = row.locator('p[role="alert"]');
   await expect(words).toContainText("The event has already been deleted", { timeout: 25_000 });
