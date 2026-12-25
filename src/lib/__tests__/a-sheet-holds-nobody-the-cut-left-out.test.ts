@@ -189,7 +189,7 @@ describe("a sheet published before the cut was made still holds everybody", () =
   it("g1 may keep the cards of g2 and g3, and is not offered g4's", async () => {
     const { partnerCardsFor } = await import("@/lib/services/group-cards");
     const confirmed = ALL.map((id) => ({ id, name: `zz ${id}` }));
-    const partners = await partnerCardsFor({ eventId: "e", stage: F.row("Stage", "r2") as never, playerId: "g1", holes: 18, confirmed });
+    const partners = await partnerCardsFor({ eventId: "e", stage: F.row("Stage", "r2") as never, playerId: "g1", holes: 18, confirmed, cleared: "" });
     expect(partners.map((p) => p.id)).toEqual(["g2", "g3"]);
   });
 
