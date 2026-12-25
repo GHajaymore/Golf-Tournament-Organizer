@@ -1,0 +1,47 @@
+[
+ {
+  "what": "a clear leaves the kept result on its match, and it comes back (rewritten to compile: the column is not written)",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "  under: \"\",\n",
+  "to": "  under: undefined as unknown as string,\n",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M56: the tapped card on screen puts a plain refusal away as kept (aimed at the test that holds it, row 36)",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "    refusedIs: \"again\",",
+  "to": "    refusedIs: \"kept\",",
+  "unit": [
+   "src/lib/__tests__/a-copy-from-before-a-redraw-is-held-for-the-club.test.tsx"
+  ]
+ },
+ {
+  "what": "Q14: an answer heard after the last word is acted on, on a card on screen",
+  "file": "src/components/usePendingCard.ts",
+  "from": "      if (lastWord.current) return;",
+  "to": "      if (lastWord.current && refusedIs === \"kept\") return;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "Q16: the club's line for strokes sent by another name names that phone's player",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "(sent.kind === \"strokes\" && (own || !seen))",
+  "to": "(sent.kind === \"strokes\" && (own || !seen || !!code))",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "SF3 (C-1) the sentence is not said beside a save that was not taken (rewritten to compile)",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        {resultsOffWords && (\n          <div style",
+  "to": "        {resultsOffWords && !String(saveState).startsWith(\"fail\") && (\n          <div style",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ }
+]
