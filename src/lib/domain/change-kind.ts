@@ -61,6 +61,8 @@ const SCORE_ACTIONS = [
   "match.concession.beneath", "match.concession.again", "match.concession.stands",
   // A result a player's phone sent as the match was being conceded: not taken, and the club is told (24 Dec 2026).
   "match.result-not-taken",
+  // Scores sent over a concession that gave the side that conceded a nine, or made the card level, where a Nassau reads it (25 Dec 2026).
+  "match.late-scores",
   // A match worked again because its round was given the course it was played on (19 Dec 2026).
   "match.course-chosen",
   // A league pair that did not turn up, and the match put back (ruling 7): it is the match's result too.

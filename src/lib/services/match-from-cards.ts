@@ -716,7 +716,7 @@ export async function moveMatchTo(
     );
     if (!wrote.ok) return "closed" in wrote ? { ok: false, error: matchKeptClosed(await roundCalled(eventId, match.stageId)) } : wrote;
     if (wrote.count === 0) continue;
-    if (worked) await recordConcession(eventId, match, worked, enteredBy.name);
+    if (worked) await recordConcession(eventId, match, worked, enteredBy.name, true);
     // A card that landed while this was worked out was not in it: the same second look a card's own save takes.
     const landed = JSON.stringify(JSON.parse(cards)[0]) !== JSON.stringify(JSON.parse(await read())[0]);
     if (landed && next) {
@@ -934,7 +934,7 @@ export async function workAgainOnTheNewCard(
       { maxWait: 5_000, timeout: 15_000 },
     );
     if (count === "completed") return { completed: true };
-    if (count > 0) await recordConcession(eventId, match, worked);
+    if (count > 0) await recordConcession(eventId, match, worked, undefined, true);
     if (count > 0) return { disputeEnded: disputeEnded(match.scoreStatus, worked.scoreStatus) };
   }
   throw new Error("A match played on this course is being changed by somebody else. The card is saved; open that match and save its card again.");

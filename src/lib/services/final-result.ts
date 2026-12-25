@@ -3,17 +3,16 @@ import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/services/action-shared";
 import { concessionBeneath } from "@/lib/services/concession-kept";
 import { matchSideNames } from "@/lib/services/side-names";
-import { nassauStagesIn } from "@/lib/services/expenses";
+import { ninesAskedFor, ninesAskedOnRound } from "@/lib/services/nines-asked";
+import { onTheRecordOnce } from "@/lib/services/on-the-record";
 import { ROW_HELD, concessionUnder, heldAs, type HeldMatch } from "@/lib/domain/entry-under";
 import { concessionStands, lostByAbsence, type Pressing, type Standing } from "@/lib/domain/concession-stands";
 import { absenceOf } from "@/lib/domain/absent-pair";
 import { sidesOf } from "@/lib/domain/drawn-as-seen";
 import { marginRefusal, marginToHoles, resolveMatch, sideThatConceded } from "@/lib/domain/match";
 import { holesIn } from "@/lib/domain/match-started-from";
-import { isLeaguePointsSystem } from "@/lib/domain/league-meeting";
 import {
   NO_NINES,
-  asksForNines,
   nineFrom,
   ninesRefusal,
   ninesToKeep,
@@ -152,21 +151,13 @@ export async function overConcession(input: { standing: Extract<Standing, "stand
   if (!told) return { ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()), match: heldAs(row) };
   if (told.line === null) return { ...told.answer, match: heldAs(row) };
   // Only once the line is there may the phone forget its copy. Never thrown: a phone with no answer would send it again.
-  const recorded = await onTheRecordOnce(row, told.line, phoneOf).then(
+  // The Committee's line: one for each result of a match since it was conceded, however often the phone sent it.
+  const action = "match.result-not-taken";
+  const recorded = await onTheRecordOnce(row, action, told.line, phoneOf ?? undefined).then(
     () => true,
     () => false,
   );
   return { ...(recorded ? clubHasEveryFigure(told.answer) : stoppedKept(told.answer.error, new Date())), match: heldAs(row) };
-}
-
-/** The Committee's line of a result not taken: one for each result of a match since it was conceded, however often the phone sent it. */
-async function onTheRecordOnce(row: RowMet, line: string, phoneOf: string | null): Promise<void> {
-  const action = "match.result-not-taken";
-  const there = await prisma.auditLog.findFirst({
-    where: { eventId: row.eventId, matchId: row.id, action, detail: line, ...(row.scoredAt ? { createdAt: { gte: row.scoredAt } } : {}) },
-    select: { id: true },
-  });
-  if (!there) await logAudit(row.eventId, action, line, { matchId: row.id, actor: phoneOf ?? undefined });
 }
 
 /**
@@ -254,35 +245,5 @@ export async function leftAsConceded(match: { eventId: string; holes: string; un
   return `${names.a} v ${names.b}: left as it was, because ${gave} ${lostByAbsence(match) ? "did not turn up for this match. If the file is right, clear the match" : "conceded this match. If the file is right, undo the concession"} and import again.`;
 }
 
-/**
- * Whether the Final result form asks who won each nine: a Nassau reads this
- * match — a Nassau side game on its round with a stake, or the tournament's
- * match points counted in Nassau — and it is played over eighteen holes. Every
- * other form is unchanged.
- */
-export async function ninesAskedFor(match: { eventId: string; stageId: string; holes: string }): Promise<boolean> {
-  return (await ninesAskedOnRound(match.eventId, match.stageId))(match.holes);
-}
-
-/** The same question for every match of one round, asked of the database once. */
-export async function ninesAskedOnRound(eventId: string, stageId: string): Promise<(holesJson: string) => boolean> {
-  const [games, event] = await Promise.all([
-    prisma.sideGame.findMany({
-      where: { eventId, stageId, kind: "nassau" },
-      select: { kind: true, stageId: true, buyInCents: true, stakeNote: true },
-    }),
-    prisma.event.findUnique({ where: { id: eventId }, select: { leaguePoints: true } }),
-  ]);
-  const leagueNassau = isLeaguePointsSystem(event?.leaguePoints) && event?.leaguePoints === "nassau";
-  const nassauReadsIt = nassauStagesIn(games).has(stageId) || leagueNassau;
-  return (holesJson) => {
-    let holeCount = 18;
-    try {
-      const parsed = JSON.parse(holesJson) as unknown[];
-      if (Array.isArray(parsed) && parsed.length > 0) holeCount = parsed.length;
-    } catch {
-      // The round's usual length.
-    }
-    return asksForNines({ holeCount, nassauReadsIt });
-  };
-}
+// Who asks for the nines is its own file, so that the concession's record may ask it too (`nines-asked.ts`).
+export { ninesAskedFor, ninesAskedOnRound };

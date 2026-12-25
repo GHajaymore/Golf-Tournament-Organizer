@@ -1246,7 +1246,7 @@
 {"k":"help:money:a card in dispute holds its","t":"a card in dispute holds its games until it is settled.","w":11},
 {"k":"guide:special:steps:a cup cut short by weather or light:","t":"a cup cut short by weather or light: press make results final. if a session is never played, making results fi","w":128},
 {"k":"help:board:a cup cut short is decided","t":"a cup cut short is decided on the points played.","w":10},
-{"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":109},
+{"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":144},
 {"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13},
 {"k":"help:withdraw:a stake in a round you","t":"a stake in a round you had started stays in.","w":10},
 {"k":"guide:field:steps:a stake stays in. somebody who had already","t":"a stake stays in. somebody who had already played the round leaves their money in its pots and contests, the o","w":32},

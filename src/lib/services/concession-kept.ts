@@ -13,13 +13,20 @@ import {
   type LineReader,
   type OverTheConcession,
 } from "@/lib/domain/concession-kept";
-import type { WhosePress } from "@/lib/domain/concession-stands";
+import { lostByAbsence, type WhosePress } from "@/lib/domain/concession-stands";
 import { keepsConcession } from "@/lib/domain/cup-lineup";
 import { concessionAlone, concessionUnder, withoutConcession } from "@/lib/domain/entry-under";
+import { sideThatConceded } from "@/lib/domain/match";
 import type { MatchOfTheSheet } from "@/lib/domain/match-start";
+import { holesIn } from "@/lib/domain/match-started-from";
+import { levelMatchPlaysOn, parseMatchTiebreakers } from "@/lib/domain/match-tiebreak";
+import { readResultOnly } from "@/lib/domain/result-only";
+import { lateChangeWords, lateChanges } from "@/lib/domain/scores-after-a-concession";
 import type { HoleResult } from "@/lib/domain/types";
 import { logAudit } from "@/lib/services/action-shared";
 import { matchStartsFor } from "@/lib/services/match-start";
+import { ninesAskedFor } from "@/lib/services/nines-asked";
+import { onTheRecordOnce } from "@/lib/services/on-the-record";
 import { matchSideNames } from "@/lib/services/side-names";
 import { effectiveScoreStatus } from "@/lib/services/tournament";
 import { allowsAutoConfirm, cleanSettings } from "@/lib/tournament-settings";
@@ -114,21 +121,59 @@ export async function cardsInOverConcession(eventId: string, matchId: string): P
   return cardsInOverConcessionWords(match, startHole, await matchSideNames(match));
 }
 
+type RowOver = MatchOfTheSheet & { id: string; forfeitedBy: string; absentSide: string; resultOnly: string; scoredAt: Date | null };
+type Wrote = { holes: string; forfeitedBy?: string; absentSide?: string; under?: string; resultOnly?: string };
+
 /**
  * The history's line, once a write that set a concession aside, brought one back, or left one standing over a card the side that
  * conceded has now won has landed. Nothing for any other write. Never the last in a cup, where the scores are stored beside it.
+ *
+ * And what scores sent over a concession that stands did to a Nassau (`recordLateScores`), in a cup too. Not where the match was only
+ * given another course (`movedCourse`): its holes came out otherwise, and nobody sent a score.
  */
-export async function recordConcession(
-  eventId: string,
-  was: MatchOfTheSheet & { id: string; forfeitedBy: string; absentSide: string },
-  wrote: { holes: string; forfeitedBy?: string; absentSide?: string; under?: string },
-  actor?: string,
-): Promise<void> {
+export async function recordConcession(eventId: string, was: RowOver, wrote: Wrote, actor?: string, movedCourse = false): Promise<void> {
   const moved = concessionMoved(was, wrote) !== null;
   if (!moved && was.forfeitedBy === "") return;
   const startOf = await matchStartsFor(eventId);
   const now = startOf({ ...was, holes: wrote.holes }).startHole;
   const line = moved ? concessionOnRecord(was, wrote, now) : concessionStoodOver(was, wrote, { was: startOf(was).startHole, now });
-  if (line?.action === CONCESSION_STANDS && (await concessionTerms(was.id)).cup) return;
-  if (line) await logAudit(eventId, line.action, line.detail, { matchId: was.id, actor });
+  const beside = line?.action === CONCESSION_STANDS && (await concessionTerms(was.id)).cup;
+  if (line && !beside) await logAudit(eventId, line.action, line.detail, { matchId: was.id, actor });
+  if (!moved && !movedCourse) await recordLateScores(eventId, was, wrote, { was: startOf(was).startHole, now }, actor);
+}
+
+/**
+ * Recent changes, once for each thing they did (F2, 25 Dec 2026): scores sent over a concession that stands gave the side that conceded
+ * a nine, or made the card level in a round that goes to extra holes. Said only where a Nassau reads the match, and never of a pair
+ * that did not turn up, whose holes are not read. Nothing is asked of the database for a save that did neither.
+ *
+ * NEVER THROWN: the score is stored by then, and the prizes and the draw still follow it.
+ */
+async function recordLateScores(eventId: string, was: RowOver, wrote: Wrote, starts: { was: number; now: number }, actor?: string): Promise<void> {
+  const gave = sideThatConceded(was);
+  if (gave === null || lostByAbsence(was) || (wrote.forfeitedBy ?? was.forfeitedBy) !== was.forfeitedBy) return;
+  const now = { holes: wrote.holes, resultOnly: wrote.resultOnly ?? was.resultOnly };
+  const changes = lateChanges(
+    { holes: holesIn(was.holes), startHole: starts.was, resultOnly: readResultOnly(was) },
+    { holes: holesIn(now.holes), startHole: starts.now, resultOnly: readResultOnly(now) },
+    gave,
+  );
+  if (changes.length === 0) return;
+  try {
+    if (!(await ninesAskedFor({ eventId, stageId: was.stageId, holes: now.holes }))) return;
+    const playsOn = changes.some((c) => c.leg === "level") && (await levelPlaysOnIn(was.stageId));
+    const names = await matchSideNames({ eventId, playerAId: was.playerAId ?? "", playerBId: was.playerBId ?? "", teamAId: was.teamAId ?? "", teamBId: was.teamBId ?? "" });
+    const action = "match.late-scores";
+    for (const change of changes) {
+      if (change.leg === "level" && !playsOn) continue;
+      await onTheRecordOnce({ id: was.id, eventId, scoredAt: was.scoredAt }, action, lateChangeWords(change, names, gave), actor);
+    }
+  } catch (err) {
+    console.error("scores were saved over a concession and Recent changes has no line of what they did to a Nassau", err);
+  }
+}
+
+async function levelPlaysOnIn(stageId: string): Promise<boolean> {
+  const round = await prisma.stage.findUnique({ where: { id: stageId }, select: { type: true, event: { select: { matchTiebreakers: true } } } });
+  return !!round && levelMatchPlaysOn(round.type, parseMatchTiebreakers(round.event.matchTiebreakers));
 }
