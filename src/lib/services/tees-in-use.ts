@@ -10,7 +10,7 @@ import { nothingToPutOn, removalRefusal, teesPutOnRounds, teesSavedFrom, type Ho
 import { isMatch } from "../tournament-shape";
 import { playedOnBy } from "./courses";
 import { chosenTeeFor, courseIdPlayed, EVENT_CARD, keepsNoSet, TEE_CARD, teeForPlay, teesForRound, type PlayedAt, type TeeChain } from "./handicaps";
-import { roundsFactsFor } from "./round-change";
+import { roundsFactsFor, roundsFactsOn } from "./round-change";
 import { notTheClubs } from "./set-of-tees-in-use";
 
 /**
@@ -171,18 +171,39 @@ export interface KeptNoSet {
  * the tournament's set wrote it on the tournament and cleared the mark: a round naming no course was then given every set
  * again, and 20.6 was 29 off the second course's Blue, against the first course's par 71, where 21 is right.
  */
-export async function roundsThatKeepTheirTees(
-  eventId: string,
-  teeId: string | null,
-): Promise<{ keeps: RoundKeeps[]; excused: string[]; said: string | null; noSet: KeptNoSet | null }> {
+export async function roundsThatKeepTheirTees(eventId: string, teeId: string | null): Promise<TeesKept> {
+  return teesKept(prisma, eventId, teeId, roundsFactsFor(eventId));
+}
+
+/** The same, on the caller's transaction, once it holds the Event lock and the set the tournament holds, or a round, has moved since the ask outside. */
+export async function roundsThatKeepTheirTeesUnderLock(tx: Prisma.TransactionClient, eventId: string, teeId: string | null): Promise<TeesKept> {
+  return teesKept(tx, eventId, teeId, roundsFactsOn(tx, eventId));
+}
+
+interface TeesKept {
+  keeps: RoundKeeps[];
+  excused: string[];
+  said: string | null;
+  noSet: KeptNoSet | null;
+  /** The rounds as this was worked out from them: where each is played and the tees of its own (`sameRounds`). */
+  rounds: RoundAsRead[];
+}
+type RoundAsRead = { id: string; courseId: string | null; teeId: string | null };
+
+/** No round was moved, given tees of its own or taken off them, added or removed between the two readings. */
+export const sameRounds = (before: readonly RoundAsRead[], now: readonly RoundAsRead[]): boolean =>
+  before.length === now.length && now.every((r) => before.some((b) => b.id === r.id && b.courseId === r.courseId && b.teeId === r.teeId));
+
+async function teesKept(db: Prisma.TransactionClient, eventId: string, teeId: string | null, asked: ReturnType<typeof roundsFactsFor>): Promise<TeesKept> {
+  const offered = { course: playedOnBy(eventId) };
   const [event, stages, tees, facts] = await Promise.all([
-    prisma.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
-    prisma.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
-    teesOf(prisma, { course: playedOnBy(eventId) }),
-    roundsFactsFor(eventId),
+    db.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, courseMode: true, ...EVENT_CARD } }),
+    db.stage.findMany({ where: { eventId }, select: { id: true, position: true, courseId: true, teeId: true }, orderBy: [{ position: "asc" }, { id: "asc" }] }),
+    teesOf(db, offered),
+    asked,
   ]);
-  if (!event || !facts) return { keeps: [], excused: [], said: null, noSet: null };
-  const courses = await prisma.course.findMany({ where: { id: { in: [...new Set(tees.map((t) => t.courseId))] } }, select: { id: true, name: true } });
+  if (!event || !facts) return { keeps: [], excused: [], said: null, noSet: null, rounds: stages };
+  const courses = await db.course.findMany({ where: { id: { in: [...new Set(tees.map((t) => t.courseId))] } }, select: { id: true, name: true } });
   const nameOf = (id: string) => tees.find((t) => t.id === id)?.name ?? "";
   const after = { ...event, defaultTeeId: teeId, defaultTeeKept: false };
   const newCourse = teeId ? (tees.find((t) => t.id === teeId)?.courseId ?? null) : null;
@@ -235,9 +256,9 @@ export async function roundsThatKeepTheirTees(
     const set = nameOf(teeId);
     const at = courses.find((c) => c.id === newCourse)?.name ?? "";
     const refused = taking.length === 0 ? nothingToPutOn(at, set) : null;
-    return { keeps, excused, said: refused ? null : teesPutOnRounds(set, at, taking, onTheIndex, lines), noSet: { courseId: newCourse, leave, refused } };
+    return { keeps, excused, said: refused ? null : teesPutOnRounds(set, at, taking, onTheIndex, lines), noSet: { courseId: newCourse, leave, refused }, rounds: stages };
   }
-  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null, noSet: null };
+  return { keeps, excused, said: keeps.length > 0 ? teesSavedFrom(teeId ? nameOf(teeId) : null, from, lines) : null, noSet: null, rounds: stages };
 }
 
 /**

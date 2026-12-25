@@ -29,6 +29,7 @@ import { noticeTakeShows } from "./the-notice-take-shows";
  *           checked by you"); this secretary, whose list was drawn before, presses Take: Saved, `already`, nothing written, the
  *           checked-by stamp still theirs, the same sentence as LB-S3.
  *   LB-S4   A press that says nothing of what it saw: CARD_CHANGED, word for word (the Principal Engineer's design of 23 Dec); never written.
+ *           LB-S4b the same of one that does not say the directory's card it was shown (D22, `shown`).
  *
  * LB-S1 TO LB-S4 (AND LB-S1w) ARE BUILT TO THE PRINCIPAL ENGINEER'S DESIGN of 23 Dec (`design-check-source-saw-2026-12-23.md`):
  * `applySourceCard(courseId, played, { saw: { pars, strokeIndex } })`, `saw` the card Check source compared (its `compared`), the
@@ -113,8 +114,9 @@ vi.mock("@/lib/services/course-directory", async (importOriginal) => {
 
 const { saveClubCourse, applySourceCard } = await import("@/app/actions/courses");
 type Card = Parameters<typeof saveClubCourse>[0];
-/** What Take the directory's card says it saw: the club's card as Check source compared it (the PE's design; see the head). */
-type TakePress = { saw: { pars: number[]; strokeIndex: number[] } };
+/** What Take the directory's card says it saw: the club's card and the directory's as Check source compared them (the PE's design; D22). */
+type TakeCard = { pars: number[]; strokeIndex: number[] };
+type TakePress = { saw: TakeCard; shown?: TakeCard };
 const takeTheDirectorysCard = applySourceCard as unknown as (courseId: string, played?: PlayedCardChoice, press?: TakePress) => ReturnType<typeof applySourceCard>;
 
 /** The plain client, for set-up, the other organizer and clean-up: never hooked. */
@@ -330,7 +332,7 @@ describe("Save course with 'keep history': a seen press is answered in the look-
  * with no word. Built to the PE's design of `saw` on this door (see the head of the file).
  */
 describe("Take the directory's card says what Check source compared, and is refused over a card it never saw (Two more, 1)", () => {
-  const compared = saw({}, { pars: PARS, strokeIndex: SI }) as TakePress;
+  const compared = saw({ shown: { pars: directory.pars, strokeIndex: directory.strokeIndex } }, { pars: PARS, strokeIndex: SI }) as unknown as TakePress;
 
   it("LB-S1 Check source compared the club's card; another organizer's 7th-hole par stored since; taken: refused in the Check source sentence, their card kept", async () => {
     await plain.course.update({ where: { id: ids.course }, data: { pars: J(PARS_THEIRS) } });
@@ -455,6 +457,16 @@ describe("Take the directory's card says what Check source compared, and is refu
     }
   });
 
+  it("LB-S3y the directory's pars and stroke indexes are held already, but with yards nobody compared: no resend, so refused in the Check source sentence, and those yards stay", async () => {
+    const theirYards = directory.yards.map((y) => y + 10);
+    await plain.course.update({ where: { id: ids.course }, data: { pars: J(directory.pars), strokeIndex: J(directory.strokeIndex), yards: J(theirYards) } });
+    const before = await stamped();
+    const said = await takeTheDirectorysCard(ids.course, "ask", compared);
+    expect(await stamped(), "yards another organizer saved since the check were written over, or the card stamped checked").toEqual(before);
+    expect(said.ok, "a press that is no resend was answered yes").toBe(false);
+    expect(straight(said.error)).toBe(CHECK_SOURCE_AGAIN);
+  });
+
   it("LB-S4 a press that says nothing of what it saw (a page open across a release): refused with CARD_CHANGED, word for word; never written", async () => {
     const said = await takeTheDirectorysCard(ids.course, "ask");
     expect(await card(), "a press that said nothing of what Check source compared took the directory's card").toEqual({ pars: PARS, strokeIndex: SI });
@@ -463,5 +475,12 @@ describe("Take the directory's card says what Check source compared, and is refu
     expect(said.error ?? "", "refused with no words").not.toBe("");
     // The PE's design, decision 4: a press that said nothing is answered with the constant, word for word.
     expect(said.error, "a press that said nothing of what it saw is not answered CARD_CHANGED, word for word").toBe(CARD_CHANGED);
+  });
+
+  it("LB-S4b a press that says the club's card and not the directory's it was shown (D22): the same words, never written", async () => {
+    const said = await takeTheDirectorysCard(ids.course, "ask", { saw: compared.saw });
+    expect(await card(), "a press that does not say which directory card it was shown took whatever the directory holds now").toEqual({ pars: PARS, strokeIndex: SI });
+    expect((await stamped()).verifiedAt).toBeNull();
+    expect(said).toMatchObject({ ok: false, error: CARD_CHANGED });
   });
 });

@@ -1,6 +1,6 @@
 import "server-only";
 import { cache } from "react";
-import { COURSE_REF, roundCard as roundCardOf } from "./course-resolution";
+import { courseCalled, COURSE_REF, roundCard as roundCardOf } from "./course-resolution";
 import { playedOnBy } from "./courses";
 import { roundHandicapRows } from "./round-handicap";
 import { roundCourseHandicaps, flightTeeByPlayer, FIELD_PLAYER, TEE_CARD } from "./handicaps";
@@ -24,7 +24,12 @@ import { parseTeeSheet } from "../domain/tee-sheet";
 import { roundStrokes } from "./round-cards";
 import { combinedBalances } from "../domain/expenses";
 import { stakesInHand, THE_POT, THE_POT_NAME } from "../domain/pot-in-hand";
-import { completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
+import { BOARDS_NEED_AN_INDEX_FROM, completedBefore, SIDE_GAME_RULES_FROM } from "../domain/rule-dates";
+import { netSkinsRefusedWords, whyNoStrokes, type GameNotWorkedOut } from "../domain/board-without-an-index";
+import type { CourselessReader } from "../domain/round-without-a-course";
+import { roundKicker, roundLabel } from "../domain/round-label";
+import { courseModeOf } from "../domain/venue";
+import { isFinished } from "../domain/lifecycle-state";
 import { isMatch, signsCards } from "../tournament-shape";
 import { aLeaversCardCounts } from "../domain/left-the-field";
 import { cardHoldsTheMoney } from "../domain/money-layout";
@@ -32,6 +37,7 @@ import { anyNotStarted, roundFieldFor } from "./round-field";
 import { loadEventState } from "./tournament";
 import { pickedUpHoles, pointsTableOf } from "../domain/card-points";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
+import { stakesKept, type StakeKept } from "../domain/who-is-in";
 
 /**
  * A week's skins pot, resolved into money.
@@ -61,6 +67,8 @@ export interface SkinsPotView {
    * leaves whoever holds it personally short the difference.
    */
   readonly entrantIds: readonly string[];
+  /** The ones among them who are not in `field` below (left, or not in this group now): the picker gives them a box too. */
+  readonly stakesKept: readonly StakeKept[];
   /**
    * Asked to join and not yet paid. Listed so somebody in the bet can see the
    * request and take the money — an ask nobody is shown is an ask that was
@@ -82,6 +90,18 @@ export interface SkinsPotView {
    * "some holes have no score yet". Never on a closed round, nor a casual one (nobody signs a casual card).
    */
   readonly cardsNotReturned: boolean;
+  /**
+   * The same wait on a round of SIDES' stroke-play cards (`PlayerStrokes.bySide`; Golf Product Lead, 24 Dec 2026): every
+   * hole is in, and nobody can return a side's card, so the pot is final when the round is closed and the screen says
+   * that. Never together with `cardsNotReturned`.
+   */
+  readonly finalAtTheClose: boolean;
+  /**
+   * A net pot on a round whose card has no stroke index, or no card (golf ruling, 24 Dec 2026): nobody can say on which hole a stroke
+   * falls, so no skin of it is worked, live or completed, and `netSkinsWords` stands where its skins and its money would. REQUIRED:
+   * a screen that draws the empty working instead says nobody won a hole. Null for a gross pot, and where the strokes can be given.
+   */
+  readonly notWorkedOut: GameNotWorkedOut | null;
   readonly transfers: readonly Transfer[];
   readonly nameById: Readonly<Record<string, string>>;
   /** Per-hole detail, so the working is visible rather than asserted. */
@@ -119,6 +139,27 @@ export async function potScopeOn(stageId: string, net: boolean, groupKey: string
   });
   if (existing && isSkinsScope(existing.scope)) return existing.scope;
   return roundPotKey(stage).scope;
+}
+
+/**
+ * WHY NET SKINS MAY NOT BE PLAYED ON THIS ROUND, or null (golf ruling, 24 Dec 2026, item 2): its card has its pars and no stroke index.
+ * Asked where a pot is started or given something to play for, on a draft and a live tournament alike. A round nobody has chosen a
+ * course for, and one with no card at all, are let through: the card may still come, and the working holds the pot until it does.
+ */
+export async function netSkinsRefusal(stageId: string, reader: CourselessReader): Promise<string | null> {
+  const stage = await prisma.stage.findUnique({
+    where: { id: stageId },
+    select: { eventId: true, holes: true, nine: true, courseId: true, description: true, event: { include: COURSE_REF } },
+  });
+  if (!stage || (!stage.courseId && courseModeOf(stage.event.courseMode) === "open")) return null;
+  const venue = stage.courseId ? await prisma.course.findUnique({ where: { id: stage.courseId } }) : null;
+  if (whyNoStrokes(roundCardOf(stage, stage.event, venue)) !== "no-index") return null;
+  const stages = await prisma.stage.findMany({ where: { eventId: stage.eventId }, orderBy: { position: "asc" }, select: { id: true, position: true, type: true } });
+  return netSkinsRefusedWords({
+    round: roundKicker(stage.description, roundLabel(stages, stageId) || "this round"),
+    course: courseCalled(stage.event, venue),
+    reader,
+  });
 }
 
 /** One pot, worked out once a draw: the round's line and the settle-up both ask for it. An action works it out afresh. */
@@ -298,6 +339,15 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
    * those calling it.
    */
   const roundCard = roundCardOf(stage, event, roundCourse);
+
+  /**
+   * NET SKINS ARE NOT WORKED OFF A CARD THAT CANNOT SAY WHERE A STROKE FALLS (golf ruling, 24 Dec 2026, item 2 and A4). Eighteen
+   * noughts ranked are 1 to 18 in hole order, and no index at all is an 18 on every hole: either pays somebody the Rules do not. So the
+   * whole round's card is asked, whichever nine the pot is over, and closing the round does not end the wait. Completing it does, and
+   * every stake goes back. A tournament completed before the day keeps the pot it was paid on.
+   */
+  const why = net && !completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? whyNoStrokes(roundCard) : null;
+  const notWorkedOut = why && { why, course: courseCalled(event, roundCourse), over: isFinished(event.status) };
 
   /**
    * Ranked 1..N for the holes actually being played.
@@ -560,6 +610,8 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
    */
   const table = pointsTableOf(stage.scoringBasis, stage.format);
   const cardFor = (p: (typeof inPot)[number]): (number | null)[] => {
+    // No card is read, so no hole is won or carried and nobody has a skin.
+    if (notWorkedOut) return [];
     // The leaver rule first, on the card as returned: a recorded pick-up is a score, so it leaves no hole blank.
     const full = countedCard(p);
     if (full.length === 0) return [];
@@ -627,17 +679,20 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
    * so the pot is provisional until it is signed or approved, or the round is closed (which releases it, as above). A
    * card the leaver rule drops is no card and waits for nothing. A casual round is exempt: nobody signs its cards, so
    * there every hole in is final, as the 11 Dec rule has it. "Open pays what the close pays" still holds: once every
-   * counting card is returned, this is the pot the close would pay.
+   * counting card is returned, this is the pot the close would pay. A side's stroke-play card is returned by the close
+   * alone (`PlayerStrokes.bySide`), so a pot on one, the club's or a group's, waits for it.
    */
-  const returnedBy = new Map(cards.map((c) => [c.playerId, c.returned]));
+  const cardBy = new Map(cards.map((c) => [c.playerId, c]));
   const cardsSigned = signsCards(event.shape);
-  const cardsNotReturned =
-    !roundClosed &&
-    inPot.some(
-      (p) =>
-        countedCard(p).slice(from, to).some((s) => s != null) &&
-        cardHoldsTheMoney({ returned: returnedBy.get(p.id) ?? false, cardsSigned }),
-    );
+  const holdingThePot = roundClosed
+    ? []
+    : inPot.filter(
+        (p) =>
+          countedCard(p).slice(from, to).some((s) => s != null) &&
+          cardHoldsTheMoney({ returned: cardBy.get(p.id)?.returned ?? false, cardsSigned }),
+      );
+  const waitsOnCards = holdingThePot.length > 0;
+  const waitsOnASide = holdingThePot.some((p) => cardBy.get(p.id)?.bySide === true);
 
   /**
    * EVERY HOLE IS ANSWERED (11 Dec 2026): the round is closed, or every entrant has recorded every hole. A recorded
@@ -664,7 +719,7 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
 
   const result =
     inPot.length > 0
-      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute || cardsNotReturned)
+      ? skinsPot(outcome, pot?.buyInCents ?? 0, inPot.map((p) => p.id), unplayed, inDispute || waitsOnCards || (notWorkedOut !== null && !notWorkedOut.over))
       : null;
 
   return {
@@ -676,12 +731,15 @@ async function readSkinsPot(eventId: string, stageId: string, net: boolean, scop
     // So the card can stop asking "which holes" of a round that has only nine.
     roundHoles: stage.holes,
     entrantIds,
+    stakesKept: stakesKept(entrantIds, offered.map((p) => p.id), players),
     pendingIds,
     field: offered.map((p) => ({ id: p.id, name: p.name, playing: returned(p.id) })),
     result,
     inDispute: !!result && inDispute,
     // Only when that is ALL it waits on: a hole really blank, or a dispute, is said in its own words.
-    cardsNotReturned: !!result && !inDispute && unplayed === 0 && cardsNotReturned,
+    cardsNotReturned: !!result && !notWorkedOut && !inDispute && unplayed === 0 && waitsOnCards && !waitsOnASide,
+    finalAtTheClose: !!result && !notWorkedOut && !inDispute && unplayed === 0 && waitsOnASide,
+    notWorkedOut,
     // No settle-up list while the pot can still change. A skin carries, so one
     // unplayed hole can move the whole pot — a "X pays Y £Z" list offered before
     // every hole is in invites a handover that the last group then overturns
@@ -750,7 +808,8 @@ export async function skinsSeasonFor(eventId: string): Promise<SkinsSeasonRow[]>
   // shows "+£30 over 3 weeks" that can finish square. weeksPlayed counts only
   // settled weeks too, for the same reason.
   const results = weeks
-    .filter((w): w is SkinsPotView => !!w && !!w.result && !w.result.provisional)
+    // Nor one that could not be worked out, live or completed: it was no week of skins (golf ruling, 24 Dec 2026).
+    .filter((w): w is SkinsPotView => !!w && !!w.result && !w.result.provisional && !w.notWorkedOut)
     .map((w) => w.result!);
   const nameById: Readonly<Record<string, string>> = weeks.find((w) => w)?.nameById ?? {};
 

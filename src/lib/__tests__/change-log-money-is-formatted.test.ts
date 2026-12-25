@@ -53,7 +53,9 @@ describe("money in the change log is formatted for the event's currency", () => 
     (file) => {
       const src = readSource(`${DIR}/${file}`);
       expect(src).toMatch(/from "@\/lib\/domain\/money-format"/);
-      expect(src).toMatch(/money\([^)]*currencyForEvent\(/);
+      // Inline, or the event's currency read once and handed to the formatter (piece D: a door that words a refusal and its log
+      // line from the same currency reads it once).
+      expect(src).toMatch(/money\([^)]*currencyForEvent\(|const (\w+) = await currencyForEvent\(eventId\);[\s\S]*money\(\w+, \1\)/);
     },
   );
 });

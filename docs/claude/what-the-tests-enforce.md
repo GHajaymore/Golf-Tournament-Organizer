@@ -34,6 +34,11 @@ impossible. Extend these rather than working around them.
 
 Added after the move (the list above is the original, kept whole by `claude-md-is-whole.test.ts`):
 
+- `an-id-a-page-sends-is-read-as-one-id.test.ts` (2026-12-24) — an id a page sends is read as one id
+  (`oneId`, `String(...)`, a refusal by its type, or `findUnique`) before a query that finds or
+  changes rows by comparing a field is given it, in every server action and through the functions it
+  hands the id to. It names the action, the argument and the query. Its reader is `ids-a-page-sends.ts`,
+  whose header says what it cannot see. It does not ask whose row it is: that is `audit-idor`.
 - `side-effects-are-listed.test.ts` (2026-12-11) — `sideEffects` in `package.json` tells webpack which
   modules do something just by being imported; every other module is left out of a screen's script when
   nothing there uses it. So a module imported for its effect alone (`import "@/components/print-face"`)
@@ -260,3 +265,4 @@ runtime` — a `"use server"` export is a public endpoint; validate payloads at 
 - `a-private-board-is-private-everywhere.test.ts` (2026-12-14) — every screen that draws a standing asks `canSeeLeaderboard` (or the public pages' `isLeaderboardPublic`), every console screen a player can open and every `/me` screen is classified as carrying a standing or not, the menu and `requireScreen` read the one `STANDINGS_SCREENS`, and no `.tsx` reads `moneyFor` or `roundMoneyFor` itself. A new screen is red until it is classified. Has planted controls. Its siblings read real rows (`.audit.test.ts`) and walk it as the people (`e2e/a-private-board-is-private.spec.ts`).
 - `a-handicap-box-can-type-a-plus.test.ts` (2026-12-18) — an `<input>` whose name, label, id or value says handicap or index may not open a digits-only keypad (`inputMode` decimal/numeric, `type="number"`): the iPhone decimal keypad has no "+", so "+2.4" could not be typed. An allowance or a share is a percent and keeps its digits. Controls: the boxes known today are found, and each way of naming a box is refused when planted.
 - `a-box-never-decides-nothing-changed.test.ts` (2026-12-19) — no screen decides for itself that nothing changed by comparing what is typed with the figure it was drawn with: after a save, or a lost answer, that is not what the club holds, and the old value put back is never sent. A box that saves as it is left uses `useTypedBoxes`; a form with a Save button uses `useStoredFacts`. It reads every `onBlur`, every `disabled={…}`, every `dirty`/`changed`/`unsaved` value and every function that presses an action, in the `.tsx` files only: a comparison moved into a helper file is not seen. Each comparison is in a judged list with its reason; five forms are there as STILL OPEN. Controls: each way the faulty forms asked it is found when planted.
+- `every-writer-of-a-format-asks-its-course-card.test.ts` (2026-12-24, golf ruling) — every write of a round in `src` whose data holds a format or a scoring basis, by name, through a value named earlier or handed in, asks `cardStopsTheChange` before it, or is named with the reason it need not. `every-score-writer-asks-for-the-course.test.ts` now holds each door of a score to saying whether strokes or a result is coming in. Both have planted controls.

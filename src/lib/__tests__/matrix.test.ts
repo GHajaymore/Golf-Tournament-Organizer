@@ -125,6 +125,8 @@ import { formatFitsRound } from "@/lib/domain/round-choices";
 import { needsCommitteeFigure } from "@/lib/domain/committee-figure";
 import { defaultTeeFor } from "@/lib/domain/venue";
 import { teeForPlay, teeViewsOf, roundCourseHandicaps, rosterTeeId, teesForRoster } from "@/lib/services/handicaps";
+import { divisionFiguresOf, type DivisionRound } from "@/lib/services/division-handicap";
+import { divisionFigure } from "@/lib/domain/division-figure";
 import { teesOwedFact } from "@/lib/domain/launch-check";
 import { figureRefusal } from "@/lib/domain/committee-figure";
 import { everyRoundCounts } from "@/lib/domain/league-of";
@@ -2622,7 +2624,7 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
           }
           /**
            * THE ROSTER (flights, registration, flights made by handicap), with no round in hand, built as the event-wide map is
-           * (`tournament.ts`, `regroup.ts`): the Handicap Index as it is, never B's first set (20.6 was 26 there; "Keeps no set", 4).
+           * (`tournament.ts`): the Handicap Index as it is, never B's first set (20.6 was 26 there; "Keeps no set", 4).
            */
           const roster = courseHandicapMap(
             players.map((p) => ({ ...p, flightTeeId: null })),
@@ -2635,6 +2637,24 @@ describe("matrix: a tournament that keeps no set, on every field size (D19-29-FO
           for (const p of players) {
             const got = roster.exact(p.id);
             if (got === undefined || Math.abs(got - Math.round(p.handicap * 10) / 10) > 1e-9) wrong.push(`${policy}, the roster, ${p.id} ${p.handicap}: ${got}, by hand the index`);
+          }
+          /**
+           * FLIGHTS MADE BY HANDICAP (`divisionFiguresOf`), whichever course the first round is at: the same figure, and one
+           * player in three put on Blue is ordered on Blue, on B's par 72, though Round 1 names no course ("roster tees keeps no set").
+           */
+          const field = players.map((p, i) => ({ ...p, teeId: i % 3 === 0 ? "blue" : null }));
+          for (const first of [rounds[0], rounds[2], rounds[3]]) {
+            const stages: DivisionRound[] = [
+              { type: "Stroke Play Round", position: 1, holes: 18, courseId: "second", teeId: null },
+              { type: "Stroke Play Round", position: 0, holes: 18, ...first.stage },
+            ];
+            const figures = divisionFiguresOf({ tees, rounds: stages, event, field, flightTeeOf: new Map() });
+            for (const p of field) {
+              const i10 = Math.round(p.handicap * 10);
+              const want = p.teeId && policy === "own" ? onB(i10, "blue") : i10 / 10;
+              const got = divisionFigure(figures, p);
+              if (Math.abs(got - want) > 1e-9) wrong.push(`${policy}, flights, first ${first.label}, ${p.id} ${p.handicap} ${p.teeId ?? "no set"}: ${got}, by hand ${want}`);
+            }
           }
         }
         expect(wrong).toEqual([]);
@@ -8553,7 +8573,7 @@ describe("matrix: a round's money waits for returned cards", () => {
         for (let mix = 0; mix < 4 ** 4; mix += 1) {
           // Each card: 0 full and returned, 1 full and only entered, 2 a hole short and returned, 3 a hole short and entered.
           const kinds = [0, 1, 2, 3].map((i) => Math.floor(mix / 4 ** i) % 4);
-          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0 }));
+          const cards = kinds.map((k, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: k < 2 ? FULL : SHORT, returned: k % 2 === 0, bySide: false }));
           const got = roundMoneyFinality({
             stageId: "r1",
             holeCount: 18,
@@ -8569,9 +8589,46 @@ describe("matrix: a round's money waits for returned cards", () => {
           if (got.final !== want) wrong.push(`${kinds.join("")}: final ${got.final}, want ${want}`);
           const toReturn = cardsSigned ? kinds.filter((k) => k % 2 === 1).length : 0;
           if (got.cardsToReturn !== toReturn) wrong.push(`${kinds.join("")}: ${got.cardsToReturn} to return, want ${toReturn}`);
+          // A single player's card can be returned before the close, so his round never says it waits for the close.
+          if (got.waitsForTheClose) wrong.push(`${kinds.join("")}: said to wait for the close`);
         }
         expect(wrong).toEqual([]);
       });
+    }
+  }
+
+  /**
+   * A SIDE'S STROKE-PLAY CARD (Golf Product Lead, 24 Dec 2026): returned by the close or the completion and by nothing else,
+   * so an open signed round of them is never final, however full. The words follow: "final when the round is closed" is true
+   * only once every hole of every card the round is owed is in. Every mix of four cards full or a hole short, with the
+   * field in and with two more players still to come.
+   */
+  for (const cardsSigned of [true, false]) {
+    for (const closing of ["open", "closed", "completed"] as const) {
+      for (const owed of [4, 6]) {
+        it(`a side's four cards, ${cardsSigned ? "signed" : "casual"}, ${closing}, ${owed} players in the round: every mix`, () => {
+          const wrong: string[] = [];
+          for (let mix = 0; mix < 2 ** 4; mix += 1) {
+            const full = [0, 1, 2, 3].map((i) => Math.floor(mix / 2 ** i) % 2 === 0);
+            const got = roundMoneyFinality({
+              stageId: "r1",
+              holeCount: 18,
+              cards: full.map((f, i) => ({ stageId: "r1", playerId: `p${i}`, strokes: f ? FULL : SHORT, returned: false, bySide: true })),
+              cardsSigned,
+              matches: [],
+              eventCompleted: closing === "completed",
+              expectedCards: owed,
+              roundClosed: closing === "closed",
+            });
+            const everyHoleIn = full.every(Boolean) && owed === 4;
+            const want = closing !== "open" || (!cardsSigned && everyHoleIn);
+            if (got.final !== want) wrong.push(`${full.join()}: final ${got.final}, want ${want}`);
+            const wait = closing === "open" && cardsSigned && everyHoleIn;
+            if (got.waitsForTheClose !== wait) wrong.push(`${full.join()}: waits for the close ${got.waitsForTheClose}, want ${wait}`);
+          }
+          expect(wrong).toEqual([]);
+        });
+      }
     }
   }
 });
@@ -8625,6 +8682,111 @@ describe("matrix: the tees a field plays when nobody chose, or a women's set was
       expect(wrong).toEqual([]);
     });
   }
+});
+
+/**
+ * Fault H (22 Dec 2026), the Golf Pro's ruling 3: a field is put in flights by each player's EXACT Course Handicap off the
+ * tees they play in the FIRST PLAYING ROUND. Every way a tournament can say where that round is and off what: one course
+ * ticked or two (either listed first), the round's course or the tournament's, the tournament's tees named here or at the
+ * other course, the round's own tees, and a first round that is not first in the list nor first by position.
+ *
+ * Rule 6.1 worked in whole numbers, a route the code does not take: the index in tenths, ratings in tenths, so
+ * n = Index10 x Slope + (CR10 - Par10) x 113 is the Course Handicap in 1130ths. An unrated set converts nothing: n = Index10 x 113.
+ * The par is the CARD's: A's holes add to 71, B's to 72.
+ *
+ *   A White 70.1 / 125   n = 125 i - 1017      A Red 67.0 / 113   n = 113 i - 4520      B White 72.4 / 130   n = 130 i + 452
+ *
+ * Off A White, A Red for the two with their own: 2.0 1483 | 5.0 5233 | 9.6 10983 | 10.0 11483 | 20.6 24733 | 29.0R 28250 |
+ * 24.0 28983 | 35.0R 35030 | 30.0 36483. 9.6 and 10.0 are both 10 in whole strokes and 10.0 entered first, so a draw on the
+ * whole number puts them the other way round across the first band's edge.
+ */
+describe("matrix: the flights are made off the first playing round's tees, wherever it is said", () => {
+  const PARS_A = [4, 5, 3, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 4, 3, 4, 4];
+  const PARS_B = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 4, 3, 4, 5, 4, 3, 4, 5];
+  const SI = JSON.stringify(Array.from({ length: 18 }, (_, i) => i + 1));
+  const set = (id: string, position: number, courseRating: number, slopeRating: number, par: number) => ({
+    id, name: `zz ${id}`, gender: "", position, courseRating, slopeRating, par, pars: "[]", yards: "[]", strokeIndex: "[]",
+  });
+  const courseOf = (id: string, pars: number[], tees: ReturnType<typeof set>[]) =>
+    teeViewsOf({ id, name: `zz ${id}`, pars: JSON.stringify(pars), yards: "[]", strokeIndex: SI, tees });
+  const A = courseOf("A", PARS_A, [set("Agold", 0, 0, 0, 71), set("Awhite", 1, 70.1, 125, 71), set("Ared", 2, 67.0, 113, 71)]);
+  const B = courseOf("B", PARS_B, [set("Bgold", 0, 0, 0, 72), set("Bwhite", 1, 72.4, 130, 72)]);
+  /** In tenths, per set; an unrated set is the index itself. */
+  const RULE: Record<string, (i: number) => number> = {
+    Awhite: (i) => 125 * i + (701 - 710) * 113,
+    Ared: (i) => 113 * i + (670 - 710) * 113,
+    Bwhite: (i) => 130 * i + (724 - 720) * 113,
+    bare: (i) => 113 * i,
+  };
+  /** In the order they entered, which is their seed: not the order they come out in. */
+  const FIELD = [
+    { id: "p30.0", i: 300, own: null },
+    { id: "p35.0", i: 350, own: "Ared" },
+    { id: "p20.6", i: 206, own: null },
+    { id: "p10.0", i: 100, own: null },
+    { id: "p29.0", i: 290, own: "Ared" },
+    { id: "p24.0", i: 240, own: null },
+    { id: "p9.6", i: 96, own: null },
+    { id: "p5.0", i: 50, own: null },
+    { id: "p2.0", i: 20, own: null },
+  ];
+  const field = FIELD.map((p) => ({ id: p.id, handicap: p.i / 10, teeId: p.own, gender: "M" }));
+  const seedOf = (id: string) => FIELD.findIndex((p) => p.id === id) + 1;
+  const round = (position: number, courseId: string | null, teeId: string | null = null, type = "Stroke Play Round"): DivisionRound =>
+    ({ type, position, holes: 18, teeId, courseId });
+  const eventAt = (courseId: string | null, defaultTeeId: string | null) =>
+    ({ courseId, defaultTeeId, teePolicy: "own", customPars: "", customStrokeIndex: "" });
+  /** Three flights of three by hand: lowest first, level figures in the order they entered. */
+  const flightsBy = (n: (p: (typeof FIELD)[number]) => number) => {
+    const order = [...FIELD].sort((x, y) => n(x) - n(y) || seedOf(x.id) - seedOf(y.id)).map((p) => p.id);
+    return [order.slice(0, 3), order.slice(3, 6), order.slice(6)].map((g) => [...g].sort());
+  };
+  /** The set each player plays by hand: their own where it is at the round's course, else the round's. */
+  const onTheRound = (theRounds: string, own: string | null) => (own && own[0] === theRounds[0] ? own : theRounds);
+  const CASES: { name: string; tees: typeof A; rounds: DivisionRound[]; event: ReturnType<typeof eventAt>; plays: string }[] = [
+    { name: "one course ticked, nothing named anywhere", tees: A, rounds: [round(0, null)], event: eventAt(null, null), plays: "Awhite" },
+    { name: "two ticked, the away course listed first, Round 1 at A", tees: [...B, ...A], rounds: [round(0, "A")], event: eventAt(null, null), plays: "Awhite" },
+    { name: "two ticked, A listed first, Round 1 at A", tees: [...A, ...B], rounds: [round(0, "A")], event: eventAt(null, null), plays: "Awhite" },
+    { name: "two ticked, the tournament at A, Round 1 names none", tees: [...B, ...A], rounds: [round(0, null)], event: eventAt("A", null), plays: "Awhite" },
+    { name: "two ticked, White named as the tournament's tees", tees: [...B, ...A], rounds: [round(0, "A")], event: eventAt(null, "Awhite"), plays: "Awhite" },
+    { name: "two ticked, the tournament's tees named at the other course", tees: [...B, ...A], rounds: [round(0, "A")], event: eventAt(null, "Bwhite"), plays: "Awhite" },
+    { name: "Round 1 is played off A Red", tees: [...B, ...A], rounds: [round(0, "A", "Ared")], event: eventAt(null, "Awhite"), plays: "Ared" },
+    {
+      name: "the first round is at B: second by position, listed after a later round at A and behind a stage nobody plays",
+      tees: [...A, ...B],
+      rounds: [round(2, "A"), round(1, "B"), round(0, "A", null, "Qualification Stage")],
+      event: eventAt(null, null),
+      plays: "Bwhite",
+    },
+  ];
+  const expectedN = (c: (typeof CASES)[number], p: (typeof FIELD)[number]) => RULE[onTheRound(c.plays, p.own)](p.i);
+
+  for (const c of CASES) {
+    it(`${c.name}: every figure is the Rule's off ${c.plays}, and the flights are the ones they make`, () => {
+      const figures = divisionFiguresOf({ tees: c.tees, rounds: c.rounds, event: c.event, field, flightTeeOf: new Map() });
+      const wrong: string[] = [];
+      for (const p of FIELD) {
+        const want = expectedN(c, p) / 1130;
+        const got = divisionFigure(figures, field.find((f) => f.id === p.id)!);
+        if (Math.abs(got - want) > 1e-9) wrong.push(`${p.id}: ${got}, the Rule ${want.toFixed(4)}`);
+      }
+      expect(wrong).toEqual([]);
+      const players = field.map((p) => ({ id: p.id, name: `zz ${p.id}`, handicap: divisionFigure(figures, p), seed: seedOf(p.id) }));
+      const made = formGroups(players, "divisions", { mode: "count", value: 3 }).map((g) => [...g.playerIds].sort());
+      expect(made).toEqual(flightsBy((p) => expectedN(c, p)));
+    });
+  }
+
+  it("CONTROL: the first set in the list, and whole strokes, each make other flights from the same field", () => {
+    const right = flightsBy((p) => RULE[onTheRound("Awhite", p.own)](p.i));
+    expect(right).toEqual([["p2.0", "p5.0", "p9.6"], ["p10.0", "p20.6", "p29.0"], ["p24.0", "p35.0", "p30.0"].sort()]);
+    // What the flights were made off before: the first set listed, unrated, so the field's bare indexes beside Red's own.
+    const firstListed = flightsBy((p) => (p.own ? RULE.Ared(p.i) : RULE.bare(p.i)));
+    expect(firstListed).not.toEqual(right);
+    // The same Course Handicaps in whole strokes, level ones in the order they entered.
+    const whole = flightsBy((p) => Math.floor((2 * RULE[onTheRound("Awhite", p.own)](p.i) + 1130) / 2260) * 1130);
+    expect(whole).not.toEqual(right);
+  });
 });
 
 /**

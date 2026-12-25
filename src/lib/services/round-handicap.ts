@@ -154,21 +154,34 @@ export const SIDE_WRITE_TRANSACTION = { maxWait: 5_000, timeout: 10_000 } as con
  * the freeze asks, as if the first card had arrived now). Each frozen course handicap stays as frozen: only the
  * percentage moves. A round kept at the figure it began at is not re-priced (its rows keep the pin), and a
  * committee's flat figure, which wins where the ball is priced, is not touched. A frozen player on no side takes
- * the round's recommendation, as the freeze gives him. Returns how many rows were re-priced.
+ * the round's recommendation, as the freeze gives him.
  *
  * The caller has already asked the rounds rule and the confirm (`setStageCountBest`); this only writes.
  *
  * Under the event's lock (`lockEventFirst`), the sides and the rows read AFTER it: read before, a join or the round's
  * first card landing in between was priced at the old count and stayed there. The caller tells a busy lock in words.
+ *
+ * ONLY OVER THE COUNT THE PRESS READ (24 Dec 2026): `over` is that count, compared as the round plays it, behind the same lock and in
+ * the same transaction as the write. Another desk's in its place answers "moved" with nothing written, and the caller judges the press
+ * on what landed. Null is a press that says nothing of what it saw: taken over whatever is held. Answers the count it replaced, for
+ * Recent changes, and how many rows were re-priced.
  */
-export async function setBestBallCount(eventId: string, stageId: string, stored: number, toCount: number): Promise<number> {
+export async function setBestBallCount(
+  eventId: string,
+  stageId: string,
+  stored: number,
+  toCount: number,
+  over: number | null,
+): Promise<{ replaced: number; repriced: number } | "moved"> {
   return prisma.$transaction(async (tx) => {
     await lockEventFirst(tx, eventId);
     const stage = await tx.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { format: true, type: true, bestBallAtChange: true },
+      select: { format: true, type: true, countBest: true, bestBallAtChange: true },
     });
-    if (!stage) return 0;
+    if (!stage) return "moved";
+    const played = (count: number) => effectiveCountBest(stage.format, count);
+    if (over !== null && played(stage.countBest) !== played(over)) return "moved";
     const sides = await drawnSidesOf(tx, eventId, stageId);
     const rows = await tx.roundHandicap.findMany({ where: { eventId, stageId }, select: { playerId: true, frozen: true, frozenAllowance: true } });
     const writes = repriceWrites(
@@ -186,7 +199,7 @@ export async function setBestBallCount(eventId: string, stageId: string, stored:
       });
       repriced += count;
     }
-    return repriced;
+    return { replaced: stage.countBest, repriced };
   }, SIDE_WRITE_TRANSACTION);
 }
 

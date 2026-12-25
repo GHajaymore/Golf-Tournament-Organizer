@@ -29,6 +29,7 @@
  * ruling of 3 Nov (section 8): which steps HOLD launch per format family, when
  * a family's play is over, and the lock's reason and way out.
  */
+import { ALL_WORKED_OUT, completingWithoutAnIndex, type NotWorkedOut } from "./board-without-an-index";
 import { isFinished, isLaunched } from "./lifecycle-state";
 import { LAUNCH_WORDS } from "./launch-words";
 import { setRoundDayAction } from "./set-day-words";
@@ -42,7 +43,7 @@ import { finalDecided, type BracketView } from "./bracket";
 import { screenName } from "@/lib/nav";
 import { hasKnockoutStage, isKnockoutRound, isStraightKnockout } from "@/lib/stage-types";
 import { playDayOf, type PlayPhase, type RoundToday } from "./play-day";
-import type { RoundWithoutCard } from "./round-card-status";
+import { matchesOwe, type RoundWithoutCard } from "./round-card-status";
 import { isPairsKnockout } from "./round-shape";
 
 /* ------------------------------------------------------------------ facts */
@@ -111,6 +112,8 @@ export const LOCK_SCOPES = ["details", "rounds", "field", "flights", "draw", "si
 export type LockScope = (typeof LOCK_SCOPES)[number];
 
 export interface TournamentFacts {
+  /** The rounds, and the net skins, that cannot be worked out, their course having no stroke index: Complete asks first. REQUIRED, so none is completed unsaid. */
+  notWorkedOut: NotWorkedOut;
   /** The club's day (`clubDayForEvent`), never the server's. */
   today: string;
   /**
@@ -482,7 +485,7 @@ function playOverWords(f: TournamentFacts, family: Family): string {
  * The setup rail and the launch gate read this much (PR 2), on every set-up
  * screen, without paying for the rest.
  */
-export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "review">;
+export type SetupSideFacts = Omit<TournamentFacts, "today" | "knockout" | "cupDecided" | "cupSettles" | "unwonContests" | "halvedNines" | "notWorkedOut" | "review">;
 
 /**
  * THE FACTS THE SETUP FLOW TAKES — the same values, so its steps are its own.
@@ -571,7 +574,9 @@ function roundNeedsOf(
     const card = f.missingCards.find((c) => c.stageId === r.id);
     if (card) {
       needs.push(
-        card.course
+        card.matches
+          ? { key: "card", missing: `has ${matchesOwe([card]).what}`, consequence: matchesOwe([card]).so, holds, fix: "round" }
+          : card.course
           ? { key: "card", missing: "has no course card", consequence: "its cards cannot be scored", holds, fix: "round" }
           : { key: "course", missing: "has no course", consequence: "its cards cannot be scored", holds, fix: "round" },
       );
@@ -763,9 +768,11 @@ function judgedSteps(f: TournamentFacts, family: Family, flow: SetupFlow | null,
       if (holdsNow && f.missingCards.length > 0 && otherwiseReady) {
         const owing = (which: RoundWithoutCard[], what: string) =>
           which.length === 0 ? [] : [`${andList(which.map((c) => c.label))} ${which.length === 1 ? "has" : "have"} ${what}.`];
+        const atNoCard = f.missingCards.filter((c) => c.matches);
         missing = [
-          ...owing(f.missingCards.filter((c) => !c.unchosen), "no course card to score against"),
+          ...owing(f.missingCards.filter((c) => !c.unchosen && !c.matches), "no course card to score against"),
           ...owing(f.missingCards.filter((c) => c.unchosen), "no course chosen, and the tournament has more than one"),
+          ...owing(atNoCard, matchesOwe(atNoCard).what),
         ].join(" ");
       } else if (holdsNow && drawOnRounds && otherwiseReady && !extra("/stages")) {
         missing = `${andList(undrawnRounds.map((r) => r.label || "A round"))} ${undrawnRounds.length === 1 ? "has" : "have"} no pairings — generate them on ${undrawnRounds.length === 1 ? "its" : "their"} round.`;
@@ -1199,7 +1206,8 @@ function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor>
   const halved = f.halvedNines.filter((r) => r.count > 0);
   const count = halved.reduce((n, r) => n + r.count, 0);
   const nines = count > 0 ? ninesUnfinished(count, roundsInWords(halved.map((r) => r.label)), "making the results final") : "";
-  const ask = [nines, golf && "ask" in golf ? golf.ask : "", unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  // The rounds nobody played and the Final are said before the scores that cannot be worked out (golf ruling, 24 Dec 2026).
+  const ask = [nines, golf && "ask" in golf ? golf.ask : "", completingWithoutAnIndex(f.notWorkedOut), unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
   return ask ? { ask } : null;
 }
 
@@ -1696,7 +1704,7 @@ export function launchDialogOf(st: TournamentStatus, launched: boolean): LaunchC
  * launch dialog says from the whole status.
  */
 export function setupFlowOf(f: SetupSideFacts): SetupFlow | null {
-  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], review: { pendingConfirmations: 0, disputed: 0 } });
+  const st = tournamentStatus({ ...f, today: "", knockout: null, cupDecided: null, cupSettles: null, unwonContests: [], halvedNines: [], notWorkedOut: ALL_WORKED_OUT, review: { pendingConfirmations: 0, disputed: 0 } });
   return flowFromStatus(st, isLaunched(f.status));
 }
 

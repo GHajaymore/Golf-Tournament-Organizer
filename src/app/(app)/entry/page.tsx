@@ -58,8 +58,8 @@ import { myPlayerIds, myPlayerIdsFor, ownRoundToday } from "@/lib/services/me";
 import { lineupHidden, LINEUP_HIDDEN } from "@/lib/domain/cup-lineup";
 import { CupSessionNav } from "@/components/CupSessionNav";
 import { CasualRoundScreen } from "@/components/CasualRoundScreen";
-import { RoundNeedsCourse } from "@/components/entry/RoundNeedsCourse";
-import { roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
+import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
+import { courseWithNoCardFor, roundWithNoCourse, roundsToPutRight } from "@/lib/services/course-not-chosen";
 import { flightLabel } from "@/lib/domain/flight-label";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { roundRefusalsFor } from "@/lib/services/round-change";
@@ -200,15 +200,26 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   ) : null;
   /**
    * NO COURSE CHOSEN FOR A ROUND, in the words its scores are refused with (`courseNotChosenRefusal`). A casual round has its own
-   * prompt. A tournament with no course at all is answered below, so before a first score only "not chosen" is said here.
+   * prompt. A tournament with no course at all is answered below, so before a first score only "not chosen" is said here, and a course
+   * with no card the round can be scored on. That is asked of the courses and the scores this screen has loaded already, and not of a
+   * round kept by tapping or on the Bracket, which takes no strokes, nor of one whose matches each name their own.
    */
   const toPutRight = casualRound ? [] : await roundsToPutRight(state);
-  const courseOwed = async (stageId: string) => {
+  const courseOwed = async (stageId: string): Promise<RoundNeedingCourse | null> => {
     if (casualRound) return null;
     const scored = toPutRight.find((r) => r.stageId === stageId);
     if (scored) return { stageId, round: scored.round, scored: true, gross: scored.gross, said: scored.said };
     const bare = await roundWithNoCourse(stageId, null);
-    return bare && !bare.scored && bare.at === "not-chosen" ? { stageId, round: bare.round, scored: false, gross: bare.gross } : null;
+    if (bare && !bare.scored && bare.at === "not-chosen") return { stageId, round: bare.round, scored: false, gross: bare.gross };
+    const round = state.stages.find((s) => s.id === stageId);
+    if (!round || state.roundsWithResults.has(stageId) || isKnockoutRound(round.type) || matchKeptBy(round) === "holes") return null;
+    const drawn = state.matches.filter((m) => m.stageId === stageId);
+    if (drawn.length > 0 && drawn.every((m) => m.courseId !== null && venueById.has(m.courseId))) return null;
+    const course = courseWithNoCardFor(round, state.event, venues);
+    if (course === null) return null;
+    const label = roundOrWeekLabel(state.stages, stageId, leagueOf(state.event)) || round.description.trim() || "This round";
+    const library = session.viewRole !== "admin" ? null : shown.has("courses") ? "/courses" : "/event#courses";
+    return { stageId, round: label, scored: false, gross: round.scoringBasis === "gross", card: { course, library } };
   };
 
   /**

@@ -109,7 +109,9 @@ describe("copy last event, drawn", () => {
     );
     expect(html).toContain('value="zz-sechome Spring Medal"');
     expect(html).toMatch(/type="date"[^>]*min="2026-10-21"/);
-    expect(html).toContain("Never its players, cards, results, money or");
+    // The ruling of 22 Dec: "cards" beside a course reads as the course card, so it says score cards.
+    expect(html).toContain("Never its players, score cards, results, money or links.");
+    expect(html).not.toContain("older card");
     expect(html).toContain("Create the copy");
     // Nothing to press until there is a day.
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>.*Create the copy/s);

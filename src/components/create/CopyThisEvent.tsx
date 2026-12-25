@@ -4,6 +4,9 @@ import { useRouter } from "next/navigation";
 import { cloneEvent } from "@/app/actions/tournament";
 import { landingAfterCreate } from "@/lib/domain/after-create";
 import { CopyDayFields } from "../CopyDayFields";
+import { CopySeasonField, useCopySeason } from "../CopySeasonField";
+import { inWords } from "@/lib/press-in-words";
+import type { CopySeasonAsk } from "@/lib/domain/season-entry";
 import { Icon } from "../Icon";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 
@@ -13,7 +16,7 @@ import { useKeepingPreview } from "@/lib/use-keeping-preview";
  * through the existing `cloneEvent` (no new action): a name, the first day (`CopyDayFields`, the one asking), and the
  * copy lands where a copy always has (the dashboard). A refusal is said where the press was.
  */
-export function CopyThisEvent({ eventId, eventName }: { eventId: string; eventName: string }) {
+export function CopyThisEvent({ eventId, eventName, seasons }: { eventId: string; eventName: string; seasons: CopySeasonAsk | undefined }) {
   const fid = useId();
   const router = useRouter();
 
@@ -24,6 +27,7 @@ export function CopyThisEvent({ eventId, eventName }: { eventId: string; eventNa
   const [endOn, setEndOn] = useState("");
   const [refusal, setRefusal] = useState("");
   const [pending, startTransition] = useTransition();
+  const season = useCopySeason(seasons, eventId, startOn);
   if (!open) {
     return (
       <button
@@ -54,18 +58,23 @@ export function CopyThisEvent({ eventId, eventName }: { eventId: string; eventNa
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))", gap: 10 }}>
         <CopyDayFields startOn={startOn} endOn={endOn} onStartOn={setStartOn} onEndOn={setEndOn} />
+        <CopySeasonField season={season} disabled={pending} />
       </div>
       <div style={{ display: "flex", gap: 8 }}>
         <button
           type="button"
           className="btn btn-primary"
-          disabled={pending || !name.trim() || !startOn}
+          disabled={pending || !name.trim() || !startOn || !!season.missing}
           onClick={() =>
             startTransition(async () => {
               setRefusal("");
-              const res = await cloneEvent(eventId, name, { startOn, endOn });
-              if (res?.ok) router.push(keep(landingAfterCreate("copied")));
-              else setRefusal(res?.error ?? "That could not be copied.");
+              const res = await inWords(() => cloneEvent(eventId, name, { startOn, endOn, countsFor: season.countsFor }), {
+                not: "Not copied",
+                event: eventId,
+                anyEventOpen: true,
+              });
+              if (res.ok) router.push(keep(landingAfterCreate("copied")));
+              else setRefusal(res.error ?? "That could not be copied.");
             })
           }
         >
@@ -80,9 +89,9 @@ export function CopyThisEvent({ eventId, eventName }: { eventId: string; eventNa
           {refusal}
         </p>
       )}
-      {!pending && (!name.trim() || !startOn) && (
+      {!pending && (!name.trim() || !startOn || season.missing) && (
         <p className="text-muted" style={{ fontSize: 13, margin: 0 }}>
-          {!name.trim() ? "Give the copy a name." : "Choose the first day: the entry window and rounds move with it."}
+          {!name.trim() ? "Give the copy a name." : !startOn ? "Choose the first day: the entry window and rounds move with it." : season.missing}
         </p>
       )}
     </div>

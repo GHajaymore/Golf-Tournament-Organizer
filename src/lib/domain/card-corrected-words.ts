@@ -10,7 +10,7 @@ export interface TournamentLeft {
   name: string;
   why: "completed" | "archived";
   /** False where Re-score changes nothing in it. Otherwise why its card cannot be kept, so all but its match results are worked out again. */
-  moves: false | "away" | "no-card";
+  moves: false | "away" | "no-card" | "no-index";
 }
 
 /** What a corrected card left, named: work still to finish, and the tournaments that are over or in a lapsed club's archive. */
@@ -28,6 +28,10 @@ export interface CannotKeep {
   away: string[];
   /** Scored with no course card, so there is no old one. */
   noCard: string[];
+  /** A round that gives strokes was scored on a card with no stroke index. Left out where there is none. */
+  noIndex?: string[];
+  /** Its own results need no index, and net skins on them wait for one. Left out where there is none. */
+  netSkins?: string[];
 }
 
 /** The card is saved and some of the work is not done: which, and that the same press finishes it. Empty when all is done. */
@@ -42,8 +46,21 @@ export function afterKeepWords({ stillToPlay }: CardCorrected): string {
 }
 
 /** Why Keep is not offered, and what to press instead. `refused` is the answer to Keep sent anyway. Empty when every card can be kept. */
-export function cannotKeepWords({ away, noCard }: CannotKeep, refused = false): string {
+export function cannotKeepWords({ away, noCard, noIndex = [], netSkins = [] }: CannotKeep, refused = false): string {
   const said: string[] = [];
+  // No "add this card as a new course instead": that would leave results worked with no strokes given.
+  if (noIndex.length > 0) {
+    const one = noIndex.length === 1;
+    said.push(
+      `${joinedNames(noIndex)} ${one ? "was" : "were"} scored on a card with no stroke index, so ${one ? "it has" : "they have"} no old card to keep.${refused ? " Nothing was saved." : ""} Re-score gives ${one ? "it" : "them"} this card. The scores entered stay as they are.`,
+    );
+  }
+  if (netSkins.length > 0) {
+    const one = netSkins.length === 1;
+    said.push(
+      `Net skins on ${joinedNames(netSkins)} need a stroke index, so ${one ? "it has" : "they have"} no old card to keep.${refused ? " Nothing was saved." : ""} Re-score gives ${one ? "it" : "them"} this card. The scores entered stay as they are.`,
+    );
+  }
   if (noCard.length > 0) {
     const one = noCard.length === 1;
     said.push(
@@ -80,6 +97,8 @@ export function staysWords(stays: readonly TournamentLeft[] = []): string[] {
       }
       const Its = one ? "Its" : "Their";
       const away = moves === "away" ? `, but ${it} ${one ? "was" : "were"} played on this course away from ${its} own course` : "";
+      // Nothing in it was worked out on the old card, so there is nothing to work "again" and nothing to be left as it is.
+      if (moves === "no-index") return `${names} ${is} ${why}. ${Its} match results stay. ${Its} other results, prizes and side games are worked out on the new card.`;
       return `${names} ${is} ${why}${away}. ${Its} match results stay. ${Its} other results, prizes and side games are worked out again on the new card. To leave them as they are, add this card as a new course instead.`;
     },
     (t) => `${t.why} ${t.moves}`,

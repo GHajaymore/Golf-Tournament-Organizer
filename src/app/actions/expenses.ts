@@ -25,8 +25,8 @@ import { moneyRulesVersion } from "@/lib/domain/money-rules-version";
 import { logAudit } from "@/lib/services/action-shared";
 import { canAddExpense, resolveExpenseEntry } from "@/lib/domain/expense-entry";
 import { golfRegister, golfTermsFor } from "@/lib/domain/golf-terms";
-import { oneId } from "@/lib/domain/one-id";
 import { PERCENT_WHOLE } from "@/lib/domain/percent-split";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * Shared-expense actions.
@@ -710,6 +710,8 @@ export async function recordSettlement(
   toPlayerId: string,
   cents: number,
 ): Promise<ExpenseResult> {
+  fromPlayerId = oneId(fromPlayerId) ?? "";
+  toPlayerId = oneId(toPlayerId) ?? "";
   const { session, isStaff, eventId } = await requireEventSession();
 
   const amount = Math.round(Number(cents));
@@ -838,6 +840,7 @@ export async function recordSettlement(
 
 /** Undo a settlement recorded by mistake. Staff, or whoever recorded it. */
 export async function removeSettlement(settlementId: string): Promise<ExpenseResult> {
+  settlementId = oneId(settlementId) ?? "";
   const { session, isStaff, eventId } = await requireEventSession();
 
   const existing = await prisma.settlement.findFirst({

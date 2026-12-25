@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * A CLEAR PRESSED WHILE THE ROUND BEFORE IS RE-OPENED KEEPS THE CUT'S PLAYERS (the second read of T1-2, 11 Dec 2026).
@@ -157,13 +158,13 @@ describe("Round 1 unmarked after its cut, then Round 2 cleared", () => {
     const t = await cutThenReopened();
     await clearRoundScores(t.r2);
     await type(t, t.r2, 1, BIRDIE);
-    expect(await setEventStatus(t.eventId, "completed", true, true)).toEqual({ ok: false, error: REFUSED });
+    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes))).toEqual({ ok: false, error: REFUSED });
     expect(await stands(t)).toEqual({ status: "live", closed: [false, false] });
 
     // The way out it names: the five are in the round, and it completes with only the sixth cut.
     expect(await setRoundClosed(t.r1, true)).toEqual({ ok: true });
     expect(await field(t)).toEqual([1, 2, 3, 4, 5]);
-    expect(await setEventStatus(t.eventId, "completed", true, true)).toEqual({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes))).toEqual({ ok: true });
     expect(await stands(t)).toEqual({ status: "completed", closed: [true, true] });
     expect(await missed(t)).toEqual([6]);
   });
@@ -174,7 +175,7 @@ describe("Round 1 unmarked after its cut, then Round 2 cleared", () => {
     await clearRoundScores(t.r2);
     await type(t, t.r2, 1, BIRDIE);
     expect(await paid()).toBe(0);
-    await setEventStatus(t.eventId, "completed", true, true);
+    await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes));
     expect(await paid(), "Complete paid the pot on one card of four").toBe(0);
     await setRoundClosed(t.r1, true);
     expect(await paid(), "still one card of four").toBe(0);
@@ -188,7 +189,7 @@ describe("CONTROL: a cut that was never made does not hold Complete", () => {
   it("completing makes no cut (Ajay, 5 Oct 2026): the rounds close and nobody reads as having missed one", async () => {
     const t = await championship();
     for (const n of [1, 2, 3, 4, 5, 6]) await type(t, t.r2, n, JSON.stringify(FOURS));
-    expect(await setEventStatus(t.eventId, "completed", true, true)).toEqual({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes))).toEqual({ ok: true });
     expect(await stands(t)).toEqual({ status: "completed", closed: [true, true] });
     expect((await prisma.stage.findUniqueOrThrow({ where: { id: t.r2 }, select: { cutMadeAt: true } })).cutMadeAt).toBeNull();
     expect(await missed(t)).toEqual([]);

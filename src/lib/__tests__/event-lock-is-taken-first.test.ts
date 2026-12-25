@@ -214,6 +214,18 @@ describe("an interactive transaction that writes Match or Team rows takes the Ev
     expect(readSource("src/app/actions/tee-sheet.ts")).toMatch(/redrawBusy\(e\)/);
   });
 
+  it("an index changed from a tournament takes the Event before the player, and tells a busy one in words (24 Dec 2026)", () => {
+    // It writes no Match or Team row, so the walk above does not ask it. Its history line waits for the Event row all the same: behind a
+    // draw it held the player and wanted the tournament, and one of the two was thrown out. Real rows: `the-index-door-answers-in-words`.
+    const door = readSource("src/app/actions/player-index.ts");
+    const [body] = transactionBodies(door).filter((b) => /tx\.player\.updateMany\(/.test(b));
+    expect(body, "CONTROL: the index door's transaction is not where it was").toBeDefined();
+    expect(body.search(LOCKED), "the player is written before the Event is held").toBeGreaterThan(-1);
+    expect(body.search(LOCKED)).toBeLessThan(body.search(/\btx\./));
+    expect(door).toMatch(/refusedIfBusy\(\(\) => prisma\.\$transaction/);
+    expect(door).toMatch(/\}\), EVENT_BUSY_REFUSAL\);/);
+  });
+
   it("the Event lock has one spelling: lockEventFirst, and the redraw helper that calls it", () => {
     const inline = [...files("src/app/actions"), ...files("src/lib/services")].filter(
       (f) => f !== "src/lib/services/round-cards.ts" && /FROM "Event" WHERE id = .* FOR UPDATE/.test(readSource(f)),

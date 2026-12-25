@@ -467,6 +467,11 @@ export const FULL_ONLY = [
   "e2e/a-round-with-no-course.spec.ts",
   "e2e/course-lookup-on-event.spec.ts",
   "e2e/course-lookup-refusals.spec.ts",
+  // P-COPY-CARD hard cases: a card corrected with "Keep those results", then Copy last event: the copy is drawn on the corrected card;
+  // and the course then removed: the copy has no course, and its Event details asks for one.
+  "e2e/a-copied-event-plays-todays-card.spec.ts",
+  // D22-TAKE-AS-CHECKED hard case: Check source, the card saved in a second tab, then Take the directory's card: refused, the other tab's card kept.
+  "e2e/taking-the-directory-card-changes-only-the-card-judged.spec.ts",
   // RD-06 (14 Dec): the create in the new look: four answered lines with their sources, one Change, one button, the plan limit said first.
   "e2e/create-an-event-in-the-new-look.spec.ts",
   // Rulings 6, 13 and 14 (14 Dec): a club at one tournament at a time makes a knockout and is refused a second medal, a knockout with no bracket is refused at Publish, and a season on its When line.
@@ -563,8 +568,12 @@ export const FULL_ONLY = [
   "e2e/members-still-score-from-the-qr.spec.ts",
   // A player's /me/money shows a decided Nassau front nine live ("settled so far", one stake) while the back and overall are open (money: shared ground).
   "e2e/me-money-shows-a-settled-nassau-live.spec.ts",
+  // A four-ball medal's pots wait for the secretary to close the round: a player types the last card, corrects it after a lost signal, and the money follows (money: shared ground).
+  "e2e/a-sides-money-waits-for-the-close.spec.ts",
   "e2e/money-nav.spec.ts",
   "e2e/named-side-bet.spec.ts",
+  // D19-UNTOUCHED-BOX piece D (SB-L, SB-F4): a player's start over a game that arrived after her form was drawn says where to change it, as a link; a game she is not shown gives her form nothing.
+  "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
   "e2e/net-without-tees-says-so.spec.ts",
   // Lane N PR A with state machine PR 9a: no handicap index in a net round - the launch dialog names the player first (plain event, league).
   "e2e/no-index-warning-in-the-launch-dialog.spec.ts",
@@ -607,6 +616,8 @@ export const FULL_ONLY = [
   // A save whose answer is lost is never called Saved or Not saved: a prize amount, a casual handicap, a knockout result, the Entry terms (QA gate of #1850).
   "e2e/a-lost-answer-is-never-called-saved.spec.ts",
   "e2e/prize-amounts-keep-what-was-typed.spec.ts",
+  // A prize goes to whoever the result says (a Final, a cup session, a flight over two courses), and its line follows its flight.
+  "e2e/prize-lines-by-the-result.spec.ts",
   // 20 Dec: the phone turned while a prize amount is typed: both layouts show what was typed, stored or said, and the old amount is never sent.
   "e2e/a-prize-amount-typed-as-the-phone-is-turned.spec.ts",
   "e2e/prizes.spec.ts",
@@ -638,11 +649,15 @@ export const FULL_ONLY = [
   "e2e/scoring-by-group-server.spec.ts",
   // The same, PRESSED on two phones (2026-11-05, phase 2): keep, follow, take over, a stale phone refused in words, hand back, the other side confirms, a dispute held off the board.
   "e2e/scoring-by-group-phones.spec.ts",
+  // QA's scoring-group gate, case D (20 Dec 2026): a confirmed match re-scored on a corrected card waits again, and a course left for later gives its strokes.
+  "e2e/scoring-group-follow-walks.spec.ts",
   // The committee expert, first test (12 Dec 2026): the desk corrects a hole while a phone is still sending, both orders, on the group scorer's partner card and a player's own card.
   "e2e/expert-committee-first.spec.ts",
   "e2e/seasons.spec.ts",
   "e2e/secretary-back-after-a-week.spec.ts",
   "e2e/secretary-copy-last-event.spec.ts",
+  // A copy asks whether it counts for the club's season (19 Dec 2026), at 320, 393 and 1280 px.
+  "e2e/copy-asks-its-season.spec.ts",
   "e2e/secretary-first-event.spec.ts",
   "e2e/security.spec.ts",
   "e2e/seo.spec.ts",

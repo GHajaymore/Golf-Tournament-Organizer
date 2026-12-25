@@ -329,8 +329,9 @@ export async function venueAsked(
    */
   if (event && isLaunched(event.status) && !casual && played !== (from.courseId ?? home)) {
     const moved = { stageId: from.id, courseId, format: from.format, scoringBasis: from.scoringBasis };
-    const line = (await roundCardLines(at.eventId, moved)).find((l) => l.stageId === from.id);
-    if (line?.status === "missing") return { ok: false, error: movedCardRefusal(line) };
+    const line = (await roundCardLines(at.eventId, moved, db)).find((l) => l.stageId === from.id);
+    // The round ALONE (`itself`): a match of it at a course with no card is there already, and this press did not send it.
+    if (line?.itself === "missing") return { ok: false, error: movedCardRefusal(line) };
   }
   const to: RoundVenue = {
     courseId: courseId ?? null,

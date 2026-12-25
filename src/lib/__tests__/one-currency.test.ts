@@ -207,6 +207,8 @@ describe("nothing reads a skins pot without saying whose it is", () => {
       "which rounds given a course hold a pot, the club's or a group's: whether the question says a side game there may move after a payment. No pot is read from the answer.",
     "src/lib/services/tee-sheet-replace.ts({ where: { eventId, stageId }, select: { buyInCents: true, entrants: { where: { playerId }, select: { confirmed: true } } } })":
       "one absent player's own stake in each pot he is in, the club's or a group's, said in the record of who took his place. It is read off his row on that pot: nothing is added up, shared out or fetched again.",
+    "src/lib/services/tournament-facts.ts({ where: { stageId: { in: stageIds }, net: true, ...SOMETHING_TO_PLAY_FOR, entrants: { some: { confirmed: true } } }, select: { stageId: true } })":
+      "which rounds hold net skins somebody is in, the club's or a group's: whether Complete asks about them, and whether an old card with no stroke index may be kept. No pot is read from the answer.",
     "src/lib/services/tournament-facts.ts({ where: { ...inEvents, net: true, ...SOMETHING_TO_PLAY_FOR }, select: { stageId: true } })":
       "which rounds hold net skins with something to play for, the club's or a group's: either one needs the tees rated. No pot is read from the answer.",
     "src/app/actions/disqualify.ts({ where: { eventId, entrants: { some: { playerId, confirmed: true } } }, select: { stageId: true } })":

@@ -44,6 +44,18 @@ vi.mock("@/lib/db", () => {
       const key = a.where.stageId_matchId_teamId_playerId;
       put(db.sides, (c) => c.teamId === key.teamId && c.playerId === key.playerId, a);
     },
+    // A file writes only over the card it read (D19): the swap lands while the row still holds what was read, and a first card is an insert.
+    "teamScorecard.updateMany": (a: { where: { teamId: string; playerId: string; strokes: string }; data: object }) => {
+      const held = db.sides.find((c) => c.teamId === a.where.teamId && c.playerId === a.where.playerId && c.strokes === a.where.strokes);
+      if (held) Object.assign(held, a.data);
+      return { count: held ? 1 : 0 };
+    },
+    "teamScorecard.createMany": (a: { data: Record<string, unknown>[] }) => {
+      const row = a.data[0];
+      if (db.sides.some((c) => c.teamId === row.teamId && c.playerId === row.playerId)) return { count: 0 };
+      db.sides.push({ id: `c${db.sides.length}`, pickedUp: "", ...row });
+      return { count: 1 };
+    },
   } as never;
   const model = (name: string) =>
     new Proxy({}, { get: (_t, op: string) => async (a: never) => (answers[`${name}.${op}`] ? answers[`${name}.${op}`](a) : op === "findMany" ? [] : op.endsWith("Many") ? { count: 0 } : op === "count" ? 0 : null) });

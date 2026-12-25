@@ -17,6 +17,9 @@
  * rows and decides what to do with the verdict.
  */
 
+import { cardRevision } from "./pending-card";
+import { plural } from "../format";
+
 export type CardStatus = "entered" | "certified" | "approved" | "disputed";
 
 export interface CardForReview {
@@ -353,4 +356,96 @@ export function cardsForReview(
     if (playerName === undefined) return [];
     return [{ id: playerId, playerId, playerName, status: status[playerId] ?? "entered", strokes, holes }];
   });
+}
+
+/**
+ * A PRESS WRITES ONLY THE CARD IT JUDGED (D19-IMPORT-ONLY, the Golf Product Lead's ruling of 22 Dec 2026; #1593 rebuilt on
+ * main). Rules of Golf 3.3b: the player returns the card and the Committee accepts it, so a Committee's act is on the card in
+ * front of it. A file of cards, Reopen, Approve anyway and Approve N clean cards each write only over the card they read; a
+ * card that moved in between is left as it is and named. The words are here, once.
+ */
+
+/** The import's problems list, for a card (a player's or a side's) that changed while the file came in. REQUIRED: whose. */
+export function cardChangedDuringImportWords(whose: string): string {
+  return `${whose}'s card changed while the file was being imported, so it was left as it is. Import the file again to replace it.`;
+}
+
+/** Approve anyway, when the card moved between the press's read and its write: nothing is approved. */
+export const CARD_CHANGED_WHILE_APPROVING = "This card changed while you were approving it, so it was not approved. Look at it again.";
+
+/** Reopen, when the card moved between its read and its write: nothing is sent back. */
+export const CARD_CHANGED_WHILE_REOPENING = "This card changed while you were reopening it, so nothing was changed. Look at it again.";
+
+/**
+ * THE CARD AS A SCREEN SHOWED IT: what [[Approve anyway]] sends with its press, as a save sends the card it read. The
+ * strokes' `cardRevision` and the status; the server approves only that card.
+ */
+export interface ShownCard {
+  revision: string;
+  status: string;
+}
+
+/** The card a screen shows, from the strokes and status it was handed. One rule for the screen and the server. */
+export function shownCard(strokes: ReadonlyArray<number | null>, status: string): ShownCard {
+  return { revision: cardRevision(strokes), status };
+}
+
+/**
+ * A stored card's strokes as the Score entry page hands them to the approval panel: the column parsed, and an unreadable
+ * one as no strokes, so the server's revision of a card is the screen's.
+ */
+export function strokesAsShown(json: string): (number | null)[] {
+  try {
+    const parsed = JSON.parse(json) as unknown;
+    return Array.isArray(parsed) ? (parsed as (number | null)[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether what arrived from a caller is a `ShownCard` at all: a `"use server"` argument is anybody's payload. */
+export function isShownCard(v: unknown): v is ShownCard {
+  return (
+    typeof v === "object" &&
+    v !== null &&
+    typeof (v as ShownCard).revision === "string" &&
+    (v as ShownCard).revision.length <= 32 &&
+    typeof (v as ShownCard).status === "string" &&
+    (v as ShownCard).status.length <= 32
+  );
+}
+
+const STATUS_WORDS: Record<string, string> = {
+  entered: "not certified yet",
+  certified: "certified",
+  disputed: "disputed",
+  approved: "approved",
+};
+
+/**
+ * Said when [[Approve anyway]] was pressed on a card that changed after the screen showed it. Nothing is approved, and the
+ * card is said as it is NOW (its holes, its total and where it stands), so the committee sees what it would be accepting.
+ */
+export function changedSinceShownWords(strokes: ReadonlyArray<number | null>, status: string): string {
+  const holes = strokes.map((s) => (typeof s === "number" ? String(s) : "–")).join(" ");
+  const total = strokes.reduce<number>((sum, s) => sum + (typeof s === "number" ? s : 0), 0);
+  const where = STATUS_WORDS[status] ?? status;
+  const reads = holes ? `It now reads ${holes} (total ${total}), ${where}.` : `It now has no holes, ${where}.`;
+  return `This card changed after your screen showed it, so it was not approved. ${reads} Look at it again, then approve it if it is right.`;
+}
+
+/**
+ * What [[Approve N clean cards]] says it did. A card judged clean that changed before its approval was written and is
+ * STILL clean is neither approved nor an exception, so it is named here, never left out of the count in silence.
+ * `attention` is the cards still waiting on a decision (`needsAttention`), never every exception: an approved card is done.
+ */
+export function approveRoundNote(r: { approved: number; attention: number; changed: ReadonlyArray<{ playerName: string }> }): string {
+  const parts = [`Approved ${r.approved}.`];
+  const n = r.changed.length;
+  if (n) {
+    const names = r.changed.map((c) => c.playerName).join(", ");
+    parts.push(`${plural(n, "card")} changed while you were approving (${names}), so ${n === 1 ? "it was" : "they were"} left for you to look at again.`);
+  }
+  if (r.attention) parts.push(`${plural(r.attention, "card")} still ${r.attention === 1 ? "needs" : "need"} attention.`);
+  return parts.join(" ");
 }

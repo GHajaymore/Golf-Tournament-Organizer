@@ -139,7 +139,10 @@ export function PlaySettings({
   const [saved, setSaved] = useState(false);
   // What the tees press said where a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1 keeps White, …".
   const [teesSaid, setTeesSaid] = useState("");
-  const [teeId, setTeeId] = useState<string | null>(defaultTeeId);
+  /** The set chosen here over the club's. `settled`: the club has said what it holds, so it is shown only until the page is drawn with it. */
+  const [teePick, setTeePick] = useState<{ id: string | null; settled: boolean } | null>(null);
+  useEffect(() => setTeePick((was) => (was?.settled ? null : was)), [defaultTeeId]);
+  const teeId = teePick ? teePick.id : defaultTeeId;
   const [pending, startTransition] = useTransition();
 
   const isTournament = mode === "tournament";
@@ -147,7 +150,8 @@ export function PlaySettings({
   // on one screen is how a club changes something, presses Save, and finds
   // half of it kept.
   // Only while this card draws the tees: Event's own Save keeps them when it does, and a stale copy here would write them back.
-  const teeDirty = isTournament && teesHere && teeId !== defaultTeeId;
+  // A set whose answer never came is owed until one does, as every other choice here is.
+  const teeDirty = isTournament && teesHere && ((!teePick?.settled && teeId !== defaultTeeId) || seen.unsure("teeId"));
   // After a save whose answer never came the card OWES the club what it sent (`seen.unsure`): a choice put back is still to be saved.
   const dirty = playSettingsDirty(form, { ...settings, ...yes }, { teesHere, howInHere, shareHere }) || teeDirty || seen.unsure();
 
@@ -185,11 +189,19 @@ export function PlaySettings({
       // action — but the same button, and it reports its own failure rather
       // than letting a half-save look like a whole one.
       if (teeDirty) {
-        const teeResult = await inWords(() => setEventDefaultTee(teeId));
+        const teeResult = await seen.press({ sent: { teeId }, shown: { teeId: defaultTeeId } }, (saw) => setEventDefaultTee(teeId, { saw }));
         if (!teeResult.ok) {
+          // A set chosen on another screen: the box shows it, and the choice is made again over it.
+          const held = "changed" in teeResult ? teeResult.changed : undefined;
+          if (held) {
+            setTeePick({ id: typeof held.teeId === "string" ? held.teeId : null, settled: true });
+            setSeenWords(teeResult.error ?? null);
+            return;
+          }
           setError(teeResult.error ?? "Couldn't save the tees.");
           return;
         }
+        setTeePick({ id: teeId, settled: true });
         setTeesSaid(teeResult.said ?? "");
       }
       setSaved(true);
@@ -305,7 +317,10 @@ export function PlaySettings({
           canEdit={canEdit}
           pending={pending}
           onTee={(id) => {
-            setTeeId(id);
+            seen.typed("teeId", teeId);
+            setTeePick({ id, settled: false });
+            // Put back to what the club holds, and nothing of it on its way: there is no choice left to say anything of.
+            if (id === defaultTeeId && !seen.unsure("teeId")) seen.forget("teeId");
             setSaved(false);
           }}
           onTeePolicy={(v) => set("teePolicy", v)}

@@ -17,6 +17,7 @@ import {
 } from "@/lib/services/course-after-scores";
 import type { CourseForAMatch } from "@/lib/services/match-course-saved";
 import { matchLeavesItsCourse, matchPlayedAt, matchVenueRefusal, type PlayedWhere } from "@/lib/services/match-played-at";
+import { roundChangedMeanwhile } from "@/lib/services/round-as-read";
 import { courseGoneSince, onlyItsTeesOrNine, recordMovedRound, roundMayMove } from "@/lib/services/round-course-saved";
 import { scoredOffTheSet } from "@/lib/services/set-of-tees-in-use";
 import { tournamentRead, tournamentsRead } from "@/lib/services/tournament-read";
@@ -25,7 +26,8 @@ import { EVENT_BUSY_REFUSAL, lockEventFirst, refusedIfBusy } from "@/lib/service
 import { acrossRoundsRefusal, acrossRoundsRefusalUnderLock, roundRefusal } from "@/lib/services/round-change";
 import { putTheSetOnItsRounds, roundsKeepTheOnlyCourse, venueAsked, writeRoundVenue } from "@/lib/services/round-venue";
 import { chooseTheCourseItWasPlayedOn, type CourseChosenAnswer } from "@/lib/services/round-course-put-right";
-import { removalRefusalFor, roundsThatKeepTheirTees } from "@/lib/services/tees-in-use";
+import { removalRefusalFor, roundsThatKeepTheirTees, roundsThatKeepTheirTeesUnderLock, sameRounds } from "@/lib/services/tees-in-use";
+import { chosenOverUnseen, type TeePress } from "@/lib/services/tee-press";
 import { sameFigures, typedTeesRefusal } from "@/lib/domain/tees-held";
 import { isDistanceUnit } from "@/lib/domain/distance-unit";
 import { getSession } from "@/lib/auth";
@@ -57,7 +59,7 @@ import {
   type CardDifference,
   type DirectoryHit,
 } from "@/lib/domain/course-directory";
-import { importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
+import { chosenEventTee, importedTee, matchCourse, teeAfterVenue, teeProblems } from "@/lib/domain/venue";
 import { libraryOrganizationFor, organizationIdsForPlayer } from "@/lib/services/organization";
 import { addCourseToLibrary } from "@/lib/services/course-library";
 import { holesPlayed } from "@/lib/domain/handicap";
@@ -73,6 +75,7 @@ import {
   type PlayedCardChoice,
 } from "@/lib/domain/course-payload";
 import { nineTwiceStrokeIndex } from "@/lib/domain/hole-number";
+import { onceTaken, DIRECTORY_CARD_CHANGED, type ScoringCard, type TakePress } from "@/lib/domain/take-as-checked";
 import { oneId } from "@/lib/domain/one-id";
 
 /**
@@ -132,6 +135,9 @@ const holeRow = (v: unknown): (number | null)[] | null => {
 };
 /** Two rows of a card are the same row (`holeRow`: `""`, `[]` and eighteen zeros are all "nothing"), whether stored text or a list. */
 const sameHoles = (a: unknown, b: unknown): boolean => JSON.stringify(holeRow(a)) === JSON.stringify(holeRow(b));
+/** Two scoring cards are the same card, both rows, whether stored text or lists. */
+const sameCard = (a: { pars: unknown; strokeIndex: unknown }, b: { pars: unknown; strokeIndex: unknown }): boolean =>
+  sameHoles(a.pars, b.pars) && sameHoles(a.strokeIndex, b.strokeIndex);
 const textOf = (_p: string, v: unknown) => String(v ?? "").trim();
 /** The facts of a course's card (D19-UNTOUCHED-BOX): the pars and the stroke indexes decide; the rest is plain. */
 const CARD_FACTS: readonly SeenFact[] = [
@@ -353,6 +359,7 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
   let keptSaid: string | null = null;
   const saidWhatItSaw = sawOf(input) !== undefined;
   const editId = input && typeof input === "object" && typeof (input as { id?: unknown }).id === "string" ? (input as { id: string }).id : "";
+  if (input?.id && oneId(input.id) === null) return { ok: false, error: "Course not found." };
   if (editId) {
     early = await requireCourseKeeper("change");
     if ("refused" in early) return { ok: false, error: early.refused };
@@ -523,6 +530,7 @@ export async function saveClubCourse(sent: ClubCourseEdit): Promise<CourseResult
  * Organizer is pressing is seen. A tournament that took the course in between was not locked, so the press is told to try again.
  */
 export async function deleteClubCourse(courseId: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -574,6 +582,7 @@ export async function setHomeCourse(courseId: string | null): Promise<CourseResu
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
 
+  if (courseId && oneId(courseId) === null) return { ok: false, error: "Course not found." };
   if (courseId) {
     const owned = await prisma.course.findFirst({ where: { id: courseId, organizationId } });
     if (!owned) return { ok: false, error: "Course not found." };
@@ -704,6 +713,7 @@ export async function setStageCourse(
    */
   teeId?: string | null,
 ): Promise<CourseResult> {
+  stageId = oneId(stageId) ?? "";
   // Staff, not only the organizer: Ajay's decision of 2026-09-27.
   let gate: { organizationId: string; eventId: string };
   try {
@@ -716,6 +726,8 @@ export async function setStageCourse(
   const { eventId, organizationId } = gate;
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };
+  if (courseId && oneId(courseId) === null) return { ok: false, error: "That course isn't in this club's library." };
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Those tees aren't on that course." };
 
   // The course is the club's and the tees are on it: the one question both doors to a round's venue ask (`venueAsked`).
   const venue = await venueAsked(prisma, { eventId, organizationId }, stage, { courseId, nine, teeId });
@@ -743,6 +755,9 @@ export async function setStageCourse(
   const busy = await refusedIfBusy(() => prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | "ask-again" | null> => {
     // Event first, as every writer that goes on to lock its matches does (B140).
     await lockEventFirst(tx, eventId);
+    // A new course was asked for the card the round AS READ needs, as Save on the round asks it (24 Dec 2026). Its tees and its nine are asked for none.
+    const moved = venue.to.courseId === venue.from.courseId ? null : await roundChangedMeanwhile(tx, { eventId, stageId }, stage);
+    if (moved) return { ok: false, error: moved };
     // ASKED AGAIN NOW THAT NOBODY ELSE CAN WRITE: what another desk did while this one was pressing (golf ruling, 2026-12-20).
     const may = changed ? await roundMayMove(tx, eventId, stageId, going, { assistant: session?.role === "assistant", otherChanges: false, only: onlyItsTeesOrNine(venue) }) : null;
     if (may === "ask-again" || may?.ok === false) return may;
@@ -763,6 +778,8 @@ export async function setStageCourse(
  * Only a round that never had a course: one that has its own still goes through `setStageCourse`, which refuses it once it is scored.
  */
 export async function chooseCoursePlayed(stageId: string, courseId: string, teeId: string | null, seen: string | null): Promise<CourseChosenAnswer> {
+  stageId = oneId(stageId) ?? "";
+  courseId = oneId(courseId) ?? "";
   let gate: { organizationId: string; eventId: string };
   try {
     gate = await requireStaffOrg();
@@ -818,6 +835,7 @@ export async function setMatchCourse(
   const refused = await matchVenueRefusal(session, match);
   if (refused) return { ok: false, error: refused };
 
+  if (courseId && oneId(courseId) === null) return { ok: false, error: "That course isn't in this club's library." };
   let course: (CourseForAMatch & { id: string }) | null = null;
   if (courseId) {
     /**
@@ -1042,9 +1060,15 @@ const NOT_ON_THIS_COURSE = "Those tees aren't on this tournament's course.";
  * Null means "no choice made". It is the answer only where the card offers one
  * set (`onlySetAt`); anywhere else publishing is refused until somebody chooses
  * (`teesOwedFact`, RD-39).
+ *
+ * TWO DESKS, ONE SET (the Golf Product Lead, 23 Dec 2026; this door, a flight's and a player's alike). `press` says the set the
+ * control showed. What the club holds is read AGAIN as the first thing behind the Event lock, and decides everything after it:
+ * held is what was asked, Saved and nothing written; then the rounds rule, in its own words; then a set the control never showed is
+ * refused, named and handed back; else written. The control shows a choice, so it is compared with `chosenEventTee`, never the column.
  */
-export async function setEventDefaultTee(teeId: string | null): Promise<CourseResult> {
+export async function setEventDefaultTee(teeId: string | null, press?: TeePress): Promise<CourseResult> {
   const { eventId } = await requireOrganizerOrg();
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Those tees aren't on this tournament's course." };
   if (teeId) {
     // Scoped to THIS tournament's course. An unscoped read would let another
     // club's tee become the set a field is scored off — the same widening
@@ -1058,7 +1082,7 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
   // "None chosen", said of tees the app kept and nobody chose, is what is stored already. The set stays in use.
   if (!teeId && was?.defaultTeeKept) return { ok: true };
   // A round that has started, or one at another course, keeps the tees it had (n6, N6f): written on the round, and said.
-  const { keeps, excused, said, noSet } = await roundsThatKeepTheirTees(eventId, teeId);
+  const { keeps, excused, said, noSet, rounds: roundsRead } = await roundsThatKeepTheirTees(eventId, teeId);
   // Kept no set, and no round at the set's course can take it: nothing saved ("Keeps no set", 23 Dec).
   if (noSet?.refused) return { ok: false, error: noSet.refused };
   // The tournament's tees reach every round (J12, PR 7b), and are asked of the rounds they still reach: a round that keeps its
@@ -1075,28 +1099,53 @@ export async function setEventDefaultTee(teeId: string | null): Promise<CourseRe
    * #1892, item 1, SERIOUS): the set goes on the rounds and matches at its course, never on the tournament, and the mark is left
    * as it is. Written over it, every round naming no course was given every set again: 20.6 was 29 for 21. Rounds there that have
    * started keep the set they started on, written first; then the set goes on the rest (`putTheSetOnItsRounds`, the one write).
+   *
+   * THE SET HELD MOVED WHILE THIS WAITED (row 51): which rounds keep theirs was worked out of a set that is not there any more, so it
+   * is worked out again here. Round 1, frozen off White behind the ask, was excused as "its set does not move" and given Blue.
+   *
+   * A ROUND GIVEN TEES OF ITS OWN WHILE THIS WAITED (24 Dec 2026): the same, so the answer never says a round keeps a set it does not
+   * hold. And a set kept is written only on a round with none of its own: never over the one somebody just chose.
    */
+  const asRead = { was, keeps, excused, said, noSet, rounds: roundsRead };
   const written = await refusedIfBusy(
     () =>
       prisma.$transaction(
-        async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+        async (tx: Prisma.TransactionClient): Promise<{ ok: true; said: string | null } | { ok: false; error: string; changed?: { teeId: string | null } }> => {
           await lockEventFirst(tx, eventId);
+          const was = await tx.event.findUnique({ where: { id: eventId }, select: { defaultTeeId: true, defaultTeeKept: true } });
+          const held = was ? chosenEventTee(was) : null;
+          const rounds = await tx.stage.findMany({ where: { eventId }, select: { id: true, courseId: true, teeId: true } });
+          // Another desk's same choice is stored, and what each round keeps with it: said only while the rounds hold it.
+          const kept = asRead.keeps.every((k) => rounds.some((r) => r.id === k.stageId && r.teeId === k.teeId));
+          if (held === (teeId ?? null)) return { ok: true, said: kept ? asRead.said : null };
+          const moved =
+            was?.defaultTeeId !== asRead.was?.defaultTeeId || was?.defaultTeeKept !== asRead.was?.defaultTeeKept || !sameRounds(asRead.rounds, rounds);
+          const { keeps, excused, said, noSet } = moved ? await roundsThatKeepTheirTeesUnderLock(tx, eventId, teeId) : asRead;
           const frozen = (was?.defaultTeeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }, excused) : null;
           if (frozen) return { ok: false, error: frozen };
+          const unseen = await chosenOverUnseen(tx, held, teeId, press, { playedBy: "the tournament" });
+          if (unseen) return unseen;
+          if (noSet?.refused) return { ok: false, error: noSet.refused };
           // The set asked again behind the lock (F3): one removed since the read above is refused in words, never a raw P2003.
           if (teeId && !(await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) } }))) return { ok: false, error: NOT_ON_THIS_COURSE };
-          for (const k of keeps) await tx.stage.update({ where: { id: k.stageId }, data: { teeId: k.teeId } });
+          for (const k of keeps) await tx.stage.updateMany({ where: { id: k.stageId, teeId: null }, data: { teeId: k.teeId } });
           if (noSet && teeId) await putTheSetOnItsRounds(tx, eventId, noSet.courseId, teeId, noSet.leave);
           else await tx.event.update({ where: { id: eventId }, data: { defaultTeeId: teeId, defaultTeeKept: false } });
-          return null;
+          return { ok: true, said };
         },
         { maxWait: 5_000, timeout: 15_000 },
       ),
     EVENT_BUSY_REFUSAL,
   );
-  if (written) return written;
+  if (!written.ok) return refusedAndDrawnAgain(written);
   await refresh();
-  return said ? { ok: true, said } : { ok: true };
+  return written.said ? { ok: true, said: written.said } : { ok: true };
+}
+
+/** A refusal that names what the club holds is drawn again with it; any other changed nothing the page shows. */
+async function refusedAndDrawnAgain(refused: { ok: false; error: string; changed?: { teeId: string | null } }): Promise<CourseResult> {
+  if (refused.changed) await refresh();
+  return refused;
 }
 
 const SET_AT_ITS_COURSE = { name: true, courseId: true, course: { select: { name: true } } } as const;
@@ -1115,12 +1164,14 @@ const setOf = (tee: { name: string; courseId: string; course: { name: string } }
  * ONE SET, AT ONE COURSE (golf ruling, 2026-12-20): a set at a second course is refused while the flight plays off one at the first
  * (`flightTeeRefusal`).
  */
-export async function setFlightTee(groupId: string, teeId: string | null): Promise<CourseResult> {
+export async function setFlightTee(groupId: string, teeId: string | null, press?: TeePress): Promise<CourseResult> {
+  groupId = oneId(groupId) ?? "";
   const { eventId } = await requireOrganizerOrg();
   // A flight, not a match carrier — a carrier has no players to play off any
   // tees it claimed. See Group.stageId.
   const flight = await prisma.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { id: true, name: true, teeId: true } });
   if (!flight) return { ok: false, error: "Flight not found." };
+  if (teeId && oneId(teeId) === null) return { ok: false, error: NOT_ON_THIS_COURSE };
   if (teeId) {
     // Scoped to this tournament's course, so another club's set can never
     // become the one a division is scored off.
@@ -1136,11 +1187,16 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
   // again behind it (F-R6, 23 Dec 2026): a first card that landed since the ask above is seen, and refused in the rule's words.
   const kept = await refusedIfBusy(
     () =>
-      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string; changed?: { teeId: string | null } } | null> => {
         await lockEventFirst(tx, eventId);
+        const flight = await tx.group.findFirst({ where: { id: groupId, eventId, isCarrier: false }, select: { name: true, teeId: true, tee: { select: SET_AT_ITS_COURSE } } });
+        if (!flight) return { ok: false, error: "Flight not found." };
+        if (flight.teeId === (teeId ?? null)) return null;
         const frozen = (flight.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }) : null;
         if (frozen) return { ok: false, error: frozen };
-        const has = (await tx.group.findUnique({ where: { id: groupId }, select: { tee: { select: SET_AT_ITS_COURSE } } }))?.tee ?? null;
+        const unseen = await chosenOverUnseen(tx, flight.teeId, teeId, press, { playedBy: flight.name });
+        if (unseen) return unseen;
+        const has = flight.tee;
         const asked = teeId ? await tx.tee.findUnique({ where: { id: teeId }, select: SET_AT_ITS_COURSE }) : null;
         if (teeId && !asked) return { ok: false, error: NOT_ON_THIS_COURSE };
         const t = has && asked ? await tournamentRead(tx, eventId) : null;
@@ -1151,7 +1207,7 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
-  if (kept) return kept;
+  if (kept) return refusedAndDrawnAgain(kept);
   await refresh();
   return { ok: true };
 }
@@ -1168,7 +1224,8 @@ export async function setFlightTee(groupId: string, teeId: string | null): Promi
  * player reaching this is a public HTTP caller who can pass any playerId, so
  * the ownership test has to be here rather than assumed from the screen.
  */
-export async function setPlayerTee(playerId: string, teeId: string | null): Promise<CourseResult> {
+export async function setPlayerTee(playerId: string, teeId: string | null, press?: TeePress): Promise<CourseResult> {
+  playerId = oneId(playerId) ?? "";
   const session = await sessionOnScreen();
   if (!session) return { ok: false, error: "Not signed in." };
 
@@ -1185,6 +1242,7 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
 
   const player = await prisma.player.findFirst({ where: { id: playerId, eventId } });
   if (!player) return { ok: false, error: "Player not found." };
+  if (teeId && oneId(teeId) === null) return { ok: false, error: "Those tees aren't on this tournament's course." };
   if (teeId) {
     /**
      * NOT STORED WHERE IT WOULD NOT BE READ — for staff as well as players.
@@ -1222,10 +1280,15 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
   // above is seen, and the put is refused in the rule's words instead of saved over a round frozen off the set he had.
   const kept = await refusedIfBusy(
     () =>
-      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string } | null> => {
+      prisma.$transaction(async (tx: Prisma.TransactionClient): Promise<{ ok: false; error: string; changed?: { teeId: string | null } } | null> => {
         await lockEventFirst(tx, eventId);
+        const player = await tx.player.findFirst({ where: { id: playerId, eventId }, select: { name: true, teeId: true } });
+        if (!player) return { ok: false, error: "Player not found." };
+        if (player.teeId === (teeId ?? null)) return null;
         const frozen = (player.teeId ?? null) !== (teeId ?? null) ? await acrossRoundsRefusalUnderLock(tx, eventId, { kind: "field-tees" }) : null;
         if (frozen) return { ok: false, error: frozen };
+        const unseen = await chosenOverUnseen(tx, player.teeId, teeId, press, { playedBy: player.name });
+        if (unseen) return unseen;
         const onIt = teeId ? await tx.tee.findFirst({ where: { id: teeId, course: playedOnBy(eventId) }, select: { id: true } }) : null;
         if (teeId && !onIt) return { ok: false, error: NOT_ON_THIS_COURSE };
         await tx.player.update({ where: { id: playerId }, data: { teeId } });
@@ -1233,7 +1296,7 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
       }, { maxWait: 5_000, timeout: 15_000 }),
     EVENT_BUSY_REFUSAL,
   );
-  if (kept) return kept;
+  if (kept) return refusedAndDrawnAgain(kept);
   await refresh();
   return { ok: true };
 }
@@ -1248,6 +1311,7 @@ export async function setPlayerTee(playerId: string, teeId: string | null): Prom
  * saying they have looked at it.
  */
 export async function verifyCourseCard(courseId: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("add");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1263,6 +1327,7 @@ export async function verifyCourseCard(courseId: string): Promise<CourseResult> 
 
 /** Withdraw a confirmation — the card turned out to be wrong after all. */
 export async function unverifyCourseCard(courseId: string): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1661,27 +1726,32 @@ export interface SourceCheckResult {
    * 23 Dec", 1). Take the directory's card sends it back as what was seen, so the list drawn and the card said to be seen are one.
    */
   compared?: ComparedCard;
+  /** The directory's card as it was compared, wherever it has a usable one: sent back the same way, so a take is of the card shown (D22). */
+  shown?: ComparedCard;
 }
 
-/** The club's pars and stroke indexes as Check source compared them: what a press of Take the directory's card says it saw. */
-export interface ComparedCard {
-  pars: number[];
-  strokeIndex: number[];
-}
+/** The pars and stroke indexes of one side as Check source compared them: what a press of Take the directory's card says it saw. */
+export type ComparedCard = ScoringCard;
 
-/**
- * The card a press of Take the directory's card says it saw, if it is the shape the screen sends (a `"use server"` export is a
- * public endpoint, and its types are erased): `saw` as `sawOf` takes it, then both halves lists of at most eighteen whole numbers
- * from 0 to 18. Anything else is a press that said nothing of what it saw: null.
- */
-function comparedCardOf(press: unknown): ComparedCard | null {
-  const seen = sawOf(press);
-  if (!seen) return null;
+/** One side of the comparison, if it is the shape the screen sends: both halves lists of at most eighteen whole numbers from 0 to 18. */
+function comparedCardOf(said: unknown): ComparedCard | null {
+  if (!said || typeof said !== "object") return null;
+  const seen = said as Record<string, unknown>;
   const half = (v: unknown): number[] | null =>
     Array.isArray(v) && v.length <= 18 && v.every((x) => typeof x === "number" && Number.isInteger(x) && x >= 0 && x <= 18) ? (v as number[]) : null;
   const pars = half(seen.pars);
   const strokeIndex = half(seen.strokeIndex);
   return pars && strokeIndex ? { pars, strokeIndex } : null;
+}
+
+/**
+ * What a press of Take the directory's card says it saw (a `"use server"` export is a public endpoint, and its types are erased): the
+ * club's card, as `sawOf` takes it, and the directory's. Without both it is a press that said nothing of what it saw: null.
+ */
+function takePressOf(press: unknown): TakePress | null {
+  const saw = comparedCardOf(sawOf(press));
+  const shown = comparedCardOf((press as { shown?: unknown } | null | undefined)?.shown);
+  return saw && shown ? { saw, shown } : null;
 }
 
 /**
@@ -1714,6 +1784,7 @@ async function comparedCardMoved(read: { id: string; name: string }): Promise<Co
  * offered, and `applySourceCard` is the separate, deliberate act of taking it.
  */
 export async function checkCourseAgainstSource(courseId: string): Promise<SourceCheckResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("add");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1739,12 +1810,8 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
     return { ok: true, confirmed, differences: [], sourceProblem: fresh.card.reason, compared };
   }
 
-  return {
-    ok: true,
-    confirmed,
-    differences: cardDifferences(compared, { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex }),
-    compared,
-  };
+  const shown: ComparedCard = { pars: fresh.card.pars, strokeIndex: fresh.card.strokeIndex };
+  return { ok: true, confirmed, differences: cardDifferences(compared, shown), compared, shown };
 }
 
 /**
@@ -1756,18 +1823,20 @@ export async function checkCourseAgainstSource(courseId: string): Promise<Source
  * has seen exactly what it will change. Taking it counts as confirming the
  * card — they have just read it hole by hole — so it lands verified, by them.
  *
- * IT SAYS WHAT IT SAW (D19-UNTOUCHED-BOX; Golf, "Two more, 23 Dec", 1; the Principal Engineer's design of 23 Dec): `press.saw` is
- * the club's card as Check source compared it (`compared`), never the library row. Both later arguments are required, so a caller
- * written later cannot forget. The press is judged against the door's ONE read of the course (`course`), and that same object is
- * the `old` of `settlePlayedCards` and `writeScoringCard`, whose guards are keyed on it: a card saved before the read is caught by
- * the compare, one saved after it by the guard, and both answer in the Check source sentence. A press that says nothing of what it
- * saw (a page open across a release) is refused with CARD_CHANGED, word for word, before the directory is asked.
+ * IT SAYS WHAT IT SAW, BOTH HALVES, and takes exactly that. Both later arguments are required, so a caller written later cannot
+ * forget. `press.saw` is the club's card as Check source compared it (`compared`), never the library row (D19-UNTOUCHED-BOX; Golf,
+ * "Two more, 23 Dec", 1); `press.shown` is the directory's (D22, 22 Dec 2026). The club's half is judged FIRST, before the directory
+ * is asked, against the door's ONE read of the course (`course`), and that same object is the `old` of `settlePlayedCards` and
+ * `writeScoringCard`, whose guards are keyed on it: a card saved before the read is caught by the compare, one saved after it by the
+ * guard, and both answer in the Check source sentence. The directory's half is judged on its answer. Either moved: nothing at all is
+ * written. A press that does not say both (a page open across a release) is refused with CARD_CHANGED, word for word.
  */
 export async function applySourceCard(
   courseId: string,
   played: PlayedCardChoice,
-  press: { saw: ComparedCard },
+  press: TakePress,
 ): Promise<CourseResult> {
+  courseId = oneId(courseId) ?? "";
   const gate = await requireCourseKeeper("change");
   if ("refused" in gate) return { ok: false, error: gate.refused };
   const { organizationId } = gate;
@@ -1778,15 +1847,24 @@ export async function applySourceCard(
   if (!directoryId) return { ok: false, error: "This course wasn't imported from the directory." };
 
   // Types are erased: what the press says it saw is looked at before the directory is asked, so a blind press spends nothing.
-  const seen = comparedCardOf(press);
+  const seen = takePressOf(press);
   if (!seen) {
     await refresh();
     return { ok: false, error: CARD_CHANGED };
   }
+  // Held is neither the card Check source compared nor the one this very press writes (sent again, rule 4): refused, nothing written.
+  // Whole card and strict, both halves (never `pressAsSeen`, which forgives a half the press does not change): it writes all eighteen of each.
+  const asCompared = sameCard(seen.saw, course);
+  if (!asCompared && !sameCard(onceTaken(seen), course)) return comparedCardMoved(course);
 
   const fresh = await fetchLiveDirectoryCourse(directoryId);
   if (!fresh) return { ok: false, error: "The course directory didn't answer. Try again in a moment." };
   if (!fresh.card.usable) return { ok: false, error: fresh.card.reason };
+  // And the directory's is the one the check showed (D22): what is taken is what was read.
+  if (!sameCard(seen.shown, fresh.card)) {
+    await refresh();
+    return { ok: false, error: DIRECTORY_CARD_CHANGED, checkAgain: true };
+  }
 
   /**
    * The directory's card is still a card, and taking it re-scores every
@@ -1805,7 +1883,7 @@ export async function applySourceCard(
   const next = { pars: JSON.stringify(fresh.card.pars), strokeIndex };
 
   // Sent again after a lost answer, the club already holding exactly what this press would write: Saved, nothing written and no
-  // stamp (rule 4). Before the compare, because a resent press saw the card before its own first write. What an earlier save of this
+  // stamp (rule 4). Before the next line, because a resent press saw the card before its own first write. What an earlier save of this
   // card left unfinished is still finished by this one (H13-2), as saveClubCourse's rule 4 does: Saved is never said over work owed.
   if (course.pars === next.pars && course.strokeIndex === strokeIndex && course.yards === JSON.stringify(fresh.card.yards)) {
     const finished = await writeScoringCard(course, organizationId, {}, next, null);
@@ -1813,9 +1891,8 @@ export async function applySourceCard(
     return { ...(finished.ok ? finished : { ok: true }), courseId, already: true, ...(keptOwnIndex ? { keptOwnIndex } : {}) };
   }
 
-  // Held is not the card Check source compared: refused, nothing written. Whole card and strict, both halves (never `pressAsSeen`,
-  // which forgives a half the press does not change): this press writes all eighteen of each.
-  if (!sameHoles(seen.pars, course.pars) || !sameHoles(seen.strokeIndex, course.strokeIndex)) return comparedCardMoved(course);
+  // The card is taken already and the yards are not the directory's: another hand's since, so this is no resend and nobody compared it.
+  if (!asCompared) return comparedCardMoved(course);
 
   const settled = scoringChanged ? await settlePlayedCards(course, organizationId, mode, next) : null;
   if (settled && "refused" in settled) { await refresh(); return settled.refused; }
@@ -1909,6 +1986,8 @@ export async function nameMatchVenue(matchId: string, input: NameVenueInput): Pr
   const refused = await matchVenueRefusal(session, match);
   if (refused) return { ok: false, error: refused };
 
+  if (input.courseId && oneId(input.courseId) === null) return { ok: false, error: "That course isn't in this club's library." };
+  if (input.teeId && oneId(input.teeId) === null) return { ok: false, error: "Those tees aren't on that course." };
   let courseId = input.courseId ?? "";
   /** The course as it is to be added, where the club does not have it. */
   let added: (ReturnType<typeof cardToStoreOrRefuse> & { name: string; city: string; address: string; source: string }) | null = null;

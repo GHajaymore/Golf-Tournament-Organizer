@@ -13,6 +13,7 @@ import { teesLine, WHERE_WORDS } from "./create-answers";
 import { teeFigures, type RowFace } from "./create-rows";
 import type { EventNext } from "./event-next";
 import { whereOf, type Where } from "./event-where";
+import { COPY_WORDS } from "./copied-course";
 import { golfTermsFor, type GolfRegister } from "./golf-terms";
 import { isRatedSet, teeIsForWomen } from "./handicap";
 import { LOCALES, formatDay, formatDayRange, formatWeekday, resolveCurrency, resolveLocale } from "./locale";
@@ -75,6 +76,8 @@ export interface StoredEvent {
 
 export interface EventRowsInput {
   event: StoredEvent;
+  /** The course it was last played at, no longer in the club's courses (`courseGoneFrom`): the Course line asks for one. */
+  courseGone?: string | null;
   register: GolfRegister;
   locale: string;
   /** The club's day. */
@@ -158,7 +161,7 @@ const courseNames = (x: EventRowsInput) => x.courses.filter((c) => x.venueIds.in
 function courseFace(x: EventRowsInput, where: Where): RowFace {
   const { event: e } = x;
   if (where === "open") return own("open", "Chosen by the players");
-  if (where === "unset") return own("", "Not chosen yet");
+  if (where === "unset") return own("", x.courseGone != null ? COPY_WORDS.lastPlayedAt(x.courseGone) : "Not chosen yet");
   if (where === "several") return own(x.venueIds.join(","), courseNames(x).join(", ") || e.course);
   const name = e.course || courseNames(x)[0] || "";
   // The home course is the proposal, and said as one. Another course is as ordinary: no change from a standard.

@@ -253,6 +253,9 @@ What is left of the class is small and already written down:
   per-round answer and these two maps are an event-wide one."
 - `regroup.ts` and `week-view.ts` are the two documented exemptions, named in
   CLAUDE.md, and `handicap-wiring.test.ts` lists them and fails on a third.
+  (22 Dec 2026: `regroup.ts` left the list. Its event-wide tee took the first set listed once
+  two courses were ticked; the flights now take the division figure off the first playing
+  round, `divisionHandicaps`. `a-card-is-priced-by-its-own-round.test.ts` holds the list.)
 
 **The risk ranking stands; the effort does not.** An away round scored on the
 home card is still the invisible failure worth guarding against, and it is

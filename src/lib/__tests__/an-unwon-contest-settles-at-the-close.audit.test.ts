@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * A CLOSEST TO THE PIN NOBODY WON DOES NOT HOLD THE SETTLE-UP FOR EVER (11 Dec 2026).
@@ -204,7 +205,7 @@ describe("a contest across the whole tournament", () => {
         error: `Nobody is named as the winner of ${TAG} best shirt, so every stake in it goes back. You can still name a winner afterwards.`,
       });
       expect(await standsAt()).toBe("open");
-      expect(await setEventStatus(eventId, "completed", false, true)).toMatchObject({ ok: true });
+      expect(await completeAnyway((yes) => setEventStatus(eventId, "completed", false, yes))).toMatchObject({ ok: true });
       expect(await standsAt()).toBe("nobody-won");
       expect((await moneyFor(eventId, at("abe"))).waitingContests).toEqual([]);
       expect(await figures(eventId), "a game nobody won moved somebody").toEqual(before);

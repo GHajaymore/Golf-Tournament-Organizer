@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): a stake typed having seen nothing there, or what was there.
+import { NOTHING_SEEN } from "@/lib/domain/game-press";
 
 /**
  * A refusal has to come back as a SENTENCE, not as a crash.
@@ -132,14 +134,14 @@ async function outcome<T>(run: () => Promise<T>): Promise<T | { threw: string }>
 describe("a player who is refused gets an answer, not an exception", () => {
   it("refuses another fourball's side game without throwing", async () => {
     // Ann is in Group 1. This is the exact sequence that crashed the browser.
-    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "Group 2"));
+    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "Group 2", undefined, NOTHING_SEEN));
     expect(r, "the action threw instead of answering").not.toHaveProperty("threw");
     expect(r).toEqual({ ok: false, error: "Only somebody in that group can run its game" });
   });
 
   it("refuses another fourball's skins pot without throwing", async () => {
     const r = await outcome(() =>
-      saveSkinsPot(stageId, { buyInCents: 500, net: true, scope: "full", groupKey: "Group 2" }),
+      saveSkinsPot(stageId, { buyInCents: 500, net: true, scope: "full", groupKey: "Group 2", ...NOTHING_SEEN }),
     );
     expect(r, "the action threw instead of answering").not.toHaveProperty("threw");
     expect(r).toEqual({ ok: false, error: "Only somebody in that group can run its game" });
@@ -148,7 +150,7 @@ describe("a player who is refused gets an answer, not an exception", () => {
   it("refuses the field's game to a player without throwing", async () => {
     // The tournament's money is the committee's, and saying so is not an
     // exceptional condition.
-    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, ""));
+    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "", undefined, NOTHING_SEEN));
     expect(r).toEqual({
       ok: false,
       error: "Only an organizer or assistant can run the field's pot",
@@ -165,18 +167,18 @@ describe("a player who is refused gets an answer, not an exception", () => {
     // A session can expire between loading a screen and pressing a button.
     // That is a sentence — "sign in again" — not a stack trace.
     session = null;
-    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "Group 1"));
+    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "Group 1", undefined, NOTHING_SEEN));
     expect(r).toEqual({ ok: false, error: "Not signed in" });
   });
 
   it("answers rather than throwing for a round in another tournament", async () => {
-    const r = await outcome(() => saveSideGame("not-a-real-stage", "birdies", 500, "Group 1"));
+    const r = await outcome(() => saveSideGame("not-a-real-stage", "birdies", 500, "Group 1", undefined, NOTHING_SEEN));
     expect(r).toEqual({ ok: false, error: "Round not found" });
   });
 
   it("still lets the group run its OWN game", async () => {
     // Without this the file would pass on an action that refused everything.
-    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "Group 1"));
+    const r = await outcome(() => saveSideGame(stageId, "birdies", 500, "Group 1", undefined, NOTHING_SEEN));
     expect(r).toMatchObject({ ok: true });
   });
 });

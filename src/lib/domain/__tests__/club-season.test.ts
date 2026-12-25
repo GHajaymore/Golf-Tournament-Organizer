@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  savedSeasonWindow,
   seasonWindow,
   seasonOf,
   seasonLabel,
@@ -85,6 +86,15 @@ describe("which season a tournament is in", () => {
     expect(seasonOf("2026-12-12", SUMMER)?.key).toBe(2026);
     expect(inPlayingWindow("2026-12-12", SUMMER)).toBe(false);
     expect(inPlayingWindow("2026-07-04", SUMMER)).toBe(true);
+  });
+
+  it("tells a club that saved its season from one that never did, though both read as the calendar year", () => {
+    expect(savedSeasonWindow("", "")).toBeNull();
+    expect(savedSeasonWindow("01-01", "12-31")).toEqual(CALENDAR);
+    expect(savedSeasonWindow("10-01", "05-31")).toEqual(WINTER);
+    // The opening day decides the year. "We open in April" is an answer; an end alone, or a value that is no day, is not.
+    expect(savedSeasonWindow("04-01", "")).toEqual(seasonWindow("04-01", ""));
+    for (const opens of ["", "13-01", "April"]) expect(savedSeasonWindow(opens, "03-31"), opens).toBeNull();
   });
 
   it("handles a season ending in January of the next year", () => {

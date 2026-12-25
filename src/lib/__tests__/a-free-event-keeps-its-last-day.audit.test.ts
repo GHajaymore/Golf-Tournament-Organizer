@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * P1, HARD CASES WRITTEN BEFORE THE CURE: A FREE TOURNAMENT IS NEVER REMOVED A DAY EARLY.
@@ -103,7 +104,7 @@ async function launchedIn(zone: string, who: string): Promise<string> {
 async function completeAt(id: string, instant: Date) {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(instant);
-  const answer = await setEventStatus(id, "completed", true, true).finally(() => vi.useRealTimers());
+  const answer = await completeAnyway((yes) => setEventStatus(id, "completed", true, yes)).finally(() => vi.useRealTimers());
   expect(answer.ok, `PRECONDITION: completing was refused (${answer.error ?? ""})`).toBe(true);
   const ev = await prisma.event.findUniqueOrThrow({ where: { id }, select: { status: true, closesAt: true } });
   expect(ev.status, "PRECONDITION: the tournament is not completed").toBe("completed");

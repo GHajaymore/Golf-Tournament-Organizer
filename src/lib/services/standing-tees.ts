@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { standardTeesFor, standingTeeRefusal, type CourseStanding, type StandardTee, type StandardTees } from "@/lib/domain/standard-tees";
+import { chosenOverUnseen, type TeePress, type TeesRefusal } from "@/lib/services/tee-press";
 
 /**
  * A CLUB'S STANDING TEES, read and written in one place (RD-04). The rule is `domain/standard-tees.ts`; this is its
@@ -38,14 +39,23 @@ export async function standingCourses(organizationId: string, only?: readonly st
 /**
  * Keep (or, with null, clear) a course's standing set. The course is read WITH the club's id and the set among that
  * course's own, so another club's course or tees are refused in words. Returns the refusal, or null once kept.
+ *
+ * `press` says the set the box showed (the Golf Product Lead, 23 Dec 2026). The box shows a set only while it can be used
+ * (`standardTeesFor`), so that is what it is compared with, never the column: a stored set whose rating was taken off is drawn as
+ * "Not chosen yet", and compared with the column the club could never choose again. No tournament is locked for a club's course, so
+ * the write is made only over the answer read here; one that landed in between is read, and judged, again.
  */
-export async function keepStandingTees(organizationId: string, courseId: string, teeId: string | null): Promise<string | null> {
+export async function keepStandingTees(organizationId: string, courseId: string, teeId: string | null, press?: TeePress): Promise<TeesRefusal | null> {
   const course = await prisma.course.findFirst({ where: { id: courseId, organizationId }, select: STANDING_COURSE });
-  if (!course) return "That course is not one of your club's courses.";
+  if (!course) return { ok: false, error: "That course is not one of your club's courses." };
   if (teeId !== null) {
     const refused = standingTeeRefusal(course, teeId);
-    if (refused) return refused;
+    if (refused) return { ok: false, error: refused };
   }
-  await prisma.course.update({ where: { id: course.id }, data: { standingTeeId: teeId } });
-  return null;
+  const standard = standardTeesFor(course);
+  const unseen = await chosenOverUnseen(prisma, standard.state === "set" ? standard.tee.id : null, teeId, press, { standardAt: course.name });
+  if (unseen) return unseen;
+  if (course.standingTeeId === teeId) return null;
+  const { count } = await prisma.course.updateMany({ where: { id: course.id, standingTeeId: course.standingTeeId }, data: { standingTeeId: teeId } });
+  return count > 0 ? null : keepStandingTees(organizationId, courseId, teeId, press);
 }

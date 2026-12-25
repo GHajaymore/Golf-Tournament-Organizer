@@ -27,7 +27,7 @@ import { readSource, WHOLE_TREE_SWEEP_TIMEOUT } from "./source";
  * of date exactly when it matters — the format axis of this same bug missed its
  * fifth board for a day and a filesystem sweep found a sixth on its first run.
  *
- * Two deliberate exemptions, both documented in CLAUDE.md and both named below.
+ * Deliberate exemptions, documented and named below (two until 22 Dec 2026, when the flights left).
  * They are not exceptions to the rule; they are places where the question the
  * rule answers is not being asked. If a third appears it wants writing down
  * rather than adding here quietly.
@@ -52,16 +52,15 @@ function walk(dir: string, out: string[] = []): string[] {
 const FILES = walk(ROOT);
 
 /**
- * The two places that resolve a tee for a ROSTER rather than a card.
+ * The place that resolves a tee for a ROSTER rather than a card.
  *
- * `regroup.ts` balances flights over a CHAIN of qualifying rounds, which has no
- * single card to resolve per round — and flighting, seeding and the draw are
- * deliberately roster-level questions. `week-view.ts` documents the identical exemption for
- * its match tiebreaks. `tournament.ts` builds the per-round and per-match maps
+ * `week-view.ts` documents its exemption for its match tiebreaks. `regroup.ts` was the other, for the
+ * flights, and left the list on 22 Dec 2026 (fault H): with two courses ticked and none named its
+ * event-wide tee was the first set in the list, rated or not. The flights now take the division figure,
+ * `divisionHandicaps`, which prices the FIRST PLAYING ROUND through `roundCourseHandicaps` (ruling 3). `tournament.ts` builds the per-round and per-match maps
  * themselves, through `teeForPlay`, which is the rule rather than a bypass of it.
  */
 const EXEMPT = new Set([
-  "src/lib/services/regroup.ts",
   "src/lib/services/week-view.ts",
   "src/lib/services/tournament.ts",
 ]);
@@ -109,6 +108,7 @@ describe("a card is priced by its own round", () => {
      * configured". Either is the wrong question wherever a card is being priced,
      * and both were being asked. `teeSetupFor` is gone; `roundTeeId` remains for
      * the roster-level screens, which is why this is a sweep and not a deletion.
+     * `rosterTeeId` is `roundTeeId` with a tournament that keeps no set answered first, so it is the same question.
      */
     const offenders = FILES.filter((f) => {
       if (EXEMPT.has(f) || OWNERS.has(f)) return false;
@@ -127,7 +127,7 @@ describe("a card is priced by its own round", () => {
        * failure CLAUDE.md describes, and it reports zero either way.
        */
       if (!/courseHandicapMap\(|roundCourseHandicaps\(/.test(src)) return false;
-      return /teeSetupFor\(|roundTeeId\(/.test(src);
+      return /teeSetupFor\(|roundTeeId\(|rosterTeeId\(/.test(src);
     });
     expect(
       offenders,
@@ -169,7 +169,7 @@ describe("a card is priced by its own round", () => {
      * success. The reason still belongs in those files; it is just not something
      * a test can check, so this checks the code fact instead.
      */
-    for (const f of ["src/lib/services/regroup.ts", "src/lib/services/week-view.ts"]) {
+    for (const f of ["src/lib/services/week-view.ts"]) {
       const src = readSource(f);
       expect(src, `${f} is on the exemption list and no longer resolves a tee`).toMatch(
         /roundTeeId\(|courseHandicapMap\(|strokeCourseFor/,

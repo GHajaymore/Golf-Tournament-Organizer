@@ -4,6 +4,7 @@ import { loadEventState, playingStages } from "@/lib/services/tournament";
 import { skinsPotFor } from "@/lib/services/skins-pot";
 import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -20,10 +21,12 @@ import { ContestsClient } from "@/components/ContestsClient";
 import { isHeadToHead } from "@/lib/stage-types";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
 import { potAudience } from "@/lib/domain/pot-audience";
+import { stakesKept } from "@/lib/domain/who-is-in";
 import { golfTermsForEvent } from "@/lib/services/organization";
 import { gamesShownTo } from "@/lib/services/money-shown";
 import { CourseChosenNote } from "@/components/CourseChosenNote";
 import { sideGamesWorkedAgain } from "@/lib/services/course-chosen-notes";
+import { myPlayerIds } from "@/lib/services/me";
 import { ownSkinsOnly, potsOfGroup, roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { fieldGamesHome } from "@/lib/domain/money-parts";
 
@@ -289,11 +292,6 @@ export async function GroupGames({
   // The round's money, as its own screen reads it — see the card below.
   const cash = casual ? await casualMoney(session.eventId, session.email) : null;
 
-  // Everyone with a row who is no longer playing — named on a pot they left a
-  // stake in (see `keepDefaultStakes`).
-  const confirmedIds = new Set(state.confirmed.map((p) => p.id));
-  const departedPlayers = state.players.filter((p) => !confirmedIds.has(p.id)).map((p) => ({ id: p.id, name: p.name }));
-
   // Once the round is over, only those who played it — as the settle-up charges.
   const playedOnceOver = await playedOnceRoundIsOver(session.eventId, roundSideGames);
   const sideGameViews = roundSideGames.map((g) => {
@@ -305,6 +303,8 @@ export async function GroupGames({
       stakeNote: g.stakeNote,
       entryMode: potModeOf(g.entryMode),
       entrantIds: m.entrants,
+      // Whose stake is in and who is no longer playing (see `keepDefaultStakes`): they have a chip too.
+      stakesKept: stakesKept(m.entrants, potFieldIds, state.players),
       pending: m.pending.map((playerId) => ({ playerId, name: potNameOf(playerId) })),
       excluded: m.excluded.map((playerId) => ({ playerId, name: potNameOf(playerId) })),
     };
@@ -341,9 +341,10 @@ export async function GroupGames({
     // Who that group's game was agreed between, where a redraw has kept it (`groupOfGame`): one group, one agreement.
     const agreedWith = namedSideGames.find((g) => g.groupKey === name && g.agreedWith.length > 0)?.agreedWith ?? [];
     const audience = potAudience({ groupKey: name, agreedWith }, week?.teeSheet ?? "", potFieldIds);
+    const field = state.confirmed.filter((p) => audience.includes(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true }));
     return {
       name,
-      field: state.confirmed.filter((p) => audience.includes(p.id)).map((p) => ({ id: p.id, name: p.name, playing: true })),
+      field,
       games: namedSideGames
         .filter((g) => g.groupKey === name)
         .map((g) => {
@@ -355,6 +356,7 @@ export async function GroupGames({
             stakeNote: g.stakeNote,
             entryMode: potModeOf(g.entryMode),
             entrantIds: m.entrants,
+            stakesKept: stakesKept(m.entrants, field.map((p) => p.id), state.players),
             pending: m.pending.map((playerId) => ({ playerId, name: potNameOf(playerId) })),
             excluded: m.excluded.map((playerId) => ({ playerId, name: potNameOf(playerId) })),
           };
@@ -376,6 +378,19 @@ export async function GroupGames({
   const fieldForBets = [...state.confirmed]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((p) => ({ id: p.id, name: p.name }));
+  /**
+   * A PLAYER STARTS A GAME WITH HIMSELF IN (piece D, the design's A1 and A2): his own entry, and the people under each name he is
+   * SHOWN, by store, from the reads above (`groupPotRows`, `namedSideGames`, both through `games.shows`), cut to the field.
+   */
+  const asPlayer = session.viewRole === "player";
+  const reader = scoreReader(session.viewRole);
+  const inField = new Set(fieldForBets.map((p) => p.id));
+  const myIds = asPlayer ? (games.mine.size > 0 ? games.mine : await myPlayerIds(session.eventId, session.email)) : new Set<string>();
+  const myPlayerId = [...myIds].find((id) => inField.has(id));
+  const under = [
+    ...groupPotRows.map((r) => ({ name: r.groupKey, store: "skins" as const, people: r.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+    ...namedSideGames.map((g) => ({ name: g.groupKey, store: "side" as const, people: g.entrants.map((e) => e.playerId).filter((id) => inField.has(id)) })),
+  ];
 
   return (
     <div {...(asSection ? { id: "groups", style: { scrollMarginTop: 16 } } : {})}>
@@ -437,9 +452,10 @@ export async function GroupGames({
                     <li key={h}>{h}</li>
                   ))}
                 </ul>
-              ) : (
+              ) : cash.gamesNotWorkedOut ? null : (
                 <p style={{ margin: 0, fontSize: 15 }}>Everyone&rsquo;s square.</p>
               )}
+              {cash.gamesNotWorkedOut && <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>{cash.gamesNotWorkedOut}</p>}
             </>
           ) : (
             <p style={{ margin: 0, fontSize: 15, lineHeight: 1.5 }}>
@@ -518,6 +534,7 @@ export async function GroupGames({
           activeStageId={week.id}
           view={roundPot}
           overAllEighteen={isOverEighteen(roundPot)}
+          reader={reader}
           groupKey=""
           groupLabel="Everyone in this round"
         />
@@ -531,6 +548,7 @@ export async function GroupGames({
             activeStageId={week!.id}
             view={view}
             overAllEighteen={isOverEighteen(view)}
+            reader={reader}
             groupKey={group.name}
             groupLabel={group.name}
           />
@@ -547,7 +565,6 @@ export async function GroupGames({
           contests={[]}
           sideGames={sideGameViews}
           field={state.confirmed.map((p) => ({ id: p.id, name: p.name, playing: true }))}
-            departed={departedPlayers}
           /* The intent this screen has always had, now honoured by the
              component: a closest-to-the-pin is a thing a club puts on for a
              field, and this screen belongs to the people playing. Passing an
@@ -568,6 +585,7 @@ export async function GroupGames({
             activeStageId={week!.id}
             view={view}
             overAllEighteen={isOverEighteen(view)}
+            reader={reader}
             groupKey={name}
             groupLabel={name}
           />
@@ -588,7 +606,6 @@ export async function GroupGames({
             contests={[]}
             sideGames={bet.games}
             field={bet.field}
-            departed={departedPlayers}
             contestsApply={false}
             headToHead={isHeadToHead(week.type)}
             rows="on"
@@ -613,7 +630,7 @@ export async function GroupGames({
             <Icon name="plus" aria-hidden /> Add a game
           </summary>
           {roundPot && !potOn && (
-            <SkinsPotClient locked={moneyLocked} rounds={rounds} activeStageId={week.id} view={roundPot} overAllEighteen={isOverEighteen(roundPot)} groupKey="" groupLabel="Everyone in this round" />
+            <SkinsPotClient locked={moneyLocked} rounds={rounds} activeStageId={week.id} view={roundPot} overAllEighteen={isOverEighteen(roundPot)} reader={reader} groupKey="" groupLabel="Everyone in this round" />
           )}
           <ContestsClient locked={moneyLocked}
             roundLabel="this round"
@@ -621,7 +638,6 @@ export async function GroupGames({
             contests={[]}
             sideGames={sideGameViews}
             field={state.confirmed.map((p) => ({ id: p.id, name: p.name, playing: true }))}
-            departed={departedPlayers}
             contestsApply={false}
             headToHead={isHeadToHead(week.type)}
             rows="off"
@@ -636,6 +652,9 @@ export async function GroupGames({
               ...adHocNames.map((name) => ({ name, kind: "skins" })),
               ...sideGameKeys,
             ]}
+            asPlayer={asPlayer}
+            playerId={myPlayerId}
+            under={under}
           />
         </details>
       )}
@@ -650,6 +669,9 @@ export async function GroupGames({
             ...adHocNames.map((name) => ({ name, kind: "skins" })),
             ...sideGameKeys,
           ]}
+          asPlayer={asPlayer}
+          playerId={myPlayerId}
+          under={under}
         />
       )}
     </div>

@@ -738,6 +738,12 @@ describe("a round that reads a course nobody chose for it", () => {
 
   /** Who won the 10th in Round 2's net skins, or null where nobody did. */
   const tenth = async (t: Made) => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId;
+  /** Round 2's net skins with no card to work them on (golf ruling, 24 Dec 2026, A4). A pot nobody has made gives the same reason, so both are asked. */
+  const notWorked = async (t: Made) => {
+    const view = await skinsPotFor(t.event, t.two, true, "full", "");
+    return { made: !!view?.potId, why: view?.notWorkedOut?.why };
+  };
+  const WAITS_FOR_A_CARD = { made: true, why: "no-card" };
 
   it("side games settled in the OTHER round are asked about by its name, and their skins do move", async () => {
     const t = await played();
@@ -745,11 +751,11 @@ describe("a round that reads a course nobody chose for it", () => {
     await pay(t);
     expect(await ofMoney(t), "control: nobody has played Round 2").toEqual([]);
 
-    // Ben's 4 at the 10th. Read with no stroke index, every hole is the 18th hardest: Ann's 5 gets one and his 4 none, halved. At the first
-    // links it is stroke index 10, so his 10 strokes reach it too: 3 to her 4.
+    // Ben's 4 at the 10th. With no card nobody can say where a stroke falls, so nobody has won it. At the first links it is stroke index
+    // 10, so his 10 strokes reach it as her 21 do: 3 to her 4.
     expect(await press(() => saveScorecard(t.two, t.ann, FIVES)), "fixture: her card").toEqual(DONE);
     expect(await press(() => saveScorecard(t.two, t.ben, FIVES.map((s, i) => (i === 9 ? 4 : s)))), "fixture: his card").toEqual(DONE);
-    expect(await tenth(t), "fixture: halved").toBeNull();
+    expect(await notWorked(t), "fixture: not worked, with no card").toEqual(WAITS_FOR_A_CARD);
     expect(await ofMoney(t)).toEqual(ROUND_2_MONEY);
 
     await prisma.settlement.deleteMany({ where: { eventId: t.event } });
@@ -784,14 +790,14 @@ describe("a round that reads a course nobody chose for it", () => {
   });
 
   /**
-   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. With no stroke index
-   * every hole is the 18th hardest: 18 of Ann's 21 strokes reach her 90 and none of Ben's 10 his 77, so she is round in 72 and wins.
-   * At the first links all of them do, and he is round in 67 to her 69.
+   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. Low net is the gross less
+   * the whole playing handicap (Rule 3.3), which needs no card: Ann 90 less 21 is 69 and Ben 77 less 10 is 67, so he wins there as he does
+   * at the first links (golf ruling, 24 Dec 2026, fifteenth sheet, A4 and item 2). It read -500 while the strokes were laid hole by hole.
    */
   it.each<[kind: string, called: string, withNoCard: number, offTheFirstLinks: number]>([
     ["birdies", "Birdie pot", 0, 500],
     ["eagles", "Eagle pot", 0, 500],
-    ["low-net", "Low net", -500, 500],
+    ["low-net", "Low net", 500, 500],
   ])("a closed round of gross match play keeps the money of its %s game: the press is refused until the round is opened", async (kind, called, withNoCard, offTheFirstLinks) => {
     const t = await grossMatchToo();
     const game = await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
@@ -817,9 +823,9 @@ describe("a round that reads a course nobody chose for it", () => {
     const t = await grossMatchToo();
     await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: true, buyInCents: 500, entrants: entrants(t) } });
     await closeRoundTwo(t);
-    expect(await tenth(t), "fixture: halved").toBeNull();
+    expect(await notWorked(t), "fixture: not worked, with no card").toEqual(WAITS_FOR_A_CARD);
     expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Skins (Net)"));
-    expect(await tenth(t), "its money did not move").toBeNull();
+    expect(await notWorked(t), "its money did not move").toEqual(WAITS_FOR_A_CARD);
     await openRoundTwo(t);
     await choose(t, f.first);
     expect(await tenth(t)).toBe(t.ben);

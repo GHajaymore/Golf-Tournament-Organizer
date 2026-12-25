@@ -183,9 +183,9 @@ export function LifecycleBar({
   /** The card's overflow, holding "End this event early…". */
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();
-  /** The unplayed-rounds question while it is open, and whether it has been answered "Complete anyway". */
+  /** The question completing asks while it is open, and the words of the one answered "Complete anyway": the yes is to those and no others. */
   const [askingUnplayed, setAskingUnplayed] = useState("");
-  const [unplayedConfirmed, setUnplayedConfirmed] = useState(false);
+  const [agreedTo, setAgreedTo] = useState("");
   const [pending, startTransition] = useTransition();
   /**
    * What the server said when it refused.
@@ -199,7 +199,7 @@ export function LifecycleBar({
   /** What the server answered, whichever dialog pressed: its question, the free plan's, or a refusal. */
   const answered = (res: Awaited<ReturnType<typeof setEventStatus>> | undefined) => {
     if (res?.needsUnplayedConfirm) {
-      setUnplayedConfirmed(false);
+      setAgreedTo("");
       setAskingUnplayed(res.error ?? "");
     } else if (res?.needsDeleteConfirm) setConfirmingDelete(true);
     else if (res && !res.ok) setRefused(res.error ?? "That could not be done.");
@@ -244,6 +244,7 @@ export function LifecycleBar({
    */
   const pressMove = (a: NextAction) => {
     setRefused("");
+    setAgreedTo("");
     if (a.kind === "launch") {
       setConfirming(true);
       return;
@@ -251,7 +252,6 @@ export function LifecycleBar({
     const to = a.kind === "complete" ? "completed" : a.kind === "reopen" ? "live" : null;
     if (!to) return;
     if (to === "completed" && a.asks) {
-      setUnplayedConfirmed(false);
       setAskingUnplayed(a.asks);
       return;
     }
@@ -549,13 +549,15 @@ export function LifecycleBar({
                 className="btn btn-primary"
                 disabled={pending}
                 onClick={() => {
+                  // What this box SHOWED, not what the page would ask now: it may have been open while something else came up.
+                  const shown = askingUnplayed;
                   setAskingUnplayed("");
-                  setUnplayedConfirmed(true);
+                  setAgreedTo(shown);
                   if (deletesOnComplete) {
                     setConfirmingDelete(true);
                     return;
                   }
-                  startTransition(async () => answered(await setEventStatus(eventId, "completed", false, true)));
+                  startTransition(async () => answered(await setEventStatus(eventId, "completed", false, shown)));
                 }}
               >
                 Complete anyway
@@ -614,7 +616,7 @@ export function LifecycleBar({
                   startTransition(async () => {
                     // Completes it and starts its fifteen days, read-only; a
                     // refusal (a disputed card) comes back here.
-                    const res = await setEventStatus(eventId, "completed", true, unplayedConfirmed);
+                    const res = await setEventStatus(eventId, "completed", true, agreedTo);
                     setConfirmingDelete(false);
                     answered(res);
                   })

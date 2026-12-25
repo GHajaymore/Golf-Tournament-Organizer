@@ -1,4 +1,4 @@
-import { judgePress, SEEN_MOST, type SawRecord, type SeenFact } from "@/lib/domain/seen-figure";
+import { judgePress, PRESS_KINDS, SEEN_MOST, type PressKind, type SawRecord, type SeenFact } from "@/lib/domain/seen-figure";
 
 /**
  * WHAT A DOOR DOES WITH A PRESS, BEFORE IT WRITES (D19-UNTOUCHED-BOX; `domain/seen-figure.ts` is the rule). Never writes.
@@ -63,6 +63,16 @@ export function sawOf(input: unknown): Record<string, unknown> | undefined {
   return seenOf(input)?.[0];
 }
 
+/**
+ * How the press was made (`by`), if it is one of the fixed kinds a screen sends (`PRESS_KINDS`): anything else, a word of the
+ * browser's own included, is a press that says nothing of it. It only chooses which of the refusal's fixed sentences is said.
+ */
+export function pressKindOf(input: unknown): PressKind | undefined {
+  if (!input || typeof input !== "object" || !("by" in input)) return undefined;
+  const by = (input as { by: unknown }).by;
+  return PRESS_KINDS.find((kind) => kind === by);
+}
+
 /** The facts of a press that a door judges: every part it names that the press carries. */
 export function sentOf(facts: readonly SeenFact[], input: unknown): Record<string, unknown> {
   const sent: Record<string, unknown> = {};
@@ -84,6 +94,9 @@ export function pressAsSeen<H extends Record<string, unknown>>(facts: readonly S
   for (const part of judged.write) if (decides.has(part)) (guard as Record<string, unknown>)[part] = held[part];
   return { ok: true, whole: { ...held, ...sent } as H, write: judged.write, guard, kept: judged.kept };
 }
+
+/** Not the held row any more: a write guarded by `guard` in its WHERE found no row to write (Prisma's P2025). The one detector. */
+export const movedInBetween = (e: unknown): boolean => !!e && typeof e === "object" && (e as { code?: unknown }).code === "P2025";
 
 /** Only the parts a press writes, of what it would store. */
 export function onlyWritten<T extends Record<string, unknown>>(data: T, write: readonly string[]): Partial<T> {

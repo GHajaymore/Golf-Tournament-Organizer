@@ -82,6 +82,7 @@ import { bracketFlightsPropsOf } from "../services/bracket-flights-props";
 import { divisionFollowsTheCut } from "../services/cut-record";
 import { loadEventStateUncached } from "../services/tournament";
 import { reportOnThePage } from "./report-on-the-page";
+import { completeAnyway } from "./complete-anyway";
 
 const prisma = new PrismaClient();
 const TAG = "zz-cut-more";
@@ -1263,7 +1264,7 @@ describe("the cut, and the doors of the draw under the tournament's lock", () =>
     const old = await tieOf(t, "Ann", "Dee");
     await reopen(t, 1);
     await cards(t, 1, { Ann: 9 });
-    expect(await setEventStatus(t.eventId, "completed", true, true), "SET-UP: completed, the knockout not played").toMatchObject({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(t.eventId, "completed", true, yes)), "SET-UP: completed, the knockout not played").toMatchObject({ ok: true });
     expect(await owed(t), "SET-UP: closed by Complete, which asks no draw").toEqual([t.stages[1]]);
     expect(await setEventStatus(t.eventId, "live"), "SET-UP: reopened").toMatchObject({ ok: true });
 

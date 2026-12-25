@@ -261,6 +261,32 @@ describe("Event setup: a lost save, then the form changed again", () => {
     expect(plain(saveEvent().textContent).trim(), "the put-back was stored and the form does not say Saved").toBe("Saved");
   });
 
+  /** The form as the page draws it where what it shows of the course is not what the event holds. */
+  const drawn = (shows: { course: string; courseId: string }, holds: { course: string; courseId: string }) => {
+    const { initial, ...rest } = form().props as React.ComponentProps<typeof EventSetupClient>;
+    return (
+      <EventSetupClient
+        {...rest}
+        initial={{ ...initial, ...shows }}
+        stored={{ ...holds, courseMode: "fixed", card: { pars: "", strokeIndex: "" }, ...DAYS_A, format: "stroke", playerCountMode: "registration" }}
+      />
+    );
+  };
+  it("P-COPY-CARD the course has left the club's list, so the line is drawn empty and asks: Match play saved sends no course, and never an empty one over its name", async () => {
+    screen = await pressable(drawn({ course: "", courseId: "" }, { course: "zz-Fallowmere Links", courseId: "" }));
+    choose("Match play");
+    await press(saveEvent());
+    expect(held.format, "CONTROL: the press did not reach the club").toBe("match");
+    const [sent] = sentTo("saveEvent")[0] as [Record<string, unknown>];
+    for (const part of ["course", "courseId", "courseMode"]) expect(sent, "the empty course line was sent as the organizer's choice").not.toHaveProperty(part);
+  });
+  it("P-COPY-CARD CONTROL a course the event only inherits from its club is drawn, and is still sent with any save", async () => {
+    screen = await pressable(drawn({ course: "zz-Larchmere Links", courseId: "c1" }, { course: "", courseId: "" }));
+    choose("Match play");
+    await press(saveEvent());
+    expect(sentTo("saveEvent")[0][0]).toMatchObject({ course: "zz-Larchmere Links", courseId: "c1", courseMode: "fixed" });
+  });
+
   it("EVENT-2 the days moved, stored and the answer lost, then moved again: over the organizer's own days, and kept", async () => {
     screen = await pressable(form());
     club.next = ["stored, answer lost"];

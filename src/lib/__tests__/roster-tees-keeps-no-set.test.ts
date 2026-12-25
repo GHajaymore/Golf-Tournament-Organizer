@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { courseHandicapMap } from "@/lib/domain/handicap";
 import { keepsNoSet, rosterTeeId, roundCourseHandicaps, teeRatingsOf, teeViewsOf, teesForRoster, type TeeView } from "@/lib/services/handicaps";
+import { divisionFiguresOf, type DivisionRound } from "@/lib/services/division-handicap";
+import { divisionFigure } from "@/lib/domain/division-figure";
 import { TEE_POLICY } from "@/lib/tournament-settings";
 
 /**
@@ -18,8 +20,9 @@ import { TEE_POLICY } from "@/lib/tournament-settings";
  *
  * THE FIXTURE is the matrix cell "Keeps no set" (`matrix.test.ts`): course A, the kept card, par 71, no tees; course B,
  * its own card, par 72, White 72.9 / 131 and Blue 74.9 / 137, sets with no card of their own. Built as the roster map is
- * built (`tournament.ts`, `regroup.ts`): `courseHandicapMap(..., teeRatingsOf(teesForRoster(tees, event)),
+ * built (`tournament.ts`): `courseHandicapMap(..., teeRatingsOf(teesForRoster(tees, event)),
  * rosterTeeId(tees, event), 18, policy)`. 100%, eighteen holes. No round, so no par strokes (6.2b is a round's question).
+ * Flights made by handicap ask `divisionFiguresOf`, which answers the same here (the last block).
  *
  * The figures by hand, decimals, rounded ONCE at the end (.5 up). None is within 0.2 of a half:
  *   20.6 Blue  2822.2 / 113 = 24.97522124 + (74.9 - 72) 2.9 = 27.87522124 -> 28   (+ (74.9 - 71) 3.9 = 28.87522124 -> 29, wrong)
@@ -62,7 +65,7 @@ const TYPED_CARD: RosterEvent = {
 type RosterPlayer = { id: string; handicap: number; teeId: string | null; flightTeeId: string | null };
 const golfer = (over: Partial<RosterPlayer> = {}): RosterPlayer => ({ id: "golfer", handicap: 20.6, teeId: null, flightTeeId: null, ...over });
 
-/** The roster map, built as `tournament.ts` and `regroup.ts` build it, with no round in hand. */
+/** The roster map, built as `tournament.ts` builds it, with no round in hand. */
 function rosterOf(tees: TeeView[], event: RosterEvent, players: RosterPlayer[], policy: string) {
   return courseHandicapMap(players, teeRatingsOf(teesForRoster(tees, event)), rosterTeeId(tees, event), 18, policy, players);
 }
@@ -182,5 +185,45 @@ describe("R9, one answer: the roster and the round he can play agree", () => {
         expect(roster.get("golfer")).toBe(round.get("golfer"));
       });
     }
+  }
+});
+
+describe("flights made by handicap ask the same: the roster's figure, whichever course the first round is at (23 Dec)", () => {
+  const round = (position: number, courseId: string | null, teeId: string | null = null): DivisionRound =>
+    ({ type: "Stroke Play Round", position, holes: 18, courseId, teeId });
+  const FIRST: { name: string; rounds: DivisionRound[] }[] = [
+    { name: "Round 1 names no course", rounds: [round(0, null), round(1, "second")] },
+    { name: "Round 1 is at the course with no tees", rounds: [round(0, "first"), round(1, "second")] },
+    { name: "Round 1 is at B, on White", rounds: [round(1, null), round(0, "second", "white")] },
+  ];
+  const field = [
+    { id: "golfer", handicap: 20.6, teeId: "blue", gender: null },
+    { id: "dan", handicap: 10.2, teeId: null, gender: null },
+    { id: "kit", handicap: 24.0, teeId: null, gender: null },
+    { id: "wes", handicap: 20.6, teeId: null, gender: null },
+  ];
+  const figuresFor = (tees: TeeView[], event: RosterEvent, rounds: DivisionRound[]) =>
+    divisionFiguresOf({ tees, rounds, event: { ...event, teePolicy: "own" }, field, flightTeeOf: new Map([["wes", "white"]]) });
+
+  for (const order of ORDERS) {
+    for (const c of FIRST) {
+      it(`B lists ${order.join(", ")}; ${c.name}: Blue named 27.8752, his flight's White 24.7814, nobody else off any set`, () => {
+        const figures = figuresFor(setsAtB(order), KEEPS_NO_SET, c.rounds);
+        const on = (id: string) => divisionFigure(figures, field.find((p) => p.id === id)!);
+        expect(on("golfer"), "on Blue at Entries, so drawn on Blue: never his bare 20.6, which puts him above Kit").toBeCloseTo(BLUE_206, 9);
+        expect(on("wes"), "his flight is on White").toBeCloseTo(WHITE_206, 9);
+        expect(on("dan"), "the index as it is").toBeCloseTo(10.2, 9);
+        expect(on("kit"), "the index as it is").toBeCloseTo(24, 9);
+      });
+    }
+
+    it(`CONTROL (B lists ${order.join(", ")}): a tournament that does keep a set is made off the first round's tees, Dan on White`, () => {
+      const tees = setsAtB(order);
+      const keeps: RosterEvent = { courseId: null, customPars: "", customStrokeIndex: "", defaultTeeId: "white", defaultTeeKept: true };
+      const figures = figuresFor(tees, keeps, [round(0, "second", "white")]);
+      // 10.2 x 131 / 113 + (72.9 - 72) = 11.82478 + 0.9 = 12.72478.
+      expect(divisionFigure(figures, field[1])).toBeCloseTo(by1130(102, 729, 131, 72), 9);
+      expect(by1130(102, 729, 131, 72)).toBeCloseTo(12.7247787611, 9);
+    });
   }
 });

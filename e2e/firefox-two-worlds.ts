@@ -23,3 +23,11 @@ export async function innerTextsOf(locator: Locator): Promise<string[]> {
   for (let i = 0; i < n; i++) texts.push(await locator.nth(i).innerText());
   return texts;
 }
+
+/** The same, for what is not drawn as text: the options of a closed list, and cells read by their `textContent`. */
+export async function textContentsOf(locator: Locator): Promise<string[]> {
+  const texts: string[] = [];
+  const n = await locator.count();
+  for (let i = 0; i < n; i++) texts.push((await locator.nth(i).textContent()) ?? "");
+  return texts;
+}

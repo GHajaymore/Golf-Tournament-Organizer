@@ -1178,6 +1178,13 @@ model Event {
   customPars        String  @default("")
   customYards       String  @default("")
   customStrokeIndex String  @default("")
+  /**
+   * THE CLUB COURSE THIS TOURNAMENT'S OWN CARD WAS KEPT FROM (P-COPY-CARD, 22 Dec 2026). Written when "Keep those results as
+   * they were" cuts the link to a corrected course, and when a completed or archived tournament keeps its card (`keepItsCard`). A plain
+   * id, not a relation, so it outlives the course. "" for a card typed for the tournament. Read by a copy (`copiedCourse`,
+   * `domain/copied-course.ts`): the copy follows that course as the club has it today, or has no course when it is gone.
+   */
+  fromCourseId      String  @default("")
   regDeadline       String
   /// The first day entries are taken (yyyy-mm-dd), or "" for "as soon as self
   /// sign-up is on". Read by `registrationStatus` alongside `regDeadline`.

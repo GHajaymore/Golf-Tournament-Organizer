@@ -26,7 +26,10 @@ import { readSource, stripComments } from "./source";
  *      press has seen two figures (R1), and only the hook that sent the press hears that the answer was lost. So the door is called
  *      inside the callback of the hook's own send (`seen.press(…, (saw) => door({ …, saw }))` of `useSeenFigures`,
  *      `boxes.leave(row, typed, (saw) => door(…, { saw: saw((v) => ({ … })) }))` of `useTypedBoxes`), and hands on the `saw` it is
- *      given. A screen that still keeps what was seen in a ref of its own is named in `KEEPS_ITS_OWN_SEEN` (design section 9, F1:
+ *      given. A screen may write that send once for its lines, in a function of its own that hands `act` the hook's `saw` and
+ *      nothing else (`pressSeen` on Rounds & formats, whose lines hear a lost answer as a throw). A START of a game saw nothing there
+ *      by definition, and sent again it is the start that stands (rule 4), so it needs no hook.
+ *      A screen that still keeps what was seen in a ref of its own is named in `KEEPS_ITS_OWN_SEEN` (design section 9, F1:
  *      before launch, its own pull request), by how many calls; that table only shrinks, and its total is pinned.
  *
  * A call that may go without is named in `MAY_GO_WITHOUT` with its reason, and a reason that no longer matches a call fails.
@@ -42,11 +45,23 @@ const walk = (dir: string): string[] =>
     return /\.(ts|tsx)$/.test(p) && !p.endsWith(".d.ts") ? [p.replace(/\\/g, "/")] : [];
   });
 
-/** Each door, and the word its press says what was seen with. */
-const DOORS: Record<string, "saw" | "expectedFrom"> = {
+/**
+ * Each door, and the word its press says what was seen with. The two money doors of piece D take one of two presses (`GamePress`): a
+ * stake box or the skins card says what it saw (`saw`); the start form says it starts (`start`), which saw nothing there by
+ * definition and is refused over a game standing under that name, so it counts as saying it (the design, section 5).
+ */
+const DOORS: Record<string, "saw" | "expectedFrom" | "saw|start"> = {
   updatePrize: "saw",
   setBracketResult: "saw",
   updateSignup: "saw",
+  // The set a tee control showed (Golf, 23 Dec 2026, "The tee doors and what the screen showed"): the tournament's, a flight's, a
+  // player's own and a course's standard tees. RED until the build of slot 17: seven screens press them and none says what it showed.
+  setEventDefaultTee: "saw",
+  setFlightTee: "saw",
+  setPlayerTee: "saw",
+  setStandingTees: "saw",
+  // Who the page showed as a contest's winner (Golf, 24 Dec 2026, third sheet, 1b). RED until the build of slot 17: two presses, neither says.
+  setContestWinners: "saw",
   saveEvent: "saw",
   setTournamentDates: "saw",
   saveEntryTerms: "saw",
@@ -58,6 +73,17 @@ const DOORS: Record<string, "saw" | "expectedFrom"> = {
   // Take the directory's card: what Check source compared (Golf, "Two more, 23 Dec", 1; the PE's design of 23 Dec).
   applySourceCard: "saw",
   setPlayerIndex: "expectedFrom",
+  saveSideGame: "saw|start",
+  saveSkinsPot: "saw|start",
+  // How the cup is decided (points to win and the holder, two facts), the league's points table, a round's allowance: piece D,
+  // ruling 8 ("no caller of these five doors presses without saying what it saw"), on CupTile, LeagueSettings, RoundAllowance,
+  // RoundTeamScoring and Rounds & formats.
+  setCupSettings: "saw",
+  setLeagueSettings: "saw",
+  setStageAllowance: "saw",
+  // The other two terms a side's strokes come from, judged the same way (Golf, 24 Dec 2026, third sheet, 2): the split and the count.
+  setStageAllowanceWeights: "saw",
+  setStageCountBest: "saw",
 };
 
 /** From the opening bracket at `from` to the one that closes it. */
@@ -128,23 +154,27 @@ function callsIn(file: string, src: string): Call[] {
 
 /**
  * The text a press is built from: the call itself, and for each name it passes (`saw`, `press`), the `const <name> = …` written
- * before it in the file (`const press = { …, saw: { ...seenOf.current } }; updateMember(editing, press)`).
+ * before it in the file (`const press = { …, saw: { ...seenOf.current } }; updateMember(editing, press)`). One step further, a press
+ * a screen's own helper builds (`const press = sawNow(); setStageAllowance(id, to, force, press)`, with `const sawNow = () => ({ saw:
+ * … })` above): the helper's body is what the press is made of, so it is read for both holds, the row as much as the word.
  */
 function seenText(src: string, call: Call): string {
   const before = src.slice(0, call.at);
-  const names = new Set([...call.args.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$])/g)].map((m) => m[1]));
-  const defined = [...names].flatMap((name) => {
+  const definedBefore = (name: string): string[] => {
     const at = before.lastIndexOf(`const ${name} = `);
     if (at < 0) return [];
     const from = at + `const ${name} = `.length;
     const value = valueAt(src, from);
     // The function the call is written in is not what it passes.
     return from + value.length > call.at ? [] : [value];
-  });
-  return [call.args, ...defined].join("\n");
+  };
+  const names = new Set([...call.args.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)(?![\w$])/g)].map((m) => m[1]));
+  const defined = [...names].flatMap(definedBefore);
+  const helpers = new Set(defined.flatMap((value) => [...value.matchAll(/(?<![\w$.])([A-Za-z_$][\w$]*)\s*\(/g)].map((m) => m[1])));
+  return [call.args, ...defined, ...[...helpers].flatMap(definedBefore)].join("\n");
 }
 /** Says what was seen at all. */
-const saysSeen = (src: string, call: Call): boolean => new RegExp(`\\b${DOORS[call.door]}\\b`).test(seenText(src, call));
+const saysSeen = (src: string, call: Call): boolean => new RegExp(`\\b(?:${DOORS[call.door]})\\b`).test(seenText(src, call));
 
 /** The rows a screen draws, by the names its rows are given: a field read off one AT THE PRESS is the row as last drawn. */
 const ROW = /^(p|m|e|r|t|c|row|entry|player|member|line|prize|tee|course|tie|match|expense)$/;
@@ -152,7 +182,7 @@ const ROW = /^(p|m|e|r|t|c|row|entry|player|member|line|prize|tee|course|tie|mat
 function readOffTheRow(src: string, call: Call): string[] {
   const word = DOORS[call.door];
   const text = seenText(src, call);
-  const values = [...text.matchAll(new RegExp(`\\b${word}\\s*:\\s*`, "g"))].map((m) => {
+  const values = [...text.matchAll(new RegExp(`\\b(?:${word})\\s*:\\s*`, "g"))].map((m) => {
     const from = m.index! + m[0].length;
     return text[from] === "{" ? bracketed(text, from) : valueAt(text, from);
   });
@@ -181,6 +211,9 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
   "src/components/players/EntriesHowInCard.tsx": {
     "saveTournamentSettings(blockSave(form, \"howIn\"))": "how players get in, rule 3 until ruled (review, 'Not built'); it never carries the tee policy",
   },
+  "src/app/actions/tournament.ts": {
+    "setPlayerTee(entered.id, match.teeId)": "the entry file's Tee column, put on an entry the same press has just made: no screen showed a set for it",
+  },
   "src/components/RegistrationClient.tsx": {
     "commitUpdate(p.id, { handicapType: kind })": "a kind for an entry with no index: there is no figure to have seen (review, 'Checked and right')",
   },
@@ -191,6 +224,9 @@ const MAY_GO_WITHOUT: Record<string, Record<string, string>> = {
           "setDays(date.draft.start, date.draft.end || date.draft.start, e.datesTentative)": NOT_LIVE,
           "setDays(more.draft.days.start, more.draft.many ? more.draft.days.end : more.draft.days.start, more.draft.tentative)": NOT_LIVE,
           "saveTournamentSettings(blockSave({ ...settings, teePolicy }, \"tees\"))": NOT_LIVE,
+          "setTee(teeId)": NOT_LIVE,
+          "setTee(standing.id)": NOT_LIVE,
+          "setStandingTees(tees.course.id, teeId)": NOT_LIVE,
           "setScores(scores.draft)": NOT_LIVE,
           "setScores(scoreSettingsOf(standard))": NOT_LIVE,
           "saveTournamentSettings(blockSave({ ...settings, leaderboardVisibility: to }, \"share\"))": NOT_LIVE,
@@ -211,12 +247,29 @@ const hookNames = (src: string): string[] =>
 /** `saw` handed on as a value (`{ saw }`, `saw: saw((v) => …)`, `...(saw ? { saw } : {})`), never only as a key built by hand. */
 const handsOnSaw = (args: string): boolean => /(?<![\w$.])saw(?![\w$]|\s*:)/.test(args);
 /**
+ * The functions a screen sends through that are the hook's own press and nothing else: `const pressSeen = async (what, act) => …
+ * seen.press(what, async (saw) => … act(saw) …)`. One that hands `act` anything but the hook's `saw` is not one.
+ */
+const ownSends = (src: string): string[] => {
+  const hooks = hookNames(src);
+  return [...src.matchAll(/const ([A-Za-z_$][\w$]*) = async [<(]/g)].flatMap((m) => {
+    const ends = src.indexOf("\n  };", m.index!);
+    const body = src.slice(m.index!, ends < 0 ? undefined : ends);
+    const calls = [...body.matchAll(/(?<![\w$.])act\(([^()]*)\)/g)].map((c) => c[1].trim());
+    return hooks.some((hook) => body.includes(`${hook}.press(what, async (saw) =>`)) && calls.length > 0 && calls.every((c) => c === "saw") ? [m[1]] : [];
+  });
+};
+/** A press that starts a game (`{ start: … }`), with nothing said of what was seen. */
+const startsAGame = (call: Call): boolean => DOORS[call.door] === "saw|start" && /\bstart\s*:/.test(call.args) && !/\bsaw\b/.test(call.args);
+/**
  * The call is written inside the callback of one of those hooks' sends (`<hook>.press(` or `<hook>.leave(`), which is handed `saw`,
  * and gives the door that `saw`.
  */
 function inAHooksSend(src: string, call: Call): boolean {
-  for (const hook of hookNames(src)) {
-    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${hook.replace(/[\\$]/g, "\\$&")}\\??\\.(?:press|leave)\\(`, "g"))) {
+  const named = (name: string) => name.replace(/[\\$]/g, "\\$&");
+  const sends = [...hookNames(src).map((hook) => `${named(hook)}\\??\\.(?:press|leave)`), ...ownSends(src).map(named)];
+  for (const send of sends) {
+    for (const m of src.matchAll(new RegExp(`(?<![\\w$.])${send}\\(`, "g"))) {
       const open = m.index! + m[0].length - 1;
       const span = bracketed(src, open);
       if (call.at <= open || call.at >= open + span.length) continue;
@@ -280,6 +333,23 @@ describe("every caller of a door that judges what was seen says what its person 
     expect(callsIn("z.tsx", named).flatMap((c) => readOffTheRow(named, c))).toEqual(["p.email"]);
   });
 
+  it("CONTROL: a press built by the screen's own helper is read through the helper, for the word and for the row", () => {
+    const screen = stripComments(
+      [
+        'const sawNow = () => ({ saw: { allowance: seen.saw("allowance", storedFigure) } });',
+        "const drawnShare = (r: Row) => ({ saw: { allowance: r.allowance } });",
+        "const nothingSeen = () => ({ force: true });",
+        "const keep = () => { const press = sawNow(); setStageAllowance(stageId, 90, false, press); };",
+        "const offRow = () => { const press = drawnShare(r); setStageAllowance(stageId, 90, false, press); };",
+        "const blind = () => { const press = nothingSeen(); setStageAllowance(stageId, 90, false, press); };",
+      ].join("\n"),
+    );
+    const found = callsIn("w.tsx", screen);
+    expect(found.map(said)).toEqual(Array.from({ length: 3 }, () => "setStageAllowance(stageId, 90, false, press)"));
+    expect(found.map((c) => saysSeen(screen, c))).toEqual([true, true, false]);
+    expect(found.map((c) => readOffTheRow(screen, c))).toEqual([[], ["r.allowance"], []]);
+  });
+
   it("CONTROL: it reads the real callers", () => {
     expect(calls.length, "the calls of the listed doors").toBeGreaterThanOrEqual(15);
     for (const [file, door] of [
@@ -296,6 +366,20 @@ describe("every caller of a door that judges what was seen says what its person 
       ["src/components/CourseLibrary.tsx", "applySourceCard"],
       ["src/components/RegistrationClient.tsx", "updateSignup"],
       ["src/components/RoundHandicaps.tsx", "setPlayerIndex"],
+      ["src/components/ContestsClient.tsx", "saveSideGame"],
+      ["src/components/SkinsPotClient.tsx", "saveSkinsPot"],
+      ["src/components/SideBetStart.tsx", "saveSideGame"],
+      ["src/components/SideBetStart.tsx", "saveSkinsPot"],
+      ["src/components/CupTile.tsx", "setCupSettings"],
+      ["src/components/rounds/RoundsCard.tsx", "setCupSettings"],
+      ["src/components/LeagueSettings.tsx", "setLeagueSettings"],
+      ["src/components/RoundAllowance.tsx", "setStageAllowance"],
+      ["src/components/RoundTeamScoring.tsx", "setStageAllowance"],
+      ["src/components/rounds/RoundsCard.tsx", "setStageAllowance"],
+      ["src/components/RoundTeamScoring.tsx", "setStageAllowanceWeights"],
+      ["src/components/rounds/RoundsCard.tsx", "setStageAllowanceWeights"],
+      ["src/components/RoundTeamScoring.tsx", "setStageCountBest"],
+      ["src/components/rounds/RoundsCard.tsx", "setStageCountBest"],
     ])
       expect(calls.some((c) => c.file === file && c.door === door), `${file} calls ${door}`).toBe(true);
   });
@@ -337,10 +421,31 @@ describe("every caller of a door that judges what was seen says what its person 
     expect(Object.values(inside(stripComments(BODY))), "a file that does not import the hooks is read as if it did").toEqual([false, false, false, false, false, false]);
   });
 
+  it("CONTROL: a press through a screen's own function counts only where that function is the hook's press; a start needs none", () => {
+    const screen = (hands: string) =>
+      stripComments(
+        [
+          'import { useSeenFigures } from "./useStoredFacts";',
+          "const seen = useSeenFigures();",
+          "  const pressSeen = async <R extends Sent>(what: What, act: (saw: Saw | undefined) => Promise<R>): Promise<R> => {",
+          `    return (await seen.press(what, async (saw) => ${hands})) as R;`,
+          "  };",
+          "  const a = () => pressSeen({ sent, shown }, (saw) => facts.send(values, async () => await setCupSettings(16, undefined, { saw, by })));",
+          "  const b = () => pressElse({ sent, shown }, (saw) => setCupSettings(16, undefined, { saw, by }));",
+          "  const c = () => saveSideGame(stageId, kind, cents, name, undefined, { start: { playerIds } });",
+          "  const d = () => saveSideGame(stageId, kind, cents, name, undefined, { saw: { buyInCents: 0, stakeNote: null } });",
+        ].join("\n"),
+      );
+    const inside = (src: string) => callsIn("x.tsx", src).filter((c) => c.door === "setCupSettings").map((c) => inAHooksSend(src, c));
+    expect(inside(screen("act(saw)")), "the screen's own send, and a function that is not one").toEqual([true, false]);
+    expect(inside(screen("act({ pointsToWin: 14 })")), "a function that hands on something else is read as the hook's press").toEqual([false, false]);
+    expect(callsIn("x.tsx", screen("act(saw)")).filter((c) => c.door === "saveSideGame").map(startsAGame), "a start, and a stake box").toEqual([true, false]);
+  });
+
   it("3. what was seen is kept by a hook that hears every answer, or the screen is named with how many calls", () => {
     const own: Record<string, number> = {};
     for (const c of calls) {
-      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || inAHooksSend(readSource(c.file), c)) continue;
+      if (MAY_GO_WITHOUT[c.file]?.[said(c)] || startsAGame(c) || inAHooksSend(readSource(c.file), c)) continue;
       const key = `${c.file}: ${c.via}`;
       own[key] = (own[key] ?? 0) + 1;
     }
@@ -359,7 +464,7 @@ describe("every caller of a door that judges what was seen says what its person 
   });
 
   it("3. CONTROL: the screens this pass moves are read as inside a hook's send, not named", () => {
-    for (const file of ["src/components/EventSetupClient.tsx", "src/components/EntryTermsCard.tsx", "src/components/PlaySettings.tsx", "src/components/PrizesClient.tsx", "src/components/BracketClient.tsx", "src/components/CasualRoundPanel.tsx"]) {
+    for (const file of ["src/components/EventSetupClient.tsx", "src/components/EntryTermsCard.tsx", "src/components/PlaySettings.tsx", "src/components/PrizesClient.tsx", "src/components/BracketClient.tsx", "src/components/CasualRoundPanel.tsx", "src/components/CupTile.tsx", "src/components/LeagueSettings.tsx", "src/components/RoundAllowance.tsx", "src/components/RoundTeamScoring.tsx", "src/components/rounds/RoundsCard.tsx", "src/components/SkinsPotClient.tsx"]) {
       expect(KEEPS_ITS_OWN_SEEN[file], `${file} is named as keeping its own seen figures`).toBeUndefined();
       const mine = calls.filter((c) => c.file === file && !MAY_GO_WITHOUT[c.file]?.[said(c)]);
       expect(mine.length, `CONTROL: no seen door is read in ${file}`).toBeGreaterThan(0);
