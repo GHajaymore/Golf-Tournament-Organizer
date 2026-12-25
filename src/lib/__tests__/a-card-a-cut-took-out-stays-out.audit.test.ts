@@ -151,4 +151,26 @@ describe("row 49, a card the cut took out, and its player through when the cut i
     expect({ ok: first.ok, said: said(first) }).toEqual({ ok: true, said: "" });
     expect((await cardOf(t, 1))?.holes).toEqual(FOUR_ON_THE_5TH);
   });
+
+  // CONTROL against the false alarm, the cut made twice more. By hand: p3 is through on 72 and given a blank card, out when p5's card
+  // is corrected to 70, and through again when it is put back to 74. Nobody ever wrote on the card p3 was given first, so nothing of
+  // p3's was cleared, and the page opened on it has its first score written.
+  it("CONTROL a player given a blank card, left out by the cut made again and let through by the next: the first score is written, and nothing is said", async () => {
+    const t = await medals();
+    const cutAgainWithP5On = async (total: number) => {
+      expect(await setRoundClosed(t.r1, false)).toEqual({ ok: true });
+      await prisma.scorecard.updateMany({ where: { stageId: t.r1, playerId: t.p[4] }, data: { strokes: strokesFor(total) } });
+      expect(await setRoundClosed(t.r1, true, true), "CONTROL: the cut is made again").toMatchObject({ ok: true });
+    };
+    expect(await setRoundClosed(t.r1, true), "CONTROL: the cut is made").toEqual({ ok: true });
+    const save = aSaveFromBeforeTheCut(t, 3);
+    await cutAgainWithP5On(70);
+    expect({ through: await through(t), card: await cardOf(t, 3) }, "CONTROL: p3 is out, and the blank card was taken").toEqual({ through: [1, 2, 5], card: null });
+    await cutAgainWithP5On(74);
+    expect({ through: await through(t), card: await cardOf(t, 3) }, "p3 was told of a Clear nobody made").toEqual({ through: [1, 2, 3], card: { holes: BLANK, writeNo: 0 } });
+    expect(await numbersLeftOn(t.r2)).toEqual({});
+    const first = await save();
+    expect({ ok: first.ok, said: said(first) }).toEqual({ ok: true, said: "" });
+    expect((await cardOf(t, 3))?.holes).toEqual(FOUR_ON_THE_5TH);
+  });
 });

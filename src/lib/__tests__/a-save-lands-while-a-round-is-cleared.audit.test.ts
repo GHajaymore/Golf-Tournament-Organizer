@@ -92,8 +92,9 @@ describe("row 49, a save on its way while the round is cleared", () => {
     expect(await STROKE_CARD.held()).toEqual({ cards: ["B 5:4"], holes: "" });
   });
 
-  // CONTROL, the same for a side's one card (the second read of the cure, planted fault 23's twin): another side of the scramble never
-  // had a card, so the Clear took nothing of theirs. Its first card is made with no lock of the tournament, so it lands as the cards go.
+  // CONTROL, the same for a side's one card: another side of the scramble never had a card, so the Clear took nothing of theirs. No
+  // first card of either kind can land WHILE the Clear runs: a card's row names its tournament, whose row the Clear holds FOR UPDATE, so
+  // the database keeps the insert waiting until the Clear is over. The Clear deletes the ids it read all the same (a second line).
   it("CONTROL the first score of a side that had no card: written, and nothing is said", async () => {
     const { clubGroupId } = await prisma.team.findUniqueOrThrow({ where: { id: ids.pair }, select: { clubGroupId: true } });
     const others = await prisma.team.create({
@@ -129,6 +130,26 @@ describe("row 49, a first save that found no card, and the round scored and clea
     const answer = await press.send();
     expect(between.ran, "CONTROL: both landed after her save had looked for the card").toBe(1);
     expect(await writer.held(), "a score made before the Clear was written on a new card, a moment after it").toEqual(NOTHING);
+    expect(answer.says, "the phone says nothing of hole 5").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
+  });
+
+  // The later moment: her save has looked, has asked the round what a card begins from, and is at its insert. Only the second look at
+  // the round, after the insert, sees that Clear (`firstCardOf`).
+  it.each<MedalWriter>([STROKE_CARD, SIDE_IN_A_MEDAL])("$name, at its insert: refused, nothing is held, and the phone is told", async (writer) => {
+    const [press, club] = [writer.phone(0).press(5, 4), writer.phone(0).press(4, 4)];
+    const table = writer === STROKE_CARD ? "Scorecard" : "TeamScorecard";
+    between.arm = {
+      when: (model, operation) => model === table && operation === "createMany",
+      answered: false,
+      run: () =>
+        landsFreely(async () => {
+          expect((await club.send()).ok, "CONTROL: the club entered hole 4").toBe(true);
+          expect(await clearTheRound(writer.stage()), "CONTROL: and cleared the round").toMatchObject({ ok: true });
+        }),
+    };
+    const answer = await press.send();
+    expect(between.ran, "CONTROL: both landed as her card was about to be made").toBe(1);
+    expect(await writer.held(), "a card judged before the Clear was made after it").toEqual(NOTHING);
     expect(answer.says, "the phone says nothing of hole 5").toMatch(/\bholes? (?:\d+(?:,| and) )*5\b/i);
   });
 });

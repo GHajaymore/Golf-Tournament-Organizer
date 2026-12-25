@@ -106,6 +106,8 @@ interface Answer<T> {
   club?: T[];
   /** Taken, but for these holes by number: a later press of the same page is in. */
   notIn?: number[];
+  /** Of those, the holes where what stands is that page's own later stroke score: its screen says nothing of them. */
+  own?: number[];
   /** The match's number after a stroke score, where the door says it. */
   matchNo?: number;
 }
@@ -309,7 +311,7 @@ type ResultDoor = (arena: Arena, winner: Winner, margin: string, nines?: Nines) 
 const tap = (arena: Arena, who = arena.me): Door<HoleResult> => async (sent) => {
   phoneOf(arena, who);
   const res = await play.savePlayMatchHoles(arena.matchId, sent.cells, { readHoles: sent.heard, from: sent.from });
-  return { ok: res.ok, club: res.holes, notIn: res.notIn };
+  return { ok: res.ok, club: res.holes, notIn: res.notIn, own: res.own };
 };
 const strokeCard = (arena: Arena, who = arena.me): Door<Score> => async (sent) => {
   phoneOf(arena, who);
@@ -668,6 +670,22 @@ describe.each(SINGLES_AND_SIDES)("the last thing entered stands: %s", (_kind, ar
     expect(await holesOf(arena()), "CONTROL: a 3 against a 5 is Ann's hole").toEqual(FOUR_HOLES);
     const { notIn } = await tap(arena())(late);
     expect({ holes: await holesOf(arena()), card: (await myCard(arena()))[0], notIn }, "her older tap gave the hole to Ben over her own later score, and she was not told").toEqual({ holes: FOUR_HOLES, card: 3, notIn: [1] });
+  });
+  // The card's presses are laid beside the match to judge a tap and are never stored on it: stored, the page's own later score is no
+  // longer told from the match's, and a person whose own score stands is told somebody else changed it.
+  it("CONTROL case 19c, and a tap on hole 7 in between: the tap held up is still named as under the page's own later score", async () => {
+    await standing(arena(), FOUR_HOLES, { mine: firstHoles(4, 4, 4, 4), theirs: firstHoles(5, 3, 5, 4) });
+    const onePage = { ...AS_DRAWN, page: openPage() };
+    const taps = aPhone<HoleResult>(FOUR_HOLES, onePage);
+    taps.enter(1, "B");
+    const late = taps.sent();
+    const strokes = aPhone<Score>(firstHoles(4, 4, 4, 4), onePage);
+    strokes.enter(1, 3);
+    expect((await strokes.save(strokeCard(arena()))).ok).toBe(true);
+    taps.enter(7, "A");
+    expect((await tap(arena())(taps.sent())).ok, "CONTROL: hole 7 is in").toBe(true);
+    const { notIn, own } = await tap(arena())(late);
+    expect({ holes: await holesOf(arena()), card: (await myCard(arena()))[0], notIn, own }).toEqual({ holes: given<HoleResult>(FOUR_HOLES, 7, "A"), card: 3, notIn: [1], own: [1] });
   });
   it("case 19c with a Clear (Part 2) RED: the score cleared by another phone, then the tap arrives: still clear", async () => {
     await standing(arena(), NO_HOLES, { mine: NO_CARD, theirs: firstHoles(5) });

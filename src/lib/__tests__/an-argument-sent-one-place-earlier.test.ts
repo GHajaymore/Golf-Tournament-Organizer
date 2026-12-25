@@ -55,7 +55,8 @@ describe("the doors read their arguments into place before anything else is made
     return desk.slice(at, desk.indexOf("\n}\n", at));
   };
   it("RED: `applyMatchResult`, which the phone's door hands its own on to", () => {
-    expect(door("applyMatchResult")).toMatch(/resultArgumentsInPlace\(concession, unpressed\)/);
+    // Put back into the two names the door goes on with: asked and not kept, a page of before is read one place out all the same.
+    expect(door("applyMatchResult")).toMatch(/\(\{ concession, unpressed \} = resultArgumentsInPlace\(concession, unpressed\)\);/);
     expect(door("keepMyMatchResult")).toMatch(/ = await applyMatchResult\(.*, seen, concession, unpressed, from\);/);
   });
   it("RED: the three doors of holes and stroke cards, first of all", () => {
