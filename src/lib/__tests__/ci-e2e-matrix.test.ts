@@ -143,8 +143,10 @@ describe("every viewport CI claims to test is actually tested", () => {
     // The cut Security agreed to: the laptop in three, the phone in two — and the small phone in two
     // once the first two cuts left it the critical path (29:27 whole, 2026-11-04), then in THREE when its second
     // half ran into the 42-minute limit with 167 tests unrun (run 48948654156, 2026-12-12).
-    expect(byProject.get("desktop")?.length, "the desktop leg is no longer three shards").toBe(3);
-    expect(byProject.get("phone")?.length, "the phone leg is no longer three shards").toBe(3);
+    // The phone and the laptop in FOUR since 2026-12-25: a phone part reached the 50-minute limit with none of its tests failed (run
+    // 51799634823), and a laptop part ran 46m43s (run 51780197947).
+    expect(byProject.get("desktop")?.length, "the desktop leg is no longer four shards").toBe(4);
+    expect(byProject.get("phone")?.length, "the phone leg is no longer four shards").toBe(4);
     expect(byProject.get("small-phone")?.length, "the small-phone leg is no longer three shards").toBe(3);
   });
 

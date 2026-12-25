@@ -119,26 +119,27 @@ database that is not empty.
    ROUNDS in flight, not the jobs** (Ajay, 12 Dec: "keep the 3 rounds but you can
    increase the GitHub testing machines", "optimize it", and that other checks
    must never wait behind three rounds). Every round in flight together shares
-   **29 machines** (40, less 11 kept free: one PR CI run of ten jobs and the
-   deploy job). The round's plan job counts the rounds in flight (Round,
+   **26 machines** (40, less 14 kept free: one PR CI run of thirteen jobs and the
+   deploy job; 14 since 25 Dec 2026, when CI's phone and desktop tests went to
+   four parts each). The round's plan job counts the rounds in flight (Round,
    Nightly round and Weekly round runs, in progress, queued, pending or waiting,
-   itself included) and sets `max-parallel` to **clamp(floor(29 / rounds), at
-   least 7, at most 20)**: one round 20, two 14, three 9, a fourth 7. Why rounds
+   itself included) and sets `max-parallel` to **clamp(floor(26 / rounds), at
+   least 6, at most 20)**: one round 20, two 13, three 8, a fourth 6. Why rounds
    and not jobs: the cap is decided once and holds for the round's whole life;
    round 48888709230 (11 Dec) planned beside 33 CI jobs, got 6 and ran at 6 for
    two hours while 20 or more of the 40 stood idle. Three branches pushed in
    the same second on one commit (round/<name>-1, -2, -3) are one set: the plan
    job lists the `round/*` refs on its commit and waits up to 30 seconds for
-   their runs to appear, so each sees three. On any error the cap is **9** (a
-   third of 29, so three that all fell back still fit). The number and the
+   their runs to appear, so each sees three. On any error the cap is **8** (a
+   third of 26, so three that all fell back still fit). The number and the
    reason are the first lines of the round's run summary
    (`scripts/qa/round-cap.mjs`, `round.yml`). The parts are listed longest first
    (GitHub starts a matrix in list order).
 
    **What a later round does.** One that starts beside a round which took more
    gets the share for the rounds there are now, and the account is a little
-   over until the first one's parts end (the first at 20 and the second at 14 is
-   34 of 29: a CI run's last jobs wait for a part to finish, about a minute at
+   over until the first one's parts end (the first at 20 and the second at 13 is
+   33 of 26: a CI run's last jobs wait for a part to finish, about a minute at
    that load). Parts above the free machines only queue; none is lost.
 
    **The parts are cut finer** (12 Dec 2026, `SHARDS` in `layers.mjs`): the longest
@@ -158,7 +159,7 @@ database that is not empty.
    install-timeout lines, the deploy job's queue time and the peak of jobs at
    once. **Lower the bounds** if a deploy or `verify` waits over 10 minutes
    behind rounds, more than 2 parts a round are INCOMPLETE, or GitHub answers a
-   403 secondary rate limit; raise the top (20 up to 29 finishes a lone round in
+   403 secondary rate limit; raise the top (20 up to 26 finishes a lone round in
    about 32 minutes) only if a second round starting beside a lone one never
    made a CI run wait. Changing the bounds is `CAP_MIN`, `CAP_MAX` and
    `RESERVED` in `round-cap.mjs`.

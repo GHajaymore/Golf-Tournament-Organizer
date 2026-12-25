@@ -8,11 +8,13 @@
  * behind two rounds). Changed 12 Dec 2026 (Ajay: "keep the 3 rounds but you can increase the GitHub testing
  * machines", then "optimize it", then "other checks must never wait behind three rounds"):
  *
- *     SHARED = 40 − 12 reserved = 28 machines, shared by every ROUND in flight together
- *     cap    = clamp(floor(28 / rounds in flight, counting this one), at least 7, at most 20)
+ *     SHARED = 40 − 14 reserved = 26 machines, shared by every ROUND in flight together
+ *     cap    = clamp(floor(26 / rounds in flight, counting this one), at least 6, at most 20)
  *
- * The eleven reserved are for what must never wait behind a round: ONE PR's CI run (10 jobs at once: unit,
- * build, eight e2e shards) and the deploy job (1).
+ * The fourteen reserved are for what must never wait behind a round: ONE PR's CI run (13 jobs at once: unit,
+ * build, eleven e2e shards) and the deploy job (1). Twelve until 25 Dec 2026, when the phone's and the desktop's e2e
+ * shards went from three to four each; the least went from 7 to 6 with it, so that four rounds together still fit
+ * (4 x 6 = 24 of 26).
  *
  * WHY ROUNDS AND NOT JOBS. Until 12 Dec the cap was 40 − (jobs running) − 11, floored at 6. A cap is decided ONCE,
  * when a round starts, and holds for the round's whole life. Round 48888709230 (11 Dec 22:24Z) planned beside 33
@@ -31,8 +33,8 @@
  * this commit last week) can only cost the 30 seconds: after them, the runs that exist are the count.
  *
  * WHEN A LATER ROUND STARTS BESIDE ONE THAT ALREADY TOOK MORE: it gets the share for the rounds there are now
- * (14 of two, 9 of three, at least 7), and the account is a little over until the first one's parts end: the
- * first holds up to 20 and the second 14, 34 of the 28, so for that stretch a CI run's last jobs wait for a part to
+ * (13 of two, 8 of three, at least 6), and the account is a little over until the first one's parts end: the
+ * first holds up to 20 and the second 13, 33 of the 26, so for that stretch a CI run's last jobs wait for a part to
  * finish (a part ends about every minute at that load). Parts above the free machines only queue; none is lost.
  *
  * WHY 20 AT MOST. From a simulation on measured part minutes (a PR round of 42 parts, longest first, the 4 to 6
@@ -42,7 +44,7 @@
  * round nothing over its old 57). Three together at 9 each: about 86 minutes, the 2,160 machine-minutes of
  * three rounds on 27 machines, with the 11 left free for other checks. The figures are in the pull request.
  *
- * ANY ERROR (no token, no `gh`, the API refusing or rate-limited): the fallback is 9, a third of 28, so that
+ * ANY ERROR (no token, no `gh`, the API refusing or rate-limited): the fallback is 8, a third of 26, so that
  * three rounds that all fell back still fit; it says so.
  */
 import { appendFileSync } from "node:fs";
@@ -51,10 +53,10 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ACCOUNT_JOBS = 40;
-export const RESERVED = 12;
+export const RESERVED = 14;
 /** The machines every round in flight shares. */
 export const SHARED = ACCOUNT_JOBS - RESERVED;
-export const CAP_MIN = 7;
+export const CAP_MIN = 6;
 export const CAP_MAX = 20;
 /** A third of the shared machines: three rounds that all hit an error still fit within them. */
 export const CAP_FALLBACK = Math.floor(SHARED / 3);
