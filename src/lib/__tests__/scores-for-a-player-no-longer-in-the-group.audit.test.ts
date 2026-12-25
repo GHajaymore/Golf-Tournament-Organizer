@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { cardAsShown } from "./card-as-shown";
 
 /**
  * SCORES A PHONE SENDS FOR A PLAYER WHO IS NO LONGER IN ITS GROUP (golf ruling of 23 Dec 2026, rows T5 to T7, T10 and T12), on real rows
@@ -435,7 +436,7 @@ for (const { door, kept, sends } of DOORS) {
     it("her card approved, in the same group: it stays as the committee approved it, and the line has both", async () => {
       await withClub({ kept }, async (t) => {
         expect((await sends(t, "Ann", t.ids.Bea, card(t, 5, 4))).ok, "fixture: the card was not saved").toBe(true);
-        await atTheDesk(t, () => approveScorecard(t.stageId, t.ids.Bea));
+        await atTheDesk(t, async () => approveScorecard(t.stageId, t.ids.Bea, await cardAsShown(prisma, t.stageId, t.ids.Bea)));
         const answer = await sends(t, "Ann", t.ids.Bea, card(t, 6, 7));
         const after = await prisma.scorecard.findFirstOrThrow({ where: { stageId: t.stageId, playerId: t.ids.Bea }, select: { status: true } });
         expect(after.status, "the approval was undone from a phone").toBe("approved");

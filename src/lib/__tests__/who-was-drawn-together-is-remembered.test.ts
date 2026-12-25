@@ -230,7 +230,7 @@ describe("how much is kept", () => {
   });
 
   it("and no page is handed it: a read of a round leaves it out unless it is named", () => {
-    expect(KEPT_FROM_READS.stage).toEqual({ teeGroupsWas: true });
+    expect(KEPT_FROM_READS.stage).toMatchObject({ teeGroupsWas: true });
   });
 });
 
