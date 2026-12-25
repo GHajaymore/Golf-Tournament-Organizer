@@ -1,0 +1,334 @@
+[
+ {
+  "what": "1. a level card is read before the concession, so a conceded match pays nobody (cases 1, 2, 3)",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "if (concededBy !== null) return concededBy === \"A\" ? \"B\" : \"A\";",
+  "to": "if (concededBy !== null && onTheCard(bet) !== \"H\") return concededBy === \"A\" ? \"B\" : \"A\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "2. every level match is said to play on, so a round robin's and a cup's eighteen is halved over a concession (cases 2, 7, 9, 15)",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "  if (levelMatchIs(stageType) === \"extra-holes\") return true;",
+  "to": "  if (stageType !== \"\") return true;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "3. no level match plays on, so a play-off conceded gives away the eighteen too (cases 1, 3, 8)",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": "  if (levelMatchIs(stageType) === \"extra-holes\") return true;",
+  "to": "  if (levelMatchIs(stageType) === \"extra-holes\") return false;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "4. an absence is read as an empty card, which is one leg long and pays 10 for 30 (cases 10 to 13)",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });",
+  "to": "if (ending.absent) return nassauWithEndings([], startHole, null, { ...ending, absent: false });",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5. the holes a phone sent for a pair that was not there are read (cases 11, 12, 13)",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });",
+  "to": "if (ending.absent) return nassauWithEndings(holes, startHole, null, { ...ending, absent: false });",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6. a play-off the committee recorded is never read (case 4)",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (row.playerBId && beatenIds.includes(row.playerBId)) return \"A\";",
+  "to": "if (row.playerBId && beatenIds.includes(row.playerBId)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "6 in the browser: the organizer names the play-off's winner and nobody is paid",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (row.playerBId && beatenIds.includes(row.playerBId)) return \"A\";",
+  "to": "if (row.playerBId && beatenIds.includes(row.playerBId)) return null;",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "grep": "a halved final"
+ },
+ {
+  "what": "7. a match the club's countback parted is held for a play-off nobody will play",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (!legs.levelPlaysOn || countedBack.has(row.id)) return null;",
+  "to": "if (!legs.levelPlaysOn || countedBack.has(`${row.id}?`)) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "7b. a countback is paid as a play-off (case 5; on real rows, the round robin's match its last nine part)",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (!legs.levelPlaysOn || countedBack.has(row.id)) return null;",
+  "to": "if (!legs.levelPlaysOn || countedBack.has(row.id)) return \"A\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "8. a play-off still to come is read as halved, and money is said to be final that can still change (R4)",
+  "file": "src/lib/domain/derived-games.ts",
+  "from": "return playOff === \"to-come\" ? null : \"H\";",
+  "to": "return playOff === \"to-come\" && bet.holes.length === 0 ? null : \"H\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "9. the report reads the match off the Nassau's eighteen again (cases 3, 4)",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "return { row, winner: bet && matchBetWinner(bet), waits: bet !== null && waitsForThePlayOff(bet) };",
+  "to": "return { row, winner: bet && (matchBetWinner(bet), row.outcome.segments.find((s) => s.key === \"overall\")?.result?.winner) || null, waits: bet !== null && waitsForThePlayOff(bet) };",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10. the rule's own day is not asked, so a tournament completed before it is worked out again",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "const ruled = !completedBefore(event, MATCH_ENDINGS_FROM);",
+  "to": "const ruled = !completedBefore(event, SIDE_GAME_RULES_FROM);",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "10b. the day is not asked of a play-off",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "return { ...legs, playOff: completedBefore(event, MATCH_ENDINGS_FROM) ? null : howItWasPlayedOff(row, legs, event, playOffs) };",
+  "to": "return { ...legs, playOff: completedBefore(event, SIDE_GAME_RULES_FROM) ? null : howItWasPlayedOff(row, legs, event, playOffs) };",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ]
+ },
+ {
+  "what": "11. a nine the side that conceded had already is said again on every hole after it",
+  "file": "src/lib/domain/scores-after-a-concession.ts",
+  "from": "return won?.winner === gave && decided(leg, was)?.winner !== gave ?",
+  "to": "return won?.winner === gave && decided(leg, was)?.winner !== \"H\" ?",
+  "unit": [
+   "src/lib/domain/__tests__/scores-after-a-concession.test.ts"
+  ]
+ },
+ {
+  "what": "11b. a card level before the concession is said to have come out level after it",
+  "file": "src/lib/domain/scores-after-a-concession.ts",
+  "from": "const levelNow = decided(\"overall\", now)?.winner === \"H\" && decided(\"overall\", was)?.winner !== \"H\";",
+  "to": "const levelNow = decided(\"overall\", now)?.winner === \"H\" && decided(\"overall\", was)?.winner !== gave;",
+  "unit": [
+   "src/lib/domain/__tests__/scores-after-a-concession.test.ts"
+  ]
+ },
+ {
+  "what": "12. a tournament completed with no play-off recorded waits for one for good",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "return event.status === \"completed\" ? \"not-recorded\" : \"to-come\";",
+  "to": "return event.status === \"archived\" ? \"not-recorded\" : \"to-come\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "13. a round whose only open match waits for its play-off is called final",
+  "file": "src/lib/services/expenses.ts",
+  "from": "const final = finality.final && !gn.heldForDispute && !gn.awaitsPlayOff;",
+  "to": "const final = finality.final && !gn.heldForDispute;",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "14. on a closed round the stake on a match still to be played off is no longer said to be in",
+  "file": "src/lib/services/expenses.ts",
+  "from": "const still = bets.filter((b) => matchBetWinner(b) === null && (open || waitsForThePlayOff(b)));",
+  "to": "const still = bets.filter((b) => matchBetWinner(b) === null && open);",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "15. Money calls a round still being played where only a play-off is to come",
+  "file": "src/components/RoundMoney.tsx",
+  "from": "const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r) && !waitingOnPlayOff.includes(r));",
+  "to": "const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r) && (waitingOnPlayOff.length < 0 || r.matchesOver >= 0));",
+  "unit": [
+   "src/lib/__tests__/a-waiting-nine-keeps-the-round-money-open.test.tsx"
+  ]
+ },
+ {
+  "what": "16. the eighteen no longer says that a play-off does not change it",
+  "file": "src/lib/domain/nassau.ts",
+  "from": "if (s.playsOn) return \"Halved. A play-off does not change a Nassau.\";",
+  "to": "if (s.playsOn && s.result === null) return \"Halved. A play-off does not change a Nassau.\";",
+  "unit": [
+   "src/lib/domain/__tests__/the-money-of-a-match-that-ended-early.test.ts"
+  ]
+ },
+ {
+  "what": "17. the final's beaten player is not read, so the settle-up never hears who won",
+  "file": "src/lib/services/tournament.ts",
+  "from": "beatenIds: finals.flatMap((f) => (f?.stageId === stage.id && f.beatenId ? [f.beatenId] : [])),",
+  "to": "beatenIds: finals.flatMap((f) => (f?.stageId !== stage.id && f?.beatenId ? [f.beatenId] : [])),",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "18. the Nassau board works out an ending of its own again",
+  "file": "src/lib/services/points-standings.ts",
+  "from": "readResultOnly(row), legsEndingOf({ ...row, startHole }, stage, event)),",
+  "to": "readResultOnly(row), { ...legsEndingOf({ ...row, startHole }, stage, event), levelPlaysOn: false }),",
+  "unit": [
+   "src/lib/__tests__/a-match-ending-is-worked-out-once.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "19. Recent changes speaks of a pair that did not turn up",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (gave === null || lostByAbsence(was) || (wrote.forfeitedBy ?? was.forfeitedBy) !== was.forfeitedBy) return;",
+  "to": "if (gave === null || (lostByAbsence(was) && was.id === \"\") || (wrote.forfeitedBy ?? was.forfeitedBy) !== was.forfeitedBy) return;",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "20. the same scores sent again are a second line",
+  "file": "src/lib/services/on-the-record.ts",
+  "from": "if (!there) await logAudit(match.eventId, action, line, { matchId: match.id, actor });",
+  "to": "if (!there || line) await logAudit(match.eventId, action, line, { matchId: match.id, actor });",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "21. a line is written where no Nassau reads the match",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (!(await ninesAskedFor({ eventId, stageId: was.stageId, holes: now.holes }))) return;",
+  "to": "if (!(await ninesAskedFor({ eventId, stageId: was.stageId, holes: now.holes })) && now.holes === \"\") return;",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "22. a round robin that stays level is told its eighteen is halved",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (change.leg === \"level\" && !playsOn) continue;",
+  "to": "if (change.leg === \"level\" && !playsOn && gave === null) continue;",
+  "audit": [
+   "src/lib/__tests__/scores-after-a-concession.audit.test.ts"
+  ]
+ },
+ {
+  "what": "23. on real rows, the match the countback parted waits for a play-off and the one to be played off does not",
+  "file": "src/lib/services/tournament.ts",
+  "from": "readResultOnly(m) !== null).decidedBy !== \"sudden-death\");",
+  "to": "readResultOnly(m) !== null).decidedBy === \"sudden-death\");",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24. a match that waits is told only to the two in it, so another player's round is held with no reason given",
+  "file": "src/lib/services/expenses.ts",
+  "from": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "to": "return l.waits && l.words === \"\" ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "25. with the standings kept from players, a match that finished level with no play-off is told to everybody",
+  "file": "src/lib/services/expenses.ts",
+  "from": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "to": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [l.words];",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "26. a sudden death after 'leave it halved' is read as played",
+  "file": "src/lib/domain/match-tiebreak.ts",
+  "from": ".find((k) => k === \"halved\" || k === \"sudden-death\") === \"sudden-death\";",
+  "to": ".find((k) => k === \"sudden-death\") === \"sudden-death\";",
+  "unit": [
+   "src/lib/__tests__/each-shape-prints-its-own-tie-rule.test.ts"
+  ]
+ },
+ {
+  "what": "27. the report calls a closed round's side games settled while a match waits for its play-off",
+  "file": "src/lib/services/event-report-sections.ts",
+  "from": "if (rows.some((r) => r.winner === null && (r.waits || !skinsRoundClosed(stage, state.event)))) pending = true;",
+  "to": "if (rows.some((r) => r.winner === null && !skinsRoundClosed(stage, state.event))) pending = true;",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ },
+ {
+  "what": "28. a match given another course is said to have had scores sent after the concession",
+  "file": "src/lib/services/concession-kept.ts",
+  "from": "if (!moved && !movedCourse) await recordLateScores(",
+  "to": "if (!moved || movedCourse) await recordLateScores(",
+  "audit": [
+   "src/lib/__tests__/a-concession-is-not-lost-to-one-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "33. with the standings kept from players, somebody outside the match is told who is level",
+  "file": "src/lib/services/expenses.ts",
+  "from": "return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];",
+  "to": "return l.waits ? [aMatchWaitsWords(l.words)] : [];",
+  "audit": [
+   "src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts"
+  ]
+ }
+]
