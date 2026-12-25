@@ -13,7 +13,7 @@ import { EMAIL_CODE_WORDS, codeFromTyped, maskedAddress } from "@/lib/domain/ema
 import { askForBotCheck } from "@/lib/bot-check-fetch";
 import { MIN_PASSWORD_LENGTH, passwordHint } from "@/lib/domain/password";
 import { signupMissing } from "@/lib/domain/signup-missing";
-import type { OrgKind } from "@/lib/domain/org-profile";
+import { SIGNUP_PLAYER, SIGNUP_PLAYER_WORDS, type SignUpAnswer } from "@/lib/domain/signup-choice";
 import { golfTermsFor } from "@/lib/domain/golf-terms";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { HELD_FRONT_DOOR } from "@/lib/sign-in-gate";
@@ -39,18 +39,23 @@ type Mode = "login" | "signup";
 type Extra = null | "claim" | "forgot" | "forgot-sent" | "forgot-unsent" | "code";
 
 /**
- * The sign-up question, in an organizer's own words.
+ * The sign-up question, in the person's own words.
  *
- * These map onto OrgKind, but the wording deliberately does not: nobody
- * signing up knows what a "kind" is, and everybody knows whether they are a
- * club or a few friends. The order runs from most structured to least.
+ * The last three map onto OrgKind, but the wording deliberately does not:
+ * nobody signing up knows what a "kind" is, and everybody knows whether they
+ * are a club or a few friends. They run from most structured to least.
+ *
+ * "I play" is FIRST (19 Dec 2026): a club's member, reading down, otherwise
+ * meets "A golf club or course … for members and guests" and takes it, and is
+ * handed an empty club. It makes none (`signup-choice.ts`).
  *
  * The club and the society are separated because they fall on opposite sides
  * of the ledger — a club's shop takes the money, a society sorts it out
  * between themselves — which is the single most consequential thing this
  * answer decides. A two-way "club or society" split could not tell them apart.
  */
-const SIGNUP_KINDS: Array<{ value: OrgKind; label: string; help: string }> = [
+const SIGNUP_KINDS: Array<{ value: SignUpAnswer; label: string; help: string }> = [
+  { value: SIGNUP_PLAYER, ...SIGNUP_PLAYER_WORDS },
   {
     value: "club",
     label: "A golf club or course",
@@ -101,7 +106,7 @@ export function LoginPanel({
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<OrgKind | "">("");
+  const [kind, setKind] = useState<SignUpAnswer | "">("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
   const [discountCode, setDiscountCode] = useState("");
@@ -591,7 +596,7 @@ export function LoginPanel({
             ? HELD_FRONT_DOOR.signInSub
             : login
               ? "Log in to reach the tournaments you have access to."
-              : `For ${organizers} running an event, and for players invited to one.`
+              : `For ${organizers} running events, and for people who play in them.`
         }
       />
 
@@ -703,7 +708,7 @@ export function LoginPanel({
             <legend
               style={{ fontSize: 13, padding: 0, marginBottom: 7, color: "var(--color-text)", fontWeight: 500 }}
             >
-              What are you organizing golf for?
+              How will you use TourneyHQ?
             </legend>
             <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
               {SIGNUP_KINDS.map((k) => (
@@ -749,8 +754,11 @@ export function LoginPanel({
         {/* A discount code the owner handed out. Folded away, because almost
             nobody has one and an empty box reads as a price to pay; a link that
             carries one (?code=…) opens it filled in. Kept on the club and offered
-            at its plan checkout — it comes off the first payment only. */}
+            at its plan checkout — it comes off the first payment only. Not
+            asked of somebody who only plays: there is no club to keep it on,
+            and `signUp` drops one sent with that answer. */}
         {!login &&
+          kind !== SIGNUP_PLAYER &&
           (codeOpen ? (
             <Field label="Discount code" boxId="login-discount" hint="Optional. It comes off your first payment when you choose a paid plan.">
               <input

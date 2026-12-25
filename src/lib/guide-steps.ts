@@ -53,6 +53,10 @@ export const GUIDE_STEPS: GuideSection[] = [
         kind: "p",
         text: "Straight after you sign up and type back the emailed code, the screen you land on asks for your first tournament: its name, how it's played (the usual answer is already chosen), and your club's name, set once for every tournament. Press [[Create tournament]] and you are on Entries, ready to open entries. Nothing has to be done first. Your members list is never needed before the first tournament: Entries offers [[Import members]], and Tee times & draw asks for it when you come to make the draw. Club settings and Members can be set up whenever suits you.",
       },
+      {
+        kind: "p",
+        text: "The sign-up page asks how you will use TourneyHQ. A golf club or course, a league or {golfGroup}, and a one-off game each make the club your tournaments belong to. Somebody who only plays picks **I play, I don't run a club or league**: no club is made, and they land on their own Events, or in the tournament you have already put them in.",
+      },
       { kind: "h", text: "Club settings" },
       { kind: "where", text: "Club → Club settings (or {Community} settings)" },
       {

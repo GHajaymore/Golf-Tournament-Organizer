@@ -53,7 +53,7 @@ vi.mock("@/lib/email", async (importOriginal) => {
 });
 
 import { createSession, getSession, hashPassword } from "@/lib/auth";
-import { claimPassword, resetPassword, signInWithPassword, signUp, verifyEmailCode } from "@/app/actions/auth";
+import { claimPassword, resendEmailCode, resetPassword, signInWithPassword, signUp, verifyEmailCode } from "@/app/actions/auth";
 import { hasAccess } from "@/lib/services/access";
 import { EMAIL_CODE_WORDS } from "@/lib/domain/email-code";
 
@@ -84,6 +84,14 @@ const notIt = (code: string) => code.slice(0, 5) + String((Number(code[5]) + 1) 
 const signedIn = () => browsers.current.get("ng_session") ?? "";
 const userOf = (email: string) => prisma.user.findUnique({ where: { email } });
 
+/** Somebody a club has put in one tournament, who answers "I play" at sign-up: where they land, and from which link. */
+const INVITED_WHO_PLAY = [
+  { who: "helper-plays", role: "assistant", next: undefined, lands: "/choose" },
+  { who: "helper-link", role: "assistant", next: "/registration", lands: "/choose?next=%2Fregistration" },
+  { who: "player-link", role: "player", next: "/leaderboard", lands: "/choose?next=%2Fleaderboard" },
+  { who: "player-plays", role: "player", next: undefined, lands: "/choose" },
+];
+
 let eventId = "";
 let orgId = "";
 
@@ -107,11 +115,15 @@ beforeAll(async () => {
   // The seat a stranger would take: an Admin a club invited, who never set a password.
   await prisma.account.create({ data: { eventId, email: at("invited-admin"), name: "Zz Invited Admin", role: "admin" } });
   await prisma.account.create({ data: { eventId, email: at("invited-member"), name: "Zz Invited Member", role: "player" } });
+  // Invited to this one tournament and nothing more: an Account row and NO User row, as `addAccount` and `syncPlayerAccount` leave it.
+  await prisma.account.createMany({
+    data: INVITED_WHO_PLAY.map(({ who, role }) => ({ eventId, email: at(who), name: `Zz ${who}`, role })),
+  });
 });
 
 afterAll(async () => {
   try {
-    const emails = ["signup", "expired", "tries", "daily", "invited-admin", "invited-member", "unproved", "closed-tab", "squatted"].map(at);
+    const emails = [...INVITED_WHO_PLAY.map((p) => p.who), "new-code-plays", "signup", "only-plays", "nobodys-kind", "expired", "tries", "daily", "invited-admin", "invited-member", "unproved", "closed-tab", "squatted"].map(at);
     const keys = emails.map((e) => createHash("sha256").update(e).digest("hex"));
     for (const k of keys) await prisma.rateLimitHit.deleteMany({ where: { key: { contains: k } } }).catch(() => {});
     // The clubs a proved sign-up made: found through their owners, so nothing
@@ -206,6 +218,76 @@ describe("signing up", () => {
     newBrowser();
     expect((await signInWithPassword(EMAIL, PASSWORD)).codePurpose).toBe("device");
     expect(signedIn()).toBe("");
+  });
+});
+
+/**
+ * "I play, I don't run a club or league" (19 Dec 2026): the account is made and
+ * proved as any other, and no club comes with it. The club answer above is the
+ * CONTROL: the same two calls, and it owns one.
+ */
+describe("signing up to play", () => {
+  const EMAIL = at("only-plays");
+
+  it("waits on the code like any sign-up, and drops a discount code there is no club to keep", async () => {
+    newBrowser();
+    // A code nobody made: refused if it were read, as it is for a club.
+    expect(await signUp(`${STEM} Only Plays`, EMAIL, "four-Putts-then-87-home", "player", undefined, "ZZNOSUCH")).toEqual({ ok: false, needsCode: true });
+    const row = await prisma.emailCode.findFirstOrThrow({ where: { user: { email: EMAIL } }, orderBy: { createdAt: "desc" } });
+    expect(row.pending).toMatchObject({ kind: "player", discountCode: "" });
+    expect(signedIn()).toBe("");
+    const club = await signUp(`${STEM} Only Plays`, EMAIL, "four-Putts-then-87-home", "club", undefined, "ZZNOSUCH");
+    expect(club.error, "CONTROL: the same code is refused for a club").toBeTruthy();
+  });
+
+  it("the right code proves the address, makes NO club, and sends them to the player app", async () => {
+    went.to = "";
+    await verifyEmailCode(EMAIL, lastCode(EMAIL));
+    expect(went.to).toBe("/choose?next=%2Fme");
+    const user = await userOf(EMAIL);
+    expect(user?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect((await getSession())?.userId).toBe(user!.id);
+    expect(await prisma.organizationMember.count({ where: { userId: user!.id } }), "a club was made for somebody who runs none").toBe(0);
+  });
+
+  /**
+   * The answer decides only for somebody in NO tournament (the case above is the CONTROL). Anybody a club has put in one
+   * goes where it sends them: `/choose` opens their one tournament by role, or the screen whose link they followed.
+   */
+  it.each(INVITED_WHO_PLAY)("$who, invited to one tournament, says I play and lands on $lands", async ({ who, next, lands }) => {
+    const email = at(who);
+    expect(await userOf(email), "the fixture: invited, and never signed up").toBeNull();
+    newBrowser();
+    expect(await signUp(`${STEM} ${who}`, email, "four-Putts-then-87-home", "player", next)).toEqual({ ok: false, needsCode: true });
+    went.to = "";
+    await verifyEmailCode(email, lastCode(email), next);
+    expect(went.to).toBe(lands);
+    const user = await userOf(email);
+    expect(user?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(await prisma.organizationMember.count({ where: { userId: user!.id } }), "a club was made for somebody who runs none").toBe(0);
+  });
+
+  it("a new code keeps the answer: still the player app, still no club", async () => {
+    const email = at("new-code-plays");
+    newBrowser();
+    expect(await signUp(`${STEM} New Code`, email, "four-Putts-then-87-home", "player")).toEqual({ ok: false, needsCode: true });
+    expect(await resendEmailCode(email)).toEqual({ ok: true });
+    expect(mail.sent.filter((m) => m.to === email), "a second code was emailed").toHaveLength(2);
+    went.to = "";
+    await verifyEmailCode(email, lastCode(email));
+    expect(went.to).toBe("/choose?next=%2Fme");
+    const user = await userOf(email);
+    expect(user?.emailVerifiedAt).toBeInstanceOf(Date);
+    expect(await prisma.organizationMember.count({ where: { userId: user!.id } }), "a club was made for somebody who runs none").toBe(0);
+  });
+
+  it("an answer that is not on the form is refused before anything is made", async () => {
+    newBrowser();
+    expect(await signUp("Zz Nobody", at("nobodys-kind"), "four-Putts-then-87-home", "captain")).toEqual({
+      ok: false,
+      error: "Choose how you'll use TourneyHQ.",
+    });
+    expect(await userOf(at("nobodys-kind"))).toBeNull();
   });
 });
 

@@ -8716,10 +8716,10 @@ describe("the sign-up password field", () => {
     const uk = renderToStaticMarkup(
       <LoginPanel initialMode="signup" autoFocusFields={false} organizers="organisers" />,
     );
-    expect(uk).toContain("For organisers running an event");
+    expect(uk).toContain("For organisers running events");
     expect(uk).not.toContain("organizers");
     // CONTROL: the default is the US word.
-    expect(signUp()).toContain("For organizers running an event");
+    expect(signUp()).toContain("For organizers running events");
   });
 });
 

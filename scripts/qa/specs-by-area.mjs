@@ -523,6 +523,8 @@ export const FULL_ONLY = [
   // F-SAMEDAY-36: both rounds today and one player never comes: the desk follows the field, each player his own card, and no score crosses.
   "e2e/two-rounds-on-one-day.spec.ts",
   "e2e/hydration-recorder.spec.ts",
+  // Somebody who only plays says so at sign-up: no club is made, and they land on Events.
+  "e2e/i-play-i-dont-run-a-club.spec.ts",
   // The form controls no test changed, the most important first: handicap type, two stakes, the scoring picker, a selection — each changed, its effect read.
   "e2e/important-controls-are-changed.spec.ts",
   // A league pair that did not turn up, said on its match and read off the table (ruling 7, 14 Dec 2026).
