@@ -150,6 +150,8 @@ const TIED: Record<string, { in: string; by: RegExp }> = {
   KnockoutTies: { in: "src/components/KnockoutTies.tsx", by: /key=\{`\$\{t\.key\}\|/ },
   KnockoutToPlay: { in: "src/components/KnockoutToPlay.tsx", by: /<TieRow key=\{t\.key\}/ },
   PlayCardStep: { in: "src/components/PlayClient.tsx", by: /<Screen key=\{`\$\{props\.stage\}:\$\{props\.stageId \?\? ""\}:\$\{props\.playerId \?\? ""\}/ },
+  // Hands the round code's two match doors to the list above the match: each copy still on the phone is sent under its own key.
+  PlayClient: { in: "src/components/KeptCards.tsx", by: /<StrandedCopy key=\{found\.key\}/ },
   PlayGroupKeeping: { in: "src/components/PlayClient.tsx", by: /<Screen key=\{`\$\{props\.stage\}:\$\{props\.stageId \?\? ""\}:/ },
   PlayMatchStep: { in: "src/components/PlayClient.tsx", by: /<Screen key=\{`[^`]*\$\{props\.match\?\.id \?\? ""\}`\}/ },
   PlayerCard: { in: "src/components/PlayerCard.tsx", by: /<OneCard key=\{`\$\{props\.stageId\}:\$\{props\.playerId\}`\}/ },

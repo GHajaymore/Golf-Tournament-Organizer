@@ -38,6 +38,7 @@ import { sign } from "@/lib/auth";
 import { sessionValue } from "@/lib/domain/session-token";
 import { OTHER_EVENT_WORDS } from "@/lib/domain/shown-event";
 import { setEventStatus, publishToPlayers } from "@/app/actions/tournament";
+import { completeAnyway } from "./complete-anyway";
 
 const prisma = new PrismaClient();
 const MARK = `zz-f2-status-${process.pid}`;
@@ -106,7 +107,7 @@ describe("a status press from a stale tab", () => {
     const before = { x: await stateOf(x), y: await stateOf(y) };
 
     expect(await setEventStatus(x, "live"), "a stale Reopen was answered").toEqual({ ok: false, error: STALE_WORDS });
-    expect(await setEventStatus(x, "completed", true, true), "a stale Complete was answered").toEqual({ ok: false, error: STALE_WORDS });
+    expect(await completeAnyway((yes) => setEventStatus(x, "completed", true, yes)), "a stale Complete was answered").toEqual({ ok: false, error: STALE_WORDS });
 
     expect(await stateOf(x), "X, the tournament on screen, changed").toEqual(before.x);
     expect(await stateOf(y), "Y, the tournament the screen did NOT show, changed").toEqual(before.y);

@@ -9,6 +9,7 @@ import { cleanSettings, usesAccessCodes, houseDefaultsOf, houseDefaultColumns, T
 import { lookAgain, type SeenFact } from "@/lib/domain/seen-figure";
 import { pressAsSeen } from "@/lib/services/seen-press";
 import { lockoutRefusal, revokesCodes } from "@/lib/domain/access-lockout";
+import { oneId } from "@/lib/domain/one-id";
 import { generateAccessCode } from "@/lib/codes";
 import { ensureRoundCodes, revokeRoundCodes, strandedEntrantCount } from "@/lib/services/round-codes";
 import { organizationAccess } from "@/lib/services/org-access";
@@ -199,6 +200,7 @@ export async function saveTournamentSettings(input: Partial<TournamentSettings>)
  * fresh code each week — reissuing immediately kills the old one.
  */
 export async function regenerateRoundCode(stageId: string): Promise<SettingsResult> {
+  stageId = oneId(stageId) ?? "";
   const eventId = await requireOrganizer();
   const stage = await prisma.stage.findFirst({ where: { id: stageId, eventId } });
   if (!stage) return { ok: false, error: "Round not found." };

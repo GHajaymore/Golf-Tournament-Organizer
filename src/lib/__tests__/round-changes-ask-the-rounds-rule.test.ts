@@ -51,7 +51,8 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
       const v = bound![1];
       expect(b).toMatch(new RegExp(`if \\("refused" in ${v}\\) return ${v}\\.refused;\\s*if \\("asked" in ${v}\\) return ${v}\\.asked;`));
       const asked = b.indexOf("beforeTermChange(");
-      const write = b.search(FIRST_WRITE);
+      // The scoring of a round is written under the event's lock, beside the question its course card is asked (24 Dec 2026).
+      const write = b.search(FIRST_WRITE_OR_LOCKED);
       expect(write, `${name} writes nothing`).toBeGreaterThan(-1);
       expect(asked, `${name} writes before it asks`).toBeLessThan(write);
       const after = b.lastIndexOf("afterTermChange(");
@@ -80,7 +81,7 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
    */
   it("setEventDefaultTee asks the rule across every round it still reaches before it writes, and re-freezes nothing", () => {
     const b = body(COURSES, "setEventDefaultTee");
-    expect(b).toMatch(/const \{ keeps, excused, said, noSet \} = await roundsThatKeepTheirTees\(eventId, teeId\);/);
+    expect(b).toMatch(/const \{ keeps, excused, said, noSet, rounds: roundsRead \} = await roundsThatKeepTheirTees\(eventId, teeId\);/);
     // Where the tournament keeps no set ("Keeps no set", 23 Dec) the set goes on the rounds at its course: that write is after the rule too.
     expect(b.indexOf("acrossRoundsRefusal(")).toBeLessThan(b.indexOf("putTheSetOnItsRounds("));
     expect(b).toMatch(
@@ -165,7 +166,7 @@ describe("the rounds-and-format actions ask the rounds rule (J12, PR 7b)", () =>
     expect(b).not.toMatch(/refuseIfLocked\(|needsConfirm: true/);
     expect(b).toMatch(/const judged = await roundVerdictFor\(eventId, stageId, \{ kind: "format", to: format \}\);/);
     expect(b).toMatch(/if \(!judged\.verdict\.ok\) return \{ ok: false as const, error: judged\.verdict\.says \};/);
-    expect(b.indexOf("roundVerdictFor(")).toBeLessThan(b.search(FIRST_WRITE));
+    expect(b.indexOf("roundVerdictFor(")).toBeLessThan(b.search(FIRST_WRITE_OR_LOCKED));
     expect(b).toMatch(/judged\.verdict\.warn === "redraw" \? redrawWords\(/);
   });
 

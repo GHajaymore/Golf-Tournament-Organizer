@@ -1,6 +1,9 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+// Every press of the two money doors says what it is (piece D): here, what the box showed when the typing began.
+/** What a stake box showed when the typing began: the stake and the note beside it (one fact). */
+const seenAt = (buyInCents: number, stakeNote = "") => ({ saw: { buyInCents, stakeNote } });
 
 /**
  * WHAT MONEY OFFERED LOCKS AT COMPLETION, AND THE LEDGER NEVER DOES (state machine PR L; Ajay, 19 Nov 2026).
@@ -124,9 +127,9 @@ const OFFERS: Press[] = [
   { name: "setPrizeCounts", what: "change the one-prize rule", press: () => setPrizeCounts(prizeId, false) },
   { name: "addContest", what: "add a contest", press: () => addContest({ kind: "long-drive", name: `${TAG} drive`, buyInCents: 100, stageId }) },
   { name: "removeContest", what: "remove a contest", press: () => removeContest(contestId) },
-  { name: "saveSkinsPot", what: "change a skins game", press: () => saveSkinsPot(stageId, { buyInCents: 900, net: true, scope: "full", groupKey: "" }) },
+  { name: "saveSkinsPot", what: "change a skins game", press: () => saveSkinsPot(stageId, { buyInCents: 900, net: true, scope: "full", groupKey: "", ...seenAt(500) }) },
   { name: "removeSkinsPot", what: "remove a skins game", press: () => removeSkinsPot(stageId, true, "full", "") },
-  { name: "saveSideGame", what: "change a side game", press: () => saveSideGame(stageId, "birdies", 900, "") },
+  { name: "saveSideGame", what: "change a side game", press: () => saveSideGame(stageId, "birdies", 900, "", undefined, seenAt(500)) },
   { name: "removeSideGame", what: "remove a side game", press: () => removeSideGame(sideGameId) },
   { name: "setEventMoneyMode", what: "change how money is handled", press: () => setEventMoneyMode("float") },
   { name: "setPotEntryMode", what: "change how a pot is entered", press: () => setPotEntryMode("contest", contestId, "opt-out") },
@@ -136,7 +139,7 @@ describe("money's offer side shuts at completion, and the ledger does not (PR L)
   it("CONTROL: live, an offer-side press goes through — nothing about money locks at launch", async () => {
     const r = await addPrize(`${TAG} Live prize`, 10);
     expect(r).toEqual({ ok: true });
-    expect(await saveSideGame(stageId, "birdies", 700, "")).toMatchObject({ ok: true });
+    expect(await saveSideGame(stageId, "birdies", 700, "", undefined, seenAt(500))).toMatchObject({ ok: true });
     expect(await setEventMoneyMode("split")).toEqual({ ok: true });
     await prisma.prize.deleteMany({ where: { eventId, category: `${TAG} Live prize` } });
     await prisma.sideGame.updateMany({ where: { eventId }, data: { buyInCents: 500 } });

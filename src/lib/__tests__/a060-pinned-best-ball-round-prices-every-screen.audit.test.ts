@@ -206,10 +206,18 @@ async function onEveryScreen(stageKey: string, sideKey: string, who: string[]) {
 
 /** The low-net pot's settlement on one round, by player key. */
 async function theMoney(stageKey: string, who: string[]) {
-  const outcome = (await sidePotOutcomes(eventId, stage[stageKey])).get(pot[stageKey]);
-  expect(outcome, "the pot settled (the round is final)").toBeTruthy();
-  const byId = new Map(outcome!.nets.map((n) => [n.playerId, n.netCents]));
-  return Object.fromEntries(who.map((w) => [w, byId.get(player[w]) ?? 0]));
+  // A side's stroke-play card is returned at the close (Golf Product Lead, 24 Dec 2026), so the pot is read with the round
+  // closed; it is opened again after, because every other screen here asks about a round still open.
+  const id = stage[stageKey];
+  await prisma.stage.update({ where: { id }, data: { closedAt: new Date() } });
+  try {
+    const outcome = (await sidePotOutcomes(eventId, id)).get(pot[stageKey]);
+    expect(outcome, "the pot settled (the round is final)").toBeTruthy();
+    const byId = new Map(outcome!.nets.map((n) => [n.playerId, n.netCents]));
+    return Object.fromEntries(who.map((w) => [w, byId.get(player[w]) ?? 0]));
+  } finally {
+    await prisma.stage.update({ where: { id }, data: { closedAt: null } });
+  }
 }
 
 describe("the figures, by hand", () => {

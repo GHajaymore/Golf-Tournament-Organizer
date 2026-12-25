@@ -233,23 +233,19 @@ const STILL_BARE: Record<string, number> = {
   "src/components/CardImport.tsx": 1,
   "src/components/CardPhotoReader.tsx": 2,
   "src/components/CasualRoundPanel.tsx": 4,
-  "src/components/ClearScores.tsx": 1,
   "src/components/ClubCalendar.tsx": 1,
   "src/components/ClubHandicapPanel.tsx": 2,
   "src/components/CommentaryPanel.tsx": 3,
   "src/components/CommitteeCorrection.tsx": 2,
-  "src/components/ConfirmMatchResult.tsx": 1,
   "src/components/ContestSponsor.tsx": 1,
   "src/components/ContestsClient.tsx": 2,
-  "src/components/CopyLastEvent.tsx": 1,
   "src/components/CourseCardCamera.tsx": 1,
   "src/components/CourseLibrary.tsx": 8,
   "src/components/CoursePicker.tsx": 3,
   "src/components/CourseSearch.tsx": 4,
   "src/components/CourseSetupPrompt.tsx": 1,
-  "src/components/CreateFirstTournament.tsx": 2,
+  "src/components/CreateFirstTournament.tsx": 1,
   "src/components/CupOtherPoints.tsx": 3,
-  "src/components/CupTile.tsx": 1,
   "src/components/CurrencyPicker.tsx": 1,
   "src/components/CutControl.tsx": 3,
   "src/components/CutOutOfStepCard.tsx": 1,
@@ -262,8 +258,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/DraftAssistant.tsx": 1,
   "src/components/DrawRound.tsx": 1,
   "src/components/EnterButton.tsx": 1,
-  "src/components/FlightBoard.tsx": 5,
-  "src/components/FlightTeeSelect.tsx": 1,
+  "src/components/FlightBoard.tsx": 4,
   "src/components/FoursomeMaker.tsx": 6,
   "src/components/GolfTermsPicker.tsx": 1,
   "src/components/GroupScoring.tsx": 1,
@@ -274,7 +269,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/InterestForm.tsx": 1,
   "src/components/KnockoutPlayByForm.tsx": 1,
   "src/components/LeagueDraw.tsx": 1,
-  "src/components/LeagueSettings.tsx": 1,
   "src/components/LeaveClub.tsx": 1,
   "src/components/LifecycleBar.tsx": 4,
   "src/components/LocalePicker.tsx": 1,
@@ -302,7 +296,8 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlaceInGroup.tsx": 1,
   "src/components/PlanBilling.tsx": 2,
   "src/components/PlayCardStep.tsx": 2,
-  "src/components/PlayClient.tsx": 5,
+  // Two of the seven are match cards sent for the list above the match: the queue catches what they throw (`usePendingCard`).
+  "src/components/PlayClient.tsx": 7,
   "src/components/PlayMatchStep.tsx": 5,
   "src/components/PlayerCard.tsx": 1,
   "src/components/PlayerLinkOpener.tsx": 1,
@@ -311,20 +306,18 @@ const STILL_BARE: Record<string, number> = {
   "src/components/PlayoffDecision.tsx": 1,
   "src/components/PrizesClient.tsx": 7,
   "src/components/RegisterClient.tsx": 3,
-  "src/components/RegistrationClient.tsx": 13,
+  "src/components/RegistrationClient.tsx": 12,
   "src/components/ReplacePlayer.tsx": 1,
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
   "src/components/RosterPicker.tsx": 1,
-  "src/components/RoundAllowance.tsx": 2,
   "src/components/RoundApproval.tsx": 4,
   "src/components/RoundAvailability.tsx": 1,
   "src/components/RoundClosedControl.tsx": 1,
   "src/components/RoundDeadlineControl.tsx": 1,
   "src/components/RoundExpiryBanner.tsx": 1,
   "src/components/RoundReadyCard.tsx": 1,
-  "src/components/RoundTeamScoring.tsx": 6,
   "src/components/RoundVenue.tsx": 3,
   "src/components/ScoreImport.tsx": 2,
   "src/components/ScoringClient.tsx": 2,
@@ -332,7 +325,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/SendResetLink.tsx": 1,
   "src/components/SetupQuestions.tsx": 1,
   "src/components/SideAllowanceRework.tsx": 1,
-  "src/components/SideBetStart.tsx": 4,
+  "src/components/SideBetStart.tsx": 2,
   "src/components/Sidebar.tsx": 2,
   "src/components/SingleMatchRulePicker.tsx": 3,
   "src/components/TeamMatchesControl.tsx": 1,
@@ -346,8 +339,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/WeekField.tsx": 1,
   "src/components/WithdrawButton.tsx": 1,
   "src/components/WithdrawnList.tsx": 1,
-  "src/components/courses/StandingTeesForm.tsx": 1,
-  "src/components/create/CopyThisEvent.tsx": 1,
   "src/components/create/CreateEvent.tsx": 1,
   "src/components/create/CreateLimitCard.tsx": 1,
   "src/components/create/NamesakeAsk.tsx": 1,
@@ -361,17 +352,19 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/RoundDeleteButton.tsx": 1,
   "src/components/rounds/RoundScoreInput.tsx": 1,
   "src/components/rounds/RoundSignUp.tsx": 1,
-  "src/components/rounds/RoundsCard.tsx": 8,
+  "src/components/rounds/RoundsCard.tsx": 4,
   "src/components/rounds/StandingsOverCard.tsx": 1,
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 298;
+const STILL_BARE_IN_ALL = 275;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through
  * `useSeenFigures().press`, the club's defaults and the event's tee through `inWords`) and Entry terms' Save (through the same press)
  * joined with #1895 (the design, sections 4.1, 4.3 and 6.2): a lost answer there took the card, and what was chosen, off the screen.
+ * The cup's tile, the league's settings, an individual round's allowance and a team round's three terms joined through the same press
+ * (slot 17, 24 Dec 2026).
  */
 const DONE = [
   "src/components/EventSwitcher.tsx",
@@ -379,6 +372,10 @@ const DONE = [
   "src/components/launch/LaunchConfirm.tsx",
   "src/components/PlaySettings.tsx",
   "src/components/EntryTermsCard.tsx",
+  "src/components/CupTile.tsx",
+  "src/components/LeagueSettings.tsx",
+  "src/components/RoundAllowance.tsx",
+  "src/components/RoundTeamScoring.tsx",
 ];
 
 const ROOT = process.cwd();

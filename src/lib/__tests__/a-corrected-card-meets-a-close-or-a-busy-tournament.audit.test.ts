@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * A SCORE CORRECTED WHILE THE ROUND IS BEING CLOSED (F1), OR WHILE THE TOURNAMENT IS BUSY (F2), and the published knockout
@@ -76,7 +77,7 @@ let play: { eventId: string; stageId: string; playerId: string; playerName: stri
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 
-const { applyMatchResult, recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
+const { applyMatchResult, clearMatch, recordTieResult, reportBracketResult, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setBracketWinner, setEventStatus, setRoundClosed } = await import("@/app/actions/tournament");
 const { savePlayCard, savePlayMatchCard, savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 const { correctRoundStrokes } = await import("@/app/actions/committee-figure");
 const { checkTheDraw } = await import("@/app/actions/knockout-results");
@@ -1119,7 +1120,7 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
     expect(await answered(() => eveCorrected(w)), "STAGING: Eve corrected while it is open").toMatchObject({ ok: true });
     // A card nobody has approved holds Complete up; whose approval is not what this is about.
     await watch.scorecard.updateMany({ where: { eventId: w.eventId }, data: { status: "approved", approvedAt: new Date(), approvedBy: `${TAG}.staff@example.invalid` } });
-    expect(await answered(() => setEventStatus(w.eventId, "completed", false, true)), "STAGING: completed, the knockout not played").toMatchObject({ ok: true });
+    expect(await answered(() => completeAnyway((yes) => setEventStatus(w.eventId, "completed", false, yes))), "STAGING: completed, the knockout not played").toMatchObject({ ok: true });
     expect(await published(), "Complete changed the draw the players hold").toBe(before);
     const closing = await watch.auditLog.findMany({ where: { eventId: w.eventId, detail: { startsWith: "Completing the tournament closed Round 1" } }, select: { detail: true } });
     expect(closing, "Complete's own line, once").toHaveLength(1);
@@ -1154,7 +1155,7 @@ describe("ROW 9. a knockout result pressed while the draw is owed a check asks t
 
 describe("ROW 10. the draw asked, and it stands: the answer says that it was asked, so a screen can stop saying that it was not", () => {
   /** What an answer holds beside the card itself: the field that says it is the builder's to name. */
-  const THE_CARD = ["stored", "storedPickUps", "revision", "status", "holes", "replaced"];
+  const THE_CARD = ["stored", "storedPickUps", "revision", "status", "holes", "replaced", "match"];
   const beside = (answer: Answer) => Object.fromEntries(Object.entries(answer).filter(([k, v]) => v !== undefined && !THE_CARD.includes(k)));
   type Kept = { eventId: string; stageId: string };
   /** `there` is saved with the round closed and moves nobody; `back` is the same kind of save once the round is open again, where no draw is asked. */
@@ -1217,5 +1218,244 @@ describe("ROW 10. the draw asked, and it stands: the answer says that it was ask
     await closed(w.stageId);
     expect(await ties(w.eventId), "STAGING: the draw is the medal's").toEqual(OLD);
     await saysItWasAsked({ eventId: w.eventId, stageId: sides }, () => saveTeamScorecard(two, w.id.Dee, "", fives(3, 5)), () => saveTeamScorecard(two, w.id.Dee, "", fives(5, 3)));
+  });
+});
+
+/* ════════════ WHAT FOLLOWS A CLEAR, AND A CARD WITH NOTHING ON IT (Test Engineer, 24 Dec 2026), written before the cure by somebody who
+   is not building it. The rulings are the Golf Product Lead's of the same day. "ON THE JOIN" is what 97db8e512 gives. ════════════ */
+
+/** The ruling's words, as an answer carries them: the screen says "Saved." first. */
+const THE_DRAW_HAS_CHANGED = "The draw has changed. Look at the Bracket and tell the players.";
+const NOT_CHECKED_BESIDE_SAVED = STAFF_ARE_TOLD.slice("Saved. ".length);
+/** Every column of a match, so "nothing is written" is asked of all of them. */
+const wholeMatch = (id: string) => watch.match.findUniqueOrThrow({ where: { id } });
+const blankCard = (): null[] => new Array<null>(18).fill(null);
+/** `press`, another press taking the tournament at `moment` of it, or before it, and letting go once this one's ask of the draw has given up. */
+async function whileBusy(eventId: string, press: () => Promise<Answer>, moment?: Fires): Promise<Answer> {
+  const other: { letGo?: () => Promise<void> } = {};
+  const take = async () => {
+    other.letGo = await holdTheTournament(eventId);
+  };
+  if (moment) raced.arms.push({ when: moment, after: true, run: take });
+  else await take();
+  const save = start(press);
+  await untilItsAskGivesUp(save);
+  await other.letGo?.();
+  return save.done;
+}
+
+describe("ROW 11. a match cleared in a closed round, and what follows the Clear could wait no longer", () => {
+  /**
+   * BY HAND. Cal beat Bob, Cal and Ann halved, Bob beat Ann: Cal a win and a halve, Bob a win and a loss, Ann a halve and a loss. The top
+   * two play the final: Cal v Bob. Bob's win over Ann is cleared: Cal a win and a halve, Ann a halve, Bob a loss. So Cal v Ann.
+   *
+   * Bob and Ann were on stroke cards, the only ones of the round, so the round's handicaps were fixed. With the two cards gone the
+   * handicaps are let go again, once the Clear is stored. That is the step that waits too long here: the database ends it, in its words.
+   */
+  const WAIT_RAN_OUT = "canceling statement due to lock timeout";
+  const [BEFORE, AFTER] = [["Cal v Bob"], ["Cal v Ann"]];
+  /** The handicaps let go (`handicapsFollowAgain`): the first thing after the Clear is stored. */
+  const theHandicapsAreLetGo: Fires = (model, op, args) => model === "RoundHandicap" && op === "updateMany" && column(args, "frozen") === null;
+  /** The Clear's own line in Recent changes. */
+  const itsClearIsWritten: Fires = (model, op, args) => model === "AuditLog" && op === "create" && column(args, "action") === "match.clear";
+  const endedWith = (words: string) =>
+    raced.arms.push({
+      when: theHandicapsAreLetGo,
+      run: async () => {
+        throw new Error(words);
+      },
+    });
+
+  async function bobAndAnnOnCards() {
+    const eventId = await tournament({ qualifyOverall: 2 });
+    const groupId = (await watch.group.create({ data: { eventId, name: "A", position: 0 } })).id;
+    const stageId = (await watch.stage.create({ data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18, scoringBasis: "gross" } })).id;
+    await watch.stage.create({ data: { eventId, position: 1, type: "Bracket Stage", format: "Match Play", holes: 18 } });
+    const ann = await golfer(eventId, "Ann", 1, groupId);
+    const bob = await golfer(eventId, "Bob", 2, groupId);
+    const cal = await golfer(eventId, "Cal", 3, groupId);
+    const drawn = async (round: number, a: string, b: string) =>
+      (await watch.match.create({ data: { eventId, stageId, groupId, round, playerAId: a, playerBId: b, holes: JSON.stringify(blankCard()) }, select: { id: true } })).id;
+    const calBob = await drawn(1, cal, bob);
+    const calAnn = await drawn(2, cal, ann);
+    const bobAnn = await drawn(3, bob, ann);
+    expect(await answered(() => saveMatchHoles(calBob, wonBy("A"))), "STAGING: Cal beat Bob").toMatchObject({ ok: true });
+    expect(await answered(() => saveMatchHoles(calAnn, new Array<"H">(18).fill("H"))), "STAGING: Cal and Ann halved").toMatchObject({ ok: true });
+    expect(await answered(() => saveMatchScorecard(bobAnn, "A", card(72))), "STAGING: Bob's card").toMatchObject({ ok: true });
+    expect(await answered(() => saveMatchScorecard(bobAnn, "B", card(90))), "STAGING: Ann's card").toMatchObject({ ok: true });
+    await theDayIsMarked(eventId, stageId);
+    expect(await watch.roundHandicap.count({ where: { eventId, stageId, frozen: { not: null } } }), "STAGING: the round's handicaps are fixed").toBe(3);
+    await closed(stageId);
+    expect(await ties(eventId), "STAGING: the draw before the Clear").toEqual(BEFORE);
+    // The Clear names what its screen shows: the holes, no concession, and the two cards.
+    const shown = JSON.parse((await wholeMatch(bobAnn)).holes);
+    return { eventId, stageId, bobAnn, clear: (): Promise<Answer> => clearMatch(bobAnn, undefined, [shown], "", { A: [card(72)], B: [card(90)] }) };
+  }
+  type Cleared = Awaited<ReturnType<typeof bobAndAnnOnCards>>;
+
+  const linesOfTheClear = (w: Cleared) => watch.auditLog.count({ where: { eventId: w.eventId, matchId: w.bobAnn, action: "match.clear" } });
+  async function theMatchIsCleared(w: Cleared) {
+    expect(JSON.parse((await wholeMatch(w.bobAnn)).holes), "STAGING: the match is cleared, whatever was answered").toEqual(blankCard());
+    expect(await watch.matchScorecard.count({ where: { eventId: w.eventId, matchId: w.bobAnn } }), "STAGING: and its two cards are gone").toBe(0);
+  }
+  /** Told of the Clear that was made, and one line of it. Soft, so a red row prints every part of it that is wrong. */
+  async function itIsToldAsCleared(w: Cleared, answer: Answer) {
+    expect.soft(answer, "the match IS cleared, and whoever pressed was told that it failed").toMatchObject({ ok: true, match: { holes: JSON.stringify(blankCard()), forfeitedBy: "" } });
+    expect.soft(await linesOfTheClear(w), "Recent changes says nothing of a match that was cleared").toBe(1);
+  }
+
+  inAClub("CONTROL: with nothing in the way: cleared, one line of it, and the draw follows it", async () => {
+    const w = await bobAndAnnOnCards();
+    const answer = await answered(w.clear);
+    await theMatchIsCleared(w);
+    await itIsToldAsCleared(w, answer);
+    expect(answer.said).toBe(THE_DRAW_HAS_CHANGED);
+    expect(await ties(w.eventId)).toEqual(AFTER);
+    expect(await owedACheck(w.stageId)).toBe(false);
+  });
+
+  // RED UNTIL THE CURE. ON THE JOIN: the step's fault is thrown out of the Clear, so nothing after it is done: no line, no ask, no mark.
+  inAClub("W1. the tournament was busy for that step alone: the desk is told of the Clear, the line is there, and the draw is asked", async () => {
+    const w = await bobAndAnnOnCards();
+    endedWith(WAIT_RAN_OUT);
+    const answer = await answered(w.clear);
+    expect(raced.ran, "STAGING: the step after the Clear was never reached").toBe(1);
+    await theMatchIsCleared(w);
+    await itIsToldAsCleared(w, answer);
+    expect.soft(answer.said, "what became of the draw").toBe(THE_DRAW_HAS_CHANGED);
+    expect.soft(await ties(w.eventId), "Bob is in the final on a win that has been cleared").toEqual(AFTER);
+    expect(await owedACheck(w.stageId), "it was asked").toBe(false);
+  });
+
+  // RED UNTIL THE CURE, for the same reason. The other press takes the tournament once the Clear's line is in, as in M1.
+  inAClub("W2. and it stays busy: the desk is told that the draw could not be checked, and the round is marked", async () => {
+    const w = await bobAndAnnOnCards();
+    endedWith(WAIT_RAN_OUT);
+    const answer = await whileBusy(w.eventId, w.clear, itsClearIsWritten);
+    await theMatchIsCleared(w);
+    await itIsToldAsCleared(w, answer);
+    expect.soft(answer.said, "what became of the draw").toBe(NOT_CHECKED_BESIDE_SAVED);
+    expect.soft((await linesOfTheDraw(w.eventId)).map((l) => l.detail), "in Recent changes, once").toEqual([NOT_CHECKED]);
+    expect.soft(await owedACheck(w.stageId), `the draw is owed a check and nothing says so. The server's log says: ${inTheLog()}`).toBe(true);
+    expect(await ties(w.eventId), "nobody could check it").toEqual(BEFORE);
+  });
+
+  inAClub("CONTROL: the step goes through and only the draw's ask is busy: the same answer, and the same mark", async () => {
+    const w = await bobAndAnnOnCards();
+    const answer = await whileBusy(w.eventId, w.clear, itsClearIsWritten);
+    expect(raced.ran, "STAGING: the Clear never wrote its line").toBe(1);
+    await theMatchIsCleared(w);
+    await itIsToldAsCleared(w, answer);
+    expect(answer.said).toBe(NOT_CHECKED_BESIDE_SAVED);
+    expect((await linesOfTheDraw(w.eventId)).map((l) => l.detail)).toEqual([NOT_CHECKED]);
+    expect(await owedACheck(w.stageId)).toBe(true);
+    expect(await ties(w.eventId)).toEqual(BEFORE);
+  });
+
+  inAClub("CONTROL: a fault of another kind in that step is not let go in silence", async () => {
+    const w = await bobAndAnnOnCards();
+    endedWith("zz another fault");
+    expect(await answered(w.clear)).toEqual({ ok: false, error: "zz another fault" });
+    expect(raced.ran).toBe(1);
+    await theMatchIsCleared(w);
+  });
+});
+
+describe("ROW 12. a match opened hole by hole over its Final result in a closed round, and saved with nothing on it", () => {
+  /**
+   * The ruling's section 1: the result stands and the draw is asked, as for any save that changed nothing. MISSING ROWS, NOT A FAULT: by
+   * reading, all of these are GREEN ON THE JOIN. With the ask taken off that way out of `saveMatchHoles`, the first and the third go red.
+   *
+   * BY HAND: Ann beat Bob 3&2, entered as a result; Ann beat Cal; Bob beat Cal. So Ann v Bob. Cal had really beaten Bob: Ann v Cal.
+   */
+  async function annBeatBob3And2() {
+    const eventId = await tournament({ qualifyOverall: 2 });
+    const groupId = (await watch.group.create({ data: { eventId, name: "A", position: 0 } })).id;
+    const stageId = (await watch.stage.create({ data: { eventId, position: 0, type: "Round Robin", format: "Match Play", holes: 18 } })).id;
+    await watch.stage.create({ data: { eventId, position: 1, type: "Bracket Stage", format: "Match Play", holes: 18 } });
+    const ann = await golfer(eventId, "Ann", 1, groupId);
+    const bob = await golfer(eventId, "Bob", 2, groupId);
+    const cal = await golfer(eventId, "Cal", 3, groupId);
+    const drawn = async (round: number, a: string, b: string) =>
+      (await watch.match.create({ data: { eventId, stageId, groupId, round, playerAId: a, playerBId: b, holes: JSON.stringify(blankCard()) }, select: { id: true } })).id;
+    const annBob = await drawn(1, ann, bob);
+    const annCal = await drawn(2, ann, cal);
+    const bobCal = await drawn(3, bob, cal);
+    expect(await answered(() => applyMatchResult(annBob, "A", "3&2")), "STAGING: 3&2 typed at the desk").toMatchObject({ ok: true });
+    for (const id of [annCal, bobCal]) expect(await answered(() => saveMatchHoles(id, wonBy("A"))), "STAGING: a match saved").toMatchObject({ ok: true });
+    await theDayIsMarked(eventId, stageId);
+    await closed(stageId);
+    expect(await ties(eventId), "STAGING: the draw on those results").toEqual(["Ann v Bob"]);
+    const before = await wholeMatch(annBob);
+    const holes: (string | null)[] = JSON.parse(before.holes);
+    const of = (side: string | null) => holes.filter((h) => h === side).length;
+    expect([of("A") - of("B"), of(null), before.resultOnly !== ""], "STAGING: three up with two to play, and a result, not a card").toEqual([3, 2, true]);
+    const from = JSON.parse(before.holes);
+    return { eventId, stageId, annBob, bobCal, bob, before, blank: (): Promise<Answer> => saveMatchHoles(annBob, blankCard(), [from]) };
+  }
+  type Entered = Awaited<ReturnType<typeof annBeatBob3And2>>;
+  /** Cal's win over Bob, corrected a minute before while the tournament was busy: stored, and the draw owed a check. */
+  const calsWinIsOwed = (w: Entered) =>
+    leftOwed(w.stageId, () => watch.match.updateMany({ where: { id: w.bobCal, eventId: w.eventId }, data: { holes: JSON.stringify(wonBy("B")) } }));
+  /** The match is as it was in every column, and the answer carries it: 3&2, for the screen to show again. */
+  async function threeAndTwoStands(w: Entered, answer: Answer) {
+    expect(await wholeMatch(w.annBob), "a card with nothing on it wrote over the result").toEqual(w.before);
+    expect(answer).toMatchObject({ ok: true, match: { holes: w.before.holes, resultOnly: w.before.resultOnly, forfeitedBy: "", scoreStatus: w.before.scoreStatus } });
+  }
+  /** Counts the asks of the draw from here: `raced.ran` is how many there were, up to three. */
+  const countTheAsks = () => {
+    raced.ran = 0;
+    for (let i = 0; i < 3; i += 1) raced.arms.push({ when: theDrawIsAsked, run: async () => {} });
+  };
+
+  inAClub("K1. another match's correction is owed a check: 3&2 stands, the draw is asked once, and one answer carries the match and what became of the draw", async () => {
+    const w = await annBeatBob3And2();
+    await calsWinIsOwed(w);
+    const lines = (await linesOfTheDraw(w.eventId)).length;
+    countTheAsks();
+    const answer = await answered(w.blank);
+    expect(raced.ran, "how many times the draw was asked").toBe(1);
+    await threeAndTwoStands(w, answer);
+    expect(answer.said).toBe(THE_DRAW_HAS_CHANGED);
+    expect(await ties(w.eventId)).toEqual(["Ann v Cal"]);
+    expect(await owedACheck(w.stageId), "it has been checked").toBe(false);
+    expect(await linesOfTheDraw(w.eventId), "on the record, once").toHaveLength(lines + 1);
+  });
+
+  inAClub("K2. the draw stands: the desk reads Saved and no more", async () => {
+    const w = await annBeatBob3And2();
+    const lines = (await linesOfTheDraw(w.eventId)).length;
+    const answer = await answered(w.blank);
+    await threeAndTwoStands(w, answer);
+    expect(["Saved.", answer.said ?? ""].join(" ").trim()).toBe("Saved.");
+    expect(await ties(w.eventId)).toEqual(["Ann v Bob"]);
+    expect(await owedACheck(w.stageId)).toBe(false);
+    expect(await linesOfTheDraw(w.eventId)).toHaveLength(lines);
+  });
+
+  // Owed from before, on purpose: whether a press that wrote nothing may START a debt is a follow-up of the ruling, and no row here says.
+  inAClub("K3. owed from before, and the tournament is busy: 3&2 stands, the desk is told, and the round is still marked", async () => {
+    const w = await annBeatBob3And2();
+    await calsWinIsOwed(w);
+    const answer = await whileBusy(w.eventId, w.blank);
+    await threeAndTwoStands(w, answer);
+    expect(["Saved.", answer.said ?? ""].join(" ").trim()).toBe(STAFF_ARE_TOLD);
+    expect(await owedACheck(w.stageId)).toBe(true);
+    expect(await ties(w.eventId)).toEqual(["Ann v Bob"]);
+  });
+
+  inAClub("K4. Bob sends the blank card from his phone: nothing is written, nobody asks the draw, and he reads nothing of it", async () => {
+    const w = await annBeatBob3And2();
+    await calsWinIsOwed(w);
+    const lines = (await linesOfTheDraw(w.eventId)).length;
+    atTheRoundCode(w, w.bob, "Bob");
+    countTheAsks();
+    const answer = await answered(() => savePlayMatchHoles(w.annBob, blankCard(), { readHoles: blankCard() }));
+    expect(raced.ran, "a player's blank card asked the draw").toBe(0);
+    thePlayerIsToldNothing(answer);
+    expect(await wholeMatch(w.annBob)).toEqual(w.before);
+    expect(await owedACheck(w.stageId), "nobody has checked it").toBe(true);
+    expect(await ties(w.eventId)).toEqual(["Ann v Bob"]);
+    expect(await linesOfTheDraw(w.eventId)).toHaveLength(lines);
   });
 });

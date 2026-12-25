@@ -1,11 +1,17 @@
 "use client";
 import { figureOr, readWhole } from "@/lib/domain/decimal-text";
 import { bringIntoView } from "@/lib/bring-into-view";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { saysChangedElsewhere, type PressKind } from "@/lib/domain/seen-figure";
+import { FORM_MAY_NOT_HAVE_SAVED } from "@/lib/domain/typed-box";
+import { mayHaveGoneThrough } from "@/lib/press-in-words";
+import { SeenLine } from "./SeenLine";
+import { useSeenFigures } from "./useStoredFacts";
 import { TEAM_ENTRY_MODES, type TeamEntryMode } from "@/lib/domain/team-entry";
 import { typedAllowance } from "@/lib/domain/team";
 import { allowanceSaid } from "@/lib/domain/allowance-words";
 import type { BestBallAllowanceSaid } from "@/lib/round-allowance";
+import { allowanceBackWords, countBackWords, splitBackWords } from "@/lib/round-allowance-words";
 import { countIsTheAllowance } from "@/lib/domain/best-ball-count-change";
 import {
   setStageAllowance,
@@ -112,6 +118,8 @@ export function RoundTeamScoring({
   // How many scores count: on a Best Ball round it IS the allowance, so it is drawn by the allowance's door and stays
   // open under the "is live" banner like the allowance beside it; on every other format, by the lock.
   const counting = countIsTheAllowance(info.name) ? pricing : pending;
+  /** "Back to best 1": the format's own count, never the format's name, so it is short enough for a phone. */
+  const backToItsCount = countBackWords(info.name);
   const [rescore, setRescore] = useState<Rescore | null>(null);
 
   /**
@@ -131,16 +139,78 @@ export function RoundTeamScoring({
      re-scored at 85%."): its own body rather than `run`, which does not hand the result on. */
   const [done, setDone] = useState<{ kind: RescoreKind; says: string } | null>(null);
 
+  /**
+   * WHAT THE PERSON SAW OF THE ALLOWANCE (D19-UNTOUCHED-BOX piece D; the Golf Product Lead's ruling of 22 Dec 2026, 7 and 8): the
+   * committee's figure as the club stores it (0 for none) when Change was opened. Only a figure typed is sent; a refusal over a
+   * figure another screen saved puts that figure in the box and says so beside it, as information.
+   */
+  const seen = useSeenFigures();
+  const opened = useRef(0);
+  const storedAllowance = info.allowanceOverridden ? info.allowance : 0;
+  /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
+  const perSide = info.bestBall !== null && !info.allowanceOverridden;
+  const [allowance, setAllowance] = useState("");
+  const [shares, setShares] = useState<string[]>([]);
+  const [countBest, setCountBest] = useState("");
+  /** A refusal over a figure another screen saved, said under the setting it is about. */
+  const [seenWords, setSeenWords] = useState<{ kind: RescoreKind; says: string } | null>(null);
+  /** The committee's split and count as the club stores them ([] and 0 for none), and what each editor was opened with. */
+  const storedShares: readonly number[] = info.sharesOverridden && info.shares ? info.shares : [];
+  const storedCount = info.countBestOverridden ? (info.countBest ?? 0) : 0;
+  const openedShares = useRef<readonly number[]>([]);
+  const openedCount = useRef(0);
+  // The figure the editor was opened with, never the row drawn at the press (the box does not follow the props). With how it was
+  // pressed (`PRESS_KINDS`), so a refusal names this panel's own control: the box typed in, or its Back button. Asked about the cards
+  // and confirmed, it goes this way again. After a lost answer the box stays open, and the next press has seen what was sent too.
+  const sendAllowance = async (figure: number, by: PressKind, force: boolean): Promise<TeamResult> => {
+    const res = await seen.press({ sent: { allowance: figure }, shown: { allowance: opened.current } }, (saw) => setStageAllowance(stageId, figure, force, { saw, by }));
+    return "failed" in res && mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
+  };
+  /** The split, and how many scores count: the same press (the Golf Product Lead, 24 Dec 2026, third sheet, 2). [] and 0 are the way back. */
+  const sendShares = async (weights: number[], by: PressKind, force: boolean): Promise<TeamResult> => {
+    const res = await seen.press({ sent: { split: { weights } }, shown: { split: { weights: openedShares.current } } }, (saw) => setStageAllowanceWeights(stageId, weights, force, { saw, by }));
+    return "failed" in res && mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
+  };
+  const sendCount = async (count: number, by: PressKind, force: boolean): Promise<TeamResult> => {
+    const res = await seen.press({ sent: { countBest: count }, shown: { countBest: openedCount.current } }, (saw) => setStageCountBest(stageId, count, force, { saw, by }));
+    return "failed" in res && mayHaveGoneThrough(res.failed) ? { ok: false, error: FORM_MAY_NOT_HAVE_SAVED } : res;
+  };
+  /** Refused over what another screen saved: the setting's box takes what the club holds, and the sentence is said beside it. */
+  const tookRefusal = (kind: RescoreKind, res: TeamResult): boolean => {
+    if (res.ok || (!res.changed && !saysChangedElsewhere(res.error))) return false;
+    if (kind === "allowance") {
+      const held = Number(res.changed?.allowance ?? storedAllowance);
+      seen.forget("allowance");
+      opened.current = held;
+      setAllowance(held > 0 ? String(held) : perSide ? "" : String(info.recommendedAllowance));
+    } else if (kind === "split") {
+      const named: unknown = res.changed?.weights;
+      const held: readonly number[] = Array.isArray(named) ? named.map(Number) : storedShares;
+      seen.forget("split");
+      openedShares.current = held;
+      setShares((held.length > 0 ? held : (info.recommendedShares ?? [])).map(String));
+    } else {
+      const held = Number(res.changed?.countBest ?? storedCount);
+      seen.forget("countBest");
+      openedCount.current = held;
+      setCountBest(String(held > 0 ? held : 1));
+    }
+    setSeenWords(res.error ? { kind, says: res.error } : null);
+    return true;
+  };
+
   const save = (kind: RescoreKind, call: (force: boolean) => Promise<TeamResult>, close: () => void) =>
     startTransition(async () => {
       setError("");
       setErrorKind(kind);
       setRescore(null);
+      setSeenWords(null);
       const res = await call(false);
       if (res.needsConfirm) {
         setRescore({ kind, cards: res.cards ?? 0, says: res.says, headline: res.headline, confirmLabel: res.confirmLabel, keepLabel: res.keepLabel, call, close });
         return;
       }
+      if (tookRefusal(kind, res)) return;
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
@@ -157,6 +227,10 @@ export function RoundTeamScoring({
       setError("");
       setDone(null);
       const res = await r.call(true);
+      if (tookRefusal(r.kind, res)) {
+        setRescore(null);
+        return;
+      }
       if (!res.ok) {
         setError(res.error ?? "Couldn't save that.");
         return;
@@ -193,6 +267,7 @@ export function RoundTeamScoring({
         </p>
       )}
       {rescoreWarning(kind, keepLabel)}
+      <SeenLine words={seenWords?.kind === kind ? seenWords.says : null} />
       {done?.kind === kind && (
         <p className="text-muted" role="status" style={{ margin: 0, fontSize: 13 }}>
           {done.says}
@@ -204,15 +279,13 @@ export function RoundTeamScoring({
   const [editingAllowance, setEditingAllowance] = useState(false);
   /** One ball per side — `countBest` is null exactly there (see the field). */
   const sharedBall = info.countBest === null;
-  /** A Best Ball round with no committee figure: each side plays its own (`bestBallAllowance`, S7). */
-  const perSide = info.bestBall !== null && !info.allowanceOverridden;
-  /** What the round plays with no committee figure: one figure, or a Best Ball round's own words for its sides'. */
-  const ownFigure = info.bestBall?.ownFigures ?? `${info.recommendedAllowance}%`;
-  const [allowance, setAllowance] = useState("");
+  /**
+   * What the round plays with no committee figure, as its Back button says it (`allowanceBackWords`, which the door's refusal reads
+   * too): the split, a Best Ball round's own words for its sides', or one figure.
+   */
+  const backTo = allowanceBackWords({ shares: info.shares, bestBall: info.bestBall, recommended: info.recommendedAllowance });
   const [editingShares, setEditingShares] = useState(false);
-  const [shares, setShares] = useState<string[]>([]);
   const [editingCount, setEditingCount] = useState(false);
-  const [countBest, setCountBest] = useState("");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -307,6 +380,10 @@ export function RoundTeamScoring({
           onClick={() => {
             // Per side, nothing is pre-filled: saving a figure plays it for EVERY side, so it is typed, never inherited.
             setAllowance(perSide ? "" : String(info.allowance));
+            opened.current = storedAllowance;
+            // Put back, unless a press of it was never answered: the club may hold the figure sent, and that is still seen.
+            if (!seen.unsure("allowance")) seen.forget("allowance");
+            setSeenWords(null);
             setEditingAllowance((o) => !o);
           }}
         >
@@ -328,7 +405,10 @@ export function RoundTeamScoring({
             inputMode="numeric"
             style={{ width: 90 }}
             value={allowance}
-            onChange={(e) => setAllowance(e.target.value)}
+            onChange={(e) => {
+              seen.typed("allowance", opened.current);
+              setAllowance(e.target.value);
+            }}
             aria-label="Handicap allowance percent"
           />
           <span className="text-muted" style={{ fontSize: 13 }}>
@@ -341,12 +421,17 @@ export function RoundTeamScoring({
             className="btn btn-primary"
             disabled={pricing}
             onClick={() => {
+              // Nothing typed: nothing to send, and the box closes on the figure the club holds.
+              if (!seen.isTyped("allowance")) {
+                setEditingAllowance(false);
+                return;
+              }
               // A typed 0 used to be stored as "nothing said" and so changed
               // nothing; `parseInt` also read "9o" as 9. See `typedAllowance`.
               const typed = typedAllowance(allowance);
               save(
                 "allowance",
-                (force) => (typed.ok ? setStageAllowance(stageId, typed.percent, force) : Promise.resolve({ ok: false, error: typed.error })),
+                (force) => (typed.ok ? sendAllowance(typed.percent, "typed", force) : Promise.resolve({ ok: false, error: typed.error })),
                 () => setEditingAllowance(false),
               );
             }}
@@ -358,22 +443,22 @@ export function RoundTeamScoring({
               type="button"
               className="btn btn-secondary"
               disabled={pricing}
-              onClick={() => {
+              onClick={() =>
                 save(
                   "allowance",
-                  (force) => setStageAllowance(stageId, 0, force),
+                  (force) => sendAllowance(0, "back", force),
                   () => setEditingAllowance(false),
-                );
-              }}
+                )
+              }
             >
-              {info.shares ? "Back to the split" : `Back to ${ownFigure}`}
+              {`Back to ${backTo}`}
             </button>
           )}
         </div>
       )}
       </>
       )}
-      {warning("allowance", perSide ? ownFigure : `${info.allowance}%`)}
+      {warning("allowance", perSide ? backTo : `${info.allowance}%`)}
 
       {/* Only formats scored by a per-player split get this. A flat percentage
           cannot express greensomes' 60/40, and offering the control to a
@@ -407,6 +492,10 @@ export function RoundTeamScoring({
             style={{ padding: "2px 10px", fontSize: 13 }}
             onClick={() => {
               setShares(info.shares!.map(String));
+              openedShares.current = storedShares;
+              // Put back, unless a press of it was never answered, as the allowance above.
+              if (!seen.unsure("split")) seen.forget("split");
+              setSeenWords(null);
               setEditingShares((o) => !o);
             }}
           >
@@ -424,7 +513,11 @@ export function RoundTeamScoring({
                 inputMode="numeric"
                 style={{ width: 70 }}
                 value={v}
-                onChange={(e) => setShares((prev) => prev.map((p, j) => (j === i ? e.target.value : p)))}
+                onChange={(e) => {
+                  const typed = e.target.value;
+                  seen.typed("split", { weights: openedShares.current });
+                  setShares((prev) => prev.map((p, j) => (j === i ? typed : p)));
+                }}
                 aria-label={i === 0 ? "Share of the lower handicap, percent" : `Share ${i + 1}, percent`}
               />
               <span className="text-muted" style={{ fontSize: 13 }}>%</span>
@@ -435,17 +528,18 @@ export function RoundTeamScoring({
             className="btn btn-primary"
             disabled={pricing}
             onClick={() => {
+              // Nothing typed: nothing to send. Not under a flat allowance: there Save puts the split shown back in force.
+              if (!seen.isTyped("split") && !info.allowanceOverridden) {
+                setEditingShares(false);
+                return;
+              }
               // A box that holds no whole number goes as "not one" (the action
               // refuses −1 by name): `parseInt("2o")` was a share of 2.
               const nums = shares.map((s) => figureOr(readWhole(s), Number.NaN));
+              const weights = nums.map((n) => (Number.isFinite(n) ? n : -1));
               save(
                 "split",
-                (force) =>
-                  setStageAllowanceWeights(
-                    stageId,
-                    nums.map((n) => (Number.isFinite(n) ? n : -1)),
-                    force,
-                  ),
+                (force) => sendShares(weights, "typed", force),
                 () => setEditingShares(false),
               );
             }}
@@ -460,12 +554,12 @@ export function RoundTeamScoring({
               onClick={() => {
                 save(
                   "split",
-                  (force) => setStageAllowanceWeights(stageId, [], force),
+                  (force) => sendShares([], "back", force),
                   () => setEditingShares(false),
                 );
               }}
             >
-              Back to {info.recommendedShares?.join(" / ")}
+              {splitBackWords(info.recommendedShares, info.recommendedAllowance)}
             </button>
           )}
         </div>
@@ -501,6 +595,9 @@ export function RoundTeamScoring({
             style={{ padding: "2px 10px", fontSize: 13 }}
             onClick={() => {
               setCountBest(String(info.countBest ?? 1));
+              openedCount.current = storedCount;
+              if (!seen.unsure("countBest")) seen.forget("countBest");
+              setSeenWords(null);
               setEditingCount((o) => !o);
             }}
           >
@@ -515,7 +612,10 @@ export function RoundTeamScoring({
             className="input"
             style={{ width: 150 }}
             value={countBest}
-            onChange={(e) => setCountBest(e.target.value)}
+            onChange={(e) => {
+              seen.typed("countBest", openedCount.current);
+              setCountBest(e.target.value);
+            }}
             aria-label="How many scores count on each hole"
           >
             {Array.from({ length: info.maxSide }, (_, i) => i + 1).map((n) => (
@@ -529,10 +629,15 @@ export function RoundTeamScoring({
             className="btn btn-primary"
             disabled={counting}
             onClick={() => {
+              // Nothing chosen: nothing to send.
+              if (!seen.isTyped("countBest")) {
+                setEditingCount(false);
+                return;
+              }
               const n = figureOr(readWhole(countBest), Number.NaN);
               save(
                 "countBest",
-                (force) => setStageCountBest(stageId, Number.isFinite(n) ? n : 0, force),
+                (force) => sendCount(Number.isFinite(n) ? n : 0, "chose", force),
                 () => setEditingCount(false),
               );
             }}
@@ -547,12 +652,12 @@ export function RoundTeamScoring({
               onClick={() => {
                 save(
                   "countBest",
-                  (force) => setStageCountBest(stageId, 0, force),
+                  (force) => sendCount(0, "back", force),
                   () => setEditingCount(false),
                 );
               }}
             >
-              Back to best 1
+              {backToItsCount}
             </button>
           )}
         </div>

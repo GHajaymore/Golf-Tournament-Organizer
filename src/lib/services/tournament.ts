@@ -15,7 +15,7 @@ import {
 } from "../domain/round-handicap";
 import { carryUnitsCompatible, standingsUnit, type StandingsUnit } from "../format-chain";
 import { boardKind, isManualFormat, needsTeams, stablefordTableFor, type BoardKind } from "../formats";
-import { COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
+import { courseCalled, COURSE_REF, countbackCardsFor, roundCard } from "./course-resolution";
 import {
   strokeCutOutcome,
   roundRobinCutOutcome,
@@ -29,6 +29,7 @@ import {
   type CutTie,
 } from "../domain/cut";
 import { roundLabel, roundKicker } from "../domain/round-label";
+import { boardWaitsWords, nobodyDrawnWords, noNetOrderWords, whyNoStrokes, type BoardsNotWorkedOut, type NetSkinsNotWorkedOut, type WaitingRound, type WhyNoStrokes } from "../domain/board-without-an-index";
 import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready";
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn, type DrawLine } from "../domain/who-may-be-drawn";
@@ -79,7 +80,7 @@ import {
 } from "../domain/stroke-countback";
 import { placesOnCountback, roundsOfTheCompetition, roundStandsAlone } from "../domain/round-competition";
 import { boardRulesFor } from "../domain/board-rules";
-import { completedBefore, LOWER_INDEX_FROM } from "../domain/rule-dates";
+import { BOARDS_NEED_AN_INDEX_FROM, completedBefore, LOWER_INDEX_FROM, type CompletedOn } from "../domain/rule-dates";
 import { inAPlayoff, playoffNote, readPlayoffs, settleFirstPlaces, settleHalvedFinal, type FirstPlace, type FlightPlayoff } from "../domain/first-place";
 import { placesWithin } from "../domain/flight-places";
 import { isBesideACup } from "../domain/default-board-is";
@@ -92,7 +93,7 @@ import { bracketDraws, drawnDraws, myTie, openTieReport } from "../domain/my-tie
 import { levelAtEachLine } from "../domain/bracket-board-words";
 import { lineupHidden } from "../domain/cup-lineup";
 import { parseFlightPlan, planAgainstField, planWithoutLeavers, type FlightPlan } from "../domain/bracket-flights";
-import { cardsIn, isLaunched, resultsIn } from "../domain/lifecycle-state";
+import { cardsIn, isFinished, isLaunched, resultsIn } from "../domain/lifecycle-state";
 import { todayIso } from "../deadline";
 import { clubDay, clubToday } from "../domain/club-clock";
 import { zoneOfEventOn, zoneOfOrganization } from "./club-clock";
@@ -135,7 +136,7 @@ import {
   type BracketMode,
   tiebreakersFrom,
 } from "../domain";
-import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Match as DbMatch } from "@prisma/client";
+import type { Event, Player as DbPlayer, Group as DbGroup, Stage as DbStage, Match as DbMatch, Scorecard, TeamScorecard, MatchScorecard } from "@prisma/client";
 import { playOrderCorrected, type MatchStart } from "../domain/match-start";
 import { withMatchStarts } from "./match-start";
 import { cleanSettings, allowsAutoConfirm, type TournamentSettings } from "../tournament-settings";
@@ -144,8 +145,9 @@ import { holesPlayed, type CourseHandicaps } from "../domain/handicap";
 import { lowerIndexAfter, NO_FIGURE, type LowerIndexAfter } from "../domain/lower-index";
 import { byHandicapThenEntry, qualifiedByHand } from "../domain/draw-seeding";
 import { cardIsFinished, filledHoles } from "../domain/card-approval";
-import { figureOnBasis, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
+import { figureOnBasis, givesStrokes, isStablefordRound, valueOnBasis, weekBasis } from "../domain/week-basis";
 import { isLeaguePointsSystem } from "../domain/league-meeting";
+import { playoffHolesCanBe } from "../domain/league-playoff";
 import { holesToComplete } from "../domain/completed-round";
 import { isMatch, reviewsScores } from "../tournament-shape";
 import { flightLabel } from "../domain/flight-label";
@@ -562,6 +564,18 @@ export interface EventState {
   stages: DbStage[];
   matches: StartedMatch[];
   /**
+   * EVERY CARD OF THE EVENT AS STORED, of whoever and whatever round: players' cards, sides' cards and the cards of matches. For a
+   * screen that has to answer for the rows themselves (Clear scores marks what it was drawn over, `services/scores-shown.ts`);
+   * the figures below are what the boards read. Optional only so hand-built test states stay valid; `loadEventState` always sets it.
+   */
+  scoreRows?: {
+    cards: Scorecard[];
+    sideCards: Pick<TeamScorecard, "id" | "stageId" | "teamId" | "playerId" | "strokes" | "pickedUp">[];
+    matchCards: MatchScorecard[];
+  };
+  /** Whether a league's play-off hole can be recorded here (`playoffHolesCanBe`). Optional for the same reason: left out, one can. */
+  mayHavePlayoffHoles?: boolean;
+  /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
    * One hole answers it, which is the same line `playRefusal` and the
@@ -832,6 +846,17 @@ export interface EventState {
    * screen the tie appears on. Display only; nothing branches on it.
    */
   strokeUnitLabel: string;
+  /**
+   * WHY THIS TABLE HAS NO PLACES, in the words shown where it would be, or null: a round in it was scored off a card with no stroke
+   * index (`boardWaitsWords`). Nobody in it is ranked then. A screen asks `boardWaitsFor`, which speaks for every kind of board.
+   */
+  boardWaits?: string | null;
+  /**
+   * WHY THE SAME FIELD HAS NO PLACES ON NET, or null: what a prize for the best net says, whatever this table is ranked on. A gross medal
+   * needs no stroke index for its own places, and off a card with none, or with no card at all, its net order was the gross one (golf
+   * ruling, 24 Dec 2026, item 3, and B2 of the second addendum).
+   */
+  netWaits?: string | null;
   strokeRounds: DbStage[];
   /** `strokeRounds` less any rained off (`roundsOfTheCompetition`): what decides whether a round is a leg of a total. */
   competitionRounds: DbStage[];
@@ -876,7 +901,7 @@ export interface EventState {
    * and pars and stroke indexes for all eighteen. A player owed 9 strokes over
    * nine got 5, because only holes whose 18-hole index was <= 9 drew one.
    */
-  strokeCourseFor: (stageId: string) => { pars: number[]; holeDifficulty: number[] };
+  strokeCourseFor: (stageId: string) => { pars: number[]; holeDifficulty: number[]; name?: string };
   /**
    * THE STROKE INDEX A MATCH'S TOUGHEST HOLES ARE RANKED ON — the card it was
    * played on (match venue, then its round's, then the tournament's, on the
@@ -1042,7 +1067,8 @@ export interface EventState {
   qualifyingGroups: GroupStanding[];
   /**
    * Staff's words where the draw holds fewer than the number because players were cut (`drawIsShortWords`): overall, or one
-   * a flight. Empty where no cut was made before the knockout, or nobody is short. Optional only for hand-built test states.
+   * a flight; or one sentence alone, where the round it is drawn from has no stroke index (`nobodyDrawnWords`). Empty where no cut was
+   * made before the knockout, or nobody is short. Optional only for hand-built test states.
    */
   drawIsShort?: string[];
   /** A cut was made into a round before the knockout (`aCutWasMadeBeforeTheKnockout`). Optional only for hand-built test states. */
@@ -1328,6 +1354,8 @@ export type StrokeTable = Pick<
   | "didNotStartStandings"
   | "strokeUnit"
   | "strokeUnitLabel"
+  | "boardWaits"
+  | "netWaits"
   | "strokeRounds"
   | "competitionRounds"
   | "countbackRounds"
@@ -1480,7 +1508,7 @@ export async function loadEventStateUncached(
      */
     db.teamScorecard.findMany({
       where: { eventId },
-      select: { stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
+      select: { id: true, stageId: true, teamId: true, playerId: true, strokes: true, pickedUp: true },
     }),
     /**
      * The sides themselves, because they are the denominator.
@@ -2391,7 +2419,7 @@ export async function loadEventStateUncached(
    * round of a two-course tournament was scored against round one's par and
    * stroke index. Resolved once per round rather than per card.
    */
-  const roundCards = new Map<string, { pars: number[]; holeDifficulty: number[] }>();
+  const roundCards = new Map<string, { pars: number[]; holeDifficulty: number[]; name: string }>();
   const courseFor = (stageId: string) => {
     const cached = roundCards.get(stageId);
     if (cached) return cached;
@@ -2402,7 +2430,7 @@ export async function loadEventStateUncached(
     // eighteen-hole card carry stroke indexes scattered through 1..18, and
     // allocating off those gives the wrong holes.
     const applied = roundCard(stage, event, roundCourse);
-    const value = { pars: applied.pars, holeDifficulty: applied.strokeIndex };
+    const value = { pars: applied.pars, holeDifficulty: applied.strokeIndex, name: courseCalled(event, roundCourse) };
     roundCards.set(stageId, value);
     return value;
   };
@@ -2798,6 +2826,24 @@ export async function loadEventStateUncached(
     return roundKicker(st?.description, roundLabel(stages, id) || "a round");
   };
 
+  // At the sink, as money and a round scored by hand are, so that no screen, print, season or cut can show a place off it.
+  const offNoIndex = rankingBasis === "gross" ? undefined : strokeRounds.find((s) => playedIn(s.id) && scoredOffNoIndex(event, s, courseFor(s.id)));
+  const boardWaits = offNoIndex ? boardWaitsWords({ round: nameOfRound(offNoIndex.id), course: courseFor(offNoIndex.id).name, points: stableford, over: isFinished(event.status) }) : null;
+  /**
+   * BEST NET, AND WHICH ROUNDS IT ASKS. Where the board itself ranks net, best net IS the board's own order, so it waits with the board
+   * and for the same rounds: a gross round in the total is let off, its places needing no index. On any other board, gross or points,
+   * best net is an order of its own and asks every round in the total, a gross one too. It waits there with no card at all as it does
+   * with pars and no index (golf ruling, 24 Dec 2026, B2): on neither can anybody say where the strokes fall.
+   */
+  const netWaitsOver = (s: DbStage) => {
+    const card = courseFor(s.id);
+    const why = noStrokesFrom(event, card);
+    return why && noNetOrderWords({ course: card.name, why });
+  };
+  const offNoNet = rankingBasis === "net" ? offNoIndex : strokeRounds.find((s) => playedIn(s.id) && noStrokesFrom(event, courseFor(s.id)));
+  const netWaits = offNoNet ? netWaitsOver(offNoNet) : null;
+  const waitsOn = (basis: RankingBasis): boolean => (basis === "gross" ? false : (basis === "net" ? netWaits : boardWaits) !== null);
+
   /**
    * WHO AN APPLIED CUT LEFT OUT, by the round they were cut after.
    *
@@ -2977,7 +3023,7 @@ export async function loadEventStateUncached(
   const orderOn = (basis: RankingBasis): StrokeStanding[] => {
   const byFigure: StrokeStanding[] = cardsField
     .map(standingOf)
-    .map((s) => (basis !== "stableford" && s.noStrokeTotal ? { ...s, ranked: false } : s))
+    .map((s) => (waitsOn(basis) || (basis !== "stableford" && s.noStrokeTotal) ? { ...s, ranked: false } : s))
     .sort((x, y) => {
       // Unranked rows go to the bottom, together — a player who returned no
       // card and a player whose card stopped short are both on the sheet
@@ -3085,7 +3131,7 @@ export async function loadEventStateUncached(
     const ids = new Set(placed.map((s) => s.player.id));
     return [...ahead, ...placed, ...rows.filter((r) => !ids.has(r.player.id) && !ahead.includes(r))];
   };
-  const strokeStandings = behindTheCut(orderOn(rankingBasis));
+  const strokeStandings = boardWaits ? orderOn(rankingBasis) : behindTheCut(orderOn(rankingBasis));
   const strokeOrders = new Map<RankingBasis, StrokeStanding[]>([[rankingBasis, strokeStandings]]);
   const strokeStandingsOn = (basis: "gross" | "net"): StrokeStanding[] => {
     let rows = strokeOrders.get(basis);
@@ -3113,6 +3159,8 @@ export async function loadEventStateUncached(
     didNotStartStandings,
     strokeUnit,
     strokeUnitLabel,
+    boardWaits,
+    netWaits,
     strokeRounds,
     competitionRounds,
     countbackRounds: cbRounds,
@@ -3330,6 +3378,8 @@ export async function loadEventStateUncached(
   let qualifierIds: Set<string>;
   // Each line of the knockout, and how many who made the cut can still be drawn into it (`drawIsShortWords`).
   let drawLines: DrawLine[] = [];
+  // Drawn on cards nobody can be ranked off, for want of a stroke index: the board's sentence for that round. Matches are not ranked on cards.
+  const cardWaits = qualifiesOnCards ? qualifyingTable.boardWaits : null;
   if (qualifiesOnCards) {
     // Ranked, not merely started. A card that stopped short holds no position,
     // and a player with no position cannot take a qualifying place off somebody
@@ -3386,8 +3436,12 @@ export async function loadEventStateUncached(
         ? [{ flight: null, places: event.qualifyOverall, left: stillIn(qualifyingOverall).length }]
         : qualifyingGroups.map((gs) => ({ flight: flightLabel(gs.group.name, groups.findIndex((g) => g.id === gs.group.id)), places: event.qualifyPerGroup, left: stillIn(gs.ranked).length }));
   }
-  /** Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). */
-  const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? drawIsShortWords(drawLines) : [];
+  /**
+   * Staff are told why the draw holds fewer than the number, only where a cut was made before the knockout (ruling, 20 Dec 2026). Where
+   * the card is why, that is said, once, and no line of the number: nobody has missed anything (ruling, 24 Dec 2026).
+   */
+  const whyShort = cardWaits ? [nobodyDrawnWords(cardWaits)] : drawIsShortWords(drawLines);
+  const drawIsShort = bracketIdx > 0 && cutMadeBeforeTheKnockout ? whyShort : [];
 
   /**
    * A KNOCKOUT WITH NOTHING BEFORE IT: EVERY ENTRANT IS IN THE DRAW.
@@ -4006,6 +4060,9 @@ export async function loadEventStateUncached(
     groups,
     stages,
     matches,
+    // `storedCards`, never `scorecards`: a "who qualified" reading rewrites the status in those.
+    scoreRows: { cards: storedCards, sideCards: teamCards, matchCards },
+    mayHavePlayoffHoles: playoffHolesCanBe(event.leaguePoints, teamSides),
     /**
      * Every table a round's result can live in, ONE rule — `roundsWithResultsFrom`,
      * which the state machine's reader (`tournamentFactsFor`'s `hasResult`) calls
@@ -4913,6 +4970,71 @@ export function boardIsStableford(state: EventState): boolean {
   return state.strokeRankingBasis === "stableford";
 }
 
+/** Why this card has no strokes to give, or null: also in a tournament whose result was published before that was asked (`BOARDS_NEED_AN_INDEX_FROM`). */
+function noStrokesFrom(event: CompletedOn, card: { pars: number[]; holeDifficulty: number[] }): WhyNoStrokes | null {
+  return completedBefore(event, BOARDS_NEED_AN_INDEX_FROM) ? null : whyNoStrokes({ pars: card.pars, strokeIndex: card.holeDifficulty });
+}
+
+/** A round that gives strokes, on a card with its pars and no stroke index. A round with no card at all is told so by other words. */
+function scoredOffNoIndex(event: CompletedOn, round: { scoringBasis: string | null; format: string | null }, card: { pars: number[]; holeDifficulty: number[] }): boolean {
+  return givesStrokes(round.scoringBasis, round.format) && noStrokesFrom(event, card) === "no-index";
+}
+
+/** A round as these sentences name it. */
+const nameOfRound = (state: EventState, round: DbStage) => roundKicker(round.description, roundLabel(state.stages, round.id) || "This round");
+
+/** A round whose scores are in and cannot be worked out, or null. A round of matches, a Nassau and one scored by hand rank no scores. */
+export function waitingRound(state: EventState, round: DbStage): WaitingRound | null {
+  const kind = boardKindForRound(round.format, round.type);
+  const ofScores = kind === "team" || kind === "skins" || ((kind === "standard" || kind === "modified-stableford") && roundIsStroke(round.type, round.format));
+  if (!ofScores || !state.roundsWithResults?.has(round.id)) return null;
+  const card = state.strokeCourseFor(round.id);
+  if (!scoredOffNoIndex(state.event, round, card)) return null;
+  return { round: nameOfRound(state, round), course: card.name ?? "", points: isStablefordRound(round.scoringBasis, round.format) };
+}
+
+/**
+ * THE ROUNDS WITH RESULTS WHERE NET SKINS CANNOT BE WORKED OUT: the card has no stroke index, or there is no card (golf ruling, 24 Dec
+ * 2026, A3 and A4). For Complete, which is asked of a live tournament. Whether a round has such a game on it is the caller's to read.
+ */
+export function roundsGivingNoStrokes(state: EventState): (NetSkinsNotWorkedOut & { stageId: string })[] {
+  return playingStages(state.stages).flatMap((s) => {
+    if (!state.roundsWithResults?.has(s.id)) return [];
+    const card = state.strokeCourseFor(s.id);
+    const why = whyNoStrokes({ pars: card.pars, strokeIndex: card.holeDifficulty });
+    return why ? [{ stageId: s.id, round: nameOfRound(state, s), course: card.name ?? "", why, itsBoardWaits: waitingRound(state, s) !== null }] : [];
+  });
+}
+
+/** ONE ROUND'S OWN WORDS, or null where its scores can be worked out. */
+export function roundWaitsFor(state: EventState, round: DbStage): string | null {
+  const waits = waitingRound(state, round);
+  return waits && boardWaitsWords({ ...waits, over: isFinished(state.event.status) });
+}
+
+/**
+ * WHAT MAKE RESULTS FINAL ASKS ABOUT: every round that waits, and whether the tournament's own places are read off one of them. A
+ * knockout's are its draw's and a cup's are its points', so nobody is told there that no one has a place.
+ */
+export function notWorkedOutIn(state: EventState): BoardsNotWorkedOut {
+  const rounds = playingStages(state.stages).flatMap((s) => waitingRound(state, s) ?? []);
+  if (rounds.length === 0 || hasKnockoutStage(state.stages)) return { rounds, nobodyIsPlaced: false };
+  const result = resultView(state);
+  // A total of the sides' rounds is none while one of them waits (`eventPairTotals`), whichever round the board is on.
+  return { rounds, nobodyIsPlaced: boardWaitsFor(result) !== null || decidedBy(result) === "sides" };
+}
+
+/**
+ * WHAT STANDS IN PLACE OF THE BOARD, or null where the board is drawn: a Stableford or net round scored off a card with no stroke index
+ * (golf ruling, 24 Dec 2026). The one answer every board, print, television and export asks, whatever kind of board it is: a table of
+ * cards says it of itself (`boardWaits`), and a side's or a skins board is asked of its round.
+ */
+export function boardWaitsFor(state: EventState): string | null {
+  if (!state.boardStage || !state.boardIsStroke) return null;
+  const kind = boardKindOf(state);
+  return kind === "standard" || kind === "modified-stableford" ? (state.boardWaits ?? null) : roundWaitsFor(state, state.boardStage);
+}
+
 /** The board's rows: the field, then WD, then DQ. Every board and screen reads this one. */
 export function standingRows(state: EventState): StandingRow[] {
   return boardRows(state, false);
@@ -4932,6 +5054,8 @@ export function resultsSheetRows(state: EventState): StandingRow[] {
 
 function boardRows(state: EventState, withDidNotStart: boolean): StandingRow[] {
   if (isManualFormat(state.activeStage?.format ?? "")) return [];
+  // Nor a row off a card with no stroke index: what stands in its place is `boardWaitsFor`'s.
+  if (state.boardIsStroke && state.boardWaits) return [];
 
   /**
    * THE ROW CARRIES THE TO-PAR OF THE FIGURE THE BOARD IS RANKED ON.

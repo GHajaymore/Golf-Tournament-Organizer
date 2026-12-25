@@ -2,6 +2,7 @@ import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * "ONE TOURNAMENT AT A TIME" IS ASKED WHERE A TOURNAMENT STARTS TO COUNT (rulings 6, 14 and 15, 14 Dec 2026), on real rows.
@@ -451,7 +452,7 @@ describe("a club already over its limit", () => {
     expect(await removeStage(added.id!, true)).toMatchObject({ ok: true });
     expect(await saveTournamentSettings({ voiceEntry: false })).toMatchObject({ ok: true });
     expect(await setLeagueSettings({ points: "", matchBonus: 2, pairs: 0, playoffs: 0 })).toEqual({ ok: true });
-    expect(await setEventStatus(first, "completed", true, true)).toMatchObject({ ok: true });
+    expect(await completeAnyway((yes) => setEventStatus(first, "completed", true, yes))).toMatchObject({ ok: true });
     expect(await counted()).toEqual(["Autumn Medal", "Winter Medal"]);
     // CONTROL: the limit is still there, for a new one.
     expect(await create("Fourth Medal", { kind: "tournament", days: 1 })).toMatchObject({ ok: false, error: expect.stringMatching(ONE_AT_A_TIME) });

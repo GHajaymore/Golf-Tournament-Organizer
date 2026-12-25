@@ -2,6 +2,9 @@ import { test, expect, type Locator, type Page } from "./coverage";
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { prisma, makeClub, dropClub, makeEvent, signIn, centre } from "./rounds-fixture";
+import { noResult } from "../src/lib/domain/clear-scores";
+import { marginToHoles } from "../src/lib/domain/match";
+import { NO_NINES, resultOnlyColumn } from "../src/lib/domain/result-only";
 
 /**
  * A SCORE TYPED AS AN EARLIER SAVE IS ANSWERED STAYS ON THE CARD (24 Dec 2026, the 5 lost at the 16th on the iPhone's engine).
@@ -191,3 +194,75 @@ for (const way of WAYS) {
     expect(errors, errors.join("\n")).toEqual([]);
   });
 }
+
+/** The Golf Product Lead's words, for a result this page still showed after another desk had cleared it. */
+const TAKEN_OFF = "The result shown here has been taken off the match since. Reload to see it. If the match has been played, enter the result again.";
+
+/**
+ * THE CARD STAYS UNDER HER FINGER (24 Dec 2026). Another desk clears a result this page still shows, and she types the card over it. The
+ * first figure brings the sentence that says so, above the card, and the boxes go down once. Each figure after that put "Saving…" in its place
+ * while its save was out, one line for three, so the boxes went up and came back at every figure.
+ *
+ * Each answer is held until the box has been measured, so nobody has to be quick. The height is taken from the match in the list above
+ * the card, so it is where the box is on the page, however the page was scrolled.
+ */
+test("a card typed over a cleared result: the first score box stays at one height through the three figures after the first", async ({ page, context, baseURL }, info) => {
+  test.skip(info.project.name !== "phone", "on a phone the sentence is above the card and takes several lines");
+  const errors: string[] = [];
+  watchPageErrors(page, errors, "secretary");
+  const mark = `zz-stays-still-${info.project.name}`;
+  let letAllGo = () => {};
+  try {
+    const { club, event, match } = await oneMatch(mark);
+    const won = marginToHoles("A", "3&2", 18);
+    await prisma.match.update({ where: { id: match.id }, data: { holes: JSON.stringify(won), resultOnly: resultOnlyColumn(won, NO_NINES), scoredAt: new Date() } });
+    await signIn(context, baseURL!, club, event.id);
+    await openFullCard(page);
+    const main = page.getByRole("main");
+    await expect(main.getByText("Final", { exact: true }).first(), "CONTROL: the page does not show the result").toBeVisible();
+    // The other desk's Clear, as every Clear writes it.
+    await prisma.match.update({ where: { id: match.id }, data: noResult(18) });
+
+    const box = (i: number) => page.getByLabel(`${ANN}, hole ${i + 1}, par ${PARS[i]}`, { exact: true });
+    const sentence = main.getByText(TAKEN_OFF);
+    const saving = main.getByRole("status").filter({ hasText: "Saving…" });
+    await live(box(0), "the first score box");
+    await box(0).fill(String(SCORES[0]));
+    await expect(sentence, "CONTROL: the first figure did not bring the sentence").toHaveCount(1, { timeout: 20_000 });
+    await expect(saving, "CONTROL: the first figure is still being saved").toHaveCount(0);
+
+    const heights: { when: string; px: number }[] = [];
+    const measure = async (when: string) => {
+      // `boundingBox`, never `evaluate`: a labelled box read in the page's own world can end the tests' Firefox (B183, e2e-traps.md).
+      const rows = page.locator("button.match-row");
+      if ((await rows.count()) === 0) throw new Error("the list of matches is not on the page");
+      const [first, list] = await Promise.all([box(0).boundingBox(), rows.first().boundingBox()]);
+      if (!list) throw new Error("the list of matches is not on the page");
+      if (!first) throw new Error("the first score box is not on the page");
+      heights.push({ when, px: Math.round(first.y - list.y) });
+    };
+    const answers = await holdTheAnswers(page, match.id);
+    letAllGo = answers.letAllGo;
+    for (const i of [1, 2, 3]) {
+      await centre(box(i));
+      await measure(`before hole ${i + 1}`);
+      await box(i).fill(String(SCORES[i]));
+      await answers.ready(i + 1);
+      await expect(saving, `CONTROL: hole ${i + 1} is not being saved`).toHaveCount(1);
+      await measure(`hole ${i + 1} on its way`);
+      answers.letOneGo();
+      await expect(saving, `CONTROL: hole ${i + 1} was not answered`).toHaveCount(0, { timeout: 20_000 });
+      await expect(sentence, "CONTROL: the match has no result still, and the sentence has gone").toHaveCount(1);
+      await measure(`hole ${i + 1} saved`);
+    }
+    const said = heights.map(({ when, px }) => `${when}: ${px}`).join(", ");
+    expect(heights, "CONTROL: the box was measured before, during and after each").toHaveLength(9);
+    const tops = heights.map(({ px }) => px);
+    expect(Math.max(...tops) - Math.min(...tops), `the first score box moved as she typed (${said})`).toBeLessThanOrEqual(1);
+  } finally {
+    letAllGo();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await dropClub(mark);
+  }
+  expect(errors, errors.join("\n")).toEqual([]);
+});

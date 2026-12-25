@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { describe, it, expect, beforeEach, afterAll, vi } from "vitest";
+import { asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
 
 /**
@@ -228,12 +229,12 @@ describe("an old entry at the same address does not answer for the new one", () 
 
   it("a result is confirmed by the confirmed entry, and somebody who has left signs nothing", async () => {
     signIn("kit");
-    const res = await confirmMatch(matchId);
+    const res = await confirmMatch(matchId, await asShown(matchId));
     expect(res, res.ok ? "" : res.error).toMatchObject({ ok: true, status: "confirmed" });
 
     await prisma.match.update({ where: { id: matchId }, data: { scoreStatus: "pending", attestedBy: "[]", confirmedById: null, confirmedBy: "" } });
     await leave("kit", "withdrawn");
-    expect(await confirmMatch(matchId)).toEqual({ ok: false, error: "You can only confirm a match you played in." });
+    expect(await confirmMatch(matchId, await asShown(matchId))).toEqual({ ok: false, error: "You can only confirm a match you played in." });
     expect((await prisma.match.findUnique({ where: { id: matchId } }))?.scoreStatus).toBe("pending");
   });
 
@@ -241,11 +242,11 @@ describe("an old entry at the same address does not answer for the new one", () 
     const standing = async () => (await prisma.match.findUnique({ where: { id: matchId } }))?.scoreStatus;
     signIn("kit");
     await leave("kit", status);
-    expect(await disputeMatch(matchId)).toEqual({ ok: false, error: "Only the players in a match, or the committee, can dispute its result." });
+    expect(await disputeMatch(matchId, await asShown(matchId))).toEqual({ ok: false, error: "Only the players in a match, or the committee, can dispute its result." });
     expect(await standing()).toBe("pending");
     // CONTROL: in the field, the same press is theirs.
     await leave("kit", "confirmed");
-    expect(await disputeMatch(matchId)).toEqual({ ok: true });
+    expect(await disputeMatch(matchId, await asShown(matchId))).toEqual({ ok: true });
     expect(await standing()).toBe("disputed");
   });
 

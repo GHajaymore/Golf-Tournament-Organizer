@@ -6,7 +6,8 @@ import { COURSE_REF, courseForMatch, cardForMatch } from "@/lib/services/course-
 import { distanceUnitFor } from "@/lib/services/round-card";
 import { firstHoleOf } from "@/lib/domain/hole-number";
 import { isNetBasis } from "@/lib/domain/match-entry";
-import { matchStrokesGiven } from "@/lib/domain/match";
+import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
+import { matchStrokesGiven, sideThatConceded } from "@/lib/domain/match";
 import { matchStartsIn } from "@/lib/domain/match-start";
 import { holesPlayed } from "@/lib/domain/handicap";
 import { sideTakesPickUps } from "@/lib/domain/team-entry";
@@ -55,6 +56,10 @@ export interface KeptMatch {
    * starts blank and says so, and the Final result form opens on the result.
    */
   resultOnly?: ResultOnly | null;
+  /** Whose concession this card was drawn over, "" for nobody (`concessionMark`): a Final result pressed on it says so. Only one the card shows. */
+  concession?: string;
+  /** Which side that is, and whether it was not there. The card says it: "Reload to see it" is what a refused result was told. */
+  concededBy?: { side: "A" | "B"; absent: boolean } | null;
   /** The Final result form asks who won each nine: a Nassau reads this eighteen-hole match. */
   asksNines?: boolean;
   /** The position on the card its group went off (`MatchStart.wentOff`), 1 for the first tee and when absent. */
@@ -109,6 +114,7 @@ export interface MatchCardData {
  */
 export async function matchCardFor(input: { match: Match }): Promise<MatchCardData> {
   const { match } = input;
+  const gave = sideThatConceded(match);
   const event = await prisma.event.findUniqueOrThrow({ where: { id: match.eventId }, include: COURSE_REF });
   // A match between two sides (a four-ball or foursomes pair), rather than two players.
   const sideMatch = match.teamAId !== "" && match.teamBId !== "" && match.playerAId === "" && match.playerBId === "";
@@ -287,6 +293,8 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
       holes,
       // A Final result rather than a card, and whether its form asks the nines (QS2).
       resultOnly: readResultOnly(match),
+      concession: gave === null ? "" : concessionMark(match),
+      concededBy: gave === null ? null : { side: gave, absent: lostByAbsence(match) },
       asksNines: await ninesAskedFor(match),
       startHole: matchStartsIn(event, [{ id: match.stageId, teeSheet: stage?.teeSheet }], (teamId) =>
         members.filter((x) => x.teamId === teamId).map((x) => x.playerId),

@@ -6,6 +6,7 @@ import { skinsPotFor } from "@/lib/services/skins-pot";
 import { potsNowOverEighteen } from "@/lib/services/skins-holes";
 import { isSkinsScope, type SkinsScope } from "@/lib/domain/skins-pot";
 import { SkinsPotClient } from "@/components/SkinsPotClient";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import Link from "@/components/RoomLink";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
@@ -13,8 +14,10 @@ import { PrizesClient } from "@/components/PrizesClient";
 import { ContestsClient } from "@/components/ContestsClient";
 import { MoreInfo } from "@/components/MoreInfo";
 import { isHeadToHead } from "@/lib/stage-types";
+import { needsTeams } from "@/lib/formats";
 import { perPlayerPotRefusal, sharedBallRound } from "@/lib/domain/shared-ball";
 import { potMembership, isPotEntryMode } from "@/lib/domain/pot-entry";
+import { stakesKept } from "@/lib/domain/who-is-in";
 import { resolveMoneyMode } from "@/lib/domain/money-mode";
 import { potCents } from "@/lib/domain/money";
 import { MoneySetup } from "@/components/MoneySetup";
@@ -117,6 +120,8 @@ export default async function PrizesPage({
   // The note on one whose winner was disqualified, and who is: the committee may still name him (`disqualifiedWinnerWords`).
   const contestsAgain = await contestsToConfirmAgain(session.eventId);
   const ruledOut = new Set(state.players.filter((p) => p.status === "disqualified").map((p) => p.id));
+  // And who has left, withdrawn or on the waiting list: what was measured stands, so they can still be named, and taken off.
+  const hasLeft = new Set(state.players.filter((p) => p.status !== "confirmed" && p.status !== "disqualified").map((p) => p.id));
 
   /**
    * The pots the cards settle. No winner is stored for these by design.
@@ -346,6 +351,7 @@ export default async function PrizesPage({
         flights={prizeField.flights}
         byScore={prizeField.byScore}
         rounds={prizeField.rounds}
+        waits={prizeField.waits}
         awardRefusal={prizeField.awardRefusal}
         onePrizePerPlayer={state.event.onePrizePerPlayer}
         locked={moneyLocked}
@@ -391,6 +397,7 @@ export default async function PrizesPage({
             activeStageId={week.id}
             view={g.view}
             overAllEighteen={g.view.potId !== null && overEighteen.has(g.view.potId)}
+            reader={scoreReader(session.viewRole)}
             locked={moneyLocked}
           />
         ))}
@@ -403,6 +410,7 @@ export default async function PrizesPage({
       {fieldGamesHere && week && !sharedBallRound(week.format) && (
         <ContestsClient
           noCardPots={noCardPots !== null}
+          playedBySides={needsTeams(week.format)}
           roundLabel={roundLabel(weeks, week.id)}
           stageId={week.id}
           contests={contests.map((c) => {
@@ -412,6 +420,8 @@ export default async function PrizesPage({
             // entered later joins by himself.
             const m = potMembership(modeOf(c.entryMode), fieldIds, c.entrants, stakeholderIds, playedOnceOver(c.stageId));
             const winnerIds = c.entrants.filter((e) => e.won).map((e) => e.playerId);
+            // Whoever has a stake in it or holds its prize, and is not in the field the chips are drawn from.
+            const inItOrWon = [...new Set([...m.entrants, ...winnerIds])].map((id) => ({ id, name: nameOf(id) }));
             return {
               id: c.id,
               kind: c.kind,
@@ -422,10 +432,12 @@ export default async function PrizesPage({
               sponsorUrl: c.sponsorUrl,
               entryMode: modeOf(c.entryMode),
               entrantIds: m.entrants,
+              stakesKept: stakesKept(m.entrants, fieldIds, state.players),
               winnerIds,
               state: contestStateOf({ id: c.id, stageId: c.stageId, winnerIds }),
               confirmAgain: contestsAgain.get(c.id),
-              disqualified: m.entrants.concat(winnerIds).flatMap((id) => (ruledOut.has(id) ? [{ id, name: nameOf(id) }] : [])).filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i),
+              disqualified: inItOrWon.filter((p) => ruledOut.has(p.id)),
+              left: inItOrWon.filter((p) => hasLeft.has(p.id)),
               eventWide: c.stageId === "",
               potCents: potCents(c.buyInCents, m.entrants.length),
               pending: m.pending.map((playerId) => ({
@@ -453,6 +465,7 @@ export default async function PrizesPage({
              * split more ways than there was cash.
              */
             entrantIds: m.entrants,
+            stakesKept: stakesKept(m.entrants, fieldIds, state.players),
             // And who still owes, so there is somewhere to collect it from.
             pending: m.pending.map((playerId) => ({ playerId, name: nameOf(playerId) })),
             excluded: m.excluded.map((playerId) => ({ playerId, name: nameOf(playerId) })),

@@ -4,6 +4,7 @@ import { matchStartsFor } from "@/lib/services/match-start";
 import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
 import { asDrawn, drawnAsSeen, sidesOf, STAMPED, type Sides } from "@/lib/domain/drawn-as-seen";
+import { keptUnder } from "@/lib/domain/entry-under";
 import { concessionRefusal, matchIsOver } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { hasTypedResultMark, readResultOnly } from "@/lib/domain/result-only";
@@ -42,7 +43,7 @@ import type { HoleResult } from "@/lib/domain/types";
  */
 export type TappedWrite =
   | { ok: true; holes: HoleResult[] }
-  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true };
+  | { ok: false; error: string; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "later" };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
 export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result. Nothing was overwritten. Reload to see it.";
@@ -101,6 +102,8 @@ export async function writeTappedHoles(input: {
     const holdsOtherThan = (card: HoleResult[]) => stored.some((h, n) => h !== card[n]);
     // The same card as is stored is this phone's own, landed with its answer lost: taken below, with nothing written.
     if (isResultWrittenOut(read) && holdsOtherThan(read) && holdsOtherThan(input.sent)) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, replaced: stored };
+    // A Final result has no hole to take off, so a card with none on it says nothing about it.
+    if (readResultOnly(row) && input.sent.every((h) => h === null)) return { ok: true, holes: stored };
     const verdict = writeWhatChanged<HoleResult>({ read, sent: input.sent, stored });
     if (!verdict.ok) return { ok: false, error: tapConflictWords(verdict.conflicts, input.firstHole), holes: stored };
     // The club already holds every hole this phone changed: nothing to write, and no sign-off or signature to undo.
@@ -115,6 +118,8 @@ export async function writeTappedHoles(input: {
         ...STAMPED,
         ...scoreOverConcession({ holes: verdict.card, startHole, forfeitedBy: row.forfeitedBy, also: input.also ?? {} }),
         holes: JSON.stringify(verdict.card),
+        // A hole tapped on a phone is the newest entry: what was kept under scores ends (domain/entry-under.ts).
+        under: "",
         scoreStatus: "pending",
         confirmedById: null,
         // Who wrote it, by name and by player id (the author never signs their own result: `services/attestation.ts`), and
@@ -130,7 +135,7 @@ export async function writeTappedHoles(input: {
       return { ok: true, holes: verdict.card };
     }
   }
-  return { ok: false, error: "This match is being changed on another phone. Try again in a moment." };
+  return { ok: false, error: "This match is being changed on another phone. Try again in a moment.", wait: "later" };
 }
 
 /**
@@ -138,8 +143,11 @@ export async function writeTappedHoles(input: {
  * been replaced by holes (19 Dec 2026). That page may still be showing the result, where its card is blank and nobody took
  * the hole off: so nothing is written, and it is told to reload.
  */
-export function blanksOverAReplacedResult(row: { holes: string; resultOnly?: string | null }, sent: readonly HoleResult[]): boolean {
-  if (!hasTypedResultMark(row) || readResultOnly(row)) return false;
+export function blanksOverAReplacedResult(row: { holes: string; resultOnly?: string | null; under: string }, sent: readonly HoleResult[]): boolean {
+  if (readResultOnly(row)) return false;
+  // Holes the stroke cards made carry their own mark, and the typed one is on the entry kept under them (`domain/entry-under.ts`).
+  const typed = hasTypedResultMark(row) || hasTypedResultMark(keptUnder(row)?.entry ?? {});
+  if (!typed) return false;
   return storedHoles(row.holes, sent.length).some((h, n) => h !== null && sent[n] === null);
 }
 

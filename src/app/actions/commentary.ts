@@ -10,6 +10,7 @@ import { entitlementForEvent } from "@/lib/services/entitlements";
 import { askClaude } from "@/lib/services/claude";
 import { aiJobOn } from "@/lib/ai-config";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { oneId } from "@/lib/domain/one-id";
 
 async function requireStaff() {
   const session = await sessionOnScreen();
@@ -35,6 +36,7 @@ export async function postCommentary(text: string, source = "organizer") {
 }
 
 export async function deleteCommentary(id: string) {
+  id = oneId(id) ?? "";
   const session = await requireStaff();
   await prisma.commentary.deleteMany({ where: { id, eventId: session.eventId } });
   revalidatePath("/", "layout");

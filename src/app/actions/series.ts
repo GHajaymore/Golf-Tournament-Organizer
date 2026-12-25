@@ -5,6 +5,8 @@ import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { organizationIdForEvent } from "@/lib/services/roster";
 import { DEFAULT_POINTS_TABLE } from "@/lib/domain/series";
+import { seasonEntryRefusal } from "@/lib/domain/season-entry";
+import { oneId } from "@/lib/domain/one-id";
 import { isMatch } from "@/lib/tournament-shape";
 import { organizationAllows } from "@/lib/services/entitlements";
 import { SEASON_LOCKED } from "@/lib/plans";
@@ -75,6 +77,7 @@ export interface SeriesPatch {
 }
 
 export async function updateSeries(seriesId: string, patch: SeriesPatch): Promise<SeriesResult> {
+  seriesId = oneId(seriesId) ?? "";
   const organizationId = await requireOrg();
   const existing = await prisma.series.findFirst({ where: { id: seriesId, organizationId } });
   if (!existing) return { ok: false, error: "Season not found." };
@@ -114,6 +117,7 @@ export async function updateSeries(seriesId: string, patch: SeriesPatch): Promis
 }
 
 export async function deleteSeries(seriesId: string): Promise<SeriesResult> {
+  seriesId = oneId(seriesId) ?? "";
   const organizationId = await requireOrg();
   const existing = await prisma.series.findFirst({ where: { id: seriesId, organizationId } });
   if (!existing) return { ok: false, error: "Season not found." };
@@ -131,6 +135,7 @@ export async function deleteSeries(seriesId: string): Promise<SeriesResult> {
  * entered into another club's order of merit.
  */
 export async function setEventSeries(eventId: string, seriesId: string | null): Promise<SeriesResult> {
+  eventId = oneId(eventId) ?? "";
   const organizationId = await requireOrg();
   const event = await prisma.event.findFirst({ where: { id: eventId, organizationId } });
   if (!event) return { ok: false, error: "Tournament not found." };
@@ -144,20 +149,17 @@ export async function setEventSeries(eventId: string, seriesId: string | null): 
    * deletes itself in a day. Attaching one would score season points off a
    * Sunday fourball and then remove the round the points came from.
    *
-   * Refused here, at the only place `seriesId` is written, rather than
-   * filtered in `seriesTable` — a round that must not be in a season must not
+   * Refused where `seriesId` is written (here, and by a copy: `copySeasonAnswer`,
+   * which asks the same `seasonEntryRefusal`), rather than filtered in `seriesTable` — a round that must not be in a season must not
    * be ATTACHABLE to one, or the link sits in the database waiting for the
    * next reader that forgets.
    */
-  if (isMatch(event.shape)) {
-    return { ok: false, error: "A quick round isn't part of a season — it's one game, and it deletes itself." };
-  }
-  if (seriesId) {
-    const series = await prisma.series.findFirst({ where: { id: seriesId, organizationId } });
-    if (!series) return { ok: false, error: "Season not found." };
-    if (series.status === "complete") {
-      return { ok: false, error: `${series.name} is finished. Reopen it before adding rounds.` };
-    }
+  if (seriesId && oneId(seriesId) === null) return { ok: false, error: "Season not found." };
+  // Taking one OUT of a season asks only the first of these: a casual round is in none to be taken out of.
+  if (seriesId || isMatch(event.shape)) {
+    const series = seriesId ? await prisma.series.findFirst({ where: { id: seriesId, organizationId } }) : null;
+    const refused = seasonEntryRefusal({ shape: event.shape, season: series });
+    if (refused) return { ok: false, error: refused };
   }
   await prisma.event.update({ where: { id: eventId }, data: { seriesId } });
   refresh();

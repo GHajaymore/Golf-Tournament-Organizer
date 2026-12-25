@@ -25,6 +25,8 @@ import {
 } from "../domain/cup-lineup";
 import { logAudit } from "./action-shared";
 import { TEAM_SESSION, cupBoard, sessionKind } from "./cup";
+import { roundChangedMeanwhile, type RoundTerms } from "./round-as-read";
+import { cardStopsTheChange } from "./round-card-lines";
 import { EVENT_BUSY_REFUSAL, lockEventFirst, redrawRefusalUnderLock, refusedIfBusy } from "./round-cards";
 import { SIDE_WRITE_TRANSACTION } from "./round-handicap";
 import { potsFollowTheRound } from "./skins-holes";
@@ -255,6 +257,13 @@ export interface CupFormatAnswer extends Partial<CupFormatAsk> {
   matches?: number;
 }
 
+/** What the course card's own question is asked with (`cardStopsTheChange`). */
+export interface CupFormatPressed {
+  /** The course the same save gives the session, where it gives one. */
+  courseId?: string | null;
+  asksAnOrganizer: boolean;
+}
+
 /**
  * F6. A SESSION'S FORMAT, with its lineup in it. The same number a side: the pairs stay (four-balls to foursomes). Another
  * number: they cannot play it, so an announced lineup is taken back first, and a draft is cleared only on a yes to the
@@ -267,12 +276,16 @@ export async function changeCupFormat(
   data: Prisma.StageUpdateManyMutationInput,
   /** The matches the person was told would go, or null when he has not been asked. */
   agreed: number | null,
+  /** `read`: the session `data` was worked out on. Changed by another desk since, and nothing is written. */
+  { read, ...pressed }: CupFormatPressed & { read: RoundTerms },
 ): Promise<CupFormatAnswer | null> {
   const done = await refusedIfBusy<CupFormatAnswer | { ok: true; cleared: number }>(
     () =>
       prisma.$transaction(async (tx) => {
         await lockEventFirst(tx, eventId);
-        return cupFormatOn(tx, eventId, stageId, to, data, agreed);
+        const moved = await roundChangedMeanwhile(tx, { eventId, stageId }, read);
+        if (moved) return { ok: false, error: moved };
+        return cupFormatOn(tx, eventId, stageId, to, data, agreed, pressed);
       }, SIDE_WRITE_TRANSACTION),
     EVENT_BUSY_REFUSAL,
   );
@@ -293,11 +306,16 @@ export async function cupFormatOn(
   to: string,
   data: Prisma.StageUpdateManyMutationInput,
   agreed: number | null,
+  { courseId, asksAnOrganizer }: CupFormatPressed,
 ): Promise<CupFormatAnswer | { ok: true; cleared: number }> {
   const played = await newHolesRefusal(tx, eventId, stageId);
   if (played) return { ok: false, error: played };
-  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, lineupPublished: true } });
+  const now = await tx.stage.findFirst({ where: { id: stageId, eventId }, select: { format: true, scoringBasis: true, lineupPublished: true } });
   if (!now) return { ok: false, error: "That round isn’t in this tournament." };
+  // Before the question below: nobody is asked to clear a lineup for a format the course card then refuses.
+  const as = { format: to, scoringBasis: typeof data.scoringBasis === "string" ? data.scoringBasis : now.scoringBasis, courseId };
+  const cardless = await cardStopsTheChange(tx, { eventId, stageId, to: as, asksAnOrganizer });
+  if (cardless) return { ok: false, error: cardless };
   const matches = cupSideSize(now.format) === cupSideSize(to) ? 0 : await tx.match.count({ where: { eventId, stageId } });
   if (matches > 0) {
     if (now.lineupPublished) return { ok: false, error: CUP_LINEUP_ANNOUNCED };
@@ -364,7 +382,7 @@ export async function roundHolesOn(
   const pots = await potsFollowTheRound(tx, eventId, { id: now.id, nine: nineChosen ?? now.nine }, holes, actor);
   if ("refused" in pots) return { ok: false, error: pots.refused };
   await tx.stage.updateMany({ where: { id: stageId, eventId }, data: { holes, nine: pots.nine } });
-  await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)), ...STAMPED } });
+  await tx.match.updateMany({ where: { eventId, stageId }, data: { holes: JSON.stringify(new Array(holesPlayed(holes)).fill(null)), under: "", ...STAMPED } });
   const nineMoved = pots.nine !== now.nine;
   if (nineMoved) {
     // A match still on the nine the round was on goes with it, as it does when the nine is chosen (`writeRoundVenue`).

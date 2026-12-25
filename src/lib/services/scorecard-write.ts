@@ -9,6 +9,7 @@ import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-roun
 import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
+import { scoreReader } from "@/lib/domain/round-without-a-course";
 import { holesPlayed } from "../domain/handicap";
 import { cardConflictWords } from "../domain/card-write";
 import {
@@ -26,6 +27,7 @@ import { offersPickUp } from "../domain/card-points";
 import { ScoreRefused } from "../domain/score-refusal";
 import { holeNumber } from "../domain/hole-number";
 import { signsCards, NO_SIGNING_REFUSAL } from "../tournament-shape";
+import { CARD_CHANGED_BEFORE_SIGNING } from "../domain/match-started-from";
 
 /**
  * Writing one player's stroke card — everything except who is allowed to.
@@ -98,7 +100,7 @@ export type SaveCardResult =
       ok: false;
       /**
        * Set where there is nothing to choose between, and these are the words: the card was drawn for another round
-       * (`drawnForAnother`), or nobody has chosen this round's course (`courseNotChosenRefusal`).
+       * (`drawnForAnother`), nobody has chosen this round's course, or that course has no card to score it on (`courseNotChosenRefusal`).
        */
       refused?: string;
       conflict: {
@@ -168,9 +170,9 @@ export async function writeScorecard(input: {
    */
   const completed = await refuseScoreWriteIfCompleted(eventId);
   if (completed) throw new ScoreRefused(completed);
-  // Nor where nobody has chosen the round's course. Answered and not thrown, so the words survive a production build: the card stays
-  // on the phone that sent it.
-  const noCourse = await courseNotChosenRefusal(stageId, null, role === "player" ? "player" : "staff");
+  // Nor where nobody has chosen the round's course, nor its first where that course has no card to score it on. Answered and not
+  // thrown, so the words survive a production build: the card stays on the phone that sent it.
+  const noCourse = await courseNotChosenRefusal(stageId, null, scoreReader(role), "strokes");
   // The card itself. The guards above answer "may this person write here";
   // this answers "is this a scorecard at all". The (number | null)[] on the
   // signature is erased at runtime, and these strokes are summed straight into
@@ -547,7 +549,7 @@ export async function certifyCard(input: {
   // row in any tournament. Same hole that saveScorecard had.
   const card = await prisma.scorecard.findFirst({
     where: { eventId: input.eventId, stageId: input.stageId, playerId: input.playerId },
-    select: { id: true, status: true },
+    select: { id: true, status: true, strokes: true, pickUpMarks: true },
   });
   if (!card) throw new ScoreRefused("There's no card to certify yet.");
   // An approved card is the committee's, not the marker's, to change. Shared
@@ -555,10 +557,19 @@ export async function certifyCard(input: {
   // row cannot drift apart.
   if (isCardLocked(card.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
 
-  await prisma.scorecard.update({
-    where: { id: card.id },
+  // Signed only while it is the card just read: an approval or a score landing in between is not signed over.
+  const asItWasRead = { id: card.id, status: card.status, strokes: card.strokes, pickUpMarks: card.pickUpMarks };
+  const signed = await prisma.scorecard.updateMany({
+    where: asItWasRead,
     data: { status: "certified", certifiedBy: input.by, certifiedAt: new Date() },
   });
+  if (signed.count === 0) {
+    const now = await prisma.scorecard.findUnique({ where: { id: card.id }, select: { status: true, strokes: true, pickUpMarks: true } });
+    if (now && isCardLocked(now.status)) throw new ScoreRefused(LOCKED_CARD_REFUSAL);
+    // The same press arriving twice: it is signed, as it stands.
+    if (now?.status === "certified" && now.strokes === card.strokes && now.pickUpMarks === card.pickUpMarks) return;
+    throw new ScoreRefused(CARD_CHANGED_BEFORE_SIGNING);
+  }
   // A card that was in dispute counts again.
   if (card.status === "disputed") {
     const { drawAgainIfClosed } = await import("./knockout-result");

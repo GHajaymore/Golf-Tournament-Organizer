@@ -1,10 +1,21 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { Icon } from "./Icon";
-import { keptCardWords } from "@/lib/domain/card-write";
+import { onKeptChange, usePendingCard } from "./usePendingCard";
+import type { AnyHole, CardCell } from "@/lib/domain/card-write";
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
-import { keptCopiesFor, removeKept, type KeptCopy, type KeptReader } from "@/lib/domain/pending-card";
+import { keptCardWords, keptCopiesFor, notSentYetWords, removeKept, savedAfterAllWords, strandedCopiesFor, type MatchesOnThePage, type NotSentYet, type StrandedMatchCopy } from "@/lib/domain/kept-copies";
+import { refusalOf, saidOnTheCopy, sendAsMade, type MatchCardSave, type MatchDoors, type QueuedMatchCard } from "@/lib/domain/match-card-base";
+import {
+  keptCopy,
+  refusalThrown,
+  type KeptAs,
+  type KeptCopy,
+  type KeptReader,
+} from "@/lib/domain/pending-card";
+import type { HoleResult } from "@/lib/domain/types";
 
 /** When the club did not take it, on the club's clock: "14:05 on Sat 19 Dec". Null where the record's moment cannot be read. */
 function clubTimeOf(at: string, zone: string, locale: string): string | null {
@@ -13,35 +24,251 @@ function clubTimeOf(at: string, zone: string, locale: string): string | null {
   return words && fields ? `${writeDate(words, "time", fields)} on ${writeDate(words, "weekdayDay", fields)}` : null;
 }
 
+const NONE: readonly string[] = [];
+const NOT_SENT = "Not sent yet: on this phone only";
+const TOLD = "Not saved: the club has been told";
+/** One record, whichever reading of the phone it came from. */
+const recordId = ({ at, matchId, kind, holder, by, told }: KeptCopy): string => [at, matchId, kind, holder, by.door, by.stageId, told ?? ""].join("|");
+
+/** One of these: a heading, whose match, and what is said of it. Long names stand in every line, so every line wraps. */
+function Block({ heading, lines, good = false, children }: { heading: string; lines: readonly string[]; /** Nothing is wrong: the club has it. */ good?: boolean; children?: ReactNode }) {
+  return (
+    <section
+      aria-label={heading}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        minWidth: 0,
+        margin: "12px 0",
+        padding: "10px 12px",
+        borderRadius: "var(--radius-md)",
+        background: `color-mix(in srgb, ${good ? "var(--color-accent)" : "var(--color-warning)"} 14%, transparent)`,
+      }}
+    >
+      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.4, fontWeight: 700 }}>
+        <Icon name={good ? "check-circle" : "warning-circle"} /> {heading}
+      </p>
+      {lines.filter(Boolean).map((line, i) => (
+        <p key={line} style={{ margin: 0, fontSize: 14, lineHeight: 1.5, fontWeight: i === 0 ? 600 : undefined, overflowWrap: "anywhere" }}>
+          {line}
+        </p>
+      ))}
+      {children}
+    </section>
+  );
+}
+
+/** One press, and no question: whatever it puts away, the club has. */
+function GotIt({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" className="btn btn-primary" style={{ minHeight: 44, alignSelf: "flex-start" }} onClick={onClick}>
+      Got it
+    </button>
+  );
+}
+
+/** The club took it after all. Got it draws the page again, so the match is on it: this page was drawn when it was not. */
+function Saved({ match, words, onDone }: { match: string; words: string; onDone: () => void }) {
+  const router = useRouter();
+  return (
+    <Block heading="Saved: the club has it" lines={[match, words]} good>
+      <GotIt
+        onClick={() => {
+          onDone();
+          router.refresh();
+        }}
+      />
+    </Block>
+  );
+}
+
+/** A copy as this page says it and answers for it: the match in the copy's own words, and `by` the person the page is open as, so a reload under that name shows the answer. */
+function keptAsRead({ stageId, matchId, kind, copy }: StrandedMatchCopy, reader: KeptReader): KeptAs {
+  const { matchWord, holder, firstHole } = saidOnTheCopy(copy);
+  const { door, eventId, playerId } = reader;
+  return {
+    by: { door, eventId, playerId, stageId: reader.door === "code" ? reader.stageId : stageId },
+    matchId,
+    kind,
+    matchWord: matchWord ?? null,
+    holder: holder ?? null,
+    firstHole: firstHole ?? 1,
+  };
+}
+
+/** Not at the club, and what becomes of it. Nothing to press: the page sends it by itself, or the round code's page does. */
+function NotSent({ found, reader, now }: { found: StrandedMatchCopy; reader: KeptReader; now: NotSentYet }) {
+  const kept = keptCopy(keptAsRead(found, reader), { copy: found.copy, words: "", at: "" });
+  const { match, held } = keptCardWords(kept);
+  // Whose strokes they are is said to anybody but the ball's own player.
+  const holder = found.ball === reader.playerId ? null : kept.holder;
+  return <Block heading={NOT_SENT} lines={[match, notSentYetWords({ kind: kept.kind, names: kept.names, holder }, now), held]} />;
+}
+
+/** The tapped card's door, answering as the one sender reads it. */
+const tapped =
+  (doors: MatchDoors): MatchCardSave<HoleResult> =>
+  async (matchId, cells, read, seen, madeIn) => {
+    const answer = await doors.holes(matchId, cells, read, seen, madeIn);
+    return answer.ok ? { ok: true, card: answer.holes } : refusalOf(answer, "Couldn't save.");
+  };
+
+/** The stroke card's. `ball`: whose strokes they are, said at the round code, where one phone may keep another player's. */
+const strokesOf =
+  (doors: MatchDoors, ball: string | null): MatchCardSave<CardCell> =>
+  (matchId, cells, read, seen, madeIn) =>
+    ball ? doors.scores(matchId, cells, read, seen, madeIn, ball) : doors.scores(matchId, cells, read, seen, madeIn);
+
+type Copy = StrandedMatchCopy["copy"];
+type FromCopy = {
+  found: StrandedMatchCopy;
+  reader: KeptReader;
+  doors: MatchDoors;
+  /** The club has answered and this block says so until Got it: a page drawn again by itself never takes it away. */
+  onSettled: (key: string) => void;
+  onDone: (key: string) => void;
+};
+
 /**
- * THE CARDS THE CLUB DID NOT TAKE, KEPT ON THIS PHONE (n13, 23 Dec 2026), above whatever the page draws: the match may be gone,
- * and then no card is drawn for it again. In words and never as cells, which invite a tap. It reads the phone and nothing else:
- * no request, no link, nothing to type in. It is the only copy of those holes, so it goes when the player removes it and at no
- * other time.
+ * A COPY STILL TO BE SENT, FOR A MATCH THIS PAGE DOES NOT DRAW (24 Dec 2026): shown, sent once as it was made, and answered.
+ * Only a card on the screen sent its copy, and a final drawn again takes the card away: the hole sat on the phone, nobody was
+ * told, and the club never heard of it.
+ *
+ * It is a card's queue with no card: the same hook, the copy pushed back as it was found, and the one sender for a copy that is
+ * not the page's (`sendAsMade`). With no card to put right, a plain refusal is the last word (`refusedIs`), and an answer is
+ * kept until it has been read (`keepsTheAnswer`). Once the answer is on the phone the copy is off the queue, so this is drawn no
+ * more and the record is listed in its place; it draws the answer itself only where there is no record: taken, or a full store.
+ */
+function StrandedCopy({ found, reader, doors, onSettled, onDone }: FromCopy) {
+  const { key, stageId, id, matchId, kind, ball } = found;
+  const kept = keptAsRead(found, reader);
+  const { recovered, takeUp, push, answered, clearRecovered } = usePendingCard<Copy>({
+    stageId,
+    playerId: id,
+    drawnFrom: null,
+    cells: (copy) => copy.strokes,
+    kept,
+    refusedIs: "kept",
+    keepsTheAnswer: true,
+    send: async (copy) => {
+      const asMade = { matchId, copy, holes: Math.max(copy.strokes.length, copy.read.length) };
+      const res =
+        kind === "holes"
+          ? await sendAsMade<HoleResult>({ ...asMade, copy: copy as QueuedMatchCard<HoleResult>, save: tapped(doors) })
+          : await sendAsMade<CardCell>({ ...asMade, copy: copy as QueuedMatchCard<CardCell>, save: strokesOf(doors, reader.door === "code" ? ball : null) });
+      if (!res.ok) throw refusalThrown(res);
+      const stored: (AnyHole | null)[] = res.serverHolds ?? copy.strokes;
+      // Another phone's holes on the stored card do not make this one unsent.
+      return { serverHolds: { ...copy, strokes: stored }, theirsWins: true };
+    },
+  });
+  /** Put back in the queue ONCE, as it was found: its own pair, where it was made and whose it is. A page that was only opened changes none of that. */
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!recovered || pushed.current) return;
+    pushed.current = true;
+    takeUp();
+    push(recovered);
+  }, [recovered, takeUp, push]);
+
+  const fate = answered?.fate;
+  const settled = fate === "taken" || fate === "forgotten";
+  useEffect(() => {
+    if (settled) onSettled(key);
+  }, [settled, onSettled, key]);
+
+  const copy = keptCopy(kept, { copy: found.copy, words: "", at: "" });
+  const { match } = keptCardWords(copy);
+  if (fate === "taken") return <Saved match={match} words={savedAfterAllWords(copy, reader.door === "me" ? "your" : "this phone's")} onDone={() => onDone(key)} />;
+  if (fate === "forgotten") {
+    // The phone's store would not keep the answer, so the copy is still in the queue: put away with the answer, or it is sent for ever.
+    return (
+      <Block heading={TOLD} lines={[match, answered?.words ?? ""]}>
+        <GotIt
+          onClick={() => {
+            clearRecovered();
+            onDone(key);
+          }}
+        />
+      </Block>
+    );
+  }
+  // Refused for good, and the store would not keep it: it stays in the queue, and goes again when the page is opened.
+  const now: NotSentYet = answered?.wait === "code" ? { is: "code" } : answered?.wait === "later" || fate === "kept" ? { is: "later", why: answered?.words ?? "" } : { is: "sending" };
+  return <NotSent found={found} reader={reader} now={now} />;
+}
+
+/**
+ * WHAT THIS PHONE HOLDS THAT THE CLUB DOES NOT, above whatever the page draws: the match may be gone, and then no card is drawn
+ * for it again. In words and never as cells, which invite a tap. Two kinds, and what is not sent yet stands above the rest:
+ *
+ *   still in the queue   for a match this page does not draw (`strandedCopiesFor`, 24 Dec 2026): sent from here (`StrandedCopy`)
+ *   answered             the club did not take it (n13, 23 Dec 2026): never sent again. Either the club HAS every figure, and one
+ *                        press puts its answer away; or this phone holds the only copy, which goes when the player removes it
+ *                        and at no other time
  *
  * Drawn after the page is live: the server has no phone to read, so its page and the first one here agree on nothing at all.
  * `reader` is null where nobody is named (a round code not opened yet, a viewer who is not in the field): nothing is listed.
  */
-export function KeptCards({ reader, zone, locale }: { reader: KeptReader | null; /** The club's time zone, "" where it has not said. */ zone: string; locale: string }) {
+export function KeptCards({
+  reader,
+  zone,
+  locale,
+  mine = NONE,
+  offered = null,
+  doors,
+}: {
+  reader: KeptReader | null;
+  /** The club's time zone, "" where it has not said. */
+  zone: string;
+  locale: string;
+  /** The club's doors for a match card. None: nothing can be sent from here, so no copy still to be sent is listed. */
+  doors?: MatchDoors;
+} & Partial<MatchesOnThePage>) {
   const [kept, setKept] = useState<KeptCopy[]>([]);
-  const [asking, setAsking] = useState<KeptCopy | null>(null);
-  const door = reader?.door ?? null;
-  const eventId = reader?.eventId ?? "";
-  const playerId = reader?.playerId ?? "";
-  const stageId = reader?.door === "code" ? reader.stageId : "";
+  const [asking, setAsking] = useState<string | null>(null);
+  const [stranded, setStranded] = useState<StrandedMatchCopy[]>([]);
+  /** Answered, and said here until Got it: by its key. Read as the phone is read, and drawn from: the two at once. */
+  const [settled, setSettled] = useState<readonly string[]>(NONE);
+  const settledNow = useRef<readonly string[]>(NONE);
+  const settle = useCallback((next: readonly string[]) => {
+    settledNow.current = next;
+    setSettled(next);
+  }, []);
+
   const readAgain = (): void => {
-    const who: KeptReader | null = door === null ? null : door === "code" ? { door, eventId, stageId, playerId } : { door, eventId, playerId };
     try {
-      setKept(who ? keptCopiesFor(who, localStorage) : []);
+      setKept(reader ? keptCopiesFor(reader, localStorage, offered) : []);
     } catch {
       setKept([]); // A phone that will not be read lists nothing.
     }
+    let found: StrandedMatchCopy[] = [];
+    try {
+      if (reader && doors) found = strandedCopiesFor(reader, { mine, offered }, localStorage);
+    } catch {
+      // The same: and it sends nothing.
+    }
+    // One that is answered is off the phone, or its match is on the page now. It is still to be read.
+    setStranded((was) => [...found, ...was.filter((one) => settledNow.current.includes(one.key) && !found.some(({ key }) => key === one.key))]);
   };
+  const latestRead = useRef(readAgain);
+  latestRead.current = readAgain;
+
+  // Read again when the person or the round is another one, or the page draws other matches: by what they say, not by the object.
+  const who = JSON.stringify(reader);
+  const knows = JSON.stringify([mine, offered]);
+  const readFor = useRef(who);
   useEffect(() => {
-    setAsking(null);
-    readAgain();
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- read again when the person or the round is another one, by its ids
-  }, [door, eventId, playerId, stageId]);
+    if (readFor.current !== who) {
+      readFor.current = who;
+      setAsking(null);
+      settle(NONE);
+    }
+    latestRead.current();
+  }, [who, knows, settle]);
+  // And when a card on this same screen has written to it.
+  useEffect(() => onKeptChange(() => latestRead.current()), []);
 
   const remove = (record: KeptCopy): void => {
     try {
@@ -52,37 +279,40 @@ export function KeptCards({ reader, zone, locale }: { reader: KeptReader | null;
     setAsking(null);
     readAgain();
   };
+  const onSettled = useCallback((key: string) => settle([...settledNow.current.filter((one) => one !== key), key]), [settle]);
+  const onDone = (key: string): void => {
+    settle(settledNow.current.filter((one) => one !== key));
+    setStranded((was) => was.filter((one) => one.key !== key));
+  };
 
+  const answeredHere = (one: StrandedMatchCopy) => settled.includes(one.key);
+  const unsentFirst = [...stranded.filter((one) => !answeredHere(one)), ...stranded.filter(answeredHere)];
   return (
     <>
+      {reader &&
+        doors &&
+        unsentFirst.map((found) =>
+          found.sends ? (
+            <StrandedCopy key={found.key} found={found} reader={reader} doors={doors} onSettled={onSettled} onDone={onDone} />
+          ) : (
+            <NotSent key={found.key} found={found} reader={reader} now={{ is: "shown" }} />
+          ),
+        )}
       {kept.map((record) => {
+        const id = recordId(record);
         const { match, held } = keptCardWords(record);
+        if (record.told) {
+          return (
+            <Block key={id} heading={TOLD} lines={[match, record.words]}>
+              <GotIt onClick={() => remove(record)} />
+            </Block>
+          );
+        }
         const when = clubTimeOf(record.at, zone, locale);
         const lines = [match, record.words, held, when ? `Not taken by the club at ${when}.` : "", "The club does not have this. Show this screen to the club. It will not be sent again."];
         return (
-          <section
-            key={[record.at, record.matchId, record.kind, record.holder, record.by.door, record.by.stageId].join("|")}
-            aria-label="Not saved: kept on this phone only"
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              gap: 8,
-              minWidth: 0,
-              margin: "12px 0",
-              padding: "10px 12px",
-              borderRadius: "var(--radius-md)",
-              background: "color-mix(in srgb, var(--color-warning) 14%, transparent)",
-            }}
-          >
-            <p style={{ margin: 0, fontSize: 15, lineHeight: 1.4, fontWeight: 700 }}>
-              <Icon name="warning-circle" /> Not saved: kept on this phone only
-            </p>
-            {lines.filter(Boolean).map((line, i) => (
-              <p key={line} style={{ margin: 0, fontSize: 14, lineHeight: 1.5, fontWeight: i === 0 ? 600 : undefined, overflowWrap: "anywhere" }}>
-                {line}
-              </p>
-            ))}
-            {asking === record ? (
+          <Block key={id} heading="Not saved: kept on this phone only" lines={lines}>
+            {asking === id ? (
               <>
                 <p role="status" style={{ margin: 0, fontSize: 14, lineHeight: 1.5, fontWeight: 600 }}>
                   Remove this card from this phone? The club does not have it.
@@ -97,11 +327,11 @@ export function KeptCards({ reader, zone, locale }: { reader: KeptReader | null;
                 </div>
               </>
             ) : (
-              <button type="button" className="btn btn-secondary" style={{ minHeight: 44, alignSelf: "flex-start" }} onClick={() => setAsking(record)}>
+              <button type="button" className="btn btn-secondary" style={{ minHeight: 44, alignSelf: "flex-start" }} onClick={() => setAsking(id)}>
                 Remove from this phone
               </button>
             )}
-          </section>
+          </Block>
         );
       })}
     </>

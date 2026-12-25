@@ -361,6 +361,15 @@ const RULED: Array<{ screen: string; says: RegExp; why: string }> = [
     says: / already (has|have) money recorded in [A-Z]{3}, and a new currency would change every amount\. Set Currency to .+ first, then change it here\./,
     why: "another currency would change every amount already paid; the refusal names the tournaments and the remedy",
   },
+  /**
+   * ANOTHER NINE IS ANOTHER POT, NEVER STARTED AT NOTHING (Golf Product Lead, 23 Dec 2026). A group's skins card with no
+   * buy-in on it, Front 9 or Back 9 chosen and saved. Nothing is stored; the choice waits in the form beside its Save.
+   */
+  {
+    screen: "/group-games",
+    says: /^\s*Enter a buy-in per player to start a (Front|Back) 9 game\.\s*$/,
+    why: "another nine is another pot, and a pot is not started at nothing; the refusal says to enter a buy-in",
+  },
 ];
 
 /** Server action id → its exported name, off the build the crawl is running against. */

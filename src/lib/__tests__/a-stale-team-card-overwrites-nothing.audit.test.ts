@@ -116,7 +116,7 @@ async function ball(): Promise<Cell[]> {
   return (JSON.parse(row.strokes) as Card).map((s, i) => (picks[i] ? "P" : s));
 }
 
-type Door = { name: string; as: () => void; save: (sent: Cell[], read: Cell[]) => Promise<{ ok: boolean; error?: string; theirs?: Cell[] }> };
+type Door = { name: string; as: () => void; save: (sent: Cell[], read: Cell[]) => Promise<{ ok: boolean; error?: string; theirs?: Cell[]; wait?: string }> };
 const NO_PICKS = new Array(18).fill(false);
 const doors: Door[] = [
   { name: "the console's one card", as: asStaff, save: (sent, read) => saveTeamScorecard(sideA, p.cal, fourMatch, sent as Card, NO_PICKS, read) },
@@ -196,6 +196,52 @@ describe.each(doors.slice(2))("cards entered after the round, a partner who pick
     const res = await save(put(put(FULL, 11, "P"), 12, null), BLANK);
     expect(res).toMatchObject({ ok: false, error: "Enter the full round, then submit it." });
     expect(await ball()).toEqual(BLANK);
+  });
+});
+
+/**
+ * Written by the BUILDER, after the Principal Engineer's review of 24 Dec 2026 (C1). Refused only because another save landed
+ * first is refused for now: a copy with no card on the screen goes again (`RefusalMarks.wait`).
+ */
+describe.each(doors)("another save lands between this one's read and its write, through $name", ({ as, save }) => {
+  it("nothing is overwritten, and it says the refusal is only for now (RED before); sent again it lands", async () => {
+    as();
+    await given(NINE);
+    const waitsOnTheRow = async () => {
+      const [row] = await prisma.$queryRaw<{ n: number }[]>`
+        SELECT count(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0 AND query LIKE 'UPDATE%TeamScorecard%'`;
+      return (row?.n ?? 0) > 0;
+    };
+    // The other phone's 12th is written and not yet in: this save reads the row as it was, then waits to write it.
+    const sent = await prisma.$transaction(
+      async (tx) => {
+        await tx.teamScorecard.updateMany({ where: { matchId: fourMatch, playerId: p.cal }, data: { strokes: JSON.stringify(put(NINE, 12, 4)) } });
+        const out = save(put(NINE, 10, 5), NINE);
+        out.catch(() => {});
+        const end = Date.now() + 8_000;
+        while (!(await waitsOnTheRow())) {
+          if (Date.now() > end) throw new Error("the save never came to its write: this step did not run");
+          await new Promise((res) => setTimeout(res, 25));
+        }
+        return { out };
+      },
+      { timeout: 15_000 },
+    );
+    const res = await sent.out;
+    expect(res.ok).toBe(false);
+    expect(res.wait, "a card the club takes in a moment reads as one it never will").toBe("later");
+    expect(await ball(), "the other phone's 12th was overwritten").toEqual(put(NINE, 12, 4));
+    const again = await save(put(NINE, 10, 5), NINE);
+    expect(again.ok, again.error).toBe(true);
+    expect(await ball()).toEqual(put(put(NINE, 12, 4), 10, 5));
+  });
+
+  it("CONTROL. Two scores for one hole is not for now", async () => {
+    as();
+    await given(put(NINE, 10, 6));
+    const res = await save(put(NINE, 10, 5), NINE);
+    expect(res.ok).toBe(false);
+    expect(res.wait).toBeUndefined();
   });
 });
 

@@ -266,11 +266,12 @@ describe("the six other score writers", () => {
     await refused(() => forfeitMatch(matchId, dee), forfeited);
   });
   it("clearMatch", async () => {
-    const tapped = JSON.stringify(PARS.map((_, h) => (h === 0 ? "A" : null)));
+    const onScreen = PARS.map((_, h) => (h === 0 ? ("A" as const) : null));
+    const tapped = JSON.stringify(onScreen);
     const setTapped = () => prisma.match.update({ where: { id: matchId }, data: { holes: tapped } });
     await setTapped();
-    await live(() => clearMatch(matchId), async () => (await holesOf()) !== tapped, setTapped);
-    await refused(() => clearMatch(matchId), holesOf);
+    await live(() => clearMatch(matchId, undefined, [onScreen]), async () => (await holesOf()) !== tapped, setTapped);
+    await refused(() => clearMatch(matchId, undefined, [onScreen]), holesOf);
     await resetMatch();
   });
   describe("the player's own round-code surface", () => {

@@ -260,8 +260,11 @@ describe("editing a club course that rounds were scored on", () => {
 });
 
 describe("taking the directory's card", () => {
-  /** What Check source compared: the club's card as `venue` stores it (Take the directory's card says what it saw, Two more 1). */
-  const COMPARED = { saw: { pars: JSON.parse(PAR_4S) as number[], strokeIndex: JSON.parse(SI) as number[] } };
+  /** What Check source compared: the club's card as `venue` stores it (Two more 1), and the directory's (D22). */
+  const COMPARED = {
+    saw: { pars: JSON.parse(PAR_4S) as number[], strokeIndex: JSON.parse(SI) as number[] },
+    shown: { pars: FOURS_WITH_A_FIVE, strokeIndex: JSON.parse(SI) as number[] },
+  };
   /**
    * THE SECOND DOOR. `applySourceCard` overwrites the same pars and stroke
    * index from the course directory, so it re-scores the same rounds. A rule

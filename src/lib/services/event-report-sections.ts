@@ -16,6 +16,7 @@ import { isMatch } from "../tournament-shape";
 import { minorUnitDigits } from "../domain/money-format";
 import { resolveMoneyMode, floatSummary } from "../domain/money-mode";
 import { isSkinsScope, skinsGameLabel } from "../domain/skins-pot";
+import { netSkinsWords } from "../domain/board-without-an-index";
 import { nassauStillOpen } from "../domain/nassau";
 import { skinsRoundClosed } from "../domain/skins";
 import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
@@ -288,6 +289,8 @@ export interface ReportMoney {
   standing: Array<{ name: string; net: string }> | null;
   /** A side game whose amount can still change: its result is not final yet. */
   pending: boolean;
+  /** The club's net skins that cannot be worked out, in words, once each: no card returned ends that wait. */
+  notWorkedOut: string[];
   /** The contests with money in them that are not over yet, by name: the other reason the settle-up waits. */
   waitingContests: string[];
   /** The twos, each round that had a twos pot: who made them, and what a two was worth once final. */
@@ -347,6 +350,7 @@ export async function moneySections(
   });
   const skins: ReportPot[] = [];
   let pending = false;
+  const notWorkedOut = new Set<string>();
   for (const pot of pots) {
     const stage = stages.find((s) => s.id === pot.stageId);
     if (!stage) continue;
@@ -355,10 +359,11 @@ export async function moneySections(
     // Final only — the same flag `gameNets` refuses a pot on.
     if (!view?.result || view.result.provisional) {
       pending = true;
+      if (view?.result && view.notWorkedOut) notWorkedOut.add(netSkinsWords(view.notWorkedOut, null));
       continue;
     }
     const r = view.result;
-    const won = `${plural(r.claimedSkins, "skin")} won${r.unclaimedSkins > 0 ? `; ${plural(r.unclaimedSkins, "hole")} shared and carried` : ""}.`;
+    const won = view.notWorkedOut ? netSkinsWords(view.notWorkedOut, null) : `${plural(r.claimedSkins, "skin")} won${r.unclaimedSkins > 0 ? `; ${plural(r.unclaimedSkins, "hole")} shared and carried` : ""}.`;
     const stake =
       view.buyInCents > 0
         ? `${money(view.buyInCents)} each, ${r.playerCount} in: a ${money(r.potCents)} pot. `
@@ -592,6 +597,7 @@ export async function moneySections(
     settleUp,
     standing,
     pending,
+    notWorkedOut: [...notWorkedOut],
     waitingContests,
     twos,
     contestPots,

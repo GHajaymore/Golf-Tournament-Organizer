@@ -44,6 +44,18 @@ vi.mock("@/lib/db", () => {
       const key = a.where.stageId_matchId_teamId_playerId;
       put(db.sides, (c) => c.teamId === key.teamId && c.playerId === key.playerId, a);
     },
+    // A file writes only over the card it read (D19): the swap lands while the row still holds what was read, and a first card is an insert.
+    "teamScorecard.updateMany": (a: { where: { teamId: string; playerId: string; strokes: string }; data: object }) => {
+      const held = db.sides.find((c) => c.teamId === a.where.teamId && c.playerId === a.where.playerId && c.strokes === a.where.strokes);
+      if (held) Object.assign(held, a.data);
+      return { count: held ? 1 : 0 };
+    },
+    "teamScorecard.createMany": (a: { data: Record<string, unknown>[] }) => {
+      const row = a.data[0];
+      if (db.sides.some((c) => c.teamId === row.teamId && c.playerId === row.playerId)) return { count: 0 };
+      db.sides.push({ id: `c${db.sides.length}`, pickedUp: "", ...row });
+      return { count: 1 };
+    },
   } as never;
   const model = (name: string) =>
     new Proxy({}, { get: (_t, op: string) => async (a: never) => (answers[`${name}.${op}`] ? answers[`${name}.${op}`](a) : op === "findMany" ? [] : op.endsWith("Many") ? { count: 0 } : op === "count" ? 0 : null) });
@@ -131,16 +143,35 @@ it("a blank row whose card is already in: the opponent's card scores the match w
   expect(holes()).toEqual(BY_HAND);
 });
 
-describe.each([["Round Robin", ""], ["Team Session", "ben"]])("a concession, in a %s", (type, after) => {
-  it(`a file of results, and a file of holes, leave it "${after}"`, async () => {
-    const rows = {
-      "match-results": { aId: "ann", bId: "ben", winner: "A" as const, margin: "3&2" },
-      "hole-results": { aId: "ann", bId: "ben", holes: ANN_WON as ("A" | "B" | "H")[] },
-    };
-    for (const [shape, row] of Object.entries(rows)) {
-      start(type, "Match Play", { ...base, holes: JSON.stringify(BLANK), forfeitedBy: "ben" });
-      expect((await importScores("s", shape as keyof typeof rows, [row])).ok, shape).toBe(true);
-      expect([holes(), db.match.forfeitedBy], shape).toEqual([shape === "match-results" ? THREE_AND_TWO : ANN_WON, after]);
+describe("a concession, and a file", () => {
+  const conceded = { ...base, holes: JSON.stringify(BLANK), forfeitedBy: "ben" };
+  const RESULT = { aId: "ann", bId: "ben", winner: "A" as const, margin: "3&2" };
+  const HOLES = { aId: "ann", bId: "ben", holes: ANN_WON as ("A" | "B" | "H")[] };
+
+  it("a file of results names no page that drew it, so it never takes it off: left as it was, and listed (Golf Product Lead, 24 Dec 2026)", async () => {
+    start("Round Robin", "Match Play", conceded);
+    expect(await importScores("s", "match-results", [RESULT])).toEqual({
+      ok: false, written: 0, problems: ["Ann Zz v Ben Zz: left as it was, because Ben Zz conceded this match. If the file is right, undo the concession and import again."],
+    });
+    expect([db.match, db.writes]).toEqual([conceded, 0]);
+  });
+  it("and the same of a pair that did not turn up, in words that say so: nobody conceded", async () => {
+    start("Round Robin", "Match Play", { ...conceded, absentSide: "ben" });
+    expect(await importScores("s", "match-results", [RESULT])).toEqual({
+      ok: false, written: 0, problems: ["Ann Zz v Ben Zz: left as it was, because Ben Zz did not turn up for this match. If the file is right, clear the match and import again."],
+    });
+    expect([db.match, db.writes]).toEqual([{ ...conceded, absentSide: "ben" }, 0]);
+  });
+  it("a file of holes that are a match won takes it off", async () => {
+    start("Round Robin", "Match Play", conceded);
+    expect((await importScores("s", "hole-results", [HOLES])).ok).toBe(true);
+    expect([holes(), db.match.forfeitedBy]).toEqual([ANN_WON, ""]);
+  });
+  it("in a cup either is stored beside it", async () => {
+    for (const [shape, row, stored] of [["match-results", RESULT, THREE_AND_TWO], ["hole-results", HOLES, ANN_WON]] as const) {
+      start("Team Session", "Match Play", conceded);
+      expect((await importScores("s", shape, [row])).ok, shape).toBe(true);
+      expect([holes(), db.match.forfeitedBy], shape).toEqual([stored, "ben"]);
     }
   });
 });

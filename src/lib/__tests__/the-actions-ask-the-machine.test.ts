@@ -59,8 +59,8 @@ describe("the actions ask the machine", () => {
     expect(src).toMatch(/const res = await publishToPlayersNow\(gate\.eventId, new Date\(\)\);\s*if \(!res\.ok\) return \{ ok: false, error: res\.error \};/);
     expect(readSource("src/lib/services/publish-to-players.ts")).toMatch(/publishToPlayers\(\{[^}]*launchRefusal: told\.status\.refusals\.launch[^}]*\}\);\s*if \(!answer\.ok\) return \{ ok: false, error: answer\.refusal \};/);
     expect(src).toMatch(/const request = statusRequestOf\(told\.status, current\.status, status\);/);
-    // The answer must be exactly `true` (#1553 security review): a crafted "false" is truthy and is not a yes.
-    expect(src).toMatch(/if \(request\.asks && confirmUnplayed !== true\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
+    // The answer must be the question's own words (24 Dec 2026): neither a crafted "false" (#1553 security review) nor a yes to something else.
+    expect(src).toMatch(/if \(request\.asks && agreedTo !== request\.asks\) return \{ ok: false, needsUnplayedConfirm: true, error: request\.asks \};/);
     const close = src.slice(src.indexOf("export async function setRoundClosed("));
     // `strokeCutJudged`: the refusal, and what the cut would do that has to be asked, from one reading of the cards.
     const cut = close.indexOf("await strokeCutJudged(eventId, stage.id, tx)");

@@ -47,6 +47,8 @@ export interface CourseResult extends CardCorrected {
   reworked?: HoleResult[];
   /** Taking the directory's card, which has no stroke index: the club's own was kept, and is not marked checked. */
   keptOwnIndex?: boolean;
+  /** Taking the directory's card: the directory's own card moved since the check, nothing was taken, and the check is to be made again (D22). */
+  checkAgain?: boolean;
   /**
    * What a press that was taken has to say beside "Saved": the figures it did not send, kept because another screen changed them
    * (D19-UNTOUCHED-BOX, Q1); or the tournament's tees chosen while a round keeps its own (n6): "Saved: Yellow from Round 2. Round 1

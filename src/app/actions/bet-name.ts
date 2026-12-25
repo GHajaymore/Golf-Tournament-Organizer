@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { requirePotAccess, AD_HOC_NAME_MAX } from "@/lib/services/game-access";
 import { logAudit } from "@/lib/services/action-shared";
+import { oneId } from "@/lib/domain/one-id";
 
 /**
  * Renaming a side bet.
@@ -36,6 +37,7 @@ export async function renameBet(
   fromKeyInput: string,
   toKeyInput: string,
 ): Promise<RenameResult> {
+  stageId = oneId(stageId) ?? "";
   const from = (fromKeyInput ?? "").trim();
   const to = (toKeyInput ?? "").trim();
 

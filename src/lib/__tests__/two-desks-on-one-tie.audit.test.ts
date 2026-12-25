@@ -944,6 +944,8 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     "10th": (won) => [...Array<"H">(5).fill("H"), ...Array<null>(4).fill(null), ...Array<Side>(5).fill(won), ...Array<"H">(4).fill("H")],
   };
   type Tee = keyof typeof CARDS;
+  /** The match as the club holds it, which every answer carries for the screen to show (`heldAs`). */
+  const holding = (holes: (Side | "H" | null)[]) => expect.objectContaining({ holes: JSON.stringify(holes), forfeitedBy: "" });
   const TEES = Object.keys(CARDS) as Tee[];
 
   async function thirdPlace(tee: Tee) {
@@ -957,12 +959,14 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     const { id: matchId, playerAId, playerBId } = await watch.match.findFirstOrThrow({ where: { eventId: w.eventId, round: 0 }, select: { id: true, playerAId: true, playerBId: true } });
     expect([playerAId, playerBId], "FIXTURE: the two beaten semi-finalists, Dee first").toEqual([w.id.Dee, w.id.Cal]);
     const isWonBy = (side: Side) => watch.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(CARDS[tee](side)), scoredAt: new Date() } });
-    const clear = (showed: string) => answered(() => clearMatch(matchId, [playerAId, playerBId], showed));
+    /** The press as the list of ties makes it: the card it draws, no concession and no strokes, and who has won on it. */
+    const clear = (showed: string, drawn: Side = "A") => answered(() => clearMatch(matchId, [playerAId, playerBId], [CARDS[tee](drawn)], undefined, { A: [], B: [] }, showed));
+    const corrected = (to: (Side | "H" | null)[]) => watch.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(to), scoredAt: new Date() } });
     const holes = async () => JSON.parse((await watch.match.findUniqueOrThrow({ where: { id: matchId }, select: { holes: true } })).holes) as unknown[];
     const cleared = () => watch.auditLog.count({ where: { eventId: w.eventId, action: "match.clear" } });
     /** Cal's win being saved: one write of the match's row, by a colleague who does not hold the tournament. */
     const calWinsBehind = (press: () => Promise<Answer>) => pressedBehind(watch, (tx) => tx.match.update({ where: { id: matchId }, data: { holes: JSON.stringify(CARDS[tee]("B")), scoredAt: new Date() } }), press);
-    return { calWinsBehind, w, isWonBy, clear, holes, cleared };
+    return { calWinsBehind, w, isWonBy, corrected, clear, holes, cleared };
   }
 
   it.each(TEES)("off the %s: Dee won it 5&4 and the card shows it, so it is cleared, once", async (tee) => {
@@ -971,7 +975,7 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(await clear(w.id.Dee), "the card on the screen says that Dee won, and the club would not take it back").toMatchObject({ ok: true });
     expect(await holes()).toEqual(Array(18).fill(null));
     expect(await cleared()).toBe(1);
-    expect(await clear(w.id.Dee)).toEqual({ ok: false, error: NONE });
+    expect(await clear(w.id.Dee)).toEqual({ ok: false, error: NONE, match: holding(Array(18).fill(null)) });
   });
 
   it.each(TEES)("off the %s: the card shows Dee, and a colleague has recorded Cal since: refused, naming Cal's win, which stands", async (tee) => {
@@ -980,8 +984,28 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(await clear(w.id.Dee)).toEqual({
       ok: false,
       error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
+      match: holding(CARDS[tee]("B")),
     });
     expect(await holes(), "the colleague's result was cleared").toEqual(CARDS[tee]("B"));
+    expect(await cleared()).toBe(0);
+  });
+
+  /**
+   * WHO WON IS NOT ALL THE CARD SHOWS. Dee won it 5&4 and the desk's card says so; a colleague has since corrected it to Dee, 3&2 (three
+   * up after sixteen). The winner is the one the page showed, so the draw's question is answered yes, and the match's own still says no:
+   * this result was never on that screen.
+   */
+  it("the card shows Dee's 5&4, and a colleague has corrected it to Dee 3&2: refused, naming the 3&2, which stands", async () => {
+    const { w, isWonBy, corrected, clear, holes, cleared } = await thirdPlace("1st");
+    await isWonBy("A");
+    const threeAndTwo = [...Array<Side>(3).fill("A"), ...Array<"H">(13).fill("H"), null, null];
+    await corrected(threeAndTwo);
+    expect(await clear(w.id.Dee)).toEqual({
+      ok: false,
+      error: `This match has a result you have not seen: ${TAG} Dee won 3&2. Nothing was cleared. Reload to see it, then clear it if that is right.`,
+      match: holding(threeAndTwo),
+    });
+    expect(await holes(), "a result nobody at this desk had seen was cleared").toEqual(threeAndTwo);
     expect(await cleared()).toBe(0);
   });
 
@@ -995,6 +1019,7 @@ describe("Clear the result on the play-off for third, from the 1st tee and from 
     expect(answer).toEqual({
       ok: false,
       error: `That result has changed since this page was loaded: ${TAG} Cal beat ${TAG} Dee, so nothing was taken back. Reload to see the draw as it is.`,
+      match: holding(CARDS["1st"]("B")),
     });
     expect(await cleared()).toBe(0);
   });

@@ -39,12 +39,29 @@ export function percentBox(text: string | null | undefined): PercentBox {
 }
 
 /**
+ * WAS A LINE SAVED BY PERCENT? What is stored says so: its weights are hundredths of a percent and add up to `PERCENT_WHOLE`,
+ * which Save waits for. Shares are small whole numbers, and an even split is a weight of 1 each. Shares typed so
+ * large that they add up to exactly 10,000 open as the percentages they are; nobody's part of the bill differs.
+ *
+ * AN OLDER LINE CANNOT BE TOLD. Before 22 Dec 2026 a percentage was stored as a whole number, so 60% and 40% are 60 and 40,
+ * exactly what 60 shares and 40 shares are. Such a line goes on opening as shares, and divides as it always did.
+ */
+export function wasSplitByPercent(weights: readonly number[]): boolean {
+  return weights.reduce((sum, w) => sum + w, 0) === PERCENT_WHOLE;
+}
+
+/** Hundredths as a person writes them in a percent box, in their own number style: 5040 is "50.4", or "50,4". `percentBox` reads it back. */
+export function percentText(hundredths: number, locale: string): string {
+  return new Intl.NumberFormat(locale, latinDigits({ minimumFractionDigits: 0, maximumFractionDigits: 2 })).format(hundredths / 100);
+}
+
+/**
  * HOW FAR A SPLIT IS FROM 100%, in the member's own number style, at most 2 places and no trailing noughts ("0.4% still to
  * allocate", "0.4% over 100", "0,4% still to allocate" for a comma-decimal member). `off` is in hundredths: what is still to
  * allocate is above 0, what is over is below it. "" at exactly 100%.
  */
 export function percentOffWords(off: number, locale: string): string {
   if (off === 0) return "";
-  const figure = new Intl.NumberFormat(locale, latinDigits({ minimumFractionDigits: 0, maximumFractionDigits: 2 })).format(Math.abs(off) / 100);
+  const figure = percentText(Math.abs(off), locale);
   return off > 0 ? `${figure}% still to allocate` : `${figure}% over 100`;
 }

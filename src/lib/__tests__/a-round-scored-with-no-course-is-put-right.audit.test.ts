@@ -2,6 +2,7 @@ import "dotenv/config";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
+import { asShown } from "./as-shown";
 
 /**
  * A ROUND SCORED WITH NO COURSE IS PUT RIGHT (the golf ruling of 19 Dec 2026), on real rows: the organizer's own press, and then
@@ -28,8 +29,9 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 
 const { chooseCoursePlayed, deleteClubCourse, setEventCourses, setStageCourse } = await import("@/app/actions/courses");
 const { addCupMatch, createCupTeams, publishCupLineup, setCupPlayerTeam } = await import("@/app/actions/cup");
-const { clearRoundScores, confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
+const { confirmMatch, openCorrection, saveEvent, saveMatchHoles, saveMatchScorecard, saveScorecard, saveTeamScorecard, setRoundClosed, setRoundHandicapOverride } =
   await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
 const { loadEventState } = await import("../services/tournament");
 const { coursesToChoose } = await import("../services/round-course-put-right");
 const { roundsToPutRight } = await import("../services/course-not-chosen");
@@ -396,7 +398,7 @@ describe("a match scored with no course", () => {
   it("is worked again from its cards at the course chosen, and waits to be approved", async () => {
     const { t, id, home } = await scoredMatch();
     expect({ result: await result(id), gets: await gets(t, id) }, "fixture: eleven strokes, all square").toEqual({ result: "0 after 18", gets: [21, 10] });
-    expect(await press(() => confirmMatch(id))).toEqual(DONE);
+    expect(await press(async () => confirmMatch(id, await asShown(id)))).toEqual(DONE);
     const { question } = await choose(t, home);
     expect(question.lines).toContain(`1 match result changes and needs approving again: ${ANN} v ${BEN} was all square, now ${ANN} 1 up.`);
     expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "1 after 18", gets: [22, 10] });
@@ -413,7 +415,7 @@ describe("a match scored with no course", () => {
     // Ben is two better on the hole of stroke index 12, so the stroke Ann now gets there does not win or halve it.
     const { t, id, home } = await scoredMatch(BETTER_ON_11.map((s, i) => (i === 11 ? 3 : s)));
     expect(await result(id)).toBe("-1 after 18");
-    expect(await press(() => confirmMatch(id))).toEqual(DONE);
+    expect(await press(async () => confirmMatch(id, await asShown(id)))).toEqual(DONE);
     const { question } = await choose(t, home);
     expect(question.lines.join(" ")).not.toContain("approving again");
     expect({ result: await result(id), gets: await gets(t, id) }).toEqual({ result: "-1 after 18", gets: [22, 10] });
@@ -738,6 +740,12 @@ describe("a round that reads a course nobody chose for it", () => {
 
   /** Who won the 10th in Round 2's net skins, or null where nobody did. */
   const tenth = async (t: Made) => (await skinsPotFor(t.event, t.two, true, "full", ""))?.holes.find((h) => h.hole === 10)?.playerId;
+  /** Round 2's net skins with no card to work them on (golf ruling, 24 Dec 2026, A4). A pot nobody has made gives the same reason, so both are asked. */
+  const notWorked = async (t: Made) => {
+    const view = await skinsPotFor(t.event, t.two, true, "full", "");
+    return { made: !!view?.potId, why: view?.notWorkedOut?.why };
+  };
+  const WAITS_FOR_A_CARD = { made: true, why: "no-card" };
 
   it("side games settled in the OTHER round are asked about by its name, and their skins do move", async () => {
     const t = await played();
@@ -745,11 +753,11 @@ describe("a round that reads a course nobody chose for it", () => {
     await pay(t);
     expect(await ofMoney(t), "control: nobody has played Round 2").toEqual([]);
 
-    // Ben's 4 at the 10th. Read with no stroke index, every hole is the 18th hardest: Ann's 5 gets one and his 4 none, halved. At the first
-    // links it is stroke index 10, so his 10 strokes reach it too: 3 to her 4.
+    // Ben's 4 at the 10th. With no card nobody can say where a stroke falls, so nobody has won it. At the first links it is stroke index
+    // 10, so his 10 strokes reach it as her 21 do: 3 to her 4.
     expect(await press(() => saveScorecard(t.two, t.ann, FIVES)), "fixture: her card").toEqual(DONE);
     expect(await press(() => saveScorecard(t.two, t.ben, FIVES.map((s, i) => (i === 9 ? 4 : s)))), "fixture: his card").toEqual(DONE);
-    expect(await tenth(t), "fixture: halved").toBeNull();
+    expect(await notWorked(t), "fixture: not worked, with no card").toEqual(WAITS_FOR_A_CARD);
     expect(await ofMoney(t)).toEqual(ROUND_2_MONEY);
 
     await prisma.settlement.deleteMany({ where: { eventId: t.event } });
@@ -784,14 +792,14 @@ describe("a round that reads a course nobody chose for it", () => {
   });
 
   /**
-   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. With no stroke index
-   * every hole is the 18th hardest: 18 of Ann's 21 strokes reach her 90 and none of Ben's 10 his 77, so she is round in 72 and wins.
-   * At the first links all of them do, and he is round in 67 to her 69.
+   * What Ben is up or down in cents. With no par nobody has a birdie or an eagle, and each takes his stake back. Low net is the gross less
+   * the whole playing handicap (Rule 3.3), which needs no card: Ann 90 less 21 is 69 and Ben 77 less 10 is 67, so he wins there as he does
+   * at the first links (golf ruling, 24 Dec 2026, fifteenth sheet, A4 and item 2). It read -500 while the strokes were laid hole by hole.
    */
   it.each<[kind: string, called: string, withNoCard: number, offTheFirstLinks: number]>([
     ["birdies", "Birdie pot", 0, 500],
     ["eagles", "Eagle pot", 0, 500],
-    ["low-net", "Low net", -500, 500],
+    ["low-net", "Low net", 500, 500],
   ])("a closed round of gross match play keeps the money of its %s game: the press is refused until the round is opened", async (kind, called, withNoCard, offTheFirstLinks) => {
     const t = await grossMatchToo();
     const game = await prisma.sideGame.create({ data: { eventId: t.event, stageId: t.two, kind, buyInCents: 500, entrants: entrants(t) } });
@@ -817,9 +825,9 @@ describe("a round that reads a course nobody chose for it", () => {
     const t = await grossMatchToo();
     await prisma.skinsPot.create({ data: { eventId: t.event, stageId: t.two, net: true, buyInCents: 500, entrants: entrants(t) } });
     await closeRoundTwo(t);
-    expect(await tenth(t), "fixture: halved").toBeNull();
+    expect(await notWorked(t), "fixture: not worked, with no card").toEqual(WAITS_FOR_A_CARD);
     expect(await refused(t, f.first, await teeOf(f.first))).toBe(roundTwoPays("Skins (Net)"));
-    expect(await tenth(t), "its money did not move").toBeNull();
+    expect(await notWorked(t), "its money did not move").toEqual(WAITS_FOR_A_CARD);
     await openRoundTwo(t);
     await choose(t, f.first);
     expect(await tenth(t)).toBe(t.ben);
@@ -1138,7 +1146,7 @@ describe("the player is told on his own card", () => {
     await choose(t, home);
     const said = async () => courseChosenNotes({ eventId: t.event, stageId: t.one, roundCourseId: home, playerId: t.ben, match: await matchRow(id) });
     expect(await said()).toEqual([`Your match was worked out again with the right strokes. It was all square; now ${ANN} is 1 up. Check it and approve it.`]);
-    expect(await press(() => confirmMatch(id))).toEqual(DONE);
+    expect(await press(async () => confirmMatch(id, await asShown(id)))).toEqual(DONE);
     expect(await said()).toEqual([]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { basisFor, isStablefordFormat, weekBasis } from "../week-basis";
+import { basisFor, givesStrokes, isStablefordFormat, weekBasis } from "../week-basis";
 import { carriedForm, formatFitsRound } from "../round-choices";
 import { readSource } from "../../__tests__/source";
 import { tournamentTerms } from "../../rules";
@@ -78,6 +78,13 @@ describe("a Stableford round stored 'gross' before this is told the truth", () =
   it("reads 'Stableford (net)'", () => {
     expect(terms("Stableford", "gross")).toBe("Stableford (net)");
     expect(terms("Modified Stableford", "gross")).toBe("Stableford (net)");
+  });
+
+  /** So its card needs a stroke index (24 Dec 2026). A row that says nothing is read as net, which `basisFor` would write as gross. */
+  it("gives strokes; so does a medal that says nothing; a gross medal does not", () => {
+    for (const format of ["Stableford", "Modified Stableford"]) for (const stored of ["gross", "net", ""]) expect(givesStrokes(stored, format), `${format}, ${stored}`).toBe(true);
+    for (const stored of ["net", "both", "stableford", "", null]) expect(givesStrokes(stored, "Stroke Play"), String(stored)).toBe(true);
+    expect(givesStrokes("gross", "Stroke Play")).toBe(false);
   });
 
   it("CONTROL: a gross stroke round still reads Gross", () => {

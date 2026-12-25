@@ -6,6 +6,7 @@ import { clubHandicapBody, homeBodyId } from "../domain/handicap-body";
 import { contactGap, type ContactNeeds } from "../domain/registration-intake";
 import { askedInEighteens, eighteenHoleFigure, indexKind, kindOfFigure, saidKind, storedIndex, type StoredIndex } from "../domain/stored-index";
 import { phoneRequiredFor } from "../plans";
+import { textChoiceAfter } from "../domain/sms";
 
 /**
  * Which contact details THIS tournament requires of every member it enters.
@@ -330,7 +331,17 @@ export async function upsertMember(
       Object.assign(fill, storedIndex(input.handicap as number, kind, "manual"));
     }
     if (Object.keys(fill).length > 0) {
-      await db.member.update({ where: { id: existing.id }, data: fill });
+      // A number filled in asks "Also text me" again, in the same write, unless it is the member's own first
+      // number at their own door: the public entry, which is reached only at the address it matched by.
+      const byThePerson = writer === "public" && !!email && (existing.email || "").trim().toLowerCase() === email;
+      const contactAfter = {
+        phone: typeof fill.phone === "string" ? fill.phone : existing.phone,
+        email: typeof fill.email === "string" ? fill.email : existing.email,
+      };
+      await db.member.update({
+        where: { id: existing.id },
+        data: { ...fill, smsOptIn: textChoiceAfter(existing, contactAfter, byThePerson ? "the person" : "staff") },
+      });
     }
     return existing.id;
   }

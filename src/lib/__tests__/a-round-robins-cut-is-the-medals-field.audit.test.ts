@@ -23,7 +23,8 @@ vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
-const { clearRoundScores, generateNextRound, saveScorecard } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
+const { generateNextRound, saveScorecard } = await import("@/app/actions/tournament");
 const { savePlayCard } = await import("@/app/actions/play");
 const { strokeCutField } = await import("@/lib/services/stroke-cut");
 const { cutNowOf } = await import("@/lib/services/cut-now");

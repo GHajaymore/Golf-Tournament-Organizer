@@ -1,0 +1,51 @@
+/**
+ * WHO MAY TAKE A CONCESSION OFF WITH A TYPED RESULT (Golf Product Lead, 24 Dec 2026). THE ONE RULE.
+ *
+ * A concession ends the match when it is made and cannot be withdrawn (Rule 3.2b), so what the organizer recorded stands against
+ * a result typed on a page that did not show it: a phone with no signal, a second desk, a file. So a person's press of a result
+ * says whose concession its page drew (`concession`). Only that does: what is sent again without one says it drew none. And:
+ *
+ *   staff, the page drew this one     may take it off: that is how one recorded against the wrong name is put right
+ *   staff, any other page             it stands, and they are told; at a desk they are asked, by name
+ *   a player, whatever the page drew  it stands: it is the organizer's record, and only the organizer changes it
+ *   a file                            it stands: a file names no page
+ *   in a cup                          it is the organizer's to undo there, and the result is stored beside it, as before this
+ *
+ * Asked of the row as the door READ it. The write asks the row for the same column again, so one recorded in between is not
+ * written over, and is asked about here a second time (`landedMeanwhile`). The table is worked by hand in `concession-stands.test.ts`.
+ */
+import { cleanShowed } from "./drawn-as-seen";
+
+/** Whose press it is. The Committee at a desk or on a phone; a player; a file of results. */
+export type Pressing = "staff" | "player" | "file";
+/** `none`: nothing to ask. `gone`: the page drew one and there is none now. `kept-in-cup`: stored beside it. `stands`: nothing is written. `may-go`: this result takes it off. */
+export type Standing = "none" | "gone" | "kept-in-cup" | "stands" | "may-go";
+
+/** What `Match` holds of it: the side that lost without playing it out, and whether that is because it was not there. */
+type OnTheRow = { forfeitedBy?: string | null; absentSide?: string | null };
+
+/** A league's pair that did not turn up, and lost. It is in the same column as a concession, and nobody conceded. */
+export function lostByAbsence(m: OnTheRow): boolean {
+  return !!m.forfeitedBy && m.forfeitedBy === m.absentSide;
+}
+
+/** WHAT A PAGE SAYS IT DREW: "" for nobody, the side's id for a concession, and never that same id for a pair that did not turn up. */
+export function concessionMark(m: OnTheRow): string {
+  return lostByAbsence(m) ? `absent:${m.forfeitedBy}` : (m.forfeitedBy ?? "");
+}
+
+export function concessionStands(input: {
+  /** As the door read it. */
+  row: { forfeitedBy: string; absentSide: string };
+  by: Pressing;
+  /** As it was posted (`concessionMark`). What no page of ours sends says nothing, and a page that says nothing drew none. */
+  drew: unknown;
+  /** A cup session, where no score takes a concession off (`clearsConcession`). */
+  cup: boolean;
+}): Standing {
+  const { row, by, cup } = input;
+  const drew = cleanShowed(input.drew) ?? "";
+  if (row.forfeitedBy === "") return drew === "" || cup ? "none" : "gone";
+  if (cup) return "kept-in-cup";
+  return by === "staff" && drew === concessionMark(row) ? "may-go" : "stands";
+}

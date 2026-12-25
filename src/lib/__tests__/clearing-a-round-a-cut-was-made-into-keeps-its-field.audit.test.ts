@@ -18,7 +18,8 @@ vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: 
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
 vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
 
-const { clearRoundScores, generateNextRound, setRoundClosed } = await import("@/app/actions/tournament");
+const { clearAsShown: clearRoundScores } = await import("./clear-as-shown");
+const { generateNextRound, setRoundClosed } = await import("@/app/actions/tournament");
 const { strokeCutField } = await import("@/lib/services/stroke-cut");
 const { loadEventState } = await import("@/lib/services/tournament");
 const { sidePotStates } = await import("@/lib/services/expenses");

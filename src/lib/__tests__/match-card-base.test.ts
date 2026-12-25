@@ -4,6 +4,7 @@ import {
   matchCardQuestion,
   matchCardSender,
   ownWritesAfter,
+  queuedFor,
   readAfterOwnSaves,
   saidOnTheCopy,
   sendAgainstBase,
@@ -544,6 +545,19 @@ describe("a phone's own correction pressed while its last save was out (CI run 4
     // Only holes the save changed AND the row took as sent become own.
     expect(ownWritesAfter<CardCell>({ own: [undefined, undefined, 7], sent: [3, 4, 7], read: [null, 4, 7], stored: [3, 4, 7] })).toEqual([3, undefined, 7]);
     expect(ownWritesAfter<CardCell>({ own: [undefined], sent: [4], read: [null], stored: [3] })).toEqual([undefined]);
+  });
+});
+
+describe("a card in the queue and a concession (queuedFor)", () => {
+  /**
+   * Only a person's press of a result says what its page drew, and a card in the queue is no such press (24 Dec 2026, second pass). It
+   * is handed one here by a call the types do not allow, because what must never come back is a copy that carries it.
+   */
+  it("a copy says nothing of a concession, whatever is handed over with it", () => {
+    const sides = { ids: ["zz-ann", "zz-bea"], names: ["zz-Ann", "zz-Bea"] } as const;
+    const copy: unknown = Reflect.apply(queuedFor, undefined, [{ strokes: [4], read: [null] }, sides, null, "zz-bea"]);
+    expect(copy).not.toHaveProperty("concession");
+    expect(copy, "CONTROL: the card, and whose it is").toEqual({ strokes: [4], read: [null], seen: sides.ids, names: sides.names });
   });
 });
 

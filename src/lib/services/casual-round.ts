@@ -2,12 +2,13 @@ import { sideNamesOf } from "@/lib/services/side-names";
 import { matchLine } from "@/lib/domain/match-line";
 import { levelMatchSteps } from "@/lib/domain/match-tiebreak";
 import type { HoleResult } from "@/lib/domain/types";
-import { boardIsStableford, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
+import { boardIsStableford, boardWaitsFor, standingRows, parseMatchTiebreakers, type EventState } from "@/lib/services/tournament";
 import { usesStandardBoard, boardKind } from "@/lib/formats";
 import { modifiedStablefordOn, type ModStablefordRow } from "@/lib/services/points-standings";
 import type { StandingRow } from "@/components/LeaderboardTable";
 import { moneyFor, roundMoneyFor, nassauStagesIn } from "@/lib/services/expenses";
 import { moneyBookOf } from "@/lib/services/money-book";
+import { netSkinsWords } from "@/lib/domain/board-without-an-index";
 import { money } from "@/lib/domain/money-format";
 import { formattingForEvent } from "@/lib/services/organization";
 
@@ -45,6 +46,8 @@ export interface CasualStanding {
   matchLine: string;
   /** A Modified Stableford round, ranked on points. Null otherwise. */
   points: ModStablefordRow[] | null;
+  /** What stands in place of the table where the round's scores cannot be worked out (`boardWaitsFor`). */
+  waits?: string | null;
   /** Everything else: the ordinary board's rows. */
   rows: StandingRow[];
   isStroke: boolean;
@@ -119,8 +122,9 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
    * to rank here yet" over two finished cards while the leaderboard had them
    * on 20 and 17. Found by the casual-round e2e spec on its first run.
    */
+  const waits = isMatchRound ? null : boardWaitsFor(state);
   const points =
-    stage && boardKind(stage.format) === "modified-stableford"
+    stage && !waits && boardKind(stage.format) === "modified-stableford"
       ? await modifiedStablefordOn(state)
       : null;
 
@@ -131,6 +135,7 @@ export async function casualStanding(state: EventState): Promise<CasualStanding>
     basis: isMatchRound ? "Holes won" : points ? "Modified Stableford points" : "Gross, net and to-par",
     matchLine: line,
     points,
+    waits,
     rows: usesStandardBoard(state.boardStage?.format) ? standingRows(state).slice(0, 8) : [],
     isStroke: state.boardIsStroke,
     isStableford: boardIsStableford(state),
@@ -172,6 +177,8 @@ export interface CasualMoney {
   positions: Array<{ name: string; text: string }>;
   /** While it is live: what the person looking has riding on it, or "". */
   stake: string;
+  /** Its net skins, in words, where they cannot be worked out: every card is in and nobody is "square" on a game that waits. "" otherwise. */
+  gamesNotWorkedOut: string;
   /** The round carries a Nassau — see `moneyWaitsFor`. */
   nassau: boolean;
   /** Every match is over and the round is still not final: a pot waits for a card (`stillToStart`). */
@@ -222,6 +229,7 @@ export async function casualMoney(eventId: string, email: string): Promise<Casua
           text: s.netCents === 0 ? "square" : `${s.netCents > 0 ? "+" : "−"}${write(Math.abs(s.netCents))}`,
         }))
       : [],
+    gamesNotWorkedOut: (round.netSkinsWait ?? []).map((game) => netSkinsWords(game, null)).join(" "),
     nassau: nassauStagesIn(sideGames).size > 0,
     cardsOwed: round.rounds.some((r) => !r.final && r.matchesTotal > 0 && r.matchesOver === r.matchesTotal),
     inDispute: round.rounds.some((r) => r.inDispute),

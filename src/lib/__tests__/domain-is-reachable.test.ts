@@ -222,11 +222,9 @@ const KNOWN_DEAD: string[] = [
   "lib/domain/bracket.ts:splitBrackets",
   "lib/domain/club-season.ts:inPlayingWindow",
   "lib/domain/cut.ts:describeCut",
-  // Row 5a (9 Dec 2026): the one division figure (the Golf Pro's ruling 3), written before its readers. 5b wires it
-  // (the draw and the round-robin cut in regroup.ts), 5d the label on Flights; each removes its line.
-  "lib/domain/division-figure.ts:divisionFigure",
+  // Row 5a (9 Dec 2026): the one division figure (the Golf Pro's ruling 3). The draw reads it since 22 Dec (fault H);
+  // 5d puts the label on Flights and removes this line.
   "lib/domain/division-figure.ts:divisionFigureLabel",
-  "lib/services/division-handicap.ts:divisionHandicaps",
   "lib/domain/expenses.ts:evenShares",
   "lib/domain/grouping.ts:groupAvgHandicap",
   "lib/domain/grouping.ts:groupCountFor",

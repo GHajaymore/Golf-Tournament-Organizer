@@ -1,6 +1,7 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { completeAnyway } from "./complete-anyway";
 
 /**
  * A CASUAL ROUND IS NEVER COMPLETED (the Tournament Director, 16 Nov).
@@ -92,7 +93,7 @@ describe("the public action refuses to complete a casual round, and stores nothi
     const res = await setEventStatus(session.eventId, "completed");
     expect(res).toEqual({ ok: false, error: CASUAL_IS_NEVER_COMPLETED });
     // Even with every confirmation a caller could send.
-    expect(await setEventStatus(session.eventId, "completed", true, true)).toEqual({ ok: false, error: CASUAL_IS_NEVER_COMPLETED });
+    expect(await completeAnyway((yes) => setEventStatus(session.eventId, "completed", true, yes))).toEqual({ ok: false, error: CASUAL_IS_NEVER_COMPLETED });
     expect(await read(id)).toEqual(before);
   });
 

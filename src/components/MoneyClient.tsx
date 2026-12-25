@@ -1,6 +1,6 @@
 "use client";
 import { figureOr, readDecimal } from "@/lib/domain/decimal-text";
-import { PERCENT_WHOLE, percentBox, percentOffWords } from "@/lib/domain/percent-split";
+import { PERCENT_WHOLE, percentBox, percentOffWords, percentText, wasSplitByPercent } from "@/lib/domain/percent-split";
 import {
   EXPENSE_CATEGORIES,
   expenseCategoryLabel,
@@ -244,6 +244,12 @@ export function MoneyClient({
     paidOff === 0;
 
   /**
+   * How it divides is asked of two people or more. By amounts or by percent it is still drawn when one is left: their box has to
+   * come to the whole bill before Save, and with the boxes gone nothing on the screen said why Save was off.
+   */
+  const asksHowItDivides = shareIds.length > 1 || (shareIds.length === 1 && (splitMode === "exact" || splitMode === "percent"));
+
+  /**
    * Put the form back to empty.
    *
    * Every field, not just the two that were being cleared. Leaving the split
@@ -300,6 +306,11 @@ export function MoneyClient({
       setTyped(
         Object.fromEntries(lines.map((s) => [s.playerId, plain(s.exactCents ?? 0)])),
       );
+      setWeights({});
+    } else if (wasSplitByPercent(lines.map((s) => s.weight))) {
+      // Saved by percent, so it opens by percent. Opened as shares, somebody added was 1 share beside 5,000 and all but free.
+      setSplitMode("percent");
+      setTyped(Object.fromEntries(lines.map((s) => [s.playerId, percentText(s.weight, locale)])));
       setWeights({});
     } else {
       // Weights of all 1 are an even split; anything else was deliberate.
@@ -392,7 +403,10 @@ export function MoneyClient({
   };
 
   // A game still open can move any figure in a list of payments, so the list never reads as the last word.
-  const stillOpen = stillToSettle(view.waitingContests, view.gamesWait && view.transfers.length + view.settlements.length > 0);
+  const aList = view.transfers.length + view.settlements.length > 0;
+  // Net skins with no stroke index are named, with their round: no card returned ends that wait, so "not final yet" says too little.
+  const netSkinsWait = aList ? view.netSkinsWait : [];
+  const stillOpen = [...netSkinsWait, stillToSettle(view.waitingContests, view.gamesWait && aList && netSkinsWait.length === 0)].filter(Boolean).join(" ");
   const potsHeld = potsWaitForResults(view.heldPots ?? 0);
   const owed = view.netCents > 0;
 
@@ -799,7 +813,7 @@ export function MoneyClient({
               sent 1s, so a single room against three twins, or two rooms at
               different rates, had to be faked as separate expenses. All four
               ways are now offered, because a weekend generates all four. */}
-          {shareIds.length > 1 && (
+          {asksHowItDivides && (
             <div className="field">
               <span className="field-caption" id="exp-split-caption">Split</span>
               <div className="seg" role="group" aria-labelledby="exp-split-caption">
@@ -823,7 +837,7 @@ export function MoneyClient({
             </div>
           )}
 
-          {shareIds.length > 1 && splitMode !== "evenly" && (
+          {asksHowItDivides && splitMode !== "evenly" && (
             <div style={{ display: "grid", gap: 6 }}>
               {shareIds.map((id) => {
                 const p = view.field.find((f) => f.id === id);

@@ -69,7 +69,7 @@ const VIEW: MoneyView = {
   rounds: [],
   contests: [],
   waitingContests: [],
-  gamesWait: false,
+  gamesWait: false, netSkinsWait: [],
   sideGames: [],
   gameLines: [],
   used: true,

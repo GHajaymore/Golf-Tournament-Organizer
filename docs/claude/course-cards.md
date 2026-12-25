@@ -135,7 +135,14 @@ purpose: the pars are worth having). It is a card for GROSS scoring and not for 
 - A round MOVED after publishing is asked the same question (H13-11, 18 Dec 2026): `venueAsked` hands `roundCardLines` the round as
   it would be, and refuses with `movedCardRefusal`. Not a draft, nor a casual round (its home moves with it). A single MATCH given its
   own course (`setMatchCourse`) is not asked yet.
-- Test: `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
+- A round CHANGED after publishing is asked it too (24 Dec 2026): a new format, or gross made net, that the card cannot score is refused
+  (`cardStopsTheChange`), and so is the first card of strokes (`courseNotChosenRefusal`). A round already scored off such a card shows words in
+  place of its points or net scores (`boardWaitsFor`), and the answer **Keep** is not offered when its card is saved: there is no old card to keep.
+- Nothing is made up from the noughts once the tournament is completed either (24 Dec 2026, the fifteenth sheet): **Make results final** asks first and
+  names the round and the course; after the yes nobody is placed, and the words stay. An index saved later gives such a tournament its result, completed or
+  not (`howItIsKept`). One completed before the day this shipped (`BOARDS_NEED_AN_INDEX_ON`, `rule-dates.ts`) stays as it was published. The yes to that
+  question is its own words, so one that has changed since is asked again. Best net on a board not ranked on net waits with no card at all too, and says which is missing. Net skins wait for the index, or for the card (`docs/claude/money.md`).
+- Test: `a-format-that-needs-a-card-its-course-lacks.audit.test.ts`, `domain/__tests__/no-index-no-strokes.test.ts`, the `matrix.test.ts` cell, `launch-needs-the-course-card.audit.test.ts`, `a-live-round-moves-only-to-a-carded-course.audit.test.ts`.
 - Still open (not this change): the pages that print stroke dots (`entry/page.tsx`, `play/page.tsx`) and `?? 18` per-hole
   defaults (Brief B1, below), and the library's `hasCard` flag, which still counts pars + zero index as a card for DISPLAY.
 
@@ -173,6 +180,29 @@ by a shorter one) or a hole holds the stored 0.
 - Owed: the readers in OWED; the to-par on the cards and `ranked-score.ts` reading `parKnown`; the board pricing an
   index-less hole fail-closed (P44-B1c, due 13 Dec 2026, in #1407 and #1381/#1392).
 
+## A copy plays today's card; a take writes only what was checked (P-COPY-CARD, D22, 22 Dec 2026)
+
+The Golf Product Lead's ruling of 22 Dec 2026.
+
+- **A copy plays the course as the club has it today** (`domain/copied-course.ts`, the one rule; `cloneEvent` writes it).
+  A card KEPT on a tournament ("Keep those results as they were", or a completed one's, which stays under "Score those
+  results again" too) remembers which course it was kept from by id (`Event.fromCourseId`, a plain column that outlives the course). Its copy points at that course
+  and holds no card of its own, so a correction made later reaches it. A card typed only for that tournament (nothing
+  remembered) comes across as typed. Never by name: two courses with one name are two courses.
+- **The course no longer in the club's courses** (it can only go once nothing scored is worked out from it, `mayBeDeleted`):
+  the copy has NO course and NO card, keeps the name as text, and its
+  Event details, its home's Now and its one job ask for the course (`courseGoneFrom`); launch stops on the missing card as
+  before. It never re-attaches to a course added again under the same name. Event details draws the course line empty, and that empty
+  line sent back with another change is no answer: the name and the memory stay until a course is chosen or typed (`saveEvent`). The Copy last event card says which before
+  the press (`copyCourseNote`): an older card, or a course no longer there.
+- Copies made before this carry the old card and are left alone (follow-up: count them read-only).
+- **The directory take** (`applySourceCard`, `domain/take-as-checked.ts`) is told both cards the check compared (`press`, REQUIRED:
+  `saw`, the club's, and `shown`, the directory's, handed back by `checkCourseAgainstSource`). The club's scoring card is compared
+  FIRST, before the directory is asked, then the directory's. Either moved: nothing is written (no card, no checked mark, no
+  keep-history, no re-score), the refusal is said where Take was pressed, and Check source is offered again. The club's half says
+  the Check source sentence (`checkSourceAgain`, 23 Dec, which replaced the ruling's first words for it); the directory's, `DIRECTORY_CARD_CHANGED`. Yardage alone never refuses: nothing scores off it. The same take pressed again, once
+  its card is the club's, is not a change: it is how a take that could not finish its matches or prizes is finished (H13-2).
+
 ## A corrected card works its matches again (H13-2, 18 Dec 2026)
 
 "Re-score them on the new card" was true of a medal, which is added up as it is read, and not of a match: `Match.holes`
@@ -205,7 +235,8 @@ is now the one write of a course's pars and index on a course already held, from
   the tournament plays one typed for it, the typed card stays. The course's empty card used to be written over that typed one. A round
   still to play is given the course by name (`roundsToPlayOn`), so it is played on the corrected card wherever that is a whole one.
 - It is not offered, and is refused if it is sent, where it cannot be done: a round or a match played there away from the
-  tournament's own course (it carries no card), or a round scored with no card at all (there is none to keep). The question names
+  tournament's own course (it carries no card), or a round scored with no card at all (there is none to keep),
+  or on a card with no stroke index where the round gives strokes or a net skins pot with a stake waits on it. The question names
   each tournament under its own reason. Gross match play with no side game worked off the card needs no card and stops nothing.
 - The question is asked again when the card is written, with every tournament at the course locked: one scored during the press is
   asked about before the card under it changes, and nothing is kept for the others until it is answered.

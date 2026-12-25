@@ -1180,6 +1180,13 @@ model Event {
   customPars        String  @default("")
   customYards       String  @default("")
   customStrokeIndex String  @default("")
+  /**
+   * THE CLUB COURSE THIS TOURNAMENT'S OWN CARD WAS KEPT FROM (P-COPY-CARD, 22 Dec 2026). Written when "Keep those results as
+   * they were" cuts the link to a corrected course, and when a completed or archived tournament keeps its card (`keepItsCard`). A plain
+   * id, not a relation, so it outlives the course. "" for a card typed for the tournament. Read by a copy (`copiedCourse`,
+   * `domain/copied-course.ts`): the copy follows that course as the club has it today, or has no course when it is gone.
+   */
+  fromCourseId      String  @default("")
   regDeadline       String
   /// The first day entries are taken (yyyy-mm-dd), or "" for "as soon as self
   /// sign-up is on". Read by `registrationStatus` alongside `regDeadline`.
@@ -2544,6 +2551,10 @@ model Match {
    * is still the card it names: entering the card hole by hole replaces
    * `holes` and so clears it. Read through `readResultOnly`
    * (domain/result-only.ts), never parsed by hand.
+   *
+   * Or, since 19 Dec 2026, a JSON object saying that `holes` is what the
+   * match's own stroke cards made (`isWorkedFromCards`), so a later stroke is
+   * not refused as if somebody had entered it. That is no Final result.
    */
   resultOnly  String @default("")
   /**
@@ -2556,6 +2567,16 @@ model Match {
    * simply the match that was played.
    */
   absentSide  String @default("")
+  /**
+   * THE ENTRY KEPT UNDER SCORES (19 Dec 2026). A match somebody entered, that a
+   * stroke card then went over: what it said, whose it was, and the cards as
+   * they were, so the club puts it back in the save that takes the last of
+   * those scores off. A JSON object, or "" for nothing kept. Read through
+   * `keptUnder` (domain/entry-under.ts), never parsed by hand: it counts only
+   * while `holes` is what was written in its place. Every other write of a
+   * result empties it.
+   */
+  under       String @default("")
 
   /**
    * The venue this particular match was played at.

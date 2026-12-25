@@ -26,6 +26,8 @@
   constrains the track, not the item. Anything wide (tables, scorecards) gets its own
   `overflow-x: auto` wrapper, so the page body never scrolls sideways.
 
+**Where the two grounds are written (25 Dec 2026):** `src/lib/theme-grounds.ts`, a leaf with no imports. `themes.ts` passes them on, so read them from there as before. `global-error.tsx` reads the leaf: it is in every page's scripts, and through `themes.ts` it brought the whole colour system (5 KB compressed) to every phone. `the-console-shell-stays-light.test.ts` holds both.
+
 ## Moved from CLAUDE.md (20 Nov 2026): Design
 
 Two grounds, one set of tokens (`DARK_GROUND`, `LIGHT_GROUND` in `src/lib/themes.ts`); components read

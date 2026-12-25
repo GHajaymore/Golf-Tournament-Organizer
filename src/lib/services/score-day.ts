@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { clubToday } from "@/lib/domain/club-clock";
 import { logAudit } from "@/lib/services/action-shared";
@@ -68,9 +69,13 @@ export async function markResumedDay(eventId: string, withResult: ReadonlySet<st
   if (stopped) await markScoreDay(eventId, stopped.id);
 }
 
-/** The last instant a score went on, by round, for each of these events. The caller turns it into the CLUB's day (`clubToday(zone, at)`). */
-export async function lastScoredAt(eventIds: readonly string[]): Promise<Map<string, Date>> {
-  const rows = await prisma.auditLog.groupBy({
+/**
+ * The last instant a score went on, by round, for each of these events. The caller turns it into the CLUB's day (`clubToday(zone, at)`).
+ * `db`: the transaction it is asked on, where the caller holds one. Read on the shared client from behind a lock, a tee press waited
+ * for a second connection while everybody who needed that tournament waited for the press (row 51).
+ */
+export async function lastScoredAt(eventIds: readonly string[], db: Pick<Prisma.TransactionClient, "auditLog"> = prisma): Promise<Map<string, Date>> {
+  const rows = await db.auditLog.groupBy({
     by: ["detail"],
     where: { eventId: { in: [...eventIds] }, action: SCORE_DAY_ACTION },
     _max: { createdAt: true },

@@ -7,7 +7,7 @@ import { landsFreely } from "./lands-in-between";
  * comes in by: the player app, an organizer's phone, the round code, and Score entry at the desk.
  *
  * Ann v Bea, eighteen holes, level. "Ann won 3&2" is on the match, the desk clears it, and a screen that still draws it sends it
- * again by itself. Worked from the Golf Product Lead's ruling of 24 Dec 2026, never from the code:
+ * again by itself: a phone does, and Score entry, which does not, is held to the same answer. Worked from the Golf Product Lead's ruling of 24 Dec 2026, never from the code:
  *
  * - a result nobody pressed is never written over a blank match, whether a Clear or "play it later" made it blank;
  * - she is told so in one sentence, and Recent changes has the Clear's own line and none for the send that was refused;
@@ -66,7 +66,7 @@ const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/
 const { markAbsentPair } = await import("@/app/actions/league");
 const { recentChanges } = await import("@/lib/services/recent-changes");
 const { marginToHoles } = await import("@/lib/domain/match");
-const { SIGNED_OFF_MATCH_REFUSAL } = await import("@/lib/domain/pending-card");
+const { MATCH_CHANGED_ELSEWHERE } = await import("@/lib/domain/pending-card");
 const { readResultOnly } = await import("@/lib/domain/result-only");
 
 type Won = "A" | "B" | "H" | null;
@@ -183,7 +183,8 @@ async function theDesk<T extends { ok: boolean; error?: string }>(press: () => P
     Object.assign(session, was);
   }
 }
-const theDeskClears = () => theDesk(() => clearMatch(arena.matchId));
+/** A Clear takes off what its page shows and nothing else, so it says what that is: the holes, and that nobody had conceded. */
+const theDeskClears = () => theDesk(async () => clearMatch(arena.matchId, undefined, [(await row()).holes], ""));
 /** An absence can be recorded only on a match with nothing on it, so the desk clears it first. */
 const playedLater = async () => {
   await theDeskClears();
@@ -200,7 +201,7 @@ type Door = {
 };
 const signedIn = {
   byCode: false,
-  result: (winner: Won, margin: string, from: Won[][], ...says: unknown[]) => resultSignedIn(arena.matchId, winner, margin, null, from, undefined, undefined, ...says),
+  result: (winner: Won, margin: string, from: Won[][], ...says: unknown[]) => resultSignedIn(arena.matchId, winner, margin, null, from, undefined, undefined, "", ...says),
   tap: (card: Won[], read: Won[]) => holesSignedIn(arena.matchId, card, read),
 };
 const DOORS: Door[] = [
@@ -217,15 +218,15 @@ const DOORS: Door[] = [
     name: "Score entry at the desk",
     byCode: false,
     holds: () => is("desk", "admin"),
-    result: (winner, margin, from, ...says) => inWords(resultAtTheDesk(arena.matchId, winner, margin, null, from, undefined, ...says)),
+    result: (winner, margin, from, ...says) => inWords(resultAtTheDesk(arena.matchId, winner, margin, null, from, undefined, "", ...says)),
     tap: (card, read) => inWords(holesAtTheDesk(arena.matchId, card, [read])),
   },
 ];
 
-const row = async () => {
+async function row() {
   const m = await prisma.match.findUniqueOrThrow({ where: { id: arena.matchId } });
   return { holes: JSON.parse(m.holes) as Won[], result: readResultOnly(m) !== null, absentSide: m.absentSide, forfeitedBy: m.forfeitedBy };
-};
+}
 const NOTHING = { holes: BLANK, result: false, absentSide: "", forfeitedBy: "" };
 const ANN_WON = { ...NOTHING, holes: R, result: true };
 const changes = () => recentChanges(arena.eventId, { take: 200 });
@@ -368,7 +369,7 @@ describe.each(DOORS)("a league match to be played later, and $name", (door) => {
     await annWon(door, league);
     await thirdIsIn(door);
     meanwhile.run = () => landsFreely(playedLater);
-    expect(await personPresses(door), "the press was said to be saved, and the match had changed under it").toMatchObject({ ok: false, error: SIGNED_OFF_MATCH_REFUSAL });
+    expect(await personPresses(door), "the press was said to be saved, and the match had changed under it").toMatchObject({ ok: false, error: MATCH_CHANGED_ELSEWHERE });
     expect(meanwhile.ran, "CONTROL: the absence never landed in between, so this step did not run").toBe(1);
     expect(await row(), "CONTROL: nothing was written by the first press").toEqual({ ...NOTHING, absentSide: arena.beasSide });
     expect(await personPresses(door), "a match to be played later has been played, and its result was refused").toMatchObject({ ok: true });

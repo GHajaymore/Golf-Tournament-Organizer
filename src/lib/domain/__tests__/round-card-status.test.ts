@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asksItsMatches, missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, type CardSource } from "../round-card-status";
+import { asksItsMatches, launchCardsRefusal, matchesWithNoCard, missingCardsNotice, missingCardsRefusal, movedCardRefusal, roundCardStatus, staysAsItIsRefusal, type CardSource } from "../round-card-status";
 
 /**
  * WHETHER A ROUND HAS THE CARD ITS FORMAT SCORES WITH (Ajay, 2026-09-28).
@@ -118,6 +118,75 @@ describe("the matches are read for a round exactly where they decide its answer"
     expect(asksItsMatches({ ...base, round: netMatch, roundVenue: card() })).toBe(false);
     expect(asksItsMatches({ ...base, round: grossMatch })).toBe(false);
     expect(asksItsMatches({ ...base, round: netMatch })).toBe(true);
+  });
+});
+
+describe("a match at a course of its own (L1, L2)", () => {
+  const noIndex = card({ name: "zz-Bare", hasIndex: false });
+  const at = (venue: CardSource | null, hasResult = false) => ({ venue, hasResult });
+
+  it("a net match with no result at a course with no stroke index is found, whatever stands beside it", () => {
+    const bare = at(noIndex);
+    expect(matchesWithNoCard(netMatch, [at(card()), bare, at(null)])).toEqual([bare]);
+    expect(matchesWithNoCard(netMatch, [at(card({ hasCard: false, hasIndex: false }))])).toHaveLength(1);
+  });
+
+  it("CONTROLS a gross match needs no card, a match that names no course is the round's to answer, and a result stands", () => {
+    expect(matchesWithNoCard(grossMatch, [at(noIndex)])).toEqual([]);
+    expect(matchesWithNoCard(netMatch, [at(null), at(card()), at(noIndex, true)])).toEqual([]);
+  });
+
+  const TAIL = "Add the card in the course library on Event details, or press Change for this match on Score entry and choose another course, then";
+  const one = { label: "Round 1", course: "zz-Bare", matches: [{ course: "zz-Bare", count: 1, named: "zz-Pat v zz-Quin" }] };
+
+  it("publishing names the match and its course, never the round at that course, and says the way out once", () => {
+    expect(launchCardsRefusal([one])).toBe(`zz-Pat v zz-Quin in Round 1 is at zz-Bare, which has no course card with par and stroke index, and this round is scored with them. ${TAIL} publish.`);
+    const two = { ...one, matches: [{ course: "zz-Bare", count: 3, named: "" }, { course: "zz-Moor", count: 1, named: "" }] };
+    expect(launchCardsRefusal([two])).toBe(
+      "3 matches in Round 1 are at zz-Bare, which has no course card with par and stroke index, and this round is scored with them. " +
+        `A match in Round 1 is at zz-Moor, which has no course card with par and stroke index, and this round is scored with them. ${TAIL} publish.`,
+    );
+    expect(missingCardsRefusal([one]), "a round with its card is never told it needs one").toBeNull();
+    expect(missingCardsNotice([one])).toEqual({ title: "A course card is missing", words: launchCardsRefusal([one]), library: true });
+  });
+
+  it("a round without its own card and a match without its are both said", () => {
+    const bare = { label: "Round 2", course: "zz-Ardmore" };
+    expect(launchCardsRefusal([bare, one])).toBe(`${missingCardsRefusal([bare])} ${launchCardsRefusal([one])}`);
+    expect(launchCardsRefusal([])).toBeNull();
+  });
+
+  const SCORING = { as: "gross", again: "scoring", asksAnOrganizer: false } as const;
+  const MEDAL = { as: "Stroke Play", again: "format", asksAnOrganizer: false } as const;
+
+  it("a gross round that may not go net says it stays gross, and why: the round's own course first", () => {
+    expect(staysAsItIsRefusal(one, false, SCORING)).toBe(`Round 1 stays gross: zz-Pat v zz-Quin is at zz-Bare, which has no course card with par and stroke index. ${TAIL} change the scoring again.`);
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "zz-Moor" }, true, SCORING)).toBe(
+      "Round 1 stays gross: zz-Moor has no course card with par and stroke index. Add the card in the course library on Event details, then change the scoring again.",
+    );
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "", unchosen: true }, true, SCORING)).toBe(
+      "Round 1 stays gross: the tournament has more than one course, so choose this round's by name, then change the scoring again.",
+    );
+  });
+
+  /** The words of the golf ruling of 24 Dec 2026, thirteenth sheet, 1, typed here and not built from the code's own pieces. */
+  it("a round whose new format its card cannot score says which format it stays, and the control to press again", () => {
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "zz links" }, true, MEDAL)).toBe(
+      "Round 1 stays Stroke Play: zz links has no course card with par and stroke index. Add the card in the course library on Event details, then change the format again.",
+    );
+    expect(staysAsItIsRefusal({ label: "Round 1", course: "zz links" }, true, { ...MEDAL, asksAnOrganizer: true })).toBe(
+      "Round 1 stays Stroke Play: zz links has no course card with par and stroke index. Ask an Organizer to add its card in Event details → Courses, then change the format again.",
+    );
+    expect(staysAsItIsRefusal({ label: "Week 3", course: "" }, true, MEDAL)).toContain("Week 3 stays Stroke Play: the tournament's own course has no course card");
+  });
+
+  it("an assistant is never sent to a course library, whichever course has no card", () => {
+    for (const itself of [true, false]) {
+      const said = staysAsItIsRefusal(one, itself, { ...MEDAL, asksAnOrganizer: true });
+      expect(said).toContain("Ask an Organizer to add");
+      expect(said).not.toContain("library");
+      expect(said.endsWith("then change the format again.")).toBe(true);
+    }
   });
 });
 

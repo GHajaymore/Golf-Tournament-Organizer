@@ -49,7 +49,9 @@ import { loadEventState, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { bothPairsAbsent } from "../domain/absent-pair";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
-import { completedBefore, SIDE_GAME_RULES_FROM, type CompletedOn } from "../domain/rule-dates";
+import { BOARDS_NEED_AN_INDEX_FROM, completedBefore, SIDE_GAME_RULES_FROM, type CompletedOn } from "../domain/rule-dates";
+import { listCanStillChange, whyNoStrokes, type GameNotWorkedOut } from "../domain/board-without-an-index";
+import { cardGrossTotal } from "../domain/card-gross";
 import { moneyPeople, whoPlayed } from "./playing-history";
 import { onePerson } from "../domain/one-person";
 import { matchIsOver, sideThatConceded } from "../domain/match";
@@ -222,6 +224,12 @@ export interface MoneyView {
    */
   gamesWait: boolean;
   /**
+   * The rounds whose net skins wait for a card with a stroke index (golf ruling, 24 Dec 2026), each in the sentence said over the
+   * settle-up: they are among `gamesWait`, and no card returned ends that wait. A player is told of the games he is shown.
+   * REQUIRED, so a screen that draws the list has it to say.
+   */
+  netSkinsWait: string[];
+  /**
    * The pots the cards settle, for the player screen.
    *
    * Listed so somebody can put their own name down for the birdie pot without
@@ -349,6 +357,12 @@ export interface RoundFinality {
    * casual round, where nobody signs. The screen names the round for what it waits on when every hole is in.
    */
   cardsToReturn: number;
+  /**
+   * Every hole is in, and the round's money waits only for the committee to CLOSE it: a side's stroke-play card is held,
+   * and nobody can return one before then (`PlayerStrokes.bySide`; Golf Product Lead, 24 Dec 2026). For the words only:
+   * `cardsToReturn` holds the money, and counts these cards too. False while a card is still to come.
+   */
+  waitsForTheClose: boolean;
 }
 
 /**
@@ -366,8 +380,11 @@ export function nassauStagesIn(
 export function roundMoneyFinality(input: {
   stageId: string;
   holeCount: number;
-  /** `returned` REQUIRED (`PlayerStrokes.returned`): a card only written down holds the money (`cardHoldsTheMoney`). */
-  cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean; returned: boolean }>;
+  /**
+   * `returned` REQUIRED (`PlayerStrokes.returned`): a card only written down holds the money (`cardHoldsTheMoney`).
+   * `bySide` REQUIRED (`PlayerStrokes.bySide`): a side's stroke-play card, which only the close returns.
+   */
+  cards: ReadonlyArray<{ stageId: string; strokes: string; playerId?: string; disputed?: boolean; returned: boolean; bySide: boolean }>;
   /**
    * The round's cards are signed at all (`signsCards(event.shape)`): false on a casual round, where every hole in is final.
    * REQUIRED, so no caller can leave the returned-card rule out, or put it on a round nobody signs.
@@ -565,8 +582,12 @@ export function roundMoneyFinality(input: {
    * AND EVERY CARD IS RETURNED (WA-2b, 6 Dec 2026; Golf Product Lead, 22 Dec 2026, Q2 and Q3). A card only written down
    * can still change, so "every hole is in" does not settle the round until it is signed or approved: the one rule
    * (`cardHoldsTheMoney`), which a casual round is exempt from. The close and completion release it, below, as before.
+   * A side's stroke-play card is never returned before then, so its round's money waits for the close itself.
    */
-  const cardsToReturn = forStage.filter((c) => cardHoldsTheMoney({ returned: c.returned, cardsSigned: input.cardsSigned })).length;
+  const toReturn = forStage.filter((c) => cardHoldsTheMoney({ returned: c.returned, cardsSigned: input.cardsSigned }));
+  const cardsToReturn = toReturn.length;
+  const waitsForTheClose =
+    !input.roundClosed && !input.eventCompleted && fieldIn && holesReturned >= holeCount && toReturn.some((c) => c.bySide);
 
   return {
     holesReturned,
@@ -575,6 +596,7 @@ export function roundMoneyFinality(input: {
     matchesOver,
     ninesWaiting,
     cardsToReturn,
+    waitsForTheClose,
     final:
       (ninesWaiting === 0 || input.eventCompleted) &&
       roundMoneyIsFinal({
@@ -722,6 +744,8 @@ interface GameNets {
   heldPots: Set<string>;
   /** A game with money in it can still change: what it will pay is not in `nets`. A contest is asked for apart, as it is said apart. */
   waiting: boolean;
+  /** The net skins with money in them that cannot be worked out while their card is short (`SkinsPotView.notWorkedOut`). */
+  notWorkedOut: Array<{ potId: string; stageId: string; groupKey: string; entrantIds: string[]; why: GameNotWorkedOut }>;
   /** The stakes ticked as paid in on these games, and the pot that holds them (`stakesInHand`). Sums to nought. */
   inHand: Net[];
   /**
@@ -772,6 +796,7 @@ async function gameNets(
   const held = book.event;
   const holding = { casual: isMatch(held?.shape), corrected: !!held && !completedBefore(held, SIDE_GAME_RULES_FROM) };
   const inHand: Net[] = [];
+  const notWorkedOut: GameNets["notWorkedOut"] = [];
   let waiting = false;
   /**
    * The two bets on the match, kept apart for one caller.
@@ -861,6 +886,9 @@ async function gameNets(
      */
     if (view?.result?.provisional) {
       if (view.buyInCents > 0) waiting = true;
+      if (view.buyInCents > 0 && view.notWorkedOut) {
+        notWorkedOut.push({ potId: pot.id, stageId: pot.stageId, groupKey: pot.groupKey, entrantIds: pot.entrants.map((e) => e.playerId), why: view.notWorkedOut });
+      }
       if (view.inDispute) heldForDispute = true;
       continue;
     }
@@ -893,7 +921,9 @@ async function gameNets(
             // collapse itself is wanted — the template leaves a double space
             // where the singular branch contributes nothing.
             `won ${won.length === 1 ? "the" : ""} ${won.length === 1 ? "" : won.length + " holes: "}${won.join(", ")}`.replace(/\s+/g, " ").trim()
-          : "no skins won",
+          : view.notWorkedOut
+            ? "can't be worked out, stake back"
+            : "no skins won",
         cents: share.netCents,
       });
     }
@@ -1251,6 +1281,16 @@ async function gameNets(
           stakeholderIds,
           playedOn(game.stageId, cards),
         ).entrants;
+        /**
+         * LOW NET NEEDS NO STROKE INDEX (golf ruling, 24 Dec 2026, item 2). Net stroke play is the gross for the round less the
+         * playing handicap (Rule 3.3), wherever the strokes fall. So where the card cannot say, a card with every hole in is given
+         * the whole of it, and one short of a hole has no net and cannot win. Counted hole by hole nobody would be given a
+         * stroke, and it would be low gross. A tournament completed before the day keeps what it paid.
+         */
+        const onTheTotal =
+          game.kind === "low-net" &&
+          !completedBefore(state.event, BOARDS_NEED_AN_INDEX_FROM) &&
+          whyNoStrokes({ pars, strokeIndex: course.strokeIndex }) !== null;
         const potCards = cards
           .filter((c) => c.stageId === game.stageId && entrantIds.includes(c.playerId))
           .map((c) => {
@@ -1263,12 +1303,13 @@ async function gameNets(
             // Strokes received over the holes actually played, from the same
             // resolver the board totals with.
             const playing = state.strokeHandicapFor(c.playerId, c.stageId);
-            const received = strokesReceivedOnHolesPlayed(playing, strokes, course.strokeIndex, holes);
+            const received = onTheTotal ? playing : strokesReceivedOnHolesPlayed(playing, strokes, course.strokeIndex, holes);
             const pickedUp = corrected
               ? saidPickedUp(strokes, storedPickUpMarks(c.pickUpMarks, holes), pointsTableOf(stage.scoringBasis, stage.format))
               : [];
             return { playerId: c.playerId, strokes, pickedUp, strokesReceived: received };
-          });
+          })
+          .filter((c) => !onTheTotal || cardGrossTotal({ ...c, holes })?.holed === holes);
 
         const potNets = derivedNets({
           kind: game.kind,
@@ -1343,6 +1384,7 @@ async function gameNets(
   return {
     nets: [...totals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
     waiting,
+    notWorkedOut,
     inHand,
     settledBets: {
       nassau: [...nassauTotals.entries()].map(([playerId, netCents]) => ({ playerId, netCents })),
@@ -1780,6 +1822,9 @@ export async function moneyFor(
     }),
     waitingContests,
     gamesWait: gamesResult.waiting,
+    netSkinsWait: stages
+      .filter((s) => gamesResult.notWorkedOut.some((p) => p.stageId === s.id && shows({ ...p, entryMode: "opt-in" })))
+      .map((s) => listCanStillChange(roundLabel(stages, s.id) || "This round")),
     // Nassau is left out: it applies to a match rather than being a pot with
     // a door to join, and offering one would promise something to tap that
     // cannot do anything.
@@ -1985,6 +2030,11 @@ export interface RoundMoneyRow {
    * absent reads as none.
    */
   cardsToReturn?: number;
+  /**
+   * Every hole is in and a side's stroke-play card waits for the close (`RoundFinality.waitsForTheClose`), so the round is
+   * named "(every hole in, final when the round is closed)". REQUIRED: said wrongly, a club waits for cards nobody can return.
+   */
+  waitsForTheClose: boolean;
   holesReturned: number;
   holeCount: number;
   /**
@@ -2060,6 +2110,11 @@ export interface RoundMoneyView {
   anyFinal: boolean;
   /** The pots the standings settle that wait until the organizer publishes them. Absent or nought: none does. */
   heldPots?: number;
+  /**
+   * The net skins among the games he is shown that cannot be worked out until their card has its stroke index, once each: their round
+   * can be over and they have paid nobody. Optional so hand-built rows stay valid; absent reads as none.
+   */
+  netSkinsWait?: GameNotWorkedOut[];
   /**
    * Whether this tournament has any money game AT ALL — a skins pot, a side
    * game or a contest.
@@ -2142,7 +2197,7 @@ function stakeFor(
   ledger: Pick<GameNets, "settledPots" | "matchBetsOut">,
   /** Who an everyone-in pot still counts (`playedOnceRoundIsOver`). */
   counted: ReadonlySet<string> | undefined,
-  /** Only these games: on a round that is over, the pots that wait for the standings are still his stake. */
+  /** Only these games: on a round that is over, the pots that wait for the standings, or for a stroke index, are still his stake. */
   only?: ReadonlySet<string>,
 ): { games: number; cents: number } {
   const staked = (row: { readonly stageId: string; readonly buyInCents: number }) => row.stageId === stageId && row.buyInCents > 0;
@@ -2175,7 +2230,7 @@ function stakeFor(
    * asked into four bets and not paid yet — precisely the person the figure is
    * for.
    */
-  for (const p of only ? [] : pots) add(!ledger.settledPots.has(p.id), p.buyInCents);
+  for (const p of pots) if (!only || only.has(p.id)) add(!ledger.settledPots.has(p.id), p.buyInCents);
 
   for (const g of games) {
     if (only && !only.has(g.id)) continue;
@@ -2290,6 +2345,7 @@ export async function roundMoneyFor(
     seesPot({ ...pot, teeSheetJson: sheetOf.get(pot.stageId) ?? "", fieldIds: confirmedIds, mine });
   const gameLens: GameLens | undefined = lens && { held: lens.held, shown: shows };
   const heldPots = new Set<string>();
+  const netSkinsWait = new Map<string, GameNotWorkedOut>();
   // While the standings wait, what the games did for him is his and what they did for anybody else is not.
   const his = (playerId: string) => !lens?.held || playerId === me?.id;
   // A round with a Nassau is final only when its last bet is — see
@@ -2351,7 +2407,8 @@ export async function roundMoneyFor(
     // total.
     const gn = await gameNets(eventId, stage.id, gameLens);
     for (const id of gn.heldPots) heldPots.add(id);
-    const { holesReturned, matchesTotal, matchesOver, ninesWaiting, cardsToReturn } = finality;
+    for (const p of gn.notWorkedOut) netSkinsWait.set(`${p.why.why} ${p.why.course}`, p.why);
+    const { holesReturned, matchesTotal, matchesOver, ninesWaiting, cardsToReturn, waitsForTheClose } = finality;
     // Nor is the round's card final over a pot held for a dispute.
     const final = finality.final && !gn.heldForDispute;
     const nets = final ? asOne(gn.nets) : [];
@@ -2370,8 +2427,10 @@ export async function roundMoneyFor(
       stakeGames += s.games;
       stakeCents += s.cents;
     }
-    if (final && me && gn.heldPots.size > 0) {
-      const s = stakeFor(book, stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf, gn, countedIn(stage.id), gn.heldPots);
+    // On a round that is over, a pot that waits, for the standings or for its card's stroke index, is still his stake.
+    const stillIn = new Set([...gn.heldPots, ...gn.notWorkedOut.map((p) => p.potId)]);
+    if (final && me && stillIn.size > 0) {
+      const s = stakeFor(book, stage.id, me.id, fieldIds, stage.teeSheet ?? "", stakeholderIds, contestStateOf, gn, countedIn(stage.id), stillIn);
       stakeGames += s.games;
       stakeCents += s.cents;
     }
@@ -2389,6 +2448,7 @@ export async function roundMoneyFor(
       matchesOver,
       ninesWaiting,
       cardsToReturn,
+      waitsForTheClose,
       sharedBall: sharedBallRound(stage.format),
       settledSoFarCents,
       settledSoFarFrom: settled.map((s) => s.game),
@@ -2425,6 +2485,7 @@ export async function roundMoneyFor(
       .sort((a, b) => b.netCents - a.netCents),
     anyFinal: rounds.some((r) => r.final && r.standing.length > 0),
     heldPots: heldPots.size,
+    netSkinsWait: [...netSkinsWait.values()],
     // For a player, whether there is one he is shown: another group's game is not his to be told of.
     anyGame: lens
       ? contests.length > 0 ||

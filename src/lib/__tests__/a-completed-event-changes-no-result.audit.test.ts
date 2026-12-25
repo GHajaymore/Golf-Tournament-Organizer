@@ -1,6 +1,8 @@
 import "dotenv/config";
 import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
+import { asListed, asShown } from "./as-shown";
 import { PrismaClient } from "@prisma/client";
+import { cardAsShown } from "./card-as-shown";
 import { loadEventState } from "../services/tournament";
 import { reportOnThePage } from "./report-on-the-page";
 
@@ -235,17 +237,17 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
 
   it("disputeMatch (a dispute would take the result off every board)", async () => {
     await setMatchStatus("pending");
-    await refusedWhileCompleted(eventId, () => disputeMatch(matchId), matchStatus, closed("dispute a result"));
-    expect(await said(() => disputeMatch(matchId)), "CONTROL: live it disputes").toBe("");
+    await refusedWhileCompleted(eventId, async () => disputeMatch(matchId, await asShown(matchId)), matchStatus, closed("dispute a result"));
+    expect(await said(async () => disputeMatch(matchId, await asShown(matchId))), "CONTROL: live it disputes").toBe("");
     expect(await matchStatus()).toBe("disputed");
     await setMatchStatus("pending");
   });
 
   it("confirmMatch and confirmMatches", async () => {
     await setMatchStatus("pending");
-    await refusedWhileCompleted(eventId, () => confirmMatch(matchId), matchStatus, closed("confirm a result"));
-    await refusedWhileCompleted(eventId, () => confirmMatches([matchId]), matchStatus, closed("approve results"));
-    expect(await said(() => confirmMatches([matchId])), "CONTROL: live it confirms").toBe("");
+    await refusedWhileCompleted(eventId, async () => confirmMatch(matchId, await asShown(matchId)), matchStatus, closed("confirm a result"));
+    await refusedWhileCompleted(eventId, async () => confirmMatches(await asListed(matchId)), matchStatus, closed("approve results"));
+    expect(await said(async () => confirmMatches(await asListed(matchId))), "CONTROL: live it confirms").toBe("");
     expect(await matchStatus()).toBe("confirmed");
   });
 
@@ -259,15 +261,15 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
   it("the player's round-code sign-off: disputePlayMatch, confirmPlayMatch, disputePlayCard", async () => {
     await setMatchStatus("pending");
     play = { eventId, stageId: matchStage, playerId: dee, playerName: `${TAG} Dee`, roundLabel: "Round 1" };
-    await refusedWhileCompleted(eventId, () => disputePlayMatch(matchId), matchStatus, closed("dispute a result"));
-    await refusedWhileCompleted(eventId, () => confirmPlayMatch(matchId), matchStatus, closed("confirm a result"));
+    await refusedWhileCompleted(eventId, async () => disputePlayMatch(matchId, await asShown(matchId)), matchStatus, closed("dispute a result"));
+    await refusedWhileCompleted(eventId, async () => confirmPlayMatch(matchId, await asShown(matchId)), matchStatus, closed("confirm a result"));
     play = { eventId, stageId: strokeStage, playerId: bea, playerName: `${TAG} Bea`, roundLabel: "Round 1" };
     await refusedWhileCompleted(eventId, () => disputePlayCard(), () => cardStatus(bea), closed("dispute a card"));
     play = null;
   });
 
   it("approveScorecard, approveRound and reopenScorecard", async () => {
-    await refusedWhileCompleted(eventId, () => approveScorecard(strokeStage, bea), () => cardStatus(bea), closed("approve a card"));
+    await refusedWhileCompleted(eventId, async () => approveScorecard(strokeStage, bea, await cardAsShown(prisma, strokeStage, bea)), () => cardStatus(bea), closed("approve a card"));
     await refusedWhileCompleted(
       eventId,
       () => approveRound(strokeStage),
@@ -276,7 +278,7 @@ describe("a completed event's sign-off, disputes, approvals, figures and disqual
     );
     await refusedWhileCompleted(eventId, () => reopenScorecard(strokeStage, ann), () => cardStatus(ann), closed("reopen a card"));
     // CONTROL: live, each goes through.
-    expect(await said(() => approveScorecard(strokeStage, bea))).toBe("");
+    expect(await said(async () => approveScorecard(strokeStage, bea, await cardAsShown(prisma, strokeStage, bea)))).toBe("");
     expect(await cardStatus(bea)).toBe("approved");
     expect(await said(() => approveRound(strokeStage))).toBe("");
     expect(await cardStatus(cy)).toBe("approved");

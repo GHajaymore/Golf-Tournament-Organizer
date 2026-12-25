@@ -575,12 +575,20 @@ describe("flight naming and sign-off", () => {
     const regroup = stripComments(
       readFileSync(join(process.cwd(), "src", "lib", "services", "regroup.ts"), "utf8"),
     );
-    expect(regroup).toMatch(/courseHandicapMap\(/);
-    expect(regroup).toMatch(/handicap: courseHcp\.get\(p\.id\) \?\? p\.handicap/);
-    // `holesPlayed` rather than the ternary this used to pin: the rule moved
-    // into one helper on 2026-09-12 and `holes-normalised-once.test.ts` now
-    // stops it being written out again anywhere.
-    expect(regroup).toMatch(/holesPlayed\(.*\?\.holes\)/);
+    // Since 22 Dec 2026 (fault H) that handicap is the DIVISION FIGURE (ruling 3): the exact Course
+    // Handicap off the FIRST PLAYING ROUND's tees, from the one loader. Its own figure, built
+    // event-wide with no course, took the first set in the list once two courses were ticked.
+    expect(regroup).toMatch(/divisionHandicaps\(eventId\)/);
+    expect(regroup).toMatch(/handicap: divisionFigure\(figures, p\)/);
+    expect(regroup, "the flights resolve no tee of their own").not.toMatch(/courseHandicapMap\(|roundTeeId\(|rosterTeeId\(/);
+    // The loader hands the first playing round, hole count included, to the chain every round is priced by,
+    // where `holesPlayed` (one helper since 2026-09-12, `holes-normalised-once.test.ts`) makes it a nine or an eighteen.
+    const loader = readSource("src", "lib", "services", "division-handicap.ts");
+    expect(loader).toMatch(/stage: firstPlayingRound\(rounds\)/);
+    expect(loader).toMatch(/select: \{ type: true, position: true, holes: true, teeId: true, courseId: true \}/);
+    expect(loader).toMatch(/roundCourseHandicaps\(\{/);
+    // Where the tournament keeps no set it is the roster's figure (the Golf Product Lead, 23 Dec 2026), asked here and nowhere else.
+    expect(loader).toMatch(/if \(keepsNoSet\(event\)\) \{\s*return courseHandicapMap\(/);
   });
 });
 
@@ -1717,8 +1725,14 @@ describe("a round freezes the handicaps it is scored against", () => {
    * way to store a card fails this test the day it is written.
    */
   const bodies = [...actions("tournament.ts"), cardWriter(), sideCardWriter(), teamCardWriter()];
-  // `putSideCard` holds the write of a match's side card, for `writeMatchSideCard` and the results file (23 Dec 2026).
-  const stores = bodies.filter((a) => /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(/.test(a.body));
+  /**
+   * A card is stored by an upsert, or (D19-IMPORT-ONLY, 22 Dec 2026) by a compare-and-swap whose first card is an insert the
+   * unique key skips a second of: `createMany({ … skipDuplicates: true })`. A blank card made for a field (a cut) is a plain
+   * `createMany` with no skip, and is not a store of a score. `putSideCard` holds the write of a match's side card, for
+   * `writeMatchSideCard` and the results file (23 Dec 2026).
+   */
+  const STORE = /(scorecard|matchScorecard|teamScorecard)\.upsert\(|\bputSideCard\(|(scorecard|teamScorecard)\.createMany\(\{[^;]*?skipDuplicates: true/i;
+  const stores = bodies.filter((a) => STORE.test(a.body));
 
   it("finds the actions that store cards", () => {
     /**
@@ -1744,7 +1758,8 @@ describe("a round freezes the handicaps it is scored against", () => {
       // After the write, not before. Freezing first would freeze a round on a
       // card that then failed to store — and a card refused for being invalid
       // would still have stopped an organizer fixing a handicap.
-      expect(a.body.search(/scorecard\.upsert\(|\bputSideCard\(/i)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
+      expect(a.body.search(STORE)).toBeGreaterThanOrEqual(0);
+      expect(a.body.search(STORE)).toBeLessThan(a.body.indexOf("freezeRoundHandicaps("));
     });
 
     it(`${a.name} only freezes on a card that carries a score`, () => {
@@ -2185,7 +2200,7 @@ describe("confirming a match is not painted before the server answers", () => {
     expect(confirmHandler, "the promise must not be thrown away").not.toMatch(
       /void\s+confirmMatch\(/,
     );
-    expect(confirmHandler).toMatch(/await confirmMatch\(/);
+    expect(confirmHandler).toMatch(/await (?:inTurn\(\(\) => )?confirmMatch\(/);
   });
 
   it("takes the status from the server, not from the button", () => {

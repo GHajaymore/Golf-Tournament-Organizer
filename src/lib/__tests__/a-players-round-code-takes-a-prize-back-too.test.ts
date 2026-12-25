@@ -9,8 +9,8 @@ import { NO_NINES, resultOnlyColumn } from "@/lib/domain/result-only";
  * door holds (Rule 20.2e(2): the corrected score decides the prize), she is asked about again, and the player's score is
  * saved whatever happens to the prize. The same cards sent twice move nothing.
  *
- * And a result typed over a concession takes it off, as at the desk (the review of #1777): it said Saved, and the match
- * still stood as conceded. Except in a cup, where the concession is the organizer's. A HOLE is not a result: one tapped
+ * And a result typed over a concession never takes it off here: it is the organizer's record (Golf Product Lead, 24 Dec 2026),
+ * and the player is told so. In a cup it is stored beside the concession, as before. A HOLE is not a result: one tapped
  * before the concession and sent when the phone found a signal is kept, and the concession stands (Rule 3.2b(1)).
  *
  * The four doors of `actions/play.ts`, pressed over a database in memory.
@@ -117,12 +117,17 @@ describe("a score corrected from a round code takes back a prize given on the ol
 
   it.each(DOORS)("%s: the tournament is busy, so the score is saved, she is told so, and the Committee's record says the prize was not", async (_, d) => {
     d.set();
-    fake.hooks.onLock = () => {
+    // The prize's own lock, and no other: a card's save waits for the tournament on a lighter one (`a-busy-tournament-takes-no-card`).
+    let waited = 0;
+    fake.hooks.onLock = (sql) => {
+      if (!/"Event".* FOR UPDATE$/.test(sql)) return;
+      waited += 1;
       throw new Error("canceling statement due to lock timeout");
     };
     const answer = await d.moves();
     expect(answer.error, "never the event's refusal: her score is in").not.toBe(EVENT_BUSY_REFUSAL);
     expect(answer).toMatchObject({ ok: true });
+    expect(waited, "CONTROL: the prize found the tournament busy, each time it tried").toBeGreaterThan(0);
     expect(d.saved()).toEqual(d.to);
     expect(prize()).toEqual(["ann", "ann"]);
     expect(lines("prize.confirm-again")).toEqual([
@@ -133,28 +138,41 @@ describe("a score corrected from a round code takes back a prize given on the ol
 
 describe("a result typed over a concession from a round code", () => {
   const READ = holes("AAAHHHHHHHHHHHHH");
-  it("takes the concession off, the result being what she typed", async () => {
+  const STANDS = "Not saved. The organizer recorded that zz bea conceded this match, so zz ann is the winner. Reload to see it. If that is wrong, tell the organizer.";
+  it.each<[string, { concession?: string } | undefined]>([
+    ["an older page, which says nothing of it", undefined],
+    ["a page that drew it", { concession: "bea" }],
+  ])("%s: the concession stands, what she typed is not written, and she is told why", async (_page, opts) => {
     single({ forfeitedBy: "bea" });
-    expect(await P.savePlayMatchResult("m", "A", "3&2")).toMatchObject({ ok: true });
-    expect(only("Match")).toMatchObject({ forfeitedBy: "", holes: JSON.stringify(marginToHoles("A", "3&2", 18)) });
+    const answer = await P.savePlayMatchResult("m", "A", "3&2", opts);
+    expect(answer).toMatchObject({ ok: false, error: STANDS });
+    expect(answer.changed, "this is what makes a phone ask").toBeUndefined();
+    expect(only("Match")).toMatchObject({ forfeitedBy: "bea", holes: JSON.stringify(READ) });
   });
-  it("the same result again, from a phone that says what it read: it comes off, and is not answered as already there", async () => {
+  it("the same result again, from a phone that says what it read: nothing is lost, so it is already there, and the concession stands over it", async () => {
     single({});
     expect(await P.savePlayMatchResult("m", "A", "3&2")).toMatchObject({ ok: true });
     const typed = { holes: only("Match").holes, resultOnly: only("Match").resultOnly };
     Object.assign(only("Match"), { forfeitedBy: "bea" });
     const again = () => P.savePlayMatchResult("m", "A", "3&2", { readHoles: marginToHoles("A", "3&2", 18) });
     expect(await again()).toMatchObject({ ok: true });
-    expect(only("Match")).toMatchObject({ forfeitedBy: "", ...typed });
-    Object.assign(only("Match"), { attestedBy: '["ann"]' });
+    expect(only("Match")).toMatchObject({ forfeitedBy: "bea", ...typed });
+    Object.assign(only("Match"), { forfeitedBy: "", attestedBy: '["ann"]' });
     expect(await again()).toMatchObject({ ok: true });
     expect(only("Match").attestedBy, "CONTROL: nothing conceded, so it is already there and the signature stands").toBe('["ann"]');
   });
-  it("the same result and a concession, both landed while hers was on its way: she is asked, not told it is there", async () => {
+  // She was asked "Replace that?" until 24 Dec 2026. A player gets words only (Golf Product Lead, sheet r, section 3 rule 3, and
+  // sheet s, 1d point 2): what stands is the organizer's record, and hers to raise with him, never to replace.
+  it("the same result and a concession, both landed while hers was on its way: she is told who conceded, not asked, and not told it is there", async () => {
     const card = marginToHoles("A", "3&2", 18);
     single({});
     race.lands = () => void Object.assign(only("Match"), { holes: JSON.stringify(card), resultOnly: resultOnlyColumn(card, NO_NINES), forfeitedBy: "bea" });
-    expect(await P.savePlayMatchResult("m", "A", "3&2", { readHoles: READ })).toMatchObject({ ok: false, changed: { holes: card, result: true } });
+    const answer = await P.savePlayMatchResult("m", "A", "3&2", { readHoles: READ });
+    expect(answer).toMatchObject({
+      ok: false,
+      error: STANDS,
+    });
+    expect(answer.changed, "this is what makes a phone ask").toBeUndefined();
     expect(only("Match").forfeitedBy).toBe("bea");
   });
   it("a hole of her own that landed over a typed result and was taken off: naming both, the result goes back; naming one, she is asked", async () => {

@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { marginToHoles } from "@/lib/domain/match";
-import { NO_NINES, ninesToKeep, ninesWaitingMoneyLine, resultOnlyColumn, type NineResult, type ResultOnly } from "@/lib/domain/result-only";
+import { NO_NINES, ninesToKeep, ninesWaitingMoneyLine, resultOnlyColumn, workedFromCardsColumn, type NineResult, type ResultOnly } from "@/lib/domain/result-only";
+import type { HoleResult } from "@/lib/domain/types";
 import { nassauNets } from "@/lib/domain/derived-games";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { roundMoneyFinality, type RoundMoneyRow } from "@/lib/services/expenses";
@@ -90,6 +91,40 @@ describe("the sink: a round's money is not final while a Final result's Nassau n
   });
 });
 
+/**
+ * A MATCH ITS STROKE CARDS FINISHED IS NO FINAL RESULT (QA gate, 19 Dec 2026). The same column says who made it, and a Final
+ * result is over for money at once. This match is not. By hand, off the 1st: zz-Ann wins the 1st to the 5th and the 6th to
+ * the 14th are halved. She is five up with four to play, so the match is won 5&4 (Rule 3.2a(3)), and so is the front nine,
+ * five up after nine. The back nine is its own match: five halves, level, with the 15th to the 18th to come. Either of them
+ * can still win its $10, so the round's money can still change.
+ */
+describe("the sink: a match its cards finished 5&4 leaves its back nine to be played for", () => {
+  const through14: HoleResult[] = [...new Array<HoleResult>(5).fill("A"), ...new Array<HoleResult>(9).fill("H")];
+  const worked = (last4: HoleResult[]) => {
+    const holes = [...through14, ...last4];
+    return { ...storedRow("A", "5&4"), holes: JSON.stringify(holes), resultOnly: workedFromCardsColumn(holes) };
+  };
+  const asFarAsThe14th = worked([null, null, null, null]);
+
+  it("on a Nassau round it is not over, no nine is waited for as a Final result's is, and the money is not final", () => {
+    const f = finality([asFarAsThe14th], { nassau: true });
+    expect([f.matchesOver, f.matchesTotal, f.matchesDone, f.ninesWaiting]).toEqual([0, 1, false, 0]);
+    expect(f.final).toBe(false);
+  });
+
+  it("the control: zz-Bea wins the 15th and 16th and the last two are halved, so the back nine is hers and the money is final", () => {
+    const f = finality([worked(["B", "B", "H", "H"])], { nassau: true });
+    expect([f.matchesOver, f.ninesWaiting]).toEqual([1, 0]);
+    expect(f.final).toBe(true);
+  });
+
+  it("the control: with no Nassau on the round, 5&4 is the whole of it and the money is final on the 14th", () => {
+    const f = finality([asFarAsThe14th], { nassau: false });
+    expect(f.matchesOver).toBe(1);
+    expect(f.final).toBe(true);
+  });
+});
+
 describe("the player's money card says what the round waits on", () => {
   const row = (over: Partial<RoundMoneyRow>): RoundMoneyRow => ({
     stageId: "s1",
@@ -99,6 +134,7 @@ describe("the player's money card says what the round waits on", () => {
     holeCount: 18,
     matchesTotal: 1,
     matchesOver: 1,
+    waitsForTheClose: false,
     sharedBall: false,
     yourCents: 0,
     standing: [],
