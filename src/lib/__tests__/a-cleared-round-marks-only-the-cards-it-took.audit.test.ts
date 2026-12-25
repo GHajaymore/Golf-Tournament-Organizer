@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
+import type { HoleResult } from "@/lib/domain";
 import {
-  aPhone, type Answer, CARD_IN_A_MATCH, clearedThenSentAgain, clearTheRound, ids, landsUnheard, numbersLeftOn, only, OWN_BALL, prisma,
-  SIDE_IN_A_MATCH, SIDE_IN_A_MEDAL, sideDoorFor, STROKE_CARD, strokeDoorFor, toldNow,
+  aPhone, type Answer, atTheCodeOf, CARD_IN_A_MATCH, clearedThenSentAgain, clearTheRound, type Door, ids, landsUnheard, numbersLeftOn, only, OWN_BALL, prisma,
+  SIDE_IN_A_MATCH, SIDE_IN_A_MEDAL, sideDoorFor, STROKE_CARD, strokeDoorFor, TAPPED, toldNow,
 } from "./cleared-sent-again";
+
+const { savePlayMatchHoles } = await import("@/app/actions/play");
 
 /**
  * A CLEARED CARD LEAVES ITS NUMBER, AND ONLY THE CARD THAT WAS TAKEN DOES (serious row 49, 24 Dec 2026), on real rows. Worked from
@@ -79,6 +82,43 @@ describe("row 49, the control against a false alarm", () => {
   });
 });
 
+describe("row 49, a match nobody had scored, cleared with its round", () => {
+  /** zz-Cal's phone at the round's code, tapping who won each hole of that match. */
+  const calTaps =
+    (matchId: string): Door<HoleResult> =>
+    async (cells, read, from) => {
+      atTheCodeOf(ids.singles, ids.cal);
+      const res: { ok: boolean; error?: string; notIn?: number[]; writeNo?: number } = await savePlayMatchHoles(matchId, cells, { readHoles: read, from });
+      const says = res.ok ? ((res.notIn ?? []).length > 0 ? "an older press was not written" : "") : (res.error ?? "");
+      return { ok: res.ok, says, writeNo: res.writeNo, whole: res };
+    };
+
+  // CONTROL, and RED on the cure's first head: every match of the round was stamped as cleared, scored or not, so thirty matches
+  // with two scored and a whole-round Clear had twenty-eight pairs refused on their first hole.
+  it("CONTROL the whole round cleared: the first tap on a match nobody had scored, from a page opened before it, is written and nothing is said; the scored match beside it stays clear", async () => {
+    const { groupId } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { groupId: true } });
+    const other = await prisma.match.create({
+      data: { eventId: ids.event, stageId: ids.singles, groupId, round: 1, playerAId: ids.cal, playerBId: ids.dee, holes: JSON.stringify(new Array<HoleResult>(18).fill(null)) },
+    });
+    try {
+      const anns = await TAPPED.aSave();
+      const cals = aPhone<HoleResult>(other.writeNo, calTaps(other.id)).press(5, "A");
+      await landsUnheard(TAPPED, anns);
+      expect(await clearTheRound(ids.singles), "CONTROL: it was cleared").toMatchObject({ ok: true });
+      const first = await cals.send();
+      expect({ ok: first.ok, says: first.says }, FALSE_ALARM).toEqual({ ok: true, says: "" });
+      const { holes } = await prisma.match.findUniqueOrThrow({ where: { id: other.id }, select: { holes: true } });
+      expect((JSON.parse(holes) as HoleResult[])[4]).toBe("A");
+      // The scored neighbour in the same round: zz-Ann's tap from before the Clear, sent again.
+      const again = await anns.send();
+      expect(await TAPPED.held(), "a hole the committee cleared came back by itself").toEqual({ cards: [], holes: "-".repeat(18) });
+      expect(again.says, "the phone says nothing of hole 5").toMatch(/\bhole 5\b/i);
+    } finally {
+      await prisma.match.deleteMany({ where: { id: other.id } });
+    }
+  });
+});
+
 describe("row 49, the numbers a Clear leaves on the round", () => {
   /** zz-Ann's card is at number 1 and zz-Ben's at 3; zz-Cal and zz-Dee have none. */
   const twoCards = () =>
@@ -100,6 +140,19 @@ describe("row 49, the numbers a Clear leaves on the round", () => {
   it("RED zz-Ann ticked: hers alone, above her own card", async () => {
     await twoCards();
     expect(await clearTheRound(ids.medal, [ids.ann]), "CONTROL: it was cleared").toMatchObject({ ok: true });
+    expect(await numbersLeftOn(ids.medal)).toEqual({ [`p:${ids.ann}`]: 2 });
+  });
+
+  // CONTROL, and RED on the cure's first head: a blank card was "taken" and marked, so a Clear pressed twice raised the number on
+  // cards nobody had touched between, and a page opened before the press had its first score refused.
+  it("CONTROL a blank card nobody wrote on leaves nothing: only the card with a score on it leaves its number", async () => {
+    await prisma.scorecard.createMany({
+      data: [
+        { eventId: ids.event, stageId: ids.medal, playerId: ids.ann, strokes: JSON.stringify(only(5, 4)), writeNo: 1 },
+        { eventId: ids.event, stageId: ids.medal, playerId: ids.ben, strokes: JSON.stringify(new Array<number | null>(18).fill(null)) },
+      ],
+    });
+    expect(await clearTheRound(ids.medal), "CONTROL: it was cleared").toMatchObject({ ok: true });
     expect(await numbersLeftOn(ids.medal)).toEqual({ [`p:${ids.ann}`]: 2 });
   });
 

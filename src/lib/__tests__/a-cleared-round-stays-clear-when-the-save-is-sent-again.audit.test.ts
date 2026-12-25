@@ -1,5 +1,5 @@
-import { describe, it } from "vitest";
-import { CARD_IN_A_MATCH, clearedThenSentAgain, landsUnheard, SIDE_IN_A_MATCH, SIDE_IN_A_MEDAL, STROKE_CARD } from "./cleared-sent-again";
+import { describe, expect, it } from "vitest";
+import { CARD_IN_A_MATCH, clearedThenSentAgain, ids, landsUnheard, prisma, SIDE_IN_A_MATCH, SIDE_IN_A_MEDAL, STROKE_CARD } from "./cleared-sent-again";
 
 /**
  * A WHOLE ROUND CLEARED, AND THE FIRST SCORE OF A CARD SENT AGAIN: STILL CLEAR (serious row 49, 24 Dec 2026), on real rows.
@@ -20,5 +20,24 @@ describe("row 49, the whole round cleared, the first score of a card", () => {
     const save = await writer.aSave();
     await landsUnheard(writer, save);
     await clearedThenSentAgain(writer, save, writer.clearRound);
+  });
+});
+
+/**
+ * The number a match is cleared at is above every stroke card of it that the Clear takes (`numberOfAMatchClear`), as at Score entry's
+ * own Clear. One save leaves a card only one above its match, where a Clear numbered from the match alone lands on that same number
+ * and nothing shows it: so the cards are put forty on, as `a-press-on-the-whole-match-in-its-order.audit.test.ts` does.
+ */
+describe("row 49, a match cleared with its round is numbered above every card of it", () => {
+  const numberOf = async (matchId: string) => (await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { writeNo: true } })).writeNo;
+  it.each([
+    { writer: CARD_IN_A_MATCH, match: () => ids.match, putAt: (writeNo: number) => prisma.matchScorecard.updateMany({ where: { matchId: ids.match }, data: { writeNo } }) },
+    { writer: SIDE_IN_A_MATCH, match: () => ids.sideMatch, putAt: (writeNo: number) => prisma.teamScorecard.updateMany({ where: { matchId: ids.sideMatch }, data: { writeNo } }) },
+  ])("$writer.name: its cards forty on from the match, the round cleared: the match's number is above theirs", async ({ writer, match, putAt }) => {
+    await landsUnheard(writer, await writer.aSave());
+    const cardsAt = (await numberOf(match())) + 40;
+    expect((await putAt(cardsAt)).count, "CONTROL: both cards of the match").toBe(2);
+    expect(await writer.clearRound(), "CONTROL: it was cleared").toMatchObject({ ok: true });
+    expect(await numberOf(match()), "a card begun after the Clear would count through a number one of the cards it took had").toBeGreaterThan(cardsAt);
   });
 });

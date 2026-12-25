@@ -63,17 +63,26 @@ beforeEach(async () => {
 
 /** Every hole cleared, at that number, and no page known. */
 const allClearedAt = (no: number) => JSON.stringify({ h: Array.from({ length: 18 }, () => [no, null]), p: [] });
-const asKept = () => prisma.scorecard.findMany({ where: { stageId: ids.medal }, select: { writeNo: true, sends: true } });
+/** What is kept of the order beside zz-Ann's card and beside zz-Ben's. */
+const asKept = async () => {
+  const rows = await prisma.scorecard.findMany({ where: { stageId: ids.medal }, select: { playerId: true, writeNo: true, sends: true } });
+  const of = (playerId: string) => rows.filter((r) => r.playerId === playerId).map(({ writeNo, sends }) => ({ writeNo, sends }));
+  return { ann: of(ids.ann), ben: of(ids.ben) };
+};
+/** A card nobody wrote on, as it was dealt: number 0, and nothing kept. */
+const UNTOUCHED = [{ writeNo: 0, sends: "" }];
+const FALSE_ALARM = "a first score nobody ever cleared was refused, or the player told that the club changed it";
 const playersIn = async () => [...((await strokeCutField(ids.event, ids.medal)) ?? [])].sort();
 
 describe("row 49, a round a cut was made into, cleared", () => {
-  // RED: they are made new, at number 0, as if nobody had ever scored there.
-  it("RED the blank cards given back carry the Clear: its number, and every hole cleared at it", async () => {
+  // RED: it was made new, at number 0, as if nobody had ever scored there. And only hers: zz-Ben's blank card, which nobody wrote on,
+  // was never anybody's score, so it leaves nothing and is given back as it was (the second read of the cure, finding 2).
+  it("RED the blank card given back for the card that was scored carries the Clear: its number, and every hole cleared at it; the one nobody wrote on is as it was", async () => {
     await landsUnheard(STROKE_CARD, await STROKE_CARD.aSave(), ANNS_FOUR);
     expect(await STROKE_CARD.clearRound(), "CONTROL: it was cleared").toMatchObject({ ok: true });
     expect(await STROKE_CARD.held(), "CONTROL: a blank card each").toEqual(BLANK_CARDS);
-    // Hers was at 1 and his at 0, so the press is number 2 for both.
-    expect(await asKept()).toEqual([{ writeNo: 2, sends: allClearedAt(2) }, { writeNo: 2, sends: allClearedAt(2) }]);
+    // Hers was at 1, so the press is number 2.
+    expect(await asKept()).toEqual({ ann: [{ writeNo: 2, sends: allClearedAt(2) }], ben: UNTOUCHED });
   });
 
   // RED.
@@ -81,6 +90,17 @@ describe("row 49, a round a cut was made into, cleared", () => {
     const save = await STROKE_CARD.aSave();
     await landsUnheard(STROKE_CARD, save, ANNS_FOUR);
     await clearedThenSentAgain(STROKE_CARD, save, STROKE_CARD.clearRound, BLANK_CARDS);
+  });
+
+  // CONTROL, and RED on the cure's first head: every survivor's blank card was marked, so sixteen phones on the first tee and one
+  // mistaken card cleared made sixteen refusals. zz-Ann's, the scored neighbour, is the row above.
+  it("CONTROL the survivor who had not scored, on a page opened before the Clear: the first score is written, and nothing is said", async () => {
+    const bens = aPhone<number>(0, strokeDoorFor(() => ids.ben)).press(5, 4);
+    await landsUnheard(STROKE_CARD, await STROKE_CARD.aSave(), ANNS_FOUR);
+    expect(await STROKE_CARD.clearRound(), "CONTROL: it was cleared").toMatchObject({ ok: true });
+    const first = await bens.send();
+    expect({ ok: first.ok, says: first.says }, FALSE_ALARM).toEqual({ ok: true, says: "" });
+    expect(await STROKE_CARD.held()).toEqual({ cards: ["A", "B 5:4"], holes: "" });
   });
 
   // CONTROL.
@@ -121,10 +141,21 @@ describe("row 49, a round's cards dealt again", () => {
     await clearedThenSentAgain(STROKE_CARD, save, async () => (await dealTheCards(), { ok: true }), BLANK_CARDS);
   });
 
-  // RED. Hers was at 2 and his at 0, so 3 for both.
-  it("RED the cards dealt again start above the ones they replace", async () => {
+  // RED. Hers was at 2, so 3. His was never written on, so it is dealt as it was.
+  it("RED the card dealt again starts above the one it replaces, where that one was written on", async () => {
     await dealtAgain();
     await dealTheCards();
-    expect(await asKept()).toEqual([{ writeNo: 3, sends: allClearedAt(3) }, { writeNo: 3, sends: allClearedAt(3) }]);
+    expect(await asKept()).toEqual({ ann: [{ writeNo: 3, sends: allClearedAt(3) }], ben: UNTOUCHED });
+  });
+
+  // CONTROL, and RED on the cure's first head: dealing again is allowed only where no card has a score, so it is nearly always all
+  // blank cards, and every one was marked. The scored neighbour is the 4 that was taken off, above.
+  it("CONTROL the cards dealt again when nobody had scored: a page opened before it has its first score written, and nothing is said", async () => {
+    const anns = await STROKE_CARD.aSave();
+    await dealTheCards();
+    expect(await asKept()).toEqual({ ann: UNTOUCHED, ben: UNTOUCHED });
+    const first = await anns.send();
+    expect({ ok: first.ok, says: first.says }, FALSE_ALARM).toEqual({ ok: true, says: "" });
+    expect(await STROKE_CARD.held()).toEqual(ANNS_FOUR);
   });
 });

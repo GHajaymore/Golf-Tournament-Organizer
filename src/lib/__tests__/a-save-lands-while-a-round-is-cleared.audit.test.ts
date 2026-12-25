@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { aPhone, type Answer, clearTheRound, type Held, ids, landsUnheard, type MedalWriter, numbersLeftOn, SIDE_IN_A_MEDAL, STROKE_CARD, strokeDoorFor } from "./cleared-sent-again";
+import { aPhone, type Answer, clearTheRound, type Held, ids, landsUnheard, type MedalWriter, numbersLeftOn, prisma, SIDE_IN_A_MEDAL, sideDoorFor, STROKE_CARD, strokeDoorFor } from "./cleared-sent-again";
 import { landsFreely, takesTheEventLock } from "./lands-in-between";
 
 /**
@@ -90,6 +90,25 @@ describe("row 49, a save on its way while the round is cleared", () => {
     const answer = await clearedAsItWasSent(TAKES[STROKE_CARD.name], ids.medal, press.send);
     expect({ ok: answer.ok, says: answer.says }).toEqual({ ok: true, says: "" });
     expect(await STROKE_CARD.held()).toEqual({ cards: ["B 5:4"], holes: "" });
+  });
+
+  // CONTROL, the same for a side's one card (the second read of the cure, planted fault 23's twin): another side of the scramble never
+  // had a card, so the Clear took nothing of theirs. Its first card is made with no lock of the tournament, so it lands as the cards go.
+  it("CONTROL the first score of a side that had no card: written, and nothing is said", async () => {
+    const { clubGroupId } = await prisma.team.findUniqueOrThrow({ where: { id: ids.pair }, select: { clubGroupId: true } });
+    const others = await prisma.team.create({
+      data: { eventId: ids.event, stageId: ids.scramble, name: "zz-cleared-sent-again blacks", clubGroupId, members: { create: [ids.ben, ids.dee].map((playerId, position) => ({ playerId, position })) } },
+    });
+    try {
+      await landsUnheard(SIDE_IN_A_MEDAL, await SIDE_IN_A_MEDAL.aSave());
+      const press = aPhone<number>(0, sideDoorFor(() => others.id, () => "")).press(5, 4);
+      const answer = await clearedAsItWasSent(TAKES[SIDE_IN_A_MEDAL.name], ids.scramble, press.send);
+      expect({ ok: answer.ok, says: answer.says }).toEqual({ ok: true, says: "" });
+      expect(await prisma.teamScorecard.findMany({ where: { stageId: ids.scramble }, select: { teamId: true } }), "a first card that landed as the cards were taken went with them").toEqual([{ teamId: others.id }]);
+    } finally {
+      await prisma.teamScorecard.deleteMany({ where: { teamId: others.id } });
+      await prisma.team.deleteMany({ where: { id: others.id } });
+    }
   });
 });
 
