@@ -762,7 +762,7 @@ describe("the club has cleared the player's card since the page was opened", () 
     });
   });
 
-  it("and the desk that saves her card from a page older than the Clear is told so by a mark and the holes, whichever way it is sent", async () => {
+  it("CONTROL: and the desk that saves her card from a page older than the Clear is told so by a mark and the holes, whichever way it is sent", async () => {
     await withClub({ kept }, async (t) => {
       const number = await scoredAndCleared(t);
       signInDesk(t);
