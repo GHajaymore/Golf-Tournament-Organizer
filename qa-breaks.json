@@ -1,0 +1,110 @@
+[
+ {
+  "what": "SF3 (C-1) the sentence is not said beside a save that was not taken. Red: a figure on its way, and then not taken for want of signal",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        {resultsOffWords && (\n          <div style",
+  "to": "        {resultsOffWords && saveState !== \"failed\" && (\n          <div style",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF4 (C-1) with nothing to say, the line shows an icon by itself. Red: a figure on its way, and then taken",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "{saveState === \"saved\" && lineWords && (",
+  "to": "{saveState === \"saved\" && (",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF5 (C-1) said in the Saved line as well as under it. Red: 1a, said twice",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "return [done, notSaved.length > 0 &&",
+  "to": "return [done, resultsOffWords, notSaved.length > 0 &&",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF6 (C-1) said in the line of what was not saved as well as under it. Red: a hole tapped over it, 2a, said twice",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "[notTakenWords() || CANNOT_TELL_WHY, drawNote].filter(Boolean)",
+  "to": "[notTakenWords() || CANNOT_TELL_WHY, resultsOffWords, drawNote].filter(Boolean)",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF7 (C-2) a match drawn again with a concession on it is asked for a result. Red: a change of course draws the match again with a concession recorded elsewhere",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "&& !m.forfeitedBy && !m.absentSide);",
+  "to": "&& !m.absentSide);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF8 (C-2) a match drawn again with neither side there is asked for a result. Red: the same row, neither side there",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "&& !m.forfeitedBy && !m.absentSide);",
+  "to": "&& !m.forfeitedBy);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF9 (GF12 re-aimed) a concession recorded here leaves the sentence. Red: somebody concedes, recorded here, before the page is drawn again",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        offNoMore(id);\n      } catch",
+  "to": "        if (!playerId) offNoMore(id);\n      } catch",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF10 (Golf's note 3; the other way round from GF13) a concession taken back brings the sentence back. Red: the same, and the concession taken back here",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "        offNoMore(id);\n      } catch",
+  "to": "        if (playerId) offNoMore(id);\n      } catch",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF11 (C-3, GF1 re-aimed) a figure typed on the open match puts its sentence away. Red: 1b",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "setClearedOff((prev) => prev.filter((id) => id === selectedId));",
+  "to": "setClearedOff((prev) => prev.filter(() => false));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF12 (C-3, GF2 re-aimed) a press on another match keeps the sentence of the one she left. Red: 1d",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "setClearedOff((prev) => prev.filter((id) => id === selectedId));",
+  "to": "setClearedOff((prev) => prev.filter(() => true));",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "SF13 (C-3, GF3 re-aimed) with a save still out, the other match's is dropped before it was said. Red: 1k, and 1d with a figure still on its way",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "      // She has left any other match, and was told. With a save still out nothing is dropped: its answer may be the first to say it.\n      setClearedOff((prev) => prev.filter((id) => id === selectedId));\n    }\n",
+  "to": "    }\n    setClearedOff((prev) => prev.filter((id) => id === selectedId));\n",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "3b: the desk names the winner as the one who conceded. Red: the screen's rows of who gave the match up",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "const aGave = active?.forfeitedBy === active?.aId;",
+  "to": "const aGave = active?.forfeitedBy !== active?.aId;",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ }
+]
