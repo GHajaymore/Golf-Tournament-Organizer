@@ -1,0 +1,10 @@
+[
+ {
+  "what": "6 in the browser: the organizer names the play-off's winner and nobody is paid",
+  "file": "src/lib/domain/match-ending.ts",
+  "from": "if (row.playerAId && beatenIds.includes(row.playerAId)) return \"B\";",
+  "to": "if (row.playerAId && beatenIds.includes(row.playerAId)) return null;",
+  "spec": "e2e/a-play-off-for-first.spec.ts",
+  "grep": "a halved final"
+ }
+]
