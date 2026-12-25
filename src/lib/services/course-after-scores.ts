@@ -133,11 +133,11 @@ function takesFromTheCard(old: ScoringHalf, next: ScoringHalf): boolean {
   return (was.hasCard && !now.hasCard) || (was.hasIndex && !now.hasIndex);
 }
 
-/** Which half of the card this save takes, for the sentence: the pars of a card that held no stroke index are its pars alone. */
+/** Which half of the card this save takes, for the sentence: its pars alone where the card held no stroke index, or holds it still. */
 export function takenFromTheCard(old: ScoringHalf, next: ScoringHalf): TakenFromCard {
   const parsGone = parseHoleArray(old.pars) !== null && parseHoleArray(next.pars) === null;
   if (!parsGone) return "index";
-  return hasUsableIndex(old.strokeIndex) ? "both" : "par";
+  return hasUsableIndex(old.strokeIndex) && !hasUsableIndex(next.strokeIndex) ? "both" : "par";
 }
 
 /** A tournament with a round still to play, and each round's card as it was before the save. */

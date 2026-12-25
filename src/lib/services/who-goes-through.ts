@@ -81,9 +81,9 @@ export async function saveWhoGoesThrough(
           const stored = await tx.event.update({ where: { id: eventId }, data: sent, select: { bracketMode: true, bracketDraw: true } });
           if (!change) return { ok: true as const, said: "" };
           const told = await tellTheDraw(eventId, stored, by.flightsOn, tx);
-          // Where players were cut, why the draw holds fewer than the number just set (ruling, 20 Dec 2026): said at the press.
-          const cutSet = (await tx.stage.count({ where: { eventId, cutEnabled: true } })) > 0;
-          const short = cutSet ? ((await loadEventStateUncached(eventId, undefined, tx))?.drawIsShort ?? []) : [];
+          // Why the draw holds fewer than the number just set, as the Bracket says it (`drawIsShort`): the card's sentence cut or no
+          // cut, the number's line where players were cut (rulings of 20 and 24 Dec 2026).
+          const short = (await loadEventStateUncached(eventId, undefined, tx))?.drawIsShort ?? [];
           if (!told) return { ok: true as const, said: short.join(" ") };
           const detail = [whoGoesThroughRecord(change.now, change.was), told.record].filter(Boolean).join(" ");
           await tx.auditLog.create({ data: { eventId, matchId: null, actor: by.actor, action: "knockout.arrangement", detail } });

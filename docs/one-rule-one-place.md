@@ -277,8 +277,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   made with nobody ranked (`boardWaits` on `EventState`, from `givesNoStrokes` in `domain/board-without-an-index.ts`), so every reader of a place
   gets none; what stands in its place is `boardWaitsFor` for the board on show and `roundWaitsFor` for one round, drawn by `BoardWaits`.
   On the Bracket the same sentence, with what the draw does meanwhile (`nobodyDrawnWords`), stands once, cut or no cut, in place of how many can still be
-  drawn: a draw already made stays as it is, and where it holds nobody, nobody can be drawn. After a cut it answers the press that changes the number too
-  (`EventState.drawIsShort`); staff only, and only where the draw is made on cards.
+  drawn: a draw already made stays as it is, and where it holds nobody, nobody can be drawn. It answers the press that changes the number too, cut or
+  no cut (`EventState.drawIsShort`); how many can still be drawn is said there after a cut only. Staff only, and only where the draw is made on cards.
   Not a gross table, nor a tournament completed before the day the rule began (`completedBefore`, `BOARDS_NEED_AN_INDEX_FROM`, on a day of its own): that one stays as
   it was published. Whether a STORED round gives strokes is `givesStrokes` in `domain/week-basis.ts`, for the board, the course card and Keep: a Stableford stored gross does. Make results final asks first (`tournamentFacts`, the words `completingWithoutAnIndex`), and the prize list and a Best net line say why nobody has a place.
 - **A course's card is not emptied under a published round still to be played on it** (24 Dec 2026, batch b, 1): launch's question (`roundCardLines`)
@@ -289,6 +289,7 @@ handicap readers became one (counted off the diff, not the inventory). The four
   (`playedCardQuestion` in `services/corrected-card.ts`) asks only whether the figures are there at all (`parseHoleArray`). Each is right for its rule: a third door asks which. `docs/claude/course-cards.md` has the whole of it.
 - **What a draw is made on is one sentence** (`drawMadeOn` in `services/bracket-view.ts`), for the Bracket and the Draw line of Rounds & formats:
   `qualifiedDrawWords`, or `flightsDrawWords` once the field is divided (24 Dec 2026, batch b, row 2), which the plain board asks as well.
+  The Draw line says it of a knockout with nothing before it too, once the field is divided (`drawFace`, `divided`); one bracket there keeps its own words.
 - **Net skins need a stroke index; low net does not** (24 Dec 2026, the fifteenth sheet, 2): `whyNoStrokes` in `domain/board-without-an-index.ts`
   is asked at the sink. `skinsPotFor` works no net pot there (`SkinsPotView.notWorkedOut`), `gameNets` hands on why and pays nothing, and
   `netSkinsRefusal` refuses one being started or given a buy-in. Low net is the gross less the whole playing handicap, on a full card. Every sentence is in that one file.

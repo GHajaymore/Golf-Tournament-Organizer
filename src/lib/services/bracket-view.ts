@@ -284,7 +284,7 @@ export async function bracketViewFor(state: EventState, who: { isStaff: boolean 
     third,
     provisional,
     levelAtLine,
-    /** Staff only: why the draw holds fewer than the number, where players were cut (`drawIsShortWords`). */
+    /** Staff only: why the draw holds fewer than the number: the card it is made from, or that players were cut (`drawIsShortWords`). */
     drawIsShort: who.isStaff ? (state.drawIsShort ?? []) : [],
     /** Staff only: two level for the last place both came through one play-off at the cut, which did not order them (G1). */
     playOffAtTheCut: who.isStaff ? playOffAtTheCutWords(state) : [],

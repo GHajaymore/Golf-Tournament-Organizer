@@ -273,7 +273,7 @@ press is refused, in words that name the round, and nothing of it is saved. Put 
 - **A stored index of eighteen noughts** is "no index" already, so saving it again takes nothing away. Emptying the pars of such a card
   leaves the noughts where they are (only what a press changed is written), and with no pars it is no card.
 - **The words are the door's** (`CardDoor`, a required argument of `cardStillNeededRefusal`). The editor says "Not saved." and what to put
-  back: the stroke index, both, or the par alone where the card had no index to lose (`takenFromTheCard`). Take the directory's card says
+  back: the stroke index, both, or the par alone where the card had no index to lose or keeps it (`takenFromTheCard`). Take the directory's card says
   "Not taken." and to leave the card as it is: she typed nothing there, and it has no boxes. In practice that door only ever lacks a
   stroke index: a directory card with no pars is refused before this, in the directory's own reason, and the club's index is kept
   wherever the two cards are the same length, so the case is the directory's nine holes over the club's eighteen.

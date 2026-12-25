@@ -595,6 +595,7 @@ export default async function StagesPage({ searchParams }: { searchParams: Promi
           drawHref,
           cup,
           drawMadeOn: drawMadeOn(state),
+          drawDivided: !!state.flights,
           playBy: knockout ? { rounds: ties.length > 0 ? ties : null, href: drawRoom === "/stages" ? "/bracket" : drawRoom } : null,
           // A cup's two teams ARE its groups, and they are not flights.
           flights: state.groups.length > 1 && cupSettingsPlace(status.family, true) !== "rounds" ? { count: state.groups.length, by: FLIGHTS_BY[state.event.formationRule] ?? "" } : null,
