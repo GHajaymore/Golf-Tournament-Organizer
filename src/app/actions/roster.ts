@@ -7,7 +7,7 @@ import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
-import { syncPlayerAccountsOn } from "@/lib/services/player-access";
+import { grantPlayerAccounts } from "@/lib/services/player-access";
 import { upsertMember, entryContactNeeds, wholeRosterOn, MEMBER_HELD } from "@/lib/services/roster";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
 import { enteredIn, planWholeRoster, wholeRosterChanged, WHOLE_ROSTER_AFTER_PUBLISH, WHOLE_ROSTER_CASUAL, type LeftOut } from "@/lib/domain/roster-entry";
@@ -856,7 +856,7 @@ async function enterMembers(
      * different question, and every other route already enforces it: open
      * registration, addSignup, and the entry CSV import all reject a missing
      * address. This one carried the blank straight through, and the player it
-     * created never even got a sign-in account (syncPlayerAccountsOn below is
+     * created never even got a sign-in account (grantPlayerAccounts below is
      * guarded on the same field). They could not sign in, could not be
      * messaged, could not be sent a thing — a second-class entrant nobody had
      * decided to create.
@@ -926,7 +926,7 @@ async function enterMembers(
       })),
     });
     // Nobody for a blank address: that member scores with the round code.
-    await syncPlayerAccountsOn(tx, eventId, goingIn.map(({ m }) => ({ name: m.name, email: m.email })));
+    await grantPlayerAccounts(tx, eventId, goingIn.map(({ m }) => ({ name: m.name, email: m.email })));
   }
   return { added: goingIn.length, waitlisted, skipped, needContact, needPhone, noEmailYet };
 }

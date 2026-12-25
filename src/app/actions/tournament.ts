@@ -54,7 +54,7 @@ import { cleanAnnouncement, cleanAnnouncementId, cleanPinFlag, type Announcement
 import { settingsOf, effectiveScoreStatus, hasAnyHole, loadEventState, loadEventStateUncached, playingStages } from "@/lib/services/tournament";
 // The entry file's Tee column (E2, 22 Dec): matched here alone, and written by the Tees box's own action.
 import { fileTeesFor } from "@/lib/services/entry-file-tees";
-import { FILE_TEE_KEPT, FILE_TEE_LINE, fileTeeCheck, matchFileTee } from "@/lib/domain/entry-file-tees";
+import { FILE_TEE_LINE, fileTeeCheck, inFieldTeeCheck, matchFileTee } from "@/lib/domain/entry-file-tees";
 import { setPlayerTee } from "@/app/actions/courses";
 import { myPlayerIds, myPlayerIdsFor } from "@/lib/services/me";
 import { guestActorFor } from "@/lib/player-viewer";
@@ -179,7 +179,7 @@ import { scoringForNewRound, eventAnswerNow, roundsToMoveWith, roundScoring, isS
 import { assertOwnMatch, matchNotHere, playerRoundRefusal } from "@/lib/services/match-membership";
 import { keeperGate, playersWhoEntered } from "@/lib/services/group-keeping";
 import { QUICK_ROUND_MAX_PLAYERS } from "@/lib/domain/quick-match";
-import { syncPlayerAccount, revokePlayerAccount } from "@/lib/services/player-access";
+import { grantPlayerAccounts, syncPlayerAccount, revokePlayerAccount } from "@/lib/services/player-access";
 import { notifyFieldChange } from "@/lib/services/field-notify";
 import { drainWaitlist, fieldLimitFor, promoteFromWaitlist } from "@/lib/services/waitlist";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
@@ -1883,6 +1883,14 @@ export interface CsvPreviewRow {
 /** `teeLine`: only for a file with a Tee column, the line above the rows saying what that column will do. */
 export type CsvPreviewResult = { ok: true; rows: CsvPreviewRow[]; teeLine?: string } | { ok: false; error: string };
 
+/** The field as an entry list is judged against it, on the client it is handed: the import asks again under its lock, on the lock's own. */
+const fieldToJudge = (db: Prisma.TransactionClient, eventId: string) =>
+  db.player.findMany({
+    where: { eventId },
+    select: { email: true, name: true, ghin: true, teeId: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
+  });
+type FieldToJudge = Awaited<ReturnType<typeof fieldToJudge>>;
+
 /**
  * THE ENTRY LIST, READ ONCE FOR THE PREVIEW AND THE IMPORT (no-email player
  * identity, PR 1). Every refusal about the FILE (empty, no name column, a
@@ -1895,7 +1903,17 @@ async function readEntryList(
   event: { organizationId: string; requirePhone: boolean; id: string; shape: string },
   csv: unknown,
   rawChoices: unknown,
-): Promise<{ error: string } | { table: CsvTable; plan: SignupRowPlan[]; filedUnder: Set<string>; roster: HeldMember[] }> {
+): Promise<
+  | { error: string }
+  | {
+      table: CsvTable;
+      plan: SignupRowPlan[];
+      /** The same judging of the same file against the field as it is NOW: one rule, asked again. */
+      judge: (field: FieldToJudge) => SignupRowPlan[];
+      filedUnder: Set<string>;
+      roster: HeldMember[];
+    }
+> {
   if (typeof csv !== "string") return { error: "The file is empty." };
   /**
    * Parsed with the shared reader, the same one the roster import uses.
@@ -1939,22 +1957,21 @@ async function readEntryList(
    * full on every upload. Email remains the key whenever an entry has one.
    */
   const [entered, roster] = await Promise.all([
-    prisma.player.findMany({
-      where: { eventId },
-      select: { email: true, name: true, ghin: true, memberId: true, member: { select: { ghin: true, memberNumber: true } } },
-    }),
+    fieldToJudge(prisma, eventId),
     prisma.member.findMany({ where: { organizationId: event.organizationId }, select: MEMBER_HELD }),
   ]);
-  // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
-  const existing = entered.map((p) => ({ email: p.email, ...enteredKeys(p) }));
-  const plan = planCsvSignups(
-    table,
-    { existing, rosterNames: roster.map((m) => m.name), needsPhone },
-    readChoices(rawChoices, table.rows.length),
-  );
+  // The names on Members BEFORE the file: the import adds to `roster` as it goes, and a guest the file put there is still a guest.
+  const rosterNames = roster.map((m) => m.name);
+  const choices = readChoices(rawChoices, table.rows.length);
+  const judge = (field: FieldToJudge): SignupRowPlan[] => {
+    // What tells an entry apart from a namesake on the list: its handicap ID (or its member's) and its member's number.
+    const existing = field.map((p) => ({ email: p.email, ...enteredKeys(p), onNoTees: p.teeId === null }));
+    return planCsvSignups(table, { existing, rosterNames, needsPhone }, choices);
+  };
+  const plan = judge(entered);
   const oneName = tooManyOfOneName(plan);
   if (oneName) return { error: oneName };
-  return { table, plan, filedUnder: membersAlreadyIn(entered, roster), roster };
+  return { table, plan, judge, filedUnder: membersAlreadyIn(entered, roster), roster };
 }
 
 /**
@@ -1983,7 +2000,7 @@ export async function previewCsvSignups(csv: string): Promise<CsvPreviewResult> 
       const said = tees ? saidCell(read.table, read.table.rows[p.row], "preferredTee") : "";
       const match = tees && !p.skip ? matchFileTee(said, tees) : null;
       // A row already in the field is skipped whole: the file never beats tees already set, by hand or otherwise.
-      const teeCheck = p.skip === "duplicate" && said ? FILE_TEE_KEPT : match ? fileTeeCheck(match) : null;
+      const teeCheck = tees && p.skip === "duplicate" && said ? inFieldTeeCheck(said, tees, p.onNoTees === true) : match ? fileTeeCheck(match) : null;
       const hcp = parseHandicapInput(cell(read.table, read.table.rows[p.row], "handicap"));
       // "6.8 (9)" where the file says nine holes: the list is checked on what will be stored, not on half of it.
       const handicapType = saidHandicapType(cell(read.table, read.table.rows[p.row], "handicapType")) ?? "18";
@@ -2048,10 +2065,6 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   let onFileTees = 0;
   const teesNotSet: { name: string; why: string }[] = [];
   let teesHeld = false;
-  const skippedDuplicates = plan.filter((p) => p.skip === "duplicate").length;
-  const skippedInvalid = plan.filter((p) => p.skip === "invalid").length;
-  const sameName = tallyNames(plan.filter((p) => p.skip === "same-name").map((p) => p.name));
-  const emailTaken = tallyNames(plan.filter((p) => p.skip === "email-taken").map((p) => p.name));
 
   // Only the members the club still holds on a nine-hole index: usually nobody.
   const nineHoleMembers = new Map(
@@ -2070,6 +2083,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
    */
   const taken = new Set(read.filedUnder);
   const lines: Array<{
+    /** Its row in the file, which is what it is judged again by. */
+    row: number;
     name: string;
     memberId: string | null;
     handicap: number;
@@ -2129,6 +2144,7 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     );
     if (memberId) taken.add(memberId);
     lines.push({
+      row: p.row,
       name,
       memberId,
       handicap,
@@ -2153,17 +2169,27 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
    * list counted the field with no lock, so an Add at the other desk between that count and these writes was confirmed
    * into a place the list then filled too: the field went over its limit and everybody was told they were in. Now the
    * list's people take what is free when the lock is had, in the file's order, and the rest wait.
+   *
+   * AND JUDGED AGAIN THERE (24 Dec 2026). Who is already in was asked before the first line's member was written, which is a long time
+   * ago on a long list: the same file sent again meanwhile, as "We did not hear back" asks, or by the other desk, entered everybody
+   * twice. The same rule is asked of the same file and the field as the lock finds it, and a line it now leaves out goes nowhere: it
+   * takes no place and no number, and is counted or named with the rest of what was left out.
+   *
+   * ENTERED AND ABLE TO SIGN IN TOGETHER, OR NEITHER (`grantPlayerAccounts`): the press may be stopped at any line after this.
    */
   // ONE WRITE, however long the list is: the lock is held for five seconds at most, and a list written a row at a time inside it ran
   // out of them somewhere past a few hundred names, entered nobody, and did the same on every press.
-  const entered = await withEventIntakeLock(eventId, async (tx) => {
-    if (lines.length === 0) return [];
+  const { going, entered, since } = await withEventIntakeLock(eventId, async (tx) => {
+    const now = lines.length > 0 ? read.judge(await fieldToJudge(tx, eventId)) : [];
+    const going = lines.filter((line) => !now[line.row].skip);
+    const since = lines.map((line) => now[line.row]).filter((p) => p.skip);
+    if (going.length === 0) return { going, entered: [] as string[], since };
     const confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
     const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
     const firstSeed = (agg._max.seed ?? 0) + 1;
-    const free = unlimited ? lines.length : capacity - confirmedCount;
+    const free = unlimited ? going.length : capacity - confirmedCount;
     const made = await tx.player.createManyAndReturn({
-      data: lines.map((line, i) => ({
+      data: going.map((line, i) => ({
         eventId,
         memberId: line.memberId,
         name: line.name,
@@ -2183,11 +2209,12 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     });
     // Each line's own entry, by its seed: the order the rows come back in is nobody's promise.
     const idOf = new Map(made.map((p) => [p.seed, p.id]));
-    return lines.map((_line, i) => idOf.get(firstSeed + i) ?? "");
+    await grantPlayerAccounts(tx, eventId, going);
+    return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), since };
   });
-  for (const [i, line] of lines.entries()) {
-    // A no-op for a blank address, which is what makes an email-less entry a
-    // Round Code player rather than a broken sign-in.
+  for (const [i, line] of going.entries()) {
+    // The sign-in is already there: this gives one that was there before the name the list has. A no-op for a blank address,
+    // which is what makes an email-less entry a Round Code player rather than a broken sign-in.
     await syncPlayerAccount(eventId, line.name, line.email);
     imported += 1;
     if (line.guest) guests += 1;
@@ -2202,7 +2229,8 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
      */
     const match = tees ? matchFileTee(line.preferredTee, tees) : null;
     if (match?.kind === "set") {
-      const moved = await setPlayerTee(entered[i], match.teeId);
+      // He was entered on no tees: a set chosen for him since, at another desk, is not written over, and he is named with why.
+      const moved = await setPlayerTee(entered[i], match.teeId, { saw: { teeId: null } });
       if (moved.ok) onFileTees += 1;
       else teesNotSet.push({ name: line.name, why: moved.error ?? "Those tees weren't saved." });
     } else if (match?.kind === "unknown" || match?.kind === "two") {
@@ -2211,8 +2239,14 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
   }
 
   await refresh();
+  // What was left out: by the first reading, and by the one under the lock.
+  const leftOut = [...plan.filter((p) => p.skip), ...since];
+  const skippedDuplicates = leftOut.filter((p) => p.skip === "duplicate").length;
+  const skippedInvalid = leftOut.filter((p) => p.skip === "invalid").length;
+  const sameName = tallyNames(leftOut.filter((p) => p.skip === "same-name").map((p) => p.name));
+  const emailTaken = tallyNames(leftOut.filter((p) => p.skip === "email-taken").map((p) => p.name));
   // Golf, 24 Dec, 4c: filed under nobody, and it says so. A guest has no member to be linked to.
-  const notLinked = tallyNames(lines.filter((l) => !l.guest && l.memberId === null).map((l) => l.name));
+  const notLinked = tallyNames(going.filter((l) => !l.guest && l.memberId === null).map((l) => l.name));
   return {
     imported,
     skippedDuplicates,

@@ -77,6 +77,18 @@ export const FILE_TEE_LINE: Record<FileTeeState, string> = {
 /** Said beside a row the file would skip as already in the field, when its cell names a set. */
 export const FILE_TEE_KEPT = "Their tees stay as they are.";
 
+/**
+ * The same row, where the entry is on no tees of its own and the cell names a set it could be put on: what is left when an import was
+ * stopped before it reached them. "They stay as they are" called that whole. The Principal Engineer's words of 24 Dec 2026, not yet
+ * ruled on by the Golf Product Lead.
+ */
+export const FILE_TEE_NONE_YET = "Already in the field, on no tees yet: set them in the Tees box.";
+
+/** What Check the list says of the tees of a row already in the field: the file moves nobody who is in, whatever its cell says. */
+export function inFieldTeeCheck(cell: string, tees: FileTees, onNoTees: boolean): string {
+  return onNoTees && matchFileTee(cell, tees).kind === "set" ? FILE_TEE_NONE_YET : FILE_TEE_KEPT;
+}
+
 /** The Check beside one row, or null when there is nothing to say about its tees. */
 export function fileTeeCheck(match: FileTee): string | null {
   if (match.kind === "unknown") {

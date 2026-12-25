@@ -32,23 +32,35 @@ export async function syncPlayerAccount(eventId: string, name: string, email: st
 }
 
 /**
- * The same for a whole list, in one write, on the client it is handed: inside the entry lock's transaction, so an entry that is undone
- * leaves no sign-in behind it. An account that is there keeps its role and takes the name, as one entry's does; a blank address gets
- * none; and of two people on one address the later one's name is kept.
+ * The same for a WHOLE LIST entered in one write, on the transaction that enters it (24 Dec 2026): entered and able to sign in are
+ * one fact. Granted a player at a time afterwards, a press stopped half way left the rest of the list in the field with no way in,
+ * and sending the file again mended nothing, because everybody on it was then a duplicate. The entry list, the ticks and the whole
+ * roster in one press all come here.
+ *
+ * The rules are `syncPlayerAccount`'s: nothing for a blank address, the address kept lower case, one sign-in for an address two
+ * entries share (the last one's name, as entering them one after another leaves it), and an Account already there keeps its role and
+ * takes the name. Nearly nobody has one already, so the names are at most a handful of writes under the lock.
  */
-export async function syncPlayerAccountsOn(db: Prisma.TransactionClient, eventId: string, people: readonly { name: string; email: string }[]): Promise<void> {
-  const nameAt = new Map(people.map((p) => [p.email.trim().toLowerCase(), p.name]));
-  nameAt.delete("");
-  if (nameAt.size === 0) return;
-  const held = await db.account.findMany({ where: { eventId, email: { in: [...nameAt.keys()] } }, select: { id: true, email: true, name: true } });
-  for (const a of held) {
-    const name = nameAt.get(a.email);
-    nameAt.delete(a.email);
-    if (name !== undefined && name !== a.name) await db.account.update({ where: { id: a.id }, data: { name } });
+export async function grantPlayerAccounts(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  entries: readonly { name: string; email: string }[],
+): Promise<void> {
+  const nameAt = new Map<string, string>();
+  for (const { name, email } of entries) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail) nameAt.set(cleanEmail, name);
   }
   if (nameAt.size === 0) return;
-  // One made by another press since the read is left as it is: the entry stands, and the sign-in is there.
-  await db.account.createMany({ data: [...nameAt].map(([email, name]) => ({ eventId, name, email, role: "player" })), skipDuplicates: true });
+  await tx.account.createMany({
+    data: [...nameAt].map(([email, name]) => ({ eventId, name, email, role: "player" })),
+    skipDuplicates: true,
+  });
+  const held = await tx.account.findMany({ where: { eventId, email: { in: [...nameAt.keys()] } }, select: { id: true, email: true, name: true } });
+  for (const a of held) {
+    const name = nameAt.get(a.email);
+    if (name !== undefined && name !== a.name) await tx.account.update({ where: { id: a.id }, data: { name } });
+  }
 }
 
 /** Revoke sign-in access granted via syncPlayerAccount — only removes a

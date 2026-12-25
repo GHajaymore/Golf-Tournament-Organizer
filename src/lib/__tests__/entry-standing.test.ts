@@ -150,6 +150,26 @@ describe("one reading of an entry list, for the preview and the import", () => {
     expect(plan.filter((p) => !p.skip).map((p) => p.row)).toEqual([0, 1, 2, 3, 4]);
   });
 
+  it("says which row already in the field is on no tees of its own, by the entry it is: the address, or the name and the numbers", () => {
+    const existing = [
+      { email: "ann@example.invalid", name: "zz Ann", onNoTees: true },
+      { email: "ben@example.invalid", name: "zz Ben", onNoTees: false },
+      { email: "", name: "zz Tom", ghin: "7001", onNoTees: false },
+      { email: "", name: "zz Tom", ghin: "7002", onNoTees: true },
+    ];
+    const t = parseCsv("name,email,handicap id\nzz Ann,ann@example.invalid,\nzz Ben,ben@example.invalid,\nzz Tom,,7001\nzz Tom,,7002\nzz New,,\nzz New,,")!;
+    const plan = planCsvSignups(t, { existing, rosterNames: [], needsPhone: false }, {});
+    expect(plan.map((p) => [p.skip, p.onNoTees ?? false])).toEqual([
+      ["duplicate", true],
+      ["duplicate", false],
+      ["duplicate", false],
+      ["duplicate", true],
+      [null, false],
+      // The row above it written twice: nobody in the field, so nothing is said of anybody's tees.
+      ["duplicate", false],
+    ]);
+  });
+
   it("applies the organizer's switches, and a switch clears the check", () => {
     const plan = planCsvSignups(table, facts, readChoices({ 1: "guest", 3: "member" }, table.rows.length));
     expect([plan[1].standing, plan[1].check]).toEqual(["guest", null]);

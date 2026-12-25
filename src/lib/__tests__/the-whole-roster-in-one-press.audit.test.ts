@@ -31,14 +31,15 @@ vi.mock("@/lib/services/player-access", async (real) => {
   const mod = await real<typeof import("@/lib/services/player-access")>();
   return {
     ...mod,
-    syncPlayerAccountsOn: async (...args: Parameters<typeof mod.syncPlayerAccountsOn>) => {
-      await mod.syncPlayerAccountsOn(...args);
+    grantPlayerAccounts: async (...args: Parameters<typeof mod.grantPlayerAccounts>) => {
+      await mod.grantPlayerAccounts(...args);
       if (breaks.on && args[2].some((p) => p.name.endsWith(breaks.on))) throw new Error("zz: the press failed after its writes");
     },
   };
 });
 
 const { addMembersToEvent, addWholeRosterToEvent, importCsvMembers } = await import("@/app/actions/roster");
+const { importCsvSignups } = await import("@/app/actions/tournament");
 const { rosterForEvent } = await import("@/lib/services/roster");
 
 let orgId = "";
@@ -391,6 +392,35 @@ describe("a press that waited for another entry", () => {
   it("CONTROL: nothing changed while it waited, and everybody goes in", async () => {
     for (const who of ["ann", "bea"]) await member(who);
     expect(await pressedWhileHeld(() => addWholeRosterToEvent(2))).toMatchObject({ ok: true, added: 2 });
+  });
+
+  it("an entry list, while the members on it went in from the roster: they are in once, and only the rest of the list goes in", async () => {
+    const ann = await member("ann");
+    const cat = await member("cat", { email: "" });
+    const line = (who: string, email: string) => [TAG + " " + who, email, "9"].join(",");
+    const res = await pressedWhileHeld(
+      () => importCsvSignups(["Name,Email,Handicap", line("ann", at("ann")), line("cat", ""), line("dee", at("dee"))].join("\n")),
+      async () => {
+        await entry("ann", 1, { memberId: ann.id });
+        await entry("cat", 2, { memberId: cat.id, email: "" });
+      },
+    );
+    expect(await field(), "the list entered somebody the roster had just put in").toEqual(["ann:confirmed", "cat:confirmed", "dee:confirmed"]);
+    expect(res).toMatchObject({ imported: 1, skippedDuplicates: 2 });
+    expect(await prisma.account.count({ where: { eventId, email: at("dee"), role: "player" } })).toBe(1);
+  });
+
+  it("the ticks, while an entry list put two of the three in: they are in once, and the third goes in", async () => {
+    const [ann, cat, dee] = [await member("ann"), await member("cat", { email: "" }), await member("dee")];
+    const res = await pressedWhileHeld(
+      () => addMembersToEvent([ann.id, cat.id, dee.id]),
+      async () => {
+        await entry("ann", 1, { memberId: ann.id });
+        await entry("cat", 2, { memberId: cat.id, email: "" });
+      },
+    );
+    expect(await field(), "a tick entered somebody the list had just put in").toEqual(["ann:confirmed", "cat:confirmed", "dee:confirmed"]);
+    expect(res).toMatchObject({ ok: true, added: 1, skipped: 2 });
   });
 
   it("the ticks wait for it as well, and still take a late entry once it is published", async () => {

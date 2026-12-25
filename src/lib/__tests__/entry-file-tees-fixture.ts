@@ -119,6 +119,8 @@ export const SAID = {
   unknown: (name: string) => `No tees called "${name}" on this tournament's course. They play the tees they would anyway; set theirs on Entries.`,
   twoCourses: (name: string) => `Two of this tournament's courses have tees called "${name}". Set theirs on Entries after the import.`,
   duplicateKeeps: "Their tees stay as they are.",
+  /** Proposed by the Principal Engineer, 24 Dec 2026 (A1); the Golf Product Lead has not ruled on it yet. */
+  duplicateOnNone: "Already in the field, on no tees yet: set them in the Tees box.",
   policyOne:
     "This tournament plays one set of tees for everyone, so the Tee column moves nobody. Change who decides under Tees on Event details first, then import.",
   policyFlight:

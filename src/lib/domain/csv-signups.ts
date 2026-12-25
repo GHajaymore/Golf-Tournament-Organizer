@@ -50,11 +50,16 @@ export interface SignupRowPlan {
   entryEmail: string;
   /** A guest row that carried an email: imported without it. */
   emailDropped: boolean;
+  /** A "duplicate" that is somebody in the field whose entry is on no tees of its own. Absent for every other row. */
+  onNoTees?: true;
 }
 
 export interface SignupFacts {
-  /** Every entry already in this tournament, with what tells it apart from a namesake: its handicap ID and member number. */
-  existing: Array<{ email: string; name: string; ghin?: string; memberNumber?: string }>;
+  /**
+   * Every entry already in this tournament, with what tells it apart from a namesake: its handicap ID and member number. And, for
+   * Check the list, whether the organizer has put it on no tees of its own.
+   */
+  existing: Array<{ email: string; name: string; ghin?: string; memberNumber?: string; onNoTees?: boolean }>;
   /** The names on the club's roster, for the "same name as a member" check. */
   rosterNames: string[];
   /** Whether this tournament collects a mobile from every member (`phoneRequiredFor`). Never a guest. */
@@ -96,9 +101,13 @@ export function planCsvSignups(
    * another person, who enters. And where the club holds two members of the name, two lines of it with nothing to tell
    * them apart are both let in (no member is written for either: `whoIsEntering`), unless they are one line written twice.
    */
-  const enteredByName = new Map<string, EntrantKeys[]>();
+  const enteredByName = new Map<string, Array<EntrantKeys & { onNoTees: boolean }>>();
+  /** The entries with an address that are on no tees, by the address and the name. */
+  const onNoTeesAt = new Set<string>();
   for (const p of facts.existing) {
-    if (!p.email.trim()) under(enteredByName, personKey(p.name), { name: p.name, ghin: p.ghin ?? "", memberNumber: p.memberNumber ?? "" });
+    if (!p.email.trim()) {
+      under(enteredByName, personKey(p.name), { name: p.name, ghin: p.ghin ?? "", memberNumber: p.memberNumber ?? "", onNoTees: p.onNoTees === true });
+    } else if (p.onNoTees) onNoTeesAt.add(`${addressKey(p.email)} ${personKey(p.name)}`);
   }
   const held = new Map<string, number>();
   for (const n of facts.rosterNames) held.set(personKey(n), (held.get(personKey(n)) ?? 0) + 1);
@@ -155,12 +164,14 @@ export function planCsvSignups(
     if (keyHit) {
       // On the name, only somebody nothing tells apart: in the field, or an earlier line (two of the name held: word for word).
       const twoHeld = (held.get(who) ?? 0) > 1;
-      const inField = !!entryEmail || (enteredByName.get(who) ?? []).some((e) => sameEntrant(keys, e));
+      const themselves = entryEmail ? [] : (enteredByName.get(who) ?? []).filter((e) => sameEntrant(keys, e));
+      const inField = !!entryEmail || themselves.length > 0;
+      const onNoTees = entryEmail ? onNoTeesAt.has(`${entryEmail} ${who}`) : themselves.length > 0 && themselves.every((e) => e.onNoTees);
       const sameAsOne =
         inField ||
         ofTheName.some((l) => sameEntrant(keys, l.keys) && (!twoHeld || l.written === written));
       // A father and son with nothing to tell them apart is not a row written twice: it is named, with what to do.
-      if (sameAsOne) return { ...plan, skip: inField || twiceWritten ? "duplicate" : "same-name" };
+      if (sameAsOne) return { ...plan, ...(onNoTees ? { onNoTees: true as const } : {}), skip: inField || twiceWritten ? "duplicate" : "same-name" };
     }
     // A mobile is asked of members where the organizer asks for one. Never of a guest (ruled).
     if (standing === MEMBER && facts.needsPhone && !looksLikePhone(saidCell(table, cols, "phone"))) {

@@ -280,6 +280,29 @@ describe("Check the list says what the Tee column will do, before anything is sa
     expect(wordsIn(res)).not.toContain(SAID.ownLine);
   });
 
+  /*
+   * A file sent again after the first press was stopped (A1): everybody is in, and those the press never reached are on no tees of their
+   * own. "Their tees stay as they are." called that whole. The row is skipped all the same: it says so, and where to set them.
+   */
+  it("a player already in the field on no tees yet: the row says so and where to set them, and only where a set of their own counts", async () => {
+    as(own);
+    const row = (who: string, phone: string, tee: string) => `${name(who)},${at(who.toLowerCase())},07700 ${phone},11,${tee}`;
+    await bringIn(["Name,Email,Phone,Handicap,Tee", row("Nia", "900176", ""), row("Vic", "900177", "")]);
+    const res = await checkTheList(["Name,Email,Phone,Handicap,Tee", row("Nia", "900176", "yellow"), row("Vic", "900177", "Purple")]);
+    expect(rowOf(res, "Nia").skip).toBe("duplicate");
+    expect(wordsIn(rowOf(res, "Nia"))).toContain(SAID.duplicateOnNone);
+    expect(wordsIn(rowOf(res, "Nia")), "called whole when she is on no tees of her own").not.toContain(SAID.duplicateKeeps);
+    // CONTROL: a cell that names no set of the course asks for nothing that could be set.
+    expect(wordsIn(rowOf(res, "Vic"))).not.toContain(SAID.duplicateOnNone);
+    expect(wordsIn(rowOf(res, "Vic"))).toContain(SAID.duplicateKeeps);
+    // CONTROL: one set of tees for everyone. A set of his own would not count, so he is not sent to the Tees box for one.
+    as(one);
+    await bringIn(["Name,Email,Phone,Handicap,Tee", row("Sam", "900178", "")]);
+    const there = await checkTheList(["Name,Email,Phone,Handicap,Tee", row("Sam", "900178", "Yellow")]);
+    expect(rowOf(there, "Sam").skip).toBe("duplicate");
+    expect(wordsIn(rowOf(there, "Sam"))).not.toContain(SAID.duplicateOnNone);
+  });
+
   it("says a hand-set tee stays, on the row the file would skip", async () => {
     as(own);
     await bringIn(["Name,Email,Phone,Handicap,Tee", `${name("Ivy")},${at("ivy")},07700 900159,11,`]);
