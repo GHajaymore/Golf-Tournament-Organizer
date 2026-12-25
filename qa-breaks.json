@@ -1,0 +1,38 @@
+[
+ {
+  "what": "B2: the member made for a line left out stays on Members",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (notNeeded.length > 0) await tx.member.deleteMany(",
+  "to": "    if (notNeeded.length > 9999) await tx.member.deleteMany(",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B2: any member the line found is taken back, whoever made it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "(line.memberId && madeHere.has(line.memberId) && !goingAs",
+  "to": "(line.memberId && !goingAs",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B2: a row somebody else made at the same moment is counted as this press's own",
+  "file": "src/lib/services/roster.ts",
+  "from": "  if (pinned.held && !pinned.held.some((m) => m.id === createdRow.id)) pinned.held.push(createdRow);",
+  "to": "  pinned.made?.add(createdRow.id);\n  if (pinned.held && !pinned.held.some((m) => m.id === createdRow.id)) pinned.held.push(createdRow);",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B2: the member of a line that goes in is taken back as well",
+  "file": "src/app/actions/tournament.ts",
+  "from": "madeHere.has(line.memberId) && !goingAs.has(line.memberId) ?",
+  "to": "madeHere.has(line.memberId) ?",
+  "audit": [
+   "src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts"
+  ]
+ }
+]
