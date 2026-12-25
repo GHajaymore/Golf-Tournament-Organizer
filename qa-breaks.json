@@ -1,0 +1,76 @@
+[
+ {
+  "what": "A hole this page's own stroke moved is taken for somebody else's: Clear pressed before the answer is refused",
+  "file": "src/lib/domain/save-order.ts",
+  "from": " && !movedByItsOwnCard(stamp, stored[i] ?? null, cards, page, i),",
+  "to": ",",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Somebody else's score on the other card is not looked at: a Clear goes over it",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "return own.length > 0 && cards.every(",
+  "to": "return own.length > 0 || cards.every(",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A hole somebody tapped since is taken for the card's own",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "if (stamp === null || stamp.under === undefined || stamp.value !== stored) return false;",
+  "to": "if (stamp === null || stamp.value !== stored) return false;",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "A hole that no longer holds what the card left there is taken for the card's own",
+  "file": "src/lib/domain/save-order.ts",
+  "from": "if (stamp === null || stamp.under === undefined || stamp.value !== stored) return false;",
+  "to": "if (stamp === null || stamp.under === undefined) return false;",
+  "unit": [
+   "src/lib/__tests__/a-moved-hole-is-not-a-clear.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "The door does not hand the rule the match's cards",
+  "file": "src/lib/services/save-order.ts",
+  "from": "orderOfTheWhole({ page, press, writeNo: match.writeNo, sends, stored, cards })",
+  "to": "orderOfTheWhole({ page, press, writeNo: match.writeNo, sends, stored, cards: [] })",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-press-on-the-whole-match-in-its-order.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Who conceded is said twice on the card kept by taps",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "          {!saidBeside && (",
+  "to": "          {(",
+  "unit": [
+   "src/lib/__tests__/a-kept-concession-is-said-beside-the-score.test.tsx"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Score entry never asks a round with no course chosen",
+  "file": "src/lib/services/course-not-chosen.ts",
+  "from": "r.id === stageId && r.at === \"not-chosen\"",
+  "to": "r.id === stageId && r.at === \"none\"",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-round-with-no-course-is-not-scored.audit.test.ts"
+  ]
+ }
+]
