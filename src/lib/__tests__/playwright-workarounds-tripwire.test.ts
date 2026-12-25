@@ -20,6 +20,13 @@ export const WORKAROUNDS: { file: string; anchor: string; what: string }[] = [
   { file: "e2e/rounds-timeline.spec.ts", anchor: "innerTextsOf(panel.locator", what: "innerTextsOf instead of allInnerTexts" },
   { file: "e2e/phone-frame.spec.ts", anchor: "const targets = sheet(page).locator", what: "count, nth and boundingBox instead of evaluateAll" },
   { file: "e2e/tee-sheet-replace.spec.ts", anchor: 'toHaveAttribute("disabled", "")', what: "toHaveAttribute instead of toHaveJSProperty" },
+  { file: "e2e/firefox-two-worlds.ts", anchor: "export async function textContentsOf", what: "textContentsOf helper (utility-world-only reads)" },
+  { file: "e2e/copy-asks-its-season.spec.ts", anchor: 'innerTextsOf(asked.locator("label"))', what: "innerTextsOf instead of allInnerTexts" },
+  { file: "e2e/prize-lines-by-the-result.spec.ts", anchor: 'textContentsOf(picker.locator("option"))', what: "textContentsOf instead of evaluateAll" },
+  { file: "e2e/prize-lines-by-the-result.spec.ts", anchor: 'textContentsOf(rows.nth(i).locator("span"))', what: "textContentsOf instead of evaluateAll" },
+  { file: "e2e/prize-lines-by-the-result.spec.ts", anchor: 'textContentsOf(sessions.nth(i).locator("td"))', what: "textContentsOf instead of evaluateAll" },
+  { file: "e2e/scoring-group-follow-walks.spec.ts", anchor: 'textContentsOf(picker.locator("option"))', what: "textContentsOf instead of allInnerTexts" },
+  { file: "e2e/scoring-group-follow-walks.spec.ts", anchor: 'getAttribute("data-shots")', what: "count, nth and getAttribute instead of evaluateAll" },
   { file: "e2e/landing-legible.spec.ts", anchor: "if (top < want - 1) break;", what: "scroll loop ends at a clamped bottom" },
 ];
 
