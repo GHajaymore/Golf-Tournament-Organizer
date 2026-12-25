@@ -132,6 +132,16 @@ export function alreadyAPot(label: string, held: { buyInCents: number; stakeNote
 export const enterABuyIn = (scope: SkinsScope): string => `Enter a buy-in per player to start a ${SCOPE_LABEL[scope]} game.`;
 
 /**
+ * A CARD IS ONE GAME (Golf, 25 Dec 2026). While Holes says anything but the card's `own`, its Save starts a second game, and the list
+ * below is still the card's own. The button, the line that says whose list it is, and the line once the game is started: each once.
+ */
+export const anotherGameWords = (own: SkinsScope, chosen: SkinsScope): { start: string; whoseList: string; started: string } => ({
+  start: `Start ${withArticle(`${SCOPE_LABEL[chosen]} game`)}`,
+  whoseList: `Below is the ${SCOPE_LABEL[own]} game. To change who is in it, put Holes back to ${SCOPE_LABEL[own]}.`,
+  started: `${SCOPE_LABEL[chosen]} game started. It has its own card.`,
+});
+
+/**
  * THE STAKE AND ITS NOTE ARE ONE FACT, judged by rule 2 (`judgePress`, never a second copy). "No game", "a game switched off" and
  * "nothing there" are one seen figure: there is nothing in any of them to write over.
  */

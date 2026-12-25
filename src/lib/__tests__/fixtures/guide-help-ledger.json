@@ -1480,5 +1480,6 @@
 {"k":"help:card:its course has no card yet?","t":"its course has no card yet? do the same.","w":9},
 {"k":"guide:money:list:net skins need a stroke index. a skin","t":"net skins need a stroke index. a skin is won on a hole, so somebody must be able to say where the strokes fall","w":140},
 {"k":"help:uncarded:no stroke index on the whole","t":"no stroke index on the whole card? then nobody has points or a net place yet.","w":16},
-{"k":"help:money:net skins need the course's stroke","t":"net skins need the course's stroke index. until it is added, nobody owes anything on them.","w":16}
+{"k":"help:money:net skins need the course's stroke","t":"net skins need the course's stroke index. until it is added, nobody owes anything on them.","w":16},
+{"k":"guide:money:steps:set the buy-in and holes (all 18, front","t":"set the buy-in and holes (all 18, front 9 or back 9), then save. each card is one game, and its title says whi","w":78}
 ]
