@@ -1246,7 +1246,7 @@
 {"k":"help:money:a card in dispute holds its","t":"a card in dispute holds its games until it is settled.","w":11},
 {"k":"guide:special:steps:a cup cut short by weather or light:","t":"a cup cut short by weather or light: press make results final. if a session is never played, making results fi","w":128},
 {"k":"help:board:a cup cut short is decided","t":"a cup cut short is decided on the points played.","w":10},
-{"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":75},
+{"k":"guide:money:list:a conceded match pays as a won one.","t":"a conceded match pays as a won one. under a nassau the side that conceded also loses every leg not yet decided","w":109},
 {"k":"help:money:you conceded? you lose the match,","t":"you conceded? you lose the match, and any nassau nine not yet decided.","w":13},
 {"k":"help:withdraw:a stake in a round you","t":"a stake in a round you had started stays in.","w":10},
 {"k":"guide:field:steps:a stake stays in. somebody who had already","t":"a stake stays in. somebody who had already played the round leaves their money in its pots and contests, the o","w":32},
@@ -1498,5 +1498,7 @@
 {"k":"help:match:put a mistaken score right, and","t":"put a mistaken score right, and the concession stands again.","w":10},
 {"k":"help:match:match conceded? that stands, and only","t":"match conceded? that stands, and only your {organizer} can change it. scores you tap after are kept on the car","w":30},
 {"k":"guide:start:steps:a line is saved only when the app","t":"a line is saved only when the app is sure who it is. one it is not sure of is left out and named, and nothing ","w":146},
-{"k":"guide:field:steps:two players with one name (a father and","t":"two players with one name (a father and son, say) are told apart by a handicap id or a member number, never by","w":258}
+{"k":"guide:field:steps:two players with one name (a father and","t":"two players with one name (a father and son, say) are told apart by a handicap id or a member number, never by","w":258},
+{"k":"guide:money:list:a match that goes to extra holes. the","t":"a match that goes to extra holes. the side game on the match goes to whoever wins the play-off, and it waits u","w":106},
+{"k":"help:money:a match side game goes to","t":"a match side game goes to whoever wins the play-off. a nassau's eighteen is halved.","w":15}
 ]
