@@ -50,8 +50,8 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}
 let play: { eventId: string; stageId: string; playerId: string; playerName: string; roundLabel: string } | null = null;
 vi.mock("@/lib/play-auth", () => ({ getPlaySession: async () => play, createPlaySession: async () => {}, destroyPlaySession: async () => {} }));
 
-const { applyMatchResult, clearMatch, saveMatchHoles } = await import("@/app/actions/tournament");
-const { savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
+const { applyMatchResult, clearMatch, saveMatchHoles, saveMatchScorecard } = await import("@/app/actions/tournament");
+const { savePlayMatchCard, savePlayMatchHoles, savePlayMatchResult } = await import("@/app/actions/play");
 
 const ids = { event: "", taps: "", match: "" };
 /** The tapped round's length, read from the row the fixture made. */
@@ -260,6 +260,35 @@ describe("a save that says no order, and a press taken while it is written", () 
     const older = await said(savePlayMatchHoles(ids.match, card("B"), { readHoles: card("A"), from: tapOn1(7, at) }));
     expect(await held(), "press 8 was forgotten, and press 7 went over it").toEqual(card("A", "B"));
     expect([older.ok, older.notIn]).toEqual([true, [1]]);
+  });
+});
+
+/**
+ * One page keeps who won the hole and the strokes on it. The score lands on Ann's card and leaves the match's holes as they were, so
+ * the tap finds nothing moved but what the match keeps of its presses. A match of its own, for its cards would be on the other rows'.
+ */
+describe("a tap on a hole, and a stroke score on it", () => {
+  it("RED: press 7 gives hole 1 to Ben, and press 8, Ann's 3 against his 5, lands in between: the score stands, and the tap is named as not in", async () => {
+    const { groupId, playerAId, playerBId } = await prisma.match.findUniqueOrThrow({ where: { id: ids.match }, select: { groupId: true, playerAId: true, playerBId: true } });
+    const { id } = await prisma.match.create({ data: { eventId: ids.event, stageId: ids.taps, groupId, round: 2, playerAId, playerBId, holes: JSON.stringify(card()) } });
+    const strokes = (first: number) => Array.from({ length: nine }, (_, i) => (i === 0 ? first : null));
+    const inPlay = async () => {
+      const { holes, writeNo } = await prisma.match.findUniqueOrThrow({ where: { id }, select: { holes: true, writeNo: true } });
+      const anns = await prisma.matchScorecard.findFirstOrThrow({ where: { matchId: id, slot: "A" }, select: { strokes: true, writeNo: true } });
+      return { holes: JSON.parse(holes) as HoleResult[], writeNo, stroke: (JSON.parse(anns.strokes) as (number | null)[])[0], cardNo: anns.writeNo };
+    };
+    for (const [slot, stroke] of [["A", 4], ["B", 5]] as const) {
+      expect((await said(saveMatchScorecard(id, slot, strokes(stroke), undefined, undefined, [card()]))).ok, "CONTROL: both cards are in").toBe(true);
+    }
+    const drawn = await inPlay();
+    expect(drawn.holes, "CONTROL: a 4 against a 5 is Ann's hole").toEqual(card("A"));
+    const answer = await together(
+      () => savePlayMatchHoles(id, card("B"), { readHoles: card("A"), from: tapOn1(7, drawn.writeNo) }),
+      async () => expect((await said(savePlayMatchCard(id, strokes(3), { read: strokes(4), from: tapOn1(8, drawn.cardNo) }))).ok, "CONTROL: press 8 is taken").toBe(true),
+    );
+    const now = await inPlay();
+    expect({ holes: now.holes, stroke: now.stroke }, "the older tap gave the hole to Ben over her later score").toEqual({ holes: card("A"), stroke: 3 });
+    expect([answer.ok, answer.error, answer.notIn]).toEqual([true, "", [1]]);
   });
 });
 
