@@ -630,7 +630,7 @@ const clear = async (matchId: string) => {
   const strokes = { A: [] as Card[], B: [] as Card[] };
   for (const one of onIt) strokes[one.slot === "B" ? "B" : "A"].push(JSON.parse(one.strokes) as Card);
   const first = Object.fromEntries(shown.map((_, i) => [i + 1, 1]));
-  const { ok, error } = await clearMatch(matchId, undefined, [shown], "", strokes, posted(by("page 1", first), shown.length, writeNo, writeNo));
+  const { ok, error } = await clearMatch(matchId, undefined, [shown], "", strokes, undefined, posted(by("page 1", first), shown.length, writeNo, writeNo));
   return ok ? { ok } : { ok, error };
 };
 

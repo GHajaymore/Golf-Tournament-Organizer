@@ -7,6 +7,8 @@ import { answersOf, keptCard, type KeptHole } from "../domain/phone-card";
 import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isCardLocked } from "../domain/card-approval";
 import { toldCutField } from "./stroke-cut";
+import { cardKey, numberOfANewCard } from "../domain/save-order";
+import { clearedOn } from "./save-order";
 
 /** A partner's card as the marker's phone needs it. */
 export interface PartnerCard {
@@ -53,6 +55,8 @@ export async function partnerCardsFor(input: {
     select: { playerId: true, strokes: true, pickUpMarks: true, status: true, writeNo: true },
   });
   const rowOf = new Map(rows.map((r) => [r.playerId, r]));
+  // A partner with no card yet: the number a Clear of this round left for it, asked only where one is missing.
+  const cleared = ids.some((id) => !rowOf.has(id)) ? await clearedOn(input.stage.id) : "";
 
   return ids.flatMap((id) => {
     const row = rowOf.get(id);
@@ -74,7 +78,7 @@ export async function partnerCardsFor(input: {
         // No card yet is NO_CARD_REVISION, not "" — the empty string means
         // "write unconditionally" to the server (see the card page).
         revision: row ? cardRevision(answersOf(strokes)) : NO_CARD_REVISION,
-        writeNo: row?.writeNo ?? 0,
+        writeNo: row?.writeNo ?? numberOfANewCard(cleared, cardKey({ playerId: id })),
         status: row?.status ?? "entered",
       },
     ];

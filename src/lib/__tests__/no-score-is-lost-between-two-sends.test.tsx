@@ -236,7 +236,7 @@ describe("3. a save whose answer was lost: the Final result form", () => {
     phone.show(
       <MatchKeeper sides={{ ids: ["", ""], names: ["", ""] }} drawnAgain={false} kept={null}
         match={{ ...pair, holes: column("2&1").holes, resultOnly: NO_NINES, writeNo: atTheClub.writeNo() }} holes={6} pars={[4, 4, 4, 4, 4, 4]} stageId="s1"
-        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom, _seen, _madeIn, order) => post(() => atTheClub.takesResult(column(margin), startedFrom, order), (words) => ({ ok: false, error: words }))}
+        saveHoles={async () => ({ ok: true })} saveResult={(_id, _winner, margin, _nines, startedFrom, _seen, _madeIn, _concession, _unpressed, order) => post(() => atTheClub.takesResult(column(margin), startedFrom, order), (words) => ({ ok: false, error: words }))}
       />,
     );
     await wait(10);

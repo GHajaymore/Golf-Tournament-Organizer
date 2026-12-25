@@ -172,3 +172,16 @@ empty `sends` means nobody known, and is judged as every score was before.
   a door's answer, because it is what a page says it has seen.
 - **A roll-back past A079 is safe with the columns in place.** A build that does not know them writes the score alone, and a
   stamp is believed only while the hole holds the value it was stamped with.
+
+## A cleared card leaves its number on its round: A082 (24 Dec 2026)
+
+`A082_a_cleared_card_leaves_its_number` adds `Stage.cleared`: one JSON object, the key of each card a Clear took (`p:<player>`
+for a stroke card, `t:<side>:<player>` for a side's card in no match) to the write number that Clear was. Adding only, a constant
+default, no row filled in, no trigger, safe to run twice. `""` means nothing was ever cleared, and is judged as every round was.
+
+- **Read and written by the rule alone** (`readCleared`, `clearedColumn`, `numberOfANewCard` in `domain/save-order.ts`), and
+  **left out of every read that does not name it** (`KEPT_FROM_READS.stage`): a round is read on nearly every page. A loader
+  that tells a page the number of a card nobody has begun names it: `select: { cleared: true }`.
+- **A roll-back is safe with the column in place.** Old code leaves no mark and begins a card at 1; the next Clear by new code
+  goes above the higher of the mark and the card. A copied tournament does not carry it (`NOT_CLONED_STAGE_FIELDS`).
+- Drafted by hand from the schema (STANDARDS l): nothing was generated or applied from the worktree.

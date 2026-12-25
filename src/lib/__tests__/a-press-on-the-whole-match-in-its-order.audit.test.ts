@@ -103,7 +103,7 @@ async function changedAndPutBack() {
 const RESULTS = [
   {
     name: "the desk's Final result (applyMatchResult)",
-    send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, [read], undefined, from),
+    send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, [read], undefined, undefined, undefined, from),
     taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => saveMatchHoles(ids.match, holes, undefined, read, undefined, from),
   },
   {
@@ -168,7 +168,7 @@ describe.each(RESULTS)("$name", ({ send, taps }) => {
 });
 
 describe("a Clear", () => {
-  const clear = (shown: HoleResult[], from?: unknown) => clearMatch(ids.match, undefined, [shown], "", undefined, from);
+  const clear = (shown: HoleResult[], from?: unknown) => clearMatch(ids.match, undefined, [shown], "", undefined, undefined, from);
 
   it("line 2: arriving after a later tap of its own page, it takes nothing off", async () => {
     const at = await given(card());
@@ -199,7 +199,7 @@ describe("a Clear", () => {
     const stroke = () => saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 1, at, 18));
     expect((await stroke()).ok, "CONTROL: the stroke is in").toBe(true);
     await prisma.matchScorecard.updateMany({ where: { matchId: ids.cardMatch }, data: { writeNo: 40 } });
-    const cleared = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [fives], B: [] }, whole(2, await numberOf(ids.cardMatch), 18));
+    const cleared = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [fives], B: [] }, undefined, whole(2, await numberOf(ids.cardMatch), 18));
     expect(cleared.ok, "CONTROL: the club ran the Clear").toBe(true);
     expect(await prisma.matchScorecard.count({ where: { matchId: ids.cardMatch } }), "CONTROL: the card went with it").toBe(0);
     expect(await numberOf(ids.cardMatch), "above every number a card of it has had").toBeGreaterThan(40);
@@ -220,7 +220,7 @@ describe("a Clear of a match kept on stroke cards", () => {
     const at = await numberOf(ids.cardMatch);
     const stroke = await saveMatchScorecard(ids.cardMatch, "A", four, new Array<number | null>(18).fill(null), undefined, undefined, undefined, tap(1, 2, at, 18));
     expect(stroke.ok, "CONTROL: the stroke is in").toBe(true);
-    const late = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [four], B: [] }, whole(1, at, 18));
+    const late = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [four], B: [] }, undefined, whole(1, at, 18));
     expect(late.ok).toBe(true);
     const card = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true } });
     expect(card === null ? null : JSON.parse(card.strokes)).toEqual(four);

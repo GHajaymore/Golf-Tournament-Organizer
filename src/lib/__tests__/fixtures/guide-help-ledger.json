@@ -283,7 +283,7 @@
 {"k":"guide:day:steps:a match-play round takes who won each hole,","t":"a match-play round takes who won each hole, the results, or gross cards — a card goes on that player's match a","w":46},
 {"k":"guide:day:h:match play","t":"match play","w":2},
 {"k":"guide:day:steps:pick the match from matches (filter by not","t":"pick the match from matches (filter by not started, live, awaiting approval, final or disputed).","w":15},
-{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":408},
+{"k":"guide:day:steps:a finished match can be confirmed (confirm result)","t":"a finished match can be confirmed (confirm result) or disputed (dispute); an {organizer} can reopen it. record","w":418},
 {"k":"guide:day:h:approve","t":"approve","w":1},
 {"k":"guide:day:steps:press approve n clean cards. only approved cards","t":"press approve n clean cards. only approved cards are results.","w":10},
 {"k":"guide:day:steps:work through needs attention (for example “incomplete —","t":"work through needs attention (for example “incomplete — 14 of 18”) with approve anyway where right. an {organi","w":23},
@@ -1464,5 +1464,6 @@
 {"k":"help:sent:then the card says what the","t":"then the card says what the club did with them.","w":10},
 {"k":"help:sent:changed means the club or another","t":"changed means the club or another phone has a different score. enter yours again if it is right.","w":18},
 {"k":"help:match:conceded, but the scores make a","t":"conceded, but the scores make a winner? the scores decide, and your card says so.","w":15},
-{"k":"help:match:put a mistaken score right, and","t":"put a mistaken score right, and the concession stands again.","w":10}
+{"k":"help:match:put a mistaken score right, and","t":"put a mistaken score right, and the concession stands again.","w":10},
+{"k":"help:match:match conceded? that stands, and only","t":"match conceded? that stands, and only your {organizer} can change it. scores you tap after are kept on the car","w":30}
 ]

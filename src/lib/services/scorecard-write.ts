@@ -10,9 +10,22 @@ import { refuseScoreWriteIfCompleted } from "@/lib/services/tournament-status";
 import { courseNotChosenRefusal } from "@/lib/services/course-not-chosen";
 import { isReturnedCard } from "@/lib/domain/round-handicap";
 import { holesPlayed } from "../domain/handicap";
-import { cardConflictWords, type CardCell } from "../domain/card-write";
-import { judgeSave, readSends, type Page, type SavedCell } from "../domain/save-order";
-import { namedDisputed, namedNotIn, numberAfter, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "./save-order";
+import { cardConflictWords, clearedByTheClubWords, type CardCell } from "../domain/card-write";
+import { cardKey, judgeSave, readSends, type Page, type SavedCell } from "../domain/save-order";
+import {
+  clearedByTheClub,
+  ClearedSince,
+  firstCardOf,
+  namedDisputed,
+  namedNotIn,
+  numberAfter,
+  orderOfANewCard,
+  pageOf,
+  stampsOf,
+  stampsOfTheFirst,
+  type CardInOrder,
+  type SaidOrder,
+} from "./save-order";
 import {
   cardCells,
   cleanPickUpMarks,
@@ -111,6 +124,8 @@ export type SaveCardResult =
       /** The card's number now, and the holes in dispute, by number, where the save said its order (`OrderAnswer`). */
       writeNo?: number;
       disputed?: number[];
+      /** Every hole in dispute was cleared by the club with the round: `conflict.words` are the ruled ones (`clearedByTheClubWords`). */
+      clearedByTheClub?: true;
       conflict: {
         strokes: (number | null)[];
         /** What the stored card says of each of those holes: a chooser shows a pick-up as one, and Use theirs keeps it. */
@@ -317,11 +332,11 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
    * above: a card named whole by its revision was read as it is stored, or it was another card.
    */
   const page = pageOf(input.order, roundHoles, stageId);
-  const order: CardInOrder = {
-    writeNo: existing?.writeNo ?? 0,
-    sends: readSends(existing?.sends, roundHoles),
-    before: orderCells(base, storedMarks),
-  };
+  // A card nobody has begun starts from what its last Clear left on the round (A082). Asked here, now that the card is known to
+  // be missing: asked before it was looked for, a round scored and cleared in between would be judged as one nobody cleared.
+  const onItsRound = { stageId, key: cardKey({ playerId }) };
+  const begins = existing ? { writeNo: existing.writeNo, sends: readSends(existing.sends, roundHoles) } : await orderOfANewCard(prisma, onItsRound, roundHoles);
+  const order: CardInOrder = { ...begins, before: orderCells(base, storedMarks) };
   let took: number[] = [];
   let named: { notIn?: number[] } = {};
   if (page) {
@@ -336,7 +351,10 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
     if (!verdict.ok) {
       const shown = (cell: SavedCell): CardCell => (typeof cell === "string" ? "P" : cell);
       const conflicts = verdict.disputed.map((index) => ({ index, read: null, theirs: shown(order.before[index]), mine: shown(sentCells[index]) }));
-      return { ok: false, writeNo: order.writeNo, ...namedDisputed(verdict.disputed, firstHole), conflict: { strokes: base, pickUps: storedMarks, revision: stored, words: cardConflictWords(conflicts, firstHole) } };
+      // A hole the club cleared with the round is said as that, never as one "changed elsewhere" (Golf's ruling, 24 Dec 2026).
+      const byAClear = await clearedByTheClub(prisma, onItsRound, order, verdict.disputed);
+      const words = byAClear ? clearedByTheClubWords(conflicts.map(({ index, mine }) => ({ index, mine, now: null })), firstHole) : cardConflictWords(conflicts, firstHole);
+      return { ok: false, writeNo: order.writeNo, ...namedDisputed(verdict.disputed, firstHole), ...(byAClear ? { clearedByTheClub: true as const } : {}), conflict: { strokes: base, pickUps: storedMarks, revision: stored, words } };
     }
     named = namedNotIn(stageId, verdict.notIn, firstHole);
     // Every press here is an old one, or there is none: nothing is written, so nothing about the card is asked.
@@ -465,6 +483,11 @@ async function swapCard(input: {
   const pickUpMarks = pickUpMarksColumn(cleanMarks);
   // The strokes compared: the swap lands only while the row still holds them, so they are exactly what it replaced.
   const before = async () => (existing ? storedCard(existing.strokes, roundHoles) : null);
+  // A first card whose round was cleared between its judging and its write is not made (`firstCardOf`): it is judged again.
+  const clearedSince = (e: unknown): false => {
+    if (e instanceof ClearedSince) return false;
+    throw e;
+  };
   const landed = await scoreWrite(eventId, round, { teamId: null, playerIds: [playerId], card: clean, before }, async (db) => {
     if (existing) {
       const won = await db.scorecard.updateMany({
@@ -487,9 +510,12 @@ async function swapCard(input: {
     }
     // A first card the unique key refuses did not land. Skipped rather than caught, so a refusal inside
     // `scoreWrite`'s transaction (Best Ball) never aborts it.
-    const made = await db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks, ...stampsOfTheFirst(order, after, page, took) }], skipDuplicates: true });
-    return { landed: made.count > 0, result: made.count > 0 };
-  });
+    // On the transaction `firstCardOf` hands back: this write's own, or one opened for the insert and the second look.
+    const made = await firstCardOf(db, { stageId, key: cardKey({ playerId }) }, order.writeNo, (db) =>
+      db.scorecard.createMany({ data: [{ eventId, stageId, playerId, strokes: JSON.stringify(clean), pickUpMarks, ...stampsOfTheFirst(order, after, page, took) }], skipDuplicates: true }),
+    );
+    return { landed: made, result: made };
+  }).catch(clearedSince);
   if (!landed) {
     const now = await prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true, status: true, writeNo: true, sends: true } });
     // A save that says its order is judged on the card as it is now. So is any other where nothing moved but what is kept of the presses.

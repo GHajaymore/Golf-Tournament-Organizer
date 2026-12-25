@@ -274,6 +274,7 @@ async function holding(cards: Array<Score[] | null>) {
   await prisma.event.update({ where: { id: medal.eventId }, data: { status: "live", completedAt: null } });
   await prisma.scorecard.deleteMany({ where: { eventId: medal.eventId } });
   await prisma.prize.deleteMany({ where: { eventId: medal.eventId } });
+  await prisma.stage.update({ where: { id: medal.stageId }, data: { cleared: "" } });
   for (const [i, card] of cards.entries()) {
     if (card) await prisma.scorecard.create({ data: { eventId: medal.eventId, stageId: medal.stageId, playerId: medal.ids[i], strokes: JSON.stringify(card) } });
   }
@@ -301,7 +302,7 @@ const codeResult: ResultDoor = (arena, winner, margin, nines = null) => async (s
 /** The same result from a signed-in player's own page. */
 const appResult: ResultDoor = (arena, winner, margin, nines = null) => async (sent) => {
   signedIn = { eventId: arena.eventId, email: email("ann"), viewRole: "player", name: "Ann", role: "player" };
-  return { ok: (await desk.keepMyMatchResult(arena.matchId, winner, margin, nines, [sent.heard], undefined, undefined, sent.whole)).ok };
+  return { ok: (await desk.keepMyMatchResult(arena.matchId, winner, margin, nines, [sent.heard], undefined, undefined, undefined, undefined, sent.whole)).ok };
 };
 
 /** The match as it stands, with each side's card where there is one. In a four-ball the partners have none. */
@@ -309,6 +310,7 @@ async function standing(arena: Arena, holes: HoleResult[], cards?: { mine: Score
   await prisma.prize.deleteMany({ where: { eventId: arena.eventId } });
   await prisma.matchScorecard.deleteMany({ where: { matchId: arena.matchId } });
   await prisma.teamScorecard.deleteMany({ where: { matchId: arena.matchId } });
+  await prisma.stage.update({ where: { id: arena.stageId }, data: { cleared: "" } });
   await prisma.match.update({
     where: { id: arena.matchId },
     data: { holes: JSON.stringify(holes), resultOnly: "", under: "", forfeitedBy: "", attestedBy: "[]", scoreStatus: "pending", confirmedById: null, confirmedBy: "", enteredBy: "", enteredById: "", scoredAt: null, writeNo: 0, sends: "" },
@@ -348,7 +350,7 @@ async function cleared(arena: Arena, from?: SaveFrom) {
   } else {
     const cardsOn = async (slot: "A" | "B") => (await prisma.matchScorecard.findMany({ where: { matchId: arena.matchId, slot } })).map((c) => JSON.parse(c.strokes) as Score[]);
     const shown = { A: await cardsOn("A"), B: await cardsOn("B") };
-    expect(await desk.clearMatch(arena.matchId, undefined, [await holesOf(arena)], "", shown, from), "CONTROL: the match was cleared").toMatchObject({ ok: true });
+    expect(await desk.clearMatch(arena.matchId, undefined, [await holesOf(arena)], "", shown, undefined, from), "CONTROL: the match was cleared").toMatchObject({ ok: true });
   }
   expect(await holesOf(arena), "CONTROL: nothing is left on it").toEqual(NO_HOLES);
 }

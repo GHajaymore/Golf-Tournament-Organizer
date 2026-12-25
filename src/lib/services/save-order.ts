@@ -1,15 +1,22 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { firstHoleForRound, holeNumber } from "@/lib/domain/hole-number";
 import { asDrawn, type Sides } from "@/lib/domain/drawn-as-seen";
 import { asRead, type MatchStands } from "@/lib/domain/match-started-from";
 import {
   cleanSaveFrom,
+  clearedAt,
+  clearedColumn,
   laterPressIsIn,
+  leftByAClear,
+  numberOfAClear,
+  numberOfANewCard,
   onEveryHole,
   orderOfTheWhole,
   pressOnTheWhole,
+  readCleared,
   readSends,
   sendsAfter,
   sendsColumn,
@@ -92,10 +99,118 @@ export const stampsOfTheFirst = (card: CardInOrder, after: readonly SavedCell[],
   writeNo: card.writeNo + 1,
 });
 
-/** What a card nobody has begun starts from: its match's number and the match's last Clear (`sendsOfANewCard`), or nothing where it is in no match. */
-export async function orderOfANewCard(db: Pick<typeof prisma, "match">, matchId: string, holes: number): Promise<{ writeNo: number; sends: Sends }> {
-  const match = matchId ? await db.match.findUnique({ where: { id: matchId }, select: { writeNo: true, sends: true } }) : null;
-  return { writeNo: match?.writeNo ?? 0, sends: sendsOfANewCard(readSends(match?.sends, holes)) };
+/** Where a card nobody has begun is: in a match, or in no match, under its key on its round (`cardKey`, `domain/save-order.ts`). */
+export type NewCardOf = { matchId: string } | { stageId: string; key: string };
+
+/**
+ * What a card nobody has begun starts from. In a match: the match's number and its last Clear (`sendsOfANewCard`). In no match:
+ * the number its last Clear left on the round, with every hole cleared at it (A082), or nothing where no Clear ever took it.
+ * ASKED ONLY ONCE THE CARD IS KNOWN TO BE MISSING, never before it is looked for: a save that found no card while the round
+ * was scored and cleared would otherwise be judged against a round nobody had cleared, and written.
+ */
+export async function orderOfANewCard(db: Pick<typeof prisma, "match" | "stage">, where: NewCardOf, holes: number): Promise<{ writeNo: number; sends: Sends }> {
+  if ("matchId" in where) {
+    const match = where.matchId ? await db.match.findUnique({ where: { id: where.matchId }, select: { writeNo: true, sends: true } }) : null;
+    return { writeNo: match?.writeNo ?? 0, sends: sendsOfANewCard(readSends(match?.sends, holes)) };
+  }
+  const stage = await db.stage.findUnique({ where: { id: where.stageId }, select: { cleared: true } });
+  const n = numberOfANewCard(stage?.cleared, where.key);
+  if (n === 0) return { writeNo: 0, sends: readSends("", holes) };
+  return { writeNo: n, sends: clearedAt(n, holes) };
+}
+
+/**
+ * WHAT A ROUND'S CLEARED CARDS LEFT ON IT (`Stage.cleared`), for a page to tell a card nobody has begun since the number it starts
+ * from (`numberOfANewCard`). No ordinary read of a round is handed the column, so a loader with no round read of its own asks
+ * here, and only where a card it draws is missing: one read, and none where every card is there.
+ */
+export async function clearedOn(stageId: string): Promise<string> {
+  return (await prisma.stage.findUnique({ where: { id: stageId }, select: { cleared: true } }))?.cleared ?? "";
+}
+
+/** The same for every round of an event in one read: Score entry draws them all, and asks once. */
+export async function clearedOnRoundsOf(eventId: string): Promise<ReadonlyMap<string, string>> {
+  const rounds = await prisma.stage.findMany({ where: { eventId }, select: { id: true, cleared: true } });
+  return new Map(rounds.map((round) => [round.id, round.cleared]));
+}
+
+/** A first card was begun from a number its round no longer says: a Clear landed between its judging and its write. Nothing of it is kept. */
+export class ClearedSince extends Error {}
+
+/** Either client: a writer's own, or the transaction its write is already in. */
+type CardDb = Prisma.TransactionClient | typeof prisma;
+
+/** The insert, and the round asked again after it, on one transaction: thrown out of where the round has been cleared since. */
+async function madeUnlessClearedSince(
+  tx: Prisma.TransactionClient,
+  where: { stageId: string; key: string },
+  from: number,
+  make: (tx: Prisma.TransactionClient) => Promise<{ count: number }>,
+): Promise<boolean> {
+  const made = await make(tx);
+  if (made.count === 0) return false;
+  const stage = await tx.stage.findUnique({ where: { id: where.stageId }, select: { cleared: true } });
+  if (numberOfANewCard(stage?.cleared, where.key) !== from) throw new ClearedSince();
+  return true;
+}
+
+/**
+ * THE FIRST WRITE OF A CARD IN NO MATCH, GUARDED (24 Dec 2026). What the card starts from (`orderOfANewCard`) was read before
+ * the save was judged, and a card of that key can be made, scored and cleared between that read and this insert: the insert
+ * would then land a score from before the Clear at a number below it. So the insert and a second look at the round go in ONE
+ * transaction, the look AFTER the insert: while this row is uncommitted nobody else can make a card of that key (the unique
+ * key), so no Clear can take one and leave a number after the look. Where the number moved, `ClearedSince` is thrown: it takes
+ * the insert, and anything else of its transaction, with it, and the caller judges the save again from the new number. It
+ * takes no lock, so it can wait for nobody. False: the unique key refused the card (somebody made it first).
+ * `make` inserts with `skipDuplicates`. `from`: the number the save was judged from.
+ */
+export async function firstCardOf(db: CardDb, where: { stageId: string; key: string }, from: number, make: (tx: Prisma.TransactionClient) => Promise<{ count: number }>): Promise<boolean> {
+  return "$transaction" in db ? db.$transaction(async (tx) => madeUnlessClearedSince(tx, where, from, make)) : madeUnlessClearedSince(db, where, from, make);
+}
+
+/**
+ * THE CARDS A CLEAR IS ABOUT TO TAKE LEAVE THEIR NUMBER ON THE ROUND (A082, serious row 49): one number for the whole press
+ * (`numberOfAClear`), kept under each card's key, and answered so that a blank card given back starts from it. Only the cards
+ * handed over leave one: `taken` is every card in no match that the caller has read FOR UPDATE and will delete BY ITS ID, so a
+ * card that lands while the Clear runs is neither taken nor marked. ONLY UNDER THE TOURNAMENT'S LOCK (`lockEventFirst`): two
+ * Clears of one round then never read the same column and write over each other. A match's cards are not for here: they
+ * leave their number on the match.
+ */
+export async function cardsLeaveTheirNumber(tx: Pick<typeof prisma, "stage">, stageId: string, taken: readonly { key: string; writeNo: number }[]): Promise<ReadonlyMap<string, number>> {
+  const stage = await tx.stage.findUnique({ where: { id: stageId }, select: { cleared: true } });
+  const marks = readCleared(stage?.cleared);
+  if (taken.length === 0) return marks;
+  const no = numberOfAClear(marks, taken);
+  for (const { key } of taken) marks.set(key, no);
+  await tx.stage.update({ where: { id: stageId }, data: { cleared: clearedColumn(marks) } });
+  return marks;
+}
+
+/**
+ * What a blank card GIVEN OUT starts from (a cut's field after a Clear, a round's cards dealt again, a player the cut lets
+ * through after all): the number the round keeps under its key (`cardsLeaveTheirNumber` answers them), with every hole cleared
+ * at it, as a card begun by a save does (`orderOfANewCard`). Nothing where no Clear ever took a card of that key.
+ */
+export const blankCardFrom = (marks: ReadonlyMap<string, number>, key: string, holes: number): { writeNo: number; sends: string } => {
+  const no = marks.get(key) ?? 0;
+  return { writeNo: no, sends: no > 0 ? sendsColumn(clearedAt(no, holes)) : "" };
+};
+
+/**
+ * THE NUMBER OF A CLEAR OF ONE MATCH (`clearMatch` at Score entry, and each match of a round cleared): above the match's own
+ * and above every card of it the Clear takes away, so a card begun after it never counts through a number one of them had.
+ */
+export const numberOfAMatchClear = (match: { writeNo: number }, cards: readonly { writeNo: number }[]): number => Math.max(match.writeNo, ...cards.map((card) => card.writeNo)) + 1;
+
+/**
+ * IS A REFUSAL ABOUT HOLES THE CLUB CLEARED WITH THE ROUND? True where every hole in dispute is blank and was left so by the
+ * Clear whose number the round keeps for that card (`leftByAClear`): a hole another phone blanked has a later number, and is
+ * said as it always was. One read, and only on a refusal about blank holes. `card`: what the save was judged from.
+ */
+export async function clearedByTheClub(db: Pick<typeof prisma, "stage">, where: { stageId: string; key: string }, card: CardInOrder, disputed: readonly number[]): Promise<boolean> {
+  if (disputed.length === 0 || disputed.some((i) => (card.before[i] ?? null) !== null)) return false;
+  const stage = await db.stage.findUnique({ where: { id: where.stageId }, select: { cleared: true } });
+  return leftByAClear({ no: numberOfANewCard(stage?.cleared, where.key), sends: card.sends, stored: card.before, holes: disputed });
 }
 
 /** One press on the whole match, a Final result or a Clear, in its order (`orderOfTheWhole`), and what is kept of it. */
@@ -141,6 +256,18 @@ export function pressInOrder(input: {
     written: sendsColumn(sendsAfter({ sends, no, before: stored, after, page: whole, took, whole: true })),
     pressed: sendsColumn(sendsAfter({ sends, no: match.writeNo, before: stored, after: stored, page: whole, took, whole: false })),
   };
+}
+
+/**
+ * A MATCH CLEARED WITH ITS ROUND (`clearRoundScores`): the same one press on the whole match as a Clear at Score entry, from no
+ * page (the organizer names all the round shows, and says no order). What its write says of the order: the number moved on to
+ * the Clear's (`numberOfAMatchClear`), and every hole stamped cleared at it, so a card begun after it starts from the Clear
+ * (`sendsOfANewCard`) and a press from before it is an old one. `cards`: every stroke card of the match the Clear takes.
+ */
+export function clearedWithItsRound(match: { writeNo: number; sends: string }, stored: readonly SavedCell[], cards: readonly { writeNo: number }[]): { writeNo: { increment: number }; sends: string } {
+  const no = numberOfAMatchClear(match, cards);
+  const inOrder = pressInOrder({ page: null, match, no, stored, after: stored.map(() => null), cards: [] });
+  return { writeNo: { increment: no - match.writeNo }, sends: inOrder.written };
 }
 
 /** The number of a round's first hole, for an answer that names one. */

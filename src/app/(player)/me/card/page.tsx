@@ -602,7 +602,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
       // then replaced a full eighteen the committee had entered meanwhile,
       // with no conflict shown.
       initialRevision={me.round.card?.revision ?? NO_CARD_REVISION}
-      initialWriteNo={me.round.card?.writeNo ?? 0}
+      initialWriteNo={me.round.card?.writeNo ?? me.round.newCardNo ?? 0}
       /**
        * Whether this card may go in hole by hole, from the same reader
        * `saveScorecard` refuses on — and on `session.role`, not `viewRole`,

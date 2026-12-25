@@ -1,11 +1,25 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { cleanStrokes } from "@/lib/domain/score-payload";
-import { writeWhatChanged, cardConflictWords, type CardCell } from "@/lib/domain/card-write";
+import { writeWhatChanged, cardConflictWords, clearedByTheClubWords, type CardCell } from "@/lib/domain/card-write";
 import { sideCardKey } from "@/lib/domain/entry-under";
-import { judgeSave, readSends, sendsColumn } from "@/lib/domain/save-order";
+import { cardKey, judgeSave, readSends, sendsColumn } from "@/lib/domain/save-order";
 import { ruleOnTheCard, type MatchThen, type OverAMatch, type RuledOnACard } from "@/lib/services/match-started-from";
-import { namedDisputed, namedNotIn, numberAfter, orderOfANewCard, pageOf, stampsOf, stampsOfTheFirst, type CardInOrder, type SaidOrder } from "@/lib/services/save-order";
+import {
+  clearedByTheClub,
+  ClearedSince,
+  firstCardOf,
+  namedDisputed,
+  namedNotIn,
+  numberAfter,
+  orderOfANewCard,
+  pageOf,
+  stampsOf,
+  stampsOfTheFirst,
+  type CardInOrder,
+  type NewCardOf,
+  type SaidOrder,
+} from "@/lib/services/save-order";
 import { storedCard } from "@/lib/services/scorecard-write";
 import { cardOfRow, scoreWrite, type ScoreDb } from "@/lib/services/side-in-round";
 import { EVENT_BUSY_REFUSAL, goOnIfBusy, refusedIfBusy } from "@/lib/services/round-cards";
@@ -28,14 +42,15 @@ import { isReturnedCard } from "@/lib/domain/round-handicap";
  * a hole it did not touch keeps its pick-up, and a score it types on a hole picked up elsewhere is a conflict.
  *
  * A save that says its ORDER (`domain/save-order.ts`) is judged by that instead, hole by hole, and a card begun in a match starts
- * from the match's last Clear.
+ * from the match's last Clear. A card begun in no match starts from what its last Clear left on the round (A082), and its first
+ * write is made only while the round still says that number (`firstCardOf`).
  *
  * It also FREEZES the round's handicaps once a returned card is stored (`audit-guards.test.ts`).
  */
 export type TeamCardWrite =
   /** `then`: what the save did to its match (`ruleOnTheCard`), and `over`, the match it was let write over. "leave" where there is none. */
   | { ok: true; stored: CardCell[]; then: MatchThen; over: string; /** The card's number now, and the holes whose press here is an older one than what the card holds (`OrderAnswer`). */ writeNo: number; notIn?: number[] }
-  | { ok: false; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; theirs?: CardCell[]; /** Another save landed between this one's read and its write, or the tournament was busy (`SideCardWrite`). */ wait?: "moment" };
+  | { ok: false; words: string; /** The card's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; /** Each was cleared by the club with the round, and `words` say so. */ clearedByTheClub?: true; theirs?: CardCell[]; /** Another save landed between this one's read and its write, or the tournament was busy (`SideCardWrite`). */ wait?: "moment" };
 
 /** A save whose row moved while it was judged is judged again; more than this is a row that will not settle. */
 const TRIES = 8;
@@ -107,11 +122,22 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
   const row = (cells: readonly CardCell[]) => ({ strokes: JSON.stringify(strokesOfCells(cells)), pickedUp: JSON.stringify(picksOf(cells)) });
   const held = { id: true, strokes: true, pickedUp: true, writeNo: true, sends: true } as const;
   const page = pageOf(input.order, holes, matchId || round.id);
-  /** The card in the order of its writes: a row's own, or what one nobody has begun starts from. */
+  /** In no match, the card's place on its round: where its last Clear left its number. Null: it is its match's. */
+  const onItsRound = matchId ? null : { stageId: round.id, key: cardKey({ teamId, playerId }) };
+  const newCardOf: NewCardOf = onItsRound ?? { matchId };
+  /** The card in the order of its writes: a row's own, or what one nobody has begun starts from, asked once it is known to be missing. */
   const inOrder = async (db: ScoreDb | typeof prisma, found: { strokes: string; pickedUp: string; writeNo: number; sends: string } | null): Promise<CardInOrder> => ({
-    ...(found ? { writeNo: found.writeNo, sends: readSends(found.sends, holes) } : await orderOfANewCard(db, matchId, holes)),
+    ...(found ? { writeNo: found.writeNo, sends: readSends(found.sends, holes) } : await orderOfANewCard(db, newCardOf, holes)),
     before: cellsOfRow(found, holes),
   });
+  /** A first card: in a match as it always was; in no match only while its round still says the number it was judged from. */
+  const first = (db: ScoreDb, from: number, make: (db: ScoreDb) => Promise<{ count: number }>): Promise<boolean> =>
+    onItsRound ? firstCardOf(db, onItsRound, from, make) : make(db).then((made) => made.count > 0);
+  /** Its round was cleared between the judging and the write: nothing landed, and the save is judged again. */
+  const clearedSince = (e: unknown): null => {
+    if (e instanceof ClearedSince) return null;
+    throw e;
+  };
 
   let wrote: TeamCardWrite;
   if (readCard === undefined && !page) {
@@ -131,13 +157,14 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
         ? // `pickedUp` only when the caller sent it: a save from a screen that knows
           // nothing about picking up must not wipe the marks another one recorded.
           await db.teamScorecard.updateMany({ where: { id: found.id, sends: found.sends }, data: { ...(pickedUp ? row(sent) : { strokes: row(sent).strokes }), ...stampsOf(was, after, null, []) } })
-        : await db.teamScorecard.createMany({ data: [{ eventId, stageId: round.id, matchId, teamId, playerId, ...row(sent), ...stampsOfTheFirst(was, after, null, []) }], skipDuplicates: true });
+        : // On the transaction `first` hands back: this write's own, or one opened for the insert and the second look at the round.
+          { count: (await first(db, was.writeNo, (db) => db.teamScorecard.createMany({ data: [{ eventId, stageId: round.id, matchId, teamId, playerId, ...row(sent), ...stampsOfTheFirst(was, after, null, []) }], skipDuplicates: true }))) ? 1 : 0 };
       if (put.count === 0) return { landed: false, result: null };
       const stored = await db.teamScorecard.findUnique({ where: key, select: held });
       await ruled.finish();
       return { landed: true, result: { ok: true, stored: cellsOfRow(stored, holes), then: ruled.then, over: ruled.over, writeNo: stored?.writeNo ?? was.writeNo } };
     });
-    const now = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
+    const now = await refusedIfBusy(() => save().catch(clearedSince), EVENT_BUSY_REFUSAL);
     // Somebody is changing the draw or the sides: nothing was stored, and he is told to send it again.
     if (now !== null && "error" in now) return { ok: false, words: now.error, wait: "moment" };
     if (now === null) return triesLeft > 1 ? writeTeamCard(input, triesLeft - 1) : { ok: false, words: CHANGED_WHILE_SAVING, wait: "moment" };
@@ -153,7 +180,10 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
     const judged = page ? judgeSave({ page, writeNo: was.writeNo, sends: was.sends, sent: said, stored: base, read: read ?? base }) : null;
     if (judged && !judged.ok) {
       const conflicts = judged.disputed.map((index) => ({ index, read: null, theirs: base[index], mine: said[index] }));
-      return { ok: false, words: cardConflictWords(conflicts, firstHole), theirs: base, writeNo: was.writeNo, ...namedDisputed(judged.disputed, firstHole) };
+      // A hole the club cleared with the round is said as that, never as one "changed elsewhere" (Golf's ruling, 24 Dec 2026).
+      const byAClear = onItsRound !== null && (await clearedByTheClub(prisma, onItsRound, was, judged.disputed));
+      const words = byAClear ? clearedByTheClubWords(conflicts.map(({ index, mine }) => ({ index, mine, now: null })), firstHole) : cardConflictWords(conflicts, firstHole);
+      return { ok: false, words, theirs: base, writeNo: was.writeNo, ...namedDisputed(judged.disputed, firstHole), ...(byAClear ? { clearedByTheClub: true as const } : {}) };
     }
     const took = judged ? judged.took : [];
     const named = judged ? namedNotIn(matchId || round.id, judged.notIn, firstHole) : {};
@@ -180,14 +210,16 @@ export async function writeTeamCard(input: TeamCardToWrite, triesLeft = TRIES): 
       if (sendsColumn((await inOrder(db, null)).sends) !== sendsColumn(was.sends)) return { landed: false, result: null };
       // A first card the unique key refuses did not land: skipped rather than caught, so it never
       // aborts `scoreWrite`'s transaction (Best Ball).
-      const made = await db.teamScorecard.createMany({
-        data: [{ eventId, stageId: round.id, matchId, teamId, playerId, strokes: JSON.stringify(card), pickedUp: JSON.stringify(picksOf(verdict.card)), ...stampsOfTheFirst(was, verdict.card, page, took) }],
-        skipDuplicates: true,
-      });
-      if (made.count > 0) await ruled.finish();
-      return { landed: made.count > 0, result: made.count > 0 ? saved : null };
+      const made = await first(db, was.writeNo, (db) =>
+        db.teamScorecard.createMany({
+          data: [{ eventId, stageId: round.id, matchId, teamId, playerId, strokes: JSON.stringify(card), pickedUp: JSON.stringify(picksOf(verdict.card)), ...stampsOfTheFirst(was, verdict.card, page, took) }],
+          skipDuplicates: true,
+        }),
+      );
+      if (made) await ruled.finish();
+      return { landed: made, result: made ? saved : null };
     });
-    const swapped = await refusedIfBusy(save, EVENT_BUSY_REFUSAL);
+    const swapped = await refusedIfBusy(() => save().catch(clearedSince), EVENT_BUSY_REFUSAL);
     if (swapped !== null && "error" in swapped) return { ok: false, words: swapped.error, wait: "moment" };
     if (swapped === null) {
       const now = await prisma.teamScorecard.findUnique({ where: key, select: held });

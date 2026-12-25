@@ -36,14 +36,16 @@ export type SavedCell = string | number | null;
  *   writeNo   the card's write number now: what the page says it has seen from here on. Absent where no card was read.
  *   notIn     taken, but the press here on these is an older one than what the card holds: not written (line 2)
  *   disputed  refused, and these are why (line 6). A hole cleared again since looks as the page read it, so only this says it.
+ *   clearedByTheClub  refused, and every hole in dispute was cleared by the club with the round: the door's words say so.
  */
-export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[] };
+export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[]; clearedByTheClub?: true };
 
-/** Those three out of a writer's answer, for its door to hand on: every door names what it was told, and nothing it was not. */
-export const ordered = ({ writeNo, notIn, disputed }: OrderAnswer): OrderAnswer => ({
+/** Those out of a writer's answer, for its door to hand on: every door names what it was told, and nothing it was not. */
+export const ordered = ({ writeNo, notIn, disputed, clearedByTheClub }: OrderAnswer): OrderAnswer => ({
   ...(writeNo !== undefined ? { writeNo } : {}),
   ...(notIn ? { notIn } : {}),
   ...(disputed ? { disputed } : {}),
+  ...(clearedByTheClub ? { clearedByTheClub } : {}),
 });
 
 /** A save's order as it was posted, once it is known to be one. */
@@ -286,4 +288,67 @@ export function sendsOfANewCard(match: Sends): Sends {
 /** Did a page's later press reach one of these records (a Clear asks the cards it is about to take away)? */
 export function laterPressIsIn(records: readonly Sends[], page: Page, press: number): boolean {
   return records.some((sends) => lastOf(sends, page).some((n) => Math.abs(n) >= press));
+}
+
+/* ── What a Clear of a round leaves behind (A082, serious row 49, 24 Dec 2026) ─────────────────────────────────────────
+ *
+ * WHATEVER A CLEAR TAKES AWAY LEAVES ITS NUMBER BEHIND, AND A CARD BEGUN AFTER IT STARTS FROM THAT NUMBER, CLEARED. A match's
+ * cards leave it on the match (above). A card in no match leaves it on its round, under its own key (`Stage.cleared`): only a
+ * card that was taken leaves one, so a player who never had a card is told nothing and refused nothing.
+ */
+
+/** A card's key on its round: a player's stroke card, or a side's card in no match (the player "" where the side keeps one card). */
+export const cardKey = (card: { playerId: string } | { teamId: string; playerId: string }): string =>
+  "teamId" in card ? `t:${card.teamId}:${card.playerId}` : `p:${card.playerId}`;
+
+/** A card with every hole cleared at one number, and no page known: what `sendsOfANewCard` knows for a Clear. */
+export function clearedAt(no: number, holes: number): Sends {
+  return { holes: Array.from({ length: holes }, (): Stamp => ({ no, value: null })), pages: [] };
+}
+
+/** The round's column, whatever is in it: each key and the number its Clear was. Never throws: what cannot be read is no mark. */
+export function readCleared(column: unknown): Map<string, number> {
+  let raw: unknown = null;
+  try {
+    raw = typeof column === "string" && column !== "" ? JSON.parse(column) : null;
+  } catch {
+    raw = null;
+  }
+  const marks = new Map<string, number>();
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return marks;
+  for (const [key, no] of Object.entries(raw)) if (wholeWithin(no, 1, Number.MAX_SAFE_INTEGER)) marks.set(key, no);
+  return marks;
+}
+
+/** The column to store. "" while nothing was cleared. */
+export function clearedColumn(marks: ReadonlyMap<string, number>): string {
+  return marks.size === 0 ? "" : JSON.stringify(Object.fromEntries(marks));
+}
+
+/** What a card nobody has begun starts from: the number its last Clear left, or 0 where none took it. */
+export function numberOfANewCard(column: unknown, key: string): number {
+  return readCleared(column).get(key) ?? 0;
+}
+
+/** Every player whose stroke card a Clear took from the round, and the number it left: what Score entry tells a card nobody has begun since. */
+export function numbersLeftForPlayers(column: unknown): Record<string, number> {
+  const left: Record<string, number> = {};
+  for (const [key, no] of readCleared(column)) if (key.startsWith("p:")) left[key.slice(2)] = no;
+  return left;
+}
+
+/**
+ * THE NUMBER OF ONE CLEAR, for the whole press: one more than the highest card it takes, and than what any of them left before.
+ * So it never goes back below a number a page was told, whatever a card begun since was numbered from.
+ */
+export function numberOfAClear(marks: ReadonlyMap<string, number>, taken: readonly { key: string; writeNo: number }[]): number {
+  const numbersTaken = taken.map((card) => card.writeNo);
+  const marksTaken = taken.map((card) => marks.get(card.key) ?? 0);
+  return Math.max(0, ...numbersTaken, ...marksTaken) + 1;
+}
+
+/** Were these holes, by index, left blank by the Clear whose number that is, and by nobody since? `no` 0: no Clear took this card. */
+export function leftByAClear(input: { no: number; sends: Sends; stored: readonly SavedCell[]; holes: readonly number[] }): boolean {
+  const { no, sends, stored, holes } = input;
+  return no > 0 && holes.length > 0 && holes.every((i) => (stored[i] ?? null) === null && sends.holes[i]?.no === no && sends.holes[i]?.value === null);
 }

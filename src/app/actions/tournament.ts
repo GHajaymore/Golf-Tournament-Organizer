@@ -133,8 +133,21 @@ import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
 import { concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
-import { ordered, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
-import { firstHoleOf, JUDGED_AT_MOST, keepThePress, namedNotIn, onlyAPressCame, pageOf, pressInOrder, writerOf } from "@/lib/services/save-order";
+import { cardKey, ordered, readSends, sendsAfter, sendsColumn, type OrderAnswer } from "@/lib/domain/save-order";
+import {
+  blankCardFrom,
+  cardsLeaveTheirNumber,
+  clearedWithItsRound,
+  firstHoleOf,
+  JUDGED_AT_MOST,
+  keepThePress,
+  namedNotIn,
+  numberOfAMatchClear,
+  onlyAPressCame,
+  pageOf,
+  pressInOrder,
+  writerOf,
+} from "@/lib/services/save-order";
 import { outOfDateWords, type CardCell } from "@/lib/domain/card-write";
 import { cardCells, marksAfterWrite, pickUpMarksColumn, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
 import { writeScorecard, certifyCard, assertSignsCards, assertRoundOpen, roundClosedRefusal, storedCard, type SaveCardResult } from "@/lib/services/scorecard-write";
@@ -4157,7 +4170,14 @@ export async function applyMatchResult(
   startedFrom?: HoleResult[][],
   /** The two sides the page drew, as `saveMatchHoles` is told. */
   seen?: unknown,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  /**
+   * THE TWO PLACES A PAGE OF THE CHANGES THIS ONE IS JOINED ONTO SENDS ITS OWN ARGUMENTS IN (the concession it drew, and whether
+   * the result was pressed). Arguments arrive by position, so `from` goes after them, last: in either of these places such a
+   * page's concession would be read as an order. Nothing here reads them. (`concessionDrawn`: this door has a `concession` of its own below.)
+   */
+  concessionDrawn?: unknown,
+  unpressed?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
 ): Promise<ResultSaved & { match?: HeldMatch }> {
   const { eventId, session } = await requireScoreEntry();
@@ -4331,7 +4351,10 @@ export async function keepMyMatchResult(
   /** The two sides the page drew, and where the press was made, as `keepMyMatchHoles` is told. */
   seen?: unknown,
   madeIn?: unknown,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  /** Held for the concession the page drew and whether the result was pressed, as at `applyMatchResult`: nothing here reads them. */
+  concession?: unknown,
+  unpressed?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
 ): Promise<ResultSaved> {
   const { eventId, session } = await requireScoreEntry();
@@ -4339,7 +4362,7 @@ export async function keepMyMatchResult(
     const drawn = await forThisDraw({ eventId, session, matchId: String(matchId), seen, sent: { kind: "result", winner, margin }, from: "phone" });
     if (!drawn.ok) return drawn;
     await assertOwnMatch(session, eventId, String(matchId));
-    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, from);
+    return await applyMatchResult(String(matchId), winner, String(margin ?? ""), nines, startedFrom, seen, concession, unpressed, from);
   } catch (err) {
     unstable_rethrow(err);
     // The club could not be told, so the phone is not answered: it keeps its card and sends it again.
@@ -4615,7 +4638,9 @@ export async function clearMatch(
   startedFrom?: HoleResult[][],
   concession?: string,
   strokes?: StrokesSeen,
-  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. */
+  /** Held for what the page showed, which a page of the changes this one is joined onto sends here: nothing here reads it. */
+  showed?: unknown,
+  /** Which page sends it, and which press on each hole is its last: `{ p, seen, n }` (`domain/save-order.ts`). Whatever was posted: `pageOf` reads it. LAST. */
   from?: unknown,
 ): Promise<{ ok: boolean; error?: string; forGood?: true; open?: string; match?: HeldMatch } & OrderAnswer> {
   const { eventId, session, settings } = await requireScoreEntry();
@@ -4667,7 +4692,7 @@ export async function clearMatch(
           const cards = await cardsOnTheMatch(now, tx);
           // One press on the whole match, in its order (`domain/save-order.ts`). Its number is above every card's it takes away,
           // so a card begun after it never counts through a number one of them had.
-          const no = Math.max(now.writeNo, ...[...cards.players, ...cards.sides].map((card) => card.writeNo)) + 1;
+          const no = numberOfAMatchClear(now, [...cards.players, ...cards.sides]);
           const inOrder = pressInOrder({
             page,
             match: now,
@@ -9537,7 +9562,7 @@ export async function clearRoundScores(
                   ],
                 }),
           },
-          select: { id: true, holes: true, scoreStatus: true, forfeitedBy: true, absentSide: true, under: true },
+          select: { id: true, holes: true, scoreStatus: true, forfeitedBy: true, absentSide: true, under: true, writeNo: true, sends: true },
         });
 
         /**
@@ -9588,19 +9613,36 @@ export async function clearRoundScores(
           where: { eventId },
           select: { id: true, position: true, type: true, format: true, cutEnabled: true, cutMadeAt: true, closedAt: true },
         });
-        const cameThrough = cutGaveOutCards(rounds, stageId)
-          ? await tx.scorecard.findMany({ where: whose, select: { playerId: true, strokes: true } })
-          : null;
-        const cards = await tx.scorecard.deleteMany({ where: whose });
+        /**
+         * EVERY CARD IT TAKES LEAVES ITS NUMBER BEHIND (A082, serious row 49, 24 Dec 2026). A cleared card was deleted with all that
+         * was kept of its presses, so the next card began at nothing and a save from before the Clear, still on its way, was
+         * written on it: the round the club had cleared filled again by itself. So the cards in no match are read here, held since
+         * `holdScores` and the lock above it (a save that was writing one has landed, and its number is the one read), their
+         * numbers are left on the round under each card's key, one number for the whole press (`cardsLeaveTheirNumber`), and they
+         * are deleted BY THEIR IDS: a first card that lands while this runs was never read, so it is neither taken nor marked.
+         * Only a card that was taken leaves a number: a player who had none is told nothing and refused nothing.
+         */
+        const cardsTaken = await tx.scorecard.findMany({ where: whose, select: { id: true, playerId: true, strokes: true, writeNo: true } });
+        const sideCardsTaken = await tx.teamScorecard.findMany({ where: taken.sideCards, select: { id: true, matchId: true, teamId: true, playerId: true, writeNo: true } });
+        const left = await cardsLeaveTheirNumber(tx, stageId, [
+          ...cardsTaken.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo })),
+          // A side's card in a match leaves its number on the match, below.
+          ...sideCardsTaken.filter((c) => c.matchId === "").map((c) => ({ key: cardKey({ teamId: c.teamId, playerId: c.playerId }), writeNo: c.writeNo })),
+        ]);
+        const cameThrough = cutGaveOutCards(rounds, stageId) ? cardsTaken : null;
+        const cards = await tx.scorecard.deleteMany({ where: { id: { in: cardsTaken.map((c) => c.id) } } });
         if (cameThrough && cameThrough.length > 0) {
-          const blank = JSON.stringify(new Array(holesPlayed(stage.holes)).fill(null));
-          await tx.scorecard.createMany({ data: cameThrough.map((c) => ({ eventId, stageId, playerId: c.playerId, strokes: blank })) });
+          const holeCount = holesPlayed(stage.holes);
+          const blank = JSON.stringify(new Array(holeCount).fill(null));
+          // A blank card given back is a cleared card: it starts from the Clear's number, every hole cleared at it.
+          const from = (playerId: string) => blankCardFrom(left, cardKey({ playerId }), holeCount);
+          await tx.scorecard.createMany({ data: cameThrough.map((c) => ({ eventId, stageId, playerId: c.playerId, strokes: blank, writeNo: from(c.playerId).writeNo, sends: from(c.playerId).sends })) });
         }
         // A blank card is no score: it is not counted, and a clear of nothing leaves no audit line.
         const playerCards = cameThrough ? cameThrough.filter((c) => hasAnyStroke(c.strokes)).length : cards.count;
 
         // ── Side cards: every one of the round's, or a selection's ──────────
-        const sideCards = await tx.teamScorecard.deleteMany({ where: taken.sideCards });
+        const sideCards = await tx.teamScorecard.deleteMany({ where: { id: { in: sideCardsTaken.map((c) => c.id) } } });
 
         // ── Matches: blanked, the fixture kept ──────────────────────────────
         // Same hole count back, so the card keeps its shape — a nine-hole match
@@ -9608,16 +9650,21 @@ export async function clearRoundScores(
         // A pair recorded as not there, and a result kept under scores that make none, are cleared too, and said.
         const held = (m: (typeof matches)[number]) =>
           m.scoreStatus !== "pending" || m.forfeitedBy !== "" || m.absentSide !== "" || keptUnder(m) !== null || (JSON.parse(m.holes || "[]") as unknown[]).some((h) => h !== null);
-        const byLength = new Map<number, string[]>();
+        /**
+         * EACH MATCH IS CLEARED AS ONE PRESS ON THE WHOLE OF IT, as a Clear at Score entry is (`clearedWithItsRound`): its number
+         * above every stroke card of it taken below, and every hole stamped cleared at it. It wrote the holes away and nothing of
+         * the order, so a match's first card after it began from nothing and took a save from before the Clear (row 49). One
+         * statement a match, where it was one a length: each has its own number. The matches and their cards are held (above).
+         */
+        const matchCardsTaken = await tx.matchScorecard.findMany({ where: taken.matchCards, select: { matchId: true, writeNo: true } });
+        const cardsOfMatch = (matchId: string) => [...matchCardsTaken, ...sideCardsTaken].filter((c) => c.matchId === matchId);
         for (const m of matches) {
           const n = matchHoleCount(m.holes);
-          byLength.set(n, [...(byLength.get(n) ?? []), m.id]);
-        }
-        for (const [n, ids] of byLength) {
+          const order = clearedWithItsRound(m, storedHoles(m.holes, n), cardsOfMatch(m.id));
           await tx.match.updateMany({
-            where: { id: { in: ids }, eventId },
+            where: { id: m.id, eventId },
             // A concession is a result (Rule 3.2b), so it goes with the holes (U2): left, the match was cleared and still won.
-            data: { ...noResult(n), ...STAMPED },
+            data: { ...noResult(n), writeNo: order.writeNo, sends: order.sends },
           });
         }
 

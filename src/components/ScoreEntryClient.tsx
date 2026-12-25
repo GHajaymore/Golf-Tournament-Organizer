@@ -1213,7 +1213,7 @@ function EntryScreen({
     const { winner: by, margin: score } = result;
     // Who won each nine, only where a Nassau asks, and never of a halve.
     const sent = m.asksNines && by !== "H" ? result.nines ?? NO_NINES : null;
-    save(async () => heard(await applyMatchResult(id, by, score, sent, from, seenOf(m), ...inOrder(order))), { id, part: "result", match: { sent: match, press } }, (answer) => {
+    save(async () => heard(await applyMatchResult(id, by, score, sent, from, seenOf(m), undefined, undefined, ...inOrder(order))), { id, part: "result", match: { sent: match, press } }, (answer) => {
       answered(answer);
       // What the Nassau now holds, in its own line's words (QS2).
       if (sent && answer === "saved") setSaveNote(savedWithNinesWords(sent));
@@ -1392,7 +1392,7 @@ function EntryScreen({
     const order = pressesOf(m).clear();
     let held: HeldMatch | undefined;
     const clear = async () => {
-      const res = await clearMatch(m.id, seenOf(m), matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "", strokesStartedFrom(nowOf(m)), ...inOrder(order));
+      const res = await clearMatch(m.id, seenOf(m), matchesStartedFrom(nowOf(m)), m.forfeitedBy ?? "", strokesStartedFrom(nowOf(m)), undefined, ...inOrder(order));
       held = res.match;
       // Taken as an older press than one that is in: nothing came off, so the screen is not emptied.
       const cleared = res.ok && res.notIn ? { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE } : res;

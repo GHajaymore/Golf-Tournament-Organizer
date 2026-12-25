@@ -533,6 +533,26 @@ export function changedElsewhereWords(over: readonly SaidOver[], firstHole = 1, 
   return `Hole ${at(one)} ${is(one)}, changed at the club or on another phone. ${yours}`;
 }
 
+/**
+ * A HOLE THE CLUB CLEARED WITH THE ROUND, SAID (Golf Product Lead, 24 Dec 2026). Not "changed at the club or on another phone":
+ * the club did it, and on purpose (a round started again, a wrong course, practice scores). So the player is not told to put
+ * the score back because it was right: only if it belongs to the round being played now. Made at the club, by the door that
+ * refuses the save (`clearedByTheClub`), so a phone is handed the sentence and makes none. The holes are said as every list of
+ * holes is (`holesListed`).
+ */
+export function clearedByTheClubWords(over: readonly SaidOver[], firstHole = 1): string {
+  if (over.length === 0) return "";
+  const at = (h: SaidOver): number => holeNumber(h.index, firstHole);
+  const lead = "The club cleared your card for this round.";
+  const unsure = "Not sure? Ask the organizer.";
+  if (over.length > 1) {
+    return `${lead} Your scores on holes ${holesListed(over.map(at))} are not on it. Enter them again only if they belong to the round you are playing now. ${unsure}`;
+  }
+  const [one] = over;
+  const mine = holeWords((one.mine ?? undefined) as KeptHole | "P" | undefined);
+  return `${lead} Your ${mine === "picked up" ? "pick-up" : mine} on hole ${at(one)} is not on it. Enter it again only if it belongs to the round you are playing now. ${unsure}`;
+}
+
 /** The card's status line once its save is in: the club took it, and these holes stand as somebody else has them. */
 export function savedButChangedWords(over: readonly SaidOver[], firstHole = 1, sides: PairNames | null = null): string {
   if (over.length === 0) return "";

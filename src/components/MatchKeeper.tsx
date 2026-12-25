@@ -88,7 +88,7 @@ export interface MatchKeeperProps {
    * Saves a finished match phoned in as a result ("3&2"), with the Nassau's nines where it asks them (QS2), and the match
    * as this phone had it: where the club holds anything else, nothing is written and `changed` says what is there.
    */
-  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string, from?: SaveFrom) => Promise<ResultSaved>;
+  saveResult: (matchId: string, winner: "A" | "B" | "H", margin: string, nines: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string, concession?: string, unpressed?: boolean, from?: SaveFrom) => Promise<ResultSaved>;
   /** What the "Match over" box offers next — another round's code, or the way back to Today. */
   next?: ReactNode;
   /** Under the card: who is keeping it, and how to leave. */
@@ -252,7 +252,7 @@ function TapCard(props: MatchKeeperProps) {
     from ? props.saveHoles(id, cells, read, seen, madeIn, from) : madeIn ? props.saveHoles(id, cells, read, seen, madeIn) : seen ? props.saveHoles(id, cells, read, seen) : props.saveHoles(id, cells, read);
   /** One save of a result, the same way. */
   const sendResult = (winner: "A" | "B" | "H", margin: string, given: ResultOnly | null, startedFrom: HoleResult[][], seen?: Sides, madeIn?: string, from?: SaveFrom) =>
-    from ? props.saveResult(m.id, winner, margin, given, startedFrom, seen, madeIn, from) : props.saveResult(m.id, winner, margin, given, startedFrom, seen, madeIn);
+    from ? props.saveResult(m.id, winner, margin, given, startedFrom, seen, madeIn, undefined, undefined, from) : props.saveResult(m.id, winner, margin, given, startedFrom, seen, madeIn);
   const matchQueue = usePendingCard<QueuedTaps>({
     stageId: props.stageId ?? "play",
     // "match-a:", not the "match:" the card used while it turned round for a

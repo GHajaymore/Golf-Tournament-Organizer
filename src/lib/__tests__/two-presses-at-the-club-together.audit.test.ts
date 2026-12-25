@@ -131,8 +131,8 @@ async function said(press: Promise<object>): Promise<Answer> {
     return { ok: false, error: err instanceof Error ? err.message : String(err), notIn: [] };
   }
 }
-const theDesksResult = (winner: "A" | "B", margin: string, shown: HoleResult[][], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, shown, undefined, from);
-const theDesksClear = (shown: HoleResult[][], from?: unknown) => clearMatch(ids.match, undefined, shown, "", undefined, from);
+const theDesksResult = (winner: "A" | "B", margin: string, shown: HoleResult[][], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, shown, undefined, undefined, undefined, from);
+const theDesksClear = (shown: HoleResult[][], from?: unknown) => clearMatch(ids.match, undefined, shown, "", undefined, undefined, from);
 
 /** `press` is sent, and `other` lands whole after it has read the match and before it writes. */
 async function together(press: () => Promise<object>, other: () => Promise<unknown>): Promise<Answer> {
