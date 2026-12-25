@@ -1,0 +1,69 @@
+[
+ {
+  "what": "B6 the free plan's box forgets which question was answered, so she is asked for ever",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "setEventStatus(eventId, \"completed\", true, agreedTo);",
+  "to": "setEventStatus(eventId, \"completed\", true, agreedTo && \"\");",
+  "spec": "e2e/completing-asks-about-unplayed-rounds.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "B7 the box on any other plan sends a yes with no question in it",
+  "file": "src/components/LifecycleBar.tsx",
+  "from": "setEventStatus(eventId, \"completed\", false, shown)));",
+  "to": "setEventStatus(eventId, \"completed\", false, shown && \"\")));",
+  "spec": "e2e/completing-asks-about-unplayed-rounds.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "B8 a yes behind the free plan's box is taken for a question that came up since",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (request.asks && agreedTo !== request.asks) return",
+  "to": "if (request.asks && !agreedTo) return",
+  "spec": "e2e/completing-asks-about-unplayed-rounds.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "NI2 the page's own button is not told, so its box says only that the result becomes final",
+  "file": "src/lib/domain/tournament-status.ts",
+  "from": "          asks: completing && \"ask\" in completing ? completing.ask : null,",
+  "to": "          asks: null,",
+  "spec": "e2e/completing-asks-about-unplayed-rounds.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "NI38 the skins card draws an empty pot in place of the words",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "{r && (r.potCents > 0 || forSomethingElse) && view.notWorkedOut && (",
+  "to": "{r && (r.potCents > 0 || forSomethingElse) && view.notWorkedOut?.over && (",
+  "spec": "e2e/skins-pot.spec.ts",
+  "project": "small-phone"
+ },
+ {
+  "what": "WF21 the skins card says nothing of who it showed, so the second desk's save takes out the first desk's player (the walk)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            saw: shown.map((playerIds) => ({ playerIds })),",
+  "to": "            saw: shown.slice(0, 0).map((playerIds) => ({ playerIds })),",
+  "spec": "e2e/skins-pot.spec.ts",
+  "grep": "two desks",
+  "project": "desktop"
+ },
+ {
+  "what": "WR9b the same, seen by the walk with the arrow keys",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    picker.current?.focus();",
+  "to": "    void picker.current;",
+  "spec": "e2e/skins-pot.spec.ts",
+  "grep": "arrow keys",
+  "project": "desktop"
+ },
+ {
+  "what": "WR10b the same, seen by the walk with the arrow keys",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    const mine = asked.current === activeStageId;",
+  "to": "    const mine = asked.current === activeStageId || activeStageId !== \"\";",
+  "spec": "e2e/skins-pot.spec.ts",
+  "grep": "arrow keys",
+  "project": "desktop"
+ }
+]
