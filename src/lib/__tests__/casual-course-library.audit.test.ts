@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll } from "vitest";
+import { describe, it, expect, afterAll, vi } from "vitest";
 import { prisma } from "@/lib/db";
 import { libraryOrganizationFor, organizationIdsFor } from "@/lib/services/organization";
 import { readSource } from "./source";
@@ -335,25 +335,46 @@ describe("which library a search result is compared against", () => {
  */
 describe("what picking a directory course costs", () => {
   /**
-   * This one proves the id RESOLVES, not that it resolved locally — it passes
-   * with the local read deleted, because a machine with an API key configured
-   * simply fetches it instead. Measured by mutating, and left in with its name
-   * corrected rather than dressed up: "the pick finds its course" is worth
-   * pinning on its own, and the test below is what pins WHERE from.
+   * A COURSE OF THIS TEST'S OWN. It took the catalogue's first row until 25 Dec
+   * 2026 and passed when there was none, which is what CI's database holds: it
+   * checked nothing there.
+   *
+   * The invented course is in no directory but ours, and the remote one is shut
+   * for the length of the test, so the pick can only come back from the stored
+   * row. The test below pins the same order in the code.
    */
   it("turns a hit the picker offered into the course it names", async () => {
-    const row = await prisma.courseCatalog.findFirst({ select: { id: true, name: true } });
-    if (!row) {
-      // A dev database with an empty catalogue proves nothing either way;
-      // failing here would be a false alarm about the code.
-      expect(true).toBe(true);
-      return;
+    const id = `${MARK}-row-1`;
+    const name = `${MARK} Heron Links`;
+    const pars = [4, 5, 3, 4, 4, 4, 3, 4, 5, 4, 3, 4, 5, 4, 3, 4, 5, 4];
+    const strokeIndex = [7, 3, 15, 1, 11, 5, 17, 9, 13, 8, 16, 2, 6, 12, 18, 4, 10, 14];
+    const yards = [385, 520, 165, 430, 370, 405, 150, 390, 505, 395, 175, 425, 530, 380, 160, 415, 510, 375];
+    const drop = () => prisma.courseCatalog.deleteMany({ where: { id: { startsWith: MARK } } });
+
+    await drop();
+    const remote = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("the remote directory was asked"));
+    try {
+      await prisma.courseCatalog.create({
+        data: {
+          id, name, city: "Nowhere", par: 72,
+          pars: JSON.stringify(pars), strokeIndex: JSON.stringify(strokeIndex), yards: JSON.stringify(yards),
+        },
+      });
+      const { searchDirectory, fetchDirectoryCourse } = await import("@/lib/services/course-directory");
+
+      const hits = await searchDirectory(name, true);
+      expect(hits.map((h) => h.id), "the picker did not offer the course").toEqual([id]);
+
+      const course = await fetchDirectoryCourse(hits[0].id);
+      expect(course, "the pick did not come back as the course it names").toMatchObject({
+        id, name, city: "Nowhere",
+        card: { usable: true, pars, strokeIndex, yards },
+      });
+      expect(remote, "a pick from our own list spent a request").not.toHaveBeenCalled();
+    } finally {
+      remote.mockRestore();
+      await drop();
     }
-
-    const { fetchDirectoryCourse } = await import("@/lib/services/course-directory");
-    const course = await fetchDirectoryCourse(row.id);
-
-    expect(course?.name).toBe(row.name);
   });
 
   it("is the same lookup the picker's own hits carry ids for", () => {
