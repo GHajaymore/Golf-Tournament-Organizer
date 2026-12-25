@@ -1,0 +1,69 @@
+[
+ {
+  "what": "the original's answer is not the one chosen first",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "return { seasons, offered: original.id, why: \"\" };",
+  "to": "return { seasons, offered: \"\", why: \"\" };",
+  "spec": "e2e/copy-asks-its-season.spec.ts",
+  "project": "small-phone",
+  "grep": "Copy last event asks"
+ },
+ {
+  "what": "Copy last event asks and sends nothing",
+  "file": "src/components/CopyLastEvent.tsx",
+  "from": "countsFor: season.countsFor",
+  "to": "countsFor: \"\"",
+  "spec": "e2e/copy-asks-its-season.spec.ts",
+  "project": "phone",
+  "grep": "Copy last event asks"
+ },
+ {
+  "what": "Start from sends the original's season after No was pressed",
+  "file": "src/components/EventSwitcher.tsx",
+  "from": "countsFor: season.countsFor",
+  "to": "countsFor: copyFrom?.season?.original",
+  "spec": "e2e/copy-asks-its-season.spec.ts",
+  "project": "desktop",
+  "grep": "Start from on Tournaments"
+ },
+ {
+  "what": "in the browser: the answer given for one tournament is kept when another is picked",
+  "file": "src/lib/domain/season-entry.ts",
+  "from": "const given = pressed?.of === source ? pressed.answer : undefined;",
+  "to": "const given = source || pressed ? pressed?.answer : undefined;",
+  "spec": "e2e/copy-asks-its-season.spec.ts",
+  "project": "small-phone",
+  "grep": "Copy last event asks"
+ },
+ {
+  "what": "in the browser: the first-tournament picker is handed no seasons, so it asks nothing",
+  "file": "src/app/choose/page.tsx",
+  "from": "season: seasons.get(a.event.id)",
+  "to": "season: seasons.size < 0 ? seasons.get(a.event.id) : undefined",
+  "spec": "e2e/copy-asks-its-season.spec.ts",
+  "project": "desktop",
+  "grep": "Start from on Tournaments"
+ },
+ {
+  "what": "SD6 Side games draws a player no named game's card, so the link from his Money's refusal opens a page with no Stake for box (SB-L)",
+  "file": "src/components/money/GroupGames.tsx",
+  "from": "        namedBets.map((bet) => (",
+  "to": "        namedBets.filter(() => !games.lens).map((bet) => (",
+  "anchor": "main f1fa25d67 (line 576)",
+  "reanchor": "Code the build keeps; #1883 and pieces A-C touch GroupGames.tsx, so check it occurs once on the build head. The spec now exists (written 23 Dec with SB-F4).",
+  "spec": "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
+  "project": "phone",
+  "grep": "SB-L"
+ },
+ {
+  "what": "SD7 a player's Money hands the start form a game he is NOT shown (the side games' shown-filter dropped), so typing its name lists its people or names it (SB-F4)",
+  "file": "src/app/(player)/me/money/page.tsx",
+  "from": ".filter((r) => games.shows({ groupKey: r.groupKey, entryMode: r.entryMode,",
+  "to": ".filter((r) => r.groupKey !== \"\" || games.shows({ groupKey: r.groupKey, entryMode: r.entryMode,",
+  "anchor": "main f1fa25d67 (line 178, the taken block's side games); the design (A2) builds `under` from these same filtered rows, so the line stays",
+  "reanchor": "If the build builds `under` from a read of its own, plant the same on that read's filter (A7: `under` built before the shown-filter). Either way SB-F4 turns red (her form names Perpetua or Ambrose, or says the name is taken).",
+  "spec": "e2e/a-start-over-a-standing-game-says-where-to-change-it.spec.ts",
+  "project": "phone",
+  "grep": "SB-F4"
+ }
+]
