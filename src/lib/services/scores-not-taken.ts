@@ -6,6 +6,7 @@ import { prisma } from "@/lib/db";
 import {
   holesOfACopy,
   sameHole,
+  saysBeforeTheClear,
   scoresNotTakenWords,
   sentOnTheLine,
   sheetHiddenWords,
@@ -20,7 +21,7 @@ import { firstHoleForRound, holeNumber } from "@/lib/domain/hole-number";
 import { hasLeftTheField } from "@/lib/domain/left-the-field";
 import { cardRevision } from "@/lib/domain/pending-card";
 import { cardCells, cleanPickUpMarks, storedPickUpMarks, type PickUpMark } from "@/lib/domain/pick-up-mark";
-import { lastPresses } from "@/lib/domain/save-order";
+import { cardKey, fromBeforeAClear, lastPresses } from "@/lib/domain/save-order";
 import { cleanStrokes } from "@/lib/domain/score-payload";
 import { parseTeeSheet, type TeeSheet } from "@/lib/domain/tee-sheet";
 import { onceDrawnTogether, onceOnTheSheet } from "@/lib/domain/who-was-drawn-together";
@@ -100,7 +101,7 @@ export async function scoresNotTaken(input: {
     by.door === "code" ? prisma.player.findMany({ where: { id: by.playerId, eventId }, select }) : entriesOf(by.who, eventId),
     prisma.stage.findFirst({
       where: { id: stageId, eventId },
-      select: { holes: true, nine: true, format: true, scoringBasis: true, scoreKeeping: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true },
+      select: { holes: true, nine: true, format: true, scoringBasis: true, scoreKeeping: true, teeSheet: true, teeSheetPublished: true, teeGroupsWas: true, cleared: true },
     }),
     prisma.scorecard.findFirst({ where: { eventId, stageId, playerId }, select: { strokes: true, pickUpMarks: true, status: true } }),
   ]);
@@ -140,6 +141,8 @@ export async function scoresNotTaken(input: {
 
   const about = { sender: sender.name, player: target.name, own: !!own, why };
   const named = missing.map(({ index, cell }) => ({ hole: holeNumber(index, firstHole), cell, card: has[index] ?? null }));
+  // The club may have cleared the card since that page was opened, on purpose: then nobody is told simply to enter these.
+  const beforeAClear = fromBeforeAClear(sent.from, holes, stage.cleared, cardKey({ playerId }));
   const cardHas = new Map(has.map((cell, index): [number, CardCell] => [holeNumber(index, firstHole), cell]));
   await tellTheClub({
     eventId,
@@ -147,7 +150,9 @@ export async function scoresNotTaken(input: {
     stageId,
     line: `${lineOf(stageId)}${sender.id}:${target.id}:`,
     sent: named,
-    says: (all) => scoresNotTakenWords({ ...about, holes: [...all].map(([hole, cells]) => ({ hole, sent: cells, card: cardHas.get(hole) ?? null })) }).club,
+    beforeAClear,
+    says: (all, mayBeFromBefore) =>
+      scoresNotTakenWords({ ...about, beforeAClear: mayBeFromBefore, holes: [...all].map(([hole, cells]) => ({ hole, sent: cells, card: cardHas.get(hole) ?? null })) }).club,
   });
   return { is: "told", words: scoresNotTakenWords({ ...about, holes: named.map(({ hole, cell, card: now }) => ({ hole, sent: cell, card: now })) }).phone };
 }
@@ -198,9 +203,11 @@ async function tellTheClub(input: {
   /** Its id, but for the number. */
   line: string;
   sent: readonly { hole: number; cell: CardCell }[];
-  says: (all: ReadonlyMap<number, readonly CardCell[]>) => string;
+  /** This send is from a page older than a Clear of the card. Once a line says so it goes on saying so, whatever is added to it. */
+  beforeAClear: boolean;
+  says: (all: ReadonlyMap<number, readonly CardCell[]>, beforeAClear: boolean) => string;
 }): Promise<void> {
-  const { eventId, stageId, actor, line, sent, says } = input;
+  const { eventId, stageId, actor, line, sent, beforeAClear, says } = input;
   const ids = Array.from({ length: LINES_FOR_ONE_CARD }, (_, i) => `${line}${i + 1}`);
   const aLine = { startsWith: lineOf(stageId) };
   const aMark = { startsWith: readOf(stageId) };
@@ -215,7 +222,8 @@ async function tellTheClub(input: {
       const adds = sent.some(({ hole, cell }) => !had.get(hole)?.includes(cell));
       const wasRead = !!last && !!read && read.createdAt >= last.createdAt;
       if (last && wasRead && !adds) return;
-      const detail = says(withTheNewSend(had, sent));
+      const saidSo = !!last && saysBeforeTheClear(last.detail, last.actor);
+      const detail = says(withTheNewSend(had, sent), beforeAClear || saidSo);
       if (!last || (wasRead && lines.length < LINES_FOR_ONE_CARD)) {
         await tx.auditLog.create({ data: { id: ids[lines.length], eventId, matchId: null, actor, action: SCORES_NOT_TAKEN, detail, createdAt: after(newest?.createdAt) } });
       } else if (detail !== last.detail) {
@@ -261,11 +269,15 @@ export async function scoresNotTakenFor(eventId: string): Promise<Record<string,
   if (lines.length === 0) return {};
   const names = new Map((await prisma.player.findMany({ where: { eventId, id: { in: [...new Set(lines.map((l) => l.playerId))] } }, select: { id: true, name: true } })).map((p) => [p.id, p.name]));
   const out: Record<string, ScoresNotTaken[]> = {};
+  /** Whose lines say, so far, that their scores may be from before a Clear: `<round>:<player>`. */
+  const beforeAClear = new Set<string>();
   for (const { stageId, playerId, actor, detail } of lines) {
     const ofRound = (out[stageId] ??= []);
     const already = ofRound.find((p) => p.playerId === playerId);
     const name = names.get(playerId);
-    const { tail, opens } = toDoAbout(detail, actor, name ?? "the player");
+    const whose = `${stageId}:${playerId}`;
+    if (saysBeforeTheClear(detail, actor)) beforeAClear.add(whose);
+    const { tail, opens } = toDoAbout(detail, actor, name ?? "the player", beforeAClear.has(whose));
     // What is to be done is said once, by the newest line.
     if (already) Object.assign(already, { lines: [...already.lines, detail], tail, opens: opens && name !== undefined });
     else ofRound.push({ playerId, name: name ?? "", lines: [detail], tail, opens: opens && name !== undefined });

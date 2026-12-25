@@ -675,6 +675,7 @@ export function EntryModes({
           key={round.stageId}
           cardScanAvailable={cardScanAvailable}
           photoFolded={!isStaff}
+          isStaff={isStaff}
           // Decorated for THIS round, not the page. See absentByStage.
           players={players.map((p) => ({
             ...p,

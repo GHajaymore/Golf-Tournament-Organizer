@@ -87,6 +87,20 @@ export function keptCardWords(kept: KeptOnThePhone): { match: string; held: stri
   return { match, held: heldInWords(kept, pair) };
 }
 
+/**
+ * A COPY FOR A ROUND THE CLUB CLEARED, on a page that draws no card for that player (Golf Product Lead, 25 Dec 2026). The door's own
+ * sentence (`clearedByTheClubWords`) is for the player at their card: "your card", "enter them again". Here the reader is mostly the one
+ * who kept score for somebody else, and has nothing to enter them on, so it says whose card it was and who can. `holes`: by number, as
+ * the club named them. The copy is kept to be read, never sent again, and the club gets no line: it cleared the round on purpose.
+ */
+export function clearedOffThePageWords(kept: Pick<KeptAs, "by" | "matchId" | "holder">, holes: readonly number[]): string {
+  const card = kept.by.playerId === kept.matchId ? "your card" : `${kept.holder ? `${kept.holder}'s` : "that player's"} card`;
+  const one = holes.length === 1;
+  const scores = one ? `The score on this phone for hole ${holesListed(holes)} is` : `The scores on this phone for holes ${holesListed(holes)} are`;
+  const them = one ? "If it belongs to the round being played now, the organizer can enter it." : "If they belong to the round being played now, the organizer can enter them.";
+  return `The club cleared ${card} for this round. ${scores} not on it. ${them}`;
+}
+
 /** Who won, read off the device: a side, a half, or nothing it can say. */
 const wonOf = (v: unknown): HoleWon | null => (v === "A" || v === "B" || v === "H" ? v : null);
 

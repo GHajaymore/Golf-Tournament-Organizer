@@ -8,6 +8,7 @@ import { changedElsewhereWords, sameHole, type AnyHole, type CardCell, type Said
 import { dateWordsFor, fieldsAt, writeDate } from "@/lib/domain/date-words";
 import { DEFAULT_LOCALE } from "@/lib/domain/locale";
 import {
+  clearedOffThePageWords,
   keptCardWords,
   keptCopiesFor,
   notSentYetWords,
@@ -293,8 +294,8 @@ export type RoundCardSent = {
   readPickUps: PickUpMark[];
   from: SaveFrom | undefined;
 };
-/** The club's door for one, and its answer: the card as it stands, where it says it. Not ok with a card: somebody else scored one of these holes, or the club cleared them with the round and `error` says so. */
-export type RoundCardDoor = (sent: RoundCardSent) => Promise<{ ok: boolean; error?: string; card?: (number | null)[]; pickUps?: PickUpMark[]; notIn?: number[]; clearedByTheClub?: true } & RefusalMarks>;
+/** The club's door for one, and its answer: the card as it stands, where it says it. Not ok with a card: somebody else scored one of these holes, or the club cleared them with the round. `disputed`: which, by number. */
+export type RoundCardDoor = (sent: RoundCardSent) => Promise<{ ok: boolean; error?: string; card?: (number | null)[]; pickUps?: PickUpMark[]; notIn?: number[]; clearedByTheClub?: true; disputed?: number[] } & RefusalMarks>;
 
 /**
  * STROKES STILL TO BE SENT FOR A PLAYER THIS PAGE DRAWS NO CARD FOR (24 Dec 2026): one moved out of the scorer's group, withdrawn, or
@@ -325,9 +326,11 @@ function StrandedStrokes({ found, send, onSettled, onDone }: { found: StrandedSt
         }
       };
       if (!res.ok) {
-        // A round the club cleared stays cleared, so no later try changes that: its sentence, and the scores kept to be read out or removed.
+        // A round the club cleared stays cleared, so no later try changes that: whose card it was, and the scores kept to be read out or removed.
         if (stored && !res.clearedByTheClub) throw refusalThrown({ error: "Somebody else has scored one of these holes since.", wait: "later" });
-        const no = refusalOf(res, "Couldn't save that card.");
+        // The door's own words of it are the player's at their card. There is none here, and the reader is mostly somebody else.
+        const cleared = res.clearedByTheClub && res.disputed?.length ? clearedOffThePageWords(kept, res.disputed) : null;
+        const no = refusalOf(cleared ? { ...res, error: cleared } : res, "Couldn't save that card.");
         if (sendFate(no, "kept") !== "again") forget();
         throw refusalThrown(no);
       }

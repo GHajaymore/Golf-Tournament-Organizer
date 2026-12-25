@@ -408,16 +408,27 @@ export function holesOfACopy(copy: { cells: readonly CardCell[]; read: readonly 
 const PUT_BACK = "Nothing to do unless";
 const theirs = (name: string): string => `${name}'s`;
 
-/** What the notice says under a player's last line, once. `one`: one hole of them. */
-function notTakenTail(kind: "enter" | "put back" | "reopen", player: string, one: boolean): string {
+/**
+ * SENT FROM A PAGE OLDER THAN A CLEAR OF THAT CARD (Golf Product Lead, 25 Dec 2026): it stands on the club's line after the reason. "May be",
+ * never "were": the scorer may have no signal and be keeping the round being played now on that old page. Whether a page is older:
+ * `fromBeforeAClear` (`domain/save-order.ts`).
+ */
+const mayBeFromBefore = (player: string, one: boolean): string => `${one ? "It" : "They"} may be from before the club cleared ${theirs(player)} card.`;
+
+/** What the notice says under a player's last line, once. `one`: one hole of them. `beforeAClear`: a line of theirs says `mayBeFromBefore`, so nobody is sent to enter them all. */
+function notTakenTail(kind: "enter" | "put back" | "reopen", player: string, one: boolean, beforeAClear: boolean): string {
   if (kind === "put back") return `${PUT_BACK} ${player} is put back.`;
   if (kind === "reopen") return `If the card is wrong, reopen it and enter ${one ? "it" : "them"}.`;
+  if (beforeAClear) return `Enter ${one ? "it" : "them"} on ${theirs(player)} card only if ${one ? "it belongs" : "they belong"} to the round being played now.`;
   return `If ${player} played ${one ? "that hole, enter it" : "those holes, enter them"} on ${theirs(player)} card.`;
 }
 
-/** The three sentences: the phone's, the club's line, and what the notice says under it. `own`: the player's own phone, and the first of them is said to them. */
-export function scoresNotTakenWords(input: { sender: string; player: string; own?: boolean; why: NotTakenWhy; holes: readonly HoleNotTaken[] }): { phone: string; club: string; tail: string } {
-  const { sender, player, own, why, holes } = input;
+/**
+ * The three sentences: the phone's, the club's line, and what the notice says under it. `own`: the player's own phone, and the first of
+ * them is said to them. `beforeAClear`: some of it was sent from a page older than a Clear of that card, which the club's two say.
+ */
+export function scoresNotTakenWords(input: { sender: string; player: string; own?: boolean; why: NotTakenWhy; holes: readonly HoleNotTaken[]; beforeAClear?: boolean }): { phone: string; club: string; tail: string } {
+  const { sender, player, own, why, holes, beforeAClear = false } = input;
   const one = holes.length === 1;
   const numbers = holes.map((h) => h.hole);
   const youHaveGone = "You are not in this round now";
@@ -440,8 +451,8 @@ export function scoresNotTakenWords(input: { sender: string; player: string; own
   const has = holes.map((h) => `hole ${h.hole}: ${scoreSaid(h.card, "blank")}`).join(", ");
   return {
     phone: `${phoneWhy}, so ${one ? "hole" : "holes"} ${holesListed(numbers)} ${wasOrWere(holes.length)} not saved on ${own ? "your" : why.is === "sender gone" ? theirs(player) : "their"} card. The club has been told the scores.`,
-    club: `${theirs(sender)} phone sent ${own ? `${theirs(player)} scores` : `scores for ${player}`}, ${sent}. ${one ? "It was" : "They were"} not saved: ${clubWhy} ${theirs(player)} card has ${has}.`,
-    tail: notTakenTail(why.is === "withdrawn" || why.is === "disqualified" ? "put back" : why.is === "approved" ? "reopen" : "enter", player, one),
+    club: `${theirs(sender)} phone sent ${own ? `${theirs(player)} scores` : `scores for ${player}`}, ${sent}. ${one ? "It was" : "They were"} not saved: ${clubWhy} ${beforeAClear ? `${mayBeFromBefore(player, one)} ` : ""}${theirs(player)} card has ${has}.`,
+    tail: notTakenTail(why.is === "withdrawn" || why.is === "disqualified" ? "put back" : why.is === "approved" ? "reopen" : "enter", player, one, beforeAClear),
   };
 }
 
@@ -494,6 +505,21 @@ export function sentOnTheLine(line: string, sender: string): Map<number, CardCel
   );
 }
 
+/**
+ * The line's reason alone, and whether it says `mayBeFromBefore` behind it: taken off only as the exact ending with that player's name,
+ * for the reason is compared whole. A line stored before there was such a sentence has none, and is read as it always was.
+ */
+function reasonOn(line: string, sender: string): { player: string; why: string; beforeAClear: boolean } | null {
+  const said = readBack(line, sender);
+  if (!said) return null;
+  const { player, why } = said;
+  const ending = ` ${mayBeFromBefore(player, sentOnTheLine(line, sender).size === 1)}`;
+  return why.endsWith(ending) ? { player, why: why.slice(0, -ending.length), beforeAClear: true } : { player, why, beforeAClear: false };
+}
+
+/** Whether the line says that what is on it may be from before a Clear: it goes on saying so when another send adds to it. */
+export const saysBeforeTheClear = (line: string, sender: string): boolean => reasonOn(line, sender)?.beforeAClear === true;
+
 /** That line with another send ADDED: nothing sent before goes from it. A figure sent again is not said twice, and the newest stands last. */
 export function withTheNewSend(had: ReadonlyMap<number, readonly CardCell[]>, sent: readonly { hole: number; cell: CardCell }[]): Map<number, CardCell[]> {
   const now = new Map([...had].map(([hole, cells]): [number, CardCell[]] => [hole, [...cells]]));
@@ -503,14 +529,15 @@ export function withTheNewSend(had: ReadonlyMap<number, readonly CardCell[]>, se
 
 /**
  * What a line says is to be done about it, for the notice: the sentence, and whether the card is one to open. Its reason is compared
- * whole with the ones that ask for something else. `player`: the name they have now.
+ * whole with the ones that ask for something else. `player`: the name they have now. `above`: a line shown over this one says that its
+ * scores may be from before a Clear, and the sentence is said once, for them all.
  */
-export function toDoAbout(line: string, sender: string, player: string): { tail: string; opens: boolean } {
-  const said = readBack(line, sender);
+export function toDoAbout(line: string, sender: string, player: string, above = false): { tail: string; opens: boolean } {
+  const said = reasonOn(line, sender);
   const isWhy = (...whys: string[]): boolean => !!said && whys.includes(said.why);
   const was = said?.player ?? player;
   const kind = isWhy(`${was} is withdrawn.`, `${was} is disqualified.`) ? "put back" : isWhy(`${theirs(was)} card is approved.`) ? "reopen" : "enter";
-  return { tail: notTakenTail(kind, player, sentOnTheLine(line, sender).size === 1), opens: kind !== "put back" };
+  return { tail: notTakenTail(kind, player, sentOnTheLine(line, sender).size === 1, above || said?.beforeAClear === true), opens: kind !== "put back" };
 }
 
 /** The match as it is now, for the one press beside the words ("Open zz-Cat v zz-Ann"): said here, joined nowhere else. */
@@ -625,6 +652,10 @@ export function changedElsewhereWords(over: readonly SaidOver[], firstHole = 1, 
  * the score back because it was right: only if it belongs to the round being played now. Made at the club, by the door that
  * refuses the save (`clearedByTheClub`), so a phone is handed the sentence and makes none. The holes are said as every list of
  * holes is (`holesListed`).
+ *
+ * It speaks to the player whose card it is, at that card. Two screens show the answer to somebody else, and say it their own way from its
+ * mark and its holes (25 Dec 2026): a copy with no card on the page (`clearedOffThePageWords`, `domain/kept-copies.ts`), and staff at
+ * Score entry (`saidAtTheDesk`, `domain/kept-typing.ts`). Those two are there and not here because My card downloads this file at once.
  */
 export function clearedByTheClubWords(over: readonly SaidOver[], firstHole = 1): string {
   if (over.length === 0) return "";

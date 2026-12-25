@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useActionState, useEffect, useState, useTransition } from "react";
+import { useActionState, useEffect, useState, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { usePageIsLive } from "./usePageIsLive";
 import { takeHeldPress, dropHeldPress } from "./HeldBeforeLoad";
@@ -7,6 +7,7 @@ import { openCode as askTheDoor, openCodeForm } from "@/app/actions/code-box";
 import { boxStepFor, codeShapeOf, CODE_WORDS } from "@/lib/domain/code-shape";
 import { claimPlayerSlot, claimPlayerSlotForm, leavePlay, savePlayCard, savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
 import { Icon } from "./Icon";
+import { KeptListComing } from "./KeptListComing";
 import { MoreInfo } from "./MoreInfo";
 import { Shell, type PlayProps } from "./PlayShell";
 import { filterNames, showsNameFilter } from "@/lib/domain/name-filter";
@@ -153,12 +154,12 @@ export function PlayClient(props: PlayProps) {
       {/* The page's one main landmark, drawn here so the page's own source can be seen to have it (`every-page-has-a-main`). */}
       <main>
         {props.stage !== "code" && props.keptCards ? (
-          <Suspense fallback={null}>
-            {/* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */}
-            <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
+          /* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */
+          <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
+            <KeptListComing>
               <KeptList {...props.keptCards} doors={KEPT_LIST_DOORS} cards={props.keptCards.cards && { ...props.keptCards.cards, send: KEPT_CARD_DOOR }} />
-            </div>
-          </Suspense>
+            </KeptListComing>
+          </div>
         ) : null}
         <Screen key={`${props.stage}:${props.stageId ?? ""}:${props.playerId ?? ""}:${props.match?.id ?? ""}`} {...props} />
       </main>

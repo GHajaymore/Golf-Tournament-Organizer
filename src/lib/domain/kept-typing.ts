@@ -1,8 +1,9 @@
 import { holeNumber } from "@/lib/domain/hole-number";
-import { sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
+import { holesListed, sameHole, type AnyHole, type CardCell } from "@/lib/domain/card-write";
 import { memoryFound, notAtTheClub, readInDoubt, type Unheard } from "@/lib/domain/club-card";
 import type { Sides } from "@/lib/domain/drawn-as-seen";
 import { holeWords, type KeptHole } from "@/lib/domain/phone-card";
+import type { OrderAnswer } from "@/lib/domain/save-order";
 
 /**
  * SCORES TYPED ON A STAFF OR SIDE CARD AND NOT YET AT THE CLUB (N-C2C, the safety part, 12 Dec 2026).
@@ -199,6 +200,20 @@ export function notSavedWords(
           ? "Kept on this device only, except what Clear was to take off."
           : "Kept on this device only.";
   return `Not saved yet: ${who}. ${where} ${press}`;
+}
+
+/**
+ * WHY THE CLUB DID NOT TAKE A CARD, AS THIS SCREEN SAYS IT (Golf Product Lead, 25 Dec 2026). `words`: the door's own, which stand for
+ * everything but one. Of a card the club cleared they are the player's ("The club cleared your card for this round."), and at the desk it
+ * is nobody's own card: another desk cleared it, after this page read it. The player's name stands before the sentence already.
+ */
+export function saidAtTheDesk(res: OrderAnswer, words: string, isStaff: boolean): string {
+  const holes = res.clearedByTheClub ? (res.disputed ?? []) : [];
+  if (!isStaff || holes.length === 0) return words;
+  const lead = "The card was cleared for this round after this page read it.";
+  return holes.length === 1
+    ? `${lead} The score entered here for hole ${holesListed(holes)} is not on it. Keep it only if it belongs to the round being played now.`
+    : `${lead} The scores entered here for holes ${holesListed(holes)} are not on it. Keep them only if they belong to the round being played now.`;
 }
 
 /** Said once, where a kept card is NOT put back because the club has finished with it: each score, so none goes unsaid. */

@@ -1,18 +1,19 @@
 "use client";
 import dynamic from "next/dynamic";
-import { Suspense, useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { saveScorecard } from "@/app/actions/tournament";
 import type { RoundCardsOnThePage } from "@/lib/domain/kept-copies";
 import { mayHaveKept, refusalOf, type KeptReader } from "@/lib/domain/pending-card";
 import { ordered } from "@/lib/domain/save-order";
 import { untilItComes } from "@/lib/until-it-comes";
 import type { RoundCardDoor } from "./KeptCards";
+import { KeptListComing } from "./KeptListComing";
 import { onKeptChange } from "./usePendingCard";
 
 /**
  * The list is a file of its own, asked for only by a phone that holds something for it: My card is opened on a course with one bar of
  * signal, and nearly every phone holds nothing. With no signal it asks again until it comes (nothing could be sent before that
- * either), and it never opens the page again under a card.
+ * either), and it never opens the page again under a card. A wait of five seconds is said (`KeptListComing`).
  */
 const KeptList = dynamic(() => untilItComes(() => import("./KeptCards").then(({ KeptCards }) => KeptCards), { gone: async () => false }));
 
@@ -46,9 +47,9 @@ export function KeptRoundCards({ cards, children, ...list }: { reader: KeptReade
   return (
     <>
       {asked ? (
-        <Suspense fallback={null}>
+        <KeptListComing>
           <KeptList {...list} cards={{ ...cards, send: signedIn }} />
-        </Suspense>
+        </KeptListComing>
       ) : null}
       {children}
     </>

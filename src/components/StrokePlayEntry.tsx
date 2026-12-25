@@ -26,7 +26,7 @@ import { cardCame, cardChosen, cardGoes, firstDrawn, foundHere, holesNamed, orde
 import { pressesOnACard, type PressesOnACard } from "@/lib/domain/page-presses";
 import type { OrderAnswer } from "@/lib/domain/save-order";
 import { cardToSend, clubNow, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
-import { clubSinceWords, notPutBackWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
+import { clubSinceWords, notPutBackWords, notSavedWords, putBack, saidAtTheDesk } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { goneRoundKey, isRoundGoneAnswer, ROUND_GONE_EVENT, type GoneRound } from "@/lib/domain/round-gone";
@@ -103,6 +103,7 @@ export function StrokePlayEntry({
   playsOff = {},
   cardScanAvailable = true,
   photoFolded = false,
+  isStaff = false,
   brand,
   scoringBasis = "both",
   format = "",
@@ -162,6 +163,8 @@ export function StrokePlayEntry({
    * keep it open, since reading returned cards is what they are there to do.
    */
   photoFolded?: boolean;
+  /** Staff are at it: a card the club cleared since is not said to be theirs (`saidAtTheDesk`). */
+  isStaff?: boolean;
   /** The round's tee sheet: who is sharing a card with whom. Empty when no
    *  sheet has been drawn, in which case entry falls back to one player. */
   teeGroups?: Array<{ name: string; time: string; playerIds: string[] }>;
@@ -560,7 +563,7 @@ export function StrokePlayEntry({
       }
       // Said where the press was: both cards go in front of the person.
       if (then === "ask") askWhich(id, held, disputed);
-      return { why: (res.ok ? "" : res.conflict.words) || "This card was changed elsewhere.", after: sent, said };
+      return { why: saidAtTheDesk(res, (res.ok ? "" : res.conflict.words) || "This card was changed elsewhere.", isStaff), after: sent, said };
     } catch (err) {
       // A REFUSED CARD GOES BACK TO WHAT THE RECORD HOLDS (WA-7): the typed strokes must not stay on screen under a refusal.
       // Only a LOCK refusal: a stroke the boundary refuses keeps what was typed, so it can be fixed.
@@ -743,7 +746,7 @@ export function StrokePlayEntry({
           return { failed: [], again: [] };
         }
         for (const r of results) {
-          const why = r.error ?? "It didn't save — try again.";
+          const why = saidAtTheDesk(r, r.error ?? "It didn't save — try again.", isStaff);
           const save = saveFor(r.playerId);
           if (!save) {
             // "Too many cards in one save": said of no card by name.

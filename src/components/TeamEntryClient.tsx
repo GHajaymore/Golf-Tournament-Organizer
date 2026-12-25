@@ -16,7 +16,7 @@ import { askedAbout, sameHole, twoAnswers, type CardCell } from "@/lib/domain/ca
 import { pressesOnACard, type PressesOnACard } from "@/lib/domain/page-presses";
 import type { OrderAnswer } from "@/lib/domain/save-order";
 import { cardToSend, notOkAnswer, thrownAnswer } from "@/lib/domain/club-card";
-import { clubSinceWords, notSavedWords, putBack } from "@/lib/domain/kept-typing";
+import { clubSinceWords, notSavedWords, putBack, saidAtTheDesk } from "@/lib/domain/kept-typing";
 import { noSignal, NO_SIGNAL_WORDS } from "@/lib/domain/pending-card";
 import { drawSaidInOnePress } from "@/lib/domain/draw-said-in-one-press";
 import { reasonsNotSaved, scoreRefusalWords } from "@/lib/domain/score-refusal";
@@ -135,6 +135,7 @@ export function TeamEntryClient({
   firstHole = 1,
   pickUp = false,
   casual = false,
+  isStaff = false,
   meId,
 }: {
   /** The round, so what is typed here and not saved is kept on this device for this round and no other. */
@@ -146,6 +147,8 @@ export function TeamEntryClient({
    * own heading says what the format is, so the note under it goes too.
    */
   casual?: boolean;
+  /** Staff are at it: a card the club cleared since is not said to be theirs (`saidAtTheDesk`). */
+  isStaff?: boolean;
   /** The person holding the phone, for the mic's "me". See `HoleByHoleCard`. */
   meId?: string;
   /**
@@ -390,7 +393,7 @@ export function TeamEntryClient({
       const { said } = res;
       if (res.ok && said !== undefined) setOfTheDraw((before) => [...before, { key, said }]);
       if (then === "again" && !goneAgain) return saveOne(x, cellsIn(latest.current, key), true);
-      return then === "saved" ? null : refusal(key, who, sent, res.error ?? "not saved");
+      return then === "saved" ? null : refusal(key, who, sent, saidAtTheDesk(res, res.error ?? "not saved", isStaff));
     } catch (err) {
       came(key, save, thrownAnswer(err));
       return refusal(key, who, sent, thrownWhy(err));
@@ -526,7 +529,7 @@ export function TeamEntryClient({
         sending.forEach(({ key, who, save }, i) => {
           const res = results[i];
           const then = res ? heard(key, save, res) : "not saved";
-          const why = res?.error ?? "not saved";
+          const why = res ? saidAtTheDesk(res, res.error ?? "not saved", isStaff) : "not saved";
           if (then === "again") again.push({ who, why });
           else if (then !== "saved") failed.push({ key, who, why });
         });

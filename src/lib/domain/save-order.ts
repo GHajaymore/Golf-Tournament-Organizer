@@ -413,6 +413,16 @@ export function numberOfANewCard(column: unknown, key: string): number {
   return readCleared(column).get(key) ?? 0;
 }
 
+/**
+ * A SEND FROM A PAGE OLDER THAN THE CARD'S LAST CLEAR (Golf Product Lead, 25 Dec 2026): the last number that page had seen for the card is
+ * below the one the Clear left. A page drawn since is told that number, so it is never below it. False where the send says no order that
+ * can be read, or nothing cleared the card. That is all the club knows: when the scores were entered, it does not.
+ */
+export function fromBeforeAClear(from: unknown, holes: number, column: unknown, key: string): boolean {
+  const order = orderOnACopy(from, holes);
+  return order !== null && order.seen < numberOfANewCard(column, key);
+}
+
 /** Every player whose stroke card a Clear took from the round, and the number it left: what Score entry tells a card nobody has begun since. */
 export function numbersLeftForPlayers(column: unknown): Record<string, number> {
   const left: Record<string, number> = {};

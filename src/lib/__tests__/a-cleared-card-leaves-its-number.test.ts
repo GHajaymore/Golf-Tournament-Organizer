@@ -73,7 +73,7 @@ describe("fromBeforeAClear: which page is older than the Clear", () => {
   it("another card's Clear is not this card's, and a round nobody cleared has none", () => {
     expect(asks(from(5), COLUMN, "p:zz-ann"), "CONTROL: below hers").toBe(true);
     expect(asks(from(0), COLUMN, "p:zz-cat")).toBe(false);
-    for (const column of ["", null, undefined, "not json", "{}"]) expect(asks(from(0), column), String(column)).toBe(false);
+    for (const column of ["", null, 4, "not json", "{}"]) expect(asks(from(0), column), String(column)).toBe(false);
   });
 
   it("a send that says no order, or one that cannot be read, says nothing about its page", () => {
