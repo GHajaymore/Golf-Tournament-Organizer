@@ -1,0 +1,49 @@
+[
+ {
+  "what": "HAND 6 the walk's sentence: the completed tournament is not named after Re-score",
+  "file": "src/lib/domain/card-corrected-words.ts",
+  "from": "      if (moves === false) return `Nothing changed in ${names}: ${one ? \"it is\" : \"they are\"} ${why}.`;",
+  "to": "      if (moves === false) return one && why && names ? \"\" : \"\";",
+  "unit": [
+   "src/lib/__tests__/a-corrected-card-works-its-matches-again.test.ts"
+  ],
+  "spec": "e2e/scoring-group-follow-walks.spec.ts",
+  "project": "desktop",
+  "grep": "a card is corrected after its match was confirmed"
+ },
+ {
+  "what": "D1 (re-aimed on 1909) a match worked again on a corrected card keeps the confirmation of its old result",
+  "file": "src/lib/services/match-from-cards.ts",
+  "from": "    scoreStatus: \"pending\",\n    confirmedById: null,\n    confirmedBy: \"\",\n    // Who wrote it,",
+  "to": "    // Who wrote it,",
+  "spec": "e2e/scoring-group-follow-walks.spec.ts",
+  "project": "phone",
+  "grep": "a card is corrected after its match was confirmed"
+ },
+ {
+  "what": "D2 (re-aimed 24 Dec) the completed tournament left as it was is not named after Re-score, unless something else failed",
+  "file": "src/lib/services/corrected-card.ts",
+  "from": "...(left.size > 0 ? { leftAsTheyWere: [...left.values()] } : {}),",
+  "to": "...(left.size > 0 && notFinished.length > 0 ? { leftAsTheyWere: [...left.values()] } : {}),",
+  "spec": "e2e/scoring-group-follow-walks.spec.ts",
+  "project": "phone",
+  "grep": "a card is corrected after its match was confirmed"
+ },
+ {
+  "what": "D3 no course named and one venue: the unrated first set prices the field (21 and 15)",
+  "file": "src/lib/services/handicaps.ts",
+  "from": "if (!courseId && tees.every(",
+  "to": "if (!courseId && tees.length < 0 && tees.every(",
+  "spec": "e2e/scoring-group-follow-walks.spec.ts",
+  "project": "phone",
+  "grep": "a course left for later, then one venue ticked"
+ },
+ {
+  "what": "(1, in the browser) the same: Ann is shown +$60.00 on an open round, before Dot corrects her card",
+  "file": "src/lib/services/round-cards.ts",
+  "from": "    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, agreedInAMatch, !agreedInAMatch);",
+  "to": "    take(c.playerId, c.stageId, c.strokes, everyFigureHoled(c.strokes), inDispute, agreedInAMatch || c.teamId !== \"\", !agreedInAMatch && c.teamId === \"\");",
+  "spec": "e2e/a-sides-money-waits-for-the-close.spec.ts",
+  "project": "phone"
+ }
+]
