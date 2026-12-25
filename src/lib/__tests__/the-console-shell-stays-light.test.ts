@@ -44,6 +44,8 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   { file: "src/components/usePendingCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
   { file: "src/lib/domain/pending-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
   { file: "src/lib/domain/card-heading.ts", never: ["./venue", "@/lib/domain/venue"] },
+  // In EVERY page's scripts: the error page for the frame itself, which wants three colours of each ground and not the colour system.
+  { file: "src/app/global-error.tsx", never: ["@/lib/themes"] },
 ];
 
 function valueImports(src: string): string[] {
@@ -63,7 +65,7 @@ describe("the console shell and the leaderboard import only the leaf they need",
    * THE GUARANTEE BEHIND THE ROWS ABOVE: a leaf has no VALUE imports at all (type-only imports are erased and allowed), so nothing
    * added to one later can pull nav, the domain or a server module back into the browser through it.
    */
-  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts", "src/lib/shell-here.ts"]) {
+  for (const leaf of ["src/lib/domain/preview-params.ts", "src/lib/domain/lifecycle-words.ts", "src/lib/domain/now-press.ts", "src/lib/nav-active.ts", "src/lib/nav-tabs.ts", "src/lib/shell-here.ts", "src/lib/theme-grounds.ts"]) {
     it(`${leaf} is a leaf: no value imports`, () => {
       expect(valueImports(readSource(leaf))).toEqual([]);
     });
