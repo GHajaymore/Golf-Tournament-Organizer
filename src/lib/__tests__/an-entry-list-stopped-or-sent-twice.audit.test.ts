@@ -15,8 +15,11 @@ import { BLUE, WHITE, YELLOW, makeCourse, makeTournament, type StaffSession, typ
  *       the first press was still at it entered everybody twice, and the screen's own words ask for it to be sent again.
  *   A3  the file's tees. The entry is on every screen while the loop runs, and a set chosen for a player there was written over.
  *
+ *   B2  the club's members are read once, before the first line. A second press sent meanwhile did not see who the first had just put
+ *       there, and made everybody with no address a second time on Members, for good (the reading of 25 Dec).
+ *
  * THE OTHER DESK LANDS IN BETWEEN: a whole import, staged where the press is about to ask for the lock (it holds nothing yet, so the
- * other desk is not kept waiting), and a set of tees, staged where the press is about to put that player on the file's.
+ * other desk is not kept waiting), or before its first line's member is settled, and a set of tees, staged where the press is about to put that player on the file's.
  *
  *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/an-entry-list-stopped-or-sent-twice.audit.test.ts
  */
@@ -40,6 +43,25 @@ vi.mock("@/lib/services/intake-lock", async (importOriginal) => {
         between.ran += 1;
       }
       return real.withEventIntakeLock(...args);
+    },
+  };
+});
+
+/** Run once, as the press is about to settle who its first line is: it has read the club's members, and has written nothing. */
+const firstLine = vi.hoisted(() => ({ run: null as null | (() => Promise<unknown>), ran: 0 }));
+vi.mock("@/lib/services/roster", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/services/roster")>();
+  const { landsFreely } = await import("./lands-in-between");
+  return {
+    ...real,
+    upsertMember: async (...args: Parameters<typeof real.upsertMember>) => {
+      const run = firstLine.run;
+      if (run) {
+        firstLine.run = null;
+        await landsFreely(run);
+        firstLine.ran += 1;
+      }
+      return real.upsertMember(...args);
     },
   };
 });
@@ -88,6 +110,8 @@ beforeAll(async () => {
 beforeEach(() => {
   between.run = null;
   between.ran = 0;
+  firstLine.run = null;
+  firstLine.ran = 0;
   tees.before = null;
   tees.calls = 0;
 });
@@ -174,6 +198,39 @@ describe("the same list sent twice at once (A2)", () => {
     expect(names, `${names.length} entries for 3 players: the field was read before the lock and never again under it`).toEqual([name("Ann"), name("Bea"), name("Cy")]);
     expect(mine).toMatchObject({ imported: 0, skippedDuplicates: 3, members: 0, guests: 0 });
     expect(mine.notLinked, "said to be entered with no link to Members, when nobody was entered").toBeUndefined();
+  });
+
+  /** The club's members of these names, each with how many entries are filed under it. */
+  const onMembers = async (...who: string[]) =>
+    (await prisma.member.findMany({ where: { organizationId: ids.org, name: { in: who.map(name) } }, orderBy: { name: "asc" }, select: { name: true, _count: { select: { entries: true } } } })).map(
+      (m) => [m.name, m._count.entries],
+    );
+
+  it("nobody with no email is put on Members twice, and a line that still goes in keeps the member made for it (RED before)", async () => {
+    const t = await tournament("members once");
+    const head = "Name,Email,Handicap,Member or guest";
+    const both = [`${name("Ivy")},,14,member`, `${name("Jon")},,15,member`, `${name("Kit")},,16,guest`];
+    firstLine.run = () => importCsvSignups(file(head, ...both));
+    const mine = await importCsvSignups(file(head, ...both, `${name("Lee")},,17,member`));
+    expect(firstLine.ran, "STAGING: the other desk's import never landed").toBe(1);
+    expect(mine).toMatchObject({ imported: 1, skippedDuplicates: 3 });
+    expect((await field(t)).map((p) => p.name)).toEqual([name("Ivy"), name("Jon"), name("Kit"), name("Lee")]);
+    expect(await onMembers("Ivy", "Jon", "Kit", "Lee"), "a name is on Members twice, or an entry lost its member").toEqual([
+      [name("Ivy"), 1], [name("Jon"), 1], [name("Kit"), 1], [name("Lee"), 1],
+    ]);
+  });
+
+  it("CONTROL. A member somebody else put there at the same moment, with no entry, is not taken back with the line that found him", async () => {
+    const t = await tournament("not mine to take");
+    const shared = at("shared-house");
+    firstLine.run = async () => {
+      await prisma.member.create({ data: { organizationId: ids.org, name: name("Max"), email: shared } });
+      await prisma.player.create({ data: { eventId: t.id, name: name("Ned"), email: shared, seed: 1, handicap: 9, status: "confirmed" } });
+    };
+    const mine = await importCsvSignups(file("Name,Email,Handicap", `${name("Max")},${shared},11`));
+    expect(firstLine.ran, "STAGING: the other desk's writes never landed").toBe(1);
+    expect(mine, "CONTROL: his line was to be left out, for the address another entry holds").toMatchObject({ imported: 0, emailTaken: [{ name: name("Max"), lines: 1 }] });
+    expect(await onMembers("Max"), "the desk's own new member was deleted").toEqual([[name("Max"), 0]]);
   });
 
   it("a place and a number in the order are taken only by those who go in", async () => {

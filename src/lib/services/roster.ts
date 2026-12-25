@@ -286,8 +286,11 @@ export async function upsertMember(
    * `held`: every member of the club (`MEMBER_HELD`), read ONCE by a caller that puts in a whole list, and kept as the club has
    * them by each call: who it adds and what it fills in is there for the next line. Without it they are read here, which is right
    * for one person: a list of 300 at a club of 2,000 read 2,000 rows 300 times over.
+   *
+   * `made`: told of every row this call CREATED, and of no other: a member found, or made by somebody else at the same moment, is
+   * not in it. For a press that may yet find its line was not needed, and must take back its own row and nobody else's.
    */
-  pinned: { known?: string | null; taken?: ReadonlySet<string>; held?: HeldMember[] } = {},
+  pinned: { known?: string | null; taken?: ReadonlySet<string>; held?: HeldMember[]; made?: Set<string> } = {},
 ): Promise<string | null> {
   const name = input.name.trim();
   if (!organizationId || !name) return null;
@@ -448,6 +451,10 @@ export async function upsertMember(
       ...storedIndex(mayRecordIndex ? (input.handicap ?? null) : null, said ?? "18", input.handicapSource ?? "manual"),
     },
     select: MEMBER_HELD,
+    })
+    .then((row) => {
+      pinned.made?.add(row.id);
+      return row;
     })
     .catch(async (err: unknown) => {
       const duplicateAddress =
