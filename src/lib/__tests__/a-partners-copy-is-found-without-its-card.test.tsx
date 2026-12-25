@@ -366,15 +366,15 @@ describe("a card made on the scorer's phone, and its player gone from the page",
     expect(phone.text()).toContain(HELD);
   });
 
-  it("and for a card refused on the page that is open, at once", async () => {
+  it("and for a card the club answers for on the page that is open, at once", async () => {
     await myCard(["ann", "bea"], group(ANN));
     expect(file.asked).toHaveLength(0);
-    marker.says = { refused: "You can only keep score for yourself and the group you were drawn with." };
+    marker.says = { refused: WORDS, forGood: true };
     act(() => drawn.now!.onSet("bea", 0, 6));
     await wait(1_000);
     await arrives();
     expect(file.asked).toHaveLength(1);
-    expect(phone.text()).toContain("Not saved: kept on this phone only");
+    for (const words of [TOLD, WORDS]) expect(phone.text()).toContain(words);
   });
 });
 
