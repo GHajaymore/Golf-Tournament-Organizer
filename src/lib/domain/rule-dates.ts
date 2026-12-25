@@ -95,7 +95,7 @@ export const FLIGHT_OF_ONE_FROM = new Date(FLIGHT_OF_ONE_RULE_ON);
  *   - TOO LATE: a tournament completed after the release and before this day was told "Completing now gives nobody a place", and is then
  *     shown the made-up table for good. So never a day that is still to come: the tests that press Make results final complete one today.
  */
-export const BOARDS_NEED_AN_INDEX_ON = "2026-12-24T00:00:00Z";
+export const BOARDS_NEED_AN_INDEX_ON = "2026-12-25T00:00:00Z";
 
 /** Nothing is worked out hole by hole off a card with no stroke index (`board-without-an-index.ts`). Asked of the completion. */
 export const BOARDS_NEED_AN_INDEX_FROM = new Date(BOARDS_NEED_AN_INDEX_ON);

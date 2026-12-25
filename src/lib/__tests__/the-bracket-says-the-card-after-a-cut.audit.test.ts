@@ -183,6 +183,7 @@ describe("the Bracket after a cut, where the round it is drawn from has no strok
   /** GREEN before and after: neither line was ever a player's to read. */
   it("3h. a player or a watcher reads neither sentence", async () => {
     const { t } = await throughTwoRounds({ scored: NET_MEDAL });
+    expect(await linesOn(t), "FIXTURE: staff read it on this same draw").toEqual([cardSentence(t)]);
     expect(await linesOn(t, false)).toEqual([]);
     const read = await page(t, false);
     expect(read).not.toContain(ENDING);
