@@ -1,0 +1,43 @@
+[
+ {
+  "what": "The first write of a card does not look at the round again after its insert: a card judged as new before a Clear, and written after a score and that Clear, stays",
+  "file": "src/lib/services/save-order.ts",
+  "from": "if (numberOfANewCard(stage?.cleared, where.key) !== from) throw new ClearedSince();",
+  "to": "if (numberOfANewCard(stage?.cleared, where.key) !== from && made.count < 0) throw new ClearedSince();",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-save-lands-while-a-round-is-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1b A blank card of a cut made again leaves its number: the player given a card back is told of a Clear nobody made",
+  "file": "src/lib/services/stroke-cut.ts",
+  "from": "    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: nobodyWroteOn({ strokes: c.strokes, marks: c.pickUpMarks }) })),",
+  "to": "    stale.map((c) => ({ key: cardKey({ playerId: c.playerId }), writeNo: c.writeNo, blank: false })),",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-card-a-cut-took-out-stays-out.audit.test.ts",
+   "src/lib/__tests__/a-cleared-round-gives-back-the-cards-of-a-cut.audit.test.ts"
+  ]
+ },
+ {
+  "what": "1e `applyMatchResult` no longer reads its arguments into place",
+  "file": "src/app/actions/tournament.ts",
+  "from": "({ concession, unpressed } = resultArgumentsInPlace(concession, unpressed));",
+  "to": "void resultArgumentsInPlace(concession, unpressed);",
+  "unit": [
+   "src/lib/__tests__/an-argument-sent-one-place-earlier.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "Late tap 5, on a phone: the record made for judging is stored on the match, and a page's own later score is no longer told from the match's",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "sends: sendsColumn(sendsAfter({ sends: kept, no: row.writeNo + 1, before: stored, after: verdict.card, page,",
+  "to": "sends: sendsColumn(sendsAfter({ sends: page ? withTheCardsPresses(kept, cards, page) : kept, no: row.writeNo + 1, before: stored, after: verdict.card, page,",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/a-late-save-on-real-rows.audit.test.ts"
+  ]
+ }
+]
