@@ -372,7 +372,7 @@ function OneCard({
       const inOrder = from ? { from, readPickUps: marksOf(read) } : {};
       const res = await saveScorecard(stageId, playerId, figuresOf(value), revision, from ? figuresOf(read) : undefined, { pickUps: marksOf(value), drawnFor, ...inOrder });
       if (!res.ok && res.refused) throw new Error(res.refused);
-      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes) }, ...ordered(res) };
+      if (!res.ok) return { ok: false, conflict: { revision: res.conflict.revision, strokes: keptCard(res.conflict.strokes, res.conflict.pickUps, holes), words: res.conflict.words }, ...ordered(res) };
       setError("");
       setApprovedSince(false);
       /**
@@ -473,7 +473,7 @@ function OneCard({
    */
   const open = question && askedNow(question, kept);
   const chooser = open
-    ? { kind: "conflict" as const, ...open, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
+    ? { kind: "conflict" as const, ...open, said: question?.said, onKeepMine: card.keepMine, onTakeTheirs: card.useTheirs }
     : found && stillAsked(found, kept)
       ? {
           // A hole the club had and has cleared was sent once, and somebody took it out: the words say that, not "never sent".
@@ -1071,6 +1071,7 @@ function OneCard({
             <div ref={chooserRef} style={{ margin: "12px 0" }}>
               <CardConflict
                 kind={chooser.kind}
+                said={"said" in chooser ? chooser.said : undefined}
                 mine={chooser.mine}
                 theirs={chooser.theirs}
                 pars={pars}

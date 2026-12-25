@@ -123,7 +123,7 @@ export function PlayCardStep(props: PlayProps) {
     const held = res.card ? keptCard(res.card, res.pickUps, holeCount0) : null;
     if (!res.ok) {
       if (!held) throw new Error(res.error ?? "Couldn't save that card.");
-      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held }, ...ordered(res) };
+      return { ok: false, conflict: { revision: cardRevision(answersOf(held)), strokes: held, words: res.error }, ...ordered(res) };
     }
     // READ BACK: the card as the row now holds it, so "Sent" is the record's word.
     const stored = held ?? keptCard([], [], holeCount0);
@@ -442,6 +442,7 @@ export function PlayCardStep(props: PlayProps) {
         {open && (
           <div ref={bringIntoView}>
             <CardConflict
+              said={question?.said}
               mine={open.mine}
               theirs={open.theirs}
               pars={pars}

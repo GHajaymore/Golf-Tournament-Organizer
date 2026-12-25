@@ -47,10 +47,10 @@ const revisionOf = (card: Card) => cardRevision(answersOf(card));
 const sameCard = (a: Card, b: Card): boolean => Array.from({ length: Math.max(a.length, b.length) }, (_, i) => sameAnswer(a[i] ?? null, b[i] ?? null)).every(Boolean);
 
 /** What the club says to a save: the card as its row holds it now, whether it took this one or not, and what it says of the order. Throw any other refusal. */
-export type ClubAnswer = ({ ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card } }) & OrderAnswer;
+export type ClubAnswer = ({ ok: true; revision: string; stored: Card } | { ok: false; conflict: { revision: string; strokes: Card; /** The club's own words for the refusal, where it has some. */ words?: string } }) & OrderAnswer;
 
 /** Two figures for one hole, for a person to choose between. `theirs` differs from `mine` on those holes and no others. */
-export type CardQuestion = { mine: Card; theirs: Card };
+export type CardQuestion = { mine: Card; theirs: Card; /** The club cleared these holes with the round (`clearedByTheClub`): its sentence, said in place of the chooser's own (Golf ruling 6, 25 Dec 2026). */ said?: string };
 
 /** What a save made beside the queue came to: `changed` took holes in that the person has not seen. */
 export type SavedNow = "saved" | "changed" | "asking" | "not-saved";
@@ -377,6 +377,8 @@ export function useClubCard({
     }
     sends.current.answered = mine;
     const disputed = res.ok ? [] : holesNamed(res.disputed, sent.length);
+    /** The club's sentence, where it cleared the holes in dispute with the round: the phone makes none of its own. */
+    const clubSaid = !res.ok && res.clearedByTheClub ? res.conflict.words : undefined;
     /** Taken, but the press here is an older one than what the card holds. */
     const older = res.ok ? holesNamed(res.notIn, sent.length) : [];
     presses.answered(from, { taken: res.ok, writeNo: res.writeNo, ...(disputed.length > 0 ? { disputed } : {}) });
@@ -419,7 +421,7 @@ export function useClubCard({
     };
     if (ask && taken.both.length > 0) {
       open.current = { base, now, disputed };
-      ask({ mine: withMine(taken, shown()), theirs: taken.card });
+      ask({ mine: withMine(taken, shown()), theirs: taken.card, ...(clubSaid ? { said: clubSaid } : {}) });
       queue.heard(now.card);
       return { outcome: "held", saved: "asking" };
     }
