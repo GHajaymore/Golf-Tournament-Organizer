@@ -1,0 +1,1049 @@
+[
+ {
+  "what": "M2: the list of rounds offers a clear on a knockout of players",
+  "file": "src/lib/domain/clear-scores-offered.ts",
+  "from": "=> !round.sides && !round.knockout;",
+  "to": "=> !round.sides;",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M2: the open panel stays over a knockout chosen in the list of rounds",
+  "file": "src/components/EntryModes.tsx",
+  "from": "{clearing && isAdmin && clears && (",
+  "to": "{clearing && isAdmin && (",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Sides: side cards' marks are handed to the list of rounds again",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "scoresShown={Object.fromEntries(rrStages.filter((s) => listOffersClearScores({ sides: needsTeams(s.format), knockout: isKnockoutRound(s.type) })).map((s) => [s.id, scoresShown[s.id] ?? []]))}",
+  "to": "scoresShown={scoresShown}",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: the list of rounds offers a clear on a round in pairs or teams",
+  "file": "src/lib/domain/clear-scores-offered.ts",
+  "from": "=> !round.sides && !round.knockout;",
+  "to": "=> !round.knockout;",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: the page does not say a round is played in sides",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "inSides: needsTeams(stage.format),",
+  "to": "inSides: false,",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a round in sides chosen in the list is drawn as each player's card",
+  "file": "src/components/EntryModes.tsx",
+  "from": ") : inSides ? (",
+  "to": ") : inSides && casual ? (",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: the way on goes to another round",
+  "file": "src/components/EntryModes.tsx",
+  "from": "href={`/entry?round=${encodeURIComponent(round.stageId)}`} className=\"btn btn-primary\"",
+  "to": "href={`/entry?round=${encodeURIComponent(rounds[0].stageId)}`} className=\"btn btn-primary\"",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: the open Clear scores stays over a round in sides chosen in the list",
+  "file": "src/components/EntryModes.tsx",
+  "from": "{clearing && isAdmin && clears && (",
+  "to": "{clearing && isAdmin && !bracket && (",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Sides: the open file reader stays over a round in sides chosen in the list",
+  "file": "src/components/EntryModes.tsx",
+  "from": "{importing && isStaff && !bracket && !inSides && (",
+  "to": "{importing && isStaff && !bracket && (",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Sides: a file of players' scores is offered on a round in sides",
+  "file": "src/components/EntryModes.tsx",
+  "from": "!bracket && !inSides && !cupRound && !completedBecause && (",
+  "to": "!bracket && !cupRound && !completedBecause && (",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a round kept by tapping loses its Clear scores",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "{clearsTapped && (",
+  "to": "{clearsTapped && !row && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a round kept by tapping is given no marks, so its clear is always refused",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "scoresShown={scoresShown[stage.id] ?? []}",
+  "to": "scoresShown={[]}",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: an assistant is offered Clear scores on a round kept by tapping",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "&& session.viewRole === \"admin\" && !completedWords;",
+  "to": "&& isStaff && !completedWords;",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a tapped match does not say where it stands",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "` · ${signOff.get(m.id)?.standing}`",
+  "to": "\"\"",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a side's finished match kept on cards has nowhere to be signed off",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "{toSignOff.length > 0 && (",
+  "to": "{toSignOff.length > 99 && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a side's signed-off match kept on cards has nowhere to be reopened",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "{session.viewRole === \"admin\" && signedOff.length > 0 && (",
+  "to": "{session.viewRole === \"admin\" && signedOff.length > 99 && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a side's disputed match kept on cards has nowhere to be reopened",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "{inDispute.length > 0 && (",
+  "to": "{inDispute.length > 99 && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a disputed match kept by tapping has nowhere to be reopened [rewritten 25 Dec: it would not compile]",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "session.viewRole === \"admin\" && row && rowSignOff?.disputed && (",
+  "to": "session.viewRole === \"admin\" && row && row.id === \"\" && rowSignOff?.disputed && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Sides: a score typed and not saved is gone when its round is chosen again",
+  "file": "src/components/useKeptTyping.ts",
+  "from": "if (raw === null) continue;",
+  "to": "if (raw !== \"\") continue;",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "QA 1: an assistant, who is offered no Clear scores, is handed the marks",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "session.viewRole === \"admin\" && !casualRound",
+  "to": "isStaff && !casualRound",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 2: a quick round, which has no Clear scores, is handed the marks",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "session.viewRole === \"admin\" && !casualRound",
+  "to": "session.viewRole === \"admin\"",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 3: a team round's Clear scores is drawn for an assistant",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "&& session.viewRole === \"admin\" && !completedWords && teams.length > 0",
+  "to": "&& isStaff && !completedWords && teams.length > 0",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 4: Score entry draws Clear scores over the ties of a knockout chosen in the list",
+  "file": "src/components/EntryModes.tsx",
+  "from": "{isAdmin && !casual && !clearing && clears && !completedBecause && (",
+  "to": "{isAdmin && !casual && !clearing && !completedBecause && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 5: Score entry draws Clear scores for an assistant",
+  "file": "src/components/EntryModes.tsx",
+  "from": "{isAdmin && !casual && !clearing && clears && !completedBecause && (",
+  "to": "{isStaff && !casual && !clearing && clears && !completedBecause && (",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 6: a side's card whose only hole is a ball picked up is called blank, and is cleared unseen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "holdsSomething(c.strokes) || holdsSomething(c.pickedUp)",
+  "to": "holdsSomething(c.strokes)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 7: a player's card whose only hole is a ball picked up is called blank, and is cleared unseen",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "holdsSomething(c.strokes) || holdsSomething(c.pickUpMarks) || ",
+  "to": "holdsSomething(c.strokes) || ",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "QA 8: a big field's marks are too many for the door, so its round can never be cleared",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "const MOST_MARKS = 20_000;",
+  "to": "const MOST_MARKS = 20;",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 1: a result kept under a match's scores is not in the match's mark",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "m.scoredAt?.toISOString() ?? null, m.under)",
+  "to": "m.scoredAt?.toISOString() ?? null, m.under && \"\")",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 2: a match showing nothing, with a result kept under it, has no mark",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": " || m.under !== \"\" ||",
+  "to": " ||",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 3: a clear leaves the kept result on its match, and it comes back",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "  under: \"\",\n",
+  "to": "  // under: \"\",\n",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 4: a match cleared of a kept result alone is not counted, and leaves no line",
+  "file": "src/app/actions/tournament.ts",
+  "from": "m.absentSide !== \"\" || keptUnder(m) !== null ||",
+  "to": "m.absentSide !== \"\" || (keptUnder(m) !== null && m.id === \"\") ||",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 5: a pair recorded as not there is cleared, and said to be nothing",
+  "file": "src/app/actions/tournament.ts",
+  "from": "m.forfeitedBy !== \"\" || m.absentSide !== \"\" || keptUnder(m)",
+  "to": "m.forfeitedBy !== \"\" || keptUnder(m)",
+  "audit": [
+   "src/lib/__tests__/a-clear-of-scores-names-what-it-showed.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 6: a round in sides says nothing of the players' own cards it takes",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "if (!inSides || playerCards <= 0) return null;",
+  "to": "if (inSides || playerCards <= 0) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/clear-scores.test.ts"
+  ]
+ },
+ {
+  "what": "Join 7: the panel does not know the round is in sides",
+  "file": "src/components/ClearScores.tsx",
+  "from": "sideCardsLine(sideCards, playerCards, inSides)",
+  "to": "sideCardsLine(sideCards, playerCards, inSides && String(sideCards) === \"\")",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 8: a round of individuals is told its own cards are not on the screen",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "if (!inSides || playerCards <= 0) return null;",
+  "to": "if (playerCards <= 0) return null;",
+  "unit": [
+   "src/lib/domain/__tests__/clear-scores.test.ts"
+  ]
+ },
+ {
+  "what": "Join 9: ticked players are not told a kept result goes",
+  "file": "src/components/ClearScores.tsx",
+  "from": "resultsUnder.filter((ids) => ids.some((id) => picked.has(id)))",
+  "to": "resultsUnder.filter((ids) => ids.length < 0)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 10: ticked players are told of kept results on matches that stay",
+  "file": "src/components/ClearScores.tsx",
+  "from": "resultsUnder.filter((ids) => ids.some((id) => picked.has(id)))",
+  "to": "resultsUnder.filter((ids) => ids.length > 0)",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 11: the confirm never says a kept result goes",
+  "file": "src/components/ClearScores.tsx",
+  "from": "resultsUnderLine(under.length) ?? []",
+  "to": "resultsUnderLine(under.length * 0) ?? []",
+  "unit": [
+   "src/lib/__tests__/clear-scores-names-what-it-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 12: one kept result is said as several",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "  return results === 1\n    ? \"This also removes",
+  "to": "  return results === 2\n    ? \"This also removes",
+  "unit": [
+   "src/lib/domain/__tests__/clear-scores.test.ts"
+  ]
+ },
+ {
+  "what": "Join 13: the list of rounds does not hand the panel its kept results",
+  "file": "src/components/EntryModes.tsx",
+  "from": "round.matches.filter((m) => !!m.kept)",
+  "to": "round.matches.filter((m) => !!m.kept && m.aId === \"-\")",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 14: the list of rounds hands the panel one side only",
+  "file": "src/components/EntryModes.tsx",
+  "from": ".map((m) => [m.aId, m.bId])}",
+  "to": ".map((m) => [m.aId])}",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 15: a round in sides does not hand its Clear scores the kept results",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "      resultsUnder: stageMatches\n        .filter((m) => keptUnder(m) !== null)",
+  "to": "      resultsUnder: stageMatches\n        .filter((m) => keptUnder(m) === undefined)",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 16: a cup's singles do not hand their Clear scores the kept results",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "resultsUnder: singles.filter((m) => keptUnder(m) !== null)",
+  "to": "resultsUnder: singles.filter((m) => keptUnder(m) === undefined)",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 17: a round in sides does not say that it is one",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "      inSides: true,\n",
+  "to": "      inSides: false,\n",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 18: blank cards are counted in the confirm",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "playerCards: cardMarks(playerCards).length };",
+  "to": "playerCards: playerCards.length };",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Join 19: a player's save the club never heard takes away the score it holds",
+  "file": "src/components/StrokePlayEntry.tsx",
+  "from": "    if (then === \"again\") settled(id);",
+  "to": "    if (then === \"again\" || then === \"not saved\") settled(id);",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Join 20: a side's save the club never heard takes away the score it holds",
+  "file": "src/components/TeamEntryClient.tsx",
+  "from": "    showCells(key, show);\n    return then;\n",
+  "to": "    showCells(key, show);\n    if (then === \"not saved\") settled(key);\n    return then;\n",
+  "unit": [
+   "src/lib/__tests__/clear-scores-takes-only-what-is-drawn.test.tsx"
+  ]
+ },
+ {
+  "what": "Rows 1: the cards handed over are only the field's, so a withdrawn player's is not marked and the clear is always refused",
+  "file": "src/lib/services/tournament.ts",
+  "from": "scoreRows: { cards: storedCards, ",
+  "to": "scoreRows: { cards: storedCards.filter((c) => confirmed.some((p) => p.id === c.playerId)), ",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 2: the cards handed over are the ones a reading of who qualified rewrote",
+  "file": "src/lib/services/tournament.ts",
+  "from": "scoreRows: { cards: storedCards, ",
+  "to": "scoreRows: { cards: scorecards, ",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 3: the sides' cards are not handed over, so a round in pairs can never be cleared",
+  "file": "src/lib/services/tournament.ts",
+  "from": "sideCards: teamCards, matchCards }",
+  "to": "sideCards: teamCards.slice(0, 0), matchCards }",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 4: the marks are made after the cards the list draws, so a card nobody saw is cleared",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })",
+  "to": "{ cards: await prisma.scorecard.findMany({ where: { eventId: session.eventId } }), sideCards: state.scoreRows?.sideCards ?? [], matchCards: state.scoreRows?.matchCards ?? [] })",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 5: the sides' cards are read again for their marks",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })",
+  "to": "{ cards: state.scoreRows?.cards ?? [], sideCards: await prisma.teamScorecard.findMany({ where: { eventId: session.eventId } }), matchCards: state.scoreRows?.matchCards ?? [] })",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 6: the cards of matches are read again for their marks",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "state.scoreRows ?? { cards: [], sideCards: [], matchCards: [] })",
+  "to": "{ cards: state.scoreRows?.cards ?? [], sideCards: state.scoreRows?.sideCards ?? [], matchCards: await prisma.matchScorecard.findMany({ where: { eventId: session.eventId } }) })",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 7: the list of rounds reads each round's cards again, later than their marks",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "(state.scoreRows?.cards ?? []).filter((c) => c.stageId === stage.id);",
+  "to": "await prisma.scorecard.findMany({ where: { eventId: session.eventId, stageId: stage.id } });",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "Rows 8: a match's card is not found its match's round, so it has no mark and the clear is always refused",
+  "file": "src/lib/services/scores-shown.ts",
+  "from": "roundOf.get(matchId)",
+  "to": "roundOf.get(matchId && id)",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T2-J1: a round's marks say a pair that did not turn up conceded. Red: the two rows on what a match's Reopen says of an absence",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "standing: m.forfeitedBy && !lostByAbsence(m) ?",
+  "to": "standing: m.forfeitedBy && (lostByAbsence(m) || true) ?",
+  "audit": [
+   "src/lib/__tests__/clear-scores-marks-the-matches-it-draws.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T2-J2 (stands for B2 and B3): a side's stroke card refused while the tournament is busy does not say it is only for now. Red: wait 'later', five doors",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "return { ok: false, words: wrote.error, wait: \"later\" };",
+  "to": "return { ok: false, words: wrote.error };",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "T2-J3: the same, a side's card from an older page. Red: wait 'later', the two older pages in a four-ball",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "return { ok: false, words: now.error, wait: \"later\" };",
+  "to": "return { ok: false, words: now.error };",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "T2-J4: the same, a side's card that says what it read. Red: wait 'later', her ball in a four-ball",
+  "file": "src/lib/services/team-card-write.ts",
+  "from": "return { ok: false, words: swapped.error, wait: \"later\" };",
+  "to": "return { ok: false, words: swapped.error };",
+  "unit": [
+   "src/lib/__tests__/a-busy-tournament-takes-no-card.test.ts"
+  ]
+ },
+ {
+  "what": "T2-J5: the send queue brings the whole kept match card back to the player's own card. Red: pending-card.ts imports none of match-card-base",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "import type { RefusalMarks } from \"@/lib/domain/match-card-base\";",
+  "to": "import { type RefusalMarks } from \"@/lib/domain/match-card-base\";",
+  "unit": [
+   "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+  ]
+ },
+ {
+  "what": "T2-J6: the same, by the queue's hook",
+  "file": "src/components/usePendingCard.ts",
+  "from": "import type { RefusalMarks } from \"@/lib/domain/match-card-base\";",
+  "to": "import { type RefusalMarks } from \"@/lib/domain/match-card-base\";",
+  "unit": [
+   "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+  ]
+ },
+ {
+  "what": "A lost send is taken for a refusal that is the last word, so an ordinary result never lands [579 of the base's list, re-aimed for train 2]",
+  "file": "src/components/usePendingCard.ts",
+  "from": "  if (!(thrown instanceof ReturnedRefusal)) return null;",
+  "to": "  if (thrown instanceof TypeError) return { fate: \"forgotten\", at: \"\" };\n  if (!(thrown instanceof ReturnedRefusal)) return null;",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The phone's card says Not saved twice over the club's sentence [was 594 of the whole train; re-aimed at part A] [634 of the base's list, re-aimed for train 2]",
+  "file": "src/components/usePendingCard.ts",
+  "from": "setRefusal(reasonOnly(words));",
+  "to": "setRefusal(words);",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "B23 (C4 CONTROL): any line is the line. Red: CONTROL, other figures, one line and not two.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "line.includes(whatTheLineHolds(input))",
+  "to": "line.includes(whatTheLineHolds(input).slice(0, 5))",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B24 (C5): a kept card that says no pair is shown under every name. Red: 'a card that names no pair is shown under every name'. [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "pairKept(kept) !== \"\" &&",
+  "to": "typeof pairKept(kept) === \"string\" &&",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "B25 (C5 CONTROL): no kept card is the phone's. Red: CONTROL, Dee is not shown one with its pair. [re-aimed: the lighter card page is on the train]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "pairKept(kept) !== \"\" &&",
+  "to": "pairKept(kept) === \"\" &&",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "H1: the lineup's early return is out",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "  if (actor.at === \"phone\" && !actor.staff && stage && lineupHidden(stage)) return null;",
+  "to": "  if (actor.at === \"phone\" && !actor.staff && stage && lineupHidden(stage) && !eventId) return null;",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "H2: the lineup is asked after the round",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "  if (actor.at === \"phone\" && !actor.staff && stage && lineupHidden(stage)) return null;\n  const shut = await input.shut?.();\n  if (shut) return { ok: false, error: shut };",
+  "to": "  const shut = await input.shut?.();\n  if (shut) return { ok: false, error: shut };\n  if (actor.at === \"phone\" && !actor.staff && stage && lineupHidden(stage)) return null;",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M1: the door's last word on an old pair is not marked, so the phone keeps the card and says nobody was told. Red: 'is not marked as the last word'.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "  return { ...refusal, forGood: true };",
+  "to": "  return { ...refusal, forGood: undefined as unknown as true };",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M2: the same send again writes a second club line. Red: 'not ONE line in Recent changes'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "    if (!already) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });",
+  "to": "    if (!already || detail) await logAudit(eventId, OLD_PAIR_SENT, detail, { matchId, actor: who });",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M3: a player the redraw dropped is not told she is out of it. Red: 'is not answered in the ruling's words'.",
+  "file": "src/lib/domain/card-write.ts",
+  "from": "  \"out-of-it\": \"was drawn again and you are no longer in it\",",
+  "to": "  \"out-of-it\": \"was drawn again\",",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M4: a record in the kept store is shown to whoever holds the phone. Red: 'the club's answer to Bea is shown to Cat'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "  if (by.playerId !== reader.playerId || by.eventId !== reader.eventId) return false;",
+  "to": "  if (by.eventId !== reader.eventId) return false;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M5: the copy is laid on the new final's card and sent as that card's own. Red: 'was laid on the new final's card'.",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "    if (!queuedForThisDraw(recovered, page)) {",
+  "to": "    if (!queuedForThisDraw(recovered, page) && holeCount > 99) {",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M9: a copy does not say who tapped it. Red: 'expected undefined to be ann'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "    ...(whose ? { by: whose } : {}),",
+  "to": "    ...(whose ? {} : {}),",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M51: the round's word is lost with the match. Red: 'the round's word was lost with the match'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "    ...(isWord(matchWord) ? { matchWord } : {}),",
+  "to": "    ...(isWord(matchWord) ? {} : {}),",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M52: a back nine reads from hole 1. Red: 'hole 10 was called hole 1'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "    ...(firstHole === 10 ? { firstHole: 10 as const } : {}),",
+  "to": "    ...(firstHole === 10 ? {} : {}),",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M53: whose strokes they are is lost with the match. Red: 'whose strokes they are was lost with the match'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "    ...(isWord(holder) ? { holder } : {}),",
+  "to": "    ...(isWord(holder) ? {} : {}),",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "P1: the one sender of another pair's copy drops its pair. Red: 'expected undefined to deeply equal [ann, bea]', and 'not sent with its own pair' once the block is built.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: copy.madeIn, holes });",
+  "to": "  return sendAgainstBase<C>({ save, matchId, sent, base, seen: undefined, madeIn: copy.madeIn, holes });",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "P2: the same sender drops where the copy was made. Red: 'not sent with where it was made'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: copy.madeIn, holes });",
+  "to": "  return sendAgainstBase<C>({ save, matchId, sent, base, seen: copy.seen, madeIn: undefined, holes });",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "P3: the scores sent before the copy and never answered for are not named as read. Red: 'the scores sent before it were forgotten'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "unheard: memoryFound<C>(copy.unheard) }).read;",
+  "to": "unheard: memoryFound<C>(undefined) }).read;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "P4: the mark that the club may hold it is dropped on its way to the queue. Red: 'kept as not taken, and the club may have it'.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "const MARKS = [\"forGood\", \"stopped\", \"at\", \"open\", \"mayHold\", \"wait\"]",
+  "to": "const MARKS = [\"forGood\", \"stopped\", \"at\", \"open\", \"wait\"]",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "P5: the last word is dropped on its way to the queue. Red: a card the club answered is still under its key.",
+  "file": "src/lib/domain/match-card-base.ts",
+  "from": "const MARKS = [\"forGood\", \"stopped\", \"at\", \"open\", \"mayHold\", \"wait\"]",
+  "to": "const MARKS = [\"stopped\", \"at\", \"open\", \"mayHold\", \"wait\"]",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "P6: a pair the match never had is not refused as out of date; once 5.1 is built the club is given a line for it. Red: not OUT_OF_DATE, then 'a match that never was on the club's record'.",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "  if (seen && !unknown && !before.some((p) => p.a === seen[0] && p.b === seen[1])) return outOfDate();",
+  "to": "  if (seen && !unknown && before.length > 99 && !before.some((p) => p.a === seen[0] && p.b === seen[1])) return outOfDate();",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "P7: that player is told to enter the code again. Red: 'not this refusal'.",
+  "file": "src/lib/play-ended.ts",
+  "from": "    return answer.session === null && answer.leftTheField ? NOT_IN_THIS_ROUND : EXPIRED;",
+  "to": "    return answer.session === null && answer.leftTheField ? EXPIRED || NOT_IN_THIS_ROUND : EXPIRED;",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M6: another player signed in on the phone is shown and sends Bea's copy. Red: 'another player is shown what Bea entered'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "    if (!makers) return null;",
+  "to": "    if (!makers && playerId === \"\") return null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M7: `by` is ignored at My match: everybody in the copy's pair is its owner. Red: 'Ann's press is not Bea's, though Bea was in that match'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const makers = by.playerId === playerId && by.eventId === eventId;",
+  "to": "  const makers = by.eventId === eventId && (reader.door === \"me\" ? copy.seen?.includes(playerId) === true : by.playerId === playerId);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M8: a copy with no `by` is given to the players in its pair (the old fall back, ruled out). Red: 'Ann's press is not Bea's', with holes m5 in the list. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  const { by } = saidOnTheCopy(copy);",
+  "to": "  const by = saidOnTheCopy(copy).by ?? (copy.seen?.includes(reader.playerId) ? { door: reader.door, eventId: reader.eventId, stageId: \"s1\", playerId: reader.playerId } : undefined);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M10: a match the player still has is listed and sent behind its card's back (`mine` not asked). Red: 'sent behind the back of the card that holds it'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "      if (!card || page.mine.includes(card.matchId)) return [];",
+  "to": "      if (!card || (key === \"\" && page.mine.includes(card.matchId))) return [];",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M11: the block also shows Ann's copy, which her card is sending (S7). Red: 'said twice on one screen'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "strandedCopiesFor(reader, { mine, offered }, localStorage)",
+  "to": "strandedCopiesFor(reader, { mine: NONE, offered }, localStorage)",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M12: My match says only the match on the screen is hers. Red: 'every match of hers in the tournament'.",
+  "file": "src/app/(player)/me/match/page.tsx",
+  "from": "mine={hers.mine.map((x) => x.id)}",
+  "to": "mine={hers.mine.slice(0, 1).map((x) => x.id)}",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M13: My match leaves out a match whose cup lineup is taken back. Red: 'My match calls a match she still has nobody's'.",
+  "file": "src/app/(player)/me/match/page.tsx",
+  "from": "mine={hers.mine.map((x) => x.id)}",
+  "to": "mine={(await prisma.stage.findMany({ where: { eventId: state.event.id } })).flatMap((s) => (lineupHidden(s) ? [] : hers.mine.filter((x) => x.stageId === s.id).map((x) => x.id)))}",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M14: the round code says only the match on the screen is hers. Red: 'every match of hers in the round'.",
+  "file": "src/app/play/page.tsx",
+  "from": "mine: [...drawn, ...groupDrawn].map((m) => m.id),",
+  "to": "mine: [...drawn, ...groupDrawn].slice(0, 1).map((m) => m.id),",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M15: the round code leaves out a match whose cup lineup is taken back. Red: 'the round code calls a match she still has nobody's'.",
+  "file": "src/app/play/page.tsx",
+  "from": "mine: [...drawn, ...groupDrawn].map((m) => m.id),",
+  "to": "mine: myMatches.map((m) => m.id),",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ },
+ {
+  "what": "M16: where it was made is not asked: another event's or the other door's copy is listed. Red: 'toEqual([\"holes m1\"])'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "    if (madeHere(madeIn, { eventId })) return true;",
+  "to": "    if (madeIn !== \"\") return true;",
+  "also": [
+   {
+    "from": "  if (!madeHere(madeIn, { eventId, stageId: reader.stageId })) return null;",
+    "to": "  if (madeIn === \"\") return null;"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M17: a copy that does not say where it was made is listed (a stroke-play card with it). Red: 'beside one that is found'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "  if (!by || madeIn === null) return null;",
+  "to": "  if (!by) return null;\n  if (madeIn === null) return by.playerId === reader.playerId ? true : null;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M18: an unreadable value stops the reading. Red: 'never thrown on'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "(found as StrandedMatchCopy[\"copy\"]) : null;\n  } catch {\n    return null;",
+  "to": "(found as StrandedMatchCopy[\"copy\"]) : null;\n  } catch (e) {\n    throw e;",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M19: an unreadable value is removed. Red: 'something was removed'. [re-aimed for train 2]",
+  "file": "src/lib/domain/kept-copies.ts",
+  "from": "      const copy = copyRead(store.getItem(key));",
+  "to": "      const copy = copyRead(store.getItem(key));\n      if (!copy) store.removeItem(key);",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M20: the phone is read while drawing, so the first page is not the server's. Red: 'read while drawing'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "  const [stranded, setStranded] = useState<StrandedMatchCopy[]>([]);",
+  "to": "  const [stranded, setStranded] = useState<StrandedMatchCopy[]>(() => (reader && doors ? strandedCopiesFor(reader, { mine, offered }, localStorage) : []));",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M21: sent with no pair (or the page's), not its own. Red: 'not sent with its own pair'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "    push(recovered);",
+  "to": "    push({ ...recovered, seen: undefined });",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M22: sent with no word of where it was made, or this page's. Red: 'not sent with where it was made'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "    push(recovered);",
+  "to": "    push({ ...recovered, madeIn: undefined });",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M23: sent without what it was read from. Red: 'sent without what it was read from'.",
+  "file": "src/components/PlayClient.tsx",
+  "from": "holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn }),",
+  "to": "holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read && undefined, seen, madeIn }),",
+  "also": [
+   {
+    "from": "savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball })",
+    "to": "savePlayMatchCard(matchId, cells, { read: read && undefined, seen, madeIn, playerId: ball })"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M24: the round code's door drops the pair. Red: 'not sent with its own pair'.",
+  "file": "src/components/PlayClient.tsx",
+  "from": "holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn }),",
+  "to": "holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen: seen && undefined, madeIn }),",
+  "also": [
+   {
+    "from": "savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball })",
+    "to": "savePlayMatchCard(matchId, cells, { read, seen: seen && undefined, madeIn, playerId: ball })"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M25: the round code's door drops where it was made. Red: 'not sent with where it was made'.",
+  "file": "src/components/PlayClient.tsx",
+  "from": "holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn }),",
+  "to": "holes: (matchId, cells, read, seen, madeIn) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn: madeIn && undefined }),",
+  "also": [
+   {
+    "from": "savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball })",
+    "to": "savePlayMatchCard(matchId, cells, { read, seen, madeIn: madeIn && undefined, playerId: ball })"
+   }
+  ],
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M26: a scorer's copy of another ball is sent as the scorer's own. Red: 'Bea's strokes were sent as Dee's own'.",
+  "file": "src/components/PlayClient.tsx",
+  "from": "savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball })",
+  "to": "savePlayMatchCard(matchId, cells, { read, seen, madeIn, playerId: ball && undefined })",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M27: a tapped card and a stroke card go to each other's door. Red: 'sent to the other card's door'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "        kind === \"holes\"\n",
+  "to": "        kind !== \"holes\"\n",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M28: sent on every load: the copy is not taken out of the queue on its answer. Red: 'sent again on a later load'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (window.localStorage.getItem(key) === onDevice.current) forget();",
+  "to": "          if (refusedIs === \"again\" && window.localStorage.getItem(key) === onDevice.current) forget();",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M30: nothing is sent: the block only shows it. Red: 'not sent once'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "          found.sends ? (",
+  "to": "          found.sends && found.key === \"\" ? (",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M33: forgotten on the club's answer, with nothing kept until Got it. Red: 'nothing keeps the answer through a reload'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (last.fate === \"forgotten\" && keepsTheAnswer && keptNow.current) keepNotTaken(",
+  "to": "          if (last.fate === \"forgotten\" && keepsTheAnswer && keptNow.current && words === \"\") keepNotTaken(",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M35: the copy is forgotten BEFORE the told record is written. Red: 'forgotten, and the club's answer kept nowhere'.",
+  "file": "src/components/usePendingCard.ts",
+  "from": "          if (last.fate === \"forgotten\" && keepsTheAnswer && keptNow.current) keepNotTaken(",
+  "to": "          if (last.fate === \"forgotten\") forget();\n          if (last.fate === \"forgotten\" && keepsTheAnswer && keptNow.current) keepNotTaken(",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M36: the told record holds the figures too. Red: 'the figures are still on the phone'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "  return { ...keptCopy(as, answered), copy: undefined, told: true };",
+  "to": "  return { ...keptCopy(as, answered), told: true };",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M37: the told record is not marked, so it reads as kept here and nobody told. Red: 'is marked told'.",
+  "file": "src/lib/domain/pending-card.ts",
+  "from": "    ...(kept.told === true ? { told: true as const } : {}),",
+  "to": "    ...(kept.told === true ? {} : {}),",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ },
+ {
+  "what": "M38: a refusal with no mark is tried for ever. Red: 'a refusal was tried again'.",
+  "file": "src/components/KeptCards.tsx",
+  "from": "    refusedIs: \"kept\",",
+  "to": "    refusedIs: \"again\",",
+  "unit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.test.tsx"
+  ]
+ }
+]
