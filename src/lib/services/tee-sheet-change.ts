@@ -1,6 +1,6 @@
 import "server-only";
 import { clubToday } from "../domain/club-clock";
-import { teeSheetChangeAllowed, teeSheetChangeFactsOf, teeSheetChangedLine, teeSheetDoors, teeSheetWarnWords, toldCount, type TeeSheetChangeAsk, type TeeSheetDoors, type TeeSheetVerdict } from "../domain/tee-sheet-change";
+import { movedOutOfTheirGroup, movedPlayersNote, teeSheetChangeAllowed, teeSheetChangeFactsOf, teeSheetChangedLine, teeSheetDoors, teeSheetWarnWords, toldCount, type TeeSheetChangeAsk, type TeeSheetDoors, type TeeSheetVerdict } from "../domain/tee-sheet-change";
 import type { TeeSheet } from "../domain/tee-sheet";
 import { logAudit } from "./action-shared";
 import { prisma } from "../db";
@@ -50,7 +50,20 @@ export async function afterTeeSheetChange(
   const told = verdict.warn === "told" && sheets.next ? toldCount(sheets.previous, sheets.next) : 0;
   const detail = verdict.warn === "told" ? teeSheetChangedLine(round.label, told) : `${round.label ? `${round.label} tee` : "The tee"} sheet was hidden from players after publish.`;
   await logAudit(eventId, "tee-sheet.changed", detail);
-  return teeSheetWarnWords(verdict.warn, told);
+  const cost = verdict.warn === "told" ? await whatAMoveCanCost(eventId, round.stageId, sheets) : "";
+  return [teeSheetWarnWords(verdict.warn, told), cost].filter(Boolean).join(" ");
+}
+
+/** The sentence for a shown sheet some players changed groups on (`movedPlayersNote`), or "". Nobody moved: nothing is read for it. */
+async function whatAMoveCanCost(eventId: string, stageId: string, sheets: { previous: TeeSheet | null; next: TeeSheet | null }): Promise<string> {
+  const moved = movedOutOfTheirGroup(sheets.previous, sheets.next);
+  if (moved.length === 0) return "";
+  const [stage, players, zone] = await Promise.all([
+    prisma.stage.findFirst({ where: { id: stageId, eventId }, select: { playedOn: true } }),
+    prisma.player.findMany({ where: { eventId, id: { in: moved } }, select: { name: true } }),
+    zoneOfEvent(eventId),
+  ]);
+  return movedPlayersNote({ moved: players.map((p) => p.name), day: stage?.playedOn ?? "", today: clubToday(zone) });
 }
 
 /**

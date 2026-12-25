@@ -29,8 +29,10 @@ const DOORS: Record<string, string> = {
   "src/app/(app)/entry/page.tsx": "MatchKeeper",
   "src/app/(player)/me/match/page.tsx": "MatchKeeper",
   "src/components/GroupScoring.tsx": "useClubCard",
+  // The signed-in door for a stroke card with no card on the page to send it: the list sends it as it was made.
+  "src/components/KeptRoundCards.tsx": "KeptCards",
   "src/components/PlayCardStep.tsx": "useClubCard",
-  // The round code's two match doors, for a copy whose match is not on the page: `KeptCards` sends it as it was made.
+  // The round code's two match doors and its stroke card's, for a copy with no card on the page: `KeptCards` sends it as it was made.
   "src/components/PlayClient.tsx": "KeptCards",
   "src/components/PlayMatchStep.tsx": "MatchKeeper",
   "src/components/PlayerCard.tsx": "useClubCard",
@@ -44,8 +46,13 @@ const COMPARE = ["src/components/ScoreEntryClient.tsx"];
 
 /** The saves that answer a failed write instead of throwing it. The rest throw, which a screen already reads as "it may be in". */
 const MAY_HOLD = ["savePlayCard", "savePlayMatchCard", "saveScorecards", "saveTeamScorecards", "keepMyMatchHoles", "keepMyMatchCard"];
-/** Three saves first ask what is named here, and nothing else, in a `try` of its own, before any card is written: its plain no is a refusal. */
-const ASKED_FIRST: Record<string, string[]> = { savePlayCard: ["assertRoundOpen"], keepMyMatchCard: ["forThisDraw", "assertOwnMatch"], saveTeamScorecard: ["assertOwnMatch"] };
+/** Three saves first ask what is named here, and nothing else, each in a `try` of its own, before any card is written: its plain no is a refusal. */
+const ASKED_FIRST: Record<string, string[][]> = {
+  // Whose card it is, asked of the club's record, and then whether the round is open. Neither writes a card.
+  savePlayCard: [["scoresNotTaken"], ["assertRoundOpen"]],
+  keepMyMatchCard: [["forThisDraw", "assertOwnMatch"]],
+  saveTeamScorecard: [["assertOwnMatch"]],
+};
 const ACTIONS = ["src/app/actions/tournament.ts", "src/app/actions/play.ts"];
 
 /** Every `try` of one action, in order: what it tries, and what its `catch` does. */
@@ -66,10 +73,10 @@ const tries = (code: string, name: string): { tried: string; caught: string }[] 
     return { tried: tried.text, caught: block(tried.end).text };
   });
 };
-/** Is the `try` only that question: every `await` in it is a name listed for the save, each once, in that order? */
+/** Is the `try` only one of those questions: every `await` in it is a name listed for it, each once, in that order? */
 const onlyAsks = (tried: string, name: string): boolean => {
   const awaited = [...tried.matchAll(/\bawait\b\s*(\w*)/g)].map((m) => m[1]);
-  return awaited.length > 0 && JSON.stringify(awaited) === JSON.stringify(ASKED_FIRST[name] ?? []);
+  return awaited.length > 0 && (ASKED_FIRST[name] ?? []).some((names) => JSON.stringify(awaited) === JSON.stringify(names));
 };
 /** Each `catch` that answers not ok after a write may have landed: does it say the club may hold the card? */
 const saysItMayHold = (code: string, name: string): boolean[] =>

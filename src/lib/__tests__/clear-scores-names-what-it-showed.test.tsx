@@ -188,7 +188,12 @@ describe("what the page hands over, and what the door takes", () => {
     const read = page.indexOf("const state = await loadEventState(");
     expect(read, "the page reads no state").toBeGreaterThan(0);
     expect(read, "the marks are made before the rows they are of").toBeLessThan(marks);
-    for (const cards of ["prisma.scorecard.", "prisma.teamScorecard.", "prisma.matchScorecard.", "prisma.leaguePlayoffHole."]) {
+    // The players' own cards it draws are the ones the state was read with, and it reads none of its own; one it did would come after.
+    expect(page, "CONTROL: the page draws a round's own cards from somewhere else").toMatch(/const cardsOf = \(stageId: string\) => \(state\.scoreRows\?\.cards \?\? \[\]\)\.filter\(/);
+    expect(page.split("cardsOf(").length - 1, "CONTROL: nothing on the page draws them").toBeGreaterThan(0);
+    const itsOwn = page.indexOf("prisma.scorecard.");
+    expect(itsOwn === -1 || itsOwn > marks, "a score saved between the two reads would be marked and never drawn").toBe(true);
+    for (const cards of ["prisma.teamScorecard.", "prisma.matchScorecard.", "prisma.leaguePlayoffHole."]) {
       expect(page.indexOf(cards), `CONTROL: the page reads ${cards}`).toBeGreaterThan(0);
       expect(page.indexOf(cards), "a score saved between the two reads would be marked and never drawn").toBeGreaterThan(marks);
     }

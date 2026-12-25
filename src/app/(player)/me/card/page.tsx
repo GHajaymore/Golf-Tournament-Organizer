@@ -15,15 +15,20 @@ import { mayReportPartialCard, allowsAutoConfirm } from "@/lib/tournament-settin
 import { entryRefusalFor, ORGANIZER_KEEPS_THIS_ROUND } from "@/lib/domain/round-scoring";
 import { strokesOnHole } from "@/lib/domain/figure-working";
 import { meFor } from "@/lib/services/me";
-import { cardBrand, golfTermsForEvent } from "@/lib/services/organization";
+import { cardBrand, formattingForEvent, golfTermsForEvent } from "@/lib/services/organization";
 import { dayAtClubForEvent } from "@/lib/services/club-clock";
 import { NO_CARD_REVISION } from "@/lib/domain/pending-card";
 import { PlayerCard } from "@/components/PlayerCard";
+import { KeptRoundCards } from "@/components/KeptRoundCards";
+import { hasLeftTheField } from "@/lib/domain/left-the-field";
+import { entriesOf } from "@/lib/services/left-the-field";
 import { OtherRoundCard, type OtherRoundOffer } from "@/components/OtherRoundCard";
 import { earlierCard, otherRoundWords } from "@/lib/domain/my-card-round";
 import { roundLabel } from "@/lib/domain/round-label";
 import { DistanceUnitProvider } from "@/components/DistanceUnitProvider";
 import { partnerCardsFor } from "@/lib/services/group-cards";
+import { partnersOf, publishedFoursomes } from "@/lib/domain/group-entry";
+import { parseTeeSheet } from "@/lib/domain/tee-sheet";
 import { roundCardFor } from "@/lib/services/round-card";
 import { teamStandings } from "@/lib/services/teams";
 import { CardTrustNote } from "@/components/CardTrustNote";
@@ -59,10 +64,27 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
   const session = await requirePlayingViewer();
   const state = await loadEventState(session.eventId);
   if (!state) redirect("/");
-
-  const settings = settingsOf(state.event);
   const asked = (await searchParams).round;
   const me = await meFor(state, session, { asked: typeof asked === "string" ? asked : undefined });
+  const stage = me.playerId && me.round ? (state.stages.find((s) => s.id === me.round!.stageId) ?? null) : null;
+  /** Whose cards are this page's, for the list above it: the group, until the card itself says which of them it draws. */
+  const group = me.playerId && stage?.teeSheetPublished ? partnersOf(me.playerId, publishedFoursomes(parseTeeSheet(stage.teeSheet), true, new Set(state.confirmed.map((p) => p.id)))) : [];
+  const cards = { stageId: stage?.id ?? null, drawn: me.playerId ? [me.playerId, ...group] : [] };
+  const page = await myCard({ session, state, me, asked, drawing: (ids) => (cards.drawn = ids) });
+  // A scorer who has left the field has no card here, and their phone may still hold the group's.
+  const scorer = me.playerId ?? (await entriesOf(session, state.event.id)).find((e) => hasLeftTheField(e.status))?.id ?? null;
+  const { locale } = await formattingForEvent(state.event.id);
+  const reader = scorer ? ({ door: "me", eventId: state.event.id, playerId: scorer } as const) : null;
+  return <KeptRoundCards reader={reader} zone={state.timeZone} locale={locale} cards={cards}>{page}</KeptRoundCards>;
+}
+
+type Viewer = Awaited<ReturnType<typeof requirePlayingViewer>>;
+type State = NonNullable<Awaited<ReturnType<typeof loadEventState>>>;
+type Me = Awaited<ReturnType<typeof meFor>>;
+
+/** The card itself, or why there is none to fill in. `drawing`: told whose cards are on it, where it is drawn. */
+async function myCard({ session, state, me, asked, drawing }: { session: Viewer; state: State; me: Me; asked: string | undefined; drawing: (ids: string[]) => void }) {
+  const settings = settingsOf(state.event);
   // The club's mark for the head of the card. Same reader every other card in
   // the app uses, so no two of them can disagree about the club's name.
   const brand = await cardBrand(session.eventId);
@@ -518,6 +540,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
         cleared: state.clearedByRound?.[stage.id] ?? "",
       })
     : [];
+  drawing([me.playerId, ...partners.map((p) => p.id)]);
 
   /**
    * One player's shots per hole, off the same chain as the holder's own —
@@ -545,6 +568,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
     <OtherRoundCard key={`over:${shown}`} place="over" offers={offers} />
     {courseChosen}
     <PlayerCard
+      eventId={state.event.id}
       stageId={me.round.stageId}
       playerId={me.playerId}
       playerName={me.name}

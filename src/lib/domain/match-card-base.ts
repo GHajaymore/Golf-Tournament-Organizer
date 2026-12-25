@@ -3,9 +3,12 @@ import { holesNamed } from "@/lib/domain/card-saves";
 import { cardAnswered, cardSent, cardToSend, clubAgreed, clubHolds, clubNow, heardLate, memoryFound, memoryKept, notOkAnswer, readWhenReopened, readWherePutBack, TakenLate, thrownAnswer, type ClubCard, type KeptMemory } from "@/lib/domain/club-card";
 import { cleanSeen, copyIsForThisDraw, madeInOf, type Sides } from "@/lib/domain/drawn-as-seen";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
-import { namesRead, type KeptAs } from "@/lib/domain/pending-card";
+import { namesRead, refusalOf, type KeptAs, type RefusalMarks } from "@/lib/domain/pending-card";
 import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 import type { HoleResult } from "@/lib/domain/types";
+
+/** Where the match pages have always found them. A player's own card has the queue and not this file, so their home is beside the queue. */
+export { marksOf, refusalOf, type RefusalMarks } from "@/lib/domain/pending-card";
 
 /**
  * THE SCREEN AND THE `read` ARE ONE THING (F1 part 2, 7 Dec 2026).
@@ -56,40 +59,6 @@ export type MatchDoors = {
   holes: (matchId: string, cells: HoleResult[], read: HoleResult[], seen?: Sides, madeIn?: string, from?: SaveFrom) => Promise<{ ok: boolean; error?: string; holes?: HoleResult[] } & OrderAnswer & RefusalMarks>;
   scores: (matchId: string, cells: CardCell[], read: CardCell[], seen?: Sides, madeIn?: string, from?: SaveFrom, ball?: string) => ReturnType<MatchCardSave<CardCell>>;
 };
-
-/** What a refusal can carry beside its words (n13): each is the door's to say, and none is worked out from the sentence. */
-export type RefusalMarks = {
-  /** The club has every figure on its record (a pair no longer in the match; a result sent as the match was conceded): the phone may forget it. */
-  forGood?: true;
-  /** No other try can change it, and the club holds nothing of it: the phone keeps the card and stops sending it. */
-  stopped?: "kept";
-  /** The club's instant, beside that mark. */
-  at?: string;
-  /** The match as it is now, by name, for somebody who has it to go to ("Open zz-Cat v zz-Ann"). */
-  open?: string;
-  /** It failed once the card was in, or nobody can say (`notTaken`): the club may hold it, so the phone goes on remembering it (`notOkAnswer`). */
-  mayHold?: boolean;
-  /**
-   * Refused only FOR NOW: the same card is taken once something else has happened. `code`: the round code on this phone has
-   * ended, and entering it again is what helps. `later`: play has not begun, or something is not decided yet.
-   * `moment`: another save landed first, or the tournament was busy, and nobody has to do anything: it goes again by itself, on
-   * the clock (said by the writer of the card; two different scores on one hole are never this).
-   */
-  wait?: "code" | "later" | "moment";
-};
-
-/** Every mark there is. Carried by name, and read only where each means something (`sendFate`, and `notOkAnswer` for `mayHold`). */
-const MARKS = ["forGood", "stopped", "at", "open", "mayHold", "wait"] as const satisfies readonly (keyof RefusalMarks)[];
-
-/** The marks an answer came with, and nothing else of it. */
-export function marksOf(res: RefusalMarks): RefusalMarks {
-  return Object.fromEntries(MARKS.flatMap((mark) => (res[mark] ? [[mark, res[mark]]] : []))) as RefusalMarks;
-}
-
-/** THE ONE REBUILD of a refusal on its way from a door to the queue: every mark it came with goes on, or the queue never hears it. */
-export function refusalOf(res: { error?: string } & RefusalMarks, plain: string): { ok: false; error: string } & RefusalMarks {
-  return { ok: false, error: res.error ?? plain, ...marksOf(res) };
-}
 
 export type MatchCardSent<C extends AnyHole = CardCell> =
   | {

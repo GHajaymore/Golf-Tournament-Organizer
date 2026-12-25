@@ -607,6 +607,10 @@ export const FULL_ONLY = [
   "e2e/stableford-pick-up-is-marked.spec.ts",
   // C2b (11 Dec): a group's card on one phone: 72 presses for four, a double tap is one score, no key moves, offline, refused, a pick-up.
   "e2e/group-score-pad.spec.ts",
+  // 23 Dec: two holes kept for a partner with no signal, the partner moved to another group meanwhile: the club has them, or the scorer is told.
+  "e2e/a-partner-moved-keeps-the-holes.spec.ts",
+  // 23 Dec: scores kept for a player moved out of the group: what the scorer is told, the desk's notice and line, a hidden sheet, a second player on the phone.
+  "e2e/scores-for-a-player-no-longer-in-the-group.spec.ts",
   "e2e/pot-on-the-scores.spec.ts",
   // Walk A (6 Dec): an award waits for play to be over, and a completed event says why its offer controls are shut; two amounts typed in a row are both kept.
   "e2e/a-prize-waits-for-the-result.spec.ts",

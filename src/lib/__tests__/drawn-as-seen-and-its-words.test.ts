@@ -260,7 +260,8 @@ describe("row 43: the club's line for a stroke card, by hand (1-d; RED on main: 
  * words it: it is on screen today in ten files for team sides (`MatchKeeper.tsx`, `guide-steps.ts`, `cup.ts`, ...), so
  * it is swept over the redraw's own homes only, where it would be the 7-e fault.
  */
-const WORD_HOMES = ["lib/domain/card-write.ts", "lib/services/knockout-result.ts"];
+/** `kept-copies.ts` is where the words of a card still on the phone live (`notSentYetWords`): moved out of `card-write.ts`, whole, for the weight of My card. */
+const WORD_HOMES = ["lib/domain/card-write.ts", "lib/domain/kept-copies.ts", "lib/services/knockout-result.ts"];
 const REDRAW_HOMES = [...WORD_HOMES, "lib/services/drawn-again.ts", "lib/services/single-match.ts", "lib/domain/drawn-as-seen.ts"];
 const ONLY_1A = [
   /first-named player on its card/i,

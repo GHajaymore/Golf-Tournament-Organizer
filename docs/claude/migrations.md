@@ -185,3 +185,15 @@ default, no row filled in, no trigger, safe to run twice. `""` means nothing was
 - **A roll-back is safe with the column in place.** Old code leaves no mark and begins a card at 1; the next Clear by new code
   goes above the higher of the mark and the card. A copied tournament does not carry it (`NOT_CLONED_STAGE_FIELDS`).
 - Drafted by hand from the schema (STANDARDS l): nothing was generated or applied from the worktree.
+
+## A round remembers who was drawn together: A083 (24 Dec 2026)
+
+`A083_a_round_remembers_who_was_drawn_together` adds `Stage.teeGroupsWas`: the groups a change to a SHOWN tee sheet left behind,
+JSON `[{ at, players }]`, oldest first, the newest 300. Adding only, a constant default, no row filled in, no trigger, safe to run
+twice. `""` is a round nobody has been moved in.
+
+- **Every writer of a stored sheet spreads `groupsLeftBehind(...)` into the same update** and is conditional on the sheet, the shown
+  flag and this column as it read them (`actions/tee-sheet.ts`). `onceDrawnTogether` is the one reader.
+- **No read is handed it unless it names it** (`KEPT_FROM_READS`, as `sends` above).
+- **While the old build still answers, and after a roll-back past A083, a move leaves nothing behind.** Scores a phone then sends for
+  that player are refused in the words of a stranger, as they were before it, and stay on the phone.

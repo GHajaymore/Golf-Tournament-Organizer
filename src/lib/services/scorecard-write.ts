@@ -122,6 +122,10 @@ export type SaveCardResult =
        * (`drawnForAnother`), nobody has chosen this round's course, or that course has no card to score it on (`courseNotChosenRefusal`).
        */
       refused?: string;
+      /** With `refused`: the club has every figure of it on its record, so the phone may forget its copy (`scoresNotTaken`). */
+      forGood?: true;
+      /** With `refused`: only for now. The tee sheet is hidden, and the same card is taken once it is shown again. */
+      waits?: true;
       /** The card's number now, and the holes in dispute, by number, where the save said its order (`OrderAnswer`). */
       writeNo?: number;
       disputed?: number[];
@@ -154,6 +158,36 @@ const PICK_UPS_REFUSAL = "The picked-up holes didn't arrive as a list for this r
 
 /** A hole marked picked up on a round whose card offers no pick-up (`offersPickUp`). */
 export const NO_PICK_UP_HERE_REFUSAL = "Picking up is for a Stableford round.";
+
+/** The strokes that were posted, as a card of this round, or the refusal that names the hole and the number (`strokeFault`). */
+export function strokesSent(strokes: unknown, holes: number): (number | null)[] {
+  const clean = cleanStrokes(strokes, holes);
+  if (!clean) throw new ScoreRefused(strokeFault(strokes, holes));
+  return clean;
+}
+
+/** What was said of each of those holes, or null where nothing was: a payload too, and it moves money and a handicap: refused, never repaired. */
+export function marksSent(pickUps: unknown, clean: readonly (number | null)[], holes: number, firstHole: number): PickUpMark[] | null {
+  if (pickUps === undefined) return null;
+  const marks = cleanPickUpMarks(pickUps, holes);
+  if (!marks) throw new ScoreRefused(PICK_UPS_REFUSAL);
+  const bare = marks.includes(true) ? pickUpWithoutAFigure(clean, marks) : null;
+  if (bare !== null) throw new ScoreRefused(`Hole ${holeNumber(bare, firstHole)} is marked picked up and has no score recorded for it. Press Picked up on that hole again.`);
+  return marks;
+}
+
+/**
+ * A NEW pick-up only where the round's card offers one. One already on the row comes back with every save of the card, so a round
+ * whose scoring was changed after play began still takes the next hole.
+ */
+export function refuseANewPickUp(
+  stage: { scoringBasis: string; format: string } | null,
+  sent: { clean: readonly (number | null)[]; marks: readonly PickUpMark[] | null },
+  stored: { strokes: readonly (number | null)[] | null; marks: readonly PickUpMark[] },
+): void {
+  const isNew = sent.marks?.some((m, i) => m === true && !(stored.marks[i] === true && stored.strokes?.[i] === sent.clean[i]));
+  if (isNew && !offersPickUp(stage?.scoringBasis, stage?.format)) throw new ScoreRefused(NO_PICK_UP_HERE_REFUSAL);
+}
 
 /** A save whose row moved while it was judged is judged again; more than this is a row that will not settle. */
 const TRIES = 8;
@@ -223,24 +257,18 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
     const heldMarks = storedPickUpMarks(row?.pickUpMarks ?? null, roundHoles);
     return { ok: false, refused: noCourse, conflict: { strokes: held, pickUps: heldMarks, revision: cardRevision(cardCells(held, heldMarks)) } };
   }
-  let clean = cleanStrokes(strokes, roundHoles);
   // Names the hole and the number. "Reload the round and try again" was the
   // whole of it, and reloading DISCARDS the card — the advice was worse than
   // no advice on the one screen where a person has just typed eighteen
   // numbers. See `strokeFault`.
-  if (!clean) throw new ScoreRefused(strokeFault(strokes, roundHoles));
+  let clean = strokesSent(strokes, roundHoles);
   // What the caller read is a payload like any other: validated at the boundary.
   const read = readCard === undefined ? null : cleanStrokes(readCard, roundHoles);
   if (readCard !== undefined && !read) throw new ScoreRefused(strokeFault(readCard, roundHoles));
   const firstHole = firstHoleForRound(stage);
-  // What it says of each hole is a payload too, and it moves money and a handicap: refused, never repaired.
-  const marks = pickUps === undefined ? null : cleanPickUpMarks(pickUps, roundHoles);
   const readMarks = readPickUps === undefined ? null : cleanPickUpMarks(readPickUps, roundHoles);
-  if ((pickUps !== undefined && !marks) || (readPickUps !== undefined && !readMarks)) throw new ScoreRefused(PICK_UPS_REFUSAL);
-  if (marks?.includes(true)) {
-    const bare = pickUpWithoutAFigure(clean, marks);
-    if (bare !== null) throw new ScoreRefused(`Hole ${holeNumber(bare, firstHole)} is marked picked up and has no score recorded for it. Press Picked up on that hole again.`);
-  }
+  if (readPickUps !== undefined && !readMarks) throw new ScoreRefused(PICK_UPS_REFUSAL);
+  const marks = marksSent(pickUps, clean, roundHoles, firstHole);
   const said: Said = marks ? { kind: "marks", marks } : figuresAre === "holed" ? { kind: "holed" } : { kind: "not-said" };
 
   if (!mayReportPartialCard(settings, role)) {
@@ -295,10 +323,7 @@ export async function writeScorecard(input: ScorecardToWrite, triesLeft = TRIES)
       })
     : null;
   const storedMarks = storedPickUpMarks(existing?.pickUpMarks ?? null, roundHoles);
-  // A NEW pick-up only where the round's card offers one. One already on the row comes back with every save of the
-  // card, so a round whose scoring was changed after play began still takes the next hole.
-  const newPickUp = marks?.some((m, i) => m === true && !(storedMarks[i] === true && storedStrokes?.[i] === clean?.[i]));
-  if (newPickUp && !offersPickUp(stage?.scoringBasis, stage?.format)) throw new ScoreRefused(NO_PICK_UP_HERE_REFUSAL);
+  refuseANewPickUp(stage, { clean, marks }, { strokes: storedStrokes, marks: storedMarks });
   // Hashed as CELLS, so a pick-up and a score holed in the same figure are two cards. A card nobody marked a
   // pick-up on hashes as its strokes alone, exactly as every phone has always hashed it.
   const stored = storedStrokes ? cardRevision(cardCells(storedStrokes, storedMarks)) : "";

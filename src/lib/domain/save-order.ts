@@ -115,6 +115,11 @@ export function orderOnACopy(raw: unknown, holes: number): SaveFrom | null {
   return typeof order === "string" ? null : order;
 }
 
+/** The number of each hole's last press, as an order that was posted or kept with a copy says it: null for a hole nobody pressed, and null for the lot where it says none that can be read. */
+export function lastPresses(raw: unknown, holes: number): readonly (number | null)[] | null {
+  return orderOnACopy(raw, holes)?.n ?? null;
+}
+
 const isCell = (v: unknown): v is SavedCell => v === null || typeof v === "string" || typeof v === "number";
 
 /** The column as it is stored, fitted to the round. Never throws: what cannot be read is nothing known. */

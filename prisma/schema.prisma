@@ -2357,6 +2357,12 @@ model Stage {
    */
   teeSheetPublished Boolean @default(false)
   /**
+   * The groups a change to the SHOWN sheet left behind (A083, 24 Dec 2026): JSON [{ at, players: [ids] }], oldest first, the
+   * newest 300. So a door can tell a one-time partner from a stranger (`groupsLeftBehind`, `onceDrawnTogether`). Written with
+   * the sheet, in the same UPDATE, and left out of every read that does not name it (`lib/db.ts`).
+   */
+  teeGroupsWas      String  @default("")
+  /**
    * A team cup session's lineup has been announced (Ajay, 2026-10-06).
    * Until then the captains' pairings are the organizer's draft: players and
    * the public board do not see them, and nobody may score them. Published

@@ -1,22 +1,28 @@
-import { FOR, holeSaid, holesListed, ON_ITS_CARD, paired, resultSaid, strokesSaid, type AnyHole, type CardCell, type HoleWon, type KeptOnThePhone, type PairNames } from "@/lib/domain/card-write";
+import { FOR, holeSaid, holesListed, holesOfACopy, ON_ITS_CARD, paired, resultSaid, strokesSaid, type AnyHole, type CardCell, type HoleWon, type KeptOnThePhone, type PairNames } from "@/lib/domain/card-write";
 import { cleanMadeIn, cleanSeen, madeHere, type Sides } from "@/lib/domain/drawn-as-seen";
 import { holeNumber } from "@/lib/domain/hole-number";
 import { saidOnTheCopy, type QueuedMatchCard } from "@/lib/domain/match-card-base";
 import {
+  clubHeldKey,
   entriesAt,
   keptFor,
+  madeByKey,
   newestFirst,
   NOT_TAKEN,
   pairKept,
   PENDING,
+  pressOrderKey,
   readKept,
   sameCard,
+  type KeptAs,
   type KeptCopy,
   type KeptReader,
   type KeptStore,
 } from "@/lib/domain/pending-card";
+import { answerOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
+import { lastPresses, orderOnACopy, type SaveFrom } from "@/lib/domain/save-order";
 
-/* ── WHAT ONLY THE LIST ON THE TWO MATCH PAGES READS (`KeptCards`): the copies this phone kept, and their words ─────────── */
+/* ── WHAT ONLY THE LIST ABOVE A PAGE READS (`KeptCards`): the copies this phone kept, a match's and a round's, and their words ── */
 
 /**
  * AT THE ROUND CODE THE ONLY COPY OF A CARD IS THE PHONE'S TOO, once the round's list no longer offers that match with that pair
@@ -75,6 +81,7 @@ function stillOffered(offered: OfferedMatches, matchId: string, seen: unknown): 
 
 /** That card in words, never as cells (cells invite a tap): whose match, and every hole, score or result it holds. */
 export function keptCardWords(kept: KeptOnThePhone): { match: string; held: string } {
+  if (kept.kind === "card") return { match: [kept.holder ?? "A player", kept.round].filter(Boolean).join(", "), held: heldInWords(kept, null) };
   const pair: PairNames | null = kept.names ? { a: kept.names[0], b: kept.names[1] } : null;
   const match = pair ? `${paired(pair)}${kept.matchWord ? `, ${kept.matchWord}` : ""}` : "A match on this phone";
   return { match, held: heldInWords(kept, pair) };
@@ -102,6 +109,11 @@ function heldInWords(kept: KeptOnThePhone, pair: PairNames | null): string {
   // Every hole it holds, not only the ones it changed: this is said where the club has no such match to hold the rest.
   const holes = Array.from({ length: Math.max(cells.length, read.length) }, (_, i) => i).filter((i) => (cells[i] ?? null) !== null || (read[i] ?? null) !== null);
   const at = (i: number): number => holeNumber(i, kept.firstHole ?? 1);
+  if (kept.kind === "card") {
+    const pressed = lastPresses((of as { from?: unknown }).from, cells.length);
+    const sent = holesOfACopy({ cells: cells.map((v) => answerOf(v as KeptHole)), read: read.map((v) => answerOf(v as KeptHole)), pressed });
+    return sent.length ? `Scores, ${sent.map(({ index, cell }) => strokesSaid({ hole: at(index), strokes: cell })).join(", ")}.` : "";
+  }
   if (kept.kind === "holes") {
     return sentence(holes.map((i) => holeSaid({ hole: at(i), won: wonOf(cells[i]) }, pair ?? ON_ITS_CARD)).join(", "));
   }
@@ -199,23 +211,90 @@ function sentFromHere(reader: KeptReader, matchId: string, copy: StrandedMatchCo
   return makers || phones ? true : null;
 }
 
+/* ── A STROKE COPY STILL TO BE SENT, FOR A PLAYER THE PAGE DRAWS NO CARD FOR (24 Dec 2026) ──────────────────────────────
+ *
+ * The scorer of a group keeps a card for each of them, and only a card on the screen sends its copy. A partner moved to another
+ * group, withdrawn, or with the card approved since is on that screen no more: the holes sat on the phone, or went to the next
+ * page's refusal, and nobody was told. This finds those copies, by the record made beside each (`madeByKey`). One made before
+ * there was a record says nothing of whose it is: it is left alone, on the phone.
+ */
+
+/** What a page knows of the stroke cards it draws. */
+export type RoundCardsOnThePage = {
+  /** The round on the screen. Null where there is no card to draw at all: then every round of the event is asked about. */
+  stageId: string | null;
+  /** Every player whose card on this phone is that screen's to send, or not to be sent from this phone at all. */
+  drawn: readonly string[];
+};
+
+export type StrandedStrokeCopy = {
+  key: string;
+  stageId: string;
+  /** Whose card it is for. */
+  playerId: string;
+  /** Who made it, by which door, and whose card, in words. */
+  kept: KeptAs;
+  card: KeptHole[];
+  /** What the club held when it was made; null where the phone does not say. */
+  read: KeptHole[] | null;
+  /** The order of its presses, where it was kept with the copy. */
+  from: SaveFrom | undefined;
+};
+
+const parsed = (raw: string | null): unknown => {
+  try {
+    return JSON.parse(raw ?? "null") as unknown;
+  } catch {
+    return null;
+  }
+};
+
+/** The order kept beside a stroke copy, if it was made for this very card. */
+function orderBeside(raw: string | null, card: readonly KeptHole[]): SaveFrom | undefined {
+  const { card: of, from } = (parsed(raw) ?? {}) as { card?: unknown; from?: unknown };
+  const same = Array.isArray(of) && of.length === card.length && card.every((v, i) => sameAnswer(v, of[i] as KeptHole));
+  return same ? (orderOnACopy(from, card.length) ?? undefined) : undefined;
+}
+
+export function strandedCardsFor(reader: KeptReader, page: RoundCardsOnThePage, store: KeptStore): StrandedStrokeCopy[] {
+  return keysOf(PENDING, store)
+    .sort()
+    .flatMap((key) => {
+      const [stageId, playerId, ...more] = key.slice(PENDING.length).split(":");
+      if (!stageId || !playerId || more.length > 0) return [];
+      if (page.stageId !== null && page.stageId !== stageId) return [];
+      if (page.drawn.includes(playerId)) return [];
+      const kept = readKept(parsed(store.getItem(madeByKey(stageId, playerId))));
+      if (!kept || kept.kind !== "card" || kept.by.stageId !== stageId || !keptFor(reader, kept)) return [];
+      const card = parsed(store.getItem(key));
+      if (!Array.isArray(card)) return [];
+      const held = parsed(store.getItem(clubHeldKey(stageId, playerId)));
+      return [{ key, stageId, playerId, kept, card: card as KeptHole[], read: Array.isArray(held) ? (held as KeptHole[]) : null, from: orderBeside(store.getItem(pressOrderKey(stageId, playerId)), card as KeptHole[]) }];
+    });
+}
+
 /**
  * WHERE A COPY STILL TO BE SENT STANDS, for a match its page does not draw: said under whose match it is.
  *   sending   on its way, or waiting for a signal
  *   shown     made at the round code and read at My match, which does not send it
  *   later     the club cannot take it yet, and `why` is the door's own sentence
+ *   waits     the same, and that sentence says all of it: what it waits for, and where the scores are until then
  *   code      the round code on this phone has ended
  */
-export type NotSentYet = { is: "sending" | "shown" | "code" } | { is: "later"; why: string };
+export type NotSentYet = { is: "sending" | "shown" | "code" } | { is: "later" | "waits"; why: string };
 
 /** `holder` is said where the ball is not the reader's own: null, or none, says whose match and no more. */
 export function notSentYetWords(kept: Pick<KeptOnThePhone, "kind" | "names" | "holder">, now: NotSentYet): string {
-  const what = kept.kind === "scores" ? "scores" : "holes";
+  const what = kept.kind === "holes" ? "holes" : "scores";
+  if (now.is === "waits") return now.why;
   if (now.is === "later") {
     const why = now.why.trim();
     return `The club cannot take these ${what} yet: ${why && !/[.!?]$/.test(why) ? `${why}.` : why} They are kept on this phone and sent again each time this page is opened.`;
   }
   if (now.is === "code") return `The round code on this phone has ended, so these ${what} cannot be sent. Enter the round code again and they are sent.`;
+  if (kept.kind === "card") {
+    return `This phone holds scores entered for ${kept.holder ? `${kept.holder}, who` : "a player who"} is not on your card page now. The club does not have them yet. They are being sent to the club.`;
+  }
   const match = kept.names ? paired({ a: kept.names[0], b: kept.names[1] }) : "a match that is no longer on this page";
   return [
     `This phone holds ${what} entered${now.is === "shown" ? " at the round code" : ""} for ${kept.holder ? `${kept.holder} in ` : ""}${match}.`,
@@ -224,12 +303,15 @@ export function notSentYetWords(kept: Pick<KeptOnThePhone, "kind" | "names" | "h
   ].join(" ");
 }
 
-/** The club TOOK that copy after all: which holes, and whose match. `whose` card of strokes it was: at the round code nobody is "you". */
-export function savedAfterAllWords(kept: KeptOnThePhone, whose: "your" | "this phone's"): string {
+/**
+ * The club TOOK that copy after all: which holes, and whose match. `whose` card of strokes it was: at the round code nobody is "you",
+ * and a card of a round is its player's, by name.
+ */
+export function savedAfterAllWords(kept: KeptOnThePhone, whose: string): string {
   const { cells, read } = cellsHeld(kept);
   const differs = cells.flatMap((c, i) => ((c ?? null) !== (read[i] ?? null) ? [i] : []));
   const holes = (differs.length > 0 ? differs : cells.flatMap((c, i) => ((c ?? null) !== null ? [i] : []))).map((i) => holeNumber(i, kept.firstHole ?? 1));
   const listed = `${holes.length === 1 ? "hole" : "holes"} ${holesListed(holes)}`;
-  const what = holes.length === 0 ? "this card" : kept.kind === "scores" ? `${whose} ${holes.length === 1 ? "score" : "scores"} for ${listed}` : listed;
+  const what = holes.length === 0 ? "this card" : kept.kind !== "holes" ? `${whose} ${holes.length === 1 ? "score" : "scores"} for ${listed}` : listed;
   return `The club saved ${what}${kept.names ? `${FOR}${paired({ a: kept.names[0], b: kept.names[1] })}` : ""}.`;
 }

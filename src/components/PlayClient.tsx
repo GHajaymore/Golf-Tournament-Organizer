@@ -5,7 +5,7 @@ import { usePageIsLive } from "./usePageIsLive";
 import { takeHeldPress, dropHeldPress } from "./HeldBeforeLoad";
 import { openCode as askTheDoor, openCodeForm } from "@/app/actions/code-box";
 import { boxStepFor, codeShapeOf, CODE_WORDS } from "@/lib/domain/code-shape";
-import { claimPlayerSlot, claimPlayerSlotForm, leavePlay, savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
+import { claimPlayerSlot, claimPlayerSlotForm, leavePlay, savePlayCard, savePlayMatchCard, savePlayMatchHoles } from "@/app/actions/play";
 import { Icon } from "./Icon";
 import { MoreInfo } from "./MoreInfo";
 import { Shell, type PlayProps } from "./PlayShell";
@@ -25,6 +25,7 @@ import {
   type PlayTarget,
 } from "@/lib/domain/play-groups";
 import type { MatchDoors } from "@/lib/domain/match-card-base";
+import type { RoundCardDoor } from "./KeptCards";
 import type { ClaimFormState } from "@/app/actions/play";
 
 /**
@@ -46,6 +47,10 @@ const KEPT_LIST_DOORS: MatchDoors = {
   holes: (matchId, cells, read, seen, madeIn, from) => savePlayMatchHoles(matchId, cells, { readHoles: read, seen, madeIn, from }),
   scores: (matchId, cells, read, seen, madeIn, from, ball) => savePlayMatchCard(matchId, cells, { read, seen, madeIn, from, playerId: ball }),
 };
+
+/** And the one for a stroke card with no card on this page to send it. `drawnFor` names the phone's own player, as every save here does. */
+const KEPT_CARD_DOOR: RoundCardDoor = ({ stageId, playerId, by, card, read, pickUps, readPickUps, from }) =>
+  savePlayCard(card, { playerId, read, pickUps, readPickUps, drawnFor: { stageId, playerId: by }, from });
 
 /** The same files, as the code page asks for them ahead of the tap. */
 const FILES: Record<PlayFile, () => Promise<unknown>> = {
@@ -151,7 +156,7 @@ export function PlayClient(props: PlayProps) {
           <Suspense fallback={null}>
             {/* `calc` keeps the page's 16px gutter on a phone: the padding is inside the screen below. */}
             <div style={{ maxWidth: 560, width: "calc(100% - 32px)", margin: "0 auto" }}>
-              <KeptList {...props.keptCards} doors={KEPT_LIST_DOORS} />
+              <KeptList {...props.keptCards} doors={KEPT_LIST_DOORS} cards={props.keptCards.cards && { ...props.keptCards.cards, send: KEPT_CARD_DOOR }} />
             </div>
           </Suspense>
         ) : null}

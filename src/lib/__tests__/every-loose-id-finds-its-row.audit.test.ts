@@ -476,6 +476,7 @@ const JSON_COLUMNS: Record<string, JsonRule> = {
   // A mark is asked for by the key of a card that is being made (`numberOfANewCard`), and by nothing else. A player or a side that is
   // deleted can have no card made again (an id is never given twice), so its mark is read by nobody and leads to no row: it is left.
   "Stage.cleared": { kind: "outlives", why: "schema.prisma (A082): the number a Clear left for each card it took, keyed by `cardKey` (a PLAYER's id, or a TEAM's with its player); kept when the player or the side is deleted, where no card can be made under that key again" },
+  "Stage.teeGroupsWas": { kind: "outlives", why: "schema.prisma (A083): the groups a change to a shown sheet left behind, by PLAYER id; kept when a player's entry is deleted, so the others of that group are still known to have been drawn together. The id that went is looked up by nobody: a send names a player the club has, asked first (services/scores-not-taken.ts)" },
 
   "Match.under": {
     kind: "points",

@@ -217,6 +217,8 @@ async function playRound({ session, searchParams }: { session: PlaySession; sear
     locale: (await formattingForEvent(event.id)).locale,
     mine: [...drawn, ...groupDrawn].map((m) => m.id),
     offered: codeStage && lineupHidden(codeStage) ? null : { matches: await pairsOf(session.stageId) },
+    // The scorer's card has the whole group's. A phone that follows holds none to send, so the group's are not its to send either.
+    cards: { stageId: session.stageId, drawn: keeping ? [session.playerId, ...keeping.members] : [session.playerId] },
   };
   /**
    * This round's course was chosen after it was scored, and his own strokes or his own match moved with it: said over his card.

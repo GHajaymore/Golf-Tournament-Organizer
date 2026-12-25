@@ -113,7 +113,10 @@ export function StrokePlayEntry({
   meId,
   readOnlyBecause = "",
   roundOver = false,
+  asked = null,
 }: {
+  /** The card asked for from the notice above the cards (`ScoresNotTakenNotice`): opened once for each press (`turn`). */
+  asked?: { playerId: string; turn: number } | null;
   /** The round is closed (`skinsRoundClosed`): a blank hole then scores as the board scores it (`blankHolePoints`). */
   roundOver?: boolean;
   /**
@@ -234,6 +237,16 @@ export function StrokePlayEntry({
     // fight an organizer who has deliberately switched to another group.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playerId]);
+  /** The card asked for from the notice above: chosen, and brought into view with the picker that says whose it is. */
+  useEffect(() => {
+    if (!asked) return;
+    setPlayerId(asked.playerId);
+    const group = teeGroups.findIndex((g) => g.playerIds.includes(asked.playerId));
+    if (group !== -1) setGroupIdx(group);
+    document.getElementById(`${stageId}-entry-player`)?.focus();
+    // Once for each press: a page drawn again with the same press is not another.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked?.turn]);
 
   /**
    * THE CARD AS THE SERVER LAST HELD IT, per player (6 Dec 2026), and that card's own numbered saves (`CardOnSave`).

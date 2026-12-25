@@ -38,6 +38,10 @@ const LIGHT: Array<{ file: string; never: string[] }> = [
   { file: "src/components/PlayCardStep.tsx", never: ["./PlayGroupPart", "./PlayGroupKeeping", "./GroupScoring", "./MatchKeeper", "./MatchStrokeKeeper", "./PlayMatchStep"] },
   // The player's own card (`/me/card`, 24 Dec 2026): 6 KB over its ceiling for one comparison out of the kept match card, two out of
   // score entry's kept typing and one name-reader out of the venues. It works with no signal, so nothing on it may load late instead.
+  // The list above it is no part of that card: it comes as its own file, to a phone that holds something for it (`KeptRoundCards`).
+  { file: "src/components/KeptRoundCards.tsx", never: ["./KeptCards", "@/lib/domain/match-card-base", "@/lib/domain/kept-copies", "@/lib/play-files"] },
+  { file: "src/components/PlayerCard.tsx", never: ["./KeptCards", "@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
+  { file: "src/components/GroupScoring.tsx", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-copies"] },
   { file: "src/components/useClubCard.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
   { file: "src/lib/domain/club-card.ts", never: ["@/lib/domain/match-card-base", "@/lib/domain/kept-typing"] },
   // The queue it shares with the two match pages: what only their list reads is `kept-copies.ts`, and one name from here brought the match card back.

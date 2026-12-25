@@ -11,8 +11,10 @@ import { RoundApproval } from "@/components/RoundApproval";
 import { cardsForReview } from "@/lib/domain/card-approval";
 import { RoundVenue } from "@/components/RoundVenue";
 import { RoundNeedsCourse, type RoundNeedingCourse } from "@/components/entry/RoundNeedsCourse";
+import { ScoresNotTakenNotice } from "@/components/entry/ScoresNotTakenNotice";
 import { VoiceAsk } from "./VoiceAsk";
 import { entryModeFor } from "@/lib/formats";
+import type { ScoresNotTaken } from "@/lib/services/scores-not-taken";
 import type { ScoresShown } from "@/lib/domain/clear-scores";
 import { listOffersClearScores } from "@/lib/domain/clear-scores-offered";
 import type { VoiceContext } from "@/lib/domain/voice-query";
@@ -169,6 +171,7 @@ export function EntryModes({
   casual = false,
   setupLocked = false,
   scoresShown,
+  scoresNotTaken = {},
   paymentsRecorded = 0,
   completedBecause = "",
   sessionNav = null,
@@ -255,6 +258,8 @@ export function EntryModes({
   scoresShown: ScoresShown;
   /** Payments already recorded on this tournament: a clear leaves them, and its confirm says so when there are some. */
   paymentsRecorded?: number;
+  /** The scores phones sent for players they no longer keep score for, by round (`scoresNotTakenFor`); none for a player. */
+  scoresNotTaken?: Record<string, ScoresNotTaken[]>;
   /** The tournament is COMPLETED (WA-7: `completionLockFor(eventId, "rounds")`): the sentence that says why, "" while it is live. Import and Clear go; the card is read-only. */
   completedBecause?: string;
 }) {
@@ -298,6 +303,8 @@ export function EntryModes({
         : "match";
   const mode = modeByRound[roundIdx] ?? naturalMode;
   const setMode = (m: "match" | "stroke") => setModeByRound((prev) => ({ ...prev, [roundIdx]: m }));
+  /** The card asked for from the notice above the cards. Asked for again, it is opened again. */
+  const [asked, setAsked] = useState<{ playerId: string; stageId: string; turn: number } | null>(null);
   /**
    * A KNOCKOUT ROUND IS RECORDED ON THE BRACKET, and this screen says so.
    *
@@ -579,6 +586,20 @@ export function EntryModes({
       </div>
       )}
 
+      {isStaff && !casual && round && (
+        <ScoresNotTakenNotice
+          key={`not-taken-${round.stageId}`}
+          stageId={round.stageId}
+          about={scoresNotTaken[round.stageId] ?? []}
+          onOpen={(playerId) => {
+            setMode("stroke");
+            setAsked((was) => ({ playerId, stageId: round.stageId, turn: (was?.turn ?? 0) + 1 }));
+          }}
+          // Drawn below as a card of this round: not on the knockout, nor on a round in sides, nor before the round has a course.
+          opens={!bracket && !inSides && !(round.needsCourse && !round.needsCourse.scored) ? players.map((p) => p.id) : []}
+        />
+      )}
+
       {/* Above the card where there is room; after it on a phone (`cardFirst`, rendered at the foot). */}
       {!cardFirst && toolsRow}
 
@@ -665,6 +686,7 @@ export function EntryModes({
           firstHole={round.card.firstHole}
           holes={round.stroke.holes}
           stageId={round.stroke.stageId}
+          asked={asked?.stageId === round.stageId ? asked : null}
           cardsByPlayer={round.stroke.cardsByPlayer}
           writeNoByPlayer={round.stroke.writeNoByPlayer}
           roundOver={round.stroke.over === true}

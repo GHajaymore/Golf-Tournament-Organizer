@@ -33,7 +33,7 @@ import {
 } from "@/lib/domain/club-card";
 import { pressesOnACard, speaksForAll } from "@/lib/domain/page-presses";
 import { answersOf, sameAnswer, type KeptHole } from "@/lib/domain/phone-card";
-import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, pendingKey, pressOrderKey, stillAsked, unansweredKey, withChanged, type SendOutcome } from "@/lib/domain/pending-card";
+import { cardRevision, clearedSince, foundOnThePhone, keptHolesOver, landedKey, MAX_STARTING_CARDS, NeverTaken, pendingKey, pressOrderKey, stillAsked, unansweredKey, withChanged, type KeptAs, type SendOutcome } from "@/lib/domain/pending-card";
 import type { OrderAnswer, SaveFrom } from "@/lib/domain/save-order";
 
 /** Each hole's figure and what was said of it, in one value (`KeptHole`): the mark goes wherever the score goes. */
@@ -83,6 +83,7 @@ export function useClubCard({
   drawn,
   revision = "",
   writeNo,
+  kept,
   enabled = true,
   holding,
   write,
@@ -98,6 +99,11 @@ export function useClubCard({
   revision?: string;
   /** The club's number for the card as it was drawn, 0 for a card nobody has begun. None: a page from before this, which says no order. */
   writeNo?: number;
+  /**
+   * Whose card it is and who keeps it, in words, written beside the copy: with no card on the screen to send it, nothing else can
+   * say (`strandedCardsFor`). Null: the page does not say, and such a copy stays where it is. REQUIRED, so no caller can forget.
+   */
+  kept: KeptAs | null;
   enabled?: boolean;
   holding: boolean;
   /** One save: the card, the card this phone read, that one's revision, and the order of its presses where it has one. */
@@ -227,10 +233,12 @@ export function useClubCard({
     holding,
     drawnFrom: drawn,
     cells: answersOf,
-    // A player's own card belongs to no pair: a refusal of it is one to put right, and it is never kept apart.
-    kept: null,
+    // A card of a round belongs to no pair, and a plain refusal of it is one to put right. Where the club has every figure of it
+    // on its record instead, that answer is kept until it has been read: the card may be off the screen a moment later.
+    kept,
+    copyKept: (card) => ({ strokes: card, read: club.current.card, from: made.current && sameCard(made.current.card, card) ? made.current.from : undefined }),
     refusedIs: "again",
-    keepsTheAnswer: false,
+    keepsTheAnswer: kept !== null,
     unheard: () => unheard.current,
     send: (card) => send.current(card),
   });
@@ -346,10 +354,13 @@ export function useClubCard({
       try {
         answer = await write(sent, read, club.current.revision, from);
       } catch (e) {
-        const was = thrownAnswer(e);
+        const was = e instanceof NeverTaken ? ({ is: "refused" } as const) : thrownAnswer(e);
         if (mine < sends.current.answered) return heardAfter(was.is);
         if (was.is === "refused") sends.current.answered = mine;
-        remember(cardAnswered<KeptHole>(known(), mine, was));
+        // The club has every figure of it on its record: the copy goes from this phone, and with it its order and what was sent before.
+        const forgotten = e instanceof NeverTaken && e.fate === "forgotten";
+        remember(forgotten ? { ...known(), unheard: new Map() } : cardAnswered<KeptHole>(known(), mine, was));
+        if (forgotten && made.current && sameCard(made.current.card, sent)) dropOrder();
         throw e;
       }
       // Answered after a newer send was: what it says of the club is out of date, and moves nothing on the screen.
