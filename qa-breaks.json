@@ -1,0 +1,1113 @@
+[
+ {
+  "what": "report: Turn down compares before it holds the event",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "await lockEventFirst(tx, input.eventId);\n        const asSeen = await reportAsSeenUnderLock(tx, input, \"turn down\");",
+  "to": "const asSeen = await reportAsSeenUnderLock(tx, input, \"turn down\");\n        await lockEventFirst(tx, input.eventId);",
+  "unit": [
+   "src/lib/__tests__/a-knockout-result-has-one-delete-and-asks-first.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: a refused Turn down takes the report off all the same",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "const asSeen = await reportAsSeenUnderLock(tx, input, \"turn down\");\n        if (!asSeen.ok) return asSeen;",
+  "to": "const asSeen = await reportAsSeenUnderLock(tx, input, \"turn down\");\n        if (!asSeen.ok) {\n          await tx.bracketReport.deleteMany({ where: { eventId: input.eventId, key: input.key } });\n          return asSeen;\n        }",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: Approve asks an owed draw before it compares, so a refused press writes",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "const asSeen = await reportAsSeenUnderLock(tx, input, \"approve\");\n        if (!asSeen.ok) return asSeen;\n        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);",
+  "to": "const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const asSeen = await reportAsSeenUnderLock(tx, input, \"approve\");\n        if (!asSeen.ok) return asSeen;",
+  "unit": [
+   "src/lib/__tests__/a-draw-owed-a-question.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: one sent without its margin is read as one with none",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "cleanShowed(sent.margin)];",
+  "to": "cleanShowed(sent.margin ?? \"\")];",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: Approve that does not say what it showed is not told its page is out of date",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const report = cleanReportShowed(showed);\n  if (report === null) return { ok: false, error: outOfDateWords(\"press\") };\n  const { approveTieReportUnderLock }",
+  "to": "  const report = cleanReportShowed(showed) ?? { by: \"\", winnerId: \"\", margin: \"\" };\n  const { approveTieReportUnderLock }",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: the club's yes does not say whom it recorded",
+  "file": "src/app/actions/tournament.ts",
+  "from": "return { ok: true, winnerId: approved.winnerId, ...(approved.draw",
+  "to": "return { ok: true, ...(approved.draw",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "report: Score entry's card names its own winner and not the club's",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "goesThrough(yes.winnerId ?? \"\", yes)",
+  "to": "goesThrough(tie.report!.winnerId, yes)",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "report: Turn down on the Bracket leaves the margin out",
+  "file": "src/components/BracketReports.tsx",
+  "from": "rejectBracketReport(r.key, reportShown(r))",
+  "to": "rejectBracketReport(r.key, reportShown({ ...r, result: \"\" }))",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "report: Score entry's card sends the margin as it is drawn and not as it is stored",
+  "file": "src/lib/domain/knockout-ties.ts",
+  "from": "result: r.result, ...(r.other",
+  "to": "result: marginWords(r.result), ...(r.other",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "report: a refused Turn down says nothing was recorded",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": ": \"nothing was turned down\"",
+  "to": ": \"nothing was recorded\"",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "margin: the winner is not asked first",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  const does = resultAsShown(tie.now, pressed);",
+  "to": "  if (pressed.press === \"margin\" && pressed.typed === (tie.margin ?? \"\")) return { ok: true, does: \"in already\" };\n  const does = resultAsShown(tie.now, pressed);",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "disagree: a player's own correction is written as a report replaced",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "ofThisTie && was.reportedById !== reporterId && ",
+  "to": "ofThisTie && ",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "disagree: a second report of the same winner is written as a report replaced",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": " && was.winnerId !== input.winnerId) {",
+  "to": ") {",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "disagree: the report written over is read before the event is held",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "await lockEventFirst(tx, input.eventId);\n        // Somebody who is not in the tie",
+  "to": "const was = await tx.bracketReport.findUnique({ where: { eventId_key: { eventId: input.eventId, key: input.key } } });\n        await lockEventFirst(tx, input.eventId);\n        // Somebody who is not in the tie",
+  "also": [
+   {
+    "from": "const was = await tx.bracketReport.findUnique({ where: tieAt });",
+    "to": "void tieAt;"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "disagree: Report replaced gives the time of the second report",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "clock: clubClock(was.createdAt, state.timeZone) }, second)",
+  "to": "clock: clubClock(input.at, state.timeZone) }, second)",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "disagree: a report of another tie, left from before the draw changed, keeps its row",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "if (was && !ofThisTie) await tx.bracketReport.delete",
+  "to": "if (was && !ofThisTie && was.players === \"zz\") await tx.bracketReport.delete",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "disagree: Report replaced is written of a report of another tie",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "if (was && ofThisTie && was.reportedById",
+  "to": "if (was && was.reportedById",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "play-off for third: its card is read from the 1st whatever hole its group went off",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "(await matchStartsFor(input.eventId, tx))(row);",
+  "to": "(await matchStartsFor(input.eventId, tx))({ ...row, stageId: \"\" });",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 28. the time beside the report is not the club's",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "at: clubClock(other.at, timeZone)",
+  "to": "at: clubClock(other.at, timeZone && \"UTC\")",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 29. the time beside the report is the waiting one's",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "at: clubClock(other.at, timeZone)",
+  "to": "at: clubClock(lines[0].createdAt, timeZone)",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 30. D2, D5: a player who corrects her own ends it",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "const other = said.find((l) => l.of?.id === r.id && l.of.reporterId !== r.reportedById);",
+  "to": "const other = said.filter((l) => l.of?.id === r.id).slice(1, 2).find((l) => l.of?.reporterId !== r.reportedById);",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 31. D7: the other player's first report is said and not her last",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "orderBy: { createdAt: \"desc\" },\n    select: { matchId: true, createdAt: true },",
+  "to": "orderBy: { createdAt: \"asc\" },\n    select: { matchId: true, createdAt: true },",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 32. D3, D4, D9: said though both name the same winner",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "if (!other?.of || other.of.winnerId === r.winnerId) return [];",
+  "to": "if (!other?.of || (other.of.winnerId === r.winnerId && r.winnerId === \"\")) return [];",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 33. two who each say that the other won are taken to agree",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "if (!other?.of || other.of.winnerId === r.winnerId) return [];",
+  "to": "if (!other?.of || other.of.winnerId === r.winnerId || r.winnerId !== r.reportedById) return [];",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report, re-aimed at the corrections: 34. D8: what was said before the report was turned down is said of the next one",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "reportSubject({ id: filed.id, reporterId",
+  "to": "reportSubject({ id: filed.key, reporterId",
+  "also": [
+   {
+    "from": "startsWith: `${r.id}:`",
+    "to": "startsWith: `${r.key}:`"
+   },
+   {
+    "from": "l.of?.id === r.id && l.of.reporterId",
+    "to": "l.of?.id === r.key && l.of.reporterId"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: a result chosen from a list is taken over the result that is in",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return now !== \"\" ? \"has a result\" : showed === \"\" ? \"record\" : \"was taken back\";",
+  "to": "return now !== \"\" && showed !== \"\" ? \"has a result\" : showed === \"\" ? \"record\" : \"was taken back\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: Undo takes back whatever is in, though the page showed another winner",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return now === showed ? \"take back\" : \"has changed\";",
+  "to": "return now === showed || showed !== \"\" ? \"take back\" : \"has changed\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: a press for the winner who is already in is told no",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "if (now === pressed.winnerId) return \"in already\";",
+  "to": "if (now === pressed.winnerId && showed === now) return \"in already\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: the other player pressed on a result since taken back is recorded all the same",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return now === \"\" ? \"was taken back\" : \"has a result\";",
+  "to": "return now === \"\" ? \"change\" : \"has a result\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: a press that does not say what its page showed is read as showing nobody",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return typeof raw === \"string\" && raw.length <= LONGEST_ID ? raw : null;",
+  "to": "return typeof raw === \"string\" && raw.length <= LONGEST_ID ? raw : raw === undefined ? \"\" : null;",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: a margin is kept beside a winner the page did not show",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return now !== \"\" && now === showed ? \"change\" : \"margin not kept\";",
+  "to": "return now !== \"\" ? \"change\" : \"margin not kept\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: Undo and a changed winner are compared with the page itself, not with the result under the lock",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "asThePageShowed(tieStands(tie.match), input.pressed)",
+  "to": "asThePageShowed({ ...tieStands(tie.match), now: input.pressed.showed }, input.pressed)",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: the second desk's press for the same winner writes a second line on Recent changes",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (written.does === \"record\") {",
+  "to": "if (written.does) {",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: Clear the result on the play-off for third never asks what its card showed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "const moved = match.round === 0 ?",
+  "to": "const moved = match.round < 0 ?",
+  "audit": [
+   "src/lib/__tests__/a-knockout-result-is-taken-back-on-the-record.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two desks: the draw's seats say the page showed nobody",
+  "file": "src/components/BracketClient.tsx",
+  "from": "[m.a.playerId ?? \"\", m.b.playerId ?? \"\"], m.winnerId ?? \"\")",
+  "to": "[m.a.playerId ?? \"\", m.b.playerId ?? \"\"], m.winnerId ? \"\" : \"\")",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "two desks: Score entry's Undo says the page showed nobody",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "undoTieResult({ key: tie.key, players, showed: tie.winnerId })",
+  "to": "undoTieResult({ key: tie.key, players, showed: \"\" })",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "corrections C1: who reported, and who won, read off the names in the line, as before",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  const said = lines.map((l) => ({ at: l.createdAt, of: reportSubjectRead(l.matchId) }));",
+  "to": "  const said = lines.map((l) => ({ at: l.createdAt, of: reportSubjectRead(l.matchId), detail: l.detail, by: /, reported by (.+) for approval$/.exec(l.detail)?.[1] ?? \"\" }));",
+  "also": [
+   {
+    "from": "select: { matchId: true, createdAt: true },",
+    "to": "select: { matchId: true, createdAt: true, detail: true },"
+   },
+   {
+    "from": "waiting: readonly { id: string; key: string; reportedById",
+    "to": "waiting: readonly { id: string; key: string; reportedBy: string; reportedById"
+   },
+   {
+    "from": "const other = said.find((l) => l.of?.id === r.id && l.of.reporterId !== r.reportedById);",
+    "to": "const other = said.find((l) => l.of?.id === r.id && l.by !== \"\" && l.by !== r.reportedBy);"
+   },
+   {
+    "from": "if (!other?.of || other.of.winnerId === r.winnerId) return [];",
+    "to": "if (!other?.of || other.detail.includes(`: ${other.by} beat `) !== (r.winnerId === r.reportedById)) return [];"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "corrections C1: two players of one name are taken for one",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "const other = said.find((l) => l.of?.id === r.id && l.of.reporterId !== r.reportedById);",
+  "to": "const named = (id?: string) => players.find((p) => p.id === id)?.name;\n      const other = said.find((l) => l.of?.id === r.id && named(l.of.reporterId) !== named(r.reportedById));",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "corrections C1: the line says that whoever won reported it",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "reportSubject({ id: filed.id, reporterId, winnerId",
+  "to": "reportSubject({ id: filed.id, reporterId: input.winnerId || reporterId, winnerId",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "corrections C1: somebody who is not in the field is said to have reported",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "return by ? [[r.key, { by, at: clubClock(other.at, timeZone) }]] : [];",
+  "to": "return [[r.key, { by: by ?? NOBODY_IN_THE_FIELD, at: clubClock(other.at, timeZone) }]];",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "corrections C2: Clear on the play-off for third does not hold the match before it reads it",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "SELECT id FROM \"Match\" WHERE id = ${input.matchId} AND \"eventId\" = ${input.eventId} FOR UPDATE",
+  "to": "SELECT id FROM \"Match\" WHERE id = ${input.matchId} AND \"eventId\" = ${input.eventId}",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "corrections C4: a margin is written though Complete was pressed while it waited",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          await lockEventFirst(tx, eventId);\n          const closedNow = await refuseScoreWriteIfCompleted(eventId, \"change a tie's result\", tx);\n          if (closedNow) return { ok: false, error: closedNow };\n",
+  "to": "          await lockEventFirst(tx, eventId);\n          const closedNow = await refuseScoreWriteIfCompleted(eventId, \"change a tie's result\", tx);\n          if (closedNow && now === \"zz\") return { ok: false, error: closedNow };\n",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "before the lock, T1: a first result is judged on the tie as it was before the event was held",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  input: FirstResult,\n): Promise<TieUnderLock> {\n  const state = await loadEventStateUncached(input.eventId, undefined, tx);",
+  "to": "  input: FirstResult,\n  early?: EventState | null,\n): Promise<TieUnderLock> {\n  const state = early ?? (await loadEventStateUncached(input.eventId, undefined, tx));",
+  "also": [
+   {
+    "from": "        await lockEventFirst(tx, input.eventId);\n        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const written = await tieWriteUnderLock(tx, input);\n        return written.ok ? { ...written, draw } : written;",
+    "to": "        const early = await loadEventStateUncached(input.eventId, undefined, tx);\n        await lockEventFirst(tx, input.eventId);\n        const draw = await askTheOwedDraw(tx, input.eventId, input.actor);\n        const written = await tieWriteUnderLock(tx, input, early);\n        return written.ok ? { ...written, draw } : written;"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "before the lock, T4: a take-back on the draw is judged on the result as it was before the event was held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const line = { action: \"\", detail: \"\", soAlready: false };",
+  "to": "  const line = { action: \"\", detail: \"\", soAlready: false };\n  const early = await prisma.$transaction((db) => tieAsSeenUnderLock(db, { eventId, key, seen: sides, pressed: { press: \"winner\", winnerId, showed: shown } }));",
+  "also": [
+   {
+    "from": "const asSeen = await tieAsSeenUnderLock(tx, { eventId, key, seen: sides, pressed: { press: \"winner\", winnerId, showed: shown } });",
+    "to": "const asSeen = early;"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "in already: a first result named again is written again, and its margin goes",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "if (asked.does === \"in already\") return { ok: true, state, tie, players, does: asked.does };",
+  "to": "if (asked.does === \"in already\" && players === \"\") return { ok: true, state, tie, players, does: asked.does };",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "in already: two desks agreeing on a changed winner takes the prize won on it back",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      line.soAlready = true;\n      return { ok: false, error: \"\" };",
+  "to": "      line.soAlready = true;\n      return;",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "what the page showed: the To play list says it showed the winner it names",
+  "file": "src/components/KnockoutToPlay.tsx",
+  "from": "winnerId: winner, how, margin, showed: \"\" }",
+  "to": "winnerId: winner, how, margin, showed: winner }",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "what the page showed: a result recorded on Score entry says it showed the winner it names",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "margin: how === \"played\" ? margin : \"\", showed: tie.winnerId }",
+  "to": "margin: how === \"played\" ? margin : \"\", showed: winnerId }",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "the play-off for third: a halved one is said to show nothing",
+  "file": "src/lib/domain/knockout-ties.ts",
+  "from": "return p.state === \"under-way\" ? \"under way\" : p.winnerId || \"halved\";",
+  "to": "return p.state === \"under-way\" ? \"under way\" : p.winnerId;",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts",
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "the play-off for third: one part played is said to be halved",
+  "file": "src/lib/domain/knockout-ties.ts",
+  "from": "return p.state === \"under-way\" ? \"under way\" : p.winnerId || \"halved\";",
+  "to": "return p.winnerId || \"halved\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts",
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "a refused Approve sends the page the report it never showed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (!approved.changed) await refresh();",
+  "to": "await refresh();",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "sentence A: a press on a tie that has a result is not told whose",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return `That tie already has a result: ${stands}, so nothing was recorded. ${TO_SEE_THE_DRAW}`;",
+  "to": "return `That tie already has a result, so nothing was recorded. ${TO_SEE_THE_DRAW}`;",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "sentence B: a take-back of a changed result is not told what stands",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "${stands ? `: ${stands}` : \"\"}, so nothing was taken back.",
+  "to": ", so nothing was taken back.",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "sentence C: a change to a result since taken back is told that the tie has a result",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "return `That result was taken back since this page was loaded, so nothing was recorded. ${TO_SEE_THE_DRAW}`;",
+  "to": "return `That tie already has a result, so nothing was recorded. ${TO_SEE_THE_DRAW}`;",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "held by a later result is asked first, of a result the page never showed",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "  const asked = asThePageShowed(tieStands(tie.match), input.pressed);\n  if (!asked.ok) return asked;\n  const held = asked.does === \"in already\" ? null : resultHeldBecause(state, input.key);\n  if (held) return { ok: false, error: held.said, heldBy: held.heldBy, undoes: held.undoes };",
+  "to": "  const held = resultHeldBecause(state, input.key);\n  if (held) return { ok: false, error: held.said, heldBy: held.heldBy, undoes: held.undoes };\n  const asked = asThePageShowed(tieStands(tie.match), input.pressed);\n  if (!asked.ok) return asked;",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "held by a later result is asked of a press that changes nothing",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "const held = asked.does === \"in already\" ? null : resultHeldBecause(state, input.key);",
+  "to": "const held = resultHeldBecause(state, input.key);",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "second review 6.1: the draw's door drops what the write said of the report",
+  "file": "src/app/actions/tournament.ts",
+  "from": "return { ok: true, report: written.report, ",
+  "to": "return { ok: true, ",
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ]
+ },
+ {
+  "what": "second review 6.1: To play's and Score entry's door drops what the write said of the report",
+  "file": "src/app/actions/tournament.ts",
+  "from": "return { ok: true, said, report: written.report, ",
+  "to": "return { ok: true, said, ",
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 1: a margin that does not say what its box showed is stored (rows 1 and M12: 2&1 is written)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (typeof newest?.result !== \"string\") return null;",
+  "to": "  if (typeof newest?.result !== \"string\") return [\"\"];",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 2: the same margin sent again is written and logged again (M3 and CONTROL M10: a second line)",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "does: judged.write.length === 0 ? \"in already\" : \"change\" };",
+  "to": "does: \"change\" };",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3a: the refusal does not hand back the margin that is in (M2, M4, M5, M7)",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": ", changed: { result: tie.margin } };",
+  "to": " };",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3b: a margin that was taken off is called no result, which on a draw says her win is gone (M4, and 3b untouched on the screen)",
+  "file": "src/lib/domain/score-payload.ts",
+  "from": "margin || \"no margin\";",
+  "to": "margin || \"no result\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts",
+   "src/lib/__tests__/an-untouched-knockout-margin-sends-nothing.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3d's twin: only the newest margin seen is read, so 3&1 over the 1 up she saw is refused after a 3&2 that never landed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "[cleanMargin(newest.result), ...before.flatMap(",
+  "to": "[cleanMargin(newest.result), ...before.slice(0, 0).flatMap(",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 3e: the margin is asked before the winner (M9 and 3e: told of a margin, and not that the winner changed)",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  if (does !== \"record\" && does !== \"change\" && does !== \"take back\" && does !== \"in already\") return { ok: false, error: refusedWords(does, tie.stands) };\n  return pressed.press === \"margin\" ? marginAsShown({ margin: tie.margin ?? \"\" }, pressed) : { ok: true, does };",
+  "to": "  if (pressed.press === \"margin\") return marginAsShown({ margin: tie.margin ?? \"\" }, pressed);\n  if (does !== \"record\" && does !== \"change\" && does !== \"take back\" && does !== \"in already\") return { ok: false, error: refusedWords(does, tie.stands) };\n  return { ok: true, does };",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 4: Completed is asked before the lock only (Complete is pressed while a margin waits)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (closedNow) return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "to": "          if (closedNow && now === \"zz\") return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 5a: the winner is asked before whether anybody played (alone in her flight and not recorded: told that a winner was changed)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (m && tieHadNoMatch(m)) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "to": "          if (m && tieHadNoMatch(m) && tieStands(m).now === winner) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "24q 5b: a margin typed over W/O is refused as of a tie nobody played",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          if (m && tieHadNoMatch(m)) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "to": "          if (m && (tieHadNoMatch(m) || sawList[0] === \"W/O\")) return { ok: false, error: NOBODY_PLAYED_THAT_TIE };",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two-desks-2026-12-24 13, re-aimed on the join: stray mark: a division just made keeps the check owed from when the knockout was one bracket",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (divided) await aNewDivisionOwesNothing(tx, eventId);",
+  "to": "      if (divided && what === \"\") await aNewDivisionOwesNothing(tx, eventId);",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "two-desks-corrections-2026-12-24 7, re-aimed on the join: before the lock, M10: the margin and its winner are read before the event is held",
+  "file": "src/app/actions/tournament.ts",
+  "from": "          await lockEventFirst(tx, eventId);\n          const closedNow = await refuseScoreWriteIfCompleted(eventId, \"change a tie's result\", tx);\n          if (closedNow) return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "to": "          const state = await loadEventStateUncached(eventId, undefined, tx);\n          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;\n          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner ?? \"\" }, select: { result: true } });\n          await lockEventFirst(tx, eventId);\n          const closedNow = await refuseScoreWriteIfCompleted(eventId, \"change a tie's result\", tx);\n          if (closedNow) return { ok: false, error: closedNow };\n          if (winner === null || sawList === null)",
+  "also": [
+   {
+    "from": "          const state = await loadEventStateUncached(eventId, undefined, tx);\n          const m = state ? tieByKey(bracketDraws(state.brackets), tie)?.match : undefined;\n          if (m && tieHadNoMatch(m))",
+    "to": "          if (m && tieHadNoMatch(m))"
+   },
+   {
+    "from": "          const before = await tx.bracketWinner.findFirst({ where: { eventId, key: tie, winnerId: winner }, select: { result: true } });\n          // As its box draws it",
+    "to": "          // As its box draws it"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 17, re-aimed on the join: margin: kept over whatever margin is in",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "seen.map((result) => ({ result })));",
+  "to": "[...seen, tie.margin].map((result) => ({ result })));",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 18, re-aimed on the join: margin: the very margin that is in is refused where the box showed another",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  if (judged.ok) return { ok: true, does: judged.write",
+  "to": "  if (judged.ok && (typed !== tie.margin || seen.includes(typed))) return { ok: true, does: judged.write",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 19, re-aimed on the join: margin: a yes that writes nothing leaves a line on the record",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (kept.ok && kept.wrote) {",
+  "to": "  if (kept.ok) {",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 21, re-aimed on the join: margin: one that was taken off is refused with nothing named, 'Changed to  on another screen.'",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "  const held = marginSaid(tie.margin);",
+  "to": "  const held = tie.margin ? marginSaid(tie.margin) : \"\";",
+  "unit": [
+   "src/lib/__tests__/two-desks-on-one-tie-by-hand.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "replaced-report-2026-12-24 23, re-aimed on the join: margin: one that does not say what its box showed is read as an empty box",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  if (typeof newest?.result !== \"string\") return null;",
+  "to": "  if (typeof newest?.result !== \"string\") return newest ? [\"\"] : null;",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ]
+ },
+ {
+  "what": "cut-player-on-draw-owed-2026-12-24 28, re-aimed on the join: join: D4 the field divided writes down a player cut while the press waited. 'the field divided as the cut is made again' must go red",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      await divisionFollowsTheCut(tx, eventId);\n    }\n    return prizes;",
+  "to": "    }\n    return prizes;",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "before the draw is published a flight does not close up over a player who has gone, so the only one left is not seen to be alone (both safeguards off)",
+  "file": "src/lib/services/tournament.ts",
+  "from": "drawStands ? flightPlayers(b.playerIds, i).map(inTheDraw) :",
+  "to": "b.playerIds.length > 0 ? flightPlayers(b.playerIds, i).map(inTheDraw) :",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ],
+  "also": [
+   {
+    "from": "const flightPlan = storedPlan && !drawStands ? planWithoutLeavers(",
+    "to": "const flightPlan = storedPlan && !drawStands && storedPlan.brackets.length === 0 ? planWithoutLeavers("
+   }
+  ]
+ },
+ {
+  "what": "B1: a draw still waiting for its players is read as a flight of one",
+  "file": "src/lib/services/tournament.ts",
+  "from": "(drawMayStillGrow && lonePlayerIn(view) ?",
+  "to": "(drawMayStillGrow && view.rounds.length === 0 && lonePlayerIn(view) ?",
+  "audit": [
+   "src/lib/__tests__/a-flight-of-one.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: deleting a round asks it by that way",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (into) said = await drawAgainAfterACut(eventId, into.id);",
+  "to": "      if (into) said = (await drawAgainIfClosed(eventId, into.id)) ?? \"\";",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F1: a blank match takes a result nobody pressed, as before",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "return pressed ? \"write\" : { holes: stored, result: false };",
+  "to": "return pressed || stored.length >= 0 ? \"write\" : { holes: stored, result: false };",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx",
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F2: the signed-in doors and Score entry take every result as pressed",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const pressed = unpressed !== true;",
+  "to": "  const pressed = unpressed !== \"never\";",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F3: the round code takes every result as pressed",
+  "file": "src/app/actions/play.ts",
+  "from": "  const pressed = opts?.unpressed !== true;",
+  "to": "  const pressed = opts?.unpressed !== \"never\";",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F6: too wide: a result is not put back over this phone's own hole either",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "  if (from?.some((card)",
+  "to": "  if (pressed && from?.some((card)",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F7: a cleared match is refused in the words of a changed one",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "error: changed.holes.every((h) => h === null) ?",
+  "to": "error: changed.holes.length < 0 ?",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F8: the phone says holes are missing where the match was cleared",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(held.every((h) => h === null) && back.error) || RECOVERED",
+  "to": "(held.length < 0 && back.error) || RECOVERED",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F11: the button still says Result saved after the result was taken off",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const resultIsOff = (madeThen: number, words: string) => {",
+  "to": "const resultIsOff = (madeThen: number, words: string) => {\n    if (madeThen < 0)",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F12: \"Not saved.\" is not said where the club refused the send",
+  "file": "src/lib/domain/result-over-holes.ts",
+  "from": "`Not saved. ${RESULT_TAKEN_OFF}`",
+  "to": "RESULT_TAKEN_OFF",
+  "unit": [
+   "src/lib/__tests__/a-result-nobody-pressed.test.ts",
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F13: \"Not saved.\" is said where nothing was refused",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "resultIsOff(pressesThen.made, RESULT_TAKEN_OFF);",
+  "to": "resultIsOff(pressesThen.made, `Not saved. ${RESULT_TAKEN_OFF}`);",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F22: the sentence goes with the tap that takes the mistake off, before it is read",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "const scoresOn = next.some((h) => h !== null);",
+  "to": "const scoresOn = next.length > 0;",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F23: the sentence stays over the card when she scores on",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "(scoresOn && said.endsWith(RESULT_TAKEN_OFF))",
+  "to": "(scoresOn && said === \"\")",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F24: the card says Sent beside the sentence",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "{!(matchQueue.status.tone === \"idle\" && error.endsWith(RESULT_TAKEN_OFF)) &&",
+  "to": "{!(matchQueue.status.tone === \"idle\" && error === \"never\") &&",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F25: her result is saved, and the old answer that follows is taken as news",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (presses.current.saved !== pressesThen.saved) {",
+  "to": "if (presses.current.saved < pressesThen.saved) {",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F26: she has pressed Save result, and the old answer tells her it was taken off",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (presses.current.made === madeThen) setError(words);",
+  "to": "if (presses.current.made >= madeThen) setError(words);",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "F28: anything at all in the new argument is taken for nobody pressed, signed in and at the desk",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  const pressed = unpressed !== true;",
+  "to": "  const pressed = !unpressed;",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F29: the same by round code",
+  "file": "src/app/actions/play.ts",
+  "from": "  const pressed = opts?.unpressed !== true;",
+  "to": "  const pressed = !opts?.unpressed;",
+  "audit": [
+   "src/lib/__tests__/a-cleared-result-stays-cleared.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F30: the phone does not name the hole it had sent over the result",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "[stands.card, ...sentOver.current], value.seen",
+  "to": "[stands.card], value.seen",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx",
+   "src/lib/__tests__/a-round-code-result-names-every-card.test.tsx"
+  ]
+ },
+ {
+  "what": "F33, on the join: her result is saved, and the refusal of the hole before it stays on the screen. Red: the tap is still out when she presses Apply result",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "          failures.current.delete(card);",
+  "to": "          if (of.part !== \"result\") failures.current.delete(card);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "9: Score entry keeps the words on the card, whose key changes with the save, and not in the list (after the page is drawn again)",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "<ReportAnswered words={report} />",
+  "to": "<ReportAnswered words={own} />",
+  "also": [
+   {
+    "from": "  const [how, setHow] = useState<How>(\"played\");",
+    "to": "  const [how, setHow] = useState<How>(\"played\");\n  const [own, setOwn] = useState<string>(report ? \"\" : \"\");"
+   },
+   {
+    "from": "      onAnswer(r.report ?? \"\");",
+    "to": "      onAnswer(r.report ?? \"\");\n      setOwn(r.report ?? \"\");"
+   }
+  ],
+  "audit": [
+   "src/lib/__tests__/a-report-the-desk-answers-is-told.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-report-answered-is-said-until-the-next-answer.test.tsx"
+  ],
+  "spec": "e2e/organizer-knockout-report.spec.ts",
+  "project": "small-phone",
+  "grep": "a result recorded while a report waits says what the report said"
+ },
+ {
+  "what": "report: Approve on the Bracket does not say what it showed",
+  "file": "src/components/BracketReports.tsx",
+  "from": "approveBracketReport(r.key, reportShown(r))",
+  "to": "approveBracketReport(r.key)",
+  "unit": [
+   "src/lib/__tests__/each-press-on-a-tie-says-who-its-page-showed.test.tsx"
+  ],
+  "spec": "e2e/organizer-knockout-report.spec.ts",
+  "project": "phone",
+  "grep": "a report replaced after the page was loaded"
+ },
+ {
+  "what": "disagree: Score entry's card does not say it",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "{tie.report.other && <span",
+  "to": "{tie.report.other && tie.report.other.by === \"\" && <span",
+  "unit": [
+   "src/lib/__tests__/knockout-ties-on-score-entry.test.tsx"
+  ],
+  "spec": "e2e/organizer-knockout-report.spec.ts",
+  "project": "phone",
+  "grep": "two players report different winners"
+ },
+ {
+  "what": "disagree: Score entry's page does not hand it to the card",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "other: others.get(r.key) }",
+  "to": "other: others.get(`${r.key}zz`) }",
+  "spec": "e2e/organizer-knockout-report.spec.ts",
+  "project": "phone",
+  "grep": "two players report different winners"
+ },
+ {
+  "what": "two desks: a first result is recorded without asking what is in (the browser's two pages)",
+  "file": "src/lib/services/knockout-result.ts",
+  "from": "asThePageShowed(tieStands(m), input.pressed)",
+  "to": "asThePageShowed({ ...tieStands(m), now: \"\" }, input.pressed)",
+  "audit": [
+   "src/lib/__tests__/two-desks-on-one-tie.audit.test.ts"
+  ],
+  "spec": "e2e/organizer-knockout-report.spec.ts",
+  "project": "phone",
+  "grep": "two pages open on one tie"
+ },
+ {
+  "what": "G4: the read no longer takes who the cut took out from the stored mark, so nobody is said to be out after the write",
+  "file": "src/lib/services/tournament.ts",
+  "from": "const ids = [...new Set([...(b.cutOut ?? []), ...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));",
+  "to": "const ids = [...new Set([...b.playerIds.filter((id) => !now.has(id))])].filter((id) => !now.has(id) && missedACut(id));",
+  "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "G4: the close that would publish the draw goes through with somebody who made the cut in no flight",
+  "file": "src/app/actions/tournament.ts",
+  "from": "            if (inNoFlight) return { ok: false, error: inNoFlight };",
+  "to": "            if (inNoFlight && !inNoFlight) return { ok: false, error: inNoFlight };",
+  "spec": "e2e/a-cut-made-again-holds-the-draw.spec.ts",
+  "audit": [
+   "src/lib/__tests__/a-cut-player-is-never-drawn-more.audit.test.ts"
+  ]
+ },
+ {
+  "what": "F21: the hole reached the club first, and nobody is told",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "if (resultGone && res.theirs.every((h) => h === null)) resultIsOff(",
+  "to": "if (resultGone && res.theirs.length < 0) resultIsOff(",
+  "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+  "project": "phone",
+  "unit": [
+   "src/lib/__tests__/a-cleared-result-on-the-phone.test.tsx"
+  ]
+ }
+]
