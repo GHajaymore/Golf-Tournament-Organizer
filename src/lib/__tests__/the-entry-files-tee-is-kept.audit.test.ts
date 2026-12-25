@@ -295,7 +295,7 @@ describe("Check the list says what the Tee column will do, before anything is sa
     // CONTROL: a cell that names no set of the course asks for nothing that could be set.
     expect(wordsIn(rowOf(res, "Vic"))).not.toContain(SAID.duplicateOnNone);
     expect(wordsIn(rowOf(res, "Vic"))).toContain(SAID.duplicateKeeps);
-    // CONTROL: one set of tees for everyone. A set of his own would not count, so he is not sent to the Tees box for one.
+    // CONTROL: one set of tees for everyone. A set of his own would not count, so he is not sent to Entries for one.
     as(one);
     await bringIn(["Name,Email,Phone,Handicap,Tee", row("Sam", "900178", "")]);
     const there = await checkTheList(["Name,Email,Phone,Handicap,Tee", row("Sam", "900178", "Yellow")]);
