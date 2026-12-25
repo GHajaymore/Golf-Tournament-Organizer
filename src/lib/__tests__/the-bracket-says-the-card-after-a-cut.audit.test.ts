@@ -232,6 +232,8 @@ describe("the Bracket after a cut, where the round it is drawn from has no strok
  */
 describe("a draw already made stays, and it is said cut or no cut", () => {
   const STAYS = "The draw already made stays as it is until the stroke index is added.";
+  /** What the press says of a draw it asked again and could not make: with a cut before the knockout it has always said the two together. */
+  const KEPT = "Fewer than two players hold a qualifying place on the scores as they stand, so the draw is kept as it was. It is checked again as scores go in.";
   const staysSentence = (t: Day) => `${boardWords("Round 1", t.courseName, "net scores", false)} ${STAYS}`;
 
   it("the draw was published before the index went: its eight stay, and staff read that it stays, once", async () => {
@@ -255,6 +257,9 @@ describe("a draw already made stays, and it is said cut or no cut", () => {
     expect([await drawn(told.t), await linesOn(told.t)]).toEqual([0, [cardSentence(told.t)]]);
     await putTheIndexBack(told.t);
     expect([await drawn(told.t), await linesOn(told.t)]).toEqual([8, []]);
+    // And the press that changes the number is answered with it, as it is after a cut (sheet t, 7, P2).
+    await takeTheIndexOff(told.t);
+    expect(await asksFor(6)).toEqual({ ok: true, said: cardSentence(told.t) });
   });
 
   it("no cut, and the draw published: it stays", async () => {
@@ -263,6 +268,9 @@ describe("a draw already made stays, and it is said cut or no cut", () => {
     await closes(told.t, 0);
     await takeTheIndexOff(told.t);
     expect([await drawn(told.t), await linesOn(told.t)]).toEqual([8, [staysSentence(told.t)]]);
+    // The press that changes the number: what became of the draw, and then why.
+    expect(await asksFor(6)).toEqual({ ok: true, said: `${KEPT} ${staysSentence(told.t)}` });
+    expect(await drawn(told.t), "the draw that is out was moved by a number nobody can be drawn on").toBe(8);
   });
 
   it("divided into flights: the division holds its players, so it stays; not divided yet, nobody can be drawn", async () => {
@@ -280,6 +288,8 @@ describe("a draw already made stays, and it is said cut or no cut", () => {
     await returnsCard(told.t, 0, told.who[1], over(1));
     await takeTheIndexOff(told.t);
     expect([await drawn(told.t), await linesOn(told.t)]).toEqual([2, []]);
+    // Nor at the press: the line of the number is for a cut alone.
+    expect(await asksFor(6)).toEqual({ ok: true });
   });
 });
 

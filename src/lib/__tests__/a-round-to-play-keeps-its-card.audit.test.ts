@@ -92,6 +92,7 @@ vi.mock("@/lib/db", async () => {
 const { applySourceCard, saveClubCourse } = await import("@/app/actions/courses");
 const { loadEventState } = await import("../services/tournament");
 const { freezeRoundHandicaps } = await import("../services/round-handicap");
+const { takenFromTheCard } = await import("../services/course-after-scores");
 
 const prisma = new PrismaClient();
 const TAG = "zz-keepscard";
@@ -324,6 +325,18 @@ describe("a published round is still to be played there: nothing is saved", () =
     await prisma.course.update({ where: { id: f.high }, data: { strokeIndex: JSON.stringify(EMPTY) } });
     const t = await tournament("scratch medal", { venues: [f.high], rounds: [{ scoringBasis: "gross" }] });
     await refusedWhole(() => empties("card"), oneRound("par", "Round 1", t));
+  });
+
+  /*
+   * The pars gone and the index left typed. Neither door lets such a card through to the one write today: the editor asks for the par of
+   * the first hole, and the directory's own check refuses a card with no pars. What was taken is said right all the same, for a third.
+   */
+  inAClub("the pars emptied and the index left typed: the editor asks for the first hole's par, and what was taken is the pars alone", async () => {
+    await twoCourses();
+    await refusedWhole(() => save({ pars: EMPTY }), "Par is needed for hole 1.");
+    const [card, index] = [JSON.stringify(PAR_73), JSON.stringify(INDEX)];
+    const taken = (pars: string, strokeIndex: string) => takenFromTheCard({ pars: card, strokeIndex: index }, { pars, strokeIndex });
+    expect([taken("", index), taken("", ""), taken("", JSON.stringify(EMPTY)), taken(card, "")]).toEqual(["par", "both", "both", "index"]);
   });
 
   inAClub("it is published while the boxes are being saved: refused as well", async () => {

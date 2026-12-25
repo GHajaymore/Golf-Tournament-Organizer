@@ -14,10 +14,11 @@ import { readSource } from "./source";
  *   nothing before the draw played yet        "… go through. No scores are in yet …, so it is by handicap for now, lowest first"
  *   a medal played                           "… go through. Seeded from qualification"
  *   the knockout is the first round           unchanged: everyone goes in
+ *   the same, divided into flights            "Everyone goes in. Each flight is its own knockout, …" (sheet t of 24 Dec 2026, 2a)
  */
 const read = (words: string) => words.split(String.fromCharCode(160)).join(" ");
-const line = (madeOn: string, first = false) =>
-  read(drawFace({ mode: "single", label: "One bracket", first, qualify: { mode: "overall", perFlight: 2, overall: 8 }, madeOn }).detail);
+const line = (madeOn: string, first = false, divided = false) =>
+  read(drawFace({ mode: "single", label: "One bracket", first, divided, qualify: { mode: "overall", perFlight: 2, overall: 8 }, madeOn }).detail);
 
 describe("the Draw line says what decides the draw", () => {
   it("Round 1 scored by hand: by handicap, lowest first, never the standings", () => {
@@ -91,6 +92,13 @@ describe("flights: by lot, by handicap for now, by handicap, or in order", () =>
     expect(line(said(MEDAL, [], "handicap", "medal"))).toBe("The top 8 go through. Each flight is its own knockout, by handicap, lowest first");
   });
 
+  it("nothing before the knockout, and the field is divided: everyone goes in, and then what the Bracket says of the flights", () => {
+    expect([line(said(CUP, [], "handicap"), true, true), line(said(CUP, [], "random"), true, true)]).toEqual([
+      "Everyone goes in. Each flight is its own knockout, by handicap, lowest first",
+      "Everyone goes in. Each flight is its own knockout, drawn by lot",
+    ]);
+  });
+
   it("both screens and the plain board ask the one function, and the Bracket has no words of its own", () => {
     expect(readSource("src/lib/services/bracket-view.ts")).toContain("if (state.flights) return flightsDrawWords(state, state.flights.plan.criterion);");
     expect(readSource("src/app/(app)/leaderboard/default-board.tsx")).toContain("madeOn={state.flights ? flightsDrawWords(state, state.flights.plan.criterion) : undefined}");
@@ -104,6 +112,9 @@ describe("one sentence, one place", () => {
     expect(readSource("src/lib/services/bracket-view.ts")).toContain("madeOn: drawMadeOn(state)");
     expect(readSource("src/app/(app)/stages/page.tsx")).toContain("drawMadeOn: drawMadeOn(state)");
     expect(readSource("src/components/rounds/RoundsCard.tsx")).toContain("madeOn: p.drawMadeOn");
+    // Whether the field is divided is asked where the Bracket asks it (`state.flights`), never of the groups the players are in.
+    expect(readSource("src/app/(app)/stages/page.tsx")).toContain("drawDivided: !!state.flights,");
+    expect(readSource("src/components/rounds/RoundsCard.tsx")).toContain("divided: p.drawDivided");
     const asked = readSource("src/lib/services/bracket-view.ts").split("qualifiedDrawWords(").length - 1;
     expect(asked, "the Bracket's sentence is put together in more than one place").toBe(1);
   });

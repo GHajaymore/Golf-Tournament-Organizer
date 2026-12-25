@@ -133,6 +133,7 @@ export function roundsProps(seeds: readonly Seed[] = [MEDAL], over: Partial<Roun
     drawHref: {},
     cup: null,
     drawMadeOn: "Seeded from qualification.",
+    drawDivided: false,
     playBy: null,
     flights: null,
     result: null,
