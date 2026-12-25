@@ -37,7 +37,7 @@ import {
   matchBetLedger,
   matchBetWinner,
   playOffMoneyWords,
-  A_MATCH_WAITS_FOR_ITS_PLAY_OFF,
+  aMatchWaitsWords,
   waitsForThePlayOff,
   isDerivedKind,
   ranksTheBoard,
@@ -2476,13 +2476,13 @@ export async function roundMoneyFor(
       matchesOver,
       ninesWaiting,
       awaitsPlayOff: gn.awaitsPlayOff,
-      // While the standings are kept from players, only a match's own players are told which match it is. One that waits holds
-      // everybody's round, so the others are told that much, without a name.
+      // While the standings are kept from players, only a match's own players are told that it is level. One that waits holds
+      // everybody's round, so the others are told that much: no name, and not that it is level.
       playOffLines: [
         ...new Set(
           gn.playOffLines.flatMap((l) => {
             if (!lens?.held || l.playerIds.some((id) => id === me?.id)) return [l.words];
-            return l.waits ? [A_MATCH_WAITS_FOR_ITS_PLAY_OFF] : [];
+            return l.waits ? [aMatchWaitsWords(roundLabel(stages, stage.id))] : [];
           }),
         ),
       ],

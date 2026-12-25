@@ -577,7 +577,7 @@ export const PLAYER_HELP_TOPICS: readonly PlayerHelpTopic[] = [
       "Net skins need the course's stroke index. Until it is added, nobody owes anything on them.",
       "Waiting on the Nassau nines? A match came in as a final result. Its money is added once the nines are in.",
       "You conceded? You lose the match, and any Nassau nine not yet decided.",
-      "A match side game goes to whoever wins the play-off. In a final, a Nassau's eighteen is halved.",
+      "A match side game goes to whoever wins the play-off. A Nassau's eighteen is halved in a played-off final.",
       "Closest to the pin says Leading until the round is closed.",
       "Winner disqualified? The {organizer} names the winner again. Their stake stays in.",
       "No money moves before then.",

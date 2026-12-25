@@ -433,9 +433,9 @@ export function playOffMoneyWords(bet: MatchOfABet, names: { a: string; b: strin
 
 /**
  * The same, for a player outside the match while the organizer keeps the standings from players: the match that waits holds this
- * player's round too, so they are told why, and not who is level.
+ * player's round too, so they are told which round and why. Not that it is level: a final is a round of one match, and the draw names it.
  */
-export const A_MATCH_WAITS_FOR_ITS_PLAY_OFF = "A match in this round is level. The side game on it waits for the play-off.";
+export const aMatchWaitsWords = (round: string): string => `${round}: the side game on a match waits for its result.`;
 
 /** Every match bet in a round, as one ledger. */
 export function matchBetLedger(bets: MatchBet[]): Net[] {

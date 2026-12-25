@@ -151,8 +151,9 @@ describe("a round robin whose last nine are counted back before a sudden death: 
     expect(said, "Ann v Bea is over and halved; Cat v Dot has no result yet").toEqual(["halved"]);
     for (const held of [false, true]) {
       for (const who of ["Ann", "Cat"] as const) {
-        const told = who === "Ann" && held ? "A match in this round is level. The side game on it waits for the play-off." : CAT_AND_DOT_WAIT;
-        expect(await round(who, held), `${who}, standings kept from players: ${held}`).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [told] });
+        const view = await round(who, held);
+        const told = who === "Ann" && held ? `${view.label}: the side game on a match waits for its result.` : CAT_AND_DOT_WAIT;
+        expect(view, `${who}, standings kept from players: ${held}`).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [told] });
       }
     }
   });
