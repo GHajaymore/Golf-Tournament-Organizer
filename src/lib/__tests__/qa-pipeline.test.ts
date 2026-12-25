@@ -177,29 +177,29 @@ describe("targeted rounds (2026-11-01: specs-by-area.mjs)", () => {
 });
 
 describe("the round's own cap on parts at a time (Ajay, 2026-10-31; by rounds in flight since 12 Dec 2026)", () => {
-  it("is floor(28 / rounds in flight), held between 7 and 20, and a third of 28 when nothing could be counted", () => {
+  it("is floor(27 / rounds in flight), held between 6 and 20, and a third of 27 when nothing could be counted", () => {
     expect(SHARED).toBe(ACCOUNT_JOBS - RESERVED);
-    expect(SHARED).toBe(28);
+    expect(SHARED).toBe(27);
     expect(roundCap(1).cap).toBe(20);
     expect(roundCap(1).reason).toContain("held to the most, 20");
-    expect(roundCap(2).cap).toBe(14);
+    expect(roundCap(2).cap).toBe(13);
     expect(roundCap(3).cap).toBe(9);
-    expect(roundCap(3).reason).toContain("3 round(s) in flight together share 28 of the 40");
-    expect(roundCap(4).cap).toBe(7);
-    expect(roundCap(5).cap).toBe(7);
-    expect(roundCap(5).reason).toContain("held to the least, 7");
-    expect(roundCap(50).cap).toBe(7);
+    expect(roundCap(3).reason).toContain("3 round(s) in flight together share 27 of the 40");
+    expect(roundCap(4).cap).toBe(6);
+    expect(roundCap(5).cap).toBe(6);
+    expect(roundCap(5).reason).toContain("held to the least, 6");
+    expect(roundCap(50).cap).toBe(6);
     // CONTROLS: nothing countable, and nothing that is a count at all.
     expect(CAP_FALLBACK).toBe(9);
     for (const bad of [Number.NaN, 0, -1, 2.5, undefined as unknown as number]) expect(roundCap(bad).cap, String(bad)).toBe(CAP_FALLBACK);
   });
 
-  it("one round alone, three together, and a fourth: the machines held by parts never reach into the 12 kept free, until a fourth", () => {
+  it("one round alone, three together, and a fourth: the machines held by parts never reach into the 13 kept free, until a fourth", () => {
     for (const rounds of [1, 2, 3]) expect(rounds * roundCap(rounds).cap, `${rounds} round(s)`).toBeLessThanOrEqual(SHARED);
-    // A fourth takes the least share: 4 x 7 = 28 still fits. A fifth could not, and is held to the same 7 (parts queue, none is lost).
+    // A fourth takes its share, 6: 4 x 6 = 24 still fits. A fifth could not, and is held to the same 6 (parts queue, none is lost).
     expect(4 * roundCap(4).cap).toBeLessThanOrEqual(SHARED);
     expect(CAP_FALLBACK * 3, "three rounds that all fell back still fit").toBeLessThanOrEqual(SHARED);
-    // The 12 kept free are one PR's CI run (11 jobs: unit, build, one per e2e shard) and the deploy (1).
+    // The 13 kept free are one PR's CI run (12 jobs: unit, build, one per e2e shard) and the deploy (1).
     const yml = readVerbatim(".github/workflows/ci.yml")
       .split("\n")
       .filter((l) => !l.trimStart().startsWith("#"))
@@ -235,7 +235,7 @@ describe("the round's own cap on parts at a time (Ajay, 2026-10-31; by rounds in
     });
     // This run is 1 (sha aaa): the other rounds are 3 (nightly), 4 (weekly), 5; the CI run 2 is not a round; run 3 is counted once.
     expect(countRounds("x/y", { sha: "aaa", runId: "1" }, fakeGh(answers), noSleep)).toBe(4);
-    expect(roundCap(4).cap).toBe(7);
+    expect(roundCap(4).cap).toBe(6);
     // Alone: this run only, whatever CI is doing (33 CI jobs beside it, the 11 Dec case, change nothing).
     expect(countRounds("x/y", { sha: "aaa", runId: "1" }, fakeGh(table({ in_progress: [run(1, "round.yml", "aaa"), run(9, "ci.yml", "zzz")] })), noSleep)).toBe(1);
     // A run the API has not listed yet is still counted: this one.
@@ -276,7 +276,7 @@ describe("the round's own cap on parts at a time (Ajay, 2026-10-31; by rounds in
     const answers = table({ in_progress: [run(1, "round.yml", "first"), run(2, "round.yml", "second")] }, [{ ref: "refs/heads/round/b-1", object: { sha: "second" } }]);
     const rounds = countRounds("x/y", { sha: "second", runId: "2" }, fakeGh(answers), noSleep);
     expect(rounds).toBe(2);
-    expect(roundCap(rounds).cap).toBe(14);
+    expect(roundCap(rounds).cap).toBe(13);
   });
 
   it("throws (so the fallback is taken) when GitHub does not answer", () => {
