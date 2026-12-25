@@ -1,0 +1,11 @@
+[
+ {
+  "what": "Q16: the club's line for strokes sent by another name names that phone's player",
+  "file": "src/lib/services/drawn-again.ts",
+  "from": "(sent.kind === \"strokes\" && (own || !seen))",
+  "to": "(sent.kind === \"strokes\" && (own || !seen || !!code))",
+  "audit": [
+   "src/lib/__tests__/an-unsent-match-score-finds-the-club-after-a-new-draw.audit.test.ts"
+  ]
+ }
+]
