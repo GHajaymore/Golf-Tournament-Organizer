@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  aFreshPhoneForEachRow, asking, backTo, club, DESK_SAVED, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, press, put,
-  reload, ROUND_CODE, says, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, tryAgain, wait,
+  aFreshPhoneForEachRow, asking, backTo, club, DESK_CASUAL, DESK_SAVED, DESK_SIDE, DESK_TAPPED, doing, end, enter, EVERY_DOOR, MATCH_CARD, MY_CARD, n, named, nextOut, ON_A_PHONE, onMain, onTab, open, out, PARTNER, PARTNER_SIGNED_IN, press, put,
+  reload, ROUND_CODE, says, screen, secondOut, settle, shut, SIDE_CARD, TAPPED, TEAM, tryAgain, wait,
   type Card, type Cell, type Door, type Save,
 } from "./lost-score-doors";
 import { aClubThatReadsTheOrder, sayingItsOrder, theClubPuts } from "./ordered-doors";
