@@ -1,0 +1,134 @@
+[
+ {
+  "what": "P1: the round code's result is written over a concession it never read. Red: the phone's spec (Result saved, and the concession is gone) (re-aimed at the join of the desk and the phone)",
+  "file": "src/app/actions/play.ts",
+  "from": "scoreStatus: { not: \"confirmed\" }, ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom",
+  "to": "scoreStatus: { not: \"confirmed\" }, ...(clears ? { absentSide: match.absentSide } : {}), ...(startedFrom",
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a result typed on a phone as the organizer records a concession"
+ },
+ {
+  "what": "P2: a player is asked whether to replace the concession. Red: the phone's spec (a question was put, and the yes took it off)",
+  "file": "src/lib/services/final-result.ts",
+  "from": "    answer: {\n      ok: false,",
+  "to": "    answer: {\n      changed: { holes: holesIn(row.holes), result: true, conceded: true },\n      ok: false,",
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a result typed on a phone as the organizer records a concession"
+ },
+ {
+  "what": "P3: the phone is told the two the wrong way round. Red: the phone's spec at the sentence",
+  "file": "src/lib/services/final-result.ts",
+  "from": "const [gave, won] = side === \"A\" ? [names.a, names.b] : [names.b, names.a];",
+  "to": "const [gave, won] = side === \"B\" ? [names.a, names.b] : [names.b, names.a];",
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a result typed on a phone as the organizer records a concession"
+ },
+ {
+  "what": "C1: the play-off for third asks only who won, so a new margin or a concession is cleared unseen. Red: the play-off's spec at the same player's 2&1",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (unseen) return { ok: false, error: unseen };\n          // Asked again in the write itself: a sign-off or a result is one bare UPDATE",
+  "to": "if (unseen && match.round !== 0) return { ok: false, error: unseen };\n          // Asked again in the write itself: a sign-off or a result is one bare UPDATE",
+  "spec": "e2e/draws-and-play-offs.spec.ts",
+  "project": "desktop",
+  "grep": "Clear the result takes back only the result its own screen shows"
+ },
+ {
+  "what": "C2: a Clear does not ask about a concession its page did not show. Red: the play-off's spec at the concession",
+  "file": "src/lib/domain/match-started-from.ts",
+  "from": "if (row.forfeitedBy !== \"\" && seen.concession !== row.forfeitedBy) return \"concession\";",
+  "to": "if (row.forfeitedBy !== \"\" && seen.concession !== row.forfeitedBy && total < 0) return \"concession\";",
+  "spec": "e2e/draws-and-play-offs.spec.ts",
+  "project": "phone",
+  "grep": "Clear the result takes back only the result its own screen shows"
+ },
+ {
+  "what": "C3: the sentence for another winner gives a margin. Red: the play-off's spec, where the whole line is read",
+  "file": "src/lib/domain/drawn-as-seen.ts",
+  "from": "since this page was loaded${stands ? `: ${stands}` : \"\"}, so nothing was taken back.",
+  "to": "since this page was loaded${stands ? `: ${stands} 2&1` : \"\"}, so nothing was taken back.",
+  "spec": "e2e/draws-and-play-offs.spec.ts",
+  "project": "desktop",
+  "grep": "Clear the result takes back only the result its own screen shows"
+ },
+ {
+  "what": "G3 (Golf): a player is let through where his page drew the concession. Red: the table's player rows, case 3 after a reload, and the same in a browser",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "return by === \"staff\" && drew ===",
+  "to": "return by !== \"file\" && drew ===",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ],
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a result typed on a page from before a concession is not taken"
+ },
+ {
+  "what": "C1 (review 1): the round code's door does not ask before it writes, so the copy sent again at once takes the concession off. Red: sent again on the phone, cases 1 to 3, and the phone's own send in a browser",
+  "file": "src/app/actions/play.ts",
+  "from": "if (standing === \"stands\" || standing === \"gone\") return overConcession(",
+  "to": "if (standing === \"gone\") return overConcession(",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ],
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a result the phone sends by itself when the signal is back"
+ },
+ {
+  "what": "D3: the play-off for third says it drew the concession its card did not show. Red: the play-off's step of a player who conceded since",
+  "file": "src/components/KnockoutTies.tsx",
+  "from": "undefined, p.concededBy ?? \"\")",
+  "to": "undefined, p.concededBy || who.id)",
+  "unit": [
+   "src/lib/__tests__/the-press-sends-the-result-shown.test.tsx"
+  ],
+  "spec": "e2e/draws-and-play-offs.spec.ts",
+  "project": "phone",
+  "grep": "Clear the result takes back only the result its own screen shows"
+ },
+ {
+  "what": "SR13: a result somebody else cleared is told as a hole changed elsewhere, and not as taken off. Red: two desk pages in a browser (in place of F31), and the desk's own rows",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "  if (held.result) return asMatch(held);",
+  "to": "  if (held.result && was.seq < 0) return asMatch(held);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ],
+  "spec": "e2e/a-cleared-result-stays-cleared.spec.ts",
+  "project": "phone",
+  "grep": "one desk page clears a result"
+ },
+ {
+  "what": "1: a refused result is not brought onto the screen where Save result was pressed. Red: the two round-code rows on the small phone at 'not on screen', and the list of screens that bring a refusal into view",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "<p role=\"alert\" ref={bringIntoView} style",
+  "to": "<p role=\"alert\" ref={error ? null : bringIntoView} style",
+  "unit": [
+   "src/lib/__tests__/bring-into-view.test.ts"
+  ],
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "small-phone",
+  "grep": "a result typed on a p"
+ },
+ {
+  "what": "2: the refusal of a result over a concession has no mark that it is the last word, so the queue sends the result again. Red: 'it went on being sent'",
+  "file": "src/lib/services/final-result.ts",
+  "from": "...(recorded ? clubHasEveryFigure(told.answer) :",
+  "to": "...(recorded ? { ...clubHasEveryFigure(told.answer), forGood: undefined } :",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "spec": "e2e/round-code-certify-and-result.spec.ts",
+  "project": "phone",
+  "grep": "a result the phone sends by itself"
+ }
+]
