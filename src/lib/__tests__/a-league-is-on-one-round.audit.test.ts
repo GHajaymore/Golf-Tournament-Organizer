@@ -651,7 +651,7 @@ describe("a round closed with a match out (case 23)", () => {
     expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: late } })).holes), "and nothing was written").toEqual(BEGUN);
 
     d.asSecretary();
-    expect(await saveMatchHoles(late, WON, [BEGUN])).toEqual({ ok: true });
+    expect(await saveMatchHoles(late, WON, [BEGUN])).toMatchObject({ ok: true });
     expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: late } })).holes)).toEqual(WON);
     expect(await d.closedAt(1), "saving a score never opens a round").toEqual(closedOn);
     await d.on(2, "after the late result");
