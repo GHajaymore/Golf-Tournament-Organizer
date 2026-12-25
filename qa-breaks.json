@@ -1,0 +1,38 @@
+[
+ {
+  "what": "row 1, the reload: the page no longer tells the screen which entry is under the scores",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "kept: heldAs(m).kept,",
+  "to": "kept: heldAs(m).kept && null,",
+  "audit": [
+   "src/lib/__tests__/an-entry-comes-back-after-a-reload.audit.test.ts"
+  ]
+ },
+ {
+  "what": "row 2, the four-ball: between sides only the card being saved is asked, not the partner's or the other side's",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "anyNewScore(kept.cards, { ...cards, [key]: now })",
+  "to": "anyNewScore(kept.cards, { ...(sides.teamAId ? {} : cards), [key]: now })",
+  "audit": [
+   "src/lib/__tests__/an-entry-comes-back-by-other-doors.audit.test.ts"
+  ]
+ },
+ {
+  "what": "row 3, the singles round code: a save that names nothing goes over a finished result",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "const unnamed = !named && (finished || startedFrom !== undefined)",
+  "to": "const unnamed = !named && ((finished && sides.teamAId !== \"\") || startedFrom !== undefined)",
+  "audit": [
+   "src/lib/__tests__/an-entry-comes-back-by-other-doors.audit.test.ts"
+  ]
+ },
+ {
+  "what": "row 4, the semi-final: scores that were on the cards before the entry count as put over it, so it never comes back",
+  "file": "src/lib/domain/entry-under.ts",
+  "from": "anyNewScore(kept.cards, { ...cards, [key]: now })",
+  "to": "anyNewScore({}, { ...cards, [key]: now })",
+  "audit": [
+   "src/lib/__tests__/an-entry-comes-back-by-other-doors.audit.test.ts"
+  ]
+ }
+]
