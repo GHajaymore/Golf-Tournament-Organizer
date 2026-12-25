@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { startFromGroups, copyValue, copiedEventId, COPY_PREFIX, MAX_COPYABLE_OFFERED } from "../start-from";
+import { startFromGroups, copyValue, copiedEventId, shapeToOpenOn, COPY_PREFIX, MAX_COPYABLE_OFFERED } from "../start-from";
 import { TOURNAMENT_TEMPLATES } from "../../tournament-templates";
 import { readSource } from "../../__tests__/source";
 
@@ -222,6 +222,23 @@ describe("telling an event id from a template key", () => {
     for (const t of TOURNAMENT_TEMPLATES) {
       expect(t.key.startsWith(COPY_PREFIX), `${t.key} collides with the copy prefix`).toBe(false);
     }
+  });
+});
+
+describe("what How is it played? opens on (18 Dec 2026)", () => {
+  it("a single round, for the blank tournament the forms start on and for a copy, which is not asked", () => {
+    expect(shapeToOpenOn("custom")).toBe("single");
+    expect(shapeToOpenOn(copyValue("abc123"))).toBe("single");
+  });
+
+  it("never files a season or a bracket as a single round", () => {
+    // Written out from the golf, not read back from `suggestedFor`: a league, a member-guest and a team cup are played over
+    // several matches or sessions, a knockout is win and play on, and everything else here is one round on one day.
+    const said: Record<string, string> = {
+      "league-round": "series", "member-guest": "series", "member-guest-rr": "series", "team-cup": "series", knockout: "knockout",
+    };
+    for (const t of TOURNAMENT_TEMPLATES) expect(shapeToOpenOn(t.key), t.key).toBe(said[t.key] ?? "single");
+    expect(Object.keys(said).filter((k) => !TOURNAMENT_TEMPLATES.some((t) => t.key === k)), "a template named here has gone").toEqual([]);
   });
 });
 

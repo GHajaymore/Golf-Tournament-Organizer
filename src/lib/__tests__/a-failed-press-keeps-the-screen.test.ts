@@ -311,7 +311,6 @@ const STILL_BARE: Record<string, number> = {
   "src/components/ReportSettingsPanel.tsx": 1,
   "src/components/ResetPasswordForm.tsx": 1,
   "src/components/RosterClient.tsx": 2,
-  "src/components/RosterPicker.tsx": 1,
   "src/components/RoundApproval.tsx": 4,
   "src/components/RoundAvailability.tsx": 1,
   "src/components/RoundClosedControl.tsx": 1,
@@ -357,7 +356,7 @@ const STILL_BARE: Record<string, number> = {
   "src/components/rounds/use-round-ctx.tsx": 11,
   "src/components/shell/AccountParts.tsx": 2,
 };
-const STILL_BARE_IN_ALL = 275;
+const STILL_BARE_IN_ALL = 274;
 
 /**
  * Holding a screen a set-up press must never take away: none, ever. Players & scoring's three presses (Save settings through

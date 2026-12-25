@@ -1,5 +1,6 @@
 import { byAddress } from "../domain/my-entry";
 import "server-only";
+import type { Prisma } from "@prisma/client";
 import { prisma } from "../db";
 
 /**
@@ -28,6 +29,26 @@ export async function syncPlayerAccount(eventId: string, name: string, email: st
     update: { name },
     create: { eventId, name, email: cleanEmail, role: "player" },
   });
+}
+
+/**
+ * The same for a whole list, in one write, on the client it is handed: inside the entry lock's transaction, so an entry that is undone
+ * leaves no sign-in behind it. An account that is there keeps its role and takes the name, as one entry's does; a blank address gets
+ * none; and of two people on one address the later one's name is kept.
+ */
+export async function syncPlayerAccountsOn(db: Prisma.TransactionClient, eventId: string, people: readonly { name: string; email: string }[]): Promise<void> {
+  const nameAt = new Map(people.map((p) => [p.email.trim().toLowerCase(), p.name]));
+  nameAt.delete("");
+  if (nameAt.size === 0) return;
+  const held = await db.account.findMany({ where: { eventId, email: { in: [...nameAt.keys()] } }, select: { id: true, email: true, name: true } });
+  for (const a of held) {
+    const name = nameAt.get(a.email);
+    nameAt.delete(a.email);
+    if (name !== undefined && name !== a.name) await db.account.update({ where: { id: a.id }, data: { name } });
+  }
+  if (nameAt.size === 0) return;
+  // One made by another press since the read is left as it is: the entry stands, and the sign-in is there.
+  await db.account.createMany({ data: [...nameAt].map(([email, name]) => ({ eventId, name, email, role: "player" })), skipDuplicates: true });
 }
 
 /** Revoke sign-in access granted via syncPlayerAccount — only removes a

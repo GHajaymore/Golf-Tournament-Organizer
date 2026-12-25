@@ -282,6 +282,8 @@ export const AREAS = {
       "e2e/publish-to-players.spec.ts",
       // Cut A (event-first, 15 Nov): the members list asked for at the draw, and offered on Entries.
       "e2e/members-asked-at-the-draw.spec.ts",
+      // 20 Dec: the whole roster entered with one press (how many, who is left out, no signal), and a new tournament from Home.
+      "e2e/whole-roster-in-one-press.spec.ts",
       // U0 (8 Dec): the STANDARD set-up, New event to the tee sheet published, counted against its ceiling, and the
       // event it made checked: every player timed, the standard tees and 95%, a score on the board, the locks.
       "e2e/standard-setup-under-ten.spec.ts",

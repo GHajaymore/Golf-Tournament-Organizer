@@ -5,10 +5,11 @@ import { SCREENS_BUILT } from "./index";
 
 /**
  * THE ONE CREATE (R5), as a person uses it, reached while the Events screen is only previewed. Create owns no route: it
- * is drawn by three doors, and each is a page object here.
+ * is drawn by four doors, and each is a page object here.
  *
  *   gate     `/choose`, for a club with no event yet (and with the club-name question)
  *   events   `/tournaments`, for a club with events
+ *   home     `/dashboard`, while nothing is on at the club (Home's own next job)
  *   new      `/new`
  *
  * Every locator is scoped to the form's own marker, `[data-create-event="<door>"]`, never to the whole page: the
@@ -17,9 +18,9 @@ import { SCREENS_BUILT } from "./index";
  */
 export const EVENTS_PATH = SCREENS_BUILT.events ?? "/tournaments";
 
-export type Door = "gate" | "events" | "new";
+export type Door = "gate" | "events" | "home" | "new";
 
-const PATHS: Record<Door, string> = { gate: "/choose", events: EVENTS_PATH, new: "/new" };
+const PATHS: Record<Door, string> = { gate: "/choose", events: EVENTS_PATH, home: "/dashboard", new: "/new" };
 
 /** The form, wherever its door draws it. */
 export const form = (page: Page, door: Door): Locator => page.locator(`[data-create-event="${door}"]`);

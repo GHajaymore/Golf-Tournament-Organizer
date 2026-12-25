@@ -38,6 +38,8 @@ import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domai
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
 import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
+import { CreateEvent } from "@/components/create/CreateEvent";
+import { createContextsFor } from "@/lib/services/create-contexts";
 import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { eventNextFor } from "@/lib/services/event-next";
 import { endEarlyOf } from "@/lib/domain/lifecycle-track";
@@ -66,7 +68,7 @@ import { orgSetupFactsFor } from "@/lib/services/organization";
 import { sharedRanks, placeText, holdsPosition } from "@/lib/domain/shared-position";
 import { announcementsFor } from "@/lib/services/announcements";
 import { AnnouncementList } from "@/components/AnnouncementList";
-import { orgSetupState } from "@/lib/domain/org-setup";
+import { createFactsOf, orgSetupState } from "@/lib/domain/org-setup";
 import { Icon } from "@/components/Icon";
 import { PaceOfPlay } from "@/components/PaceOfPlay";
 import { firstHoleForRound, startHoleNumber } from "@/lib/domain/hole-number";
@@ -760,6 +762,18 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
   // previewing a notice here sees what the field sees. See `announcementsFor`.
   const announcements = await announcementsFor(session.eventId);
 
+  /**
+   * A NEW TOURNAMENT, WHERE THE SECRETARY LOOKS FOR IT (the journey map, 18 Dec 2026). With nothing on at the club, making the next
+   * one is her next job, so Home draws the one create itself (its four answers given, one press). With a tournament on, or at the
+   * plan's limit, or while the new create is not shown, it is a quiet way to the same form on Events, which says why when it refuses.
+   * For whoever may make one here (`mayAct`), in THIS club only: somebody who runs two is never asked which on one club's home.
+   */
+  const mayCreate = !!home?.mayAct && doorsShutTo(["/tournaments"], session.viewRole).length === 0;
+  const createHere =
+    mayCreate && home?.nothingOn && (await screensShownFor(session)).has("events")
+      ? (await createContextsFor(session.email, "")).filter((c) => c.organizationId === home.organizationId && !c.limit)
+      : [];
+
   return (
     <>
       {/* The ORGANIZATION checklist, above the per-tournament one below it.
@@ -880,14 +894,19 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
           // Not a Reopen: on a finished tournament the result leads, and reopening is a remedy.
           const lifecycleLeads = isAdmin && !!nextAction && nextAction.kind !== "reopen";
           return (
-            <div style={{ display: "flex", gap: 8 }}>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {mayCreate && createHere.length === 0 && (
+                <Link className="btn btn-secondary" href="/tournaments#new-tournament">
+                  <Icon name="plus" /> Create tournament
+                </Link>
+              )}
               {showEntry && (
                 <Link className="btn btn-secondary" href="/entry">
                   <Icon name="pencil-simple" /> Enter scores
                 </Link>
               )}
               {showStandings && (
-                <Link className={lifecycleLeads ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
+                <Link className={lifecycleLeads || createHere.length > 0 ? "btn btn-secondary" : "btn btn-primary"} href="/leaderboard">
                   <Icon name="ranking" /> Leaderboard
                 </Link>
               )}
@@ -969,6 +988,13 @@ export default async function DashboardPage({ searchParams }: { searchParams?: P
         <p className="text-muted" data-counts-for="" style={{ fontSize: 13, margin: "0 0 16px", lineHeight: 1.5, overflowWrap: "anywhere" }}>
           {home.season} <Link href="/series">Seasons &amp; honours</Link>
         </p>
+      )}
+
+      {/* It MAKES a tournament and never changes this one, so it stays usable on an archived tournament's home (`archive-read-only.ts`). */}
+      {createHere.length > 0 && (
+        <section aria-label="Create tournament" data-new-tournament="" style={{ marginBottom: 16 }}>
+          <CreateEvent door="home" contexts={createHere} {...createFactsOf(orgFacts)} />
+        </section>
       )}
 
       {/* THE ORGANIZER GETS THE SHEET IN ONE LINE (Ajay, 2026-10-05). Every

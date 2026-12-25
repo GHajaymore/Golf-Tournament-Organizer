@@ -2,12 +2,18 @@
 import { fieldRefusal } from "@/lib/services/field-change";
 import { revalidatePath } from "next/cache";
 import { boardChanged } from "@/lib/services/board-refresh";
+import type { Event, Member, Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { getSession } from "@/lib/auth";
 import { sessionOnScreen } from "@/lib/services/shown-event";
 import { archiveRefusalFor } from "@/lib/services/club-archive";
-import { syncPlayerAccount } from "@/lib/services/player-access";
-import { upsertMember, entryContactNeeds, MEMBER_HELD } from "@/lib/services/roster";
+import { syncPlayerAccountsOn } from "@/lib/services/player-access";
+import { upsertMember, entryContactNeeds, wholeRosterOn, MEMBER_HELD } from "@/lib/services/roster";
+import { withEventIntakeLock } from "@/lib/services/intake-lock";
+import { enteredIn, planWholeRoster, wholeRosterChanged, WHOLE_ROSTER_AFTER_PUBLISH, WHOLE_ROSTER_CASUAL, type LeftOut } from "@/lib/domain/roster-entry";
+import { isLaunched } from "@/lib/domain/lifecycle-state";
+import { isMatch } from "@/lib/tournament-shape";
+import { logAudit } from "@/lib/services/action-shared";
 import { codesOnForAnEntryWithoutEmail } from "@/lib/services/round-codes";
 import { MEMBER, isGuest } from "@/lib/domain/entry-standing";
 import { idKey, numberKey } from "@/lib/domain/entry-member";
@@ -779,37 +785,65 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
     where: { id: { in: memberIds }, organizationId },
     orderBy: { name: "asc" },
   });
+  const terms = await entryTermsOf(event);
+  const placed = await refusedIfBusy(
+    () => withEventIntakeLock(eventId, (tx) => enterMembers(tx, eventId, members, terms)),
+    EVENT_BUSY_REFUSAL,
+  );
+  if (!("added" in placed)) return { ok: false, error: placed.error, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [] };
+  return afterEntry(eventId, placed);
+}
 
-  const existing = await prisma.player.findMany({
+/** What the entry is decided by, read before the lock so the lock is held only for the writing. */
+async function entryTermsOf(event: Event) {
+  return {
+    // The organizer's capacity, tightened to the tier's field cap when the owner
+    // has enforcement on (a no-op otherwise). Members over the cap waitlist by the
+    // same rule as any full field, so adding the whole club never silently
+    // exceeds the tier — it queues the overflow instead.
+    capacity: await fieldLimitFor(event),
+    // The same answer the roster picker shows beside each member before the tick
+    // — see `entryContactNeeds` and `contactGap`.
+    needs: await entryContactNeeds(event),
+  };
+}
+
+type EnteredMembers = Pick<AddToEventResult, "added" | "waitlisted" | "skipped" | "needContact" | "needPhone" | "noEmailYet">;
+
+/**
+ * THE ONE WAY A ROSTER MEMBER BECOMES AN ENTRY, for the ticks and for the whole roster in one press. On the transaction
+ * it is handed, under the event's entry lock, so two presses at once cannot enter anybody twice or go over the field, and
+ * a press that fails part way leaves nobody half entered.
+ *
+ * ONE WRITE of the entries and one of their sign-ins, however long the list is, as the entry list's own (24 Dec 2026): the lock is held
+ * for five seconds at most, and a list written a row at a time inside it runs out of them and enters nobody.
+ */
+async function enterMembers(
+  tx: Prisma.TransactionClient,
+  eventId: string,
+  members: readonly Member[],
+  { capacity, needs }: Awaited<ReturnType<typeof entryTermsOf>>,
+): Promise<EnteredMembers> {
+  const existing = await tx.player.findMany({
     where: { eventId },
     select: { memberId: true, email: true },
   });
-  const takenIds = new Set(existing.map((p) => p.memberId).filter(Boolean) as string[]);
-  const takenEmails = new Set(existing.map((p) => p.email.trim().toLowerCase()).filter(Boolean));
+  const isIn = enteredIn(existing);
 
-  let confirmedCount = await prisma.player.count({ where: { eventId, status: "confirmed" } });
-  const agg = await prisma.player.aggregate({ where: { eventId }, _max: { seed: true } });
-  let seed = (agg._max.seed ?? 0) + 1;
-  // The organizer's capacity, tightened to the tier's field cap when the owner
-  // has enforcement on (a no-op otherwise). Members over the cap waitlist by the
-  // same rule as any full field, so adding the whole club never silently
-  // exceeds the tier — it queues the overflow instead.
-  const capacity = await fieldLimitFor(event);
+  let confirmedCount = await tx.player.count({ where: { eventId, status: "confirmed" } });
+  const agg = await tx.player.aggregate({ where: { eventId }, _max: { seed: true } });
+  const firstSeed = (agg._max.seed ?? 0) + 1;
   const unlimited = capacity <= 0;
 
-  let added = 0;
+  const goingIn: { m: Member; status: "confirmed" | "waitlisted" }[] = [];
   let waitlisted = 0;
   let skipped = 0;
   const needContact: string[] = [];
   const needPhone: string[] = [];
   const noEmailYet: string[] = [];
-  // The same answer the roster picker shows beside each member before the tick
-  // — see `entryContactNeeds` and `contactGap`.
-  const needs = await entryContactNeeds(event);
-
 
   for (const m of members) {
-    if (takenIds.has(m.id) || (m.email && takenEmails.has(m.email))) {
+    if (isIn(m)) {
       skipped += 1;
       continue;
     }
@@ -822,7 +856,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
      * different question, and every other route already enforces it: open
      * registration, addSignup, and the entry CSV import all reject a missing
      * address. This one carried the blank straight through, and the player it
-     * created never even got a sign-in account (syncPlayerAccount below is
+     * created never even got a sign-in account (syncPlayerAccountsOn below is
      * guarded on the same field). They could not sign in, could not be
      * messaged, could not be sent a thing — a second-class entrant nobody had
      * decided to create.
@@ -862,8 +896,12 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
     if (status === "confirmed") confirmedCount += 1;
     else waitlisted += 1;
 
-    await prisma.player.create({
-      data: {
+    goingIn.push({ m, status });
+    if (!m.email.trim()) noEmailYet.push(m.name);
+  }
+  if (goingIn.length > 0) {
+    await tx.player.createMany({
+      data: goingIn.map(({ m, status }, i) => ({
         eventId,
         memberId: m.id,
         name: m.name,
@@ -875,7 +913,7 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
         // Snapshot, not a reference: correcting this member's index next month
         // must not change the result of the tournament they're entering now.
         ...heldIndex(m),
-        seed: seed++,
+        seed: firstSeed + i,
         status,
         // The club's roster is its members (`entryStanding`).
         standing: MEMBER,
@@ -885,30 +923,89 @@ export async function addMembersToEvent(memberIds: string[]): Promise<AddToEvent
         homeClub: m.homeClub,
         gender: m.gender,
         preferredTee: m.preferredTee,
-      },
+      })),
     });
-    // A no-op for a blank address: that member scores with the round code.
-    await syncPlayerAccount(eventId, m.name, m.email);
-    takenIds.add(m.id);
-    if (m.email.trim()) takenEmails.add(m.email);
-    else noEmailYet.push(m.name);
-    added += 1;
+    // Nobody for a blank address: that member scores with the round code.
+    await syncPlayerAccountsOn(tx, eventId, goingIn.map(({ m }) => ({ name: m.name, email: m.email })));
   }
+  return { added: goingIn.length, waitlisted, skipped, needContact, needPhone, noEmailYet };
+}
 
+/** Once the entries are stored: round codes on where somebody has no email, and the screens redrawn. */
+async function afterEntry(eventId: string, placed: EnteredMembers): Promise<AddToEventResult> {
   const codesTurnedOn =
-    noEmailYet.length > 0 &&
+    placed.noEmailYet.length > 0 &&
     (await codesOnForAnEntryWithoutEmail(eventId, "members were entered from the roster without an email"));
   await refresh();
-  return {
-    ok: true,
-    added,
-    waitlisted,
-    skipped,
-    needContact,
-    needPhone,
-    noEmailYet,
-    ...(codesTurnedOn ? { codesTurnedOn } : {}),
-  };
+  return { ok: true, ...placed, ...(codesTurnedOn ? { codesTurnedOn } : {}) };
+}
+
+export interface WholeRosterResult extends AddToEventResult {
+  /** In the field, or on its waiting list, before this press. */
+  alreadyIn: number;
+  /** Everybody the press left out, by name, with the reason. */
+  leftOut: LeftOut[];
+}
+
+/**
+ * ENTER EVERYBODY ON THE ROSTER WHO CAN GO IN, IN ONE PRESS (20 Dec 2026, journey decision row 5).
+ *
+ * `said` is the number the button showed. The server works out who goes in again, under the entry lock
+ * (`planWholeRoster`, the answer the screen counted from), and where the number is another one now it enters nobody and
+ * says so: one press never does more than it said. Everybody goes in or nobody does, through `enterMembers`, the same way
+ * a ticked member goes in. Nobody is sent a message and no money is written.
+ *
+ * Before publish only ("bulk"): a whole roster entered by mistake is taken out again in one press on this screen, and after
+ * publish it could not be. Asked again under the lock, since the press may have waited there while somebody published it.
+ * A second press, or the same press again after a lost answer, finds nobody left and says so.
+ */
+export async function addWholeRosterToEvent(said: number): Promise<WholeRosterResult> {
+  const { organizationId, eventId } = await requireRosterOrg();
+  const nobody = (error: string): WholeRosterResult => ({
+    ok: false, error, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [], alreadyIn: 0, leftOut: [],
+  });
+  if (!Number.isInteger(said) || said < 0) return nobody("Nobody was added. Reload this screen, then press again.");
+  const event = await prisma.event.findUnique({ where: { id: eventId } });
+  if (!event) return nobody("Event not found.");
+  const archived = await archiveRefusalFor(eventId);
+  if (archived) return nobody(archived);
+  if (isMatch(event.shape)) return nobody(WHOLE_ROSTER_CASUAL);
+  const refused = await fieldRefusal(eventId, "add");
+  if (refused) return nobody(refused);
+  if (await fieldRefusal(eventId, "bulk")) return nobody(WHOLE_ROSTER_AFTER_PUBLISH);
+
+  const terms = await entryTermsOf(event);
+  const placed = await refusedIfBusy(
+    () =>
+      withEventIntakeLock(
+        eventId,
+        async (tx): Promise<{ changedTo: number } | { refused: string } | (EnteredMembers & Pick<WholeRosterResult, "alreadyIn" | "leftOut">)> => {
+          // On the lock's own connection, and only where it changed: a committee correction on a published one was answered above.
+          const now = await tx.event.findUnique({ where: { id: eventId }, select: { status: true } });
+          if (!now) return { refused: "Event not found." };
+          if (now.status !== event.status && isLaunched(now.status)) return { refused: WHOLE_ROSTER_AFTER_PUBLISH };
+          const { members, field } = await wholeRosterOn(tx, organizationId, eventId);
+          const { take, alreadyIn, leftOut } = planWholeRoster(members, field, terms.needs);
+          const told = { alreadyIn, leftOut: leftOut.map(({ name, why }) => ({ name, why })) };
+          if (take.length > 0 && take.length !== said) return { changedTo: take.length };
+          return { ...(await enterMembers(tx, eventId, take, terms)), ...told };
+        },
+      ),
+    EVENT_BUSY_REFUSAL,
+  );
+  if ("changedTo" in placed) {
+    // Redrawn, so the button says the number as it is now.
+    await refresh();
+    return nobody(wholeRosterChanged(placed.changedTo));
+  }
+  if ("refused" in placed) return nobody(placed.refused);
+  if (!("added" in placed)) return nobody(placed.error);
+  const { alreadyIn, leftOut, ...entered } = placed;
+  if (entered.added > 0) {
+    const waiting = entered.waitlisted > 0 ? `, ${entered.waitlisted} of them to the waiting list` : "";
+    await logAudit(eventId, "roster-entered", `Added ${entered.added} from the club roster in one press${waiting}. Left out: ${leftOut.length}.`);
+  }
+  return { ...(await afterEntry(eventId, entered)), alreadyIn, leftOut };
 }
 
 /* ── The club handicap a member's own cards support ───────────────────────── */

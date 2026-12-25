@@ -1643,7 +1643,9 @@ export function RegistrationClient({
 
       <div className="page-split" style={{ display: "grid", gridTemplateColumns: "340px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <RosterPicker candidates={roster} eventName={event.name} locked={!!doors.add} />
+        {/* The whole roster in one press is a list, and a list is shut once the tournament is published (`bulk`). */}
+        <RosterPicker candidates={roster} eventName={event.name} locked={!!doors.add}
+          whole={doors.add || doors.bulk ? null : { places: unlimited ? null : Math.max(0, event.capacity - confirmed.length) }} />
         <div className="card elev-sm" style={{ gap: 10 }}>
           <span className="card-title" style={{ fontSize: 15 }}>Add someone new</span>
           <p className="text-muted" style={{ fontSize: 13, margin: "-4px 0 0" }}>

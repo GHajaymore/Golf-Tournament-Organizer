@@ -478,6 +478,20 @@ export function orgSetupState(facts: OrgSetupFacts): OrgSetupState {
 }
 
 /**
+ * What the one create asks of the club's setup, the same on Home and on Events (R5b: the club's name is asked wherever it is
+ * owed, not only at the gate): whether its name is one somebody chose, the steps still waiting, and its kind and country's words.
+ */
+export function createFactsOf(facts: OrgSetupFacts | null) {
+  return {
+    organizationNamed: facts?.named ?? false,
+    clubSteps: (facts ? orgSetupState(facts).outstanding : []).map((s) => ({ key: s.key, title: s.title, href: s.href })),
+    orgKind: facts?.kind ?? "",
+    orgCountry: facts?.country ?? "",
+    orgNoun: facts?.communityNoun ?? "",
+  };
+}
+
+/**
  * "name your society and add your members", from the steps themselves.
  *
  * Lower-cased from the step titles rather than written out a second time: a

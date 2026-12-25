@@ -1,6 +1,6 @@
 [
 {"k":"guide:start","t":"Part 1 - Before your first tournament","w":4},
-{"k":"guide:start:p:straight after you sign up and type back","t":"straight after you sign up and type back the emailed code, the screen you land on asks for your first tourname","w":93},
+{"k":"guide:start:p:straight after you sign up and type back","t":"straight after you sign up and type back the emailed code, the screen you land on asks for your first tourname","w":99},
 {"k":"guide:start:h:club settings","t":"club settings","w":2},
 {"k":"guide:start:where:club → club settings (or {community} settings)","t":"club → club settings (or {community} settings)","w":7},
 {"k":"guide:start:p:club settings shows one section at a time.","t":"club settings shows one section at a time. the row at the top picks it: name & branding, colour, house default","w":44},
@@ -20,7 +20,7 @@
 {"k":"guide:start:steps:to enter members into the open tournament, tick","t":"to enter members into the open tournament, tick them and press add n to ‹tournament›.","w":15},
 {"k":"guide:start:steps:someone who has played can't be removed —","t":"someone who has played can't be removed — use set inactive so their results stay intact.","w":16},
 {"k":"guide:start:steps:an active member who signs in with the","t":"an active member who signs in with the email on the roster sees the club's tournaments straight away — no invi","w":27},
-{"k":"guide:start:steps:the list is never asked for before your","t":"the list is never asked for before your first tournament. entries offers import members in add from the club r","w":105},
+{"k":"guide:start:steps:the list is never asked for before your","t":"the list is never asked for before your first tournament. entries offers import members in add from the club r","w":113},
 {"k":"guide:start:steps:each member also has my season in the","t":"each member also has my season in the player app, reached from events: their own tournaments, rounds, places, ","w":51},
 {"k":"guide:start:tip:a member with no handicap shows no index","t":"a member with no handicap shows no index yet, never 0 — a blank handicap is not scratch.","w":18},
 {"k":"guide:start:h:staff","t":"staff","w":1},
@@ -51,8 +51,8 @@
 {"k":"guide:create:tip:a hole the round's card has no par","t":"a hole the round's card has no par for scores no stableford points, and on a round played off handicap a hole ","w":152},
 {"k":"guide:create:h:or set it up yourself","t":"or set it up yourself","w":5},
 {"k":"guide:create:where:club → tournaments","t":"club → tournaments","w":3},
-{"k":"guide:create:steps:type a name under create a new tournament.","t":"type a name under create a new tournament.","w":8},
-{"k":"guide:create:steps:choose how is it played? — a single","t":"choose how is it played? — a single round, a series of rounds, or a knockout.","w":16},
+{"k":"guide:create:steps:type a name under create a new tournament.","t":"type a name under create a new tournament.","w":18},
+{"k":"guide:create:steps:choose how is it played? — a single","t":"choose how is it played? — a single round, a series of rounds, or a knockout.","w":29},
 {"k":"guide:create:steps:choose start from: a template, or one of","t":"choose start from: a template, or one of your past tournaments to copy (settings carry over, scores never do).","w":64},
 {"k":"guide:create:steps:press create tournament. a new tournament opens on","t":"press create tournament. a new tournament opens on entries, ready for open entries; the dashboard is one press","w":28},
 {"k":"guide:create:h:copy last event","t":"copy last event","w":3},
@@ -871,7 +871,7 @@
 {"k":"redesign:players:playersroom","t":"Players - Players: who plays, and in what groups","w":7,"rep":[]},
 {"k":"redesign:players:playersroom:p:players keeps who is in the tournament and","t":"players keeps who is in the tournament and how they are divided, in four tabs along the top: entries, flights,","w":47},
 {"k":"redesign:players:playersroom:where:players → entries, flights, teams, cup teams","t":"players → entries, flights, teams, cup teams","w":7},
-{"k":"redesign:players:playersroom:steps:on entries, add a player, approve an entry","t":"on entries, add a player, approve an entry or move someone off the waiting list. how players get in (how they ","w":38},
+{"k":"redesign:players:playersroom:steps:on entries, add a player, approve an entry","t":"on entries, add a player, approve an entry or move someone off the waiting list. how players get in (how they ","w":49},
 {"k":"redesign:players:playersroom:steps:on flights, divide the field into flights and","t":"on flights, divide the field into flights and name them, and move a player from one flight to another. a late ","w":40},
 {"k":"redesign:players:playersroom:steps:on teams, name each side and say who","t":"on teams, name each side and say who is on it, round by round. in an interclub league the clubs' pairs for the","w":37},
 {"k":"redesign:players:playersroom:steps:on cup teams, make the cup's two teams","t":"on cup teams, make the cup's two teams and put each player on one. the cup's scoreboard and lineups stay on th","w":25},
@@ -1502,5 +1502,7 @@
 {"k":"help:contact-support:open your account.","t":"open your account.","w":3},
 {"k":"help:contact-support:under need a hand? tap contact","t":"under need a hand? tap contact support.","w":7},
 {"k":"help:contact-support:your email app opens, ready to","t":"your email app opens, ready to write to us.","w":9},
-{"k":"help:contact-support:say what you were doing and","t":"say what you were doing and what you saw.","w":9}
+{"k":"help:contact-support:say what you were doing and","t":"say what you were doing and what you saw.","w":9},
+{"k":"guide:field:p:put the whole roster in with one press.","t":"put the whole roster in with one press. on entries, add from the club roster has one button for everybody, wit","w":149},
+{"k":"redesign:events:startevent:p:home has it too. with nothing on at","t":"home has it too. with nothing on at the club, the whole card is on home, under what's next, and create tournam","w":39}
 ]

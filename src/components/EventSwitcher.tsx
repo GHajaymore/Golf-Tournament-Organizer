@@ -3,7 +3,7 @@ import { useId, useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { switchEvent, createEvent, cloneEvent, deleteEvent } from "@/app/actions/tournament";
 import { templateFor, DEFAULT_TEMPLATE_KEY } from "@/lib/tournament-templates";
-import { startFromGroups, copiedEventId } from "@/lib/domain/start-from";
+import { startFromGroups, copiedEventId, shapeToOpenOn } from "@/lib/domain/start-from";
 import { TOURNAMENT_SHAPES, type TournamentShape } from "@/lib/tournament-shape";
 import { Icon } from "./Icon";
 import { CopyThisEvent } from "./create/CopyThisEvent";
@@ -132,10 +132,15 @@ export function EventSwitcher({
    * qualification screens exist at all — so a club medal built from here
    * arrived dressed as a league, with two screens it would never use.
    *
-   * Empty, not preselected, for the same reason `/choose` no longer
-   * preselects: a default answer to "how is it played" is the app deciding.
+   * It opens on a single round (`shapeToOpenOn`), said in the box and changed
+   * there, and follows what they start from until they answer it themselves.
    */
-  const [shape, setShape] = useState<TournamentShape | "">("");
+  const [shape, setShape] = useState<TournamentShape | "">(() => shapeToOpenOn(DEFAULT_TEMPLATE_KEY));
+  const [shapeAnswered, setShapeAnswered] = useState(false);
+  const startFrom = (from: string) => {
+    setSource(from);
+    if (!shapeAnswered) setShape(shapeToOpenOn(from));
+  };
   /**
    * Whose tournament this is, when there is a choice.
    *
@@ -435,7 +440,7 @@ export function EventSwitcher({
 
       {!createSlot && (
       <>
-      <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4 }}>
+      <div id="new-tournament" style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--color-divider)", paddingTop: 12, marginTop: 4, scrollMarginTop: 80 }}>
         <div className="field" style={{ flex: 1, minWidth: 220 }}>
           <label htmlFor={`${fid}-name`}>Create a new tournament</label>
           <input id={`${fid}-name`} className="input" value={name} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && create()} placeholder="e.g. Club Championship 2026" />
@@ -447,7 +452,7 @@ export function EventSwitcher({
               and the two had drifted into different answers to the same
               question: this one offered a copy and no suggestions, that one
               offered suggestions and no copy. */}
-          <select id={`${fid}-source`} className="input" value={source} onChange={(e) => setSource(e.target.value)}>
+          <select id={`${fid}-source`} className="input" value={source} onChange={(e) => startFrom(e.target.value)}>
             {startFromGroups({ copyable, shape, orgKind: listFor }).map((group) => {
               const options = group.options.map((o) => (
                 <option key={o.value} value={o.value}>{o.label}</option>
@@ -491,7 +496,10 @@ export function EventSwitcher({
               id={`${fid}-shape`}
               className="input"
               value={shape}
-              onChange={(e) => setShape(e.target.value as TournamentShape | "")}
+              onChange={(e) => {
+                setShapeAnswered(true);
+                setShape(e.target.value as TournamentShape | "");
+              }}
             >
               <option value="">Choose…</option>
               {TOURNAMENT_SHAPES.map((s) => (

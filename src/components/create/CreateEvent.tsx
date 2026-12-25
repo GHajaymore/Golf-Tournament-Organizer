@@ -51,8 +51,8 @@ import { RetentionNotice } from "./RetentionNotice";
 import { useKeepingPreview } from "@/lib/use-keeping-preview";
 import "./create.css";
 
-/** The three doors that draw this form, and only they (`one-create-three-doors.test.ts`). It owns no route. */
-export type CreateDoor = "gate" | "events" | "new";
+/** The four doors that draw this form, and only they (`one-create-four-doors.test.ts`). It owns no route. */
+export type CreateDoor = "gate" | "events" | "new" | "home";
 
 /**
  * THE ONE CREATE, IN THE NEW LOOK (RD-06; behind the `events` switch): one card of four answers, each already answered with its
@@ -73,8 +73,8 @@ export type CreateDoor = "gate" | "events" | "new";
  * so the club-first gate, the plan's limits and the one-name rule are one rule each. The rows are READ from the draft that writer
  * stores (`create-rows.ts`), never worked out here.
  *
- * IT IS MOUNTED BY THREE DOORS (the gate `/choose`, `/tournaments`, `/new`), each only while `shown.has("events")`; switched off,
- * each door draws today's body, byte for byte.
+ * IT IS MOUNTED BY FOUR DOORS (the gate `/choose`, `/tournaments`, `/new`, and Home while nothing is on at the club), each only
+ * while `shown.has("events")`; switched off, each door draws its own body without it.
  */
 export function CreateEvent({
   door,
@@ -108,11 +108,12 @@ export function CreateEvent({
   // Set once React has the page, so a spec (or a fast thumb) never presses a form that is only markup: `data-create-live`.
   const [live, setLive] = useState(false);
   useEffect(() => setLive(true), []);
-  // Events has its own h1 over the list.
-  const level = door === "events" ? 2 : 1;
+  // Events and Home have an h1 of their own.
+  const level = door === "events" || door === "home" ? 2 : 1;
 
   return (
-    <div className="cr-wrap" data-create-event={door} data-create-live={live ? "true" : "false"} style={{ marginTop: door === "gate" && first ? 0 : 18 }}>
+    // The address Home's "Create tournament" opens on Events, whichever form is drawn there (`EventSwitcher` gives its own the same one).
+    <div id={door === "events" ? "new-tournament" : undefined} className="cr-wrap" data-create-event={door} data-create-live={live ? "true" : "false"} style={{ marginTop: (door === "gate" && first) || door === "home" ? 0 : 18, scrollMarginTop: 80 }}>
       {contexts.length > 1 && (
         <div className="field" style={{ marginBottom: 14 }}>
           <label htmlFor={`${fid}-org`}>Who is this for?</label>
