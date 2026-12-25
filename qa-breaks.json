@@ -1,0 +1,388 @@
+[
+ {
+  "what": "C1: a blank card over a Final result in a closed round asks nothing of the draw. Red: K1 and K3 of ROW 12",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (from && rulingOnTappedHoles(owner, JSON.stringify(clean), from, roundHoles).then === \"leave\") return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };",
+  "to": "    if (from && rulingOnTappedHoles(owner, JSON.stringify(clean), from, roundHoles).then === \"leave\") return { ok: true, match: heldAs(owner) };",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C2: the same answer leaves the match out. Red: K1, K2 and K3 of ROW 12",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    if (from && rulingOnTappedHoles(owner, JSON.stringify(clean), from, roundHoles).then === \"leave\") return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)), match: heldAs(owner) };",
+  "to": "    if (from && rulingOnTappedHoles(owner, JSON.stringify(clean), from, roundHoles).then === \"leave\") return { ok: true, ...(await savedAgain(session, eventId, owner.stageId)) };",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B1: a match cleared in a closed round asks nothing of the draw. Red: ROW 11, both controls that ask it, W1 and W2",
+  "file": "src/app/actions/tournament.ts",
+  "from": "  await logAudit(eventId, \"match.clear\", \"Score cleared\", { matchId });\n  const draw = await drawAgainIfClosed(eventId, match.stageId);",
+  "to": "  await logAudit(eventId, \"match.clear\", \"Score cleared\", { matchId });\n  const draw = null as string | null;",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A1: a tapped hole's write no longer asks for the concession it read. Red: the control 'a HOLE tapped on zz-Bea's phone in that moment is kept on the card, and the concession stands'",
+  "file": "src/lib/services/tapped-holes-write.ts",
+  "from": "holes: row.holes, forfeitedBy: row.forfeitedBy, scoreStatus: { not: \"confirmed\" } },",
+  "to": "holes: row.holes, scoreStatus: { not: \"confirmed\" } },",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A2: the desk's and the player app's result no longer asks for the concession it read. Red: the signed-in phone's five and the desk's one (re-aimed at the join of the desk and the phone)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "} : {}), ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom",
+  "to": "} : {}), ...(clears ? { absentSide: match.absentSide } : {}), ...(startedFrom",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A3: the round code's result no longer asks for the concession it read. Red: the round code's five (re-aimed at the join of the desk and the phone)",
+  "file": "src/app/actions/play.ts",
+  "from": "scoreStatus: { not: \"confirmed\" }, ...(clears ? { forfeitedBy: match.forfeitedBy, absentSide: match.absentSide } : {}), ...(startedFrom",
+  "to": "scoreStatus: { not: \"confirmed\" }, ...(clears ? { absentSide: match.absentSide } : {}), ...(startedFrom",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A7: the line for the Committee is left out. Red: both phones' five (re-aimed at the join of the desk and the phone)",
+  "file": "src/lib/services/final-result.ts",
+  "from": "if (told.line === null) return { ...told.answer, match: heldAs(row) };",
+  "to": "if (told.line !== undefined) return { ...(told.line === null ? told.answer : clubHasEveryFigure(told.answer)), match: heldAs(row) };",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A8: a player is asked whether to replace the concession. Red: both phones' five",
+  "file": "src/lib/services/final-result.ts",
+  "from": "  if (phoneOf === null) {",
+  "to": "  if (phoneOf !== \"\") {",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A9: a second desk is told and not asked. Red: the desk's one",
+  "file": "src/lib/services/final-result.ts",
+  "from": "error, changed: { holes: holesIn(row.holes), result: true, conceded: true } }",
+  "to": "error }",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A10: the winner and the side that conceded are the wrong way round. Red: both phones' five, and the desk's sentence in the unit test",
+  "file": "src/lib/services/final-result.ts",
+  "from": "side === \"A\" ? [names.a, names.b] : [names.b, names.a]",
+  "to": "side === \"B\" ? [names.a, names.b] : [names.b, names.a]",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ],
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "A12: the new line has no heading in Recent changes, so it goes under Other",
+  "file": "src/lib/domain/change-kind.ts",
+  "from": "  \"match.result-not-taken\",\n",
+  "to": "  // none\n",
+  "unit": [
+   "src/lib/__tests__/every-change-has-a-heading.test.ts"
+  ]
+ },
+ {
+  "what": "A13: an organizer on a phone is asked a question that does not say who conceded. Red: 'on a phone: told the same words' (re-aimed at the join of the desk and the phone)",
+  "file": "src/app/actions/tournament.ts",
+  "from": "return saved.changed?.conceded ? { ...saved, changed: undefined, forGood: true } : saved;",
+  "to": "return saved;",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "A15: the desk's refusal does not say who conceded. Red: 'at the desk' and 'on a phone'",
+  "file": "src/lib/services/final-result.ts",
+  "from": "since you opened it: ${gave} conceded. Reload to see it.",
+  "to": "since you opened it. ${gave && \"\"}Reload to see it.",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "B2: the step after a Clear throws where it could wait no longer. Red: W1 and W2 of ROW 11",
+  "file": "src/app/actions/tournament.ts",
+  "from": "await goOnIfBusy(() => handicapsFollowAgain(eventId, match.stageId));",
+  "to": "await handicapsFollowAgain(eventId, match.stageId);",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "B3: any fault of that step is let go in silence, not only a busy one. Red: ROW 11's control 'a fault of another kind in that step is not let go in silence'",
+  "file": "src/app/actions/tournament.ts",
+  "from": "await goOnIfBusy(() => handicapsFollowAgain(eventId, match.stageId));",
+  "to": "await handicapsFollowAgain(eventId, match.stageId).catch(() => undefined);",
+  "audit": [
+   "src/lib/__tests__/a-corrected-card-meets-a-close-or-a-busy-tournament.audit.test.ts"
+  ]
+ },
+ {
+  "what": "G2 (Golf): a page that says nothing is read as one that drew the concession. Red: the table's staff rows of undefined, and case 17",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "cleanShowed(input.drew) ?? \"\";",
+  "to": "cleanShowed(input.drew) ?? concessionMark(row);",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "G4 (Golf): the yes says what the page drew, not the concession its question named. Red: the screen's row of a yes",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "concession = concessionMark(res.match ?? {});",
+  "to": "concession = concessionMark(m);",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ },
+ {
+  "what": "P1: a row of results is written without asking for the concession it read. Red: case 13, conceded as the file goes in",
+  "file": "src/app/actions/tournament.ts",
+  "from": "...(cup ? {} : { forfeitedBy: now.forfeitedBy, absentSide: now.absentSide }) },",
+  "to": "...(cup ? {} : { absentSide: now.absentSide }) },",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "P2: a row of results is not read a second time where its write changed nothing, so it is said to be busy and not to be conceded. Red: case 13, conceded as the file goes in",
+  "file": "src/app/actions/tournament.ts",
+  "from": "i < 5 && filed === 0",
+  "to": "i < 1 && filed === 0",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "P3: where the write changed nothing, the concession that landed is not asked about. Red: both phones and the desk, told of a change and not of who conceded",
+  "file": "src/lib/services/final-result.ts",
+  "from": "  if (standing === \"stands\") return overConcession({ standing, row, writing, phoneOf });",
+  "to": "  if (standing === \"stands\" && total < 0) return overConcession({ standing, row, writing, phoneOf });",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts",
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "P4: where the write changed nothing, the rule is asked of the match the door read. Red: the name changed as a yes is saved",
+  "file": "src/lib/services/final-result.ts",
+  "from": "concessionStands({ row, by, drew, cup })",
+  "to": "concessionStands({ row: match, by, drew, cup })",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "P5: the same result over a concession the page drew is answered as saved already, so the wrong name is never put right. Red: the same result takes the concession off",
+  "file": "src/app/actions/tournament.ts",
+  "from": "undoesConcession: standing === \"may-go\"",
+  "to": "undoesConcession: standing === \"may-go\" && total < 0",
+  "unit": [
+   "src/lib/__tests__/the-same-result-takes-a-concession-off.test.ts"
+  ]
+ },
+ {
+  "what": "P6: a cup's concession refuses the result. Red: the table's cup rows, and case 15",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "if (cup) return \"kept-in-cup\";",
+  "to": "if (cup) return \"stands\";",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "P7: a concession taken back since the page drew it is nothing to ask about, so the result is written. Red: the table's row, both doors' copy, and case 12",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "return drew === \"\" || cup ? \"none\" : \"gone\";",
+  "to": "return drew === \"\" || cup ? \"none\" : \"none\";",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts",
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "S1 (sweep): the desk's holes take a concession off by themselves. Red: the sweep's table",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: owner.forfeitedBy, also: await clearsConcession(matchId) }),",
+  "to": "      ...scoreOverConcession({ holes: clean, startHole, forfeitedBy: owner.forfeitedBy, also: await clearsConcession(matchId) }),\n      ...(await clearsConcession(matchId)),",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "S2 (sweep): the file of results has a rule of its own. Red: the sweep's row of who asks",
+  "file": "src/app/actions/tournament.ts",
+  "from": "if (concessionStands({ row: now, by: \"file\", drew: undefined, cup }) === \"stands\") {",
+  "to": "if (now.forfeitedBy !== \"\" && !cup) {",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "C2 (review 2): Recent changes has a line for every time the phone sent it. Red: one line, on the phone and on real rows",
+  "file": "src/lib/services/final-result.ts",
+  "from": "if (!there) await logAudit(",
+  "to": "if (!there || line !== \"\") await logAudit(",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C3 (review 2): a second concession is taken for the first, and what is sent over it leaves no line. Red: 'a second concession is a ruling of its own'",
+  "file": "src/lib/services/final-result.ts",
+  "from": "...(row.scoredAt ? { createdAt",
+  "to": "...(row.scoredAt && line === \"\" ? { createdAt",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C4 (review 3): a pair that did not turn up is marked as one that conceded, so a yes about a concession wipes who was not there. Red: the table, and the pair marked while the question is open",
+  "file": "src/lib/domain/concession-stands.ts",
+  "from": "return lostByAbsence(m) ? `absent:${m.forfeitedBy}` : (m.forfeitedBy ?? \"\");",
+  "to": "return lostByAbsence(m) ? `${m.forfeitedBy}` : (m.forfeitedBy ?? \"\");",
+  "unit": [
+   "src/lib/__tests__/concession-stands.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "C5 (review 4): the line that cannot be written fails a save that is in, and the day, the prizes and the draw do not follow. Red: 'the line for Recent changes cannot be written'",
+  "file": "src/lib/services/final-result.ts",
+  "from": "console.error(\"a concession was replaced and Recent changes has no line of it\", err);",
+  "to": "throw err;",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "C6 (review 5): the line leaves out the Nassau's nines. Red: the two rows of the nines",
+  "file": "src/lib/services/final-result.ts",
+  "from": "const nines = [...nine(\"front\"), ...nine(\"back\")];",
+  "to": "const nines = [...nine(\"front\"), ...nine(\"back\")].slice(0, 0);",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "C7: a card kept on the phone says Not saved twice when it is opened again. Red: KC12",
+  "file": "src/components/usePendingCard.ts",
+  "from": "setRefusal(reasonOnly(notTaken?.words ?? \"\"));",
+  "to": "setRefusal(notTaken?.words ?? \"\");",
+  "unit": [
+   "src/lib/__tests__/a-kept-card-is-shown-and-never-sent.test.tsx"
+  ]
+ },
+ {
+  "what": "C8: an absence replaced by staff leaves a line that somebody conceded. Red: 'a page that drew a pair not turning up'",
+  "file": "src/lib/services/final-result.ts",
+  "from": "if (side === null || lostByAbsence(match)) return;",
+  "to": "if (side === null) return;",
+  "unit": [
+   "src/lib/__tests__/a-concession-meets-the-committees-own-press.test.ts"
+  ]
+ },
+ {
+  "what": "D4: Score entry's page is not told who was not there. Red: the row that reads the page",
+  "file": "src/app/(app)/entry/page.tsx",
+  "from": "            absentSide: m.absentSide,\n",
+  "to": "            absentSide: m.absentSide && undefined,\n",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-until-the-card-is-won.test.ts"
+  ]
+ },
+ {
+  "what": "D5: a result pressed by hand on a phone does not say what its page drew, so staff can never put a wrong name right there. Red: the hand press",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "madeInAt(props.kept), m.concession);",
+  "to": "madeInAt(props.kept), \"\");",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The match card opened again says nothing of a concession, after a refusal that said to reload and see it",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "      {conceded && (\n",
+  "to": "      {conceded && holeCount < 0 && (\n",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The card names the other side as the one that conceded",
+  "file": "src/components/MatchKeeper.tsx",
+  "from": "conceded?.side === \"B\"",
+  "to": "conceded?.side === \"A\"",
+  "unit": [
+   "src/lib/__tests__/a-concession-stands-on-the-phone.test.tsx"
+  ]
+ },
+ {
+  "what": "The club never tells the card who conceded [rewritten 25 Dec: it would not compile]",
+  "file": "src/lib/services/match-card.ts",
+  "from": "concededBy: gave === null ? null : {",
+  "to": "concededBy: gave === null || match.id !== \"\" ? null : {",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A file's row over a pair that did not turn up says that it conceded",
+  "file": "src/lib/services/final-result.ts",
+  "from": "${lostByAbsence(match) ? \"did not",
+  "to": "${!match.eventId ? \"did not",
+  "unit": [
+   "src/lib/__tests__/a-file-of-cards-wipes-no-match.test.ts"
+  ]
+ },
+ {
+  "what": "D7: the card every phone is drawn from does not say whose concession it shows. Red: the row of the card",
+  "file": "src/lib/services/match-card.ts",
+  "from": "gave === null ? \"\" : concessionMark(match),",
+  "to": "\"\",",
+  "audit": [
+   "src/lib/__tests__/a-concession-and-a-typed-result-meet.audit.test.ts"
+  ]
+ }
+]
