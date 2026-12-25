@@ -1,0 +1,72 @@
+[
+ {
+  "what": "browser 24: held equal to the one waiting moves with it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "!waits && sameMatch(held, was.shown)",
+  "to": "sameMatch(held, was.shown)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 26: kept not named",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const under = held.laid ?? held.kept;",
+  "to": "const under = held.laid;",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 36: again while out",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "again && now.out.length === 0 && sidesAsHeld(now)",
+  "to": "again && sidesAsHeld(now)",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 37: again enters it afresh",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "? sent(all, again, \"again\", again)",
+  "to": "? sent(all, again, \"again\")",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 40: kept back drawn over another's",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "if (held.kept && ours && !sidesAsHeld(now))",
+  "to": "if (held.kept && !sidesAsHeld(now))",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 41: held drawn as worked",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "tapped: held.byHand && held.result === null };",
+  "to": "tapped: false };",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "browser 45: moved forgets what waits under it",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "...(over ? NONE : {}) },\n    gone: off",
+  "to": "...(over ? {} : NONE) },\n    gone: off",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ }
+]
