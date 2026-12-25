@@ -1134,6 +1134,25 @@ describe.each<[Kind, string]>([["holes", "match-a:m1"], ["scores", "bea:m1"]])("
     expect(phone.kept.has(keyOf(id))).toBe(false);
     expect(records(), "said on the card, and kept to be said again").toEqual([]);
   });
+
+  it("CONTROL (green on the base). The last word stands over an answer heard after it: a first send that failed late does not put the card back on its way", async () => {
+    club.answer = "hold";
+    await open(card(kind, { door: "me", on: "bea" }));
+    enter();
+    await wait(1_000);
+    const first = club.release;
+    // Out for longer than a send is waited for (20 seconds), and the signal comes back: the same card goes again.
+    await wait(21_000);
+    await signal(false);
+    await signal(true);
+    expect(club.heard, "CONTROL: a send taken for lost was not followed by another").toHaveLength(2);
+    await act(async () => club.release("told"));
+    await wait(10);
+    // No answer at all, so the club may hold it: with no last word said, that is a reason to send the club's card once more.
+    await act(async () => first("fault"));
+    await wait(60_000);
+    expect(club.heard, "sent again after the club's last word").toHaveLength(2);
+  });
 });
 
 /** The tapped card's half is row 36 of part 1's own test (the header). */
