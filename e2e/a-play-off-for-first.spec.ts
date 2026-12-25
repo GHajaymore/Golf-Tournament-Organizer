@@ -30,7 +30,10 @@ import { readList, staffBoard, totalNote, onTheScoreboard, leadersOnToday } from
  * committee says otherwise: before anything is said both finalists are T1 and the others 3rd and 4th; the box
  * asks; the play-off's winner is first, the other second, on the organizer's board, the public's, the report, the prize
  * picker, the honours board and a player's phone; and TAKEN BACK (Reopen, complete, "Change", "They share first place")
- * the boards go back to sharing. Par here is the fixture's 71 (CARD_PARS), handicap 0: the medal card is par + the extras
+ * the boards go back to sharing. The final has a $10.00 side game on the match (25 Dec): on the winner's own Money it waits for
+ * the play-off, pays him $10.00 as soon as that is saved, and waits again once it is taken back. It is read before the results are
+ * made final: a tournament completed before the rule's own day keeps the old figures (`the-money-of-a-match-that-ended-early.audit`
+ * has the completed ones). Par here is the fixture's 71 (CARD_PARS), handicap 0: the medal card is par + the extras
  * named in `HALVED_CARDS`, so the four gross rows are 71, 72, 74 and 89, worked by hand.
  */
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -169,6 +172,8 @@ test("a halved final: first place is shared until the play-off is said, then eve
     // Played and halved: eighteen holes, none won.
     await rf.prisma.match.updateMany({ where: { eventId: event.id, stageId: final.id }, data: { holes: JSON.stringify(Array(18).fill("H")), scoreStatus: "confirmed" } });
     await rf.prisma.stage.update({ where: { id: final.id }, data: { closedAt: new Date() } });
+    // $10.00 a player on the match, the ordinary way.
+    await rf.prisma.sideGame.create({ data: { eventId: event.id, stageId: final.id, kind: "match", buyInCents: 1000, entryMode: "opt-out" } });
 
     const halved = `${p1} and ${p2} halved the final, so they share first place.`;
     const playoff = `${p2} won the final in a play-off at the 2nd extra hole, beating ${p1}.`;
@@ -195,6 +200,23 @@ test("a halved final: first place is shared until the play-off is said, then eve
     expect((await staffBoard(page)).map((r) => r.gross), "the gross column is not the hand-worked 71, 72, 74, 89").toEqual(["71", "72", "74", "89"]);
     await onPublicBoard(shared, "a halved final does not share first place");
 
+    // 1b. The second finalist's own Money: the side game on the match waits for the play-off, and his $10.00 is still in it.
+    const { session } = await rf.memberSession(event.id, `${mark}-p1@example.invalid`, p2);
+    await rf.signInWith(phone, baseURL!, session, event.id);
+    const me = await phone.newPage();
+    watchPageErrors(me, errors, "player");
+    const pots = me.locator("section.card", { has: me.getByText("The pots", { exact: true }) });
+    const opensMoney = async () => {
+      await me.goto(`/me/money?bust=${Date.now()}`);
+      await expect(me.getByRole("heading", { level: 1, name: "Money", exact: true }), "the player's Money has not drawn").toBeVisible({ timeout: 30_000 });
+      await expect(pots, "the pots card has not drawn").toBeVisible();
+    };
+    await opensMoney();
+    await expect(pots, "his Money does not say what the side game waits for").toContainText(`${p1} v ${p2} is level after 18. The side game on the match waits for the play-off.`);
+    await expect(pots, "his stake is not said to be still in").toContainText(/\$10(\.00)? in/);
+    await expect(pots, "a round whose every hole is in is said to be still being played").not.toContainText("Still being played");
+    await expect(pots, "an amount is shown before the play-off").not.toContainText(/[-+−]\s?\$/);
+
     // 2. The box asks, in its own words, and does not call a halved final a countback.
     await page.goto(`/dashboard?bust=${Date.now()}`);
     await pressComplete(page);
@@ -214,6 +236,10 @@ test("a halved final: first place is shared until the play-off is said, then eve
     await box.getByLabel("Where it ended (optional)").fill("2nd extra hole");
     await box.getByRole("button", { name: "Save", exact: true }).click();
     await expect(line, "the box does not say who won the play-off").toHaveText(`First place: ${p2}, who won the play-off.`, { timeout: 30_000 });
+    // The side game on the match is his: the other finalist's $10.00.
+    await opensMoney();
+    await expect(pots, "the play-off's winner is not up by the $10.00 on the match").toContainText(/You(’|')re up.*\+\$10(\.00)?/);
+    await expect(pots, "the side game still waits for a play-off that is settled").not.toContainText("waits for the play-off");
     await box.getByRole("button", { name: "Make results final" }).click();
     const status = async () => (await rf.prisma.event.findUniqueOrThrow({ where: { id: event.id } })).status;
     await expect.poll(status, { timeout: 30_000, message: "the results were not made final" }).toBe("completed");
@@ -264,10 +290,6 @@ test("a halved final: first place is shared until the play-off is said, then eve
       .toEqual([[players[1].id, "Won the play-off at the 2nd extra hole"]]);
 
     // 8. The winner's phone: Today's Leaders and the Board.
-    const { session } = await rf.memberSession(event.id, `${mark}-p1@example.invalid`, p2);
-    await rf.signInWith(phone, baseURL!, session, event.id);
-    const me = await phone.newPage();
-    watchPageErrors(me, errors, "player");
     await me.goto(`/me?bust=${Date.now()}`);
     const leaders = await leadersOnToday(me);
     await expect(leaders.getByText("Position 1, you,"), "the winner's own Today does not put them first").toBeVisible({ timeout: 30_000 });
@@ -286,6 +308,9 @@ test("a halved final: first place is shared until the play-off is said, then eve
     await pressRadio(box.getByRole("radio", { name: /They share first place/ }));
     await box.getByRole("button", { name: "Save", exact: true }).click();
     await expect(line, "taking the play-off back did not share first place again").toHaveText(halved, { timeout: 30_000 });
+    await opensMoney();
+    await expect(pots, "taken back, the side game on the match does not wait for a play-off again").toContainText("The side game on the match waits for the play-off.");
+    await expect(pots, "the side game went on paying after the play-off was taken back").not.toContainText(/\+\s?\$/);
     await box.getByRole("button", { name: "Make results final" }).click();
     await expect.poll(status, { timeout: 30_000, message: "the results were not made final again" }).toBe("completed");
     await onStaffBoard(shared, "after the play-off is taken back first place is not shared");

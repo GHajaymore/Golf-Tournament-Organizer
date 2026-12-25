@@ -1,0 +1,171 @@
+import "dotenv/config";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PrismaClient } from "@prisma/client";
+import { LEVEL, moneyClub, type MoneyEvent, type Who } from "./money-fixture";
+import { MATCH_ENDINGS_FROM } from "../domain/rule-dates";
+
+/**
+ * THE MONEY OF A MATCH THAT ENDED EARLY, ON REAL ROWS (F1, 25 Dec 2026). The arithmetic of all sixteen hard cases is worked by
+ * hand in `domain/__tests__/the-money-of-a-match-that-ended-early.test.ts`; this is the join: the concession, the absence, the
+ * round's type and the play-off the organizer named, as they are stored, reaching the settle-up, the Nassau board and the report
+ * TOGETHER. The numbers of the cases are that table's. $10 a player on the match and $10 on each leg of the Nassau.
+ *
+ *   npx vitest run --config vitest.audit.config.ts src/lib/__tests__/the-money-of-a-match-that-ended-early.audit.test.ts
+ */
+let session: Record<string, string> | null = null;
+vi.mock("@/lib/auth", () => ({ getSession: async () => session, setActiveEvent: async () => {} }));
+vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: (fn: unknown) => fn }));
+vi.mock("@/lib/services/board-refresh", () => ({ boardChanged: () => {} }));
+
+const { settleFirstPlace } = await import("@/app/actions/first-place");
+const { applyMatchResult, forfeitMatch } = await import("@/app/actions/tournament");
+const { moneyFor, roundMoneyFor } = await import("../services/expenses");
+const { nassauBoard } = await import("../services/points-standings");
+const { eventReport } = await import("../services/event-report");
+
+const prisma = new PrismaClient();
+const TAG = "zz-audit-early-money";
+const club = moneyClub(prisma, TAG);
+beforeAll(club.open, 60_000);
+beforeEach(() => {
+  session = null;
+});
+afterAll(async () => {
+  try {
+    await club.scrub();
+  } finally {
+    await prisma.$disconnect();
+  }
+});
+
+/** The organizer, at the desk. */
+const theSecretaryOf = (e: MoneyEvent) => {
+  session = { eventId: e.eventId, email: `${TAG}-sec@example.invalid`, name: `${TAG} secretary`, role: "admin", viewRole: "admin", userId: "", accountId: "" };
+};
+
+/** What the three readers say of one round's first match: Ann's settle-up, who has each leg on the board, and who won in the report. */
+async function readers(e: MoneyEvent, stageId: string) {
+  const [match] = await nassauBoard(e.eventId, stageId);
+  const leg = (key: string) => {
+    const result = match.outcome.segments.find((s) => s.key === key)?.result;
+    return result?.complete ? result.winner : null;
+  };
+  const lines = (await eventReport(e.eventId))!.sideGames.filter((g) => g.title.startsWith("The match")).flatMap((g) => g.winners.map((w) => w.detail));
+  return { annCents: (await moneyFor(e.eventId, e.email("Ann"))).gamesCents, front: leg("front"), back: leg("back"), eighteen: leg("overall"), report: lines };
+}
+const bothGames = async (e: MoneyEvent, stageId: string) => {
+  await e.game(stageId, "match");
+  await e.game(stageId, "nassau");
+};
+const toAnn = [`to ${TAG} Ann`];
+
+/** Ann up after nine, level after eighteen. */
+const LEVEL_CARD = "AHHHHHHHHBHHHHHHHH";
+/** Ann 2 up after sixteen; the last two are Bea's. */
+const LATE_HOLES = "AHHHHHHHHAHHHHHHBB";
+
+describe("a concession on a card that is level", () => {
+  it("case 2, a round robin that stays level: the match, the front and the eighteen are Ann's, the back is Bea's", async () => {
+    const e = await club.event();
+    const { stageId } = await e.singles([["Ann", "Bea", LATE_HOLES, "Bea"]]);
+    await bothGames(e, stageId);
+    // Match +10; Nassau +10, -10, +10.
+    expect(await readers(e, stageId)).toEqual({ annCents: 2000, front: "A", back: "B", eighteen: "A", report: toAnn });
+  });
+
+  it("case 3, a single match, which goes to extra holes: the match is Ann's and the eighteen stays halved", async () => {
+    const e = await club.event();
+    const { stageId } = await e.singles([["Ann", "Bea", LEVEL_CARD, "Bea"]], { type: "Single Match Stage" });
+    await bothGames(e, stageId);
+    // Match +10; Nassau +10, -10, 0.
+    expect(await readers(e, stageId)).toEqual({ annCents: 1000, front: "A", back: "B", eighteen: "H", report: toAnn });
+  });
+
+  it("a tournament completed the day before the rule keeps what it paid, and one completed the day it begins follows it", async () => {
+    const e = await club.event({ status: "completed", completedAt: new Date(MATCH_ENDINGS_FROM.getTime() - 86_400_000) });
+    const { stageId } = await e.singles([["Ann", "Bea", LATE_HOLES, "Bea"]]);
+    await bothGames(e, stageId);
+    // As it paid: the level card halves the match and the eighteen; the nines are one each.
+    expect(await readers(e, stageId)).toEqual({ annCents: 0, front: "A", back: "B", eighteen: "H", report: ["halved"] });
+    await prisma.event.update({ where: { id: e.eventId }, data: { completedAt: MATCH_ENDINGS_FROM } });
+    expect(await readers(e, stageId)).toEqual({ annCents: 2000, front: "A", back: "B", eighteen: "A", report: toAnn });
+  });
+});
+
+describe("a league's pair that did not turn up", () => {
+  it.each([
+    ["case 11: five holes a phone sent, all theirs", "BBBBB............."],
+    ["case 12: a level card a phone sent", LEVEL_CARD],
+  ])("%s. No hole is read: Ann's pair have the match and all three legs", async (_case, holes) => {
+    const e = await club.event();
+    const stageId = await e.stage({ type: "Round Robin", format: "Four-Ball" });
+    const [annAndBea, catAndDot] = await e.sides(stageId);
+    const matchId = await e.sideMatch(stageId, annAndBea, catAndDot, holes);
+    await prisma.match.update({ where: { id: matchId }, data: { forfeitedBy: catAndDot, absentSide: catAndDot } });
+    await bothGames(e, stageId);
+    // Match +10; Nassau +10, +10, +10.
+    expect(await readers(e, stageId)).toEqual({ annCents: 4000, front: "A", back: "A", eighteen: "A", report: [`to ${TAG} side 1`] });
+  });
+});
+
+describe("case 15, a cup: a side's concession and a halved result, each pressed by the organizer", () => {
+  it.each([
+    ["the concession first", ["concede", "halve"]],
+    ["the result first", ["halve", "concede"]],
+  ] as const)("%s: the match and the eighteen are Ann's side's, and the nines nobody gave are halved", async (_order, presses) => {
+    const e = await club.event();
+    const stageId = await e.stage({ type: "Team Session", format: "Four-Ball" });
+    const [annAndBea, catAndDot] = await e.sides(stageId);
+    const matchId = await e.sideMatch(stageId, annAndBea, catAndDot, "..................");
+    await bothGames(e, stageId);
+    theSecretaryOf(e);
+    for (const press of presses) {
+      expect(await (press === "concede" ? forfeitMatch(matchId, catAndDot) : applyMatchResult(matchId, "H", "")), press).toMatchObject({ ok: true });
+    }
+    expect((await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).forfeitedBy, "STAGING: the concession stands beside the result").toBe(catAndDot);
+    // Match +10; Nassau 0, 0, +10.
+    expect(await readers(e, stageId)).toEqual({ annCents: 2000, front: "H", back: "H", eighteen: "A", report: [`to ${TAG} side 1`] });
+  });
+});
+
+describe("case 4, a final level after eighteen, played off", () => {
+  /** A medal (Ann 72, Bea 73, Cat 74, Dot 75), then its final, first against second: level after eighteen, both rounds closed. */
+  async function finalLevel() {
+    const closed = { closedAt: new Date() };
+    const e = await club.event({ launchedAt: new Date(), format: "stroke" });
+    const medal = await e.stage(closed);
+    for (const [over, who] of (["Ann", "Bea", "Cat", "Dot"] as Who[]).entries()) {
+      await e.card(medal, e.id[who], [4 + over, ...LEVEL.slice(1)], { status: "approved" });
+    }
+    const { stageId } = await e.singles([["Ann", "Bea", LEVEL_CARD]], { ...closed, type: "Single Match Stage", singleMatchRule: JSON.stringify({ kind: "seeds", a: 1, b: 2 }) });
+    await bothGames(e, stageId);
+    const money = () => roundMoneyFor(e.eventId, e.email("Ann"));
+    return { e, stageId, money, round: async () => (await money()).rounds.find((r) => r.stageId === stageId)! };
+  }
+  const WAITS = `${TAG} Ann v ${TAG} Bea is level after 18. The side game on the match waits for the play-off.`;
+
+  it("waits for the play-off, and once the organizer has named Ann it is hers: the eighteen stays halved", async () => {
+    const f = await finalLevel();
+    // Nassau +10, -10, 0, and nothing yet of the match: her $10 on it is still her stake.
+    expect(await readers(f.e, f.stageId)).toEqual({ annCents: 0, front: "A", back: "B", eighteen: "H", report: [] });
+    expect(await f.round()).toMatchObject({ final: false, awaitsPlayOff: true, playOffLines: [WAITS] });
+    expect((await f.money()).stake).toEqual({ games: 1, cents: 1000 });
+
+    theSecretaryOf(f.e);
+    expect(await settleFirstPlace([{ groupId: "", winnerId: f.e.id.Ann, endedAt: "19th" }])).toEqual({ ok: true });
+    expect(await readers(f.e, f.stageId)).toEqual({ annCents: 1000, front: "A", back: "B", eighteen: "H", report: toAnn });
+    expect(await f.round()).toMatchObject({ final: true, awaitsPlayOff: false, playOffLines: [], yourCents: 1000 });
+    expect((await f.money()).stake).toEqual({ games: 0, cents: 0 });
+  }, 60_000);
+
+  it("completed with no play-off recorded: the side game on the match pays nobody, and says why", async () => {
+    const f = await finalLevel();
+    await prisma.event.update({ where: { id: f.e.eventId }, data: { status: "completed", completedAt: MATCH_ENDINGS_FROM } });
+    expect(await readers(f.e, f.stageId)).toEqual({ annCents: 0, front: "A", back: "B", eighteen: "H", report: ["halved"] });
+    expect(await f.round()).toMatchObject({
+      final: true,
+      awaitsPlayOff: false,
+      playOffLines: [`${TAG} Ann v ${TAG} Bea finished level and no play-off was recorded, so the side game on the match pays nobody.`],
+    });
+  });
+});
