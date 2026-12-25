@@ -192,6 +192,9 @@ function fingerprint(): string {
   // Ana 3 up on the 12th when bo concedes (12 Dec 2026): the match, and the Nassau's undecided back nine and eighteen.
   const conceded = { matchId: "m4", sideA: ["ana"], sideB: ["bo"], holes: [...allA.slice(0, 3), ...Array(8).fill("H"), ...Array(7).fill(null)] as HoleResult[], startHole: 1, ending: { concededBy: "B" as const, roundClosed: false }, stakeCents: 1000 };
   parts.push(`sides:${sides(matchBetNets(conceded))};${sides(nassauNets(conceded))}`);
+  // The same match once a phone has sent bo the 12th to the 18th (25 Dec 2026): his card wins it, and the concession still decides.
+  const sentLate = { ...conceded, matchId: "m5", holes: [...conceded.holes.slice(0, 11), ...Array(7).fill("B")] as HoleResult[] };
+  parts.push(`sides:${sides(matchBetNets(sentLate))};${sides(nassauNets(sentLate))}`);
 
   return parts.join("|");
 }

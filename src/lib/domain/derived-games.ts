@@ -275,7 +275,7 @@ function sidesPay(a: string[], b: string[], winner: "A" | "B", stake: number): N
  * played — the same reason an undecided contest pays nobody. A halved segment
  * pays nobody either, which is what a halved match means.
  *
- * A CONCESSION loses every segment not yet decided, and a nine walked in on a closed round is halved
+ * A CONCESSION loses the match and every segment not yet decided, and a nine walked in on a closed round is halved
  * (`nassauWithEndings`).
  *
  * Nine-hole rounds produce one segment, not three: slicing nine holes into
@@ -371,7 +371,8 @@ export interface MatchBet {
  * the same reason: paying a lead is settling a bet still being played.
  *
  * A CONCEDED MATCH IS A FINISHED ONE (Rule 3.2b(1)): the other side won it, and is paid. One already won on its card
- * cannot be conceded, so the card stands.
+ * cannot be conceded (`concessionRefusal`), so a card the side that conceded has won was won by scores sent AFTER it, and the
+ * concession still decides (Golf's ruling, 24 Dec 2026): the bet is paid to the winner every board names.
  *
  * A HALVED MATCH PAYS NOBODY. Everyone keeps their own stake, which is what a
  * halved match means and why this returns nothing rather than zeroes.
@@ -393,7 +394,8 @@ export function matchBetNets(bet: MatchBet): Net[] {
 
 /** Who won the match a bet rides on, or null while it is still being played. */
 export function matchBetWinner({ holes, startHole, ending }: Pick<MatchBet, "holes" | "startHole" | "ending">): "A" | "B" | "H" | null {
-  if (matchIsOver(holes, startHole)) return resolveMatch(holes, startHole).winner;
+  const onTheCard = matchIsOver(holes, startHole) ? resolveMatch(holes, startHole).winner : null;
+  if (onTheCard !== null && onTheCard !== ending.concededBy) return onTheCard;
   return ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
 }
 

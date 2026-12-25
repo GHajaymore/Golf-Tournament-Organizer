@@ -279,7 +279,7 @@ export async function matchCardFor(input: { match: Match }): Promise<MatchCardDa
   const { startHole, wentOff } = matchStartsIn(event, [{ id: match.stageId, teeSheet: stage?.teeSheet }], (teamId) =>
     members.filter((x) => x.teamId === teamId).map((x) => x.playerId),
   )(match);
-  const concededLine = concessionLine(concessionTermsOf(stage?.type, event), match, startHole, { a: aName, b: bName });
+  const concededLine = concessionLine(concessionTermsOf(stage?.type, event), match, startHole, { a: aName, b: bName }, "phone");
   return {
     sides: { ids: sidesOf(match), names: [aName, bName] },
     drawnAgain: !!match.drawnFrom,

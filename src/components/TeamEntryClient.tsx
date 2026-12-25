@@ -102,6 +102,9 @@ export interface TeamEntryRow {
    * when there are none, so a match in play does not read "No score yet".
    */
   matchLine?: string;
+  /** Who conceded or did not turn up, in words, and as a save says whose this screen showed (`concessionMark`). Absent where nobody did. */
+  concededLine?: string;
+  concession?: string;
   /** The holes the side has no score on because its balls were picked up (`noSideScoreWords`); "" or absent where none. */
   noScore?: string;
 }
@@ -382,7 +385,7 @@ export function TeamEntryClient({
     const save = going(key, sent);
     try {
       const strokes = sent.map((v) => (typeof v === "number" ? v : null));
-      const res = await saveTeamScorecard(t.teamId, c.playerId, t.matchId, strokes, pickUp ? sent.map((v) => v === "P") : undefined, save.read, save.from);
+      const res = await saveTeamScorecard(t.teamId, c.playerId, t.matchId, strokes, pickUp ? sent.map((v) => v === "P") : undefined, save.read, t.concession, save.from);
       const then = heard(key, save, res);
       const { said } = res;
       if (res.ok && said !== undefined) setOfTheDraw((before) => [...before, { key, said }]);
@@ -516,6 +519,7 @@ export function TeamEntryClient({
             strokes: strokesIn(s, key),
             pickedUp: pickUp ? picksIn(s, key) : undefined,
             read: save.read,
+            concession: t.concession,
             from: save.from,
           })),
         );
@@ -748,6 +752,13 @@ export function TeamEntryClient({
           ))}
         </div>
       )}
+
+      {/* Over the cards in both views, once for a match: each of its sides has a row. */}
+      {[...new Set(teams.flatMap((t) => t.concededLine ?? []))].map((line) => (
+        <p key={line} role="status" style={{ margin: 0, fontSize: 15, lineHeight: 1.5, overflowWrap: "anywhere" }}>
+          {line}
+        </p>
+      ))}
 
       {view === "hole" && group && (
         // A casual round's hole card is not framed twice.

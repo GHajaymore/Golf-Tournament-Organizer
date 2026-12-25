@@ -132,7 +132,7 @@ describe.each(HELD)("over %s", (_what, held) => {
     expect([holes(), db.match.forfeitedBy]).toEqual([BY_HAND, held.forfeitedBy]);
     start("Round Robin", "Match Play", held);
     await importScores("s", "strokes", [{ playerId: "ann", strokes: FOURS }, { playerId: "ben", strokes: [5, 3, 5, ...new Array(15).fill(4)] }]);
-    expect([holes(), db.match.forfeitedBy], "won on the cards, so a concession comes off").toEqual([ANN_WON, ""]);
+    expect([holes(), db.match.forfeitedBy], "won on the cards, and a file takes no concession off").toEqual([ANN_WON, held.forfeitedBy]);
   });
 });
 
@@ -162,10 +162,25 @@ describe("a concession, and a file", () => {
     });
     expect([db.match, db.writes]).toEqual([{ ...conceded, absentSide: "ben" }, 0]);
   });
-  it("a file of holes that are a match won takes it off", async () => {
+  it("a file of holes that would win the card does not either: the row is left out and listed (Golf's ruling, 24 Dec 2026)", async () => {
     start("Round Robin", "Match Play", conceded);
-    expect((await importScores("s", "hole-results", [HOLES])).ok).toBe(true);
-    expect([holes(), db.match.forfeitedBy]).toEqual([ANN_WON, ""]);
+    expect(await importScores("s", "hole-results", [HOLES])).toEqual({
+      ok: false, written: 0, problems: ["Ann Zz v Ben Zz: left as it was, because Ben Zz conceded this match. If the file is right, undo the concession and import again."],
+    });
+    expect([db.match, db.writes]).toEqual([conceded, 0]);
+  });
+  it("CONTROL: holes that win nothing are imported, and it stands", async () => {
+    start("Round Robin", "Match Play", conceded);
+    expect(await importScores("s", "hole-results", [{ ...HOLES, holes: BY_HAND as ("A" | "B" | "H")[] }])).toMatchObject({ ok: true, written: 1 });
+    expect([holes(), db.match.forfeitedBy]).toEqual([BY_HAND, "ben"]);
+  });
+  it("a file of stroke cards is imported, and where they make the one who conceded the winner it is said", async () => {
+    start("Round Robin", "Match Play", conceded);
+    const THREES = [3, 3, 3, ...new Array<number>(15).fill(4)];
+    expect(await importScores("s", "strokes", [{ playerId: "ann", strokes: FOURS }, { playerId: "ben", strokes: THREES }])).toEqual({
+      ok: true, written: 2, problems: ["Ann Zz v Ben Zz: the cards are in. Ben Zz conceded this match, so Ann Zz is still the winner. If the cards are right, undo the concession."],
+    });
+    expect([holes(), db.match.forfeitedBy]).toEqual([["B", "B", "B", ...new Array(15).fill("H")], "ben"]);
   });
   it("in a cup either is stored beside it", async () => {
     for (const [shape, row, stored] of [["match-results", RESULT, THREE_AND_TWO], ["hole-results", HOLES, ANN_WON]] as const) {

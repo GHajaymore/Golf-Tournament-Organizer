@@ -1,9 +1,10 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { logAudit } from "@/lib/services/action-shared";
+import { concessionBeneath } from "@/lib/services/concession-kept";
 import { matchSideNames } from "@/lib/services/side-names";
 import { nassauStagesIn } from "@/lib/services/expenses";
-import { ROW_HELD, heldAs, type HeldMatch } from "@/lib/domain/entry-under";
+import { ROW_HELD, concessionUnder, heldAs, type HeldMatch } from "@/lib/domain/entry-under";
 import { concessionStands, lostByAbsence, type Pressing, type Standing } from "@/lib/domain/concession-stands";
 import { absenceOf } from "@/lib/domain/absent-pair";
 import { sidesOf } from "@/lib/domain/drawn-as-seen";
@@ -118,8 +119,8 @@ export async function landedMeanwhile(input: {
     select: { ...ROW_HELD, id: true, eventId: true, scoredAt: true, playerAId: true, playerBId: true, teamAId: true, teamBId: true },
   });
   if (!row) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, gone: true };
-  const standing = concessionStands({ row, by, drew, cup });
-  if (standing === "stands") return overConcession({ standing, row, writing, phoneOf });
+  const standing = concessionStands({ row, by, drew, cup, beneath: await concessionBeneath(matchId, row) });
+  if (standing === "stands" || standing === "beneath") return overConcession({ standing, row, writing, phoneOf });
   const moved = !cup && (row.forfeitedBy !== match.forfeitedBy || row.absentSide !== match.absentSide);
   const elsewhere = (): Landed => ({ ok: false, error: MATCH_CHANGED_ELSEWHERE, match: heldAs(row) });
   // Who was not there, with no loser written: it is the organizer's record all the same, and no other send is taken over it.
@@ -145,9 +146,9 @@ export async function landedMeanwhile(input: {
  * says it drew a concession, so no other try can be taken, and every one of them is answered the same: `clubHasEveryFigure` where the club
  * has the player's result on its record, `stoppedKept` where it has none of it.
  */
-export async function overConcession(input: { standing: Extract<Standing, "stands" | "gone">; row: RowMet; writing: Writing; phoneOf: string | null }): Promise<Landed> {
+export async function overConcession(input: { standing: Extract<Standing, "stands" | "beneath" | "gone">; row: RowMet; writing: Writing; phoneOf: string | null }): Promise<Landed> {
   const { standing, row, writing, phoneOf } = input;
-  const told = standing === "stands" ? whatStands({ row, names: await matchSideNames(row), writing, phoneOf }) : null;
+  const told = standing === "gone" ? null : whatStands({ row, names: await matchSideNames(row), writing, phoneOf });
   if (!told) return { ...stoppedKept(MATCH_CHANGED_ELSEWHERE, new Date()), match: heldAs(row) };
   if (told.line === null) return { ...told.answer, match: heldAs(row) };
   // Only once the line is there may the phone forget its copy. Never thrown: a phone with no answer would send it again.
@@ -176,6 +177,9 @@ async function onTheRecordOnce(row: RowMet, line: string, phoneOf: string | null
  * phone ask. `line` is for the Committee, in Recent changes. THE COMMITTEE is told the same at its own press, and may replace
  * it: `changed` says over a result, never over so many holes. A PAIR THAT DID NOT TURN UP conceded nothing: a player is told of
  * that, with no line, so the phone keeps the card; and for the Committee (null) it is a match changed elsewhere.
+ *
+ * KEPT BENEATH THE SCORES THE ORGANIZER ENTERED (hard case 2): the scores decide, and a player's result ends neither them nor the
+ * concession. He is told both. The Committee's own result over one is taken, so it never comes here.
  */
 function whatStands(input: {
   row: RowMet;
@@ -184,7 +188,8 @@ function whatStands(input: {
   phoneOf: string | null;
 }): { answer: ResultSaved & { ok: false; error: string }; line: string | null } | null {
   const { row, names, writing, phoneOf } = input;
-  const side = sideThatConceded(row);
+  const beneath = concessionUnder(row);
+  const side = sideThatConceded({ ...row, forfeitedBy: beneath || row.forfeitedBy });
   if (side === null) return null;
   const [gave, won] = side === "A" ? [names.a, names.b] : [names.b, names.a];
   if (lostByAbsence(row)) {
@@ -200,7 +205,9 @@ function whatStands(input: {
   return {
     answer: {
       ok: false,
-      error: `Not saved. The organizer recorded that ${gave} conceded this match, so ${won} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
+      error: beneath
+        ? `Not saved. ${gave} conceded this match, and the scores entered by the organizer now decide it. If the result is wrong, tell the organizer.`
+        : `Not saved. The organizer recorded that ${gave} conceded this match, so ${won} is the winner. Reload to see it. If that is wrong, tell the organizer.`,
     },
     line: `${names.a} v ${names.b}: a result sent from ${phoneOf}'s phone (${result}) was not taken, because the match had been conceded.`,
   };
@@ -240,10 +247,10 @@ export async function concessionReplaced(match: Omit<RowMet, "scoredAt">, writin
   }
 }
 
-/** What a file of results says of a row it left alone, over a match somebody conceded or did not turn up for: in the import's own list. */
-export async function leftAsConceded(match: { eventId: string; forfeitedBy: string; absentSide: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<string> {
+/** What a file says of a row it left alone, over a match somebody conceded (on the row, or beneath the scores that decide it) or did not turn up for: in the import's own list. */
+export async function leftAsConceded(match: { eventId: string; holes: string; under: string; forfeitedBy: string; absentSide: string; playerAId: string; playerBId: string; teamAId: string; teamBId: string }): Promise<string> {
   const names = await matchSideNames(match);
-  const gave = sideThatConceded(match) === "B" ? names.b : names.a;
+  const gave = sideThatConceded({ ...match, forfeitedBy: match.forfeitedBy || concessionUnder(match) }) === "B" ? names.b : names.a;
   return `${names.a} v ${names.b}: left as it was, because ${gave} ${lostByAbsence(match) ? "did not turn up for this match. If the file is right, clear the match" : "conceded this match. If the file is right, undo the concession"} and import again.`;
 }
 

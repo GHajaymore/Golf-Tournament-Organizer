@@ -212,4 +212,14 @@ describe("the week's sheet and the meeting's card", () => {
     expect(html).toContain("zz A pair 1 conceded.");
     expect(html).not.toContain("—");
   });
+  it("a pair that did not turn up has lost, whatever a phone sends for it after: in the meeting and in the pairs' table", async () => {
+    // Five up with four to play, tapped onto the match once A's pair was marked missing. It is on the card, and the point is B's.
+    Object.assign(matchRow("m0-0-0"), { holes: JSON.stringify(["A", "A", "A", "A", "A", null, null, null, null]) });
+    const inTheMeeting = async () => (await leagueMeetings("e", "s0", "match")).flatMap((m) => m.pairings).find((p) => p.matchId === "m0-0-0")!;
+    expect((await inTheMeeting()).points, "CONTROL: nobody marked, and those holes win it").toEqual([1, 0]);
+    Object.assign(matchRow("m0-0-0"), { forfeitedBy: "s0A0", absentSide: "s0A0" });
+    expect(await inTheMeeting()).toMatchObject({ points: [0, 1], finished: true, absence: { answer: "loses" } });
+    const board = await teamMatchBoard("e", "s0", "Four-Ball", 100, 9);
+    expect(board.find((r) => r.teamId === "s0A0")).toMatchObject({ played: 1, wins: 0, losses: 1, points: 0 });
+  });
 });

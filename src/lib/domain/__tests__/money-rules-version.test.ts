@@ -26,7 +26,7 @@ import { moneyRulesVersion, moneyRulesFingerprint } from "@/lib/domain/money-rul
  * `moneyRulesVersion() === moneyRulesVersion()` passes forever and protects
  * nothing.
  */
-const RECORDED = "mrxprh6";
+const RECORDED = "m8bxyvn";
 
 const HISTORY: Array<{ version: string; note: string }> = [
   // { version: "m…", note: "2026-09-01 — remainder went to the largest share, not the first" },
@@ -59,6 +59,13 @@ const HISTORY: Array<{ version: string; note: string }> = [
     note:
       "2026-12-12 — a conceded match pays (Rule 3.2b(1)): the match to the other side, and every leg of a Nassau not yet " +
       "decided. It paid nothing before. The fingerprint adds that match; every other figure in it is unchanged.",
+  },
+  {
+    version: "mrxprh6",
+    note:
+      "2026-12-25: a match conceded, whose card the side that conceded has since won (scores sent after it), pays the other " +
+      "side, and so does the eighteen of its Nassau; a nine won on the card stands. It paid the side that had conceded. The " +
+      "fingerprint adds that match; every other figure in it is unchanged.",
   },
 ];
 

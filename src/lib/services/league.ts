@@ -19,6 +19,7 @@ import {
   finishedPairingPoints,
   forfeitThatCounts,
   forfeitingSide,
+  holesForTheTable,
   isLeaguePointsSystem,
   meetingPoints,
   meetingsIn,
@@ -427,7 +428,7 @@ export async function leagueMeetings(
     const cardOf = (holes: PairingResult["holes"], startHole: number): PairingResult => ({
       parentA: clubA,
       parentB: clubB,
-      holes,
+      holes: holesForTheTable(onBoard(m), holes, rule),
       startHole,
       rule,
       roundClosed,

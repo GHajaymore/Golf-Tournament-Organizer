@@ -1262,7 +1262,9 @@ function EntryScreen({
     };
     if (!result) {
       setStatus(id, "pending");
-      save(async () => heard(await saveMatchHoles(id, card, from, undefined, seenOf(m), ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
+      // Whose concession the screen drew where the hole was tapped: only then may a card it wins be set over it. Sent again, it says none.
+      const concession = press === "tap" ? concessionMark(m) : "";
+      save(async () => heard(await saveMatchHoles(id, card, from, undefined, seenOf(m), concession, ...inOrder(order))), { id, part: "holes", match: { sent: match, press } }, answered);
       return;
     }
     const { winner: by, margin: score } = result;
@@ -1614,7 +1616,7 @@ function EntryScreen({
    * ONLY THE CARD (19 Dec 2026). A match somebody entered is the club's to keep under a score and to put back
    * (`domain/entry-under.ts`), and every answer says which match it holds. This sent the match again by itself.
    */
-  const sendSide = async (m: EntryMatch, slot: Slot) => {
+  const sendSide = async (m: EntryMatch, slot: Slot, concession: string) => {
     // The card and what it has read, both as of now: a save refused a moment ago moved the two together, and a card
     // captured at the press would put the refused score over the club's.
     const { card, read } = sideToSend(nowOf(m), slot);
@@ -1622,7 +1624,7 @@ function EntryScreen({
     // It may land after this page is left, so the device's copy says it went before it can.
     happened(m, { is: "side-sent", slot, sent: card, read });
     keepNow({ id: `${m.id}:${slot}`, ...sideToKeep(nowOf(m), slot), ...typedFor(m) });
-    const res = await saveMatchScorecard(m.id, slot, card, read, seenOf(m), matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot), ...inOrder(order)).catch((err: unknown) => {
+    const res = await saveMatchScorecard(m.id, slot, card, read, seenOf(m), matchesStartedFrom(nowOf(m)), standsOverScore(nowOf(m), slot), concession, ...inOrder(order)).catch((err: unknown) => {
       happened(m, refusedOnPurpose(err) ? { is: "side-turned-away", slot } : { is: "side-lost", slot, sent: card });
       throw err;
     });
@@ -1649,12 +1651,12 @@ function EntryScreen({
     const asked = "disputed" in res && res.disputed !== undefined;
     return { res, more: theirs !== undefined && !asked && goesOnceMore(was, next, slot, { sent: card, read, theirs }) };
   };
-  /** One side's card to the club. */
-  const saveSide = (m: EntryMatch, slot: Slot) => {
+  /** One side's card to the club. `concession`: whose the screen drew where the score was typed, and "" for one sent again (`persist`). */
+  const saveSide = (m: EntryMatch, slot: Slot, concession: string) => {
     const run = async () => {
-      const first = await sendSide(m, slot);
+      const first = await sendSide(m, slot, concession);
       // Once more, at the same press, and not refused for that again: no answer is in doubt now.
-      return first.more ? (await sendSide(m, slot)).res : first.res;
+      return first.more ? (await sendSide(m, slot, concession)).res : first.res;
     };
     save(() => inTurn(run), { id: m.id, part: slot });
   };
@@ -1663,7 +1665,7 @@ function EntryScreen({
     if (happened(active, { is: "strokes", slot, card: next, at }).refused) return false;
     pressesOf(active).typed(slot, next, at);
     setStatus(active.id, "pending");
-    saveSide(active, slot);
+    saveSide(active, slot, concessionMark(active));
     return true;
   };
 
@@ -1691,7 +1693,7 @@ function EntryScreen({
       // Asked for, so a Clear with no answer takes none of it off. The match goes now where no score waits.
       pressesOf(m).askedAgain(now);
       sendAgain(m);
-      for (const slot of waits) saveSide(m, slot);
+      for (const slot of waits) saveSide(m, slot, "");
       if (waits.length === 0) continue;
       // After its side cards, whose answers say what the club holds and may leave a match waiting here; one press, so it is not "Saved" in between.
       outstanding.current += 1;

@@ -104,7 +104,7 @@ const RESULTS = [
   {
     name: "the desk's Final result (applyMatchResult)",
     send: (winner: "A" | "B", margin: string, read: HoleResult[], from?: unknown) => applyMatchResult(ids.match, winner, margin, null, [read], undefined, undefined, undefined, from),
-    taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => saveMatchHoles(ids.match, holes, undefined, read, undefined, from),
+    taps: (holes: HoleResult[], read: HoleResult[], from: unknown) => saveMatchHoles(ids.match, holes, undefined, read, undefined, undefined, from),
   },
   {
     name: "a round code's Final result (savePlayMatchResult)",
@@ -172,7 +172,7 @@ describe("a Clear", () => {
 
   it("line 2: arriving after a later tap of its own page, it takes nothing off", async () => {
     const at = await given(card());
-    expect((await saveMatchHoles(ids.match, card("A"), undefined, card(), undefined, tap(1, 2, at))).ok, "CONTROL: the tap is in").toBe(true);
+    expect((await saveMatchHoles(ids.match, card("A"), undefined, card(), undefined, undefined, tap(1, 2, at))).ok, "CONTROL: the tap is in").toBe(true);
     const late = await clear(card("A"), whole(1, at));
     expect([late.ok, late.notIn]).toEqual([true, [1]]);
     expect(await held()).toEqual(card("A"));
@@ -196,7 +196,7 @@ describe("a Clear", () => {
     const fives = Array.from({ length: 18 }, (_, i) => (i === 0 ? 5 : null));
     const blank = new Array<number | null>(18).fill(null);
     const at = await numberOf(ids.cardMatch);
-    const stroke = () => saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 1, at, 18));
+    const stroke = () => saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, undefined, tap(1, 1, at, 18));
     expect((await stroke()).ok, "CONTROL: the stroke is in").toBe(true);
     await prisma.matchScorecard.updateMany({ where: { matchId: ids.cardMatch }, data: { writeNo: 40 } });
     const cleared = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [fives], B: [] }, undefined, whole(2, await numberOf(ids.cardMatch), 18));
@@ -207,7 +207,7 @@ describe("a Clear", () => {
     expect([late.ok, (late as { notIn?: number[] }).notIn]).toEqual([true, [1]]);
     const now = await prisma.matchScorecard.findFirst({ where: { matchId: ids.cardMatch }, select: { strokes: true } });
     expect(now, "the stroke from before the Clear came back, or a blank card was made for it").toBeNull();
-    const next = await saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, tap(1, 3, 40, 18));
+    const next = await saveMatchScorecard(ids.cardMatch, "A", fives, blank, undefined, undefined, undefined, undefined, tap(1, 3, 40, 18));
     expect(next.ok, "a stroke after the Clear is the next press").toBe(true);
     expect((await prisma.matchScorecard.findFirstOrThrow({ where: { matchId: ids.cardMatch }, select: { writeNo: true } })).writeNo).toBeGreaterThan(41);
   });
@@ -218,7 +218,7 @@ describe("a Clear of a match kept on stroke cards", () => {
     await prisma.matchScorecard.deleteMany({ where: { matchId: ids.cardMatch } });
     const four = Array.from({ length: 18 }, (_, i) => (i === 0 ? 4 : null));
     const at = await numberOf(ids.cardMatch);
-    const stroke = await saveMatchScorecard(ids.cardMatch, "A", four, new Array<number | null>(18).fill(null), undefined, undefined, undefined, tap(1, 2, at, 18));
+    const stroke = await saveMatchScorecard(ids.cardMatch, "A", four, new Array<number | null>(18).fill(null), undefined, undefined, undefined, undefined, tap(1, 2, at, 18));
     expect(stroke.ok, "CONTROL: the stroke is in").toBe(true);
     const late = await clearMatch(ids.cardMatch, undefined, [await held(ids.cardMatch)], "", { A: [four], B: [] }, undefined, whole(1, at, 18));
     expect(late.ok).toBe(true);
@@ -230,7 +230,7 @@ describe("a Clear of a match kept on stroke cards", () => {
 describe("what the club keeps of the presses stays at the club", () => {
   it("an ordinary read of the app's client is not handed it, and one that names it is", async () => {
     const at = await given(card());
-    await saveMatchHoles(ids.match, card("A"), undefined, card(), undefined, tap(1, 1, at));
+    await saveMatchHoles(ids.match, card("A"), undefined, card(), undefined, undefined, tap(1, 1, at));
     const plain = await theApps.match.findFirstOrThrow({ where: { id: ids.match } });
     expect([Object.keys(plain).includes("holes"), Object.keys(plain).includes("sends")]).toEqual([true, false]);
     const inside = await theApps.stage.findFirstOrThrow({ where: { id: ids.taps }, include: { matches: true } });

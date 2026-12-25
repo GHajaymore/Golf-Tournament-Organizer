@@ -271,24 +271,24 @@ describe("the play-off for third holds the semi-finals that fed it", () => {
     await prisma.match.update({ where: { id: made.id }, data: { forfeitedBy: made.playerBId } });
     expect(await clearMatch(made.id, pair, undefined, made.playerAId, undefined, made.playerBId)).toEqual({
       ok: false,
-      match: held,
+      writeNo: expect.any(Number), match: held,
       error: `That result has changed since this page was loaded: ${beat(made.playerAId)}, so nothing was taken back. Reload to see the draw as it is.`,
     });
     const OUT_OF_DATE = "This page is out of date, so nothing was recorded. Reload it to see the draw as it is.";
-    expect(await clearMatch(made.id, pair)).toEqual({ ok: false, error: OUT_OF_DATE, match: held });
-    expect(await clearMatch(made.id, pair, undefined, made.playerBId), "who conceded is said, and not who won").toEqual({ ok: false, error: OUT_OF_DATE, match: held });
+    expect(await clearMatch(made.id, pair)).toEqual({ ok: false, error: OUT_OF_DATE, writeNo: expect.any(Number), match: held });
+    expect(await clearMatch(made.id, pair, undefined, made.playerBId), "who conceded is said, and not who won").toEqual({ ok: false, error: OUT_OF_DATE, writeNo: expect.any(Number), match: held });
     // And the other half: who won is said and is so, and the concession it was won by is not said.
     expect(await clearMatch(made.id, pair, undefined, undefined, undefined, made.playerAId)).toEqual({
       ok: false,
       error: `This match has a result you have not seen: ${nameOf(made.playerAId)} won by concession. Nothing was cleared. Reload to see it, then clear it if that is right.`,
-      match: held,
+      writeNo: expect.any(Number), match: held,
     });
     expect(await stored(), "the colleague's result was cleared").toEqual({ forfeitedBy: made.playerBId });
     expect(await cleared()).toBe(0);
     // CONTROL: the card that shows it clears it, once.
     const none = expect.objectContaining({ forfeitedBy: "" });
-    expect(await clearMatch(made.id, pair, undefined, made.playerBId, undefined, made.playerAId)).toEqual({ ok: true, match: none });
-    expect(await clearMatch(made.id, pair, undefined, made.playerBId, undefined, made.playerAId)).toEqual({ ok: false, error: "That tie has no result to take back.", match: none });
+    expect(await clearMatch(made.id, pair, undefined, made.playerBId, undefined, made.playerAId)).toEqual({ ok: true, writeNo: expect.any(Number), match: none });
+    expect(await clearMatch(made.id, pair, undefined, made.playerBId, undefined, made.playerAId)).toEqual({ ok: false, error: "That tie has no result to take back.", writeNo: expect.any(Number), match: none });
     expect([await stored(), await cleared()]).toEqual([{ forfeitedBy: "" }, 1]);
   });
 

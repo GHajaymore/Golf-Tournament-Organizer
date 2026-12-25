@@ -1,19 +1,22 @@
 import "dotenv/config";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
+import { concessionMark } from "@/lib/domain/concession-stands";
 import type { HoleResult } from "@/lib/domain/types";
 import { asShown } from "./as-shown";
 import { drawn } from "./drawn";
 
 /**
- * A CONCESSION IS NOT LOST TO ONE MISTAKEN SCORE (Golf's ruling, 20 Dec 2026; Rule 3.2b(2): a concession is final), on real
- * rows, at every door that stores a hole or a stroke.
+ * A CONCESSION IS NOT LOST TO ONE MISTAKEN SCORE (Golf's rulings, 20 and 24 Dec 2026; Rule 3.2b(2): a concession is final), on
+ * real rows, at every door that stores a hole or a stroke.
  *
- * While the card is not won, the concession decides. While the card is won, the card decides, the concession is kept beneath
- * it, and the screen says so. It ends only by Undo concession, another concession, a result entered, a Clear, or approval.
+ * THE COMMITTEE, from a screen that drew the concession: while the card is not won, the concession decides. While the card is
+ * won, the card decides, the concession is kept beneath it, and the screen says so. It ends only by Undo concession, another
+ * concession, a result entered, a Clear, or approval.
+ * ANYBODY ELSE (a player, a page that did not draw it, a course put right): the scores are on the card, the concession decides
+ * throughout, and where the scores make the one who conceded the winner every screen says so. A file leaves such a row out.
  *
- * Written before the change (QA's cases G1 to G8). RED: wrong today, right when the change is in. STAY: right today, and must
- * still be right after it. Nothing here asks HOW the concession is kept, only what the players and the desk are told.
+ * QA's cases G1 to G8. Nothing here asks HOW the concession is kept, only what the players and the desk are told.
  * Not a team cup: there it is the organizer's and never comes off (`a-final-result-asks-first.audit.test.ts` holds that).
  *
  *   npx vitest run --config vitest.audit.config.ts
@@ -143,21 +146,34 @@ interface Door {
 }
 const tapByCode = (read: HoleResult[], next: HoleResult[]) => (withCode("ben"), savePlayMatchHoles(matchId, next, { readHoles: read }));
 const cardByCode = (read: HoleResult[], next: HoleResult[]) => (withCode("ben"), savePlayMatchCard(matchId, bens(next), { read: bens(read) }));
-const DOORS: Record<string, Door> = {
+/** What a desk's screen loaded just now would draw of the concession. */
+const mark = async () => concessionMark(await prisma.match.findUniqueOrThrow({ where: { id: matchId }, select: { forfeitedBy: true, absentSide: true } }));
+/** The committee's own doors, from a screen that drew the concession. */
+const COMMITTEE: Record<string, Door> = {
+  "the desk's holes": { keptBy: "holes", putRight: null, send: async (read, next) => (desk(), saveMatchHoles(matchId, next, [read], undefined, undefined, await mark())) },
+  "the desk's stroke card": {
+    keptBy: "cards",
+    putRight: null,
+    send: async (read, next) => (desk(), saveMatchScorecard(matchId, "B", bens(next), bens(read), undefined, undefined, undefined, await mark())),
+  },
+};
+/** Everybody else's, but the file, which leaves the row out. */
+const OTHERS: Record<string, Door> = {
   "a tap, signed in": { keptBy: "holes", putRight: null, send: (read, next) => (signIn("ann"), keepMyMatchHoles(matchId, next, read)) },
   "a tap, by round code": { keptBy: "holes", putRight: null, send: tapByCode },
   // A page from before 12 Dec 2026 does not say what it had read.
   "a tap, by round code, an older page": { keptBy: "holes", putRight: null, send: (_read, next) => (withCode("ben"), savePlayMatchHoles(matchId, next)) },
-  "the desk's holes": { keptBy: "holes", putRight: null, send: (read, next) => (desk(), saveMatchHoles(matchId, next, [read])) },
-  "the desk's stroke card": { keptBy: "cards", putRight: null, send: (read, next) => (desk(), saveMatchScorecard(matchId, "B", bens(next), bens(read))) },
   "a stroke card, by round code": { keptBy: "cards", putRight: null, send: cardByCode },
-  "a file of holes": {
-    keptBy: "",
-    putRight: "B",
-    send: (_read, next) => (desk(), importScores(stageId, "hole-results", [{ aId: ids.ann, bId: ids.ben, holes: next }])),
-  },
+  "the desk's holes, from a page that did not show it": { keptBy: "holes", putRight: null, send: (read, next) => (desk(), saveMatchHoles(matchId, next, [read])) },
+  "the desk's stroke card, from a page that did not show it": { keptBy: "cards", putRight: null, send: (read, next) => (desk(), saveMatchScorecard(matchId, "B", bens(next), bens(read))) },
 };
-const doors = Object.entries(DOORS);
+const A_FILE: Door = {
+  keptBy: "",
+  putRight: "B",
+  send: (_read, next) => (desk(), importScores(stageId, "hole-results", [{ aId: ids.ann, bId: ids.ben, holes: next }])),
+};
+const committee = Object.entries(COMMITTEE);
+const others = Object.entries(OTHERS);
 
 beforeEach(async () => {
   signedIn = null;
@@ -224,6 +240,14 @@ async function lineOn(screen: Screen) {
   return found ? `${found[1]}, ${found[2].replace(/ /g, "").toLowerCase()}` : "no line";
 }
 
+/** Golf's line where the concession stands over a card Ben has won, whole: a phone's words, and the organizer's. */
+const STANDS =
+  /Ben(?: Birch)? conceded this match, so (?:Zz )?Ann(?: Ash)? is the winner\. (?:The scores on this card make (?:Zz )?Ben(?: Birch)? the winner, 1 ?up, but the concession stands\. If that is wrong, tell the organizer\.|The card has (?:Zz )?Ben(?: Birch)? winning 1 ?up\. If the card is right, press Undo concession\.)/i;
+async function standsOn(screen: Screen) {
+  const found = STANDS.exec(await wordsOn(screen));
+  return found === null ? "no line" : /Undo concession/.test(found[0]) ? "said, for the desk" : "said, for a phone";
+}
+
 /** The concession decides again: Ben's, waiting for approval, scored now, nothing said of a won card. */
 async function standsAgain(since: Date, holes: HoleResult[]) {
   expect(await told()).toEqual(BY_THE_CONCESSION);
@@ -233,10 +257,10 @@ async function standsAgain(since: Date, holes: HoleResult[]) {
   expect(await lineOn("the desk")).toBe("no line");
 }
 
-describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) => {
+describe.each(committee)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) => {
   const right: HoleResult[] = [...SIXTEEN, door.putRight, null];
 
-  it("G1 STAY: a score on 17 gives Ann the hole: she wins 3&1 by the card, waiting for approval", async () => {
+  it("G1: a score on 17 gives Ann the hole: she wins 3&1 by the card, waiting for approval", async () => {
     await conceded(door.keptBy, TWO_UP, "ben");
     expect(await told(), "CONTROL: the concession decides first").toEqual(BY_THE_CONCESSION);
     await saved(door, TWO_UP, ANN_3_AND_1);
@@ -244,7 +268,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     expect(await row()).toMatchObject({ holes: ANN_3_AND_1, scoreStatus: "pending" });
   });
 
-  it("G2 RED: that score is put right: Ann wins by Ben's concession, waiting for approval, scored now, and no line", async () => {
+  it("G2: that score is put right: Ann wins by Ben's concession, waiting for approval, scored now, and no line", async () => {
     await conceded(door.keptBy, TWO_UP, "ben");
     await saved(door, TWO_UP, ANN_3_AND_1);
     const since = new Date();
@@ -252,7 +276,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     await standsAgain(since, right);
   });
 
-  it("G3 STAY: a score on 17 gives Ben the hole: 1 up with 1 to play is not won, and the concession decides throughout", async () => {
+  it("G3: a score on 17 gives Ben the hole: 1 up with 1 to play is not won, and the concession decides throughout", async () => {
     await conceded(door.keptBy, TWO_UP, "ben");
     const ben17: HoleResult[] = [...SIXTEEN, "B", null];
     await saved(door, TWO_UP, ben17);
@@ -261,7 +285,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     expect(await lineOn("the desk")).toBe("no line");
   });
 
-  it("G4 RED: a phone that was without signal sends 18 for Ben, then 17 is put right: the concession decides again", async () => {
+  it("G4: a phone that was without signal sends 18 for Ben, then 17 is put right: the concession decides again", async () => {
     await conceded(door.keptBy, TWO_UP, "ben");
     await saved(door, TWO_UP, ANN_3_AND_1);
     const late: HoleResult[] = [...SIXTEEN, null, "B"];
@@ -274,7 +298,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     await standsAgain(since, without17);
   });
 
-  it("G6 STAY: conceded in the wrong name; Ann's true card wins and is approved: reopened and corrected, the concession does not come back", async () => {
+  it("G6: conceded in the wrong name; Ann's true card wins and is approved: reopened and corrected, the concession does not come back", async () => {
     await conceded(door.keptBy, TWO_UP, "ann");
     expect(await told(), "CONTROL: recorded as Ann's").toEqual({ ann: "Conceded", ben: "Won by concession", wins: [0, 1] });
     await saved(door, TWO_UP, ANN_3_AND_1);
@@ -288,7 +312,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     expect((await row()).holes).toEqual(right);
   });
 
-  it("G7 STAY: the won card, Undo concession, then 17 put right: under way, and no concession", async () => {
+  it("G7: the won card, Undo concession, then 17 put right: under way, and no concession", async () => {
     await conceded(door.keptBy, TWO_UP, "ben");
     await saved(door, TWO_UP, ANN_3_AND_1);
     desk();
@@ -299,7 +323,7 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
     expect(await told()).toEqual({ ann: door.putRight ? "1 up" : "2 up", ben: door.putRight ? "1 down" : "2 down", wins: [0, 0] });
   });
 
-  it("G8 RED: the same save twice and the screen loaded again change nothing, and the concession is still kept", async () => {
+  it("G8: the same save twice and the screen loaded again change nothing, and the concession is still kept", async () => {
     await conceded(door.keptBy, TWO_UP, "ben");
     await saved(door, TWO_UP, ANN_3_AND_1);
     await door.send(TWO_UP, ANN_3_AND_1);
@@ -312,14 +336,14 @@ describe.each(doors)("Ann 2 up after 16, Ben concedes, then %s", (_name, door) =
   });
 });
 
-describe.each(doors)("all square after 17, Ben concedes, then %s", (_name, door) => {
-  it("G5 STAY: a mistaken 18 gives Ben the hole: he is 1 up by the card", async () => {
+describe.each(committee)("all square after 17, Ben concedes, then %s", (_name, door) => {
+  it("G5: a mistaken 18 gives Ben the hole: he is 1 up by the card", async () => {
     await conceded(door.keptBy, LEVEL, "ben");
     await saved(door, LEVEL, BEN_1_UP);
     expect(await told()).toEqual({ ann: "Lost 1 up", ben: "Won 1 up", wins: [0, 1] });
     expect((await row()).scoreStatus).toBe("pending");
   });
-  it("G5 RED: 18 is put right to a half: Ann wins by the concession, and no line", async () => {
+  it("G5: 18 is put right to a half: Ann wins by the concession, and no line", async () => {
     await conceded(door.keptBy, LEVEL, "ben");
     await saved(door, LEVEL, BEN_1_UP);
     const since = new Date();
@@ -329,17 +353,103 @@ describe.each(doors)("all square after 17, Ben concedes, then %s", (_name, door)
   });
 });
 
+/** Nobody but the committee takes it off: the scores are kept, and what the players and the table are told never moves. */
+describe.each(others)("Ben concedes, then %s", (_name, door) => {
+  it("G1, G2, G8: 17 to Ann, sent twice, then put right: Ann wins by the concession throughout, and nothing is said over it", async () => {
+    await conceded(door.keptBy, TWO_UP, "ben");
+    const entered = (await row()).scoredAt;
+    await saved(door, TWO_UP, ANN_3_AND_1);
+    await door.send(TWO_UP, ANN_3_AND_1);
+    expect(await told()).toEqual(BY_THE_CONCESSION);
+    expect(await row(), "the score is on the card, and the concession keeps its day").toEqual({ holes: ANN_3_AND_1, scoreStatus: "pending", scoredAt: entered, forfeitedBy: ids.ben });
+    expect([await lineOn("the desk"), await standsOn("the desk")], "the card's winner is the one it was conceded to").toEqual(["no line", "no line"]);
+    await saved(door, ANN_3_AND_1, TWO_UP);
+    expect(await told()).toEqual(BY_THE_CONCESSION);
+    expect(await row()).toEqual({ holes: TWO_UP, scoreStatus: "pending", scoredAt: entered, forfeitedBy: ids.ben });
+  });
+  it("G3: 17 to Ben is not won: the same", async () => {
+    await conceded(door.keptBy, TWO_UP, "ben");
+    const ben17: HoleResult[] = [...SIXTEEN, "B", null];
+    await saved(door, TWO_UP, ben17);
+    expect(await told()).toEqual(BY_THE_CONCESSION);
+    expect(await row()).toMatchObject({ holes: ben17, scoreStatus: "pending", forfeitedBy: ids.ben });
+  });
+  it("G5: 18 makes Ben 1 up on the card: he has lost it, the desk and his phone say why, and Undo lets the card decide", async () => {
+    await conceded(door.keptBy, LEVEL, "ben");
+    await saved(door, LEVEL, BEN_1_UP);
+    expect(await told()).toEqual(BY_THE_CONCESSION);
+    expect(await row()).toMatchObject({ holes: BEN_1_UP, scoreStatus: "pending", forfeitedBy: ids.ben });
+    expect([await standsOn("the desk"), await standsOn("Ben's phone, signed in")]).toEqual(["said, for the desk", "said, for a phone"]);
+    desk();
+    expect(await forfeitMatch(matchId, "")).toMatchObject({ ok: true });
+    expect(await told()).toEqual({ ann: "Lost 1 up", ben: "Won 1 up", wins: [0, 1] });
+    expect([await lineOn("the desk"), await standsOn("the desk")]).toEqual(["no line", "no line"]);
+  });
+  it("G6: recorded in the wrong name, no player's card puts it right: the organizer's Undo does", async () => {
+    await conceded(door.keptBy, TWO_UP, "ann");
+    await saved(door, TWO_UP, ANN_3_AND_1);
+    expect(await told()).toEqual({ ann: "Conceded", ben: "Won by concession", wins: [0, 1] });
+    desk();
+    expect(await forfeitMatch(matchId, "")).toMatchObject({ ok: true });
+    expect(await told()).toEqual(BY_THE_CARD);
+  });
+});
+
+describe("Ben concedes, then a file of holes", () => {
+  const LEFT = `${NAMES.ann} v ${NAMES.ben}: left as it was, because ${NAMES.ben} conceded this match. If the file is right, undo the concession and import again.`;
+  it.each([
+    ["Ann", TWO_UP, ANN_3_AND_1],
+    ["Ben", LEVEL, BEN_1_UP],
+  ] as const)("that would win the card for %s: the row is left out and listed", async (_who, before, next) => {
+    await conceded(A_FILE.keptBy, [...before], "ben");
+    const held = await row();
+    expect(await A_FILE.send([], [...next])).toEqual({ ok: false, written: 0, problems: [LEFT] });
+    expect(await row()).toEqual(held);
+    expect(await told()).toEqual(BY_THE_CONCESSION);
+  });
+  it("G3: that wins nothing: it is written, and the concession decides", async () => {
+    await conceded(A_FILE.keptBy, TWO_UP, "ben");
+    const ben17: HoleResult[] = [...SIXTEEN, "B", null];
+    await saved(A_FILE, TWO_UP, ben17);
+    expect(await told()).toEqual(BY_THE_CONCESSION);
+    expect(await row()).toMatchObject({ holes: ben17, scoreStatus: "pending", forfeitedBy: ids.ben });
+  });
+  it("over the committee's won card, that puts 17 right: the concession decides again", async () => {
+    await conceded(A_FILE.keptBy, TWO_UP, "ben");
+    await saved(COMMITTEE["the desk's holes"], TWO_UP, ANN_3_AND_1);
+    expect(await told(), "CONTROL: the committee's card decides").toEqual(BY_THE_CARD);
+    const since = new Date();
+    const right: HoleResult[] = [...SIXTEEN, "B", null];
+    await saved(A_FILE, ANN_3_AND_1, right);
+    await standsAgain(since, right);
+  });
+});
+
+/** The other line, on the screens themselves: a card Ben has won under a match he conceded. */
+describe.each([
+  ["by a tap", OTHERS["a tap, by round code"]],
+  ["on a stroke card", OTHERS["a stroke card, by round code"]],
+] as const)("a concession standing over a card won %s is said", (_how, door) => {
+  it.each(SCREENS)("%s", async (screen) => {
+    await conceded(door.keptBy, LEVEL, "ben");
+    expect(await standsOn(screen), "CONTROL: nothing to say of a card nobody has won").toBe("no line");
+    await saved(door, LEVEL, BEN_1_UP);
+    expect(await standsOn(screen)).toBe(screen === "the desk" ? "said, for the desk" : "said, for a phone");
+    expect(await lineOn(screen), "and never the one for a card that decides").toBe("no line");
+  });
+});
+
 /** The line is asked of the screens themselves: both sides' cards, signed in and by round code, and the desk. */
 describe.each([
-  ["kept by taps", DOORS["the desk's holes"]],
-  ["kept on stroke cards", DOORS["the desk's stroke card"]],
+  ["kept by taps", COMMITTEE["the desk's holes"]],
+  ["kept on stroke cards", COMMITTEE["the desk's stroke card"]],
 ] as const)("a concession beneath a won card, %s, is said", (_how, door) => {
-  it.each(SCREENS)("G1 RED, %s: Ben conceded, and the scores now make Ann the winner, 3&1", async (screen) => {
+  it.each(SCREENS)("G1, %s: Ben conceded, and the scores now make Ann the winner, 3&1", async (screen) => {
     await conceded(door.keptBy, TWO_UP, "ben");
     await saved(door, TWO_UP, ANN_3_AND_1);
     expect(await lineOn(screen)).toBe("Ann, 3&1");
   });
-  it.each(SCREENS)("G5 RED, %s: Ben conceded, and the scores now make Ben the winner, 1 up", async (screen) => {
+  it.each(SCREENS)("G5, %s: Ben conceded, and the scores now make Ben the winner, 1 up", async (screen) => {
     await conceded(door.keptBy, LEVEL, "ben");
     await saved(door, LEVEL, BEN_1_UP);
     expect(await lineOn(screen)).toBe("Ben, 1up");
@@ -348,7 +458,7 @@ describe.each([
 
 /** A day on, where players approve, the clock has approved the result: what was kept beneath it has ended, and nothing is said of it. */
 it.each(["the desk", "Ann's phone, signed in"] as Screen[])("a won card a day old, on %s: the line is gone", async (screen) => {
-  const door = DOORS["the desk's holes"];
+  const door = COMMITTEE["the desk's holes"];
   await conceded(door.keptBy, TWO_UP, "ben");
   await saved(door, TWO_UP, ANN_3_AND_1);
   expect(await lineOn(screen), "CONTROL: said while it waits for approval").toBe("Ann, 3&1");
@@ -357,7 +467,8 @@ it.each(["the desk", "Ann's phone, signed in"] as Screen[])("a won card a day ol
 });
 
 /**
- * A MOVED COURSE. The course says where Ben's one stroke falls, so it can win the card with nobody entering a score.
+ * A MOVED COURSE. The course says where Ben's one stroke falls, so it can win the card with nobody entering a score. Nobody
+ * pressed, so it takes no concession off: the organizer who moved it is told what the cards say by the match itself.
  * Both are round in par to the 17th but for two bogeys of Ben's, so the card is worked by hand from the index alone:
  *   index 1 on 17: he wins 17, and Ann is 1 up with 1 to play. Not won.
  *   index 1 on 18: 17 is halved, and Ann is 2 up with 1 to play: 2&1.
@@ -404,36 +515,38 @@ describe("the round is Net, Ann 1 up after 17 with Ben's stroke there, Ben conce
     expect(await setMatchCourse(matchId, at[hole])).toMatchObject({ ok: true });
   };
 
-  it("G1 STAY: moved where the stroke falls on 18, Ann wins 2&1 by the card, waiting for approval", async () => {
-    await moveTo(18);
-    expect((await row()).holes, "CONTROL: the cards were worked again").toEqual(WON_THERE);
-    expect(await told()).toEqual({ ann: "Won 2&1", ben: "Lost 2&1", wins: [1, 0] });
-    expect((await row()).scoreStatus).toBe("pending");
+  it("G1, G2, G8: moved where the stroke falls on 18 the card is won 2&1, twice over, and moved back: the concession decides throughout", async () => {
+    const entered = (await row()).scoredAt;
+    for (const [hole, holes] of [[18, WON_THERE], [18, WON_THERE], [17, AT_HOME]] as const) {
+      await moveTo(hole);
+      expect(await row(), `CONTROL: the cards were worked again, the stroke on ${hole}`).toEqual({ holes, scoreStatus: "pending", scoredAt: entered, forfeitedBy: ids.ben });
+      expect(await told()).toEqual(BY_THE_CONCESSION);
+      expect([await lineOn("the desk"), await standsOn("the desk")]).toEqual(["no line", "no line"]);
+    }
   });
-  it("G2 RED: moved back, the card is not won: Ann wins by Ben's concession, waiting for approval, scored now", async () => {
+  it("the desk's card won 2&1 there decides, and moved back it is not won: the concession decides again, scored now", async () => {
     await moveTo(18);
+    // Ben's bogey on the 3rd and birdie on the 4th: a hole each way, so 2 up with 1 to play still, and 1 up once 17 is his.
+    const ben = JSON.parse(strokes([1, 2, 3])) as (number | null)[];
+    ben[3] = PARS[3] - 1;
+    desk();
+    expect(await saveMatchScorecard(matchId, "B", ben, JSON.parse(strokes([1, 2])), undefined, undefined, undefined, ids.ben)).toMatchObject({ ok: true });
+    expect(await told()).toEqual({ ann: "Won 2&1", ben: "Lost 2&1", wins: [1, 0] });
     const since = new Date();
     await moveTo(17);
-    await standsAgain(since, AT_HOME);
+    await standsAgain(since, ["A", "A", "A", "B", ...H(12), "B", null]);
   });
-  it("G3 STAY: moved where the stroke falls on 16, the holes change and the card is still not won: the concession decides throughout", async () => {
+  it("G3: moved where the stroke falls on 16, the holes change and the card is still not won: the concession decides throughout", async () => {
     await moveTo(16);
     expect(await told()).toEqual(BY_THE_CONCESSION);
     expect(await row()).toMatchObject({ holes: NOT_WON_THERE, forfeitedBy: ids.ben });
     expect(await lineOn("the desk")).toBe("no line");
   });
-  it("G7 STAY: the won card, Undo concession, then moved back: under way, and no concession", async () => {
+  it("G7: the won card, Undo concession, then moved back: under way, and no concession", async () => {
     await moveTo(18);
     expect(await forfeitMatch(matchId, "")).toMatchObject({ ok: true });
+    expect(await told(), "undone, the card decides").toEqual({ ann: "Won 2&1", ben: "Lost 2&1", wins: [1, 0] });
     await moveTo(17);
     expect(await told()).toEqual({ ann: "1 up", ben: "1 down", wins: [0, 0] });
-  });
-  it("G8 RED: the same course chosen twice changes nothing, and the concession is still kept", async () => {
-    await moveTo(18);
-    await moveTo(18);
-    expect((await told()).ann).toBe("Won 2&1");
-    const since = new Date();
-    await moveTo(17);
-    await standsAgain(since, AT_HOME);
   });
 });

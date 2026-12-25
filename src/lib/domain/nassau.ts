@@ -119,22 +119,24 @@ export interface MatchEnding {
  * THE NASSAU ONCE THE MATCH HAS ENDED, the holes nobody played included (M4, 12 Dec 2026; the league's rule of 8 Dec, for
  * the money). A leg decided on its card stands whatever came after.
  *
- *   - CONCEDED: the side that conceded loses every leg not yet decided, one nobody had started included. A match may be
- *     conceded only before it is decided (Rule 3.2b(1)), so a leg already won is not given away.
+ *   - CONCEDED: the side that conceded loses every leg not yet decided, one nobody had started included. A nine already won
+ *     is not given away. The EIGHTEEN is the match itself, and a match may be conceded only before it is decided (Rule
+ *     3.2b(1)): where the side that conceded has since won it on the card, those scores came after, and it has lost it.
  *   - WALKED IN: the match was won with a nine unfinished and the round is closed. That nine is halved. Where the match
  *     itself has no result, a close decides nothing: that is for the committee.
  *
- * A Final result is neither: its nines were played and not reported, so they wait for "Add the nines".
+ * A Final result's nines were played and not reported, so they wait for "Add the nines" and a concession takes neither. The
+ * eighteen it does: in a team cup a result is stored beside the concession, which decides.
  */
 export function nassauWithEndings(holes: HoleResult[], startHole: number, resultOnly: ResultOnly | null, ending: MatchEnding): NassauOutcome {
   const outcome = playNassau(holes, startHole, resultOnly);
-  if (resultOnly) return outcome;
   const won = outcome.segments.some((s) => s.key === "overall" && s.result?.complete);
   const to = ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
-  if (!to && !(ending.roundClosed && won)) return outcome;
+  const lostSince = (s: NassauSegment) => to !== null && s.key === "overall" && s.result?.complete === true && s.result.winner === ending.concededBy;
+  if (resultOnly ? !outcome.segments.some(lostSince) : !to && !(ending.roundClosed && won)) return outcome;
   return totalled(
     outcome.segments.map((s) =>
-      s.result?.complete ? s : { ...s, result: givenNine(to ?? "H"), source: to ? ("conceded" as const) : ("halved" as const) },
+      !lostSince(s) && (resultOnly || s.result?.complete) ? s : { ...s, result: givenNine(to ?? "H"), source: to ? ("conceded" as const) : ("halved" as const) },
     ),
   );
 }

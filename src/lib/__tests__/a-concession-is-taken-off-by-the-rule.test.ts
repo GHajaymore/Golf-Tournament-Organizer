@@ -60,6 +60,7 @@ const NOT_A_SCORE: Record<string, { times: number; why: string }> = {
   "src/lib/domain/my-match.ts": { times: 1, why: "the same, on a player's own page" },
   "src/lib/domain/single-match.ts": { times: 1, why: "a match as its screen reads it: nothing is stored" },
   "src/lib/domain/team-match-standings.ts": { times: 1, why: "a match of pairs as the table reads it: nothing is stored" },
+  "src/lib/services/final-result.ts": { times: 1, why: "`leftAsConceded`, the row as asked who gave it, one kept beneath included: nothing is stored" },
   "src/lib/services/league.ts": { times: 1, why: "the same, for a league's week" },
   "src/lib/services/match-from-cards.ts": { times: 1, why: "`clearsConcession`, which a typed result spreads (`a-concession-stands-until-the-card-is-won.test.ts` names its three doors)" },
   "src/lib/services/match-started-from.ts": { times: 1, why: "a Clear's question, asked as if there were no concession: nothing is stored" },

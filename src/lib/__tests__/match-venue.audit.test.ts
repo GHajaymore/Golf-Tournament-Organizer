@@ -423,7 +423,7 @@ describe("a match moved to the course it was played on, once its cards are in", 
     (JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id } })).holes) as (string | null)[]).flatMap((h, i) => (h === "B" ? [i + 1] : h === "H" ? [] : [-(i + 1)]));
   const deriveAtHome = async (id: string) => {
     const { deriveMatchFromItsCards } = await import("@/lib/services/match-from-cards");
-    await deriveMatchFromItsCards(eventId, await prisma.match.findUniqueOrThrow({ where: { id } }), { name: `${TAG} host`, playerId: "" });
+    await deriveMatchFromItsCards(eventId, await prisma.match.findUniqueOrThrow({ where: { id } }), { name: `${TAG} host`, playerId: "", by: "staff", drew: "" });
   };
 
   it("is worked again from them; a signed-off one is the committee's; a completed tournament refuses", async () => {

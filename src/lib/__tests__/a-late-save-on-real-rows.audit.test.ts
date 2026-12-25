@@ -367,12 +367,12 @@ async function theirCard(arena: Arena): Promise<Score[]> {
 /** Score entry's three doors. One page there keeps the holes, both sides' strokes and the Final result, all in one count of presses. */
 const deskHoles = (arena: Arena): Door<HoleResult> => async (sent) => {
   staffOf(arena.eventId);
-  const res = await desk.saveMatchHoles(arena.matchId, sent.cells, [sent.heard], undefined, undefined, sent.from);
+  const res = await desk.saveMatchHoles(arena.matchId, sent.cells, [sent.heard], undefined, undefined, undefined, sent.from);
   return res.ok ? { ok: true, notIn: res.notIn } : { ok: false };
 };
 const deskCard = (arena: Arena, slot: "A" | "B" = "A"): Door<Score> => async (sent) => {
   staffOf(arena.eventId);
-  const res = await desk.saveMatchScorecard(arena.matchId, slot, sent.cells, sent.heard, undefined, [await holesOf(arena)], undefined, sent.from);
+  const res = await desk.saveMatchScorecard(arena.matchId, slot, sent.cells, sent.heard, undefined, [await holesOf(arena)], undefined, undefined, sent.from);
   return res.ok ? { ok: true, club: res.card, matchNo: res.match?.writeNo } : { ok: false };
 };
 const deskResult: ResultDoor = (arena, winner, margin, nines = null) => async (sent) => {
@@ -479,7 +479,7 @@ describe("one phone and its own saves", () => {
     };
     const itIsApproved = async () => {
       staffOf(medal.eventId);
-      return desk.approveScorecard(medal.stageId, ann()).then(
+      return desk.approveScorecard(medal.stageId, ann(), await cardAsShown(prisma, medal.stageId, ann())).then(
         (a) => a.ok,
         () => false,
       );

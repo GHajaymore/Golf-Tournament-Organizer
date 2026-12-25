@@ -191,10 +191,10 @@ describe("a result typed over a concession from a round code", () => {
     expect(await P.savePlayMatchHoles("m", holes("BAAHHHHHHHHHHHHH"), opts)).toMatchObject({ ok: true });
     expect(only("Match")).toMatchObject({ forfeitedBy: "bea", scoredAt: settled, holes: JSON.stringify(holes("BAAHHHHHHHHHHHHH")) });
   });
-  it.each(TAPS)("the match played out on the card, %s: that is a result, and the concession comes off", async (_, opts) => {
+  it.each(TAPS)("the match played out on the card, %s: the card is kept, and the concession still decides (Rule 3.2b)", async (_, opts) => {
     single({ forfeitedBy: "bea" });
     expect(await P.savePlayMatchHoles("m", holes("AAAHHHHHHHHHHHHHH"), opts)).toMatchObject({ ok: true });
-    expect(only("Match").forfeitedBy).toBe("");
+    expect(only("Match")).toMatchObject({ holes: JSON.stringify(holes("AAAHHHHHHHHHHHHHH")), forfeitedBy: "bea" });
   });
   it("CONTROL: in a cup it is the organizer's to undo, and stands", async () => {
     single({ forfeitedBy: "bea" }, { type: "Team Session", lineupPublished: true });

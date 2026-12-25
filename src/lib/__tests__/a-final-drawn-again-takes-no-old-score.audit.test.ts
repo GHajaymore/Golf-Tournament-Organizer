@@ -1703,7 +1703,7 @@ describe("section 10, n13 rows, a press refused for the old pair (RED on main un
     };
     const FIRST: { door: string; press: (w: Final) => Promise<unknown>; said: RegExp }[] = [
       { door: "a Final result", press: (w) => applyMatchResult(w.oldId, "A", "3&2", null, [NONE], [w.ids.ann, w.ids.bea], undefined, undefined, from(1)), said: SAID23.deskResult },
-      { door: "a tapped hole", press: (w) => saveMatchHoles(w.oldId, won("A"), [NONE], undefined, [w.ids.ann, w.ids.bea], from(1)), said: SAID.desk },
+      { door: "a tapped hole", press: (w) => saveMatchHoles(w.oldId, won("A"), [NONE], undefined, [w.ids.ann, w.ids.bea], undefined, from(1)), said: SAID.desk },
       { door: "a Clear", press: (w) => clearMatch(w.oldId, [w.ids.ann, w.ids.bea], [NONE], "", { A: [], B: [] }, undefined, from(1)), said: SAID23.deskClear },
     ];
     it.each(FIRST)("$door: told the final was drawn again, and nothing of it is kept beside Cat v Ann (RED with the questions the other way round)", async ({ press, said }) => {

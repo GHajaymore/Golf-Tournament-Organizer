@@ -1,3 +1,4 @@
+import { lostByAbsence } from "./concession-stands";
 import { matchIsOver, resolveMatch, storedMatchStart, type MatchResolution } from "./match";
 import { PLAY_ORDER_CORRECTED } from "./match-start";
 import { nassauIsDecided, ninesWaiting, playNassau } from "./nassau";
@@ -181,6 +182,16 @@ export function pointsCorrectedLine(corrected: readonly PointsCorrection[]): str
 export function forfeitingSide(m: { teamAId: string; teamBId: string; forfeitedBy: string }): PairingSide | null {
   if (!m.forfeitedBy) return null;
   return m.forfeitedBy === m.teamAId ? "A" : m.forfeitedBy === m.teamBId ? "B" : null;
+}
+
+/**
+ * THE HOLES A TABLE READS OFF A MATCH: none of them where a pair did not turn up and lost (Rule 5.3a; Golf's ruling, 24 Dec 2026).
+ * It was marked before a hole was played (`markAbsentPair` refuses any other), so what a phone sent afterwards is on the card and
+ * the match is worth what one conceded before play is, until the committee scores it or puts it back. Counted, those holes gave
+ * the points to the pair every other screen said had lost. A tournament finished before the correction reads its card, as it did.
+ */
+export function holesForTheTable(m: { forfeitedBy: string; absentSide: string }, holes: HoleResult[], rule: PairingCard["rule"]): HoleResult[] {
+  return rule !== "whole-card" && lostByAbsence(m) ? [] : holes;
 }
 
 /**

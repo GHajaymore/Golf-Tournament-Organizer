@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clearArgumentsInPlace, resultArgumentsInPlace } from "@/lib/domain/arguments-in-place";
+import { clearArgumentsInPlace, pressArgumentsInPlace, resultArgumentsInPlace } from "@/lib/domain/arguments-in-place";
 import { readSource } from "./source";
 
 /**
@@ -35,7 +35,20 @@ describe("a Clear: what is not a list in the third place is what the page showed
   });
 });
 
-describe("the two doors read their arguments into place before anything else is made of them", () => {
+describe("holes and a stroke card: an object in the concession's place is that page's order", () => {
+  const from = { p: "page-1", seen: 3, n: [1, 2] };
+  it("RED: a page of before says which page it is and which press, one place early", () => {
+    expect(pressArgumentsInPlace(from, undefined)).toEqual({ concession: undefined, from });
+  });
+  it("CONTROL: a page of today is read as it sends: a mark, none drawn, and a page that says nothing", () => {
+    expect(pressArgumentsInPlace("A", from)).toEqual({ concession: "A", from });
+    expect(pressArgumentsInPlace("", from)).toEqual({ concession: "", from });
+    expect(pressArgumentsInPlace(undefined, from)).toEqual({ concession: undefined, from });
+    expect(pressArgumentsInPlace(null, undefined)).toEqual({ concession: null, from: undefined });
+  });
+});
+
+describe("the doors read their arguments into place before anything else is made of them", () => {
   const desk = readSource("src/app/actions/tournament.ts");
   const door = (name: string) => {
     const at = desk.indexOf(`export async function ${name}(`);
@@ -44,6 +57,11 @@ describe("the two doors read their arguments into place before anything else is 
   it("RED: `applyMatchResult`, which the phone's door hands its own on to", () => {
     expect(door("applyMatchResult")).toMatch(/resultArgumentsInPlace\(concession, unpressed\)/);
     expect(door("keepMyMatchResult")).toMatch(/ = await applyMatchResult\(.*, seen, concession, unpressed, from\);/);
+  });
+  it("RED: the three doors of holes and stroke cards, first of all", () => {
+    for (const name of ["saveMatchHoles", "saveMatchScorecard", "saveTeamScorecard"]) {
+      expect(door(name), name).toMatch(/^[^{]*?\): Promise<[^{]*> \{\s*\(\{ concession, from \} = pressArgumentsInPlace\(concession, from\)\);/);
+    }
   });
   it("RED: `clearMatch`, above its first use of the cards it started from", () => {
     const clear = door("clearMatch");

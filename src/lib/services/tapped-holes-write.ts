@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { matchStartsFor } from "@/lib/services/match-start";
 import { markScoreDay } from "@/lib/services/score-day";
 import { tapConflictWords, writeWhatChanged } from "@/lib/domain/card-write";
+import type { Pressing } from "@/lib/domain/concession-stands";
 import { asDrawn, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
 import { keptUnder } from "@/lib/domain/entry-under";
 import { matchIsOver } from "@/lib/domain/match";
@@ -36,8 +37,8 @@ import type { HoleResult } from "@/lib/domain/types";
  *
  * A HOLE IS NOT A RESULT (the results train, 13 Dec 2026). A concession leaves the holes as they were, so a tap waiting on a phone
  * with no signal still fitted the card, and took off a concession the committee had recorded since, the match reading Live
- * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and only a match WON on
- * that card sets the concession aside, kept beneath it (`domain/concession-kept.ts`, which every door that saves a hole or a stroke asks).
+ * again with nobody told. A concession ends the match (Rule 3.2b(1)): a hole is kept on the card, and no tap on a phone sets the
+ * concession aside, not even a card it wins (`domain/concession-kept.ts`, which every door that saves a hole or a stroke asks).
  *
  * The write lands only while the row still holds the card it was worked from; one that moved is worked again. A result the
  * committee has signed off is never changed here. Who may write the match is the caller's to ask first.
@@ -116,6 +117,8 @@ export async function writeTappedHoles(input: {
   enteredBy: { name: string; playerId: string };
   /** What a concession on this match is judged by (`concessionTerms`). */
   terms: ConcessionTerms;
+  /** Whose phone it is. A tapped card says nothing of what its page drew, so no tap sets a concession aside (`concessionStands`). */
+  by: Pressing;
   /** Which page sends it, and which press on each hole is its last. */
   order?: SaidOrder;
 }): Promise<TappedWrite> {
@@ -156,7 +159,7 @@ export async function writeTappedHoles(input: {
     const { startHole } = startOf(row, verdict.card);
     if (!matchIsOver(verdict.card, startHole) && !input.mayBePartial) return { ok: false, error: "Enter the full round, then submit it.", writeNo };
     // A hole tapped on a phone is the newest entry: what was kept under scores ends (domain/entry-under.ts), and a concession does not.
-    const wrote = { holes: JSON.stringify(verdict.card), ...overTheConcession(input.terms, { row, holes: verdict.card, startHole, entryUnder: "" }) };
+    const wrote = { holes: JSON.stringify(verdict.card), ...overTheConcession(input.terms, { row, holes: verdict.card, startHole, entryUnder: "", by: input.by, drew: "" }) };
     const won = await prisma.match.updateMany({
       // A concession recorded or taken back since the read leaves the holes as they were, so it is asked for by name.
       where: { id: matchId, eventId, ...asDrawn(input.seen, row), holes: row.holes, forfeitedBy: row.forfeitedBy, under: row.under, sends: row.sends, scoreStatus: { not: "confirmed" } },

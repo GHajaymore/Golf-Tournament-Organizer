@@ -90,7 +90,7 @@ function rowsFor(stage: Row, match: Row, idx: Record<string, number>) {
 const returnCard = (teamId: string, strokes: number[], playerId = "") => db.t.teamScorecard.push({ id: `${teamId}${playerId}`, eventId: "e", stageId: "s", matchId: "m", teamId, playerId, strokes: J(strokes), pickedUp: "[]" });
 const storedHoles = async () => {
   const stage = db.t.stage[0];
-  await recomputeTeamMatch("e", db.t.match[0] as any, stage.format, 18, { name: "zz", playerId: "" });
+  await recomputeTeamMatch("e", db.t.match[0] as any, stage.format, 18, { name: "zz", playerId: "", by: "staff", drew: "" });
   return JSON.parse(db.t.match[0].holes) as ("A" | "B" | "H" | null)[];
 };
 const holesWon = (h: (string | null)[]) => ({ A: HOLES.filter((n) => h[n - 1] === "A"), B: HOLES.filter((n) => h[n - 1] === "B") });
@@ -126,7 +126,7 @@ describe("a tie of sides at its own course", () => {
   it("singles CONTROL at the away course: 15.2 gets 7 from 9.6 on the away card", async () => {
     rowsFor({ format: "Match Play" }, { ...AWAY, playerAId: "x", playerBId: "y", teamAId: "", teamBId: "" }, { x: 15.2, y: 9.6 });
     db.t.matchScorecard = [{ matchId: "m", slot: "A", strokes: J(fives({})) }, { matchId: "m", slot: "B", strokes: J(fives({})) }];
-    await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+    await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "", by: "staff", drew: "" });
     expect(holesWon(JSON.parse(db.t.match[0].holes)).A).toEqual([2, 4, 6, 11, 13, 15, 17]);
   });
 });
@@ -148,7 +148,7 @@ const singlesHoles = async (fmt: string, type: string, idx: Record<string, numbe
   rowsFor({ format: fmt, type, ...more.stage }, { playerAId: "x", playerBId: "y", teamAId: "", teamBId: "", ...more.match }, idx);
   more.tune?.();
   db.t.matchScorecard = [{ matchId: "m", slot: "A", strokes: J(a) }, { matchId: "m", slot: "B", strokes: J(b) }];
-  await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+  await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "", by: "staff", drew: "" });
   return holesWon(JSON.parse(db.t.match[0].holes));
 };
 const holesUpToIndex = (si: number[], n: number) => HOLES.filter((h) => si[h - 1] <= n);
@@ -219,7 +219,7 @@ describe("sides, by hand", () => {
     rowsFor({ format: "Foursomes", holes: 9, nine: "front" }, { nine: "back" }, { a1: 3.7, a2: 24.8, b1: 15.2, b2: 24.8 });
     db.t.course[0].strokeIndex = J([7, 11, 3, 15, 1, 17, 9, 5, 13, 18, 16, 14, 12, 10, 8, 6, 4, 2]);
     returnCard("TA", fives({}).slice(0, 9)); returnCard("TB", fives({}).slice(0, 9));
-    await recomputeTeamMatch("e", db.t.match[0] as any, "Foursomes", 9, { name: "zz", playerId: "" });
+    await recomputeTeamMatch("e", db.t.match[0] as any, "Foursomes", 9, { name: "zz", playerId: "", by: "staff", drew: "" });
     const b = holesWon(JSON.parse(db.t.match[0].holes)).B;
     const d = await matchCardFor({ match: db.t.match[0] as any });
     expect(b).toEqual(d.match.sideShots!.find((s) => s.playerId === "b1")!.perHole.flatMap((n, i) => (n > 0 ? [i + 1] : [])));
@@ -258,7 +258,7 @@ describe("a match at its own course, in a round whose first card has frozen the 
     after();
     const n = stage.holes ?? 18;
     db.t.matchScorecard = [["A", fives({}).map((s) => s + (n === 9 ? 1 : 0))], ["B", fives({})]].map(([slot, s]) => ({ matchId: "m", slot, strokes: J((s as number[]).slice(0, n)) }));
-    await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+    await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "", by: "staff", drew: "" });
     return holesWon(JSON.parse(db.t.match[0].holes));
   };
 
@@ -296,7 +296,7 @@ describe("a match at its own course, in a round whose first card has frozen the 
       await frozen();
       expect(row("x").frozenParStrokes).toBe(2);
       db.t.matchScorecard = ["A", "B"].map((slot) => ({ matchId: "m", slot, strokes: J(fives({})) }));
-      await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "" });
+      await deriveMatchFromItsCards("e", db.t.match[0] as any, { name: "zz", playerId: "", by: "staff", drew: "" });
       return holesWon(JSON.parse(db.t.match[0].holes));
     };
     expect(await r()).toEqual(await at());

@@ -78,7 +78,8 @@ import { readResultOnly } from "@/lib/domain/result-only";
 import { heldAs, keptUnder } from "@/lib/domain/entry-under";
 import { matchKeptBy } from "@/lib/domain/match-kept-by";
 import { listOffersClearScores, offersClearScores } from "@/lib/domain/clear-scores-offered";
-import { lostByAbsence } from "@/lib/domain/concession-stands";
+import { concededWords } from "@/lib/domain/concession-kept";
+import { concessionMark, lostByAbsence } from "@/lib/domain/concession-stands";
 import { keepMyMatchHoles, keepMyMatchResult } from "@/app/actions/tournament";
 import { matchIsDone } from "@/lib/domain/absent-pair";
 import { resolveMatch, matchIsOver } from "@/lib/domain/match";
@@ -803,6 +804,19 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       const m = stageMatches.find((x) => x.id === matchId);
       return m ? storedMatchLine(m.holes, teamById.get(m.teamAId)?.name ?? "", teamById.get(m.teamBId)?.name ?? "", m.startHole) : "";
     };
+    /**
+     * WHO GAVE THE MATCH UP, said over its cards (24 Dec 2026). A pair that did not turn up has lost, and this screen showed their
+     * card as any other: only staff whose screen showed it may win a card over it (`concessionStands`), so it is shown, and the save
+     * says that it was (`concession`). Not in a cup, where no card takes one off.
+     */
+    const concededOn = (matchId: string): Pick<TeamEntryRow, "concession" | "concededLine"> => {
+      const m = stageMatches.find((x) => x.id === matchId);
+      const terms = concessionTermsOf(activeStage.type, state.event);
+      if (!m || terms.cup) return {};
+      const names = { a: teamById.get(m.teamAId)?.name ?? "—", b: teamById.get(m.teamBId)?.name ?? "—" };
+      const line = concessionLine(terms, m, m.startHole, names, session.viewRole === "admin" ? "desk" : "phone") ?? concededWords(m, names);
+      return line === null ? {} : { concession: concessionMark(m), concededLine: line };
+    };
     const pushRow = (teamId: string, matchId: string, opponentName?: string) => {
       // A medal row has no match (""), and reads the round's tees.
       const t = sidesOf(matchId).get(teamId);
@@ -902,6 +916,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
         netKnown: card.netKnown,
         played: card.played,
         matchLine: matchLineOf(matchId),
+        ...concededOn(matchId),
         // Said to whoever keeps the side's card, never skipped in silence. Not in a match (the hole is conceded) and not
         // on points (the hole is worth none).
         noScore:
@@ -1445,9 +1460,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
             // Stored on the match and read by `resolveMatch`; until now no
             // screen carried it, so no screen could show or clear one.
             forfeitedBy: m.forfeitedBy ?? "",
-            // And the same of one kept beneath a card that is won, in the words both sides' own cards say it in.
-            concededLine: concessionLine(concessionTermsOf(stage.type, state.event), m, m.startHole, { a: nameById.get(m.playerAId) ?? "—", b: nameById.get(m.playerBId) ?? "—" }) ?? undefined,
             absentSide: m.absentSide,
+            // And the same of one kept beneath a card that is won, in the words both sides' own cards say it in.
+            concededLine: concessionLine(concessionTermsOf(stage.type, state.event), m, m.startHole, { a: nameById.get(m.playerAId) ?? "—", b: nameById.get(m.playerBId) ?? "—" }, session.viewRole === "admin" ? "desk" : "phone") ?? undefined,
             holes,
             startHole: m.wentOff,
             // A Final result rather than a card, and its nines (QS2).

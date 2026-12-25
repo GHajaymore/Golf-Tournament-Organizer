@@ -270,7 +270,7 @@ const matchCardSays = (from: From) =>
 /** The last row of this file sends no order: it asks what the door does without one. */
 const deskMatchCard = async (card: Card, read: Card, from?: From): Promise<Answer> => {
   asDesk();
-  const res = await saveMatchScorecard(ids.cardMatch, "A", card, read, undefined, undefined, undefined, from && (await matchCardSays(from)));
+  const res = await saveMatchScorecard(ids.cardMatch, "A", card, read, undefined, undefined, undefined, undefined, from && (await matchCardSays(from)));
   return { ok: res.ok, club: !res.ok && "theirs" in res ? res.theirs : undefined, notIn: notInOf(res) };
 };
 
@@ -287,7 +287,7 @@ const sideCardRow = {
 const deskSideCard = async (card: Card, read: Card, from: From): Promise<Answer> => {
   asDesk();
   const says = await cardSays(from, prisma.teamScorecard.findFirst({ where: { matchId: ids.sideMatch, playerId: ids.ann }, select: { writeNo: true } }));
-  const res = await saveTeamScorecard(ids.annsSide, ids.ann, ids.sideMatch, card, undefined, read, says);
+  const res = await saveTeamScorecard(ids.annsSide, ids.ann, ids.sideMatch, card, undefined, read, undefined, says);
   return { ok: res.ok, club: res.theirs?.map((c) => (typeof c === "number" ? c : null)), notIn: notInOf(res) };
 };
 
@@ -513,7 +513,7 @@ interface TapDoor {
 const tapCard: TapDoor = {
   name: "the tap card (a match kept by tapping, a player's phone)",
   send: async (holes, starts, from) => {
-    const res = await saveMatchHoles(ids.match, holes, undefined, starts[0], undefined, await tapsSay(from));
+    const res = await saveMatchHoles(ids.match, holes, undefined, starts[0], undefined, undefined, await tapsSay(from));
     return { ok: res.ok, notIn: notInOf(res) };
   },
 };
@@ -521,7 +521,7 @@ const tapCard: TapDoor = {
 const deskTapCard: TapDoor = {
   name: "Score entry's tapped match (the desk)",
   send: async (holes, starts, from) => {
-    const res = await saveMatchHoles(ids.match, holes, starts, undefined, undefined, await tapsSay(from));
+    const res = await saveMatchHoles(ids.match, holes, starts, undefined, undefined, undefined, await tapsSay(from));
     return { ok: res.ok, notIn: notInOf(res) };
   },
 };

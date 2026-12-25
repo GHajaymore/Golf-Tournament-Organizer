@@ -56,8 +56,9 @@ const SCORE_ACTIONS = [
   // A conceded match IS its result. Found filed under "Other" by
   // `every-change-has-a-heading.test.ts`, 2026-09-28.
   "match.forfeit", "match.forfeit.undo",
-  // The scores of a conceded match made a winner, and the concession standing again once they no longer do (24 Dec 2026).
-  "match.concession.beneath", "match.concession.again",
+  // The scores of a conceded match made a winner, the concession standing again once they no longer do, and one that stands over
+  // a card the side that conceded has won (24 Dec 2026).
+  "match.concession.beneath", "match.concession.again", "match.concession.stands",
   // A result a player's phone sent as the match was being conceded: not taken, and the club is told (24 Dec 2026).
   "match.result-not-taken",
   // A match worked again because its round was given the course it was played on (19 Dec 2026).

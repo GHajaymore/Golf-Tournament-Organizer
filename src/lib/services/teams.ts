@@ -949,7 +949,7 @@ export async function teamMatchBoard(
     teamsForStage(eventId, stageId, format, allowanceOverride, holes, weightsOverride, null),
     prisma.match.findMany({
       where: { eventId, stageId, NOT: { teamAId: "" } },
-      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true, resultOnly: true },
+      select: { teamAId: true, teamBId: true, holes: true, scoreStatus: true, forfeitedBy: true, absentSide: true, resultOnly: true },
     }),
     prisma.event.findUnique({
       where: { id: eventId },

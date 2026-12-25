@@ -276,7 +276,7 @@ const matchCardDoor =
 export const sideDoorFor =
   (teamId: () => string, playerId: () => string): Door<number> =>
   async (cells, read, from) =>
-    heardAs(await saveTeamScorecard(teamId(), playerId(), "", cells, undefined, read, from), 4, false);
+    heardAs(await saveTeamScorecard(teamId(), playerId(), "", cells, undefined, read, undefined, from), 4, false);
 
 export const TAPPED: Writer = {
   name: "tapped holes (writeTappedHoles)",

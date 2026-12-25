@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { CONCESSION_AGAIN, CONCESSION_BENEATH, concessionBeneathWords, concessionOnRecord, scoreOverConcession, type ConcessionRow } from "@/lib/domain/concession-kept";
+import {
+  CONCESSION_AGAIN,
+  CONCESSION_BENEATH,
+  CONCESSION_STANDS,
+  cardsInOverConcessionWords,
+  concessionBeneathWords,
+  concessionOnRecord,
+  concessionStandsWords,
+  concessionStoodOver,
+  scoreOverConcession,
+  standsOverAWonCard,
+  type ConcessionRow,
+} from "@/lib/domain/concession-kept";
+import { concessionMark, NOBODYS_PRESS, type WhosePress } from "@/lib/domain/concession-stands";
 import { concessionAlone, concessionUnder, keptUnder, putBack, rulingOnACard, withoutConcession, type RowHeld } from "@/lib/domain/entry-under";
 import { standsKey } from "@/lib/domain/match-started-from";
 import type { HoleResult } from "@/lib/domain/types";
@@ -24,8 +37,9 @@ const NOW = new Date("2026-12-24T15:00:00Z");
 const on = (holes: HoleResult[], over: Partial<ConcessionRow> = {}): ConcessionRow => ({ holes: JSON.stringify(holes), forfeitedBy: "", absentSide: "", under: "", ...over });
 const conceded = (holes: HoleResult[]) => on(holes, { forfeitedBy: "ben" });
 const beneath = (holes: HoleResult[], by = "ben") => on(holes, { under: JSON.stringify({ over: JSON.stringify(holes), conceded: by }) });
-const save = (row: ConcessionRow, holes: HoleResult[], more: { entryUnder?: string; cup?: boolean; approved?: boolean; startHole?: number } = {}) =>
-  scoreOverConcession({ row, holes, startHole: 1, entryUnder: "", cup: false, approved: false, now: NOW, ...more });
+/** The committee's save, from a screen that drew what is on the match, unless it says whose it is. */
+const save = (row: ConcessionRow, holes: HoleResult[], more: { entryUnder?: string; cup?: boolean; approved?: boolean; startHole?: number } & Partial<WhosePress> = {}) =>
+  scoreOverConcession({ row, holes, startHole: 1, entryUnder: "", cup: false, approved: false, now: NOW, by: "staff", drew: concessionMark(row), ...more });
 /** The row after a save, as the database holds it. */
 const after = (row: ConcessionRow, holes: HoleResult[], more?: Parameters<typeof save>[2]): ConcessionRow => {
   const wrote = save(row, holes, more);
@@ -85,6 +99,86 @@ describe("what a score writes over a concession", () => {
     const back = card(".........AAAAAAAAA");
     expect(save(conceded(card("")), back, { startHole: 10 })).toEqual({ under: "" });
     expect(save(conceded(back), ["A", ...back.slice(1)], { startHole: 10 })).toMatchObject({ forfeitedBy: "" });
+  });
+});
+
+/**
+ * WHOSE CARD SETS ONE ASIDE (Golf's ruling, 24 Dec 2026). A concession cannot be withdrawn between the players (Rule 3.2b): only the
+ * committee corrects its own record, with a card entered from a screen that showed it. Everybody else's is on the card, and it decides.
+ */
+describe("whose won card it is", () => {
+  const absent = on(TWO_UP, { forfeitedBy: "ben", absentSide: "ben" });
+  const NOT_THE_COMMITTEE: [string, WhosePress][] = [
+    ["a player whose page did not show it", { by: "player", drew: "" }],
+    ["a player whose page did", { by: "player", drew: "ben" }],
+    ["a file", { by: "file", drew: "" }],
+    ["nobody: a course put right", NOBODYS_PRESS],
+    ["the committee, from a page that did not show it", { by: "staff", drew: "" }],
+    ["the committee, from an older page, which says nothing", { by: "staff", drew: undefined }],
+    ["the committee, from a page that showed Ann's", { by: "staff", drew: "ann" }],
+    ["the committee, from a page that showed Ben as not there", { by: "staff", drew: "absent:ben" }],
+  ];
+  it.each(NOT_THE_COMMITTEE)("%s: the concession stands, nothing is kept beneath, and its day is as it was", (_who, press) => {
+    for (const won of [ANN_3_AND_1, BEN_1_UP]) {
+      expect(save(conceded(LEVEL), won, press)).toEqual({ under: "" });
+      expect(standsOverAWonCard({ row: conceded(LEVEL), holes: won, startHole: 1, cup: false, ...press })).toBe(true);
+    }
+    expect(save(conceded(TWO_UP), ANN_3_AND_1, { ...press, entryUnder: "an entry" }), "an entry kept under the scores is kept as the door ruled it").toEqual({ under: "an entry" });
+  });
+  it("CONTROL: the committee's own from a screen that showed it does, and a card that is not won is no question for anybody", () => {
+    expect(standsOverAWonCard({ row: conceded(LEVEL), holes: BEN_1_UP, startHole: 1, cup: false, by: "staff", drew: "ben" })).toBe(false);
+    for (const [who, press] of NOT_THE_COMMITTEE) expect(standsOverAWonCard({ row: conceded(LEVEL), holes: ALL_HALVED_AT_THE_END, startHole: 1, cup: false, ...press }), who).toBe(false);
+    expect(standsOverAWonCard({ row: on(LEVEL), holes: BEN_1_UP, startHole: 1, cup: false, by: "player", drew: "" }), "nobody conceded").toBe(false);
+    expect(standsOverAWonCard({ row: conceded(LEVEL), holes: BEN_1_UP, startHole: 1, cup: true, by: "player", drew: "" }), "a cup asks nobody: it always stands").toBe(false);
+  });
+  it.each(NOT_THE_COMMITTEE)("%s: one already beneath comes back when the card is no longer won, for that takes none off", (_who, press) => {
+    expect(save(beneath(ANN_3_AND_1), TWO_UP, press)).toEqual({ under: "", forfeitedBy: "ben", absentSide: "", scoredAt: NOW });
+    expect(concessionUnder(after(beneath(ANN_3_AND_1), card(`${SIXTEEN}AB`), press)), "and stays beneath while it is won").toBe("ben");
+  });
+  it("a pair that did not turn up: only the committee, from a screen that said so, ends it, and then for good", () => {
+    for (const press of [{ by: "player", drew: "absent:ben" }, { by: "file", drew: "" }, { by: "staff", drew: "" }, { by: "staff", drew: "ben" }] as WhosePress[]) expect(save(absent, ANN_3_AND_1, press)).toEqual({ under: "" });
+    expect(save(absent, ANN_3_AND_1, { by: "staff", drew: "absent:ben" })).toEqual({ under: "", forfeitedBy: "", absentSide: "", scoredAt: NOW });
+  });
+});
+
+/** It stands, and the card is won by the side that conceded: without a word of it Ben's phone shows a card he has won under a match he has lost. */
+describe("what is said where it stands over a card the side that conceded has won", () => {
+  const names = { a: "Zz Ann Ash", b: "Zz Ben Birch" };
+  const sides = { playerAId: "ann", playerBId: "ben", teamAId: "", teamBId: "" };
+  const over = (holes: HoleResult[], more: Partial<ConcessionRow> = {}) => ({ ...sides, ...on(holes, { forfeitedBy: "ben", ...more }) });
+  it("word for word, on a phone and at the desk", () => {
+    expect(concessionStandsWords(over(BEN_1_UP), 1, names, "phone")).toBe(
+      "Zz Ben Birch conceded this match, so Zz Ann Ash is the winner. The scores on this card make Zz Ben Birch the winner, 1 up, but the concession stands. If that is wrong, tell the organizer.",
+    );
+    expect(concessionStandsWords(over(BEN_1_UP), 1, names, "desk")).toBe(
+      "Zz Ben Birch conceded this match, so Zz Ann Ash is the winner. The card has Zz Ben Birch winning 1 up. If the card is right, press Undo concession.",
+    );
+    expect(cardsInOverConcessionWords(over(BEN_1_UP), 1, names)).toBe(
+      "Zz Ann Ash v Zz Ben Birch: the cards are in. Zz Ben Birch conceded this match, so Zz Ann Ash is still the winner. If the cards are right, undo the concession.",
+    );
+  });
+  it("of a pair that did not turn up, which nobody conceded", () => {
+    const gone = over(BEN_1_UP, { absentSide: "ben" });
+    expect(concessionStandsWords(gone, 1, names, "phone")).toBe(
+      "Zz Ben Birch did not turn up for this match, so Zz Ann Ash is the winner. The scores on this card make Zz Ben Birch the winner, 1 up, but that stands. If that is wrong, tell the organizer.",
+    );
+    expect(concessionStandsWords(gone, 1, names, "desk")).toBe(
+      "Zz Ben Birch did not turn up for this match, so Zz Ann Ash is the winner. The card has Zz Ben Birch winning 1 up. If the card is right, press Put it back on this match in the league.",
+    );
+    expect(cardsInOverConcessionWords(gone, 1, names)).toMatch(/did not turn up for this match, so Zz Ann Ash is still the winner\. If the cards are right, clear the match and import again\.$/);
+  });
+  it("CONTROL: nothing where the card's winner is the one the concession makes the winner, where it is not won, or where nobody conceded", () => {
+    for (const match of [over(ANN_3_AND_1), over(LEVEL), over(ALL_HALVED_AT_THE_END), over(BEN_1_UP, { forfeitedBy: "" })]) {
+      expect([concessionStandsWords(match, 1, names, "phone"), concessionStandsWords(match, 1, names, "desk"), cardsInOverConcessionWords(match, 1, names)]).toEqual([null, null, null]);
+    }
+  });
+  it("the history has it once: when the card is first won, and not for another save of a card won already", () => {
+    const line = (was: ReturnType<typeof over>, holes: HoleResult[], wrote: { forfeitedBy?: string } = {}) => concessionStoodOver(was, { holes: JSON.stringify(holes), ...wrote }, { was: 1, now: 1 });
+    expect(line(over(LEVEL), BEN_1_UP)).toEqual({ action: CONCESSION_STANDS, detail: "The card has ben winning, 1 up. The match had been conceded by ben, so ann is still the winner" });
+    expect(line(over(LEVEL, { absentSide: "ben" }), BEN_1_UP)?.detail).toBe("The card has ben winning, 1 up. ben did not turn up for the match, so ann is still the winner");
+    expect(line(over(BEN_1_UP), BEN_1_UP), "sent again").toBeNull();
+    expect(line(over(TWO_UP), ANN_3_AND_1), "the same winner either way").toBeNull();
+    expect(line(over(LEVEL), BEN_1_UP, { forfeitedBy: "" }), "set aside, which has its own line").toBeNull();
   });
 });
 

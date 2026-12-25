@@ -40,6 +40,7 @@ function storedRow(winner: NineResult, margin: string, nines: ResultOnly = NO_NI
     resultOnly: resultOnlyColumn(card, ninesToKeep(winner, 18, nines)),
     scoreStatus,
     forfeitedBy,
+    absentSide: "",
   };
 }
 

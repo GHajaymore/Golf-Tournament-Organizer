@@ -6,6 +6,7 @@ import type { HoleResult, TiebreakerKey } from "./types";
 import {
   finishedPairingPoints,
   forfeitingSide,
+  holesForTheTable,
   nassauPointsWaiting,
   pairingFinished,
   pairingHolesWon,
@@ -76,13 +77,13 @@ export interface TeamMatchStanding {
  * says the group started (`startHoleOfMatch`).
  */
 export function teamMatchPairingFromRow(
-  row: { teamAId: string; teamBId: string; holes: string; resultOnly: string; forfeitedBy: string },
+  row: { teamAId: string; teamBId: string; holes: string; resultOnly: string; forfeitedBy: string; absentSide: string },
   /** `weekHoles`: how many holes the round is, which a match nobody has started cannot say (`PairingCard`). */
   round: { wentOff: number; roundClosed: boolean; rule: PairingCard["rule"]; weekHoles: number },
 ): TeamMatchPairing {
   let holes: HoleResult[] = [];
   try {
-    holes = JSON.parse(row.holes) as HoleResult[];
+    holes = holesForTheTable(row, JSON.parse(row.holes) as HoleResult[], round.rule);
   } catch {
     // An unreadable card is not a finished match, and a throw here would take the whole board down over one row.
     holes = [];

@@ -9,7 +9,8 @@ import type { HoleResult } from "../types";
  * each leg of a Nassau, Ann (A) against Bea (B), and written as what Ann is up or down.
  *
  * Rule 3.2b(1): a player may concede the match before it is decided, and the other side wins it. So the conceder loses
- * every leg not yet decided, and keeps or loses a decided one on its holes.
+ * every leg not yet decided, and keeps or loses a decided nine on its holes. The match itself cannot be conceded once it is won, so a
+ * card the conceder has won was won by scores sent after it, and the concession decides (Golf's ruling, 24 Dec 2026).
  */
 const card = (s: string): HoleResult[] => [...s.padEnd(18, ".")].map((h) => (h === "." ? null : (h as HoleResult)));
 const bet = (holes: HoleResult[], ending: MatchEnding, resultOnly: { front: null; back: null } | null = null) => ({
@@ -45,16 +46,26 @@ describe("a concession", () => {
     expect(ann(nassauNets(bet(card(""), by("B"))))).toBe(3000);
   });
 
-  it("a match already won 5&4 is not given away: only the nine still being played is", () => {
-    // Front: Ann 2 up. Ten to twelve are hers too, so 5 up with 4 left after the 14th. The back nine, 3 up with 4 left, is live.
-    const won = card("AAHHHHHHHAAAHH");
-    expect(ann(matchBetNets(bet(won, by("A"))))).toBe(1000);
-    expect(ann(nassauNets(bet(won, by("A"))))).toBe(1000 + 1000 - 1000);
+  // Front: Ann 2 up. Ten to twelve are hers too, so 5 up with 4 left after the 14th. The back nine, 3 up with 4 left, is live.
+  const WON = card("AAHHHHHHHAAAHH");
+  it("Ann concedes and her phone then sends a card she has won, 5&4: the match is Bea's, and Ann keeps the front nine she won", () => {
+    expect(ann(matchBetNets(bet(WON, by("A"))))).toBe(-1000);
+    expect(ann(nassauNets(bet(WON, by("A"))))).toBe(1000 - 1000 - 1000);
+  });
+  it("CONTROL: Bea concedes, and Ann's card is won: Ann's every way, and with nobody conceding the live nine pays nobody", () => {
+    expect(ann(matchBetNets(bet(WON, by("B"))))).toBe(1000);
+    expect(ann(nassauNets(bet(WON, by("B"))))).toBe(3000);
+    expect(ann(matchBetNets(bet(WON, by(null))))).toBe(1000);
+    expect(ann(nassauNets(bet(WON, by(null))))).toBe(2000);
   });
 
   it("a Final result's nines were played and not reported, so a concession takes none of them", () => {
     const phoned = marginToHoles("A", "2 UP", 18);
-    expect(ann(nassauNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(1000);
+    expect(ann(nassauNets(bet(phoned, by("B"), { front: null, back: null })))).toBe(1000);
+    // Nor does Ann's own, and it takes the eighteen she was then given: a cup stores the result beside the concession, which decides.
+    expect(ann(nassauNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(-1000);
+    expect(ann(nassauNets(bet(phoned, by("A"), { front: "A", back: null })))).toBe(1000 - 1000);
+    expect(ann(matchBetNets(bet(phoned, by("A"), { front: null, back: null })))).toBe(-1000);
     // Closing the round does not end the wait for them.
     expect(nassauStillOpen(nassauWithEndings(phoned, 1, { front: null, back: null }, by(null, true)), CLOSED)).toBe(true);
   });

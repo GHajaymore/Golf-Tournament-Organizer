@@ -98,7 +98,7 @@ vi.mock("@/app/actions/tournament", async () => {
       at("result", handed, () => {
         const [id, winner, margin, nines, from, , concession, unpressed] = handed as [string, "A" | "B" | "H", string, ResultOnly | null, HoleResult[][], unknown, string | undefined, unknown];
         const here = club.conceded.startsWith(id) ? club.conceded : "";
-        const standing = here === "" ? "none" : concessionStands({ row: { forfeitedBy: here, absentSide: "" }, by: "staff", drew: concession, cup: false });
+        const standing = here === "" ? "none" : concessionStands({ row: { forfeitedBy: here, absentSide: "" }, by: "staff", drew: concession, cup: false, beneath: false });
         const by = club.concedes.shift() ?? (standing === "stands" ? here : undefined);
         const held = club.held[id];
         if (by === undefined) {

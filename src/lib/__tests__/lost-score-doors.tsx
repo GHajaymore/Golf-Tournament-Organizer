@@ -188,13 +188,13 @@ vi.mock("@/app/actions/tournament", () => {
     },
     applyMatchResult: unused,
     /** Score entry's card for one side of a match. What the match holds is worked from the two cards, so no answer says it here. */
-    saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, order?: SaveFrom) => {
+    saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, _concession?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card, read, id: `${id}:${slot}`, order });
       return res.ok
         ? { ok: true, ...(order && res.stored ? { card: res.stored } : {}), ...ordered(res) }
         : { ok: false, error: res.words, ...perhapsHeld(res), ...(res.stored ? { theirs: res.stored } : {}), ...ordered(res) };
     },
-    saveMatchHoles: async (id: string, card: Card, from: Card[], _read?: unknown, _seen?: unknown, order?: SaveFrom) => {
+    saveMatchHoles: async (id: string, card: Card, from: Card[], _read?: unknown, _seen?: unknown, _concession?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card, from, id, order });
       return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
@@ -215,7 +215,7 @@ vi.mock("@/app/actions/tournament", () => {
           return res.ok ? { playerId, ok: true, ...held } : { playerId, ok: false, error: res.words, ...perhapsHeld(res), ...held };
         }),
       ),
-    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card, from?: SaveFrom) => side(playerId, card, read, from),
+    saveTeamScorecard: async (_team: string, playerId: string, _match: string, card: Card, _pickUps: unknown, read: Card, _concession?: unknown, from?: SaveFrom) => side(playerId, card, read, from),
     saveTeamScorecards: async (cards: { playerId: string; strokes: Card; read: Card; from?: SaveFrom }[]) =>
       Promise.all(cards.map(({ playerId, strokes, read, from }) => side(playerId, strokes, read, from))),
   };

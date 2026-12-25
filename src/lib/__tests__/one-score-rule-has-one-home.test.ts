@@ -48,8 +48,11 @@ const ASK_THE_RULE = [
  * the blank cards it, a round dealt again and a cut give out, which start from the number the card before them left.
  */
 const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
-  // Its stroke card left on 25 Dec 2026, and `importTeamScores` with it: a card a file BEGINS starts from the number its last Clear left.
-  "src/app/actions/tournament.ts: importScores": { writes: 2, why: "a file of results goes over what is there, as its screen says" },
+  // A card a file BEGINS starts from the number its last Clear left (25 Dec 2026), and is stamped. Over a card that is there, it goes only
+  // where the card is still the one it read (`strokes`, and a stroke card's `status`), and the card's number and presses stay as they were:
+  // a stamp is believed only with its own value, so a figure the file wrote has none, and the next press on a phone is judged by what it read.
+  "src/app/actions/tournament.ts: importScores": { writes: 3, why: "a file of results goes over what is there, as its screen says: a match's holes, its result, and a stroke card there already" },
+  "src/app/actions/tournament.ts: importTeamScores": { writes: 1, why: "the same, a side's card that is there already" },
   "src/app/actions/tournament.ts: forfeitMatch": { writes: 1, why: "a concession: who gave the match up, and no hole is written" },
   "src/app/actions/league.ts: markAbsentPair": { writes: 1, why: "a pair that did not come: no hole was played" },
   "src/app/actions/league.ts: setLeagueSettings": { writes: 1, why: "the same matches, when the club changes what an absence is worth" },

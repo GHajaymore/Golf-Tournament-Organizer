@@ -16,7 +16,8 @@ import {
   weeksUpToTheLastOver,
   type AbsentPairAnswer,
 } from "../absent-pair";
-import { finishedPairingPoints, forfeitPoints, unopposedPoints, type LeaguePointsSystem } from "../league-meeting";
+import { finishedPairingPoints, forfeitPoints, pairingWinner, unopposedPoints, type LeaguePointsSystem } from "../league-meeting";
+import { teamMatchPairingFromRow } from "../team-match-standings";
 import { noPairWords, restingClub, sitsOutWords, unopposedPairs } from "../league-draw";
 import { cleanAbsentPair } from "../league-payload";
 import { readResultOnly } from "../result-only";
@@ -70,9 +71,27 @@ describe("a pair that did not turn up", () => {
       }
     }
   });
-  it("recorded on a match already won on its card is ignored", () => {
-    const won = pairingCard(["A", "A", "A", "A", "A", null, null, null, null], { forfeitedBy: "A" }); // 5&4
-    expect(SYSTEMS.map((s) => finishedPairingPoints(won, s, 2))).toEqual([[1, 0], [5, 0], [7, 0], [1, 0]]);
+  /**
+   * It is marked before a hole is played (`markAbsentPair`), so whatever is on the card came after (Rule 5.3a; Golf's ruling, 24
+   * Dec 2026). The match is worth what a walkover is, whoever the holes say won it, until the committee scores it or puts it back.
+   */
+  it.each([
+    ["the missing pair's phone sends a 5 up", ["A", "A", "A", "A", "A"]],
+    ["the pair that came plays on and wins", ["B", "B", "B", "B", "B"]],
+    ["two holes and no more", ["A", "H"]],
+  ])("and still is, in the pairs' table, once %s", (_what, sent) => {
+    for (const weekHoles of [9, 18]) {
+      const holes = Array.from({ length: weekHoles }, (_, i) => sent[i] ?? null);
+      const row = { teamAId: "a", teamBId: "b", ...absenceWritten("a", "loses", weekHoles), holes: JSON.stringify(holes) };
+      const read = (rule: "to-the-closeout" | "whole-card", over = {}) =>
+        teamMatchPairingFromRow({ ...row, ...over }, { wentOff: 1, roundClosed: false, rule, weekHoles });
+      for (const system of SYSTEMS) {
+        expect(pairingWinner(read("to-the-closeout"), system), system).toBe("B");
+        expect(finishedPairingPoints(read("to-the-closeout"), system, 2), `${system}, ${weekHoles} holes`).toEqual(worth("a", "loses", weekHoles, system));
+      }
+      expect(read("whole-card").holes, "a season finished before the correction reads its card, as it did").toEqual(holes);
+      expect(read("to-the-closeout", { absentSide: "" }).holes, "CONTROL: a pair that conceded was there, and its holes stand").toEqual(holes);
+    }
   });
 });
 

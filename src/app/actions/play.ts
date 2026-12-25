@@ -38,7 +38,7 @@ import { EVENT_BUSY_REFUSAL, redrawBusy, reportBusy } from "@/lib/services/round
 import { ClubNotTold, DRAWN_ROW, noSuchMatchAnswer, outOfDate, refuseIfDrawnAgain, type DrawnAgainRefusal, type DrawnRow, type HeldPress } from "@/lib/services/drawn-again";
 import { codeWriter, firstHoleOf, JUDGED_AT_MOST, keepThePress, namedNotIn, onlyAPressCame, pageOf, pressInOrder, stampsOf } from "@/lib/services/save-order";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, writeTappedHoles } from "@/lib/services/tapped-holes-write";
-import { concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
+import { concessionBeneath, concessionTerms, concessionThroughAPress, overTheConcession, recordConcession } from "@/lib/services/concession-kept";
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { HeldMatch } from "@/lib/domain/entry-under";
 import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead, type SeenResult } from "@/lib/domain/match-started-from";
@@ -462,7 +462,7 @@ export async function savePlayMatchHoles(
   if (!clean) {
     return { ok: false, error: "Those scores aren't valid. Reload the round and try again." };
   }
-  // A prize given on the result this changes is confirmed again, as at the desk; and a card that is won keeps a concession beneath it.
+  // A prize given on the result this changes is confirmed again, as at the desk; and no card of a player's sets a concession aside, won or not.
   const stood = await resultsUnderAwards(session.eventId, match.stageId);
   const terms = await concessionTerms(matchId);
   // A phone that says what it READ writes only the holes it changed (C2). One that does not is an older page: below.
@@ -478,6 +478,7 @@ export async function savePlayMatchHoles(
       mayBePartial: canPlayerSavePartial(settings),
       enteredBy: { name: session.playerName, playerId: session.playerId },
       terms,
+      by: "player",
       order: { from: opts.from, writer: codeWriter(session) },
     });
     if (!wrote.ok) {
@@ -513,7 +514,7 @@ export async function savePlayMatchHoles(
 
   let row = match;
   for (let tried = 1; ; tried += 1) {
-    const wrote = { holes: JSON.stringify(clean), ...overTheConcession(terms, { row, holes: clean, startHole, entryUnder: "" }) };
+    const wrote = { holes: JSON.stringify(clean), ...overTheConcession(terms, { row, holes: clean, startHole, entryUnder: "", by: "player", drew: "" }) };
     const written = await prisma.match.updateMany({
       // A result, a sign-off or a concession recorded since the read is not written over: the page is told, and reads the match again.
       // Nor is a press taken since: what is kept of it would be lost, and an older one still on its way would land.
@@ -681,7 +682,7 @@ export async function savePlayMatchResult(
   for (let judged = 1; ; judged += 1) {
     // Drawn again since it was asked: this press is not one of the new pair's, so it is not judged among theirs.
     if (!stillThisDraw(row, seen)) return (await drawnAgainAtTheCode(session, matchId, entered)) ?? { ok: false, error: MATCH_CHANGED_ELSEWHERE };
-    const standing = concessionStands({ row, ...asks });
+    const standing = concessionStands({ row, ...asks, beneath: await concessionBeneath(matchId, row) });
     const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: standing === "may-go", pressed });
     const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId: session.eventId }, total) : [] });
     const { writeNo } = row;
@@ -691,7 +692,7 @@ export async function savePlayMatchResult(
       return { ok: true, writeNo, ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
     }
     if (over !== "already") {
-      if (standing === "stands" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf: session.playerName })), writeNo };
+      if (standing === "stands" || standing === "beneath" || standing === "gone") return { ...(await overConcession({ standing, row, writing: written, phoneOf: session.playerName })), writeNo };
       if (over !== "write") return { ...refusedOver(over), writeNo };
       if (inOrder.is === "since") return { ...changedSince(row, total), writeNo };
       /**
@@ -1112,7 +1113,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
       stored = wrote.stored;
       said = ordered(wrote);
       // An entry the save left, or put back, is not worked over.
-      const worked = wrote.then !== "work" || (await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId }, { over: wrote.over }));
+      const worked = wrote.then !== "work" || (await deriveMatchFromItsCards(session.eventId, match, { name: session.playerName, playerId: session.playerId, by: "player", drew: "" }, { over: wrote.over }));
       if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE, ...said, mayHold: true, match: await heldMatch(match.id) };
     } else {
       // A side playing one ball keeps one card between them; otherwise each
@@ -1138,7 +1139,7 @@ export async function savePlayMatchCard(matchId: string, strokes: CardCell[], op
       cells = wrote.stored;
       said = ordered(wrote);
       stored = strokesOfCells(cells);
-      const worked = wrote.then !== "work" || (await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId }, { over: wrote.over }));
+      const worked = wrote.then !== "work" || (await recomputeTeamMatch(session.eventId, match, stage.format, holeCount, { name: session.playerName, playerId: session.playerId, by: "player", drew: "" }, { over: wrote.over }));
       if (!worked) return { ok: false, error: RESULT_STANDS_MEANWHILE, ...said, mayHold: true, match: await heldMatch(match.id) };
     }
   } catch (e) {
