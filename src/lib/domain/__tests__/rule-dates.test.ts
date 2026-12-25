@@ -22,6 +22,7 @@ const OWN_DAYS: ReadonlyArray<{ rule: string; line: string; guide: (day: string)
     guide: (day) => `A tournament completed before ${day} keeps the table it published and what its net skins paid.`,
   },
   { rule: "ROUND_ROBIN_MOVES_ON_FROM", line: "ROUND_ROBIN_RULE_ON", guide: (day) => `A league completed before ${day} keeps the round its table was read out on.` },
+  { rule: "MATCH_ENDINGS_FROM", line: "MATCH_ENDINGS_RULE_ON", guide: (day) => `A tournament completed before ${day} keeps what its side games paid.` },
 ];
 const every = Object.entries(dates).filter((e): e is [string, Date] => (e[1] as unknown) instanceof Date);
 const each = every.filter(([name]) => !OWN_DAYS.some((o) => o.rule === name));

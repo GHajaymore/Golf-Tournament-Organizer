@@ -15,7 +15,7 @@ import { isFinished } from "./lifecycle-state";
  *
  * ONE LINE TO CHANGE: every date below is `RULES_CORRECTED_ON`, set to the day the corrections reach the clubs (00:00
  * UTC), but for the rules that ship later: each has its own line (`FLIGHT_OF_ONE_RULE_ON`, `BOARDS_NEED_AN_INDEX_ON`,
- * `ROUND_ROBIN_RULE_ON`). The guide names each day where it says the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
+ * `ROUND_ROBIN_RULE_ON`, `MATCH_ENDINGS_RULE_ON`). The guide names each day where it says the rule (`guide-steps.ts`); `rule-dates.test.ts` is red until it does, and refuses a date of this kind kept anywhere else.
  */
 export const RULES_CORRECTED_ON = "2026-12-12T00:00:00Z";
 
@@ -115,6 +115,22 @@ export const ROUND_ROBIN_RULE_ON = "2027-01-25T00:00:00Z";
 
 /** A round robin is on its earliest unfinished round, or the one whose day has come (`currentRoundIndex`). Asked of the completion. */
 export const ROUND_ROBIN_MOVES_ON_FROM = new Date(ROUND_ROBIN_RULE_ON);
+
+/**
+ * THE DAY THE MONEY OF A MATCH THAT ENDED EARLY IS READ BY HOW IT ENDED (Golf, 25 Dec 2026): THE DAY IT SHIPS, 00:00 UTC. SET THIS LINE ON
+ * THE SHIP DAY, and the day the guide names where it says what a conceded match pays (`guide-steps.ts`) with it.
+ *
+ *   - TOO EARLY: a tournament completed after this day and before the release has been settled up. When the release arrives a match its
+ *     players were told was halved pays one of them, with nobody pressing anything.
+ *   - TOO LATE: a tournament completed after the release and before this day keeps the old figures for good: the winner every board names
+ *     is paid nothing.
+ *
+ * So no other rule shares this line unless it ships in the same deploy.
+ */
+export const MATCH_ENDINGS_RULE_ON = "2027-01-08T00:00:00Z";
+
+/** The side games on a match follow how it ended, level card or not, and read no hole of a pair that was not there (`legsEndingOf`). Asked of the completion. */
+export const MATCH_ENDINGS_FROM = new Date(MATCH_ENDINGS_RULE_ON);
 
 /** What the dates above are asked of. */
 export interface CompletedOn {

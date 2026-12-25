@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "../db";
 import type { EventState } from "./tournament";
-import { loadEventState, overallView, playingStages, settingsOf } from "./tournament";
+import { loadEventState, overallView, playingStages, playOffsOf, settingsOf } from "./tournament";
 import { canSeeLeaderboard } from "../tournament-settings";
 import { movementBetween } from "../domain/week-movement";
 import { directionOnBasis, valueOnBasis, weekBasis } from "../domain/week-basis";
@@ -19,7 +19,10 @@ import { isSkinsScope, skinsGameLabel } from "../domain/skins-pot";
 import { netSkinsWords } from "../domain/board-without-an-index";
 import { nassauStillOpen } from "../domain/nassau";
 import { skinsRoundClosed } from "../domain/skins";
-import { DERIVED_LABEL, isDerivedKind } from "../domain/derived-games";
+import { DERIVED_LABEL, isDerivedKind, matchBetWinner, waitsForThePlayOff } from "../domain/derived-games";
+import { matchEndingOf } from "../domain/match-ending";
+import { holesIn } from "../domain/match-started-from";
+import { onBoard } from "../domain/board-hold";
 import { roundLabel } from "../domain/round-label";
 import { holesPlayed } from "../domain/handicap";
 import { firstHoleForRound } from "../domain/hole-number";
@@ -420,23 +423,27 @@ export async function moneySections(
       continue;
     }
     /**
-     * THE MATCH BET, named like the rest (H1 11): its money was in the settle-up with no line to say why. The match is the
-     * whole of the Nassau, so it is read off the same rows: a concession, a tenth-tee start and a result in dispute included.
+     * THE MATCH BET, named like the rest (H1 11): its money was in the settle-up with no line to say why. Who won it is asked
+     * where the settle-up asks it (`matchBetWinner`), never of the Nassau's eighteen: that is halved by a play-off, conceded or
+     * played, and the match is not (Golf Pro, 25 Dec 2026). The names and the order are the Nassau board's.
      */
     if (g.kind === "match") {
-      const rows = (await nassauBoard(eventId, g.stageId)).map((row) => ({
-        row,
-        overall: row.outcome.segments.find((s) => s.key === "overall")?.result ?? null,
-      }));
-      if (!skinsRoundClosed(stage, state.event) && rows.some((r) => !r.overall?.complete)) pending = true;
-      const winners = rows.flatMap(({ row, overall }) =>
-        overall?.complete
-          ? [{
+      const playOffs = playOffsOf(state, stage);
+      const byId = new Map(state.matches.map((m) => [m.id, onBoard(m)]));
+      const rows = (await nassauBoard(eventId, g.stageId)).map((row) => {
+        const m = byId.get(row.matchId);
+        const bet = m ? { holes: holesIn(m.holes), startHole: m.startHole, ending: matchEndingOf(m, stage, state.event, playOffs) } : null;
+        return { row, winner: bet && matchBetWinner(bet), waits: bet !== null && waitsForThePlayOff(bet) };
+      });
+      if (rows.some((r) => r.winner === null && (r.waits || !skinsRoundClosed(stage, state.event)))) pending = true;
+      const winners = rows.flatMap(({ row, winner }) =>
+        winner === null
+          ? []
+          : [{
               name: `${row.aName} v ${row.bName}`,
-              detail: overall.winner === "A" ? `to ${row.aName}` : overall.winner === "B" ? `to ${row.bName}` : "halved",
+              detail: winner === "A" ? `to ${row.aName}` : winner === "B" ? `to ${row.bName}` : "halved",
               amount: "",
-            }]
-          : [],
+            }],
       );
       if (winners.length > 0) {
         sideGames.push({

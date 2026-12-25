@@ -8,6 +8,7 @@
 
 import { resolveMatch, type MatchResolution } from "./match";
 import { playOrderStart } from "./next-hole";
+import type { LegsEnding } from "./match-ending";
 import type { HoleResult } from "./types";
 import type { NineResult, ResultOnly } from "./result-only";
 
@@ -29,6 +30,8 @@ export interface NassauSegment {
    *   halved   its nine was never finished and the round is closed: the match was won and the players walked in
    */
   source: "card" | "given" | "waiting" | "level" | "conceded" | "halved";
+  /** The eighteen, halved in a round whose level match goes to extra holes: said beside it, because no play-off changes it. */
+  playsOn?: true;
 }
 
 export interface NassauOutcome {
@@ -107,38 +110,42 @@ function totalled(segments: NassauSegment[]): NassauOutcome {
   return { segments, balance, decided };
 }
 
-/** How a match ended away from its card. Both REQUIRED, so no reader of the money can forget one. */
-export interface MatchEnding {
-  /** The side that conceded or withdrew (`sideThatConceded`), or null. */
-  concededBy: "A" | "B" | null;
-  /** The committee has closed the round, or completed the tournament: no more holes are coming. */
-  roundClosed: boolean;
-}
-
 /**
  * THE NASSAU ONCE THE MATCH HAS ENDED, the holes nobody played included (M4, 12 Dec 2026; the league's rule of 8 Dec, for
  * the money). A leg decided on its card stands whatever came after.
  *
  *   - CONCEDED: the side that conceded loses every leg not yet decided, one nobody had started included. A nine already won
  *     is not given away. The EIGHTEEN is the match itself, and a match may be conceded only before it is decided (Rule
- *     3.2b(1)): where the side that conceded has since won it on the card, those scores came after, and it has lost it.
+ *     3.2b(1)): where the side that conceded has since won it on the card, those scores came after, and it has lost it. LEVEL
+ *     on a full card (Golf Pro, 25 Dec 2026), it was conceded in a play-off where the round has one, and the eighteen was halved:
+ *     holes 1 to 18 have no 19th. Where a level match stays level nobody plays on, so the last holes came after, and it has lost it.
+ *   - NOT THERE: the pair lost before a hole was played, so none on the card is read, and it loses every leg. A BLANK card of the
+ *     same length is read in its place: an empty one is one leg long, and three would pay as one.
  *   - WALKED IN: the match was won with a nine unfinished and the round is closed. That nine is halved. Where the match
  *     itself has no result, a close decides nothing: that is for the committee.
  *
  * A Final result's nines were played and not reported, so they wait for "Add the nines" and a concession takes neither. The
  * eighteen it does: in a team cup a result is stored beside the concession, which decides.
  */
-export function nassauWithEndings(holes: HoleResult[], startHole: number, resultOnly: ResultOnly | null, ending: MatchEnding): NassauOutcome {
-  const outcome = playNassau(holes, startHole, resultOnly);
+export function nassauWithEndings(holes: HoleResult[], startHole: number, resultOnly: ResultOnly | null, ending: LegsEnding): NassauOutcome {
+  if (ending.absent) return nassauWithEndings(holes.map(() => null), startHole, null, { ...ending, absent: false });
+  const outcome = besideAPlayOff(playNassau(holes, startHole, resultOnly), ending.levelPlaysOn);
   const won = outcome.segments.some((s) => s.key === "overall" && s.result?.complete);
   const to = ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
-  const lostSince = (s: NassauSegment) => to !== null && s.key === "overall" && s.result?.complete === true && s.result.winner === ending.concededBy;
+  const lostSince = (s: NassauSegment) => to !== null && s.key === "overall" && s.result?.complete === true && (s.result.winner === ending.concededBy || (s.result.winner === "H" && !ending.levelPlaysOn));
   if (resultOnly ? !outcome.segments.some(lostSince) : !to && !(ending.roundClosed && won)) return outcome;
   return totalled(
     outcome.segments.map((s) =>
       !lostSince(s) && (resultOnly || s.result?.complete) ? s : { ...s, result: givenNine(to ?? "H"), source: to ? ("conceded" as const) : ("halved" as const) },
     ),
   );
+}
+
+/** The eighteen marked where it is halved and the match itself goes on (`NassauSegment.playsOn`). It moves no money. */
+function besideAPlayOff(outcome: NassauOutcome, levelPlaysOn: boolean): NassauOutcome {
+  if (!levelPlaysOn) return outcome;
+  const halved = (s: NassauSegment) => s.key === "overall" && s.result?.complete === true && s.result.winner === "H";
+  return { ...outcome, segments: outcome.segments.map((s) => (halved(s) ? { ...s, playsOn: true as const } : s)) };
 }
 
 /**
@@ -189,7 +196,7 @@ export function ninesWaiting(outcome: NassauOutcome): { front: boolean; back: bo
 /**
  * WHAT A LEG SAYS, in the words the board has always used and the result file now copies from here (H14 F2). Who won it
  * and by what ("Bea 5&4"), "Halved", "Bea won it, conceded" for a leg the other side gave away, "Waiting" / "Not given"
- * for a nine a Final result never reported, and, for a leg still open, where it stands ("Bea 2 up", "All square"). The
+ * for a nine a Final result never reported, that a play-off leaves a halved eighteen as it is (R4), and, for a leg still open, where it stands ("Bea 2 up", "All square"). The
  * board and the file both call this, so they cannot say two things. `completed` is REQUIRED: the tournament is over.
  */
 export function legWords(s: NassauSegment, aName: string, bName: string, completed: boolean): string {
@@ -200,6 +207,7 @@ export function legWords(s: NassauSegment, aName: string, bName: string, complet
   if (s.source === "given" && res) return res.winner === "H" ? "Halved" : `${nameOf(res.winner as "A" | "B")} won it`;
   if (s.source === "conceded" && res) return `${nameOf(res.winner as "A" | "B")} won it, conceded`;
   if (!res) return "Not started";
+  if (s.playsOn) return "Halved. A play-off does not change a Nassau.";
   if (res.complete) return res.winner === "H" ? "Halved" : `${nameOf(res.winner as "A" | "B")} ${res.resultText}`;
   return res.lead === 0 ? "All square" : `${res.lead > 0 ? aName : bName} ${Math.abs(res.lead)} up`;
 }

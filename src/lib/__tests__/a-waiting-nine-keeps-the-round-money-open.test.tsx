@@ -7,6 +7,7 @@ import { nassauNets } from "@/lib/domain/derived-games";
 import { readResultOnly } from "@/lib/domain/result-only";
 import { roundMoneyFinality, type RoundMoneyRow } from "@/lib/services/expenses";
 import { RoundMoney } from "@/components/RoundMoney";
+import { AS_PLAYED } from "./match-endings";
 
 /**
  * A WAITING NINE KEEPS THE ROUND'S MONEY OPEN (Security SHOULD 3 on #1659, taken as the money rule, 9 Dec 2026).
@@ -48,7 +49,7 @@ describe("the sink: a round's money is not final while a Final result's Nassau n
   it("zz-Ann 2 UP, no nines: the overall is recorded (+$10.00) but the round is not final; the match is over", () => {
     const row = storedRow("A", "2 UP");
     const ro = readResultOnly(row);
-    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: JSON.parse(row.holes), resultOnly: ro, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: JSON.parse(row.holes), resultOnly: ro, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
     expect(nets.find((n) => n.playerId === "ann")?.netCents).toBe(1000);
     const f = finality([row], { nassau: true });
     expect([f.matchesOver, f.matchesTotal, f.matchesDone, f.ninesWaiting]).toEqual([1, 1, true, 1]);
@@ -167,6 +168,29 @@ describe("the player's money card says what the round waits on", () => {
     const html = renderToStaticMarkup(<RoundMoney view={view([done, row({ ninesWaiting: 1 })], true)} />);
     expect(html).toContain(LINE);
     expect(html).not.toMatch(/Still being played/);
+  });
+
+  /** R4 (Golf Pro, 25 Dec 2026): a match level on its card whose play-off is still to come, in the ruling's own words. */
+  const PLAY_OFF = "zz-Ann v zz-Bea is level after 18. The side game on the match waits for the play-off.";
+  const level = { settledSoFarCents: 0, settledSoFarFrom: [], awaitsPlayOff: true, playOffLines: [PLAY_OFF] };
+
+  it("the only round, waiting on a play-off: the match is named, and nothing is said to wait for a hole", () => {
+    const html = renderToStaticMarkup(<RoundMoney view={view([row(level)], false)} />);
+    expect(html).toContain(PLAY_OFF);
+    expect(html).toMatch(/Nothing settled yet\./);
+    expect(html).not.toMatch(/once every hole is in/);
+  });
+
+  it("after a finished round: the match is named once, and the round is not said to be still being played", () => {
+    const html = renderToStaticMarkup(<RoundMoney view={view([done, row(level)], true)} />);
+    expect(html.split(PLAY_OFF)).toHaveLength(2);
+    expect(html).not.toMatch(/Still being played/);
+  });
+
+  it("the control: with another match of the round still out, the round is still being played as well", () => {
+    const html = renderToStaticMarkup(<RoundMoney view={view([done, row({ ...level, matchesTotal: 2 })], true)} />);
+    expect(html).toContain(PLAY_OFF);
+    expect(html).toMatch(/Still being played/);
   });
 
   it("the control: a round with a match still out is still being played, and waits on no nines", () => {

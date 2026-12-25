@@ -265,7 +265,8 @@ describe("what the money header is over", () => {
     // nines is named for them, and the rest are "Still being played". Both halves are cut from `stillPlaying`, so
     // together they are exactly what the header counts as outstanding.
     expect(src, "the nines line stopped reading the shared list").toContain("const waitingOnNines = stillPlaying.filter(");
-    expect(src, "the footer stopped reading the shared list").toContain("const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r))");
+    expect(src, "the footer stopped reading the shared list").toContain("const onTheCourse = stillPlaying.filter((r) => !waitingOnNines.includes(r) && !waitingOnPlayOff.includes(r))");
+    expect(src, "the play-off's rounds stopped being cut from the shared list").toContain("const waitingOnPlayOff = stillPlaying.filter(");
     expect(src, "the footer lists something other than its half of the list").toContain("{onTheCourse");
   });
 

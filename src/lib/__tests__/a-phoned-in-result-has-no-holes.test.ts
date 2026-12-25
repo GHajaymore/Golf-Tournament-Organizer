@@ -24,6 +24,7 @@ import {
 } from "@/lib/domain/result-only";
 import { pairingCard } from "./pairing-card";
 import { roundMoneyFinality } from "@/lib/services/expenses";
+import { AS_PLAYED } from "./match-endings";
 
 /**
  * A PHONED-IN RESULT HAS NO HOLES (QS2, QS3, QG2) — every worked case of the
@@ -59,7 +60,7 @@ const card = (s: string): HoleResult[] => [...s].map((c) => (c === "A" || c === 
 const sum = (nets: Array<{ netCents: number }>) => nets.reduce((n, x) => n + x.netCents, 0);
 const net = (nets: Array<{ playerId: string; netCents: number }>, id: string) => nets.find((n) => n.playerId === id)?.netCents ?? 0;
 const nassau = (p: ReturnType<typeof phoned>, a = ["ann"], b = ["bea"]) =>
-  nassauNets({ matchId: "m", sideA: a, sideB: b, holes: p.holes, resultOnly: p.resultOnly, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+  nassauNets({ matchId: "m", sideA: a, sideB: b, holes: p.holes, resultOnly: p.resultOnly, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
 
 describe("whether a final result was ever typed is asked of the mark by name (19 Dec 2026)", () => {
   const holes = marginToHoles("A", "2 UP", 18);
@@ -175,7 +176,7 @@ describe("QS2: a Nassau on a phoned-in match pays only what was declared (cases 
   it("control: a card TAPPED in exactly the invented shape pays on its holes, as it always has", () => {
     // Sixteen halves and 17, 18 to Ann, played: the back nine and the match are Ann's.
     const tapped = card("HHHHHHHHHHHHHHHHAA");
-    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
     expect(net(nets, "ann")).toBe(2000);
     expect(pairingPoints(pairingCard(tapped), "nassau")).toEqual([2.5, 0.5]);
   });
@@ -197,7 +198,7 @@ describe("the mark: a result can be told from a card for ever, and the card clea
     const tapped = card("AAHHHHHHHHHHHHHHHH");
     expect(readResultOnly({ holes: JSON.stringify(tapped), resultOnly: column })).toBeNull();
     // The nines typed earlier are dropped in favour of the card: front and overall Ann, back halved.
-    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, resultOnly: readResultOnly({ holes: tapped, resultOnly: column }), startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE });
+    const nets = nassauNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: tapped, resultOnly: readResultOnly({ holes: tapped, resultOnly: column }), startHole: 1, ending: AS_PLAYED, stakeCents: STAKE });
     expect(net(nets, "ann")).toBe(2000);
   });
 
@@ -404,7 +405,7 @@ describe("the margin readers keep the margin (case 14)", () => {
     expect(holesDiffOf(s2.get("ann")!)).toBe(2);
     expect(holesDiffOf(s1.get("bea")!)).toBe(-2);
     expect(holesDiffOf(s2.get("bea")!)).toBe(-2);
-    expect(net(matchBetNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: p.holes, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: STAKE }), "ann")).toBe(1000);
+    expect(net(matchBetNets({ matchId: "m", sideA: ["ann"], sideB: ["bea"], holes: p.holes, startHole: 1, ending: AS_PLAYED, stakeCents: STAKE }), "ann")).toBe(1000);
   });
 
   it("a team table counted in Nassau points marks the pairing whose nines wait, and counts none of it yet", () => {

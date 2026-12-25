@@ -318,6 +318,16 @@ export function cleanMatchTiebreakers(input: unknown): MatchTiebreakKey[] {
   return out;
 }
 
+/** The club's steps as they are stored (`Event.matchTiebreakers`); anything unparseable means "leave it halved". */
+export function parseMatchTiebreakers(raw: string | null | undefined): MatchTiebreakKey[] {
+  if (!raw) return [];
+  try {
+    return cleanMatchTiebreakers(JSON.parse(raw));
+  } catch {
+    return [];
+  }
+}
+
 /** What becomes of a match all square after its last hole. */
 export type LevelMatch = "extra-holes" | "halved" | "countback";
 
@@ -338,6 +348,15 @@ export function levelMatchIs(stageType: string): LevelMatch {
 /** The club's countback for a match of this round, or no steps at all where a level match is never counted back. */
 export function levelMatchSteps(stageType: string, clubs: MatchTiebreakKey[]): MatchTiebreakKey[] {
   return levelMatchIs(stageType) === "countback" ? clubs : [];
+}
+
+/**
+ * WHETHER A MATCH LEVEL AFTER ITS LAST HOLE IS CARRIED ON, hole by hole (Golf Pro, 25 Dec 2026): a knockout's and a single match's
+ * always, and a round robin's where the club's own steps come to a sudden death. A countback is not golf played, so a round
+ * robin with countback steps only, or none, stays level; and so does a cup's, whatever the club's steps say.
+ */
+export function levelMatchPlaysOn(stageType: string, clubs: MatchTiebreakKey[]): boolean {
+  return levelMatchIs(stageType) === "extra-holes" || levelMatchSteps(stageType, clubs).includes("sudden-death");
 }
 
 /** The default sequence for a round of this many holes. */

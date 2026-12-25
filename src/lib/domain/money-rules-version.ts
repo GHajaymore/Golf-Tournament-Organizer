@@ -1,6 +1,7 @@
 import { balances, combinedBalances, shareOf, paymentsOf, type Expense, type Net } from "@/lib/domain/expenses";
 import { splitExactly, settle } from "@/lib/domain/money";
 import { matchBetNets, nassauNets } from "@/lib/domain/derived-games";
+import type { MatchEnding } from "@/lib/domain/match-ending";
 import type { HoleResult } from "@/lib/domain/types";
 
 /**
@@ -178,23 +179,40 @@ function fingerprint(): string {
   // losing pair are each pinned, and one Nassau, which pays per segment.
   const allA: HoleResult[] = Array(18).fill("A");
   const allB: HoleResult[] = Array(18).fill("B");
+  // Every field of how a match ended, as it is where the match simply finished on its card.
+  const asPlayed: MatchEnding = { concededBy: null, absent: false, levelPlaysOn: false, roundClosed: false, playOff: null };
   const sides = (n: Net[]) => n.map((x) => `${x.playerId}=${x.netCents}`).join(",");
-  parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 1001 }))}`);
-  parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 7 }))}`);
-  parts.push(`sides:${sides(nassauNets({ matchId: "n1", sideA: ["cy"], sideB: ["bo", "ana"], holes: allB, startHole: 1, ending: { concededBy: null, roundClosed: false }, stakeCents: 333 }))}`);
+  parts.push(`sides:${sides(matchBetNets({ matchId: "m1", sideA: ["bo", "ana"], sideB: ["cy"], holes: allA, startHole: 1, ending: asPlayed, stakeCents: 1001 }))}`);
+  parts.push(`sides:${sides(matchBetNets({ matchId: "m2", sideA: ["ana", "bo", "cy"], sideB: ["dee", "ed"], holes: allB, startHole: 1, ending: asPlayed, stakeCents: 7 }))}`);
+  parts.push(`sides:${sides(nassauNets({ matchId: "n1", sideA: ["cy"], sideB: ["bo", "ana"], holes: allB, startHole: 1, ending: asPlayed, stakeCents: 333 }))}`);
   // A match off the 10th (12 Dec 2026), 5 up on the 5th green with 6 to 9 still to play: it pays, where the same card
   // read from the 1st is still being played. Both, so the order a match is read in is pinned.
   const offTheTenth: HoleResult[] = [..."HHHHH....AAAAAHHHH"].map((h) => (h === "." ? null : (h as HoleResult)));
   for (const startHole of [10, 1]) {
-    parts.push(`sides:${sides(matchBetNets({ matchId: "m3", sideA: ["ana"], sideB: ["bo"], holes: offTheTenth, startHole, ending: { concededBy: null, roundClosed: false }, stakeCents: 1000 }))}`);
+    parts.push(`sides:${sides(matchBetNets({ matchId: "m3", sideA: ["ana"], sideB: ["bo"], holes: offTheTenth, startHole, ending: asPlayed, stakeCents: 1000 }))}`);
   }
 
   // Ana 3 up on the 12th when bo concedes (12 Dec 2026): the match, and the Nassau's undecided back nine and eighteen.
-  const conceded = { matchId: "m4", sideA: ["ana"], sideB: ["bo"], holes: [...allA.slice(0, 3), ...Array(8).fill("H"), ...Array(7).fill(null)] as HoleResult[], startHole: 1, ending: { concededBy: "B" as const, roundClosed: false }, stakeCents: 1000 };
+  const conceded = { matchId: "m4", sideA: ["ana"], sideB: ["bo"], holes: [...allA.slice(0, 3), ...Array(8).fill("H"), ...Array(7).fill(null)] as HoleResult[], startHole: 1, ending: { ...asPlayed, concededBy: "B" as const }, stakeCents: 1000 };
   parts.push(`sides:${sides(matchBetNets(conceded))};${sides(nassauNets(conceded))}`);
   // The same match once a phone has sent bo the 12th to the 18th (25 Dec 2026): his card wins it, and the concession still decides.
   const sentLate = { ...conceded, matchId: "m5", holes: [...conceded.holes.slice(0, 11), ...Array(7).fill("B")] as HoleResult[] };
   parts.push(`sides:${sides(matchBetNets(sentLate))};${sides(nassauNets(sentLate))}`);
+  // A LEVEL CARD, AND A PAIR THAT WAS NOT THERE (the Golf Pro's cases 1, 2, 4 and 11, 25 Dec 2026). Ana 2 up after sixteen when bo
+  // concedes, and his 17 and 18 arrive late: where a level match plays on, and where it stays level. Then the same two level after
+  // eighteen with nobody conceding, and a play-off Ana won. Last, bo's side does not turn up and five holes of theirs arrive.
+  const level: HoleResult[] = [..."AHHHHHHHHAHHHHHHBB"].map((h) => h as HoleResult);
+  const fiveLate = [...allB.slice(0, 5), ...Array(13).fill(null)] as HoleResult[];
+  const endings: Array<[string, HoleResult[], MatchEnding]> = [
+    ["m6", level, { ...asPlayed, concededBy: "B", levelPlaysOn: true, playOff: "to-come" }],
+    ["m7", level, { ...asPlayed, concededBy: "B" }],
+    ["m8", level, { ...asPlayed, levelPlaysOn: true, playOff: "A" }],
+    ["m9", fiveLate, { ...asPlayed, concededBy: "B", absent: true }],
+  ];
+  for (const [matchId, holes, ending] of endings) {
+    const bet = { matchId, sideA: ["ana"], sideB: ["bo"], holes, startHole: 1, ending, stakeCents: 1000 };
+    parts.push(`sides:${sides(matchBetNets(bet))};${sides(nassauNets(bet))}`);
+  }
 
   return parts.join("|");
 }

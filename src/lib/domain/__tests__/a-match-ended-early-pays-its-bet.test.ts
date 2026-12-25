@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { matchBetNets, nassauNets } from "../derived-games";
-import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "../nassau";
+import type { MatchEnding } from "../match-ending";
+import { nassauStillOpen, nassauWithEndings } from "../nassau";
+import { endingWith } from "@/lib/__tests__/match-endings";
 import { concessionRefusal, marginToHoles } from "../match";
 import type { HoleResult } from "../types";
 
@@ -19,7 +21,7 @@ const bet = (holes: HoleResult[], ending: MatchEnding, resultOnly: { front: Hole
 const ann = (nets: { playerId: string; netCents: number }[]) => nets.find((n) => n.playerId === "ann")?.netCents ?? 0;
 /** The round is closed and the tournament is still going. */
 const CLOSED = { roundClosed: true, completed: false };
-const by = (concededBy: "A" | "B" | null, roundClosed = false): MatchEnding => ({ concededBy, roundClosed });
+const by = (concededBy: "A" | "B" | null, roundClosed = false): MatchEnding => endingWith({ concededBy, roundClosed });
 
 describe("a concession", () => {
   const THREE_UP = card("AAAHHHHHHHH");

@@ -36,6 +36,8 @@ import {
   nassauWaits,
   matchBetLedger,
   matchBetWinner,
+  playOffMoneyWords,
+  waitsForThePlayOff,
   isDerivedKind,
   ranksTheBoard,
   DERIVED_LABEL,
@@ -45,7 +47,7 @@ import {
 import { skinsPotFor } from "./skins-pot";
 import { potsNowOverEighteen } from "./skins-holes";
 import { SKINS_OVER_ALL_EIGHTEEN, isSkinsScope, skinsGameLabel } from "@/lib/domain/skins-pot";
-import { loadEventState, type HoleResultArr } from "./tournament";
+import { loadEventState, playOffsOf, type HoleResultArr } from "./tournament";
 import { anyNotStarted, playedOn, roundFieldFor } from "./round-field";
 import { bothPairsAbsent } from "../domain/absent-pair";
 import { heldFromBoard, onBoard } from "../domain/board-hold";
@@ -54,7 +56,8 @@ import { listCanStillChange, whyNoStrokes, type GameNotWorkedOut } from "../doma
 import { cardGrossTotal } from "../domain/card-gross";
 import { moneyPeople, whoPlayed } from "./playing-history";
 import { onePerson } from "../domain/one-person";
-import { matchIsOver, sideThatConceded } from "../domain/match";
+import { matchIsOver } from "../domain/match";
+import { legsEndingOf, matchEndingOf } from "../domain/match-ending";
 import { nassauIsDecided } from "../domain/nassau";
 import { readResultOnly } from "../domain/result-only";
 import { roundCard } from "./course-resolution";
@@ -763,6 +766,10 @@ interface GameNets {
   inDispute: Set<string>;
   /** Anything on these rounds — skins, a pot, a match bet — is being held for one. */
   heldForDispute: boolean;
+  /** A match with money on it is level, and its play-off is still to come (`waitsForThePlayOff`): its amount can still change. */
+  awaitsPlayOff: boolean;
+  /** What is said of each match level on its card (`playOffMoneyWords`), and who is in it. */
+  playOffLines: Array<{ words: string; playerIds: string[] }>;
 }
 
 async function gameNets(
@@ -818,6 +825,8 @@ async function gameNets(
   const settledPots = new Set<string>();
   const inDispute = new Set<string>();
   let heldForDispute = false;
+  let awaitsPlayOff = false;
+  const playOffLines = new Map<string, string[]>();
   // Each card-settled pot's own outcome, as it is added in — see `sidePotStates`.
   const sidePots: SidePotOutcome[] = [];
   /**
@@ -946,6 +955,8 @@ async function gameNets(
     const state = await loadEventState(eventId);
     if (state) {
       const stageById = new Map(state.stages.map((s) => [s.id, s]));
+      const nameOf = new Map(state.players.map((p) => [p.id, p.name]));
+      const sideNamed = (ids: readonly string[]) => ids.map((id) => nameOf.get(id) ?? "Unknown").join(" & ");
       // A tournament completed before the correction keeps the money it published.
       const corrected = !completedBefore(state.event, SIDE_GAME_RULES_FROM);
       /**
@@ -1099,12 +1110,11 @@ async function gameNets(
          * here, it put "Bea pays Ann $10.00" under a result the board was
          * holding back.
          */
-        const sideBets = async () => {
+        const sideBets = async <E,>(endingOf: (m: (typeof state.matches)[number]) => E) => {
           // The people the group's bet was agreed between, kept through a redraw (`groupOfGame`).
           const betGroup = groupOfGame(game, stage.teeSheet ?? "");
           const inBet = betGroup ? new Set(betGroup) : null;
           const sideOf = await sidesOfEvent(eventId);
-          const ending = (m: Parameters<typeof sideThatConceded>[0]) => ({ concededBy: corrected ? sideThatConceded(m) : null, roundClosed: !open && corrected });
           const bets = state.matches
             .filter((m) => m.stageId === game.stageId)
             .map((m) => ({
@@ -1121,7 +1131,7 @@ async function gameNets(
               })(),
               startHole: m.startHole,
               // A concession held in dispute is held with its holes (`onBoard`).
-              ending: ending(open ? onBoard(m) : m),
+              ending: endingOf(open ? onBoard(m) : m),
               // A Final result: its nines are the ones given, or they wait (QS2).
               resultOnly: readResultOnly(m),
               stakeCents: game.buyInCents,
@@ -1137,7 +1147,7 @@ async function gameNets(
 
         if (pays === "as-each-bet-is-decided" && game.kind === "nassau") {
           // Every match in the round, at the same stake — how a club calls one.
-          const nassaus = await sideBets();
+          const nassaus = await sideBets((m) => legsEndingOf(m, stage, state.event));
           if (nassauWaits(nassaus, { roundClosed: !open, completed: state.event.status === "completed" })) waiting = true;
           for (const n of nassauLedger(nassaus)) {
             add(n.playerId, n.netCents);
@@ -1163,14 +1173,21 @@ async function gameNets(
          * the opposite failure and just as wrong.
          */
         if (pays === "as-each-bet-is-decided" && game.kind === "match") {
-          const bets = await sideBets();
+          const playOffs = playOffsOf(state, stage);
+          const bets = await sideBets((m) => matchEndingOf(m, stage, state.event, playOffs));
           for (const n of matchBetLedger(bets)) {
             add(n.playerId, n.netCents);
             matchTotals.set(n.playerId, (matchTotals.get(n.playerId) ?? 0) + n.netCents);
           }
-          // A closed round's unfinished match pays nobody, and waits for nothing.
-          const still = open ? bets.filter((b) => matchBetWinner(b) === null) : [];
+          // A closed round's unfinished match pays nobody, and waits for nothing. One level with its play-off still to come waits
+          // on a closed round too: the committee says who won it after the close (R4).
+          const still = bets.filter((b) => matchBetWinner(b) === null && (open || waitsForThePlayOff(b)));
           if (game.buyInCents > 0 && still.length > 0) waiting = true;
+          for (const b of game.buyInCents > 0 ? bets : []) {
+            if (waitsForThePlayOff(b)) awaitsPlayOff = true;
+            const words = playOffMoneyWords(b, { a: sideNamed(b.sideA), b: sideNamed(b.sideB) });
+            if (words) playOffLines.set(words, [...b.sideA, ...b.sideB]);
+          }
           const out = new Map<string, number>();
           for (const id of still.flatMap((b) => [...b.sideA, ...b.sideB])) out.set(id, (out.get(id) ?? 0) + 1);
           matchBetsOut.set(game.id, out);
@@ -1397,6 +1414,8 @@ async function gameNets(
     pots: sidePots,
     inDispute,
     heldForDispute,
+    awaitsPlayOff,
+    playOffLines: [...playOffLines].map(([words, playerIds]) => ({ words, playerIds })),
     heldPots,
   };
 }
@@ -2054,6 +2073,13 @@ export interface RoundMoneyRow {
    */
   ninesWaiting?: number;
   /**
+   * A match on this round with money on it is level, and its play-off is still to come (R4, 25 Dec 2026): the round is not
+   * final, and is not said to be still being played. Optional so hand-built rows stay valid; absent reads as none.
+   */
+  awaitsPlayOff?: boolean;
+  /** What is said of it, one line for each such match, and of one completed with no play-off recorded (`playOffMoneyWords`). */
+  playOffLines?: string[];
+  /**
    * A ROUND THAT CAN NEVER SETTLE A PER-PLAYER POT, which is not the same as
    * one that has not settled yet.
    *
@@ -2409,8 +2435,8 @@ export async function roundMoneyFor(
     for (const id of gn.heldPots) heldPots.add(id);
     for (const p of gn.notWorkedOut) netSkinsWait.set(`${p.why.why} ${p.why.course}`, p.why);
     const { holesReturned, matchesTotal, matchesOver, ninesWaiting, cardsToReturn, waitsForTheClose } = finality;
-    // Nor is the round's card final over a pot held for a dispute.
-    const final = finality.final && !gn.heldForDispute;
+    // Nor is the round's card final over a pot held for a dispute, or a match whose play-off is still to come.
+    const final = finality.final && !gn.heldForDispute && !gn.awaitsPlayOff;
     const nets = final ? asOne(gn.nets) : [];
     const settled = (["match", "nassau", "pots"] as const)
       .map((game) => ({ game, cents: !final && me ? asOne(gn.settledBets[game]).find((n) => n.playerId === me.id)?.netCents ?? 0 : 0 }))
@@ -2447,6 +2473,8 @@ export async function roundMoneyFor(
       matchesTotal,
       matchesOver,
       ninesWaiting,
+      awaitsPlayOff: gn.awaitsPlayOff,
+      playOffLines: gn.playOffLines.filter((l) => !lens?.held || l.playerIds.some((id) => id === me?.id)).map((l) => l.words),
       cardsToReturn,
       waitsForTheClose,
       sharedBall: sharedBallRound(stage.format),

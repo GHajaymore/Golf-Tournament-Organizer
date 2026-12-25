@@ -19,7 +19,8 @@
 
 import { potCents, splitExactly } from "./money";
 import { cardGrossTotal } from "./card-gross";
-import { nassauStillOpen, nassauWithEndings, type MatchEnding } from "./nassau";
+import { nassauStillOpen, nassauWithEndings } from "./nassau";
+import type { LegsEnding, MatchEnding } from "./match-ending";
 import { matchIsOver, resolveMatch } from "./match";
 import type { HoleResult } from "./types";
 import type { ResultOnly } from "./result-only";
@@ -222,8 +223,8 @@ export interface NassauBet {
    * margin was written out as (QS2).
    */
   resultOnly?: ResultOnly | null;
-  /** Who conceded the match, and whether its round is closed (`nassauWithEndings`): REQUIRED. */
-  ending: MatchEnding;
+  /** How the match ended (`legsEndingOf`), but for a play-off, which moves no leg: REQUIRED. */
+  ending: LegsEnding;
   /** What each PLAYER has on EACH segment, integer cents. A "$5 Nassau" is 500 here. */
   stakeCents: number;
 }
@@ -336,10 +337,14 @@ export function nassauLedger(bets: NassauBet[]): Net[] {
  * the cards decide who takes it out. This is not: it is one wager between two
  * sides, settled by the match result and nothing else.
  *
- * A Nassau is three of these on one card, front, back and overall. This is the
- * overall one on its own, which is what people actually agree on the first
- * tee — and offering only the Nassau meant a foursome playing for a single
- * stake had to describe it as three bets and divide by three.
+ * It is what people actually agree on the first tee, and offering only the
+ * Nassau meant a foursome playing for a single stake had to describe it as
+ * three bets and divide by three.
+ *
+ * NOT THE NASSAU'S EIGHTEEN ON ITS OWN (Golf Pro, 25 Dec 2026). This is on the
+ * MATCH, and extra holes are the same match carried on (Rule 3.2a(4)), so a
+ * play-off, played or conceded, decides it. The Nassau's eighteen is holes 1 to
+ * 18 and has no 19th: level there, it is halved whoever wins the play-off.
  */
 
 export interface MatchBet {
@@ -350,7 +355,7 @@ export interface MatchBet {
   holes: HoleResult[];
   /** Where the group went off (`matchStartsIn`): REQUIRED, as in `NassauBet`. */
   startHole: number;
-  /** Who conceded the match: REQUIRED, as in `NassauBet`. */
+  /** How the match ended, its play-off included (`matchEndingOf`): REQUIRED. */
   ending: MatchEnding;
   /** What each PLAYER has on it, integer cents. A "$10 match" is 1000 here. */
   stakeCents: number;
@@ -370,9 +375,13 @@ export interface MatchBet {
  * never mistaken for a result. The same rule the Nassau's segments follow, and
  * the same reason: paying a lead is settling a bet still being played.
  *
- * A CONCEDED MATCH IS A FINISHED ONE (Rule 3.2b(1)): the other side won it, and is paid. One already won on its card
- * cannot be conceded (`concessionRefusal`), so a card the side that conceded has won was won by scores sent AFTER it, and the
- * concession still decides (Golf's ruling, 24 Dec 2026): the bet is paid to the winner every board names.
+ * A CONCEDED MATCH IS A FINISHED ONE (Rule 3.2b(1)): the other side won it, and is paid, whatever the card says. One already won
+ * on its card cannot be conceded (`concessionRefusal`), so a card the side that conceded has won was won by scores sent AFTER it
+ * (Golf's ruling, 24 Dec 2026); and one that is level was conceded in a play-off, or levelled by scores sent after it. Either way
+ * the game is paid to the winner every board names. So is a match a pair did not turn up for.
+ *
+ * A MATCH LEVEL ON ITS CARD goes to whoever won the play-off, and waits while one is still to come. A countback is not golf played
+ * and pays nobody.
  *
  * A HALVED MATCH PAYS NOBODY. Everyone keeps their own stake, which is what a
  * halved match means and why this returns nothing rather than zeroes.
@@ -392,11 +401,34 @@ export function matchBetNets(bet: MatchBet): Net[] {
     .sort((x, y) => y.netCents - x.netCents || x.playerId.localeCompare(y.playerId));
 }
 
-/** Who won the match a bet rides on, or null while it is still being played. */
-export function matchBetWinner({ holes, startHole, ending }: Pick<MatchBet, "holes" | "startHole" | "ending">): "A" | "B" | "H" | null {
-  const onTheCard = matchIsOver(holes, startHole) ? resolveMatch(holes, startHole).winner : null;
-  if (onTheCard !== null && onTheCard !== ending.concededBy) return onTheCard;
-  return ending.concededBy === "A" ? "B" : ending.concededBy === "B" ? "A" : null;
+type MatchOfABet = Pick<MatchBet, "holes" | "startHole" | "ending">;
+
+const onTheCard = ({ holes, startHole }: MatchOfABet) => (matchIsOver(holes, startHole) ? resolveMatch(holes, startHole).winner : null);
+
+/** Who won the match a bet rides on, or null while it is still being played, its play-off included. */
+export function matchBetWinner(bet: MatchOfABet): "A" | "B" | "H" | null {
+  const { concededBy, playOff } = bet.ending;
+  if (concededBy !== null) return concededBy === "A" ? "B" : "A";
+  const winner = onTheCard(bet);
+  if (winner !== "H") return winner;
+  if (playOff === "A" || playOff === "B") return playOff;
+  return playOff === "to-come" ? null : "H";
+}
+
+/** Level on its card, with a play-off still to come: its amount can still change, on a closed round too (R4, 25 Dec 2026). */
+export const waitsForThePlayOff = (bet: MatchOfABet): boolean =>
+  bet.ending.concededBy === null && bet.ending.playOff === "to-come" && onTheCard(bet) === "H";
+
+/**
+ * WHAT A ROUND'S MONEY SAYS OF A MATCH LEVEL ON ITS CARD (Golf Pro's words, R4): that the side game on it waits for the play-off, or,
+ * once the tournament is completed without one, that it pays nobody. "" for every other match.
+ */
+export function playOffMoneyWords(bet: MatchOfABet, names: { a: string; b: string }): string {
+  const { concededBy, playOff } = bet.ending;
+  if (concededBy !== null || onTheCard(bet) !== "H") return "";
+  const match = `${names.a} v ${names.b}`;
+  if (playOff === "to-come") return `${match} is level after ${bet.holes.length}. The side game on the match waits for the play-off.`;
+  return playOff === "not-recorded" ? `${match} finished level and no play-off was recorded, so the side game on the match pays nobody.` : "";
 }
 
 /** Every match bet in a round, as one ledger. */

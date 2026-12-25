@@ -34,7 +34,9 @@ import { roundReadyForCut, cutProgress, cutFeederOf } from "../domain/cut-ready"
 import { cutFieldOf, type CutMoment } from "../domain/cut-field";
 import { aCutWasMadeBeforeTheKnockout, drawIsShortWords, flightsAsTheCutStands, whoMayBeDrawn, type DrawLine } from "../domain/who-may-be-drawn";
 import { flightsAsOf } from "../domain/flights-then";
-import { cleanMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
+import { breakMatchTie, levelMatchSteps, parseMatchTiebreakers, type MatchTiebreakKey } from "../domain/match-tiebreak";
+import type { PlayOffsOfRound } from "../domain/match-ending";
+import { holesIn } from "../domain/match-started-from";
 import { unitIsNet, toParOnBasis } from "../domain/ranked-score";
 import { prisma } from "../db";
 import { playingHandicapInRound, playingHandicapPartsInRound, sidesOfRound, matchPricing } from "../round-allowance";
@@ -1202,17 +1204,10 @@ export interface EventState {
   qualifiers: Player[];
 }
 
-/** Every stage of type "Round Robin", in play order. */
-/** Stored JSON to a clean sequence; anything unparseable means "leave it halved". */
-export function parseMatchTiebreakers(raw: string | null | undefined): MatchTiebreakKey[] {
-  if (!raw) return [];
-  try {
-    return cleanMatchTiebreakers(JSON.parse(raw));
-  } catch {
-    return [];
-  }
-}
+// The club's steps for a level match, read where their rule is (`domain/match-tiebreak.ts`).
+export { parseMatchTiebreakers };
 
+/** Every stage of type "Round Robin", in play order. */
 export function roundRobinStages(stages: DbStage[]): DbStage[] {
   return stages.filter((s) => s.type === "Round Robin");
 }
@@ -4876,6 +4871,25 @@ export function flightFinals(given: EventState): ReadonlyMap<string, FlightFinal
   }
   if (found.size === 0 || (found.size === 1 && [...found.values()][0].stageId === overall?.stageId)) return NO_FLIGHT_FINALS;
   return new Map(state.groups.flatMap((g) => (found.has(g.id) ? [[g.id, found.get(g.id)!] as const] : [])));
+}
+
+/**
+ * WHAT THE PLAY-OFFS OF ONE ROUND CAME TO, for the side game on its matches (`matchEndingOf`, 25 Dec 2026): who lost one the
+ * committee recorded, read through the one reader of a final (`titleMatch`, `flightFinals`), and which level matches nobody plays
+ * off, because a step of the club's before the sudden death has parted them or left them halved.
+ *
+ * Any other play-off is entered as a Final result, so its match is won on its card and nothing is asked here. Nothing is read:
+ * all of it is worked out from the state in hand. Asked only where a round has a side game on the match.
+ */
+export function playOffsOf(state: EventState, stage: DbStage): PlayOffsOfRound {
+  const finals = [titleMatch(state), ...flightFinals(state).values()];
+  const steps = levelMatchSteps(stage.type, parseMatchTiebreakers(state.event.matchTiebreakers));
+  const mayBeCountedBack = steps.includes("sudden-death") ? state.matches.filter((m) => m.stageId === stage.id) : [];
+  const countedBack = mayBeCountedBack.filter((m) => breakMatchTie(holesIn(m.holes), state.countbackCardFor(m), steps, readResultOnly(m) !== null).decidedBy !== "sudden-death");
+  return {
+    beatenIds: finals.flatMap((f) => (f?.stageId === stage.id && f.beatenId ? [f.beatenId] : [])),
+    countedBack: new Set(countedBack.map((m) => m.id)),
+  };
 }
 
 /** The state whose table the flights are placed on: the rounds' before any final, whatever round the board is on. */
