@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import * as cardWrite from "../card-write";
 import { holesOfACopy, scoresNotTakenWords, sentOnTheLine, toDoAbout, withTheNewSend, type CardCell, type HoleNotTaken, type NotTakenWhy } from "../card-write";
 
 /**
@@ -37,6 +38,12 @@ const NAMES: [string, string][] = [
 ];
 /** Every pair of them, on somebody else's phone and on the player's own. */
 const LINES = NAMES.flatMap(([sender, player]) => [{ sender, player, own: false }, { sender, player: sender, own: true }, { sender: player, player, own: true }]);
+/** Whether the line says its scores may be from before a Clear of the card (golf ruling, 25 Dec 2026), as the next send asks it. */
+const saysIt = (line: string, sender: string): boolean => {
+  const ask = (cardWrite as unknown as { saysBeforeTheClear?: (line: string, sender: string) => boolean }).saysBeforeTheClear;
+  if (!ask) throw new Error("not built yet: saysBeforeTheClear in domain/card-write.ts");
+  return ask(line, sender);
+};
 
 describe("what the line says is what is read back", () => {
   for (const [what, holes, held] of HELD) {
@@ -45,6 +52,10 @@ describe("what the line says is what is read back", () => {
         for (const { sender, player, own } of LINES) {
           const { club } = scoresNotTakenWords({ sender, player, own, why, holes });
           expect([...sentOnTheLine(club, sender)], club).toEqual(held);
+          // And with the sentence about a Clear in it, which no figure may be lost behind.
+          const cleared = scoresNotTakenWords({ sender, player, own, why, holes, beforeAClear: true }).club;
+          expect(cleared, "CONTROL: the two lines differ").not.toBe(club);
+          expect([...sentOnTheLine(cleared, sender)], cleared).toEqual(held);
         }
       }
     });
@@ -54,12 +65,35 @@ describe("what the line says is what is read back", () => {
     for (const why of WHYS) {
       for (const [, holes] of HELD) {
         for (const { sender, player, own } of LINES) {
-          const { club, tail } = scoresNotTakenWords({ sender, player, own, why, holes });
-          // Nobody opens the card of a player who left; it is there to be entered, or reopened, for every other reason.
-          expect(toDoAbout(club, sender, player), club).toEqual({ tail, opens: why.is !== "withdrawn" && why.is !== "disqualified" });
+          // A line stored before there was a sentence about a Clear, and one with it.
+          for (const beforeAClear of [false, true]) {
+            const { club, tail } = scoresNotTakenWords({ sender, player, own, why, holes, beforeAClear });
+            // Nobody opens the card of a player who left; it is there to be entered, or reopened, for every other reason.
+            expect(toDoAbout(club, sender, player), club).toEqual({ tail, opens: why.is !== "withdrawn" && why.is !== "disqualified" });
+          }
         }
       }
     }
+  });
+
+  it("whether it says that its scores may be from before a Clear, for the next send to keep, for every reason and any name", () => {
+    for (const why of WHYS) {
+      for (const [, holes] of HELD) {
+        for (const { sender, player, own } of LINES) {
+          for (const beforeAClear of [false, true]) {
+            const { club } = scoresNotTakenWords({ sender, player, own, why, holes, beforeAClear });
+            expect(saysIt(club, sender), club).toBe(beforeAClear);
+          }
+        }
+      }
+    }
+    expect(saysIt("zz-Ann's score was corrected, hole 1: 5 to 6.", "zz-Ann"), "a line that is not one of these").toBe(false);
+  });
+
+  it("withdrawn, and the card cleared as well: nothing to do, and never to enter them", () => {
+    const line = "zz-Ann's phone sent scores for zz-Bea, hole 1: 6, hole 2: 7. They were not saved: zz-Bea is withdrawn. They may be from before the club cleared zz-Bea's card. zz-Bea's card has hole 1: blank, hole 2: blank.";
+    expect(toDoAbout(line, "zz-Ann", "zz-Bea")).toEqual({ tail: "Nothing to do unless zz-Bea is put back.", opens: false });
+    expect([...sentOnTheLine(line, "zz-Ann")]).toEqual([[1, [6]], [2, [7]]]);
   });
 
   it("a player whose name was corrected since: the same thing is to be done, about the name they have now", () => {
@@ -68,6 +102,14 @@ describe("what the line says is what is read back", () => {
     expect(said({ is: "withdrawn" })).toEqual({ tail: "Nothing to do unless zz-Beatrice is put back.", opens: false });
     expect(said({ is: "approved" })).toEqual({ tail: "If the card is wrong, reopen it and enter it.", opens: true });
     expect(said({ is: "no group" })).toEqual({ tail: "If zz-Beatrice played that hole, enter it on zz-Beatrice's card.", opens: true });
+    const cleared = (why: NotTakenWhy) => toDoAbout(scoresNotTakenWords({ sender: "zz-Ann", player: "zz-Bea", why, holes, beforeAClear: true }).club, "zz-Ann", "zz-Beatrice");
+    expect(cleared({ is: "withdrawn" })).toEqual({ tail: "Nothing to do unless zz-Beatrice is put back.", opens: false });
+    expect(cleared({ is: "no group" })).toEqual({ tail: "Enter it on zz-Beatrice's card only if it belongs to the round being played now.", opens: true });
+  });
+
+  it("a line above it says its scores may be from before a Clear: what is said under both does not ask for them all to be entered", () => {
+    const { club } = scoresNotTakenWords({ sender: "zz-Ann", player: "zz-Bea", why: { is: "no group" }, holes: [{ hole: 7, sent: 5, card: null }] });
+    expect(toDoAbout(club, "zz-Ann", "zz-Bea", true)).toEqual({ tail: "Enter it on zz-Bea's card only if it belongs to the round being played now.", opens: true });
   });
 
   it("CONTROL: a line that is not one of these holds nothing", () => {

@@ -32,6 +32,8 @@ interface Sent {
   why: Why;
   /** Each hole the copy holds that the card does not have: the hole's own number, what was sent (oldest first where two sends differ), and the card's. */
   holes: { hole: number; sent: Figure | Figure[]; card: Figure }[];
+  /** The page it was sent from is older than a Clear of that card (25 Dec 2026). */
+  beforeAClear?: boolean;
 }
 interface Said {
   phone: string;
@@ -155,6 +157,42 @@ describe("scores for a player no longer in the scorer's group, in words", () => 
       ],
     });
     expect(club).toBe("zz-Ann's phone sent scores for zz-Bea, hole 1: 6, then 5, hole 2: cleared, hole 3: picked up. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. zz-Bea's card has hole 1: blank, hole 2: 4, hole 3: picked up.");
+  });
+
+  /**
+   * AND THE CLUB CLEARED THAT CARD SINCE THE PAGE WAS OPENED (golf ruling, 25 Dec 2026, L2). "Enter them" sends whoever is at the desk to
+   * put practice scores on a card that counts. "May be", never "were": the scorer may be keeping the new round on the old page.
+   */
+  it("sent from a page older than a Clear of the card: the line says what they may be, and the notice when to enter them, for two holes and for one", async () => {
+    const why: Why = { is: "another group", group: "Group 2" };
+    const today = await said({ sender: ANN, player: BEA, why, holes: TWO });
+    expect(await said({ sender: ANN, player: BEA, why, holes: TWO, beforeAClear: true })).toEqual({
+      phone: today.phone,
+      club: `${SENT_TWO} They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. They may be from before the club cleared zz-Bea's card. ${BOTH_BLANK}`,
+      tail: "Enter them on zz-Bea's card only if they belong to the round being played now.",
+    });
+    const one = await said({ sender: ANN, player: BEA, why, holes: [TWO[0]], beforeAClear: true });
+    expect(one.club).toBe("zz-Ann's phone sent scores for zz-Bea, hole 1: 6. It was not saved: zz-Bea is in Group 2 now, not zz-Ann's group. It may be from before the club cleared zz-Bea's card. zz-Bea's card has hole 1: blank.");
+    expect(one.tail).toBe("Enter it on zz-Bea's card only if it belongs to the round being played now.");
+    expect(await said({ sender: ANN, player: BEA, why, holes: TWO, beforeAClear: false }), "CONTROL: any other page, today's words").toEqual(today);
+  });
+
+  it("whatever the reason, the line says it; and only the ending that asks for them to be entered is another", async () => {
+    const enter = "Enter them on zz-Bea's card only if they belong to the round being played now.";
+    const endings: [Why, string][] = [
+      [{ is: "no group" }, enter],
+      [{ is: "sender gone", how: "withdrawn" }, enter],
+      [{ is: "withdrawn" }, "Nothing to do unless zz-Bea is put back."],
+      [{ is: "disqualified" }, "Nothing to do unless zz-Bea is put back."],
+      [{ is: "approved" }, "If the card is wrong, reopen it and enter them."],
+    ];
+    for (const [why, tail] of endings) {
+      const today = await said({ sender: ANN, player: BEA, why, holes: TWO });
+      const words = await said({ sender: ANN, player: BEA, why, holes: TWO, beforeAClear: true });
+      expect(words.club, why.is).toBe(today.club.replace(BOTH_BLANK, `They may be from before the club cleared zz-Bea's card. ${BOTH_BLANK}`));
+      expect(words.tail, why.is).toBe(tail);
+      expect(words.phone, why.is).toBe(today.phone);
+    }
   });
 });
 

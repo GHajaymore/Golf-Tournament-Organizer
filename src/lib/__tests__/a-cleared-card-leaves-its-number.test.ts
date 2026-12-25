@@ -49,6 +49,38 @@ describe("clearedAt: a card with every hole cleared at one number", () => {
   });
 });
 
+/**
+ * A SEND FROM A PAGE OLDER THAN THE CLEAR (golf ruling, 25 Dec 2026, L2): the last number that page had seen for the card is below the one
+ * the Clear left for it. The club knows no more than that, and says no more ("may be from before"). One number either way, by hand.
+ */
+describe("fromBeforeAClear: which page is older than the Clear", () => {
+  const COLUMN = '{"p:zz-bea":4,"p:zz-ann":9}';
+  const BEA = "p:zz-bea";
+  const from = (seen: unknown) => ({ p: "zzpage0001", seen, n: [1, 2, null] });
+  const asks = (sent: unknown, column: unknown = COLUMN, key = BEA) => {
+    const ask = (saveOrder as unknown as { fromBeforeAClear?: (from: unknown, holes: number, column: unknown, key: string) => boolean }).fromBeforeAClear;
+    if (!ask) throw new Error("not built yet: fromBeforeAClear in domain/save-order.ts");
+    return ask(sent, 3, column, key);
+  };
+
+  it("a page that had seen less than the Clear's number is; one told that number, or a later one, is not", () => {
+    expect(asks(from(0))).toBe(true);
+    expect(asks(from(3))).toBe(true);
+    expect(asks(from(4)), "a page opened after the Clear is told its number").toBe(false);
+    expect(asks(from(5))).toBe(false);
+  });
+
+  it("another card's Clear is not this card's, and a round nobody cleared has none", () => {
+    expect(asks(from(5), COLUMN, "p:zz-ann"), "CONTROL: below hers").toBe(true);
+    expect(asks(from(0), COLUMN, "p:zz-cat")).toBe(false);
+    for (const column of ["", null, undefined, "not json", "{}"]) expect(asks(from(0), column), String(column)).toBe(false);
+  });
+
+  it("a send that says no order, or one that cannot be read, says nothing about its page", () => {
+    for (const sent of [undefined, null, "zz", {}, from(-1), from("0"), { p: "zzpage0001", seen: 0, n: [1, 2, 3, 4] }]) expect(asks(sent), JSON.stringify(sent)).toBe(false);
+  });
+});
+
 describe("clearedAt under the rule: which press is from before the Clear", () => {
   /** A 4 pressed on the first of three holes, on a card that starts at number 2 with every hole cleared at 2. */
   const pressSeen = (seen: number) =>

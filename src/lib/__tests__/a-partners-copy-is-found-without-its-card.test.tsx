@@ -38,7 +38,7 @@ vi.mock("@/components/HoleByHoleCard", () => ({
     return null;
   },
 }));
-const marker = vi.hoisted(() => ({ sends: 0, says: null as null | { refused?: string; forGood?: true; waits?: true; clearedByTheClub?: true; conflict?: object } }));
+const marker = vi.hoisted(() => ({ sends: 0, says: null as null | { refused?: string; forGood?: true; waits?: true; clearedByTheClub?: true; disputed?: number[]; conflict?: object } }));
 vi.mock("@/app/actions/tournament", () => ({
   // The club's door for the card on the screen: no signal, or refused in words.
   saveScorecard: async () => {
@@ -250,7 +250,17 @@ const TOLD = "Not saved: the club has been told";
 const WORDS = "zz-Bea is in another group now, so holes 1 and 2 were not saved on their card. The club has been told the scores.";
 const HIDDEN = "The club has hidden the tee sheet for this round, so zz-Bea's scores cannot be sent yet. They are kept on this phone and will be sent when the tee sheet is shown again.";
 const HELD = "Scores, hole 1: 6, hole 2: 7.";
+/** What the door says of a round the club cleared, to the player whose card it is. */
 const CLEARED = clearedByTheClubWords([{ index: 0, mine: 6, now: null }, { index: 1, mine: 7, now: null }]);
+/**
+ * And what the list says of it (golf ruling, 25 Dec 2026, L1), where the page draws no card to enter it on: whose card it was, the holes
+ * of it on this phone, and who can enter them. Whole, as it was ruled.
+ */
+const BEAS_CLEARED = "The club cleared zz-Bea's card for this round. The scores on this phone for holes 1 and 2 are not on it. If they belong to the round being played now, the organizer can enter them.";
+/** The door's own words, on a phone that has no such card: whose card it is not, and a press there is nowhere to make. */
+const notThePlayersOwn = (): void => {
+  for (const words of ["your card", "Your scores", "Enter them again", "Enter it again"]) expect(phone.text(), "the scorer was told it as if the card were hers").not.toContain(words);
+};
 
 beforeEach(async () => {
   vi.useFakeTimers();
@@ -360,10 +370,11 @@ describe("a card made on the scorer's phone, and its player gone from the page",
 
   it("and what the signed-in door says of a round the club cleared reaches the list", async () => {
     lay(phone.kept, ANN);
-    marker.says = { clearedByTheClub: true, conflict: { strokes: [n, n, n], pickUps: [n, n, n], revision: "zz", words: CLEARED } };
+    marker.says = { clearedByTheClub: true, disputed: [1, 2], conflict: { strokes: [n, n, n], pickUps: [n, n, n], revision: "zz", words: CLEARED } };
     await myCard(["ann", "cat"], <b>zz-the card</b>);
-    expect(phone.text()).toContain(CLEARED);
+    expect(phone.text()).toContain(BEAS_CLEARED);
     expect(phone.text()).toContain(HELD);
+    notThePlayersOwn();
   });
 
   it("and for a card the club answers for on the page that is open, at once", async () => {
@@ -439,15 +450,53 @@ describe("what becomes of it, for every answer", () => {
     expect(left()).toHaveLength(FIVE_KEYS.length);
   });
 
-  it("the club cleared the round meanwhile: its own sentence, never \"somebody else\", and it is kept to be read and not sent again", async () => {
-    answers = { ok: false, error: CLEARED, clearedByTheClub: true, card: [n, n, n], pickUps: [n, n, n] };
+  /** What a door answers for these holes of a card the club cleared: its words, made for the player whose card it is, and the mark. */
+  const clearedOn = (...holes: number[]): Awaited<ReturnType<RoundCardDoor>> => ({
+    ok: false,
+    error: clearedByTheClubWords(holes.map((hole) => ({ index: hole - 1, mine: SIX_SEVEN[hole - 1] === "H6" ? 6 : 7, now: null }))),
+    clearedByTheClub: true,
+    disputed: holes,
+    card: [n, n, n],
+    pickUps: [n, n, n],
+  });
+
+  it("the club cleared the round meanwhile: whose card it cleared, never \"your card\" nor \"somebody else\", and it is kept to be read and not sent again", async () => {
+    answers = clearedOn(1, 2);
+    expect(answers.error, "CONTROL: the door's own words are for the player whose card it is").toContain("The club cleared your card for this round.");
     await open();
-    for (const words of ["Not saved: kept on this phone only", CLEARED, HELD]) expect(phone.text()).toContain(words);
+    for (const words of ["Not saved: kept on this phone only", "zz-Bea, Round 1", BEAS_CLEARED, HELD, "It will not be sent again."]) expect(phone.text()).toContain(words);
     expect(phone.text()).not.toContain("Somebody else");
+    notThePlayersOwn();
     await open();
     await wait(60_000);
     expect(sent, "a cleared round takes it no better the second time").toHaveLength(1);
+    expect(phone.text(), "and it is said again whenever the page is opened").toContain(BEAS_CLEARED);
     expect(phone.text()).toContain(HELD);
+  });
+
+  it("one hole of it: said as one", async () => {
+    answers = clearedOn(2);
+    await open();
+    expect(phone.text()).toContain("The club cleared zz-Bea's card for this round. The score on this phone for hole 2 is not on it. If it belongs to the round being played now, the organizer can enter it.");
+    notThePlayersOwn();
+  });
+
+  it("a copy that holds no name: that player's card, and no other", async () => {
+    phone.kept.clear();
+    lay(phone.kept, ANN, { stageId: "r1", playerId: "bea", name: "", firstHole: 1 });
+    answers = clearedOn(1, 2);
+    await open();
+    expect(phone.text()).toContain("The club cleared that player's card for this round. The scores on this phone for holes 1 and 2 are not on it.");
+    notThePlayersOwn();
+  });
+
+  it("the reader's own copy, on a page that draws no card for them: their card, and still nothing to press", async () => {
+    phone.kept.clear();
+    lay(phone.kept, ANN, { stageId: "r1", playerId: "ann", name: "zz-Ann", firstHole: 1 });
+    answers = clearedOn(1, 2);
+    await open(list(reads("ann"), { stageId: null, drawn: [] }));
+    expect(phone.text()).toContain("The club cleared your card for this round. The scores on this phone for holes 1 and 2 are not on it. If they belong to the round being played now, the organizer can enter them.");
+    expect(phone.text(), "there is no card here to enter them on").not.toContain("Enter them again");
   });
 
   it("no signal: it says it is being sent, stays, and is tried again by itself", async () => {
@@ -507,7 +556,7 @@ describe("the pages say who keeps the cards, and which of them they draw", () =>
   it("My card, above the card and above every reason there is none", () => {
     expect(tag(my, "PlayerCard")).toMatch(/\beventId=\{state\.event\.id\}/);
     expect(my).toMatch(/<KeptRoundCards [^\n]*\bcards=\{cards\}>\{page\}<\/KeptRoundCards>;/);
-    expect(readSource("src", "components", "KeptRoundCards.tsx"), "the list, and then the page under it").toMatch(/<KeptList [^\n]*\/>\s*<\/Suspense>\s*\) : null\}\s*\{children\}/);
+    expect(readSource("src", "components", "KeptRoundCards.tsx"), "the list, and then the page under it").toMatch(/<KeptList [^\n]*\/>\s*<\/KeptListComing>\s*\) : null\}\s*\{children\}/);
     expect(my).toMatch(/\bdrawing\(\[me\.playerId, \.\.\.partners\.map\(\(p\) => p\.id\)\]\)/);
     expect(my.match(/<PlayerCard\b/g), "a second card on the page says it too, or this misses it").toHaveLength(1);
   });

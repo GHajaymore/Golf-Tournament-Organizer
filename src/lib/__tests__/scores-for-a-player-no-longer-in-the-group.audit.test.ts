@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { PrismaClient } from "@prisma/client";
 import { randomBytes } from "node:crypto";
 import { cardAsShown } from "./card-as-shown";
+import { clearAsShown } from "./clear-as-shown";
 
 /**
  * SCORES A PHONE SENDS FOR A PLAYER WHO IS NO LONGER IN ITS GROUP (golf ruling of 23 Dec 2026, rows T5 to T7, T10 and T12), on real rows
@@ -250,36 +251,36 @@ const signIn = (t: Club, name: Who, role = "player") => {
 interface Door {
   door: string;
   kept: "each" | "group";
-  /** `from`'s phone sends a card for the player `to`. */
-  sends: (t: Club, from: Who, to: string, strokes: Strokes) => Promise<Answer>;
+  /** `from`'s phone sends a card for the player `to`. `order`: what the page says of its presses, and of the last number it had seen (`SaveFrom`). */
+  sends: (t: Club, from: Who, to: string, strokes: Strokes, order?: unknown) => Promise<Answer>;
 }
 const MY_CARD: Door = {
   door: "My card",
   kept: "each",
-  sends: async (t, from, to, strokes) => {
+  sends: async (t, from, to, strokes, order) => {
     signIn(t, from);
-    return answerOf(() => saveScorecard(t.stageId, to, strokes, undefined, undefined, { pickUps: marks(strokes), drawnFor: { stageId: t.stageId, playerId: to } }));
+    return answerOf(() => saveScorecard(t.stageId, to, strokes, undefined, undefined, { pickUps: marks(strokes), drawnFor: { stageId: t.stageId, playerId: to }, from: order }));
   },
 };
 const SEVERAL: Door = {
   door: "several cards in one save",
   kept: "each",
-  sends: async (t, from, to, strokes) => {
+  sends: async (t, from, to, strokes, order) => {
     signIn(t, from);
-    return answerOf(async () => (await saveScorecards(t.stageId, [{ playerId: to, strokes, pickUps: marks(strokes) }]))[0]);
+    return answerOf(async () => (await saveScorecards(t.stageId, [{ playerId: to, strokes, pickUps: marks(strokes), from: order }]))[0]);
   },
 };
 const ROUND_CODE: Door = {
   door: "the round code",
   kept: "group",
-  sends: async (t, from, to, strokes) => {
+  sends: async (t, from, to, strokes, order) => {
     who.session = null;
     jar.clear();
     const opened = await claimPlayerSlot(t.code, t.ids[from]);
     expect(opened.ok, `fixture: the code did not open for ${from}: ${opened.error ?? ""}`).toBe(true);
     // Opening the code makes this phone its own group's scorer (`claimPlayerSlot`). Taken away, so one found afterwards was made by the send.
     await prisma.scoringKeeper.deleteMany({ where: { stageId: t.stageId } });
-    return answerOf(() => savePlayCard(strokes, { playerId: to, pickUps: marks(strokes) }));
+    return answerOf(() => savePlayCard(strokes, { playerId: to, pickUps: marks(strokes), from: order }));
   },
 };
 const DOORS = [MY_CARD, SEVERAL, ROUND_CODE];
@@ -637,6 +638,138 @@ describe("every way the desk can part two players is remembered", () => {
       const answer = await sends(t, "Ann", t.ids.Bea, card(t, 6, 7));
       expect({ ok: answer.ok, says: answer.says, waits: answer.waits }).toEqual({ ok: false, says: "You can only keep score for yourself and the group you were drawn with.", waits: false });
       expect(await lines(t)).toEqual([]);
+    });
+  });
+});
+
+/**
+ * AND THE CLUB CLEARED THE ROUND AS WELL (golf ruling, 25 Dec 2026, L2). Ann's phone holds scores for Bea; the desk moves Bea and clears the
+ * round, practice scores and all; and then the signal comes back. "Enter them on zz-Bea's card" would send whoever is at the desk to put
+ * them on a card that counts. The club knows one thing: the last number that page had seen for the card is below the one the Clear left.
+ */
+describe("the club has cleared the player's card since the page was opened", () => {
+  const { sends } = MY_CARD;
+  const kept = MY_CARD.kept;
+  const MAY_BE = "They may be from before the club cleared zz-Bea's card.";
+  const MOVED_AND_CLEARED = `${SENT} zz-Bea is in Group 2 now, not zz-Ann's group. ${MAY_BE} ${BOTH_BLANK}`;
+  const ONLY_IF = "Enter them on zz-Bea's card only if they belong to the round being played now.";
+  /** The order of a page that had last seen `seen` for the card, with one press on each hole of `first` that has a score. */
+  const order = (seen: number, ...first: Strokes) => ({ p: "zzpage0001", seen, n: first.map((v, i) => (v === null ? null : i + 1)) });
+  /** The number the round's Clear left for a player's card, as it is stored: 0 where it left none. */
+  const left = async (t: Club, name: Who): Promise<number> => {
+    const { cleared } = await prisma.stage.findUniqueOrThrow({ where: { id: t.stageId }, select: { cleared: true } });
+    return cleared ? ((JSON.parse(cleared) as Record<string, number>)[`p:${t.ids[name]}`] ?? 0) : 0;
+  };
+  /** Bea has a card, and the desk clears the round. Gives back the number that Clear left for it. */
+  const scoredAndCleared = async (t: Club, by: Door = MY_CARD): Promise<number> => {
+    expect((await by.sends(t, "Ann", t.ids.Bea, card(t, 4))).ok, "fixture: the card was not saved").toBe(true);
+    await atTheDesk(t, () => clearAsShown(t.stageId));
+    expect(await cardOf(t, "Bea"), "fixture: the round was not cleared").toEqual([null, null]);
+    const number = await left(t, "Bea");
+    expect(number, "fixture: the Clear left no number for her card").toBeGreaterThan(0);
+    return number;
+  };
+  /** What the notice says under Bea's lines. */
+  const ending = async (t: Club): Promise<string[]> => ((await scoresNotTakenFor(t.eventId))[t.stageId] ?? []).map((p) => p.tail);
+
+  for (const by of DOORS) {
+    it(`by ${by.door}: the line says what they may be, the notice when to enter them, and the phone is told what it always was`, async () => {
+      await withClub({ kept: by.kept }, async (t) => {
+        const number = await scoredAndCleared(t, by);
+        await moves(t, "Bea", 2);
+        const answer = await by.sends(t, "Ann", t.ids.Bea, card(t, 6, 7), order(number - 1, 6, 7));
+        expect(answer).toEqual(FOR_GOOD(IN_ANOTHER));
+        expect(await lines(t)).toEqual([MOVED_AND_CLEARED]);
+        expect(await ending(t)).toEqual([ONLY_IF]);
+        expect(await cardOf(t, "Bea"), "nothing goes on the card").toEqual([null, null]);
+      });
+    });
+  }
+
+  it("one hole: said as one, in the line and under it", async () => {
+    await withClub({ kept }, async (t) => {
+      const number = await scoredAndCleared(t);
+      await moves(t, "Bea", 2);
+      await sends(t, "Ann", t.ids.Bea, card(t, 6), order(number - 1, 6));
+      expect(await lines(t)).toEqual([
+        "zz-Ann's phone sent scores for zz-Bea, hole 1: 6. It was not saved: zz-Bea is in Group 2 now, not zz-Ann's group. It may be from before the club cleared zz-Bea's card. zz-Bea's card has hole 1: blank.",
+      ]);
+      expect(await ending(t)).toEqual(["Enter it on zz-Bea's card only if it belongs to the round being played now."]);
+    });
+  });
+
+  it("CONTROL: a page opened after the Clear, a send that says no order, and a round nobody cleared: today's words, exactly", async () => {
+    const TODAY = "If zz-Bea played those holes, enter them on zz-Bea's card.";
+    for (const [what, clears, orderOf] of [
+      ["a page told the Clear's number", true, (number: number) => order(number, 6, 7)],
+      ["no order", true, () => undefined],
+      ["no Clear", false, () => order(0, 6, 7)],
+    ] as [string, boolean, (number: number) => unknown][]) {
+      await withClub({ kept }, async (t) => {
+        const number = clears ? await scoredAndCleared(t) : 0;
+        await moves(t, "Bea", 2);
+        await sends(t, "Ann", t.ids.Bea, card(t, 6, 7), orderOf(number));
+        expect(await lines(t), what).toEqual([MOVED_LINE]);
+        expect(await ending(t), what).toEqual([TODAY]);
+      });
+    }
+  });
+
+  it("withdrawn, and approved: the line says it, and each keeps its own ending", async () => {
+    await withClub({ kept }, async (t) => {
+      const number = await scoredAndCleared(t);
+      await atTheDesk(t, () => removeSignup(t.ids.Bea));
+      await sends(t, "Ann", t.ids.Bea, card(t, 6, 7), order(number - 1, 6, 7));
+      expect(await lines(t)).toEqual([`${SENT} zz-Bea is withdrawn. ${MAY_BE} ${BOTH_BLANK}`]);
+      expect(await ending(t), "the desk was asked to enter a withdrawn player's scores").toEqual(["Nothing to do unless zz-Bea is put back."]);
+    });
+    await withClub({ kept }, async (t) => {
+      const number = await scoredAndCleared(t);
+      expect((await sends(t, "Ann", t.ids.Bea, card(t, 5, 4), order(number, 5, 4))).ok, "fixture: the new round's card was not saved").toBe(true);
+      await atTheDesk(t, async () => approveScorecard(t.stageId, t.ids.Bea, await cardAsShown(prisma, t.stageId, t.ids.Bea)));
+      await sends(t, "Ann", t.ids.Bea, card(t, 6, 7), { ...order(number - 1, 6, 7), p: "zzpage0002" });
+      expect(await lines(t)).toEqual([`${SENT} zz-Bea's card is approved. ${MAY_BE} zz-Bea's card has hole 1: 5, hole 2: 4.`]);
+      expect(await ending(t)).toEqual(["If the card is wrong, reopen it and enter them."]);
+    });
+  });
+
+  it("a second send, from a page opened since, adds its hole to the line and the sentence stays; and so it does on the line after Got it", async () => {
+    await withClub({ kept }, async (t) => {
+      const number = await scoredAndCleared(t);
+      await moves(t, "Bea", 2);
+      await sends(t, "Ann", t.ids.Bea, card(t, 6, 7), order(number - 1, 6, 7));
+      await sends(t, "Ann", t.ids.Bea, card(t, null, null, 5), { ...order(number, null, null, 5), p: "zzpage0002" });
+      const [line, ...more] = await lines(t);
+      expect(more).toEqual([]);
+      expect(line).toBe(`zz-Ann's phone sent scores for zz-Bea, hole 1: 6, hole 2: 7, hole 3: 5. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. ${MAY_BE} zz-Bea's card has hole 1: blank, hole 2: blank, hole 3: blank.`);
+      expect(await ending(t)).toEqual([ONLY_IF]);
+      expect(await pressesGotIt(t, [line])).toEqual({ ok: true });
+      await sends(t, "Ann", t.ids.Bea, card(t, null, null, null, 4), { ...order(number, null, null, null, 4), p: "zzpage0002" });
+      const [, next] = await lines(t);
+      expect(next, "the new line holds the older figures too").toContain(`hole 1: 6, hole 2: 7, hole 3: 5, hole 4: 4. They were not saved: zz-Bea is in Group 2 now, not zz-Ann's group. ${MAY_BE}`);
+      expect(await ending(t)).toEqual([ONLY_IF]);
+    });
+  });
+
+  it("another phone's line after it, from a page opened since: its own line is today's, and what is said once under both does not ask for them all to be entered", async () => {
+    await withClub({ kept }, async (t) => {
+      const number = await scoredAndCleared(t);
+      await moves(t, "Bea", 2);
+      await sends(t, "Ann", t.ids.Bea, card(t, 6, 7), order(number - 1, 6, 7));
+      await sends(t, "Dan", t.ids.Bea, card(t, 4, 4), order(number, 4, 4));
+      expect(await lines(t)).toEqual([MOVED_AND_CLEARED, `zz-Dan's phone sent scores for zz-Bea, hole 1: 4, hole 2: 4. They were not saved: zz-Bea is in Group 2 now, not zz-Dan's group. ${BOTH_BLANK}`]);
+      expect(await ending(t)).toEqual([ONLY_IF]);
+    });
+  });
+
+  it("and the desk that saves her card from a page older than the Clear is told so by a mark and the holes, whichever way it is sent", async () => {
+    await withClub({ kept }, async (t) => {
+      const number = await scoredAndCleared(t);
+      signInDesk(t);
+      const says = { pickUps: marks(card(t, 6, 7)), readPickUps: marks(card(t)), from: order(number - 1, 6, 7) };
+      expect(await saveScorecard(t.stageId, t.ids.Bea, card(t, 6, 7), undefined, card(t), says)).toMatchObject({ ok: false, clearedByTheClub: true, disputed: [1, 2] });
+      expect((await saveScorecards(t.stageId, [{ playerId: t.ids.Bea, strokes: card(t, 6, 7), read: card(t), ...says }]))[0]).toMatchObject({ ok: false, clearedByTheClub: true, disputed: [1, 2] });
+      expect(await cardOf(t, "Bea")).toEqual([null, null]);
     });
   });
 });
