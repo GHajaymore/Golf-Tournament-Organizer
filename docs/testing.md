@@ -214,9 +214,9 @@ only. *Override freeze* overrides the freeze and nothing else.
 **A scheduled nightly never repeats a commit (B75, 17 Nov).** Its first job (`scripts/qa/nightly-dedupe.mjs`) skips a SCHEDULED run when another Nightly run on the same head sha finished successfully or is queued or running: the summary says "Nightly: skipped — <run id> already covers <sha>", no round starts, no `Round / Verdict` is posted and nothing deploys. A hand-started (dispatched) run is never skipped; a sha whose only nightlies failed or were cancelled runs again.
 
 **The cap on parts at a time is counted at plan time, by ROUNDS** (`round-cap.mjs`, since 12 Dec 2026):
-every round in flight together (Round, Nightly round, Weekly round) shares 27 of the account's 40
-machines, so the cap is floor(27 / rounds), at least 6 and at most 20: one round 20, two 13, three 9.
-The 13 left (12 until 25 Dec 2026, when CI's phone tests went from three parts to four) are one CI run and the deploy, so they do not wait behind three rounds; a round that
+every round in flight together (Round, Nightly round, Weekly round) shares 26 of the account's 40
+machines, so the cap is floor(26 / rounds), at least 6 and at most 20: one round 20, two 13, three 8.
+The 14 left (12 until 25 Dec 2026, when CI's phone and desktop tests went to four parts each) are one CI run and the deploy, so they do not wait behind three rounds; a round that
 starts beside one that took more is a little over until the first ends. Three pushed together on
 one commit are counted as three (the plan job waits up to 30 seconds for their runs). The suites
 are cut finer (`SHARDS`) and the matrix is listed longest first. Watch the deploy job's queue time
@@ -679,7 +679,7 @@ name, and its report is the artifact `report-mutation-<part>`.
 **What makes a night long is not how many mutants it tries.** A mutant in code that runs as a file loads is
 tried against the WHOLE unit suite, and when nothing catches it the timer cuts it off after 8 to 14 minutes of
 one core: a plain timeout. There were 37 on 23 Dec 2026, every one of that kind, and they are tried again every
-night (`withoutPlainTimeouts`, since 15 Dec): on 20 Dec, 2,477 of 2,513 results were remembered and the other 36
+night (`withoutPlainTimeouts`, since 15 Dec; a mutant whose tests crashed as well, since 25 Dec): on 20 Dec, 2,477 of 2,513 results were remembered and the other 36
 took two hours. A test that catches one, or a line of code that cannot be broken that way, takes about ten
 minutes off a part for good.
 

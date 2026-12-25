@@ -175,7 +175,7 @@ jobs:
     name: Tests against real rows
     runs-on: ubuntu-latest
     # 24 Dec 2026: 22 min was not always enough. A run with every test green so far was cut at it, and green when run again.
-    # 25 Dec 2026: 29 min on the change before the saves in their order, and past 30 with them.
+    # 25 Dec 2026: 31 min on a change that waits to merge, and more tests wait behind it.
     timeout-minutes: 55
 
     services:
@@ -457,8 +457,10 @@ jobs:
     # could not do better than about 27, because the three projects' minutes
     # (61, 60, 41) do not divide into seven. NINE since 2026-12-12: the small
     # phone in three too, after its second half hit the 42-minute limit with 167
-    # tests unrun (run 48948654156). TEN since 2026-12-25: the phone in four, after a part of it reached the
-    # 50-minute limit with none of its tests failed (run 51799634823): 139 minutes of tests, 35 on each. No spec is dropped: the files of a
+    # tests unrun (run 48948654156). ELEVEN since 2026-12-25: the phone and the
+    # desktop in four each. A phone part reached the 50-minute limit with none
+    # of its tests failed (run 51799634823), and a desktop part ran 46m43s (run
+    # 51780197947); in four each is about 35. No spec is dropped: the files of a
     # project's shards are exactly the project's files
     # (`ci-e2e-matrix.test.ts`), and `e2e-cover` still proves it from what
     # Playwright listed and ran.
@@ -474,14 +476,15 @@ jobs:
     # `include` rather than a `project: [...]` list, because the number of
     # shards differs by project. `ci-e2e-matrix.test.ts` holds this list to the
     # projects `playwright.config.ts` declares, with every shard 1..n present.
-    # Desktop first, so its three start first when machines are short.
+    # Desktop first, so its four start first when machines are short.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { project: desktop, shard: 1, shards: 3 }
-          - { project: desktop, shard: 2, shards: 3 }
-          - { project: desktop, shard: 3, shards: 3 }
+          - { project: desktop, shard: 1, shards: 4 }
+          - { project: desktop, shard: 2, shards: 4 }
+          - { project: desktop, shard: 3, shards: 4 }
+          - { project: desktop, shard: 4, shards: 4 }
           - { project: phone, shard: 1, shards: 4 }
           - { project: phone, shard: 2, shards: 4 }
           - { project: phone, shard: 3, shards: 4 }
@@ -706,7 +709,7 @@ jobs:
   # (e2e/coverage.ts takes PushManager away).
   #
   # COST: about 22 s of test (scripts/qa/spec-durations.json) plus the container, the setup and the
-  # seeded fixture, so about 3 to 4 minutes on a machine of its own, beside the shards (24 to 25
+  # seeded fixture, so about 3 to 4 minutes on a machine of its own, beside the shards (about 35
   # minutes), never on the critical path. Its own PostgreSQL service and fixture, like every shard.
   # Not part of the e2e matrix, so `e2e-cover` neither counts nor needs it; `verify` does.
   e2e-webkit-door:

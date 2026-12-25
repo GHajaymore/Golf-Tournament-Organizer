@@ -10,7 +10,7 @@
  *
  *   before   takes out of last night's incremental file everything that is not this part's (`keepPieces`): the
  *            file may be the whole night's, and Stryker would report another part's old results as this one's.
- *            (mutation.mjs then takes out the plain timeouts, as it always has, so they are tried again.)
+ *            (mutation.mjs then takes out the plain timeouts and the crashes, so they are tried again.)
  *   run      `mutation.mjs --quiet --mutate <this part's files and lines>`, with no `--ratchet`: the floors are
  *            asked once, by the round's verdict, on each module's whole count (`judgeParts`, called by merge.mjs)
  *   after    prints the part's counts as its FIRST line, which is the one round.mjs hands on to the verdict
