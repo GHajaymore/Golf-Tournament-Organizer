@@ -1,0 +1,5 @@
+[
+ {"what":"a crashed mutant's result is kept as its answer","file":"scripts/qa/mutation-ratchet.mjs","from":" || m.status === \"RuntimeError\" || m.status === \"Pending\";","to":" || m.status === \"Pending\";","unit":["src/lib/__tests__/mutation-ratchet.test.ts"]},
+ {"what":"a mutant that was never reached is kept as an answer","file":"scripts/qa/mutation-ratchet.mjs","from":" || m.status === \"RuntimeError\" || m.status === \"Pending\";","to":" || m.status === \"RuntimeError\";","unit":["src/lib/__tests__/mutation-ratchet.test.ts"]},
+ {"what":"what cannot be compiled is run again every night","file":"scripts/qa/mutation-ratchet.mjs","from":" || m.status === \"Pending\";","to":" || m.status === \"Pending\" || m.status === \"CompileError\";","unit":["src/lib/__tests__/mutation-ratchet.test.ts"]}
+]
