@@ -314,7 +314,7 @@ function byEvent<T extends { eventId: string }>(rows: readonly T[]): Map<string,
 }
 
 /** A round's matches and how many are over, each with the hole it started from beside it: the one count, for the facts and for closing a round. */
-function matchesOf(rows: ReadonlyArray<Parameters<typeof matchIsDone>[0] & { startHole: number }>): Pick<RoundFacts, "matches" | "matchesOver"> {
+function matchCounts(rows: ReadonlyArray<Parameters<typeof matchIsDone>[0] & { startHole: number }>): Pick<RoundFacts, "matches" | "matchesOver"> {
   return { matches: rows.length, matchesOver: rows.filter((m) => matchIsDone(m, m.startHole)).length };
 }
 
@@ -533,7 +533,7 @@ async function readCore(eventIds: readonly string[], opts: { setupChecks: boolea
         drawsPairings: generatesPairings(s.type),
         cutFed: s.cutEnabled,
         cutMadeFrom: cutHasBeenMade(stages, s.id) ? roundOrWeekLabel(stages, cutFeederOf(stages, s.id)?.feeder.id ?? "", leagueOf(event)) : null,
-        ...matchesOf(own),
+        ...matchCounts(own),
         // The launch dialog's own question: asked only of a round the field turns up for together.
         teeSheetSaved: asksTeeSheet(s) ? !!s.teeSheet.trim() : null,
         teeSheetPublished: s.teeSheetPublished && !!s.teeSheet.trim(),
@@ -694,7 +694,7 @@ export async function roundCloseFactsFor(eventId: string, stageId: string, db: L
     // A live tournament always reads the corrected rule, and a completed one's rounds cannot be closed.
     halvedNines: halved.get(stage.id) ?? 0,
     // A round robin only: the league waits for its matches (`currentRoundIndex`), counted as Make results final counts them.
-    unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchesOf(started) }),
+    unfinishedMatches: matchesNotFinished({ type: stage.type, ...matchCounts(started) }),
     unwonContests,
   };
 }
