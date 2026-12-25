@@ -47,8 +47,10 @@ const theSecretaryOf = (e: MoneyEvent) => {
 async function readers(e: MoneyEvent, stageId: string) {
   const [match] = await nassauBoard(e.eventId, stageId);
   const leg = (key: string) => {
-    const result = match.outcome.segments.find((s) => s.key === key)?.result;
-    return result?.complete ? result.winner : null;
+    const segment = match.outcome.segments.find((s) => s.key === key);
+    // Beside a halved Final result nobody gave the nines: settled and paying nothing, with nobody to name ("Square with the other nine").
+    if (segment?.source === "level") return "level";
+    return segment?.result?.complete ? segment.result.winner : null;
   };
   const lines = (await eventReport(e.eventId))!.sideGames.filter((g) => g.title.startsWith("The match")).flatMap((g) => g.winners.map((w) => w.detail));
   return { annCents: (await moneyFor(e.eventId, e.email("Ann"))).gamesCents, front: leg("front"), back: leg("back"), eighteen: leg("overall"), report: lines };
@@ -112,7 +114,7 @@ describe("case 15, a cup: a side's concession and a halved result, each pressed 
   it.each([
     ["the concession first", ["concede", "halve"]],
     ["the result first", ["halve", "concede"]],
-  ] as const)("%s: the match and the eighteen are Ann's side's, and the nines nobody gave are halved", async (_order, presses) => {
+  ] as const)("%s: the match and the eighteen are Ann's side's, and the nines nobody gave pay nothing", async (_order, presses) => {
     const e = await club.event();
     const stageId = await e.stage({ type: "Team Session", format: "Four-Ball" });
     const [annAndBea, catAndDot] = await e.sides(stageId);
@@ -124,7 +126,7 @@ describe("case 15, a cup: a side's concession and a halved result, each pressed 
     }
     expect((await prisma.match.findUniqueOrThrow({ where: { id: matchId } })).forfeitedBy, "STAGING: the concession stands beside the result").toBe(catAndDot);
     // Match +10; Nassau 0, 0, +10.
-    expect(await readers(e, stageId)).toEqual({ annCents: 2000, front: "H", back: "H", eighteen: "A", report: [`to ${TAG} side 1`] });
+    expect(await readers(e, stageId)).toEqual({ annCents: 2000, front: "level", back: "level", eighteen: "A", report: [`to ${TAG} side 1`] });
   });
 });
 
