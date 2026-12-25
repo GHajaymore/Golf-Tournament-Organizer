@@ -23,7 +23,6 @@ import { EntryModes, type EntryRound } from "@/components/EntryModes";
 import { CourseSetupPrompt, TeamEntryClient, TeamScoreImport, TeamClearScores, MatchKeeper, ConfirmMatchResult, ReopenMatchResult } from "@/components/entry/lazy";
 import { prisma } from "@/lib/db";
 import { cardKey, numberOfANewCard, numbersLeftForPlayers } from "@/lib/domain/save-order";
-import { clearedOnRoundsOf } from "@/lib/services/save-order";
 import { resolveCourse, hasCourseData, needsCourseData, parseHoleArray, hasUsableIndex } from "@/lib/courses";
 import {
   courseForMatch,
@@ -113,10 +112,9 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
   // A quick round, not a tournament. Read once: three things on this screen
   // turn on it and a second call would be a second answer waiting to differ.
   const casualRound = isMatch(state.event.shape);
-  // What each round's cleared cards left on it (`Stage.cleared`), which `state` is not handed: one read for the whole screen, and
-  // made only where a card it draws has not been begun (`numberOfANewCard`).
-  let clearedRead: Promise<ReadonlyMap<string, string>> | null = null;
-  const clearedOfRound = async (stageId: string): Promise<string> => (await (clearedRead ??= clearedOnRoundsOf(session.eventId))).get(stageId) ?? "";
+  // What each round's cleared cards left on it (`Stage.cleared`), read with the rounds in `state`'s one read of them: no read of its
+  // own. Asked for a card this screen draws that nobody has begun (`numberOfANewCard`).
+  const clearedOfRound = (stageId: string): string => state.clearedByRound?.[stageId] ?? "";
   // What Clear scores may take, for the rounds that offer it (`offersClearScores`, as its buttons ask), from the rows `state` was read
   // with: the matches and the cards the list of rounds draws are these very rows, and every card read for itself below is read after them.
   // One saved since is not marked, so a clear of it is refused. No rows handed over is a refused clear too, never an unseen one.
@@ -676,7 +674,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
     // A side's card in no match that nobody has begun: the number a Clear of this round left for it. Asked only where one is missing.
     const begun = (teamId: string, playerId: string) => cards.some((c) => c.teamId === teamId && c.matchId === "" && c.playerId === playerId);
     const allBegun = teams.every((t) => (sideOnly ? begun(t.id, "") : t.members.every((m) => begun(t.id, m.playerId))));
-    const cleared = stageMatches.length > 0 || allBegun ? "" : await clearedOfRound(activeStage.id);
+    const cleared = stageMatches.length > 0 || allBegun ? "" : clearedOfRound(activeStage.id);
     /** Each card's number, from the row its scores are read from; one nobody has begun starts from its match's, or from what a Clear left. */
     const writeNoOf = (teamId: string, matchId: string, playerId: string): number =>
       (cards.find((c) => c.teamId === teamId && c.matchId === matchId && c.playerId === playerId) ?? stageMatches.find((m) => m.id === matchId))?.writeNo ??
@@ -1295,7 +1293,7 @@ export default async function EntryPage({ searchParams }: { searchParams?: Promi
       // A player with no card yet is told what a Clear of this round left for it (`numberOfANewCard`): asked only where one is missing.
       const everyCardBegun = state.players.every((p) => cards.some((c) => c.playerId === p.id));
       const writeNoByPlayer: Record<string, number> = {
-        ...(everyCardBegun ? {} : numbersLeftForPlayers(await clearedOfRound(stage.id))),
+        ...(everyCardBegun ? {} : numbersLeftForPlayers(clearedOfRound(stage.id))),
         ...Object.fromEntries(cards.map((c) => [c.playerId, c.writeNo])),
       };
       // Where each card is between "written down" and "accepted". Sent so the

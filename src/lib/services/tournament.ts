@@ -566,6 +566,12 @@ export interface EventState {
     matchCards: MatchScorecard[];
   };
   /**
+   * What each round's cleared cards left on it (`Stage.cleared`), by round id: the number a card nobody has begun since starts from
+   * (`numberOfANewCard`), for a screen that tells its cards their number (Score entry). Read with the rounds, in their one read.
+   * Optional only so hand-built test states stay valid; `loadEventState` always sets it.
+   */
+  clearedByRound?: Readonly<Record<string, string>>;
+  /**
    * ROUNDS SOMEBODY HAS ACTUALLY RETURNED SOMETHING FOR.
    *
    * One hole answers it, which is the same line `playRefusal` and the
@@ -1406,7 +1412,7 @@ export async function loadEventStateUncached(
   if (!stored) return null;
   const event = whoQualified ? { ...stored, bracketDraw: "" } : stored;
 
-  const [accounts, entered, groups, storedStages, storedMatches, bracketWinners, storedCards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
+  const [accounts, entered, groups, roundsAsStored, storedMatches, bracketWinners, storedCards, matchCards, teamCards, teamSides, venues, tees, roundHandicaps] = await Promise.all([
     db.account.findMany({ where: { eventId }, orderBy: { name: "asc" } }),
     db.player.findMany({ where: { eventId }, orderBy: { seed: "asc" } }),
     /**
@@ -1421,7 +1427,9 @@ export async function loadEventStateUncached(
      * carrier as a flight card reading "avg hcp 0 — No players assigned."
      */
     db.group.findMany({ where: { eventId, isCarrier: false }, orderBy: { position: "asc" } }),
-    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" } }),
+    // With what each round's cleared cards left on it (`Stage.cleared`), asked for by name in this one read of the rounds: an ordinary
+    // read is not handed it. It goes on apart (`clearedByRound`), and the rows themselves are as every reader has always had them.
+    db.stage.findMany({ where: { eventId }, orderBy: { position: "asc" }, omit: { cleared: false } }),
     /**
      * Ordered, and it has to be.
      *
@@ -1495,6 +1503,13 @@ export async function loadEventStateUncached(
   const scorecards = whoQualified ? storedCards.map((c) => (heldFromBoard(c.status) ? { ...c, status: "certified" } : c)) : storedCards;
   const matchRows = whoQualified ? storedMatches.map((m) => (heldFromBoard(m.scoreStatus) ? { ...m, scoreStatus: "pending" } : m)) : storedMatches;
   // Every match with the hole it is read from, here where the data is built, so no reader below can forget the start.
+  const clearedByRound: Record<string, string> = {};
+  const storedStages = roundsAsStored.map((round) => {
+    const { cleared, ...row } = round;
+    clearedByRound[round.id] = cleared;
+    // A round as every other read gives it: its type lists the column, and the row holds none (`KEPT_FROM_READS`, db.ts).
+    return row as DbStage;
+  });
   const matches = await withMatchStarts(eventId, event, storedStages, matchRows, db);
 
   const stages = asFinished ? storedStages.map((s) => (s.id === throughStageId && !s.closedAt ? { ...s, closedAt: new Date() } : s)) : storedStages;
@@ -3917,6 +3932,7 @@ export async function loadEventStateUncached(
     matches,
     // `storedCards`, never `scorecards`: a "who qualified" reading rewrites the status in those.
     scoreRows: { cards: storedCards, sideCards: teamCards, matchCards },
+    clearedByRound,
     /**
      * Every table a round's result can live in, ONE rule — `roundsWithResultsFrom`,
      * which the state machine's reader (`tournamentFactsFor`'s `hasResult`) calls

@@ -8,7 +8,6 @@ import { storedPickUpMarks } from "../domain/pick-up-mark";
 import { isCardLocked } from "../domain/card-approval";
 import { toldCutField } from "./stroke-cut";
 import { cardKey, numberOfANewCard } from "../domain/save-order";
-import { clearedOn } from "./save-order";
 
 /** A partner's card as the marker's phone needs it. */
 export interface PartnerCard {
@@ -38,6 +37,8 @@ export async function partnerCardsFor(input: {
   playerId: string;
   holes: number;
   confirmed: readonly { id: string; name: string }[];
+  /** What the round's cleared cards left on it (`EventState.clearedByRound`), "" for none: what a partner's card nobody has begun starts from. */
+  cleared: string;
 }): Promise<PartnerCard[]> {
   // Nobody who missed the cut into the round is a partner in it: they have no card here to keep (`toldCutField`, H7 F4).
   const told = await toldCutField(input.eventId, input.stage.id);
@@ -55,8 +56,8 @@ export async function partnerCardsFor(input: {
     select: { playerId: true, strokes: true, pickUpMarks: true, status: true, writeNo: true },
   });
   const rowOf = new Map(rows.map((r) => [r.playerId, r]));
-  // A partner with no card yet: the number a Clear of this round left for it, asked only where one is missing.
-  const cleared = ids.some((id) => !rowOf.has(id)) ? await clearedOn(input.stage.id) : "";
+  // A partner with no card yet starts from the number a Clear of this round left for it: handed in, never a read of its own.
+  const { cleared } = input;
 
   return ids.flatMap((id) => {
     const row = rowOf.get(id);

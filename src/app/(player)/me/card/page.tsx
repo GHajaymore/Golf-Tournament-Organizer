@@ -515,6 +515,7 @@ export default async function PlayCardPage({ searchParams }: { searchParams: Pro
         playerId: me.playerId,
         holes,
         confirmed: state.confirmed,
+        cleared: state.clearedByRound?.[stage.id] ?? "",
       })
     : [];
 
