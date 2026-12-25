@@ -157,6 +157,19 @@ describe("every outside service the app talks to is named on the privacy page", 
     expect(missing, `named in this test but not in "Who else sees it" on ${PRIVACY}`).toEqual([]);
   });
 
+  it("the day it last changed is written once, and the newest change and the foot of the page both read it", () => {
+    const src = readSource(PRIVACY);
+    const day = src.match(/const PRIVACY_CHANGED_ON = "(\d{1,2} [A-Z][a-z]+ \d{4})";/)?.[1];
+    expect(day, "PRIVACY_CHANGED_ON is not a day written out").toBeTruthy();
+    expect(src.split(day!), "the day is typed a second time, and would stay behind when it is changed").toHaveLength(2);
+    // "Changes" is newest first, so the first day in it is the one at the foot.
+    const changes = src.slice(src.indexOf('title="Changes"'));
+    expect(changes.match(/<strong>([^<]+):<\/strong>/)?.[1]).toBe("{PRIVACY_CHANGED_ON}");
+    expect(changes).toContain("Last updated {PRIVACY_CHANGED_ON}.");
+    // CONTROL: the older changes keep their own days, written out.
+    expect([...changes.matchAll(/<strong>(\d{1,2} [A-Z][a-z]+ \d{4}):<\/strong>/g)].length).toBeGreaterThan(2);
+  });
+
   it("every runtime dependency is named on the page or said to be local", () => {
     const deps = Object.keys((JSON.parse(readVerbatim("package.json")) as { dependencies: Record<string, string> }).dependencies);
     expect(deps.filter((d) => !(d in PACKAGES)), "a new dependency: does it send anybody's data out?").toEqual([]);

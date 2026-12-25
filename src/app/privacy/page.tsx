@@ -32,6 +32,13 @@ import { editionNote, iconSprite, landingFooter, landingNav } from "@/components
  * read as a different site. The words follow the visitor's edition as `/` does.
  */
 
+/**
+ * THE DAY THE POLICY LAST CHANGED, said twice on the page: over the newest entry under "Changes", and at its foot. Change it here and
+ * both follow. When a later change is described, write this day out in the entry it belonged to and give the new entry this name
+ * (`every-outside-service-is-on-the-privacy-page.test.ts` holds the two together).
+ */
+const PRIVACY_CHANGED_ON = "27 December 2026";
+
 const PRIVACY_DESCRIPTION =
   "What TourneyHQ collects about organizers and players, why, who it is shared with, and how to have it removed.";
 
@@ -357,7 +364,7 @@ export default async function PrivacyPage() {
           date below changes and the change is described here rather than made quietly.
         </p>
         <p>
-          <strong>27 December 2026:</strong> four more services are listed. Each was already in use
+          <strong>{PRIVACY_CHANGED_ON}:</strong> four more services are listed. Each was already in use
           and should have been listed when it began: Resend, which delivers our email; Twilio, which
           delivers texts; the push service a browser uses for notifications; and Zippopotam.us, which
           finds a town from a zip code for a course typed in by hand. Vercel&rsquo;s entry describes
@@ -388,7 +395,7 @@ export default async function PrivacyPage() {
           deletion on the free plan, which is built and running; the icon stylesheet on a public CDN is
           no longer listed, because the icons are now part of the page and nothing is fetched from it.
         </p>
-        <p className="lg-date">Last updated 27 December 2026.</p>
+        <p className="lg-date">Last updated {PRIVACY_CHANGED_ON}.</p>
       </Section>
 
       <p className="lg-back">

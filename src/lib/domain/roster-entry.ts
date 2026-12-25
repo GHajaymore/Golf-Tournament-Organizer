@@ -4,6 +4,7 @@ import { isGuest } from "./entry-standing";
 import { hasIndex } from "./handicap-label";
 import { addressKey, personKey, sameEntrant } from "./entry-member";
 import { AWAITING_APPROVAL } from "../registration";
+import { LONGEST_ID } from "./seen-sides";
 
 /**
  * THE WHOLE ROSTER IN ONE PRESS: WHO GOES IN, AND WHO IS LEFT OUT (20 Dec 2026).
@@ -148,6 +149,25 @@ function oneOfEachName<M extends RosterPerson>(plan: WholeRosterPlan<M>): WholeR
   return { ...plan, take };
 }
 
+/**
+ * WHO THE BUTTON SHOWED IT WOULD PUT IN, as the press sent it, made safe: their records' ids in the order the screen counted them. Null
+ * for anything else, a page loaded before the press sent names among them. An EMPTY list is refused with the rest: the button is drawn
+ * for two or more, so nobody can have been shown it. A list of any length is read, because a roster is longer than a scorecard.
+ */
+export function shownToGoIn(sent: unknown): readonly string[] | null {
+  if (!Array.isArray(sent) || sent.length === 0) return null;
+  const list = sent as unknown[];
+  return list.every((id): id is string => typeof id === "string" && id.length > 0 && id.length <= LONGEST_ID) ? list : null;
+}
+
+/**
+ * THE ONE COMPARISON: are these the very people the button showed, in the order it showed them? Asked under the entry lock, of the plan
+ * worked out there. By WHO and never by how many (25 Dec 2026): one member made inactive and another added is the same number, and the
+ * new one went in unseen. In order too, because the order decides who gets the last places and who waits.
+ */
+export const asTheButtonShowed = (take: readonly { id: string }[], shown: readonly string[]): boolean =>
+  take.length === shown.length && take.every((m, i) => m.id === shown[i]);
+
 const WHY_WORDS: Record<LeftOutWhy, string> = {
   waiting: "Waiting for approval",
   withdrawn: "Withdrew from this tournament",
@@ -237,7 +257,7 @@ export function afterWholeRoster({ added, waitlisted, alreadyIn, leftOut }: { ad
   return `${where}${alreadyInWords(alreadyIn)}`;
 }
 
-/** The roster or the field changed under the screen: nothing is added, and the press is asked for again with the number as it is now. */
+/** The roster or the field changed under the screen, whether or not the number did: nothing is added, and the press is asked for again. */
 export const wholeRosterChanged = (n: number): string =>
   `Nobody was added, because the roster or the entries changed after this screen was opened. It is ${nMembers(n)} now. Check the list, then press again.`;
 

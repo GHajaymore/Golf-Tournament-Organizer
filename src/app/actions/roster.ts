@@ -10,7 +10,7 @@ import { archiveRefusalFor } from "@/lib/services/club-archive";
 import { grantPlayerAccounts } from "@/lib/services/player-access";
 import { upsertMember, entryContactNeeds, wholeRosterOn, MEMBER_HELD } from "@/lib/services/roster";
 import { withEventIntakeLock } from "@/lib/services/intake-lock";
-import { enteredIn, planWholeRoster, wholeRosterChanged, WHOLE_ROSTER_AFTER_PUBLISH, WHOLE_ROSTER_CASUAL, type LeftOut } from "@/lib/domain/roster-entry";
+import { asTheButtonShowed, enteredIn, planWholeRoster, shownToGoIn, wholeRosterChanged, WHOLE_ROSTER_AFTER_PUBLISH, WHOLE_ROSTER_CASUAL, type LeftOut } from "@/lib/domain/roster-entry";
 import { isLaunched } from "@/lib/domain/lifecycle-state";
 import { isMatch } from "@/lib/tournament-shape";
 import { logAudit } from "@/lib/services/action-shared";
@@ -950,21 +950,22 @@ export interface WholeRosterResult extends AddToEventResult {
 /**
  * ENTER EVERYBODY ON THE ROSTER WHO CAN GO IN, IN ONE PRESS (20 Dec 2026, journey decision row 5).
  *
- * `said` is the number the button showed. The server works out who goes in again, under the entry lock
- * (`planWholeRoster`, the answer the screen counted from), and where the number is another one now it enters nobody and
- * says so: one press never does more than it said. Everybody goes in or nobody does, through `enterMembers`, the same way
- * a ticked member goes in. Nobody is sent a message and no money is written.
+ * `shown` is WHO the button showed it would put in, by id and in its order, never only how many. The server works out who goes in
+ * again, under the entry lock (`planWholeRoster`, the answer the screen counted from), and where that is anybody else now, or in
+ * another order, it enters nobody and says so (`asTheButtonShowed`): one press never does more than it said. Everybody goes in or
+ * nobody does, through `enterMembers`, the same way a ticked member goes in. Nobody is sent a message and no money is written.
  *
  * Before publish only ("bulk"): a whole roster entered by mistake is taken out again in one press on this screen, and after
  * publish it could not be. Asked again under the lock, since the press may have waited there while somebody published it.
  * A second press, or the same press again after a lost answer, finds nobody left and says so.
  */
-export async function addWholeRosterToEvent(said: number): Promise<WholeRosterResult> {
+export async function addWholeRosterToEvent(shown: readonly string[]): Promise<WholeRosterResult> {
   const { organizationId, eventId } = await requireRosterOrg();
   const nobody = (error: string): WholeRosterResult => ({
     ok: false, error, added: 0, waitlisted: 0, skipped: 0, needContact: [], needPhone: [], noEmailYet: [], alreadyIn: 0, leftOut: [],
   });
-  if (!Number.isInteger(said) || said < 0) return nobody("Nobody was added. Reload this screen, then press again.");
+  const saw = shownToGoIn(shown);
+  if (saw === null) return nobody("Nobody was added. Reload this screen, then press again.");
   const event = await prisma.event.findUnique({ where: { id: eventId } });
   if (!event) return nobody("Event not found.");
   const archived = await archiveRefusalFor(eventId);
@@ -987,14 +988,15 @@ export async function addWholeRosterToEvent(said: number): Promise<WholeRosterRe
           const { members, field } = await wholeRosterOn(tx, organizationId, eventId);
           const { take, alreadyIn, leftOut } = planWholeRoster(members, field, terms.needs);
           const told = { alreadyIn, leftOut: leftOut.map(({ name, why }) => ({ name, why })) };
-          if (take.length > 0 && take.length !== said) return { changedTo: take.length };
+          // Nobody left to put in is the same press again after a lost answer: they are in, and it says so.
+          if (take.length > 0 && !asTheButtonShowed(take, saw)) return { changedTo: take.length };
           return { ...(await enterMembers(tx, eventId, take, terms)), ...told };
         },
       ),
     EVENT_BUSY_REFUSAL,
   );
   if ("changedTo" in placed) {
-    // Redrawn, so the button says the number as it is now.
+    // Redrawn, so the button and the names under it are as they are now.
     await refresh();
     return nobody(wholeRosterChanged(placed.changedTo));
   }

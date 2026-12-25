@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   afterWholeRoster,
+  asTheButtonShowed,
   beforeSelectAll,
   beforeWholeRoster,
   enteredIn,
@@ -9,6 +10,7 @@ import {
   planWholeRoster,
   rowWhy,
   sharesAName,
+  shownToGoIn,
   wholeRosterButton,
   wholeRosterChanged,
   WHOLE_ROSTER_AFTER_PUBLISH,
@@ -157,6 +159,37 @@ describe("who one press puts in", () => {
     const plan = planWholeRoster(people, [entry({ memberId: "a" }), entry({ memberId: "b", status: "withdrawn" })], NONE);
     expect(plan.take.length + plan.alreadyIn + plan.leftOut.length).toBe(people.length);
     expect(plan.leftOut).toEqual([{ id: "b", name: "Zz b", why: "withdrawn" }]);
+  });
+});
+
+/**
+ * ONE PRESS NEVER DOES MORE THAN IT SAID (the code review of 25 Dec 2026, F1). The button showed four people; what the club works out
+ * under its lock has to be those four, in that order. A number is a summary of them, and two different lists share one.
+ */
+describe("the people the button showed, and nobody else", () => {
+  const shown = ["ann", "bea", "cat", "dee"];
+  const now = (...ids: string[]) => ids.map((id) => person(id));
+
+  it("the same four in the same order go in; one swapped, one more, one fewer or another order do not", () => {
+    expect(asTheButtonShowed(now("ann", "bea", "cat", "dee"), shown)).toBe(true);
+    const table: [string, string[]][] = [
+      ["one made inactive and another added: four again", ["ann", "bea", "cat", "eve"]],
+      ["one swapped in the middle", ["ann", "abe", "cat", "dee"]],
+      ["one more", ["ann", "bea", "cat", "dee", "eve"]],
+      ["one fewer", ["ann", "bea", "cat"]],
+      ["the same four, and the last place is another person's", ["ann", "bea", "dee", "cat"]],
+    ];
+    for (const [what, ids] of table) expect(asTheButtonShowed(now(...ids), shown), what).toBe(false);
+  });
+
+  it("reads what a page sent: a list of records' ids, of any length, and nothing else", () => {
+    expect(shownToGoIn(shown)).toEqual(shown);
+    const long = Array.from({ length: 1200 }, (_x, i) => `m${i}`);
+    expect(shownToGoIn(long)).toEqual(long);
+    expect(shownToGoIn(["x".repeat(64)])).toHaveLength(1);
+    for (const bad of [[], [""], ["ann", ""], ["ann", 4], [null], [["ann"]], ["x".repeat(65)], "ann", 4, null, undefined, {}, { length: 1, 0: "ann" }]) {
+      expect(shownToGoIn(bad), JSON.stringify(bad)).toBeNull();
+    }
   });
 });
 

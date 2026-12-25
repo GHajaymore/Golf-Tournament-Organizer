@@ -28,6 +28,9 @@ export function createMounts(files: ReadonlyArray<{ file: string; src: string }>
   return files.filter((f) => /<CreateEvent[\s>]/.test(f.src)).map((f) => f.file);
 }
 
+/** What a file imports as a value: a type import is erased. */
+const valueImports = (src: string): string[] => [...src.matchAll(/^\s*import\s+(?!type\s)[^;]*?from\s*["']([^"']+)["']/gm)].map((m) => m[1]);
+
 const FILES = walk(ROOT).map((p) => ({ file: relative(process.cwd(), p).split("\\").join("/"), src: readSource(relative(process.cwd(), p)) }));
 
 describe("the one create is drawn by four doors and owns no route", () => {
@@ -78,6 +81,25 @@ describe("the one create is drawn by four doors and owns no route", () => {
     expect(home).toMatch(/\{createHere\.length > 0 && \(\s*<section aria-label="Create tournament" data-new-tournament=""/);
     // Never both, and never neither: the way to Events is drawn whenever the form is not.
     expect(home).toMatch(/\{mayCreate && createHere\.length === 0 && \(\s*<Link className="btn btn-secondary" href="\/tournaments#new-tournament">/);
+  });
+
+  /**
+   * WHAT EVERY ORGANIZER'S HOME DOWNLOADS (25 Dec 2026). Home draws the form only while nothing is on, and a client part a page imports
+   * outright is in its scripts drawn or not: 29 KB more on every Home, on a phone at the course. So Home takes it from a file of its own,
+   * and nothing else may bring the form itself in: any component that did would put it back on every page that draws that component.
+   */
+  it("Home takes the form in a file of its own, drawn by the server, and only the three pages that are there to make one import it outright", () => {
+    const outright = FILES.filter((f) => valueImports(f.src).some((s) => /(^|\/)CreateEvent$/.test(s))).map((f) => f.file);
+    expect(outright.sort()).toEqual(["src/app/(app)/tournaments/page.tsx", "src/app/choose/page.tsx", "src/app/new/page.tsx"]);
+    const home = FILES.find((f) => f.file === "src/app/(app)/dashboard/page.tsx")!.src;
+    expect(valueImports(home).filter((s) => /components\/create\//.test(s))).toEqual(["@/components/create/CreateEventLazy"]);
+
+    const lazy = FILES.find((f) => f.file === "src/components/create/CreateEventLazy.tsx")!.src;
+    expect(lazy.trimStart()).toMatch(/^"use client"/);
+    expect(valueImports(lazy)).toEqual(["next/dynamic", "../LazyPanel"]);
+    // Written inside the call, which is what lets the server name the file; and no `ssr` or `loading`: the first paint is the form.
+    expect(lazy).toMatch(/export const CreateEvent = dynamic\(\(\) => orNeedsSignal\(\(\) => import\("\.\/CreateEvent"\)/);
+    expect(lazy).not.toMatch(/\bssr\b|\bloading\b/);
   });
 
   it("the way to Events lands on the form: each of the two drawn there carries the address", () => {

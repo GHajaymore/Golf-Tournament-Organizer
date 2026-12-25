@@ -246,11 +246,21 @@ describe("a press with no answer", () => {
       leftOut: [{ name: "Member c", why: "withdrawn" }],
     });
     await press(PRESSES["the one press"]);
-    expect(club.sent).toEqual([2]);
+    // WHO the button showed, in its order, and never only how many (25 Dec 2026).
+    expect(club.sent).toEqual([["a", "b"]]);
     screen.show(card(people.map((p) => ({ ...p, entered: true }))));
     expect(screen.text()).toContain("Added 2 members to the field.");
     expect(screen.text()).toContain("Not added");
     expect(screen.text()).toContain("Nobody is left to add from the roster.");
     expect(screen.text().split("Withdrew from this tournament"), "the same names twice on one card").toHaveLength(2);
+  });
+
+  it("the club says the list changed: it says so, and the next press sends the people drawn since, though the number is the same", async () => {
+    club.answer = async () => ({ ok: false, error: "zz the roster changed" });
+    await press(PRESSES["the one press"]);
+    expect(screen.text()).toContain("zz the roster changed");
+    screen.show(card([member("a", null), named("b", "guest"), member("d", null)]));
+    await press(PRESSES["the one press"]);
+    expect(club.sent).toEqual([["a", "b"], ["a", "d"]]);
   });
 });

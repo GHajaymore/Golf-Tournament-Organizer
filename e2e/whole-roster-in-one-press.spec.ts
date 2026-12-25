@@ -3,7 +3,7 @@ import { prisma, makeClub, dropClub, makeEvent, signIn, type Club } from "./roun
 import { watchPageErrors } from "./page-errors";
 import { live } from "./live";
 import { pageSidewaysPx } from "./overflow";
-import { WHOLE_ROSTER_AFTER_PUBLISH } from "../src/lib/domain/roster-entry";
+import { WHOLE_ROSTER_AFTER_PUBLISH, wholeRosterChanged } from "../src/lib/domain/roster-entry";
 
 /**
  * THE WHOLE ROSTER IN ONE PRESS, AND A NEW TOURNAMENT FROM HOME (journey decision row 5, 20 Dec 2026).
@@ -13,7 +13,8 @@ import { WHOLE_ROSTER_AFTER_PUBLISH } from "../src/lib/domain/roster-entry";
  *
  *   1. Entries says how many one press puts in, how many wait, and who is left out, all before it. With no signal the press says nobody
  *      was added and keeps the screen, and so does the ticks' own press, with the tick still there. Published while the screen was open,
- *      it says nobody was added and to tick them, and on a fresh load the card is there without it. Otherwise it adds exactly that many,
+ *      it says nobody was added and to tick them, and on a fresh load the card is there without it. With one member swapped for another while
+ *      it was open, the number the same, it adds nobody and says the roster changed. Otherwise it adds exactly the people it showed,
  *      names who was left out with the reason, sends no message, and on a fresh load is gone: nobody is left to add, and who is not in
  *      the field is one press away. A second member of the same name is then on the list, with what to check before ticking them.
  *   2. With a tournament already on, Home's "Create tournament" goes to the form on Events, where a single round is already chosen: a
@@ -37,6 +38,8 @@ const MARK = "zz-oneroster";
 const GOES = ["Aldous Finnemore", "Bettina Crake", "Corwin Ashby-Lund", "Delphine Orrick"];
 const WITHDREW = "Edmund Trevalyan";
 const WAITS_FOR_AN_ANSWER = "Florian Meikle";
+/** Joins the club while her screen is open, as the fourth of the four goes inactive: four again, and not the four she was shown. */
+const JOINED_SINCE = "Gideon Harle";
 
 test.afterAll(async () => {
   await prisma.$disconnect();
@@ -124,6 +127,23 @@ test("one press puts the whole roster in: said before, done once, and whoever is
       await expect(card.getByText("Select all", { exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(page.getByRole("button", { name: /^Add all / }), "published, it still offers the whole roster in one press").toHaveCount(0);
       await prisma.event.update({ where: { id: event.id }, data: { status: "draft" } });
+      await page.goto(`/registration?bust=${Date.now()}`);
+      await expect(press).toBeVisible({ timeout: 30_000 });
+      await live(press);
+    });
+
+    await test.step("one member swapped for another while this screen was open, the number the same: nobody goes in, and it says so", async () => {
+      const gone = { organizationId: club.orgId, name: GOES[3] };
+      await prisma.member.updateMany({ where: gone, data: { status: "inactive" } });
+      await prisma.member.create({
+        data: { organizationId: club.orgId, name: JOINED_SINCE, email: `${mark}-joined@example.invalid`, handicap: 9.1, handicapType: "18", handicapSource: "manual", status: "active" },
+      });
+      await press.click();
+      await expect(card.locator(".form-error").filter({ hasText: wholeRosterChanged(4) })).toBeVisible({ timeout: 30_000 });
+      expect(await field(event.id)).toEqual(before);
+      // The club as it was, and a fresh load.
+      await prisma.member.deleteMany({ where: { organizationId: club.orgId, name: JOINED_SINCE } });
+      await prisma.member.updateMany({ where: gone, data: { status: "active" } });
       await page.goto(`/registration?bust=${Date.now()}`);
       await expect(press).toBeVisible({ timeout: 30_000 });
       await live(press);

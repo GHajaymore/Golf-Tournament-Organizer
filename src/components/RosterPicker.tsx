@@ -90,9 +90,10 @@ export function RosterPicker({
   const missingCount = available.filter((c) => c.missing).length;
 
   // Who the one press would put in, as the server will answer it (`planWholeRoster`). One member alone is a tick.
-  const everybody = available.filter((c) => !c.leftOut).length;
+  // The press sends WHO, in this order, and not only the number on the button: the club puts them in only if they are still the ones.
+  const everybody = available.filter((c) => !c.leftOut).map((c) => c.id);
   const wouldStayOut = candidates.flatMap((c) => (c.leftOut ? [{ name: c.name, why: c.leftOut }] : []));
-  const offerWhole = whole !== null && !locked && everybody >= 2;
+  const offerWhole = whole !== null && !locked && everybody.length >= 2;
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -233,7 +234,7 @@ export function RosterPicker({
       {offerWhole && whole && (
         <div style={{ display: "grid", gap: 8 }}>
           <p style={{ fontSize: 13, margin: 0 }}>
-            {beforeWholeRoster(everybody, whole.places, candidates.filter((c) => c.entered && !c.leftOut).length)}
+            {beforeWholeRoster(everybody.length, whole.places, candidates.filter((c) => c.entered && !c.leftOut).length)}
           </p>
           {wouldStayOut.length > 0 && (
             <MoreInfo short={`${wouldStayOut.length} will be left out. See who, and why`}>
@@ -246,7 +247,7 @@ export function RosterPicker({
             disabled={pending}
             onClick={addEverybody}
           >
-            <Icon name="users" /> {pending && answerFor === "whole" ? "Adding…" : wholeRosterButton(everybody, eventName)}
+            <Icon name="users" /> {pending && answerFor === "whole" ? "Adding…" : wholeRosterButton(everybody.length, eventName)}
           </button>
         </div>
       )}

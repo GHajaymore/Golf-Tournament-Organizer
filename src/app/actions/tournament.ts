@@ -2214,9 +2214,6 @@ export async function importCsvSignups(csv: string, choices?: Record<number, str
     return { going, entered: going.map((_line, i) => idOf.get(firstSeed + i) ?? ""), since };
   });
   for (const [i, line] of going.entries()) {
-    // The sign-in is already there: this gives one that was there before the name the list has. A no-op for a blank address,
-    // which is what makes an email-less entry a Round Code player rather than a broken sign-in.
-    await syncPlayerAccount(eventId, line.name, line.email);
     imported += 1;
     if (line.guest) guests += 1;
     else members += 1;

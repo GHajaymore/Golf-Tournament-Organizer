@@ -32,12 +32,14 @@ vi.mock("@/app/actions/join", actionModule);
 vi.mock("@/app/actions/auth", actionModule);
 
 import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateEvent as HomesCreateEvent } from "@/components/create/CreateEventLazy";
 import { CreateGround } from "@/components/create/CreateGround";
 import { EventSwitcher } from "@/components/EventSwitcher";
 import { CreateFirstTournament } from "@/components/CreateFirstTournament";
 import type { CreateContext } from "@/lib/domain/create-context";
 import { createCourse } from "@/lib/domain/create-answers";
 import { cardCss, themeCss, DEFAULT_CLUB_THEME } from "@/lib/themes";
+import { drawn as drawnWhole } from "./drawn";
 import { act, pressable } from "./pressable";
 import { readSource, stripComments } from "./source";
 import { declarationsOf } from "./token-contrast";
@@ -110,6 +112,13 @@ describe("the create: one card of four lines, each already answered with its sou
     expect(words(html)).toContain("Players see nothing until you publish.");
     expect(words(html)).not.toContain("Set for you");
     expect(html).not.toContain("aria-pressed");
+  });
+
+  it("Home's comes in a file of its own, and the server draws the same form word for word: nothing appears late or jumps", async () => {
+    const html = await drawnWhole(<HomesCreateEvent door="home" contexts={[ctx()]} />);
+    expect(html).toContain('data-create-event="home"');
+    expect(html, "not live until the page has it").toContain('data-create-live="false"');
+    expect(words(html)).toBe(words(draw({ door: "home" })));
   });
 
   it("with no home course the Where reads Decide later and nothing is pressed to continue", () => {

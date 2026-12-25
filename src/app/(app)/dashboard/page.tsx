@@ -38,7 +38,7 @@ import { missingFromRound, roundReadyToClose, roundReadyWord } from "@/lib/domai
 import { NeedsYouNow, WhatsNext } from "@/components/NeedsYouNow";
 import { screensShownFor, previewModeNow } from "@/lib/services/screens-shown";
 import { CopyLastEvent } from "@/components/CopyLastEvent";
-import { CreateEvent } from "@/components/create/CreateEvent";
+import { CreateEvent } from "@/components/create/CreateEventLazy";
 import { createContextsFor } from "@/lib/services/create-contexts";
 import { secretaryHomeFor } from "@/lib/services/whats-next";
 import { eventNextFor } from "@/lib/services/event-next";
