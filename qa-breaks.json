@@ -1,0 +1,72 @@
+[
+  {
+    "what": "1a: the outing total keeps only the last finished round. Red: round-money 'adds the rounds up into the outing total', Ann's outing total (500 for 300)",
+    "file": "src/lib/services/expenses.ts",
+    "from": "for (const n of nets) outingTotals.set(n.playerId, (outingTotals.get(n.playerId) ?? 0) + n.netCents);",
+    "to": "for (const n of nets) outingTotals.set(n.playerId, n.netCents);",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "1b: a tied hole does not carry, so Bea's 5th is worth one skin and not four. Red: round-money 'adds the rounds up into the outing total', Ann's three rounds (round 1 is 1000 for -200)",
+    "file": "src/lib/domain/skins.ts",
+    "from": "const value = carry + 1;",
+    "to": "const value = 1;",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "2a: a skins pot with a player still out is worked out as if it were final. Red: round-money 'computes nothing for a round that is still out', Ann was given a figure with Dot still out (settledSoFarCents 6000 for 0)",
+    "file": "src/lib/domain/skins-pot.ts",
+    "from": "const provisional = holesUnplayed > 0 || cardCanStillChange;",
+    "to": "const provisional = false && (holesUnplayed > 0 || cardCanStillChange);",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "2b: every round is called final, its cards in or not. Red: round-money 'computes nothing for a round that is still out', final true for false with Dot still out",
+    "file": "src/lib/services/expenses.ts",
+    "from": "const final = finality.final && !gn.heldForDispute;",
+    "to": "const final = !gn.heldForDispute;",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "3a: a match round is over when any one match is. Red: round-money 'only reports a round as final for a reason it can name', the line 'one match is on the 18th tee'",
+    "file": "src/lib/services/expenses.ts",
+    "from": "const matchesDone = stageMatches.length > 0 && matchesOver === stageMatches.length;",
+    "to": "const matchesDone = stageMatches.length > 0 && matchesOver > 0;",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "3b: the committee closing a round does not make its money final. Red: round-money 'only reports a round as final for a reason it can name', the line 'the committee closed it, so Ann's skin is paid'",
+    "file": "src/lib/services/expenses.ts",
+    "from": "|| input.eventCompleted || !!input.roundClosed,",
+    "to": "|| input.eventCompleted,",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "4a: no address at all finds the first player with none. Red: round-money 'gives a stranger nothing', the line 'no address at all, which is not Dot's was taken for a player here'",
+    "file": "src/lib/services/expenses.ts",
+    "from": "if (!wanted) return undefined;",
+    "to": "if (!wanted) return players.find((p) => !p.email);",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "4b: an address nobody here has is given the first player's money. Red: round-money 'gives a stranger nothing', the line 'an address nobody here has was taken for a player here'",
+    "file": "src/lib/services/expenses.ts",
+    "from": "entryFor((state?.players ?? []).filter((p) => hasLeftTheField(p.status)), email);",
+    "to": "entryFor((state?.players ?? []).filter((p) => hasLeftTheField(p.status)), email) ?? state?.confirmed[0];",
+    "audit": ["src/lib/__tests__/round-money.audit.test.ts"]
+  },
+  {
+    "what": "5: a picked course is not read from our own list, so the remote directory is asked. Red: casual-course-library 'turns a hit the picker offered into the course it names', the line 'the pick did not come back as the course it names' (null)",
+    "file": "src/lib/services/course-directory.ts",
+    "from": "if (row) return fromCatalog(row);",
+    "to": "if (row && !live) return fromCatalog(row);",
+    "audit": ["src/lib/__tests__/casual-course-library.audit.test.ts"]
+  },
+  {
+    "what": "6: readSource gives a file back with its comments. Proves the copy taken out of source-guard is still held: red in source-reader 'readSource hides comments; readVerbatim shows them'",
+    "file": "src/lib/__tests__/source.ts",
+    "from": "return cached(\"s:\" + path, path, () => stripComments(readFileSync(path, \"utf8\")));",
+    "to": "return cached(\"s:\" + path, path, () => readFileSync(path, \"utf8\"));",
+    "unit": ["src/lib/__tests__/source-reader.test.ts"]
+  }
+]
