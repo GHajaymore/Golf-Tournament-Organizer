@@ -451,6 +451,81 @@ describe("the cases each rule was written for", () => {
     });
   });
 
+  /** Seven rules no single case held (25 Dec 2026). Each is worked by hand on the first holes of the card. */
+  describe("a match under scores, and one still on its way", () => {
+    const lost = (seq: number): MatchEvent => ({ is: "answered", seq, answer: "lost" });
+    const six: Strokes = [6, n, n, n];
+    /** 2&1 at the club under Ann's 5 and Ben's 6, which give Ann the 1st, and the match there as said. */
+    const over = (holes: HoleResult[]) =>
+      matchAtStart({
+        holes, result: null, A: five, B: six,
+        kept: { holes: JSON.stringify(TWO_AND_ONE.card), resultOnly: resultOnlyColumn(TWO_AND_ONE.card, NO_NINES), forfeitedBy: "", absentSide: "", by: "cards", cards: { A: NONE, B: NONE } },
+      });
+    const bothOff = (now: MatchNow) =>
+      (["A", "B"] as const).reduce((m, slot) => nextMatch(m, { is: "strokes", slot, card: NONE }, works(0)).next, now);
+
+    it("a hole tapped over scores that have a result under them names that result too", () => {
+      const { send } = nextMatch(over(ONE_HOLE.card), { is: "tap", hole: 2, value: "B" }, works(0));
+      expect(send!.from).toEqual([ONE_HOLE.card, TWO_AND_ONE.card]);
+    });
+
+    it("both scores taken off: the result under them is drawn, unless the match there is one these two cards never made", () => {
+      expect(bothOff(over(ONE_HOLE.card)).shown, "CONTROL").toEqual({ ...TWO_AND_ONE, tapped: false });
+      expect(bothOff(over(["A", n, "B", n])).shown, "a result drawn over a match somebody else has begun").toEqual({ ...BLANK, tapped: false });
+    });
+
+    it("a score taken off and typed again before it went: the holes tapped at the club are drawn, and as tapped", () => {
+      const holes: HoleResult[] = ["A", n, "B", n];
+      const now = [NONE, five].reduce((m, card) => nextMatch(m, { is: "strokes", slot: "A", card }, works(0)).next, matchAtStart({ holes, result: null, A: five, B: NONE }));
+      expect(now.shown).toEqual({ card: holes, result: null, tapped: true });
+    });
+
+    it("Save now while the hole is on its way sends nothing: one save of a match at a time", () => {
+      const tap: MatchEvent = { is: "tap", hole: 0, value: "A" };
+      expect(after(BLANK, tap, { is: "again" }).send).toBeNull();
+      expect(after(BLANK, tap, lost(1), { is: "again" }).send, "CONTROL: with no answer to come, it goes").not.toBeNull();
+    });
+
+    // The 5 was on Ann's card when the hole was tapped. Another phone's card took it off; the hole was sent again; the 5 is typed back.
+    it("a hole sent again has under it the scores it was entered over: one of them typed back does not go over it", () => {
+      const start = matchAtStart({ holes: BLANK.card, result: null, A: four, B: NONE });
+      const events: MatchEvent[] = [
+        { is: "strokes", slot: "A", card: five },
+        { is: "tap", hole: 2, value: "B" },
+        lost(1),
+        { is: "side-refused", slot: "A", sent: five, read: four, theirs: NONE },
+      ];
+      const off = events.reduce((m, event) => nextMatch(m, event, works(0)).next, start);
+      expect(off.sides.A.now, "CONTROL: the 5 is off").toEqual(NONE);
+      const again = nextMatch(off, { is: "again" }, works(0));
+      expect(again.send?.match.card, "CONTROL: the hole goes again").toEqual([n, n, "B", n]);
+      expect(nextMatch(again.next, { is: "strokes", slot: "A", card: five }, works(0)).next.shown.card).toEqual([n, n, "B", n]);
+      expect(nextMatch(again.next, { is: "strokes", slot: "A", card: six }, works(0)).next.shown.card, "CONTROL: a 6 is new, and goes over it").toEqual(BLANK.card);
+    });
+
+    it("the same result entered again over a score, and refused: the score is still over the one the club holds", () => {
+      const { next } = after(
+        TWO_AND_ONE,
+        { is: "strokes", slot: "A", card: five },
+        { is: "side-sent", slot: "A", sent: five, read: NONE },
+        { is: "result", match: TWO_AND_ONE },
+        { is: "side-lost", slot: "A", sent: five },
+        { is: "answered", seq: 1, answer: "refused" },
+      );
+      expect(next.sides.A.now, "CONTROL: the 5 is on the card").toEqual(five);
+      expect(read(next.shown)).toBe("----");
+    });
+
+    it("the match worked again at another course: what waits here is said and waits no more, and nothing is said where no card gives a hole", () => {
+      const waiting: MatchEvent[] = [{ is: "result", match: TWO_AND_ONE }, lost(1)];
+      const { next, gone } = after(BLANK, ...waiting, { is: "moved", reworked: ONE_HOLE.card });
+      expect([gone, waitingNow(next).again, read(next.shown)]).toEqual([[{ match: TWO_AND_ONE, why: "moved" }], null, "A---"]);
+      const none = after(BLANK, ...waiting, { is: "moved", reworked: BLANK.card });
+      expect(none.gone).toEqual([]);
+      expect(waitingNow(none.next).again).toMatchObject(TWO_AND_ONE);
+    });
+  });
+
   it("two results pressed one after the other, and both refused: the match under them is back, not the first of them", () => {
     const third: MatchCard = { card: ["B", "B", "B", n], result: { winner: "B", margin: "3&1", nines: NO_NINES } };
     const { next } = after(

@@ -279,7 +279,11 @@ test.describe("a round code on slow 3G", () => {
       // Reading the code off the sheet: by the time they type, the page is live.
       await expect.poll(() => isLive(page), { timeout: 60_000 }).toBe(true);
       const live = Date.now() - opened;
-      await box.pressSequentially(CODE);
+      // At a thumb's pace, as in the test above (2026-12-25). Eight letters in no time at all asked for the card while its
+      // own file, asked for the moment the page is live, was still on its way: with a lighter code page (live at 5.7 s, not
+      // 6.7 s) the same 9.4 s from opening to a pad then read as a slower tap. What an instant thumb waits is held by the
+      // quick-thumb test's ceiling.
+      await box.pressSequentially(CODE, { delay: 300 });
       const go = page.getByRole("button", { name: "Continue" });
       await expect(go).toBeEnabled();
 

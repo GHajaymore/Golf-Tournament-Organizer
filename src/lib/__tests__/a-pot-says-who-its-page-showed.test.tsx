@@ -65,6 +65,7 @@ import { shownAsWinners } from "./who-was-shown-as-the-winner";
  *
  * THE CHIP OF SOMEBODY WHO IS NOT IN THE LIST ASKS FIRST (the sixth sheet: EC-6 and EC-7 on the chips, EC-9 to EC-13), because no screen can
  * put them back. WS-14 to WS-16 are from the code review: where the keyboard is after a change of round, and where a lost save is said.
+ * WS-17 is from a planted fault nothing caught (25 Dec): a game half made for one round, and what its Start was refused with.
  *
  * Each row presses the card as the desk does, then asks WHO IS IN afterwards at a club where the other desk has been busy
  * (`afterThePress`: the ruling, name by name; what the club really does with the press is the audit rows'). So a row holds the outcome
@@ -693,6 +694,29 @@ describe("Winners & money: a name pressed in or out", () => {
     expect.soft(stakeBox().value).toBe("");
     await leaveStake();
     expect(sentTo("saveSideGame"), "a game nobody asked for was started on Round 2").toHaveLength(1);
+  });
+
+  it("WS-17 a game half made for Round 1 and refused, the round changed: Round 2 has no open form and no refusal, and its form opens empty", async () => {
+    const REFUSED = "Enter a stake per player, or zero for a free contest.";
+    const formBox = (id: string) => card.find(`the form's ${id} box`, (n) => n.getAttribute("id") === id);
+    const fill = (id: string, words: string) => card.fire(formBox(id), "onChange", { target: { value: words } });
+    const inTheForm = () => ["c-name", "c-hole", "c-stake"].map((id) => formBox(id).props.value);
+    card = await pressable(round("s1", []));
+    card.press(card.button(/Add a game/));
+    const asItOpens = inTheForm();
+    fill("c-name", "zz nearest the pin");
+    fill("c-hole", "7");
+    fill("c-stake", "ten");
+    card.press(card.button("Start this game"));
+    await answered();
+    expect(inTheForm(), "CONTROL: what she typed is in Round 1's form").toEqual(["zz nearest the pin", "7", "ten"]);
+    expect(refusals().join(" "), "CONTROL: Round 1's Start was refused beside it").toContain(REFUSED);
+    card.show(round("s2", []));
+    expect.soft(card.text(), "what Round 1's Start was refused with is said on Round 2").not.toContain(REFUSED);
+    expect(card.text(), "Round 1's half-made game is open on Round 2, where Start would put it").not.toContain("Start this game");
+    card.press(card.button(/Add a game/));
+    expect(inTheForm(), "Round 1's game stands in Round 2's form").toEqual(asItOpens);
+    expect(club.sent).toEqual([]);
   });
 
   it("WS-13 CONTROL the same round drawn again: the stake she is typing stays in its box", async () => {

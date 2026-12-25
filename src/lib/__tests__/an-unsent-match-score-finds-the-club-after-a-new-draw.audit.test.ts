@@ -217,12 +217,16 @@ it("S4b. the round code, tapped, the final drawn again without Bea: whatever nam
   expect(JSON.parse((await prisma.match.findUniqueOrThrow({ where: { id: w.matchId } })).holes), "laid on the new final").toEqual(NONE);
 });
 
-/** Golf 5.2: nobody opens a name that has no match, so Bea's strokes are sent by whoever the phone is opened as next. */
-it("the round code, strokes: Bea's card, sent once she is out of the final by a phone opened as Dan: told as Bea's and never 'your'; ONE club line, her scores, nobody's phone (RED on the base)", async () => {
+/**
+ * Golf 5.2: nobody opens a name that has no match, so Bea's strokes are sent by whoever the phone is opened as next: Cat or
+ * Ann, who are in the final now, or Dan, in neither pair. Whoever it is, the line is Bea's scores and nobody's phone. Cat is first: a
+ * send already on the record adds no line, so a name on a later one would not be seen.
+ */
+it("the round code, strokes: Bea's card, sent once she is out of the final by a phone opened as Cat, then as Dan, twice, and as Ann: told as Bea's and never 'your'; ONE club line, her scores, nobody's phone (RED on the base)", async () => {
   const w = await final("cards");
   await w.drawAgain();
-  w.atTheCode("dan");
-  for (const time of ["first", "second"]) {
+  for (const [time, who] of [["first, as Cat,", "cat"], ["second, as Dan,", "dan"], ["third, as Dan,", "dan"], ["fourth, as Ann,", "ann"]] as const) {
+    w.atTheCode(who);
     const res = (await savePlayMatchCard(w.matchId, TWO_SCORES, { read: BLANK, seen: [w.ids.ann, w.ids.bea], madeIn: `${w.eventId}|${w.stageId}`, playerId: w.ids.bea })) as Answer;
     expect(res.ok, `the ${time} send was TAKEN for Cat v Ann`).toBe(false);
     expect(res.error, `the ${time} send`).toMatch(new RegExp(`^This match was drawn again: it is now ${CAT} v ${ANN}\\. ${BEA}['’]s scores for holes 1 and 2 were not saved, and the club has been told\\.$`, "i"));

@@ -1,7 +1,7 @@
 "use client";
 import { useState, useTransition } from "react";
 import { Icon } from "./Icon";
-import { PLAYER_LINK_WORDS } from "@/lib/domain/player-link";
+import { FORGET_ME_ON_THIS_PHONE } from "@/lib/domain/guest-waiting-words";
 import { choosePlayerView, forgetThisPhone } from "@/app/actions/player-link";
 import { thisDevicesPushEndpoint } from "@/lib/push-client";
 import { dropGuestCode } from "@/lib/guest-code-memory";
@@ -25,7 +25,7 @@ export function GuestForget() {
   if (!asking) {
     return (
       <button type="button" className="btn btn-secondary" style={{ fontSize: 13, padding: "6px 10px" }} onClick={() => setAsking(true)}>
-        <Icon name="sign-out" /> {PLAYER_LINK_WORDS.forget}
+        <Icon name="sign-out" /> {FORGET_ME_ON_THIS_PHONE}
       </button>
     );
   }

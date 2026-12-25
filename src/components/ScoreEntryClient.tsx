@@ -1122,6 +1122,10 @@ function EntryScreen({
     () => (active ? distinctLabels([active.aName, active.bName]) : ["", ""]),
     [active],
   );
+  /** Who gave the match up, for the sentence under the card. Two Daves read "Dave S." and "Dave T.", and a sentence has its own full stop: written out there. */
+  const aGave = active?.forfeitedBy === active?.aId;
+  const gaveLabel = aGave ? aLabel : bLabel;
+  const whoGave = gaveLabel.endsWith(".") ? (aGave ? active?.aName : active?.bName) : gaveLabel;
   /**
    * The same two names at two characters, for the hole picker's columns.
    *
@@ -2781,9 +2785,9 @@ function EntryScreen({
                   and printing it there was the screen offering a statistic
                   about a thing that did not happen. */}
               {lostByAbsence(active)
-                ? `${active.forfeitedBy === active.aId ? aLabel : bLabel} did not turn up.`
+                ? `${whoGave} did not turn up.`
                 : active.forfeitedBy
-                  ? `Conceded by ${active.forfeitedBy === active.aId ? aLabel : bLabel}.`
+                  ? `Conceded by ${whoGave}.`
                   : `Holes won — ${aLabel} ${holesWonA} · ${bLabel} ${holesWonB}`}
             </span>
             <div style={{ display: "flex", gap: 8 }}>
