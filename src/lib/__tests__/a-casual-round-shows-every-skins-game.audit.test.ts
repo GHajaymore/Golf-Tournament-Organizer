@@ -27,9 +27,10 @@ vi.mock("next/headers", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {}, revalidateTag: () => {}, unstable_cache: <T,>(fn: T) => fn }));
 
 import { removeSkinsPot, saveSkinsPot, setSkinsEntrants } from "@/app/actions/skins";
+import { setStageHoles } from "@/app/actions/tournament";
 import { GroupGames } from "@/components/money/GroupGames";
 import { getSession } from "@/lib/auth";
-import { NOTHING_SEEN } from "@/lib/domain/game-press";
+import { NOTHING_SEEN, NO_SUCH_SKINS_GAME } from "@/lib/domain/game-press";
 import { roundPotKey, type SkinsScope } from "@/lib/domain/skins-pot";
 import { groupOne, twoDesks, type Day } from "./who-is-in-fixture";
 
@@ -97,6 +98,81 @@ describe("a casual round's Side games", () => {
     expect(await start(d.stageId, false, "full", 600)).toMatchObject({ ok: true });
     expect(await start(d.stageId, false, "front", 600)).toMatchObject({ ok: true });
     expect(await cardsOf(d)).toEqual([]);
+  });
+
+  /** A casual nine-hole round on the front, its one game at $6 with everybody in, stored under the nine. */
+  const casualNine = async () => {
+    const d = await desk.day({ holes: 9, nine: "front" }, { shape: "match" });
+    const { net } = roundPotKey(await prisma.stage.findUniqueOrThrow({ where: { id: d.stageId }, select: { scoringBasis: true, nine: true, holes: true } }));
+    expect(await start(d.stageId, net, "front", 600)).toMatchObject({ ok: true });
+    const everybody = await prisma.player.count({ where: { eventId: d.e.eventId, status: "confirmed" } });
+    expect((await cardsOf(d)).map(([, buyIn, inIt]) => [buyIn, inIt]), "CONTROL: one game, one card").toEqual([[600, everybody]]);
+    return { d, net, everybody };
+  };
+  const stored = async (d: Day) => (await prisma.skinsPot.findMany({ where: { stageId: d.stageId }, select: { scope: true } })).map((p) => p.scope);
+
+  it("CS-5 a nine made eighteen and cut to nine again: the one game is one card, not a card and its spare", async () => {
+    const { d, everybody } = await casualNine();
+    expect(await setStageHoles(d.stageId, 18)).toMatchObject({ ok: true });
+    expect(await setStageHoles(d.stageId, 9)).toMatchObject({ ok: true });
+    expect(await stored(d), "STAGING: the game is not stored under other holes than the round's").toEqual(["full"]);
+    expect((await cardsOf(d)).map(([, buyIn, inIt]) => [buyIn, inIt])).toEqual([[600, everybody]]);
+  });
+
+  it("CS-6 a nine moved to the back: the one game is one card", async () => {
+    const { d, everybody } = await casualNine();
+    await prisma.stage.update({ where: { id: d.stageId }, data: { nine: "back" } });
+    expect(await stored(d)).toEqual(["front"]);
+    expect((await cardsOf(d)).map(([, buyIn, inIt]) => [buyIn, inIt])).toEqual([[600, everybody]]);
+  });
+
+  it("CS-7 two old games on one nine: each row of a nine-hole round answers with the first, and it is drawn once", async () => {
+    const { d, net, everybody } = await casualNine();
+    const other = { eventId: d.e.eventId, stageId: d.stageId, net: !net, groupKey: "", buyInCents: 700 };
+    await prisma.skinsPot.create({ data: { ...other, scope: "front" } });
+    await prisma.skinsPot.create({ data: { ...other, scope: "back" } });
+    expect((await cardsOf(d)).map(([, buyIn, inIt]) => [Number(buyIn), inIt] as const).sort((a, b) => a[0] - b[0])).toEqual([[600, everybody], [700, 0]]);
+  });
+});
+
+describe("a card for a nine, on eighteen holes", () => {
+  const potsOn = (d: Day) =>
+    prisma.skinsPot.findMany({ where: { stageId: d.stageId }, orderBy: { scope: "asc" }, select: { scope: true, buyInCents: true, entrants: { select: { playerId: true } } } })
+      .then((pots) => pots.map((p) => [p.scope, p.buyInCents, p.entrants.map((e) => e.playerId).sort()]));
+
+  it("CS-8 the round was made eighteen while the nine's card was open: who paid in is refused, and no second game is made", async () => {
+    const d = await desk.day({ holes: 9, nine: "front" });
+    expect(await start(d.stageId, false, "front", 600)).toMatchObject({ ok: true });
+    expect(await setSkinsEntrants(d.stageId, false, "front", [d.Ambrose], "", { saw: { playerIds: [] } })).toMatchObject({ ok: true });
+    expect(await setStageHoles(d.stageId, 18)).toMatchObject({ ok: true });
+    expect(await setSkinsEntrants(d.stageId, false, "front", [d.Ambrose, d.Perpetua], "", { saw: { playerIds: [d.Ambrose] } })).toMatchObject({ ok: false, error: NO_SUCH_SKINS_GAME });
+    expect(await potsOn(d)).toEqual([["full", 600, [d.Ambrose]]]);
+  });
+
+  it("CS-9 the Front 9 game was taken off on another screen: who paid in does not make it again at nothing", async () => {
+    const d = await desk.day();
+    expect(await start(d.stageId, false, "front", 600)).toMatchObject({ ok: true });
+    expect(await removeSkinsPot(d.stageId, false, "front", "")).toMatchObject({ ok: true });
+    expect(await setSkinsEntrants(d.stageId, false, "front", [d.Perpetua], "", { saw: { playerIds: [] } })).toMatchObject({ ok: false, error: NO_SUCH_SKINS_GAME });
+    expect(await potsOn(d)).toEqual([]);
+  });
+
+  it("CS-10 CONTROL naming people still starts All 18, and a nine-hole round's own game", async () => {
+    const whole = await desk.day();
+    expect(await setSkinsEntrants(whole.stageId, false, "full", [whole.Perpetua], "", { saw: { playerIds: [] } })).toMatchObject({ ok: true });
+    expect(await potsOn(whole)).toEqual([["full", 0, [whole.Perpetua]]]);
+    const nine = await desk.day({ holes: 9, nine: "front" });
+    expect(await setSkinsEntrants(nine.stageId, false, "front", [nine.Perpetua], "", { saw: { playerIds: [] } })).toMatchObject({ ok: true });
+    expect(await potsOn(nine)).toEqual([["front", 0, [nine.Perpetua]]]);
+  });
+
+  it("CS-11 All 18 started from a nine's card at nothing: refused in words, and nothing is made; at a buy-in it is started", async () => {
+    const d = await desk.day();
+    await prisma.skinsPot.create({ data: { eventId: d.e.eventId, stageId: d.stageId, net: false, scope: "front", groupKey: "", buyInCents: 0, stakeNote: "a pint" } });
+    expect(await start(d.stageId, false, "full", 0)).toMatchObject({ ok: false, error: "Enter a buy-in per player to start an All 18 game." });
+    expect((await potsOn(d)).map(([scope]) => scope)).toEqual(["front"]);
+    expect(await start(d.stageId, false, "full", 600)).toMatchObject({ ok: true });
+    expect((await potsOn(d)).map(([scope]) => scope)).toEqual(["front", "full"]);
   });
 });
 
