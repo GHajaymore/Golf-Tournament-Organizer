@@ -166,6 +166,13 @@ describe("a card for a nine, on eighteen holes", () => {
     expect(await potsOn(nine)).toEqual([["front", 0, [nine.Perpetua]]]);
   });
 
+  it("CS-12 CONTROL a card's own All 18 game, never played for, saved at nothing: answered yes, as ever", async () => {
+    const d = await desk.day();
+    const nothing = { buyInCents: 0, stakeNote: "" };
+    expect(await saveSkinsPot(d.stageId, { buyInCents: 0, net: false, scope: "full", groupKey: "", saw: nothing })).toMatchObject({ ok: true });
+    expect(await potsOn(d)).toEqual([]);
+  });
+
   it("CS-11 All 18 started from a nine's card at nothing: refused in words, and nothing is made; at a buy-in it is started", async () => {
     const d = await desk.day();
     await prisma.skinsPot.create({ data: { eventId: d.e.eventId, stageId: d.stageId, net: false, scope: "front", groupKey: "", buyInCents: 0, stakeNote: "a pint" } });

@@ -132,7 +132,7 @@ export function alreadyAPot(label: string, held: { buyInCents: number; stakeNote
 export const enterABuyIn = (scope: SkinsScope): string => `Enter a buy-in per player to start ${withArticle(`${SCOPE_LABEL[scope]} game`)}.`;
 
 /** A press on a skins game the round no longer has: taken off, or turned into an All 18 game with its round. */
-export const NO_SUCH_SKINS_GAME = "That skins game isn't on this round — it may already have been taken off.";
+export const NO_SUCH_SKINS_GAME = "That skins game isn't on this round — it may already have been taken off. Reload the page to see its games.";
 
 /**
  * A CARD IS ONE GAME (Golf, 25 Dec 2026). While Holes says anything but the card's `own`, its Save starts a second game, and the list
