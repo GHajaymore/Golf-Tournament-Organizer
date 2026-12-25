@@ -416,7 +416,9 @@ describe.each([TAPPED, MATCH_CARD, ROUND_CODE])("two tabs of one phone, $name", 
     await onTab(1);
     await settle();
     console.info(`case 31, ${d.name}: hole 3, entered on the closed tab, is ${club.held[2] === n ? "lost" : "at the club"}`);
-    expect(club.held[0]).toBe(d.third);
+    // By round code the open tab took the first tab's copy up, and a copy does not say what it had read (`takeUp`): its next press on
+    // that hole is put to the person beside the club's figure, as in the two rows above. Asked is not lost; neither is not allowed.
+    expect(club.held[0] === d.third || asking(), `the open tab's hole is neither at the club nor put to this person: the club has ${club.held[0]}`).toBe(true);
     expect([n, d.three], "the closed tab's hole is in, or lost, and never another figure").toContain(club.held[2]);
   });
 

@@ -15,6 +15,15 @@ import parked from "./parked-rows.json";
 const PIECES = {
   "Part 2": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
   "Part 2, a race": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: false },
+  /**
+   * Found on the first run of `two-people-on-one-hole` (25 Dec 2026), by reading and not yet by a run of the cure. On My card a copy
+   * found on the phone is put to the player BEFORE anything is sent, where the club holds another score for a hole (`PlayerCard`'s own
+   * question, 12 Dec 2026). So after a reload the screen keeps the player's figure, and the next hole waits on the phone behind the
+   * question. Nothing is lost and the club's correction stands, but it is a question the club can now answer itself: the copy says the
+   * order of its presses. By round code the send asks (`PlayCardStep`), and these rows are green there. The cure is the same on My card,
+   * for a card that is not signed; it changes the chooser `e2e/offline.spec.ts` presses, so it is not built without a run.
+   */
+  "My card asks before it sends": { owner: "whoever builds Part 2 of the lost-score fix", aim: "8 Jan 2027", latest: "15 Jan 2027", run: true },
 } as const;
 type Piece = keyof typeof PIECES;
 type Parked = { piece: string; under: string; rows: string[] };

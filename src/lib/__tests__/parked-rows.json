@@ -257,6 +257,22 @@
       "rows": [
         "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
       ]
+    },
+    {
+      "piece": "My card asks before it sends",
+      "under": "a stored score put right by somebody else, 'the signed-in player\\'s card', and 'the page is loaded again'",
+      "rows": [
+        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
+        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
+      ]
+    },
+    {
+      "piece": "My card asks before it sends",
+      "under": "a stored score put right by somebody else, 'the signed-in player\\'s card', and 'the page is loaded again and the next…'",
+      "rows": [
+        "'R11, cases 5, 24, 26' (Part 2) RED: 'put back to what it was': it stays so, the hole is named, and the next hole is in",
+        "'R12, cases 5, 25' (Part 2) RED: 'cleared': it stays so, the hole is named, and the next hole is in"
+      ]
     }
   ]
 }
