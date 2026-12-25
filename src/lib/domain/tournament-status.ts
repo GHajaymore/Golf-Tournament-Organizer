@@ -195,6 +195,11 @@ export interface TournamentFacts {
    * (Golf Product Lead, Q2 of 18 Dec 2026). REQUIRED, so completing never halves a nine unsaid; empty where not read.
    */
   halvedNines: readonly { label: string; count: number }[];
+  /**
+   * League points are a Nassau (`Event.leaguePoints`): a match not finished then scores nothing even for a nine already won, which
+   * completing says (`matchesLeftOut`).
+   */
+  leagueNassau: boolean;
   /** The review queue (`state.pendingConfirmations`, `state.reviewing.disputed`). */
   review: { pendingConfirmations: number; disputed: number };
 }
@@ -1196,19 +1201,53 @@ function roundDayPassedWarning(f: TournamentFacts, launched: boolean): StatusWar
   };
 }
 
-/** What completing asks or refuses: the golf (`completingTheGolf`), and the games nobody won. */
+/**
+ * HOW MANY OF A ROUND'S MATCHES NOBODY HAS FINISHED, and how many it has: the one count, for closing a round (`roundCloseFactsFor`)
+ * and for Make results final (`completingOf`). A round robin's only, a league week among them: a table waits for its matches. A cup
+ * names its own sessions (`settleCup`), a knockout its own Final, and a match between friends has no table and no Committee.
+ */
+export function matchesNotFinished(r: Pick<RoundFacts, "type" | "matches" | "matchesOver">): { left: number; total: number } {
+  return r.type === "Round Robin" ? { left: r.matches - r.matchesOver, total: r.matches } : { left: 0, total: 0 };
+}
+
+/** What completing asks or refuses: the matches not finished, the nines it halves, the golf (`completingTheGolf`), and the games nobody won. */
 function completingOf(f: TournamentFacts): ReturnType<typeof completingCheckFor> {
   const golf = completingTheGolf(f);
   if (golf && "refuse" in golf) return golf;
   // The games nobody won are asked about with it, as closing a round asks (`roundCloseCheck`): one answer, all it was shown.
   const unwon = stakesGoBack(f.unwonContests);
-  // A nine completing halves is said first, as closing a round says it first (Golf Product Lead, 22 Dec 2026, Q4).
+  // The matches first, as closing a round says them first (Golf Product Lead, 25 Dec 2026). Every round with a result, closed or open:
+  // the matches of one with none are said by "Round 3 has no scores", or were asked about when it was closed.
+  const out = f.rounds.filter((r) => r.hasResult).map((r) => ({ label: r.label || "A round", ...matchesNotFinished(r) })).filter((r) => r.left > 0);
+  const matches = matchesLeftOut(out, f.leagueNassau);
+  // Then the nines completing halves (22 Dec 2026, Q4). With a match out they are other matches' nines, and the last sentence is theirs.
   const halved = f.halvedNines.filter((r) => r.count > 0);
   const count = halved.reduce((n, r) => n + r.count, 0);
-  const nines = count > 0 ? ninesUnfinished(count, roundsInWords(halved.map((r) => r.label)), "making the results final") : "";
+  const inNines = matches ? otherNinesUnfinished : ninesUnfinished;
+  const nines = count > 0 ? inNines(count, roundsInWords(halved.map((r) => r.label)), "making the results final") : "";
+  const gaveUp = matches && !nines ? "If one side gave it up, give the other side the holes left." : "";
   // The rounds nobody played and the Final are said before the scores that cannot be worked out (golf ruling, 24 Dec 2026).
-  const ask = [nines, golf && "ask" in golf ? golf.ask : "", completingWithoutAnIndex(f.notWorkedOut), unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
+  const ask = [matches, gaveUp, nines, golf && "ask" in golf ? golf.ask : "", completingWithoutAnIndex(f.notWorkedOut), unwon && `${unwon} You can still name a winner afterwards.`].filter(Boolean).join(" ");
   return ask ? { ask } : null;
+}
+
+/**
+ * THE MATCHES MAKING THE RESULTS FINAL LEAVES OUT OF THE TABLE, said, or "" where every one is finished (Golf Product Lead, 25 Dec 2026).
+ * A match stopped short is the Committee's to decide and no Rule halves it; after this press nobody can, so it is asked and never
+ * refused: a Committee may abandon a match. "of 6" where one round holds them all; more rounds than one are named instead.
+ */
+function matchesLeftOut(rounds: readonly { label: string; left: number; total: number }[], leagueNassau: boolean): string {
+  if (rounds.length === 0) return "";
+  const left = rounds.reduce((n, r) => n + r.left, 0);
+  const total = rounds[0].total;
+  const one = left === 1;
+  const it = one ? "it" : "them";
+  const many = rounds.length > 1 ? `${left} matches` : `${left} of ${total} ${total === 1 ? "match" : "matches"}`;
+  return (
+    `${many} in ${roundsInWords(rounds.map((r) => r.label))} ${one ? "is" : "are"} not finished. ` +
+    `Making the results final leaves ${it} out of the table, and neither side scores a point for ${it}${leagueNassau ? ", not even for a nine already won" : ""}. ` +
+    `To count ${it}, finish ${it} on Score entry before you make the results final.`
+  );
 }
 
 /**
@@ -1233,11 +1272,12 @@ function ninesUnfinished(count: number, where: string, act: string): string {
 
 /**
  * A nine a close halves, beside matches nobody has finished (the Golf Pro, 25 Dec 2026). The two counts never hold one match: a nine is halved only
- * where the match itself was won, and in a match not finished the close halves nothing. So these are "other" matches.
+ * where the match itself was won, and in a match not finished the close halves nothing. So these are "other" matches. `where` as above.
  */
-function otherNinesUnfinished(count: number, act: string): string {
+function otherNinesUnfinished(count: number, where: string, act: string): string {
   const one = count === 1;
-  return `${one ? "1 other match was" : `${count} other matches were`} won with a nine unfinished: ${act} halves ${one ? "that nine" : "each of those nines"}, so nobody wins ${one ? "it" : "them"} in a Nassau. If one side gave it up, give the other side the holes left first.`;
+  const at = where ? ` in ${where}` : "";
+  return `${one ? `1 other match${at} was` : `${count} other matches${at} were`} won with a nine unfinished: ${act} halves ${one ? "that nine" : "each of those nines"}, so nobody wins ${one ? "it" : "them"} in a Nassau. If one side gave it up, give the other side the holes left first.`;
 }
 
 /** "Nobody is named as the winner of …, so every stake in it goes back." or "": said by closing a round and by completing. */
@@ -1553,7 +1593,7 @@ export interface RoundCloseFacts {
    */
   halvedNines: number;
   /**
-   * A round robin's matches nobody has finished (`matchIsDone`), and how many it has; `left` is 0 for any other round.
+   * A round robin's matches nobody has finished, and how many it has (`matchesNotFinished`); `left` is 0 for any other round.
    * REQUIRED: closing settles what the league waits for, so a close that did not say it would leave a match behind unsaid.
    */
   unfinishedMatches: { left: number; total: number };
@@ -1638,7 +1678,7 @@ export function roundCloseCheck(r: RoundCloseFacts): { refuse: string } | { ask:
   const unfinished =
     left === 0 ? "" : `${left} of ${total} ${total === 1 ? "match" : "matches"} in ${r.label} ${notFinished}${both ? `: ${act} halves nothing in ${left === 1 ? "it" : "them"}` : ""}. `;
   // One question, whatever there is to ask: the matches first, then the nines the close halves (`ninesUnfinished`).
-  const halved = r.halvedNines === 0 ? "" : `${both ? otherNinesUnfinished(r.halvedNines, act) : ninesUnfinished(r.halvedNines, "", act)} `;
+  const halved = r.halvedNines === 0 ? "" : `${both ? otherNinesUnfinished(r.halvedNines, "", act) : ninesUnfinished(r.halvedNines, "", act)} `;
   const nines = `${unfinished}${halved}`;
   const n = r.unsigned.length;
   if (n === 0) {

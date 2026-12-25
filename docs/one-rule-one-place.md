@@ -175,7 +175,8 @@ handicap readers became one (counted off the diff, not the inventory). The four
   says the tick goes when it is taken off (`tickGoesWhenOpened`: an open knockout and an open
   session of singles in a cup have none). Closing one over an unfinished match is asked
   first (`roundCloseCheck`), before the mark, the cut and the knockout's draw, so the question
-  answered No writes none of the three. `a-league-is-on-one-round.audit.test.ts` asks
+  answered No writes none of the three. Make results final asks about the same matches, by the
+  same count (`matchesNotFinished`), because nobody can decide one after it (25 Dec 2026). `a-league-is-on-one-round.audit.test.ts` asks
   all four screens' answers of real rows; `domain/__tests__/current-round.test.ts` works the
   cases by hand, `two-rounds-on-one-day.audit.test.ts` asks real rows, and
   `the-current-round-is-asked-in-one-place.test.ts` refuses a second copy.
