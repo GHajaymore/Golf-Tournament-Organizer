@@ -1,0 +1,42 @@
+[
+ {
+  "what": "E2 (browser): the entry import drops the Tee column from the entry, seen through Import CSV",
+  "file": "src/app/actions/tournament.ts",
+  "from": "        preferredTee,\n        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "to": "        gender: (await memberGender(memberId)) || cell(table, cols, \"gender\"),",
+  "spec": "e2e/import-marks-member-or-guest.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "E2 (browser): a blank Tee cell is filled from the cell beside it",
+  "file": "src/app/actions/tournament.ts",
+  "from": "    const preferredTee = cell(table, cols, \"preferredTee\").trim();",
+  "to": "    const preferredTee = cell(table, cols, \"preferredTee\").trim() || cell(table, cols, \"standing\").trim();",
+  "spec": "e2e/import-marks-member-or-guest.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "E2 cure (browser): Check the list draws no Tees column, so the secretary cannot see White or the Purple check before Import",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "  const previewTees = previewRows.some((r) => r.tee || r.teeCheck);",
+  "to": "  const previewTees = previewRows.length < 0;",
+  "spec": "e2e/import-marks-member-or-guest.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "E2 cure (browser): the line above the rows is not drawn, so the no-course line is not seen before Import",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "              {preview.teeLine && (",
+  "to": "              {preview.teeLine === \"never\" && (",
+  "spec": "e2e/import-marks-member-or-guest.spec.ts",
+  "project": "desktop"
+ },
+ {
+  "what": "E2 cure (browser): the result does not say how many are on the tees the file names",
+  "file": "src/app/actions/tournament.ts",
+  "from": "      if (moved.ok) onFileTees += 1;",
+  "to": "      if (moved.ok) onFileTees += 0;",
+  "spec": "e2e/import-marks-member-or-guest.spec.ts",
+  "project": "desktop"
+ }
+]
