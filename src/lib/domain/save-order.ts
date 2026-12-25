@@ -38,7 +38,7 @@ export type SavedCell = string | number | null;
  *   disputed  refused, and these are why (line 6). A hole cleared again since looks as the page read it, so only this says it.
  *   clearedByTheClub  refused, and every hole in dispute was cleared by the club with the round: the door's words say so.
  */
-export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[]; clearedByTheClub?: true };
+export type OrderAnswer = { writeNo?: number; notIn?: number[]; disputed?: number[]; clearedByTheClub?: true; /** Of `notIn`, the holes where what stands is this same page's own later score on a stroke card: drawn, and nothing said (`ownLaterScore`). A tapped match's doors hand it on themselves. */ own?: number[] };
 
 /** Those out of a writer's answer, for its door to hand on: every door names what it was told, and nothing it was not. */
 export const ordered = ({ writeNo, notIn, disputed, clearedByTheClub }: OrderAnswer): OrderAnswer => ({
@@ -66,6 +66,12 @@ export interface Page {
 interface Stamp {
   no: number;
   value: SavedCell;
+  /**
+   * Only on a match's hole that a STROKE CARD moved (`sendsOfAMovedCard`): the number of the Clear the hole was under when it
+   * moved, 0 for none. Such a stamp says a score was written, never that the hole was cleared, whatever `value` is: the match
+   * holds nothing on a hole until both sides have a card, and a whole card in would otherwise read as a Clear.
+   */
+  under?: number;
 }
 interface Taken {
   key: string;
@@ -125,7 +131,8 @@ export function readSends(column: unknown, holes: number): Sends {
   return {
     holes: Array.from({ length: holes }, (_, i): Stamp | null => {
       const s = stamps[i];
-      return Array.isArray(s) && wholeWithin(s[0], 0, Number.MAX_SAFE_INTEGER) && isCell(s[1]) ? { no: s[0], value: s[1] } : null;
+      if (!Array.isArray(s) || !wholeWithin(s[0], 0, Number.MAX_SAFE_INTEGER) || !isCell(s[1])) return null;
+      return wholeWithin(s[2], 0, Number.MAX_SAFE_INTEGER) ? { no: s[0], value: s[1], under: s[2] } : { no: s[0], value: s[1] };
     }),
     pages: pages.flatMap((one): Taken[] => {
       if (!Array.isArray(one) || typeof one[0] !== "string" || !Array.isArray(one[1])) return [];
@@ -138,7 +145,7 @@ export function readSends(column: unknown, holes: number): Sends {
 /** The column to store. "" while nothing is known. */
 export function sendsColumn(sends: Sends): string {
   if (sends.pages.length === 0 && sends.holes.every((s) => s === null)) return "";
-  return JSON.stringify({ h: sends.holes.map((s) => (s ? [s.no, s.value] : 0)), p: sends.pages.map((t) => [t.key, t.last]) });
+  return JSON.stringify({ h: sends.holes.map((s) => (s ? (s.under === undefined ? [s.no, s.value] : [s.no, s.value, s.under]) : 0)), p: sends.pages.map((t) => [t.key, t.last]) });
 }
 
 const lastOf = (sends: Sends, page: Page): readonly number[] => sends.pages.find((t) => t.key === page.key)?.last ?? [];
@@ -280,9 +287,63 @@ export function sendsAfter(input: {
  * and says nothing of a card's strokes: only the presses are taken over.
  */
 export function sendsOfANewCard(match: Sends): Sends {
-  const cleared = match.holes.length > 0 && match.holes.every((s) => s !== null && s.value === null);
-  if (cleared) return match;
+  // A hole a stroke card moved is no Clear; it was under the one it says (`clearedUnder`), and the card begins from that.
+  const under = match.holes.map(clearedUnder);
+  if (under.length > 0 && under.every((no) => no > 0)) return { holes: under.map((no): Stamp => ({ no, value: null })), pages: match.pages };
   return { holes: match.holes.map(() => null), pages: match.pages.map((t) => ({ key: t.key, last: t.last.map((n) => -Math.abs(n)) })) };
+}
+
+/** The number of the Clear a match's hole is under, 0 for none: a hole cleared and not written since, or one a stroke card moved under a Clear. */
+function clearedUnder(stamp: Stamp | null): number {
+  if (stamp === null) return 0;
+  return stamp.under ?? (stamp.value === null ? stamp.no : 0);
+}
+
+/* ── A match kept on stroke cards, and a tap or a Final result on it (the late tap, cases 19c and 22, 25 Dec 2026) ─────────
+ *
+ * A stroke score is a press on its CARD, and the match is worked from the cards afterwards by a writer that says nothing of the
+ * order (`storeFromCards`). So the match knew of no press: a page's older tap, still on its way, found the hole as it had read
+ * it and was written over that same page's later stroke score; and a tap another phone had made before the score was written
+ * over it unasked. Two rules, and nothing of a card's presses is copied onto its match:
+ *   A  a tap or a Final result is judged beside the match's cards: that page's later press on ANY card of the match makes
+ *      this one the older (`withTheCardsPresses`, line 2). For judging only; what is stored is worked from the match's own.
+ *   B  a card that moves a hole says so on its match, in its own transaction (`sendsOfAMovedCard`): the hole is stamped at the
+ *      match's next number and is no page's own any more, so a press from before it is asked about (line 6).
+ */
+
+/** A page's later press on a card of the match, hole by hole, laid over what the match keeps for that page: never its own (negative). */
+export function withTheCardsPresses(match: Sends, cards: readonly Sends[], page: Page): Sends {
+  const own = lastOf(match, page);
+  const merged = match.holes.map((_, i) => {
+    const mine = own[i] ?? 0;
+    const later = Math.max(0, ...cards.map((card) => Math.abs(lastOf(card, page)[i] ?? 0)));
+    return later > Math.abs(mine) ? -later : mine;
+  });
+  if (merged.every((n, i) => n === (own[i] ?? 0))) return match;
+  return { holes: match.holes, pages: [...match.pages.filter((t) => t.key !== page.key), { key: page.key, last: merged }] };
+}
+
+/**
+ * Is the newer press on this hole that same page's own score, on a stroke card of the match, and still what that card holds?
+ * Then the person's own latest entry is on the card and nothing of theirs is lost: the screen draws it, and says nothing (Golf
+ * ruling 1, 25 Dec 2026). Where somebody else has changed the card's hole since, it is not: the sentence is said as ever.
+ */
+export function ownLaterScore(match: Sends, cards: readonly Sends[], page: Page, hole: number): boolean {
+  const mine = Math.abs(lastOf(match, page)[hole] ?? 0);
+  return cards.some((card) => (lastOf(card, page)[hole] ?? 0) > mine);
+}
+
+/**
+ * What a match keeps once a stroke card has moved these holes (`moved`, by index: the cells that differ, never the presses).
+ * Each is stamped at `no`, the match's next number, with what the match holds there, and is no page's own any more. The stamp
+ * carries the Clear the hole was under (`under`), so that it is never read as a Clear itself and a card begun later still starts
+ * from that Clear (`sendsOfANewCard`).
+ */
+export function sendsOfAMovedCard(input: { match: Sends; no: number; holds: readonly SavedCell[]; moved: readonly number[] }): Sends {
+  const { match, no, holds, moved } = input;
+  const holes = match.holes.map((was, i): Stamp | null => (moved.includes(i) ? { no, value: holds[i] ?? null, under: clearedUnder(was) } : was));
+  const pages = match.pages.map((t) => ({ key: t.key, last: t.last.map((n, i) => (moved.includes(i) ? -Math.abs(n) : n)) }));
+  return { holes, pages };
 }
 
 /** Did a page's later press reach one of these records (a Clear asks the cards it is about to take away)? */

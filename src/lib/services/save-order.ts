@@ -67,6 +67,9 @@ export function namedNotIn(card: string, notIn: readonly number[], firstHole: nu
   return { notIn: holes };
 }
 
+/** Of the holes not written, those where what stands is that page's own later score (`ownLaterScore`), by the number on the card: its screen says nothing of them. */
+export const namedOwn = (own: readonly number[], firstHole: number): { own?: number[] } => (own.length === 0 ? {} : { own: own.map((i) => holeNumber(i, firstHole)) });
+
 /** The holes a refusal is about, by the number on the card. */
 export const namedDisputed = (disputed: readonly number[], firstHole: number): { disputed: number[] } => ({ disputed: disputed.map((i) => holeNumber(i, firstHole)) });
 

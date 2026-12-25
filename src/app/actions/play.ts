@@ -41,7 +41,7 @@ import { concessionTerms, concessionThroughAPress, overTheConcession, recordConc
 import { sentCells, strokesOfCells, writeTeamCard } from "@/lib/services/team-card-write";
 import type { HeldMatch } from "@/lib/domain/entry-under";
 import { NOT_FINISHED_TO_DISPUTE, RESULT_STANDS_MEANWHILE, asRead, type SeenResult } from "@/lib/domain/match-started-from";
-import { enteredAgain, heldMatch, judgedMeanwhile, whyNotJudged, type OverAMatch } from "@/lib/services/match-started-from";
+import { enteredAgain, heldMatch, judgedMeanwhile, pressesOnTheCards, whyNotJudged, type OverAMatch } from "@/lib/services/match-started-from";
 import { readResultOnly } from "@/lib/domain/result-only";
 import type { CardCell } from "@/lib/domain/card-write";
 import { asDrawn, cleanSeen, STAMPED, stillThisDraw, type Sides } from "@/lib/domain/drawn-as-seen";
@@ -128,6 +128,8 @@ export interface ClaimResult {
   match?: HeldMatch;
   /** Taken, but for these holes, by number: the press on each is an older one than what the card holds (`OrderAnswer`, `domain/save-order.ts`). */
   notIn?: number[];
+  /** Of `notIn`, the holes where what stands is that same page's own later score on a stroke card: its screen says nothing of them. */
+  own?: number[];
   /** Refused, and these are the holes in dispute, by number. */
   disputed?: number[];
   /** The number of the card (or the match) now, taken or refused: what the page says it has seen from here on. */
@@ -475,7 +477,7 @@ export async function savePlayMatchHoles(
     await logAudit(session.eventId, "score", "Entered via round code", { matchId, actor: session.playerName });
     boardChanged(session.eventId);
     revalidatePath("/", "layout");
-    return { ok: true, holes: wrote.holes, ...ordered(wrote), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
+    return { ok: true, holes: wrote.holes, ...ordered(wrote), ...(wrote.own ? { own: wrote.own } : {}), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
   }
 
   // An older page does not say what it had read, so it changes no Final result and nothing signed off. The same card sent
@@ -664,7 +666,7 @@ export async function savePlayMatchResult(
     // Drawn again since it was asked: this press is not one of the new pair's, so it is not judged among theirs.
     if (!stillThisDraw(row, seen)) return (await drawnAgainAtTheCode(session, matchId, entered)) ?? { ok: false, error: MATCH_CHANGED_ELSEWHERE };
     const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
-    const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: holes, cards: [] });
+    const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId: session.eventId }, total) : [] });
     const { writeNo } = row;
     if (inOrder.is === "older") return { ok: true, writeNo, ...stoodInstead(row, total, inOrder.notIn), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)), ...(may.epoch !== null ? { epoch: may.epoch } : {}) };
     if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, seen, inOrder.pressed)))) {

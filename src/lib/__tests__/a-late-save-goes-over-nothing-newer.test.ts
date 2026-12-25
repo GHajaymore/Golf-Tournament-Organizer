@@ -37,7 +37,9 @@ const fake = vi.hoisted(() => {
       },
     };
   };
-  return { match: table(), scorecard: table(), stage: { findUnique: async () => ({ holes: 9, nine: "front", format: "Stroke Play", scoringBasis: "net" }) } };
+  // A tapped match is judged beside its stroke cards (`pressesOnTheCards`): this one has none.
+  const none = { findMany: async () => [] };
+  return { match: table(), scorecard: table(), matchScorecard: none, teamScorecard: none, stage: { findUnique: async () => ({ holes: 9, nine: "front", format: "Stroke Play", scoringBasis: "net" }) } };
 });
 vi.mock("@/lib/db", () => ({ prisma: fake }));
 vi.mock("@/lib/services/tournament-status", () => ({ refuseScoreWriteIfCompleted: async () => null }));
@@ -110,7 +112,7 @@ const DESK_MATCH: Door = {
     const { from, writer } = inTurn(nth);
     const page = pageOf({ from, writer }, NINE, "m")!;
     const named = [read, ...before].some((v) => v === stored[0]);
-    const judged = tapsInOrder({ page, writeNo, sends, read: named ? stored : null, sent: taps(sent), stored, result: false, firstHole: 1 });
+    const judged = tapsInOrder({ page, writeNo, sends, read: named ? stored : null, sent: taps(sent), stored, result: false, firstHole: 1, cards: [] });
     if (!judged.ok) return false;
     const no = writeNo + (judged.wrote.length > 0 ? 1 : 0);
     fake.match.t.row = { ...row, holes: JSON.stringify(judged.card), writeNo: no, sends: sendsColumn(sendsAfter({ sends, no, before: stored, after: judged.card, page, took: judged.took, whole: false })) };

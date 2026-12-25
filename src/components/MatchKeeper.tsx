@@ -6,6 +6,7 @@ import { unstable_rethrow } from "next/navigation";
 import { usePendingCard } from "./usePendingCard";
 import { MAX_STARTING_CARDS, noSignal, NO_SIGNAL_PRESS_AGAIN, recoveredMatchCard, RECOVERED_MATCH_SUPERSEDED, refusalThrown, RESULT_SAVED_NOT_THE_HOLE, SEND_PATIENCE_MS, withChanged } from "@/lib/domain/pending-card";
 import { ordered, type OrderAnswer, type SaveFrom } from "@/lib/domain/save-order";
+import { holesNamed } from "@/lib/domain/card-saves";
 import { doing, refusedOnPurpose, TRY_SAVING_AGAIN } from "@/lib/domain/score-refusal";
 import { resultOverWords, seenAtThePress, type ResultSaved } from "@/lib/domain/result-over-holes";
 import { adoptStored, askedAbout, heldForTheClubWords, matchWord, twoAnswers, type PairNames } from "@/lib/domain/card-write";
@@ -332,6 +333,8 @@ function TapCard(props: MatchKeeperProps) {
       if (over) sentOver.current = [...sentOver.current, value.strokes].slice(-(MAX_STARTING_CARDS - 1));
       // What was tapped is what is stored: the card and the row are both A-relative.
       let resultGone = false;
+      // Holes not written where what stands is this page's own later score on a stroke card: drawn, and nothing said (Golf ruling 1).
+      let own: number[] = [];
       const res = await sender({
         matchId: m.id,
         value,
@@ -340,6 +343,7 @@ function TapCard(props: MatchKeeperProps) {
         save: async (id, cells, read, seen, madeIn, from) => {
           const answer = await sendHoles(id, cells, read, seen, madeIn, from);
           resultGone = answer.replaced !== undefined;
+          own = holesNamed(answer.own, holeCount);
           return answer.ok ? { ok: true, card: answer.holes, ...ordered(answer) } : { ...refusalOf(answer, "Couldn't save."), ...ordered(answer), theirs: answer.holes ?? answer.replaced };
         },
       });
@@ -363,7 +367,7 @@ function TapCard(props: MatchKeeperProps) {
       }
       if (!res.ok) throw refusalThrown(res);
       setAsked(null);
-      said.add(res.changed);
+      said.add(res.changed?.filter((hole) => !own.includes(hole.index)));
       // READ BACK: the match as the row now holds it, another phone's holes with it.
       const cells = res.adopt(now.current.cells, over ? value.strokes : now.current.base);
       const held = res.serverHolds;

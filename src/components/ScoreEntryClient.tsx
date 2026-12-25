@@ -1193,11 +1193,12 @@ function EntryScreen({
     const order = presses.ofTheMatch(match, press, next);
     let held: HeldMatch | undefined;
     let over: SaidOver[] = [];
-    const heard = <T extends { ok: boolean; match?: HeldMatch; notIn?: number[] }>(res: T): T => {
+    const heard = <T extends { ok: boolean; match?: HeldMatch; notIn?: number[]; own?: number[] }>(res: T): T => {
       held = res.match;
       presses.matchAnswered(order, res);
       // Taken, and an older press than what the club holds on these holes. A result is judged whole: the match it left is on the screen.
-      if (res.ok && held && !result) over = presses.notWritten("match", { order, sent: card, stands: holesIn(held.holes), notIn: res.notIn, off });
+      // Not of a hole where what stands is this page's own later score on a card of the match (`own`): it is drawn, and nothing is said (Golf ruling 1, 25 Dec 2026).
+      if (res.ok && held && !result) over = presses.notWritten("match", { order, sent: card, stands: holesIn(held.holes), notIn: res.notIn?.filter((hole) => !res.own?.includes(hole)), off });
       return res;
     };
     const answered = (answer: SaveAnswer) => {

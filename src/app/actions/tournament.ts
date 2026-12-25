@@ -128,7 +128,7 @@ import {
   type ShownResult,
   type StrokesSeen,
 } from "@/lib/domain/match-started-from";
-import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
+import { CardChangedMeanwhile, cardsOnTheMatch, enteredAgain, heldMatch, judgedMeanwhile, pressesOnTheCards, takeCardsOff, whyLeftOut, whyNotCleared, whyNotJudged, type StandingMatch } from "@/lib/services/match-started-from";
 import { markKnockoutScoreDay, markScoreDay } from "@/lib/services/score-day";
 import { cellsOfRow, sentCells, writeTeamCard } from "@/lib/services/team-card-write";
 import { FINAL_RESULT_ELSEWHERE, blanksOverAReplacedResult, storedHoles, tapsInOrder, writeTappedHoles } from "@/lib/services/tapped-holes-write";
@@ -143,6 +143,7 @@ import {
   JUDGED_AT_MOST,
   keepThePress,
   namedNotIn,
+  namedOwn,
   nobodyWroteOn,
   numberOfAMatchClear,
   onlyAPressCame,
@@ -3999,16 +4000,17 @@ export async function saveMatchHoles(
   const kept = readSends(owner.sends, roundHoles);
   const { writeNo } = owner;
   let took: number[] = [];
-  let named: { notIn?: number[] } = {};
+  let named: { notIn?: number[]; own?: number[] } = {};
   if (startedFrom !== undefined) {
     // Validated at the boundary: one to MAX_STARTING_CARDS cards, each of the round's length.
     const cards = cleanStartingCards(startedFrom, roundHoles, MAX_STARTING_CARDS);
     if (page && cards) {
       const firstHole = firstHoleForRound(owner.stage);
       const readThis = cards.some((card) => cardRevision(card) === stored);
-      const judged = tapsInOrder({ page, writeNo: owner.writeNo, sends: kept, read: readThis ? was : null, sent: clean, stored: was, result: readResultOnly(owner) !== null, firstHole });
+      // Beside the match's stroke cards (the late tap): this page's later press on one of them makes this save the older one.
+      const judged = tapsInOrder({ page, writeNo: owner.writeNo, sends: kept, read: readThis ? was : null, sent: clean, stored: was, result: readResultOnly(owner) !== null, firstHole, cards: await pressesOnTheCards({ id: matchId, eventId }, roundHoles) });
       if (!judged.ok) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, ...ordered(judged), match: heldAs(owner) };
-      named = namedNotIn(matchId, judged.notIn, firstHole);
+      named = { ...namedNotIn(matchId, judged.notIn, firstHole), ...namedOwn(judged.own, firstHole) };
       took = judged.took;
       if (judged.wrote.length === 0) {
         const pressed = sendsColumn(sendsAfter({ sends: kept, no: owner.writeNo, before: was, after: was, page, took, whole: false }));
@@ -4232,7 +4234,7 @@ export async function applyMatchResult(
     }
     const over = resultOver({ row, total, writing: written, startedFrom, undoesConcession: clears && row.forfeitedBy !== "" });
     // In its order (`domain/save-order.ts`): an older press than one that is in writes nothing, and one the match has moved on since is asked about.
-    const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: written.holes, cards: [] });
+    const inOrder = pressInOrder({ page, match: row, no: row.writeNo + 1, stored: storedHoles(row.holes, total), after: written.holes, cards: page ? await pressesOnTheCards({ id: matchId, eventId }, total) : [] });
     const { writeNo } = row;
     if (inOrder.is === "older") return { ok: true, writeNo, match: heldAs(row), ...stoodInstead(row, total, inOrder.notIn), ...namedNotIn(matchId, inOrder.notIn, await firstHoleOf(row.stageId)) };
     if (over === "already" && (inOrder.pressed === row.sends || (await keepThePress(row, drawn.seen, inOrder.pressed)))) {

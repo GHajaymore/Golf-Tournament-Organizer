@@ -9,7 +9,7 @@
  */
 
 /** Every column a card's own save writes on the match while it holds the row, its write number included, unless it puts the entry back. */
-const KEPT_WITH_THE_CARD = ["under", "resultOnly", "writeNo"];
+const KEPT_WITH_THE_CARD = ["under", "resultOnly", "writeNo", "sends"];
 export const keptWithTheCard = (data: object): boolean => Object.keys(data).every((column) => KEPT_WITH_THE_CARD.includes(column));
 
 /**

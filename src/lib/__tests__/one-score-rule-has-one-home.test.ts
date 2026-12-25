@@ -57,7 +57,6 @@ const KNOWS_NOTHING_OF_IT: Record<string, { writes: number; why: string }> = {
   "src/lib/services/match-from-cards.ts: storeFromCards": { writes: 1, why: "worked from the stroke cards, which keep their own order" },
   "src/lib/services/match-from-cards.ts: moveMatchTo": { writes: 1, why: "where it is played; the holes are worked again from the cards" },
   "src/lib/services/match-from-cards.ts: workAgainOnTheNewCard": { writes: 1, why: "a course card corrected: worked again from the cards" },
-  "src/lib/services/match-started-from.ts: ruleOnTheCard": { writes: 1, why: "an entry kept under scores is put back beside the card, whose save is the one in order" },
   "src/lib/services/round-course-put-right.ts: chooseTheCourseItWasPlayedOn": { writes: 1, why: "worked again from the cards, on the course they were played on" },
   "src/lib/services/round-venue.ts: nameWhereAResultWasPlayed": { writes: 1, why: "where it is played, never a hole" },
   "src/lib/services/round-venue.ts: writeRoundVenue": { writes: 1, why: "where it is played, never a hole" },
@@ -285,7 +284,8 @@ describe("every write of a score stamps it, or is named with why it need not", (
     // at the round code two (its holes, its result), and the one writer of tapped holes. And four that say what a Clear left
     // (24 Dec 2026): each match of a round cleared, and the blank cards given out by a round's Clear, a round dealt again and a cut.
     // And two that say what a card a file begins starts from (25 Dec 2026): a player's stroke card, and a side's.
-    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(20);
+    // And the entry a stroke card puts back (`ruleOnTheCard`, the late tap, 25 Dec 2026): it says on the match which holes the card moved.
+    expect(stamping, "CONTROL: the sweep reads the writers that do").toBe(21);
   });
 
   it("and every function that takes a card away is named, with what a press from before it meets", () => {

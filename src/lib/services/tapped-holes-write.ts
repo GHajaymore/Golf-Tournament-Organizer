@@ -8,10 +8,11 @@ import { keptUnder } from "@/lib/domain/entry-under";
 import { matchIsOver } from "@/lib/domain/match";
 import { MATCH_CHANGED_ELSEWHERE, SIGNED_OFF_MATCH_REFUSAL } from "@/lib/domain/pending-card";
 import { hasTypedResultMark, readResultOnly } from "@/lib/domain/result-only";
-import { judgeSave, readSends, sendsAfter, sendsColumn, wholeIsOwn, type Page, type Sends } from "@/lib/domain/save-order";
+import { judgeSave, ownLaterScore, readSends, sendsAfter, sendsColumn, wholeIsOwn, withTheCardsPresses, type Page, type Sends } from "@/lib/domain/save-order";
 import { cleanHoleResults } from "@/lib/domain/score-payload";
 import { overTheConcession, recordConcession, type ConcessionTerms } from "@/lib/services/concession-kept";
-import { keepThePress, namedDisputed, namedNotIn, pageOf, type SaidOrder } from "@/lib/services/save-order";
+import { pressesOnTheCards } from "@/lib/services/match-started-from";
+import { keepThePress, namedDisputed, namedNotIn, namedOwn, pageOf, type SaidOrder } from "@/lib/services/save-order";
 import { isResultWrittenOut } from "@/lib/domain/typed-result";
 import type { HoleResult } from "@/lib/domain/types";
 
@@ -49,7 +50,7 @@ import type { HoleResult } from "@/lib/domain/types";
  * of the new match goes back. `redrawn` hands it to the door, whose own question has the words (`drawn-again.ts`).
  */
 export type TappedWrite =
-  | { ok: true; holes: HoleResult[]; /** The match's number now, and the holes whose press here is an older one than what the club holds. */ writeNo: number; notIn?: number[] }
+  | { ok: true; holes: HoleResult[]; /** The match's number now, and the holes whose press here is an older one than what the club holds; `own`: of those, where what stands is that page's own later stroke score. */ writeNo: number; notIn?: number[]; own?: number[] }
   | { ok: false; error: string; /** The match's number now, and the holes in dispute (`OrderAnswer`). */ writeNo?: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[]; redrawn?: true; /** This event holds the match no more: the door has the words. */ gone?: true; /** Other saves kept landing first. Nothing is wrong with this one: it is taken when it is sent again. */ wait?: "moment" };
 
 /** Said to a phone holding holes of a match that has since been entered as a final result. */
@@ -58,6 +59,10 @@ export const FINAL_RESULT_ELSEWHERE = "This match was entered as a final result.
 /**
  * A tapped match whose save says its order, judged (`judgeSave`): the card to write and the holes on it that move, or the
  * refusal. The phones' and the desk's (`saveMatchHoles`).
+ *
+ * JUDGED BESIDE THE MATCH'S STROKE CARDS (`cards`, required; the late tap, 25 Dec 2026): that page's later press on any card of
+ * the match makes this tap the older one (`withTheCardsPresses`). The record so made is for judging only: what the caller stores
+ * is worked from the match's own `sends`. `own`: the holes not written where what stands is that page's own later score.
  */
 export function tapsInOrder(input: {
   page: Page;
@@ -70,19 +75,21 @@ export function tapsInOrder(input: {
   /** The match holds a Final result: no hole of it was played, so its card is blank. */
   result: boolean;
   firstHole: number;
-}): { ok: true; card: HoleResult[]; wrote: number[]; took: number[]; notIn: number[] } | { ok: false; error: string; writeNo: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[] } {
-  const { page, writeNo, sends, read, sent, stored, result, firstHole } = input;
+  /** What each stroke card of the match keeps of its presses (`pressesOnTheCards`): none where it has no card. */
+  cards: readonly Sends[];
+}): { ok: true; card: HoleResult[]; wrote: number[]; took: number[]; notIn: number[]; own: number[] } | { ok: false; error: string; writeNo: number; disputed?: number[]; holes?: HoleResult[]; replaced?: HoleResult[] } {
+  const { page, writeNo, sends, read, sent, stored, result, firstHole, cards } = input;
   const readsAsStored = read !== null && stored.every((h, n) => h === read[n]);
   // Entered from this very page: its card is blank whatever it has heard since.
   const ownResult = result && wholeIsOwn({ page, sends, stored });
   const under = result ? stored.map((): HoleResult => null) : stored;
   // A page that read a result shows a blank card, and has read none of the holes that have replaced it since.
   const pageRead = result ? (ownResult || readsAsStored ? under : null) : read !== null && isResultWrittenOut(read) && !readsAsStored ? null : read;
-  const judged = judgeSave({ page: ownResult ? { ...page, seen: writeNo } : page, writeNo, sends, sent, stored: under, read: pageRead });
+  const judged = judgeSave({ page: ownResult ? { ...page, seen: writeNo } : page, writeNo, sends: withTheCardsPresses(sends, cards, page), sent, stored: under, read: pageRead });
   if (judged.ok) {
     // A press on a result's blank card that puts nothing on it says nothing about the result, so none of it is kept.
     const took = result && judged.write.length === 0 ? [] : judged.took;
-    return { ok: true, card: under.map((h, n) => (judged.write.includes(n) ? sent[n] : h)), wrote: judged.write, took, notIn: judged.notIn };
+    return { ok: true, card: under.map((h, n) => (judged.write.includes(n) ? sent[n] : h)), wrote: judged.write, took, notIn: judged.notIn, own: judged.notIn.filter((hole) => ownLaterScore(sends, cards, page, hole)) };
   }
   if (result) return { ok: false, error: FINAL_RESULT_ELSEWHERE, writeNo };
   if (pageRead === null) return { ok: false, error: MATCH_CHANGED_ELSEWHERE, writeNo, replaced: stored };
@@ -124,9 +131,11 @@ export async function writeTappedHoles(input: {
     const stored = storedHoles(row.holes, holes);
     const { writeNo } = row;
     const kept = readSends(row.sends, holes);
-    const inOrder = page ? tapsInOrder({ page, writeNo, sends: kept, read, sent: input.sent, stored, result: readResultOnly(row) !== null, firstHole: input.firstHole }) : null;
+    // Beside the match's stroke cards, read here with the row and only for a save that says its order.
+    const cards = page ? await pressesOnTheCards({ id: matchId, eventId }, holes) : [];
+    const inOrder = page ? tapsInOrder({ page, writeNo, sends: kept, read, sent: input.sent, stored, result: readResultOnly(row) !== null, firstHole: input.firstHole, cards }) : null;
     if (inOrder && !inOrder.ok) return inOrder;
-    const named = inOrder ? namedNotIn(matchId, inOrder.notIn, input.firstHole) : {};
+    const named = inOrder ? { ...namedNotIn(matchId, inOrder.notIn, input.firstHole), ...namedOwn(inOrder.own, input.firstHole) } : {};
     if (inOrder && inOrder.wrote.length === 0) {
       // Nothing to write. A press that says what the match holds is kept (`keepThePress`), and judged again where the match has moved.
       const pressed = sendsColumn(sendsAfter({ sends: kept, no: row.writeNo, before: stored, after: stored, page, took: inOrder.took, whole: false }));
