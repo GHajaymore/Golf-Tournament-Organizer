@@ -1,0 +1,71 @@
+[
+ {
+  "what": "5: a Clear leaves what was kept",
+  "file": "src/lib/domain/clear-scores.ts",
+  "from": "  under: \"\",\n  forfeitedBy: \"\",\n",
+  "to": "  under: undefined as unknown as string,\n  forfeitedBy: \"\",\n",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "5: an absence recorded leaves what was kept",
+  "file": "src/lib/domain/absent-pair.ts",
+  "from": "resultOnly: \"\", under: \"\" };",
+  "to": "resultOnly: \"\", under: undefined as unknown as string };",
+  "unit": [
+   "src/lib/domain/__tests__/entry-under.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "lock: the match's row is not held while a card is judged",
+  "file": "src/lib/services/match-started-from.ts",
+  "from": "WHERE \"id\" = ${match.id} FOR UPDATE`",
+  "to": "WHERE \"id\" = ${match.id}`",
+  "unit": [],
+  "audit": [
+   "src/lib/__tests__/the-club-puts-an-entry-back.audit.test.ts"
+  ]
+ },
+ {
+  "what": "browser 16: refused tap not said",
+  "file": "src/lib/domain/match-save.ts",
+  "from": "const off = answer === \"refused\" && press !== \"result\"",
+  "to": "const off = (answer as SaveAnswer) === \"lost\" && press !== \"result\"",
+  "unit": [
+   "src/lib/domain/__tests__/match-save.test.ts"
+  ],
+  "audit": []
+ },
+ {
+  "what": "base rule kept: F6e (row 6e): the stamp left off the create, so the database refuses the right file (TQ013). Row 6e must go red ('the right file for Cat v Ann stopped half way with no words'). (the other side's card)",
+  "file": "src/lib/services/match-side-card.ts",
+  "from": "JSON.stringify(next), ...STAMPED_NEW }],",
+  "to": "JSON.stringify(next) }],",
+  "audit": [
+   "src/lib/__tests__/a-final-drawn-again-takes-no-old-score.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A12: the new line has no heading in Recent changes, so it goes under Other",
+  "file": "src/lib/domain/change-kind.ts",
+  "from": "  \"match.result-not-taken\",\n",
+  "to": "  // none\n",
+  "unit": [
+   "src/lib/__tests__/every-change-has-a-heading.test.ts"
+  ]
+ },
+ {
+  "what": "GF9 a concession recorded at another desk is not counted as a result. Red: somebody concedes at another desk",
+  "file": "src/components/ScoreEntryClient.tsx",
+  "from": "if (enteredAnew || conceded || step",
+  "to": "if (enteredAnew || step",
+  "unit": [
+   "src/lib/__tests__/score-entry-says-what-is-waiting.test.tsx"
+  ]
+ }
+]
