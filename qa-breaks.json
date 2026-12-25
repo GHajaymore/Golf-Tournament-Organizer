@@ -1,0 +1,20 @@
+[
+ {
+  "what": "HC3d CONTROL: a club that has only a customer (a page left unpaid) is refused every payment page",
+  "file": "src/app/actions/billing.ts",
+  "from": "  if (sub?.providerSubscriptionId && sub.status !== \"canceled\") {",
+  "to": "  if (sub && sub.status !== \"zz-broken\") {",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ },
+ {
+  "what": "HC12d CONTROL: a club with nothing at Stripe but a closed, unpaid page is refused deletion",
+  "file": "src/app/actions/club-deletion.ts",
+  "from": "  if (refusal) return { ok: false, error: refusal };",
+  "to": "  if (refusal || typedName !== \"zz-broken\") return { ok: false, error: refusal ?? \"zz-broken: every deletion refused\" };",
+  "audit": [
+   "src/lib/__tests__/a-bank-payment-gives-the-plan-only-when-it-clears.audit.test.ts"
+  ]
+ }
+]
