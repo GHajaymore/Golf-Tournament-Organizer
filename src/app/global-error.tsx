@@ -1,6 +1,6 @@
 "use client";
 
-import { DARK_GROUND, LIGHT_GROUND } from "@/lib/theme-grounds";
+import { DARK_GROUND, LIGHT_GROUND } from "@/lib/themes";
 
 /**
  * WHEN THE FRAME ITSELF FAILS (2026-10-02).
@@ -13,7 +13,7 @@ import { DARK_GROUND, LIGHT_GROUND } from "@/lib/theme-grounds";
  * So this renders its own <html> and <body>, because the layout that would
  * have provided them is the thing that failed. Its stylesheet has gone with
  * it, which is why the colours are written here — read from the two grounds in
- * `theme-grounds.ts` rather than typed as hex, so they cannot drift from the app's.
+ * `themes.ts` rather than typed as hex, so they cannot drift from the app's.
  * It follows the device's light or dark setting, since the club's own choice
  * is in the layout that did not load.
  *
