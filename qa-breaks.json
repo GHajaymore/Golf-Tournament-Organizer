@@ -1,0 +1,299 @@
+[
+ {
+  "what": "WF20 the games card is kept when the round is changed (WS-17: Round 1's half-made game and its refusal stand on Round 2; WS-9 and WS-12 stay green)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "  return <RoundGames key={props.stageId} {...props} />;",
+  "to": "  return <RoundGames {...props} />;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "LC51 after a lost answer only the list the card drew says who was in (WO on the card, the lost answer)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": ".map((shown) => ({ ...shown, playerIds: c.entrantIds }));",
+  "to": ".map((shown, i, all) => (i === all.length - 1 ? { ...shown, playerIds: c.entrantIds } : (shown as typeof shown & { playerIds: readonly string[] })));",
+  "unit": [
+   "src/lib/__tests__/a-refused-winner-is-said-beside-the-winner-names.test.tsx"
+  ]
+ },
+ {
+  "what": "WR3 the chip of a payer in another group now is still one press (EC-7)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "  return <AskFirstChip name={stakeKeptName(who)} note={takeOutWords(who, winGoesToo)} {...press} />;",
+  "to": "  return who.left ? <AskFirstChip name={stakeKeptName(who)} note={takeOutWords(who, winGoesToo)} {...press} /> : <PersonChip name={stakeKeptName(who)} on tone=\"in\" disabled={press.disabled} onClick={press.onTakeOut} />;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "A winner still in the field goes out of the pot on one press, and loses the win unasked",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "if (on && won.has(p.id)) return <AskFirstChip",
+  "to": "if (on && won.has(\"zz\")) return <AskFirstChip",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "Everybody in the pot is asked about, winner or not",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "if (on && won.has(p.id)) return <AskFirstChip",
+  "to": "if (on) return <AskFirstChip",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF14 Everyone with a card replaces the list, and takes out a leaver's stake and a payer with no card (EC-1, EC-2)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "onClick={() => tick(withCard, true)}",
+  "to": "onClick={() => setList({ ...list, ticks: withCard })}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WF16a the skins list has no box for somebody who has left with a stake in (EC-5)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "              {stakesKept.map((k) => (",
+  "to": "              {stakesKept.slice(0, 0).map((k) => (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR1 the leaver's chip is sent on the first press, without the question (EC-6, EC-9)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "onClick={ask} />}",
+  "to": "onClick={() => { ask(); onTakeOut(); }} />}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR4 the question does not say that her win goes too (EC-11)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "winGoesToo={won.has(p.id)}",
+  "to": "winGoesToo={won.has(p.id) && c.entryMode === \"\"}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR5 the win is spoken of whoever is named the winner (EC-12)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "winGoesToo={won.has(p.id)}",
+  "to": "winGoesToo={won.size > 0}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "WR7 the question does not say there is no way back (EC-6)",
+  "file": "src/lib/domain/who-is-in.ts",
+  "from": "gave the stake back. This cannot be undone here.${",
+  "to": "gave the stake back.${",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "audit": [
+   "src/lib/__tests__/a-leaver-has-a-box-in-every-pot.audit.test.ts"
+  ]
+ },
+ {
+  "what": "LC27 the leaver's stake chip on Everyone in the field says nothing of the win it takes (EC-13, turned round as 24f rules)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "winGoesToo={won.has(p.id)}",
+  "to": "winGoesToo={won.has(p.id) && c.entryMode !== \"opt-out\"}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "LC52 the buy-in's Save with nothing typed leaves the last press's line at the foot of the card (WS-16)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      setError(\"\");\n      settled();",
+  "to": "      settled();",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB13 the skins card ticks nobody when nobody is in yet, so an untouched save puts nobody in (PT-6 on the card)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      ticks: view.entrantIds.length > 0 ? [...view.entrantIds] : withCard,",
+  "to": "      ticks: view.entrantIds.length > 0 ? [...view.entrantIds] : [],",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB14 a name pressed in sends only itself, so everybody shown as in reads as taken out (PT-1 on the chips)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "    const next = isIn ? entrantIds.filter((id) => id !== playerId) : [...entrantIds, playerId];",
+  "to": "    const next = isIn ? entrantIds.filter((id) => id !== playerId) : [playerId];",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB15 Everyone with a card ticks people who have no card (EC-4)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "onClick={() => tick(withCard, true)}",
+  "to": "onClick={() => tick(view.field.map((f) => f.id), true)}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB17 a leaver with a stake in a side game has no chip (EC-6 on the chips)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "{(game?.stakesKept ?? []).map((p) => (",
+  "to": "{(game?.stakesKept ?? []).slice(0, 0).map((p) => (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WB17b a leaver with a stake in a contest has no chip (EC-6 on the chips)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "{(c.stakesKept ?? []).map((p) => (",
+  "to": "{(c.stakesKept ?? []).slice(0, 0).map((p) => (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF10 the skins card says its ticks were in already, so an untouched save puts nobody in (PT-6 on the card)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      shown: [[...view.entrantIds]],",
+  "to": "      shown: [view.entrantIds.length > 0 ? [...view.entrantIds] : withCard],",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF11 who was shown is read when Save is pressed, not when the list was opened (WS-3)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            saw: shown.map((playerIds) => ({ playerIds })),",
+  "to": "            saw: [...shown.slice(1), view.entrantIds].map((playerIds) => ({ playerIds })),",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF12 a lost answer closes the list and her ticks go with it (PT-5 on the card)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            now && { ...now, sending: false, shown:",
+  "to": "            now && mayHaveGoneThrough(answer.failed) ? null : now && { ...now, sending: false, shown:",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF13 a chip says the last list it sent was shown, so one press takes out a stake that had arrived (WS-5)",
+  "file": "src/components/ContestsClient.tsx",
+  "from": "    run(() => asSeen((saw) => setEntrants(potId, next, { saw })));",
+  "to": "    run(() => asSeen((saw) => setEntrants(potId, next, { saw: lastSent ? [{ playerIds: lastSent }, { playerIds: entrantIds }] : saw })));\n    setLastSent(next);",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ],
+  "also": [
+   {
+    "from": "  const caughtUp = useCaughtUp();",
+    "to": "  const caughtUp = useCaughtUp();\n  const [lastSent, setLastSent] = useState<string[] | null>(null);"
+   }
+  ]
+ },
+ {
+  "what": "WF15 Everyone with a card ticks somebody who has left (EC-3)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "onClick={() => tick(withCard, true)}",
+  "to": "onClick={() => tick([...withCard, ...stakesKept.map((k) => k.id)], true)}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF18 the line about a stake given back is always there (EC-5 CONTROL)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "            {stakesKept.length > 0 && (",
+  "to": "            {stakesKept.length >= 0 && (",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WF19 the skins card is kept when the round is changed (WS-6 to WS-8, WS-10, WS-11)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "      key={props.activeStageId}\n      {...props}\n      picker={picker}",
+  "to": "      {...props}\n      picker={picker}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR2 Keep takes her out (EC-9)",
+  "file": "src/components/ConfirmButton.tsx",
+  "from": "onClick={() => setArmed(false)}",
+  "to": "onClick={() => { setArmed(false); if (rest) onConfirm(); }}",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR9 the round is changed and the keyboard is given to no picker (WS-14)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    picker.current?.focus();",
+  "to": "    void picker.current;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR10 the round is changed and every card's picker takes the keyboard (WS-14)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    const mine = asked.current === activeStageId;",
+  "to": "    const mine = asked.current === activeStageId || activeStageId !== \"\";",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR11 the keyboard is taken from where she has gone on to (WS-15)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "at !== document.body)) return;",
+  "to": "at === document.body)) return;",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ },
+ {
+  "what": "WR12 a lost save of who paid in is said under the settle-up again (WS-16)",
+  "file": "src/components/SkinsPotClient.tsx",
+  "from": "    setListPressed(true);",
+  "to": "    setListPressed(false);",
+  "unit": [
+   "src/lib/__tests__/a-pot-says-who-its-page-showed.test.tsx"
+  ]
+ }
+]
