@@ -1,0 +1,19 @@
+[
+ {
+  "what": "B4: the screen counts places the field does not have",
+  "file": "src/components/RegistrationClient.tsx",
+  "from": "event.capacity - confirmed.length) }",
+  "to": "event.capacity + 999 - confirmed.length) }",
+  "spec": "e2e/whole-roster-in-one-press.spec.ts",
+  "project": "desktop",
+  "grep": "one press puts the whole roster in"
+ },
+ {
+  "what": "B5: B20 whoever runs a club is taken for a player",
+  "file": "src/app/choose/page.tsx",
+  "from": "const runsAClub = facts !== null;",
+  "to": "const runsAClub = facts !== null && facts.kind === \"\";",
+  "spec": "e2e/i-play-i-dont-run-a-club.spec.ts",
+  "project": "phone"
+ }
+]
