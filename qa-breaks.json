@@ -1,0 +1,38 @@
+[
+ {
+  "what": "WT1 the frame's error page reads the grounds through the whole colour system again",
+  "file": "src/app/global-error.tsx",
+  "from": "from \"@/lib/theme-grounds\";",
+  "to": "from \"@/lib/themes\";",
+  "unit": [
+   "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+  ]
+ },
+ {
+  "what": "WT2 the waiting card reads the whole sign-up word list again",
+  "file": "src/components/GuestWaitingCardView.tsx",
+  "from": "import { GUEST_WAITING_WORDS } from \"@/lib/domain/guest-waiting-words\";",
+  "to": "import { GUEST_WORDS as GUEST_WAITING_WORDS } from \"@/lib/domain/guest-entry\";",
+  "unit": [
+   "src/lib/__tests__/the-console-shell-stays-light.test.ts"
+  ]
+ },
+ {
+  "what": "WT3 the page colour of the dark ground differs from the brand guide",
+  "file": "src/lib/theme-grounds.ts",
+  "from": "bg: \"#16181a\",",
+  "to": "bg: \"#17181a\",",
+  "unit": [
+   "src/lib/__tests__/brand-guide-colours-match-the-source.test.ts"
+  ]
+ },
+ {
+  "what": "WT4 the way out is called something the help does not say",
+  "file": "src/lib/domain/guest-waiting-words.ts",
+  "from": "export const FORGET_ME_ON_THIS_PHONE = \"Forget me on this phone\";",
+  "to": "export const FORGET_ME_ON_THIS_PHONE = \"Leave this phone\";",
+  "unit": [
+   "src/lib/__tests__/player-help.test.ts"
+  ]
+ }
+]
