@@ -284,10 +284,10 @@ describe("a semi-final's result, with the Final already drawn from it", () => {
     };
     const one = await made(semiOne);
     const two = await made(semiTwo);
-    /** kit's or lou's card in the first semi-final, saved at the desk, which names the match its screen shows. */
+    /** kit's or lou's card in the first semi-final, saved at the desk, which names the two it drew and the match its screen shows. */
     const desk = async (slot: "A" | "B", card: Card, read: Card) => {
       const shown = await wonOn(one);
-      return said(() => actions.saveMatchScorecard(one, slot, card, read, [shown]));
+      return said(() => actions.saveMatchScorecard(one, slot, card, read, [kit, lou], [shown]));
     };
     const look = async () => {
       const view = await singleMatchFor(d.eventId, theFinal);
