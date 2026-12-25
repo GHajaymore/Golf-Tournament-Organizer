@@ -66,6 +66,8 @@ const club = vi.hoisted(() => ({
   carried: [] as Sent[],
   /** Every card signed. */
   signed: [] as string[],
+  /** Score entry's Final result, where a row has a club that takes one (`aDeskWithAResult`). */
+  result: null as null | ((winner: "A" | "B" | "H", margin: string, from: HoleResult[][], order?: SaveFrom) => Promise<unknown>),
 }));
 export { club, drawn };
 export const n = null;
@@ -186,7 +188,8 @@ vi.mock("@/app/actions/tournament", () => {
       const res = await club.send!({ card: [], clear: true, id, order });
       return res.ok ? { ok: true, ...asHeld(res), ...ordered(res) } : { ok: false, error: res.words, ...asHeld(res), ...ordered(res) };
     },
-    applyMatchResult: unused,
+    applyMatchResult: async (_id: string, winner: "A" | "B" | "H", margin: string, _nines: unknown, from: HoleResult[][], _seen?: unknown, _concession?: unknown, _unpressed?: unknown, order?: SaveFrom) =>
+      club.result?.(winner, margin, from, order),
     /** Score entry's card for one side of a match. What the match holds is worked from the two cards, so no answer says it here. */
     saveMatchScorecard: async (id: string, slot: string, card: Card, read: Card, _seen?: unknown, _from?: unknown, _stands?: unknown, _concession?: unknown, order?: SaveFrom) => {
       const res = await club.send!({ card, read, id: `${id}:${slot}`, order });
@@ -526,6 +529,7 @@ export const aFreshPhoneForEachRow = () => {
     club.marked = null;
     club.carried = [];
     club.signed = [];
+    club.result = null;
     club.send = (sent) => {
       club.carried.push(sent);
       let wrote = false;

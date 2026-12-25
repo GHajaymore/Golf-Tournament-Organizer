@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SAVE_THEM_NOW } from "@/lib/domain/score-refusal";
 import { cleanSaveFrom, type SaveFrom } from "@/lib/domain/save-order";
 import { aFreshPhoneForEachRow, club, doing, drawn, n, nextOut, open, out, phone, press, says, secondOut, settle, wait, type Card, type Cell, type Door } from "./lost-score-doors";
-import { aClubThatReadsTheOrder, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, posted, row, theClubPuts } from "./ordered-doors";
+import { aClubThatReadsTheOrder, aDeskWithAResult, aMatchAtTheClub, DESK_FROM_BEFORE, DESK_IN_ORDER, DESK_STROKES_IN_ORDER, posted, resultWritten, row, theClubPuts, type MatchHeld } from "./ordered-doors";
 import { act } from "./pressable";
 
 /**
@@ -241,6 +241,101 @@ it("row 9: a stroke with no signal, and somebody else has scored another hole on
   const card = [d.third, d.other, d.mine, n];
   expect({ club: club.held, screen: shows(), asked: asked() }).toEqual({ club: card, screen: card, asked: false });
   expect(says()).toContain(`Hole 2 is now ${d.other}`);
+});
+
+/**
+ * A FINAL RESULT SENT AGAIN BY "SAVE THEM NOW", AND THE MATCH SAYS SOMETHING ELSE BY THEN (25 Dec 2026). Where the first send had landed
+ * and only its answer was lost, the club rightly writes nothing the second time. The desk took that for saved: it said "Saved" over a
+ * match somebody else had cleared, and forgot the result, on the screen and on the device. The club is `aMatchAtTheClub`.
+ */
+describe("a Final result sent again at the desk", () => {
+  /** Over four holes: 2&1 is two up with one to play, so the 4th is not played. */
+  const TWO_AND_ONE: MatchHeld = { holes: ["H", "A", "A", n], resultOnly: resultWritten("A", "2&1", 4).resultOnly, forfeitedBy: "" };
+  const BLANK: MatchHeld = { holes: [n, n, n, n], resultOnly: "", forfeitedBy: "" };
+  const SAYS_SAVED = /\bSaved(?![a-z])/;
+  /** The result, by name, in words that say it is not on the match and what to do. */
+  const TOLD = "the final result that was on this screen (Ann Zz won 2&1) has been taken off it. The match was changed elsewhere since, so the club’s card is shown. Enter the result again if it still stands.";
+  let atTheClub: ReturnType<typeof aMatchAtTheClub>;
+  let questions: string[];
+  const openDesk = async () => {
+    atTheClub = aMatchAtTheClub(4, BLANK);
+    questions = [];
+    vi.stubGlobal("confirm", (words: string) => (questions.push(words), true));
+    await open(aDeskWithAResult(atTheClub), BLANK.holes);
+  };
+  const applies = async (margin?: string) => {
+    if (margin !== undefined) phone.fire(phone.box.all().filter((x) => x.nodeName === "INPUT" && x.props.placeholder === "3&2")[0], "onChange", { target: { value: margin } });
+    await press(/Apply result/);
+  };
+  const waiting = () => button(SAVE_THEM_NOW) !== undefined;
+  const now = () => ({ club: atTheClub.held(), saved: SAYS_SAVED.test(says()), waiting: waiting(), asked: questions });
+
+  const ELSEWHERE: { what: string; put: MatchHeld }[] = [
+    { what: "cleared it", put: BLANK },
+    { what: "entered another result", put: resultWritten("B", "1 UP", 4) },
+    { what: "entered holes", put: { ...BLANK, holes: ["B", n, n, n] } },
+  ];
+  const sentAgainOver = async (arrives: boolean, put: MatchHeld) => {
+    await openDesk();
+    await applies("2&1");
+    if (arrives) await lands();
+    else await noSignal();
+    expect({ club: atTheClub.held(), waiting: waiting() }, "CONTROL: whether it landed, and that it waits").toEqual({ club: arrives ? TWO_AND_ONE : BLANK, waiting: true });
+    atTheClub.somebodyElsePuts(put);
+    await savesThem();
+  };
+  /** Theirs stands, the result is said by name and never as saved; entered again it goes in, for the person has seen what stood there. */
+  const toldAndEnteredAgain = async (put: MatchHeld) => {
+    expect(now()).toEqual({ club: put, saved: false, waiting: false, asked: [] });
+    expect(says()).toContain("This match was changed elsewhere");
+    expect(says()).toContain(TOLD);
+    await applies();
+    await settle();
+    expect(now()).toEqual({ club: TWO_AND_ONE, saved: true, waiting: false, asked: [] });
+    expect(says()).not.toContain("changed elsewhere");
+  };
+
+  it.each(ELSEWHERE)("it landed, its answer was lost, and somebody else has $what since: never said to be saved, named, and entered again it goes in", async ({ put }) => {
+    await sentAgainOver(true, put);
+    await toldAndEnteredAgain(put);
+  });
+
+  it.each(ELSEWHERE)("CONTROL: it never landed, and somebody else has $what since: the same", async ({ put }) => {
+    await sentAgainOver(false, put);
+    await toldAndEnteredAgain(put);
+  });
+
+  it("CONTROL: it landed, its answer was lost, and nothing has changed: saved, and nothing else is said", async () => {
+    await openDesk();
+    await applies("2&1");
+    await lands();
+    await savesThem();
+    expect(now()).toEqual({ club: TWO_AND_ONE, saved: true, waiting: false, asked: [] });
+    expect(says()).not.toMatch(/changed elsewhere|taken off/);
+  });
+
+  it("CONTROL: it landed, its answer was lost, and another is applied here: the later stands, and nobody is said to have changed the match", async () => {
+    await openDesk();
+    await applies("2&1");
+    await lands();
+    await applies("1 UP");
+    await settle();
+    expect(now()).toEqual({ club: resultWritten("A", "1 UP", 4), saved: true, waiting: false, asked: [] });
+    expect(says()).not.toMatch(/changed elsewhere|taken off/);
+  });
+
+  it("CONTROL: it is held on its way, another is applied and lands, and then the first arrives: the later stands, and nothing is said", async () => {
+    await openDesk();
+    await applies("2&1");
+    const held = await nextOut();
+    await doing(held.lose);
+    await applies("1 UP");
+    await settle();
+    await doing(held.arrive);
+    await settle();
+    expect(now()).toEqual({ club: resultWritten("A", "1 UP", 4), saved: true, waiting: false, asked: [] });
+    expect(says()).not.toMatch(/changed elsewhere|taken off/);
+  });
 });
 
 describe.each(DESK_FROM_BEFORE)("row 11: a page drawn before the club said its number: $name", (d: Door) => {

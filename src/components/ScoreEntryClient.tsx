@@ -1279,6 +1279,10 @@ function EntryScreen({
      * screen says what stands. Holes or a result entered elsewhere are not asked about here: this screen draws what the club
      * holds, and says so.
      *
+     * SENT AGAIN, AND ITS PRESS OR A LATER ONE WAS IN ALREADY (25 Dec 2026): the club wrote nothing, and the match says something else
+     * now, for somebody has cleared it or entered it since. That is not saved, as a Clear is told (`doClear`): the screen draws what
+     * the club holds, the result is said by name, and entered again on the form it is a new press, which goes in.
+     *
      * The last word sent says that somebody pressed it: over a match cleared since it goes in, for a person ends a Clear (`resultOver`).
      */
     const enter = async () => {
@@ -1287,6 +1291,7 @@ function EntryScreen({
       for (;;) {
         held = undefined;
         const res = heard(await applyMatchResult(id, by, score, sent, started, seenOf(m), concession, false, ...inOrder(order)));
+        if (res.ok && res.notIn) return { ...res, ok: false, error: MATCH_CHANGED_ELSEWHERE };
         const over = res.changed;
         const gave = over?.conceded ? sideThatConceded({ forfeitedBy: res.match?.forfeitedBy, playerAId: m.aId, playerBId: m.bId }) : null;
         if (!over || gave === null) return res;
